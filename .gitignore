@@ -55,3 +55,6 @@ docs/ha/deploy_*.py
 !docs/ha/deploy_hydration.py
 !docs/ha/deploy_protein_check.py
 docs/pi/*.orig
+
+# demo build output (anonymised copy of real data): never commit
+demo/out/
