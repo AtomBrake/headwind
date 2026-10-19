@@ -211,7 +211,7 @@ Headwind started as a cycling app and is becoming one for every sport. Since 0.7
     - (Details removed.)
     - Moving time from the track when the device's is well over it (auto-pause off: bike park and uplift days came in at 3x): `parser.pick_moving_time` for FIT and TCX, and once at start-up for what's saved (`Settings.movingTimePausedDone`, `moving_time.repair_paused`). Not on the water: a slow swim, a snorkel or waiting for a wave looks stopped on the track. On the test data: 934 activities, total moving time 5,009 h -> 4,284 h against Strava's 4,304 h.
     - A Strava export import takes Strava's own distance and moving time from `activities.csv` (crops and "correct distance" done on Strava, ski days without the lifts), not the file's. For what's already saved, importing the export again lists the differences on the Import page.
-    - Crops made on Strava are kept: an export's file is the whole recording, and `activities.csv` gives the start and elapsed time Strava kept, so a Strava export import cuts the track to that window (`parser.crop`) and works out start position, maxima and averages from what's left; Strava's climb and calories for a cropped one. A window that doesn't fit inside the recording is a clock that's out, not a crop, and is left alone. Importing the export again offers the cropped track as a "Track" difference on the Import page.
+    - (Details removed.)
       (Details removed.)
     - (Details removed.)
   - [ ] (Details removed.)
