@@ -271,8 +271,8 @@ def test_garmin_sync_reads_zoneless_times_as_utc(tmp_path, monkeypatch):
         monkeypatch.setattr('services.weather.fetch_weather', lambda *a, **k: None)
         acts = [{'activityId': 900000008, 'activityType': {'typeKey': 'cycling'}, 'startTimeLocal': '2011-06-24 10:59:00',
                  'startTimeGMT': '2011-06-24 10:59:00', 'distance': 10000, 'activityName': 'Village loop', 'startLatitude': 52.62, 'startLongitude': -1.73}]
-        monkeypatch.setattr(garmin, '_client', lambda e, p: FakeAPI(acts, ()))
-        list(garmin.sync_garmin_activities('e', 'p', 1))
+        monkeypatch.setattr(garmin, '_client', lambda: FakeAPI(acts, ()))
+        list(garmin.sync_garmin_activities(1))
         row = d.execute("SELECT startDate, startDateLocal FROM Activity WHERE id='garmin_900000008'").fetchone()
         assert tuple(row) == ('2011-06-24T10:59:00', '2011-06-24T11:59:00')
 
