@@ -16,12 +16,6 @@ When an entry is done, check CHANGELOG.md says so, then delete it here: git hist
 - [ ] **Duplicates the 0.7.41 rules still miss or keep badly** (what's left of the live server's 3,539 activities to Strava's 3,433; the rest is in the changelog).
   - [ ] (Details removed.)
 
-- [ ] **Garmin activities typed in by hand: one came in with no distance and no time** (Details removed.)
-  - [ ] Find out why this one was empty: maybe Garmin's list had no distance or time for it on 17 Oct and it was edited in Garmin Connect later, or something else on the old path. Look at its list entry now (`manualActivity`, `distance`, `duration`, `movingDuration`) and at its history in Garmin Connect.
-  - [ ] Nothing notices a saved activity that's shorter than Garmin's. On its first run, `garmin_changes.check` takes Garmin's list as the baseline (`remember(read=False)`), and `_missed_crop` only looks for an activity that's longer here than in Garmin (a crop that was missed), so 0 m / 0 s against 500 m / 40 min passes. After that, `_moved` compares Garmin's summary with its own earlier one, never with the saved row. For a manual activity, which has no file to read again, take Garmin's distance and time when the saved ones are zero (nothing here is lost), or offer them through the re-import review (`reimport.propose`).
-  - [ ] Keep the fact that it was typed in. `_save_workout` and the ride insert write `rawData` '{}' and `source` 'garmin', so `duplicates.is_manual` (true only for `man_` ids and `source` 'manual') treats a manual Garmin swim as a recording when it's compared with its Strava copy. Store it as manual and show it on the activity page the way Strava's manual entries are.
-  - [ ] Check how a manual activity with no streams shows on the activity page and in the lists, for a swim, a ride and a run: pace from distance and moving time, no map or charts, and what's left when distance and time are both 0 (`activity_detail` hides distance, speed and climb when there's no distance, so the page shows little more than the name).
-
 ### Housekeeping
 
 - [ ] **The install steps install upstream's image, not this repo's.** `docker-compose.yml` uses `lordmerchant99/headwind:latest` (Docker Hub), and the README's Docker section downloads that compose file and `.env.example` from `raw.githubusercontent.com/lordmaa/headwind`, names `lordmerchant99/headwind` as where images are published (tags `latest`, `0.1.0-beta`), and its badge links to that Docker Hub page; From source clones `lordmaa/headwind`. This repo's releases are built by `.github/workflows/docker.yml` and pushed to `ghcr.io/${{ github.repository }}` (`ghcr.io/atombrake/headwind`) as `:<version>` and `:beta` for a `-beta` tag; `:latest` only moves on a tag with no suffix, so it has never been pushed. Someone following the README gets upstream's image and none of the 0.6–0.7 releases. Found updating the README, 2026-10-25.
@@ -290,6 +284,8 @@ When an entry is done, check CHANGELOG.md says so, then delete it here: git hist
     - [ ] Treat the file as untrusted: run the same checks as the file import, cap the size and segment count, and keep the current segments if a fetch fails or the file doesn't parse.
 
 - [ ] **Gear from Garmin Connect.** Garmin Connect has its own gear (shoes included) and says which was used on each activity (`get_activity_gear` in garminconnect). Map it on sync as the Strava import does.
+
+- [ ] **Why one Garmin activity typed in by hand came in empty.** (Details removed.)
 
 - [ ] **Offer the re-import review for files whose id changed.** Importing a Strava export, a zip or a file again compares it with what's saved (`services/reimport.py`). File imports (not Strava) take their id from the start time and distance, so a file that now reads differently gets a new id and is handled by the duplicate check instead (the better recording is kept). Match those on the start time alone to offer the same review.
 
