@@ -214,3 +214,22 @@ def test_zwift_longer_than_half_a_watch_session_is_kept_over_it():
     zwift = _row('6000000018', '2022-02-09T18:50:27', 1816, 11750.0, 'VirtualRide', averageWatts=180, streams=_track(1816))
     watch = _row('garmin_8000000026', '2022-02-09T18:50:32', 3111, 13450.0, 'VirtualRide', averageHeartrate=140, averageWatts=180)
     assert dup.same_ride(watch, zwift) and dup.pick_winner(watch, zwift)[0] is zwift
+
+
+def test_a_copy_whose_figures_are_impossible_loses_whatever_recorded_it():
+    """"Evening walk" (5 Feb 2020): Garmin's GPS made 1.7 km into 31.2 km, 33 km/h on foot. Strava's copy has a 115 km/h
+    spike of its own, but its distance and time are right."""
+    garmin = _row('garmin_5000000014', '2020-02-05T16:49:24', 5653, 31150.0, 'Walk', movingTime=3389, averageSpeed=9.1915, maxSpeed=29.5,
+                  totalElevationGain=380.0, averageHeartrate=90.0, averageCadence=50, streams=_track(5653))
+    strava = _row('4000000012', '2020-02-05T16:49:24', 3193, 1700.0, 'Walk', movingTime=1873, averageSpeed=0.9077, maxSpeed=31.9,
+                  totalElevationGain=100.0, averageHeartrate=95.0, averageCadence=48.0, streams=_track(3193))
+    assert dup.same_ride(garmin, strava)
+    for existing, new in ((garmin, strava), (strava, garmin)):
+        winner, loser, reason = dup.pick_winner(existing, new)
+        assert winner is strava and 'Garmin one looks wrong' in reason and 'not possible walking' in reason
+    assert dup.pick_winner(strava, dict(garmin, flagDismissed=1))[0]['id'] == garmin['id']        # the rider said it's right
+    wrong_too = dict(strava, distance=31000.0, averageSpeed=16.5)
+    assert dup.pick_winner(wrong_too, garmin)[0] is garmin                                         # both wrong: the better recording, as before
+    sane = dict(garmin, distance=1700.0, averageSpeed=0.9077, totalElevationGain=100.0)
+    for fault in ({'maxSpeed': 40.0}, {'averageHeartrate': 250}, {'maxHeartrate': 260}, {'calories': 20000}):
+        assert dup.pick_winner(strava, dict(sane, **fault))[0]['id'] == garmin['id']               # a spike or a sensor fault: totals still right

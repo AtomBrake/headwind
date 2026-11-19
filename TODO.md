@@ -15,7 +15,6 @@ When an entry is done, check CHANGELOG.md says so, then delete it here: git hist
 
 - [ ] **Duplicates the 0.7.41 rules still miss or keep badly** (what's left of the live server's 3,539 activities to Strava's 3,433; the rest is in the changelog).
   - [ ] (Details removed.)
-  - [ ] When two recordings disagree on distance, the one with the better `quality` keeps its own, even when it's impossible. "Evening walk" kept Garmin's 31.2 km (top speed 108 km/h, flagged as looking wrong) over Strava's 1.7 km. Prefer the copy whose figures pass `sanity.reasons` when the other's don't, and look at the jumps in the Garmin track (`best_efforts.effort_series`).
 
 - [ ] **Garmin activities typed in by hand: one came in with no distance and no time** (Details removed.)
   - [ ] Find out why this one was empty: maybe Garmin's list had no distance or time for it on 17 Oct and it was edited in Garmin Connect later, or something else on the old path. Look at its list entry now (`manualActivity`, `distance`, `duration`, `movingDuration`) and at its history in Garmin Connect.
