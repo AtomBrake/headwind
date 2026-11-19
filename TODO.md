@@ -13,12 +13,9 @@ When an entry is done, check CHANGELOG.md says so, then delete it here: git hist
 
 ### Data and import
 
-- [ ] **Why the live server has 3,539 activities to Strava's 3,433.** Found 2026-10-20 by matching the server's backup against the Strava export's `activities.csv` (through `ImportSeen` `strava:<id>` rows and `ActivityDuplicate`). Strava's 3,433 rows are 3,416 activities here (16 merged into others, 1 kept only as its Garmin copy), and 123 activities have no Strava row: 69 empty Garmin recordings, 34 duplicates the check missed, and 20 that really aren't on Strava (karting, bouldering, two Zwift rides since the export...). Without the first two groups the total would be about 3,436, as on Strava. (Strava's profile says 2,820: probably only activities others can see.)
-  - [ ] **Five Zwift races folded into their warm-ups.** (Details removed.)
-  - [ ] **Empty Garmin recordings.** (Details removed.)
-  - [ ] **Duplicates with the same start but a different distance.** (Details removed.)
-  - [ ] **Start an exact number of hours apart.** (Details removed.)
-  - [ ] **Pieces longer than half the ride.** (Details removed.)
+- [ ] **Duplicates the 0.7.41 rules still miss or keep badly** (what's left of the live server's 3,539 activities to Strava's 3,433; the rest is in the changelog).
+  - [ ] (Details removed.)
+  - [ ] When two recordings disagree on distance, the one with the better `quality` keeps its own, even when it's impossible. "Evening walk" kept Garmin's 31.2 km (top speed 108 km/h, flagged as looking wrong) over Strava's 1.7 km. Prefer the copy whose figures pass `sanity.reasons` when the other's don't, and look at the jumps in the Garmin track (`best_efforts.effort_series`).
 
 - [ ] **Garmin activities typed in by hand: one came in with no distance and no time** (Details removed.)
   - [ ] Find out why this one was empty: maybe Garmin's list had no distance or time for it on 17 Oct and it was edited in Garmin Connect later, or something else on the old path. Look at its list entry now (`manualActivity`, `distance`, `duration`, `movingDuration`) and at its history in Garmin Connect.
