@@ -210,8 +210,8 @@ def test_the_logs_card_links_the_activities_a_line_names(app, client):
         db.commit()
     logging.getLogger('services.duplicates').warning('Duplicate ride: parked 10000000003, kept wk_00112233445566aa after 1234567890 bytes')
     links = client.get('/tasks/logs').get_json()['links']
-    assert links['wk_00112233445566aa'] == {'url': '/rides/wk_00112233445566aa', 'name': 'Watch session'}
-    assert links['10000000003'] == {'url': '/rides/wk_00112233445566aa/duplicate/10000000003', 'name': 'Morning Ride'}
+    assert links['wk_00112233445566aa'] == {'url': '/activities/wk_00112233445566aa', 'name': 'Watch session'}
+    assert links['10000000003'] == {'url': '/activities/wk_00112233445566aa/duplicate/10000000003', 'name': 'Morning Ride'}
     assert '1234567890' not in links                    # a number that is no activity stays text
 
 
