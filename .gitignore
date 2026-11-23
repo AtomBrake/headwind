@@ -59,6 +59,11 @@ docs/ha/build_*.py
 docs/ha/deploy_*.py
 !docs/ha/deploy_hydration.py
 !docs/ha/deploy_protein_check.py
+# docs/ha/shot_*.js: its Playwright install, the temporary HA token file and the screenshots
+docs/ha/node_modules/
+docs/ha/package*.json
+docs/ha/ha_auth.json
+docs/ha/shots/
 docs/pi/*.orig
 
 # demo build output (anonymised copy of real data): never commit
