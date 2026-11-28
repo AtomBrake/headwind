@@ -1,9 +1,12 @@
 {% extends 'base.html' %}
 {% from '_goals.html' import standings %}
+{% from '_challenge_people.html' import also_in, request_boxes %}
 {% block title %}Challenges{% endblock %}
 {% block page_title %}Challenges{% endblock %}
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if notice %}<div class="flash flash-success flash-auto">{{ notice }}</div>{% endif %}
+{{ request_boxes(link_requests, url_for('challenges.index'), outside) }}
 
 {% macro rider_field() %}<input type="hidden" name="rider" value="{{ rid }}">{% endmacro %}
 {% macro metric_select(id) %}
@@ -36,6 +39,7 @@
       {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %}
     </div>
     {{ standings(c) }}
+    {{ also_in(c, rid, '', outside) }}
     {% if c.race %}{{ race_segments(c) }}{% endif %}
     <div class="form-actions" style="margin-top:0.6rem;">
       {% if c.race %}<a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.race', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Open the race</a>{% endif %}

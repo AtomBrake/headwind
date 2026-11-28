@@ -26,3 +26,25 @@ def open_peer(url, headers=None, timeout=30):
     from services import logs
     with logs.timed('GET', url):          # a friend's Headwind; the X-Feed-Token header is never logged
         return _opener.open(urllib.request.Request(url, headers=headers or {}), timeout=timeout)
+
+
+def post_peer(url, headers=None, payload=None, timeout=15):
+    """POST JSON to a friend's Headwind (services/connect.py): (HTTP status, the JSON answer or {}). A refusal (4xx/5xx) is an answer, not an
+    error; only an address that can't be reached, or one that isn't http(s), raises."""
+    import json
+    if urlparse(url).scheme not in ('http', 'https'):
+        raise ValueError('friend URL must start with http:// or https://')
+    from services import logs
+    req = urllib.request.Request(url, data=json.dumps(payload or {}).encode(), method='POST',
+                                 headers={'Content-Type': 'application/json', **(headers or {})})
+    with logs.timed('POST', url):
+        try:
+            resp = _opener.open(req, timeout=timeout)
+            status, body = resp.status, resp.read(65536)
+        except urllib.error.HTTPError as e:
+            status, body = e.code, e.read(65536)
+    try:
+        answer = json.loads(body or b'{}')
+    except ValueError:
+        answer = {}
+    return status, answer if isinstance(answer, dict) else {}

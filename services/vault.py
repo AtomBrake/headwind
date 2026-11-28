@@ -26,6 +26,7 @@ COLUMNS = {
     'Settings': ('openaiKey', 'claudeKey', 'haToken', 'mqttPassword', 'garminEmail', 'garminPassword', 'feedToken', 'thunderforestKey',
                  'osMapsKey', 'smtpPassword'),
     'Friend':   ('token',),
+    'ConnectRequest': ('shareCode',),       # a link request's code, from someone in a challenge (services/connect.py)
 }
 # Secrets nothing reads any more: emptied wherever they're found, and dropped from the live database (database._drop_dead_secrets).
 # Upstream's Strava API tokens, from before Headwind imported Strava exports instead.

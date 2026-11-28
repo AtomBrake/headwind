@@ -1133,6 +1133,14 @@ body.bulk-mode { padding-bottom: 6rem; }
 .goal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .goal-grid > .card { margin: 0; }
 .goal-grid > .card.invitation { border-color: var(--accent-line); }
+/* Who else is in a friend's challenge but not on our board (templates/_challenge_people.html), and a link request from one of them */
+.also-in { margin-top: 0.6rem; }
+.also-in ul { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.also-in li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.2rem 0; }
+.also-in li form { display: inline; margin: 0; }
+.also-name { font-weight: 600; }
+.link-request .form-actions { margin-top: 0.5rem; }
+.link-request .form-actions form { display: inline; margin: 0; }
 .goal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.45rem; }
 .goal-title { font-weight: 600; color: var(--text-strong); }
 .goal + .goal { margin-top: 0.9rem; }

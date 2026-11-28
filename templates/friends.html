@@ -85,6 +85,8 @@
 {% endblock %}
 
 {% block content %}
+{% from '_challenge_people.html' import request_boxes %}
+{{ request_boxes(link_requests, url_for('friends.index'), outside_address) }}
 
 <!-- Friends list, with what each has been doing: first, as it's what the page is opened for once friends are linked -->
 <div class="card fr-card">
@@ -257,7 +259,7 @@
         <td class="name">{{ t.name }}</td>
         <td class="muted" data-label="Shares">{{ shared | join(', ') if shared else 'Nothing' }}</td>
         <td class="muted" data-label="Activities" data-sort="{{ t.sinceDate or '' }}">{% if t.sinceDate or t.untilDate %}{{ t.sinceDate or 'start' }} – {{ t.untilDate or 'now' }}{% else %}All{% endif %}</td>
-        <td class="muted" data-label="Last used" data-sort="{{ t.lastUsedAt or '' }}">{% if t.revokedAt %}Revoked {{ t.revokedAt | fmt_date }}{% elif t.lastUsedAt %}{{ t.lastUsedAt | fmt_when }}{% else %}Never{% endif %}</td>
+        <td class="muted" data-label="Last used" data-sort="{{ t.lastUsedAt or '' }}">{% if t.revokedAt %}Revoked {{ t.revokedAt | fmt_date }}{% elif t.pending %}Waiting for them to answer your request to link: it reads nothing until they say yes{% elif t.lastUsedAt %}{{ t.lastUsedAt | fmt_when }}{% else %}Never{% endif %}</td>
         <td class="act">
           {% if not t.revokedAt %}
           <button type="button" class="btn btn-secondary btn-sm" aria-expanded="false" data-click="toggleEdit(this, 'edit-{{ t.id }}')">Edit</button>

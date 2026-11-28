@@ -8,6 +8,9 @@ until it's revoked.
 
 A new token is also given as a share code: our address and the token in one string, for the friend to paste, or as a
 headwind://friend link in a QR code for their phone app to open. The code is as secret as the token in it.
+
+A token can be pending (services/connect.py): made for someone asked to link through a challenge, its code sent on through the friend who
+started it. It reads nothing until they say yes (activate); until then the only thing it opens is the answer (lookup_pending).
 """
 import base64
 import hashlib
@@ -33,6 +36,11 @@ def _hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def hash_of(token):
+    """How a token is kept (FeedToken.tokenHash): a challenge member's key is made from it (services/challenges.invite_key)."""
+    return _hash(token)
+
+
 def ensure_schema(db):
     db.execute('''
         CREATE TABLE IF NOT EXISTS FeedToken (
@@ -46,7 +54,8 @@ def ensure_schema(db):
             untilDate     TEXT,
             createdAt     TEXT DEFAULT (datetime('now')),
             lastUsedAt    TEXT,
-            revokedAt     TEXT
+            revokedAt     TEXT,
+            pending       INTEGER NOT NULL DEFAULT 0     -- 1: made for a link request not answered yet (services/connect.py); reads nothing
         )
     ''')
     fresh = not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='FeedTokenRider'").fetchone()
@@ -119,14 +128,29 @@ def _set_riders(db, token_id, ids):
     db.executemany('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, ?)', [(token_id, i) for i in ids])
 
 
-def create(name, form):
+def create(name, form, pending=False, commit=True):
+    """A new token and its id. pending: one for a link request (services/connect.py), which reads nothing until activate()."""
     token = PREFIX + secrets.token_urlsafe(32)
     db = get_db()
-    cur = db.execute('INSERT INTO FeedToken (name, tokenHash, shareActivities, shareSegments, shareFoods, sinceDate, untilDate) '
-                     'VALUES (?,?,?,?,?,?,?)', [(name or 'Friend').strip()[:60] or 'Friend', _hash(token)] + _scope(form))
+    cur = db.execute('INSERT INTO FeedToken (name, tokenHash, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, pending) '
+                     'VALUES (?,?,?,?,?,?,?,?)', [(name or 'Friend').strip()[:60] or 'Friend', _hash(token)] + _scope(form) + [1 if pending else 0])
     _set_riders(db, cur.lastrowid, _riders(form))
-    db.commit()
+    if commit:
+        db.commit()
     return token, cur.lastrowid
+
+
+def activate(db, token_id):
+    """A pending token whose link request was accepted: it reads what it shares from now on. Does not commit."""
+    db.execute('UPDATE FeedToken SET pending=0 WHERE id=?', [token_id])
+
+
+def discard(db, token_id, unused=False):
+    """A pending token whose request was withdrawn or turned down, or (unused) one made for a link that never reached the other side and was
+    never read with: gone, as nothing was read with it. Does not commit."""
+    keep = 'lastUsedAt IS NULL' if unused else 'pending=1'
+    db.execute(f'DELETE FROM FeedTokenRider WHERE tokenId IN (SELECT id FROM FeedToken WHERE id=? AND {keep})', [token_id])
+    db.execute(f'DELETE FROM FeedToken WHERE id=? AND {keep}', [token_id])
 
 
 def update(token_id, form):
@@ -158,7 +182,7 @@ def revoke(token_id):
 def tokens():
     """Every token, with `riders`: the ids of the riders here it shares."""
     rows = [dict(r) for r in query_db(
-        'SELECT id, name, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, createdAt, lastUsedAt, revokedAt, '
+        'SELECT id, name, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, createdAt, lastUsedAt, revokedAt, pending, '
         '(SELECT group_concat(t.riderId) FROM FeedTokenRider t WHERE t.tokenId = FeedToken.id AND t.riderId NOT IN '
         '(SELECT riderId FROM Friend WHERE riderId IS NOT NULL)) AS riders FROM FeedToken ORDER BY revokedAt IS NOT NULL, id DESC')]
     for row in rows:
@@ -167,10 +191,11 @@ def tokens():
 
 
 def lookup(token):
-    """The un-revoked FeedToken row for this token, or None. Records last use (at most every five minutes)."""
+    """The un-revoked FeedToken row for this token, or None; a pending one (services/connect.py) is None too. Records last use (at most every
+    five minutes)."""
     if not token:
         return None
-    row = query_db('SELECT * FROM FeedToken WHERE tokenHash=? AND revokedAt IS NULL', [_hash(token)], one=True)
+    row = query_db('SELECT * FROM FeedToken WHERE tokenHash=? AND revokedAt IS NULL AND pending=0', [_hash(token)], one=True)
     if not row:
         return None
     last = row['lastUsedAt']
@@ -179,6 +204,13 @@ def lookup(token):
         db.execute("UPDATE FeedToken SET lastUsedAt=datetime('now') WHERE id=?", [row['id']])
         db.commit()
     return row
+
+
+def lookup_pending(token):
+    """The pending, un-revoked FeedToken row for this token (a link request's), or None."""
+    if not token:
+        return None
+    return query_db('SELECT * FROM FeedToken WHERE tokenHash=? AND revokedAt IS NULL AND pending=1', [_hash(token)], one=True)
 
 
 def share_code(url, token):
