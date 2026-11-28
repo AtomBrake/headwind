@@ -35,6 +35,13 @@ document.querySelectorAll('.fr-quick [data-range]').forEach(function(btn) {
   });
 });
 
+// The row under a friend that asks before removing them (and whether to keep their segments): the × and its Cancel open and close it
+function toggleRow(id) {
+  var row = document.getElementById(id);
+  row.hidden = !row.hidden;
+  document.querySelectorAll('[aria-controls="' + id + '"]').forEach(function(b) { b.setAttribute('aria-expanded', String(!row.hidden)); });
+}
+
 function toggleEdit(btn, id) {
   var row = document.getElementById(id);
   row.hidden = !row.hidden;

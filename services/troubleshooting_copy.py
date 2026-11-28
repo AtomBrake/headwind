@@ -130,6 +130,8 @@ def _without_friends(db, tables):
     if 'friendId' in _cols(db, 'Segment'):
         db.execute('DELETE FROM SegmentEffort WHERE segmentId IN (SELECT id FROM Segment WHERE friendId IS NOT NULL)')
         db.execute('DELETE FROM Segment WHERE friendId IS NOT NULL')
+    if 'SegmentSource' in tables:           # the friends' own copies of segments: what they sent, ours kept or not
+        db.execute('DELETE FROM SegmentSource')
     if 'SharedFood' in tables:
         db.execute('DELETE FROM SharedFood WHERE friendId IS NOT NULL')
     if 'Challenge' in tables:

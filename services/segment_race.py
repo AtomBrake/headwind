@@ -4,8 +4,7 @@ standing on points by place.
 
 The segments go with the challenge as their shapes (ChallengeSegment), not as ids: our feed sends only our own segments (routes/friends.feed), so
 the 'challenge' line carries them, and a friend who joined passes them on to a third rider. Each instance finds its own segment for each shape
-(find_local): same family, both ends within TOLERANCE_M, a length within LENGTH_TOL, and a shape that runs along the local one (_shape_gap), so a
-sibling with the same ends (services/segments.siblings_of) isn't taken for it. Our own segment first, then a friend's. With none, the shape is
+(find_local, by services/segments.same_segment), so a sibling with the same ends isn't taken for it. Our own segment first, then a friend's. With none, the shape is
 added as a segment of the friend whose line brought it, challengeOnly=1 and matchPending=1: the friend sync's pending pass matches every activity
 against it, it is never sent on, it isn't on the Segments page, and it goes when no race refers to it (drop_orphans). If the friend later sends
 the same segment as a 'segment' line, routes/friends._store_segment takes that row over (take_over).
@@ -19,14 +18,10 @@ import json
 from datetime import date
 
 from services import sports
-from services.segments import (CHECKPOINT_M, TOLERANCE_M, _near, _offsets, _off_line, _path_length_m, _sample_checkpoints, _window, clean_polyline,
-                               seg_sport, siblings_of, valid_coord)
+from services.segments import TOLERANCE_M, _path_length_m, _window, clean_polyline, same_segment, seg_sport, valid_coord
 
 MAX_SEGMENTS = 5
 POINTS = (10, 8, 6, 5, 4, 3, 2, 1)       # by place on each segment; ninth and lower score nothing
-LENGTH_TOL = 0.05                        # a local segment's length within this share of the sent one's
-SHAPE_APART_M = 20                       # two shapes are one line while neither runs further than this from the other ...
-SHAPE_RUN_M = 20                         # ... for more than this far in a row. A sibling runs 25-40 m away for hundreds of metres
 CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'ride': 'ride', 'foot': 'foot'}   # a race's class, and the segments (and Challenge.sport) it has
 CLASS_LABELS = {'bike': sports.CLASS_LABELS['bike'], 'ebike': sports.CLASS_LABELS['ebike'], 'ride': 'All rides', 'foot': sports.CLASS_LABELS['foot']}
 CLASS_ICONS = {**sports.CLASS_ICONS, 'ride': '🚴⚡'}
@@ -98,46 +93,6 @@ def clean(obj):
             'sourceSegId': src if isinstance(src, int) and not isinstance(src, bool) else None}
 
 
-def _longest_apart(offsets):
-    run = best = prev = 0.0
-    for step, off in offsets:
-        run = run + step if off > SHAPE_APART_M and prev > SHAPE_APART_M else 0.0
-        best = max(best, run)
-        prev = off
-    return best
-
-
-def _shape_gap(a, b):
-    """The mean distance in metres of shape a from shape b (lists of [lat, lng]) when they're one line, else None. One line: a's checkpoints
-    within CHECKPOINT_M of b, and neither runs further than SHAPE_APART_M from the other for more than SHAPE_RUN_M (a sibling, the other way
-    down the same hill 25-40 m off, passes the checkpoints but not that)."""
-    if any(_off_line(p[0], p[1], b) > CHECKPOINT_M for p in _sample_checkpoints(json.dumps(a))):
-        return None
-    ab, ba = _offsets(a, 0, len(a) - 1, b), _offsets(b, 0, len(b) - 1, a)
-    if _longest_apart(ab) > SHAPE_RUN_M or _longest_apart(ba) > SHAPE_RUN_M:
-        return None
-    length = sum(step for step, _ in ab)
-    return sum(step * off for step, off in ab) / length if length else 0.0
-
-
-def _same(sent, local, pool):
-    """How far apart (a sort key, lower is nearer) when the local segment row is the sent shape, else None. A sent shape with no line is only
-    the local one when that has no siblings (nothing to tell them apart by)."""
-    if seg_sport(local) != sent['family']:
-        return None
-    if _near(_window(sent['startLat'], sent['startLng'], TOLERANCE_M), local['startLat'], local['startLng'], TOLERANCE_M) is None \
-            or _near(_window(sent['endLat'], sent['endLng'], TOLERANCE_M), local['endLat'], local['endLng'], TOLERANCE_M) is None:
-        return None
-    if not local['distanceM'] or abs(local['distanceM'] - sent['distanceM']) > LENGTH_TOL * sent['distanceM']:
-        return None
-    mine, theirs = clean_polyline(sent['polyline']), clean_polyline(local['polyline'])
-    if not mine:
-        return 0.0 if not siblings_of(local, pool) else None
-    if not theirs:
-        return None
-    return _shape_gap(mine, theirs)
-
-
 def find_local(db, sent):
     """The id of the local segment that is this sent shape (clean), or None: ours first, then a friend's, then one already here only for a
     race; the nearest shape of those."""
@@ -146,7 +101,7 @@ def find_local(db, sent):
                       [w[0] - w[2], w[0] + w[2], w[1] - w[3], w[1] + w[3], sent['family']]).fetchall()
     best = None
     for s in near:
-        gap = _same(sent, s, near)
+        gap = same_segment(sent, s, near)
         if gap is None:
             continue
         key = (2 if s['challengeOnly'] else 1 if s['friendId'] else 0, gap, s['id'])
@@ -164,7 +119,7 @@ def take_over(db, friend_id, sent, source_id):
         w = _window(sent['startLat'], sent['startLng'], TOLERANCE_M)
         near = db.execute("SELECT * FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ?",
                           [w[0] - w[2], w[0] + w[2], w[1] - w[3], w[1] + w[3], sent['family']]).fetchall()
-        hits = sorted((g, s['id']) for s in near if s['challengeOnly'] for g in [_same(sent, s, near)] if g is not None)
+        hits = sorted((g, s['id']) for s in near if s['challengeOnly'] for g in [same_segment(sent, s, near)] if g is not None)
         sid = hits[0][1] if hits else None
     if sid is None:
         return None
@@ -266,16 +221,19 @@ def line_segments(db, challenge_id, zones=None):
 
 def pickable(db, rider_id):
     """The segments the start form offers: our own and friends', not ones here only for a race, and not one that starts or ends in the rider's
-    privacy zones. [{id, name, family, distanceM, elevationGainM, friend}] by family, then name."""
-    from services import privacy_zones
+    privacy zones. One row for one segment, however many have it (services/segment_sources), with who has it: holders, "Yours and Sam's" or
+    "From Sam and Alex", None for one only ours. [{id, name, family, distanceM, elevationGainM, holders}] by family, then name."""
+    from services import privacy_zones, segment_sources
     zones = privacy_zones.hider(db, rider_id)
+    held = segment_sources.holders(db)
     out = []
     for s in db.execute('''SELECT s.id, s.name, COALESCE(s.sport, 'ride') AS family, s.distanceM, s.elevationGainM, s.startLat, s.startLng,
-                                  s.endLat, s.endLng, f.name AS friend FROM Segment s LEFT JOIN Friend f ON f.id = s.friendId
+                                  s.endLat, s.endLng FROM Segment s
                            WHERE COALESCE(s.challengeOnly, 0) = 0 ORDER BY family, s.name COLLATE NOCASE, s.id'''):
         if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
             continue
-        out.append({k: s[k] for k in ('id', 'name', 'family', 'distanceM', 'elevationGainM', 'friend')})
+        out.append({**{k: s[k] for k in ('id', 'name', 'family', 'distanceM', 'elevationGainM')},
+                    'holders': (held.get(s['id']) or {}).get('label')})
     return out
 
 

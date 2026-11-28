@@ -909,10 +909,10 @@ def _ensure_service_tables(db):
     """The tables each service keeps for itself, made or brought up to date by its own ensure_schema (as the services also do before using them).
     Every start, after the steps: a service's new column goes in its ensure_schema, as before. Does not commit."""
     from services import (best_efforts, challenges, connect, contacts, duplicates, feed_tokens, garmin_changes, garmin_failures, gear, goals, jobs,
-                          kit, live_share, photos, privacy_zones, reimport, sport_fix, sport_guess, sport_records, strava_export, strava_gear, streams,
-                          tasks)
+                          kit, live_share, photos, privacy_zones, reimport, segment_sources, sport_fix, sport_guess, sport_records, strava_export,
+                          strava_gear, streams, tasks)
     for mod in (streams, sport_records, best_efforts, duplicates, gear, kit, strava_gear, photos, feed_tokens, tasks, garmin_failures, reimport,
-                strava_export, sport_fix, sport_guess, garmin_changes, goals, challenges, connect, jobs, live_share, contacts, privacy_zones):
+                strava_export, sport_fix, sport_guess, garmin_changes, goals, challenges, connect, jobs, live_share, contacts, privacy_zones, segment_sources):
         mod.ensure_schema(db)
 
 
@@ -1668,6 +1668,18 @@ def _step_20(db):
     db.execute('UPDATE ChallengeMember SET ref = lower(hex(randomblob(8))) WHERE ref IS NULL')     # how the others in it will name them
 
 
+def _step_21(db):
+    """One row for one segment, however many have it (services/segment_sources.py): SegmentSource, a friend's segment line by its id there,
+    made for every friend's segment here; then each friend's segment that is the same as another (services/segments.same_segment) merged into
+    it, ours first, else the oldest, with its sources, race links and efforts. Segment.friendId stays filled, the friend whose copy the row
+    follows (NULL for ours, as before), so an older Headwind still sends ours, and still says "from Sam" and drops it with Sam; it only adds a
+    second friend's copy again."""
+    from services import segment_sources
+    n = segment_sources.merge_all(db)
+    if n:
+        logging.getLogger(__name__).warning('Segments: %d copies of the same segment made one with the other', n)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1730,6 +1742,7 @@ STEPS = (
     (_step_18, False),
     (_step_19, False),
     (_step_20, False),
+    (_step_21, False),
 )
 LATEST = len(STEPS)
 

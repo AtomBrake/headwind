@@ -55,11 +55,19 @@
         <td data-sort="{{ s.name }}">
           <div style="font-weight:600;">
             <a href="{{ url_for('segments.detail', sid=s.id, only=only) }}">{{ s.name }}</a>
-            {% if s.friend_name %}
+            {% set h = held.get(s.id) %}
+            {% if h and h.label %}
             <span style="font-size:0.7rem; font-weight:400; background:var(--accent-soft);
                          color:var(--accent); border:1px solid var(--accent-line);
                          border-radius:999px; padding:0.1rem 0.45rem; margin-left:0.4rem;
-                         vertical-align:middle;">from {{ s.friend_name }}</span>
+                         vertical-align:middle;">{{ h.label }}</span>
+            {% endif %}
+            {% if h and not h.mine %}
+            <form method="POST" action="{{ url_for('segments.keep', sid=s.id) }}" style="display:inline;">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button class="btn btn-secondary btn-sm" style="margin-left:0.3rem;padding:0.05rem 0.45rem;font-size:0.7rem;vertical-align:middle;"
+                      title="Add it to your segments: it stays if they go, can be renamed and goes to your friends">+ Mine</button>
+            </form>
             {% endif %}
           </div>
           {% if s.pr_date %}
