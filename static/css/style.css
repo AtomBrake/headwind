@@ -1170,12 +1170,54 @@ body.bulk-mode { padding-bottom: 6rem; }
 .more-filters-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.5rem 0.75rem; margin-top: 0.4rem; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 0.75rem; margin-top: 0.8rem; font-size: 0.8125rem; color: var(--text-muted); }
 
-/* The Challenges page's form: a segment race's fields, or a total's (static/js/challenges.js) */
-#challengeForm .race-only { display: none; }
-#challengeForm.race-form .race-only { display: block; }
-#challengeForm.race-form .total-only { display: none; }
-.race-picks .check[hidden] { display: none; }
-.race-picks { max-height: 14rem; overflow-y: auto; padding: 0.3rem; border: 1px solid var(--border); border-radius: 0.4rem; }
+/* The Challenges page: the way to the race picker above the short form */
+.race-start { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin: 0.6rem 0 0.9rem; padding: 0.6rem 0.8rem;
+              background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 0.5rem; font-size: 0.875rem; }
+/* Starting a segment race (templates/challenge_new.html, static/js/challenge_new.js): steps, the list and map, the tray */
+.rp-steps { display: flex; gap: 0.4rem; margin: 0 0 1rem; padding: 0; list-style: none; font-size: 0.8125rem; }
+.rp-steps li { flex: 1; padding: 0.45rem 0.6rem; border-radius: 0.4rem; background: var(--inset-bg); color: var(--text-muted); }
+.rp-steps li.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.rp-steps li.done { color: var(--text); }
+.rp-step[hidden] { display: none; }
+.rp-who { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; }
+.rp-who .check { margin: 0; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 0.5rem; }
+.rp-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+#rpMap { height: 520px; border-radius: 0.5rem; position: sticky; top: 1rem; }
+.rp-tools { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; margin-bottom: 0.5rem; }
+.rp-tools input[type=search] { flex: 1 1 12rem; min-width: 0; }
+.rp-list { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; border: 1px solid var(--border); border-radius: 0.5rem; }
+.rp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.2rem 0.6rem; align-items: center; padding: 0.55rem 0.7rem; cursor: pointer; }
+.rp-row + .rp-row { border-top: 1px solid var(--divider); }
+.rp-row:hover, .rp-row.lit { background: var(--hover-tint); }
+.rp-row.picked { background: var(--accent-soft); }
+.rp-row.full { opacity: 0.55; cursor: not-allowed; }
+.rp-row input { margin: 0; width: 1.1rem; height: 1.1rem; }
+.rp-name { font-weight: 600; overflow-wrap: anywhere; }
+.rp-meta { grid-column: 2 / 4; font-size: 0.8125rem; color: var(--text-muted); }
+.rp-faces { display: flex; gap: 2px; }
+.rp-faces .rider-avatar, .rp-faces .rider-initial { width: 22px; height: 22px; font-size: 0.625rem; }
+.rp-empty { padding: 1rem; color: var(--text-muted); }
+.rp-tray { margin-bottom: 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--accent-line); border-radius: 0.5rem; background: var(--card-bg); }
+.rp-tray-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 0.8rem; font-size: 0.875rem; }
+.rp-tray ol { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.rp-tray li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+.rp-tray li .rp-name { flex: 1; min-width: 0; font-weight: 500; }
+.rp-tray li .hint { white-space: nowrap; }
+.rp-tray button { min-width: 2rem; }
+.rp-nav { display: flex; gap: 0.6rem; align-items: center; margin-top: 1rem; }
+.rp-nav .hint { flex: 1; }
+@media (max-width: 900px) {
+  .rp-pick { grid-template-columns: 1fr; }
+  #rpMap { position: static; height: 260px; }
+  #rpMapBox.folded #rpMap { display: none; }
+  .rp-list { max-height: none; overflow: visible; }
+  .rp-row { padding: 0.75rem 0.7rem; }
+  .rp-row input { width: 1.4rem; height: 1.4rem; }
+  .rp-step2 > .rp-tray { order: 9; position: sticky; bottom: 0; z-index: 500; margin: 0.8rem -0.2rem 0; box-shadow: var(--shadow); }
+  .rp-step2 > .rp-tray ol { max-height: 30vh; overflow-y: auto; }
+}
+.rp-step2 { display: flex; flex-direction: column; }
+@media (min-width: 901px) { #rpMapFold { display: none; } .rp-pick > #rpMapBox { order: 2; } }
 .race-segs { margin: 0.5rem 0 0; padding-left: 1.2rem; }
 .race-segs li + li { margin-top: 0.1rem; }
 /* A segment race's page (templates/challenge_race.html) */

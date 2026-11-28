@@ -5,7 +5,7 @@
 
 {% block parent %}<a href="{{ url_for('segments.index', sport=family, only=only) }}">Segments</a>{% endblock %}
 {% block topbar_actions %}
-  {% if can_race %}<a class="btn btn-primary" href="{{ url_for('challenges.index', segment=seg.id) }}#startChallenge"
+  {% if can_race %}<a class="btn btn-primary" href="{{ url_for('challenges.new_race', kind='segments', segment=seg.id) }}"
      title="Start a segment race with friends on this segment (and up to four more)">Race this segment</a>{% endif %}
   {% if not seg.friend_name and not seg.challengeOnly %}
   <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" style="display:inline;"
