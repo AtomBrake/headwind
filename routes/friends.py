@@ -11,7 +11,7 @@ from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_t
 log = logging.getLogger(__name__)
 
 from database import get_db, query_db
-from services.segments import scan_activity_against_segments, scan_all_activities, _refresh_prs, seg_sport, siblings_of
+from services.segments import scan_activity_against_segments, scan_all_activities, _refresh_prs, siblings_of
 from services.limits import LimitExceeded, bounded_lines
 from services.peer_http import open_peer
 from services import feed_tokens, jobs, logs, privacy_zones, qr, sanity, sports, vault
@@ -268,6 +268,9 @@ def index():
         LEFT JOIN Rider r ON r.id = f.riderId
         ORDER BY f.name
     ''')]
+    from services import segment_sources
+    for f in friends:
+        f['segments'] = segment_sources.counts(get_db(), f['id'])
 
     syncing = syncing_now(get_db())
     from services import external_url
@@ -611,9 +614,9 @@ def delete(fid):
         db.execute('DELETE FROM Activity WHERE riderId=?', [friend['riderId']])
         db.execute('DELETE FROM RiderSettings WHERE riderId=?', [friend['riderId']])    # none is made for one, but a rider's row goes with it
         db.execute('DELETE FROM Rider WHERE id=?', [friend['riderId']])
-    # Segments imported from this friend, and every effort on them: nothing turns SQLite's foreign keys on, so ON DELETE CASCADE never runs
-    db.execute('DELETE FROM SegmentEffort WHERE segmentId IN (SELECT id FROM Segment WHERE friendId=?)', [fid])
-    db.execute('DELETE FROM Segment WHERE friendId=?', [fid])
+    # Their segments: the ones only they send go, with every effort on them, unless kept (they're ours then); one someone else sends stays
+    from services import segment_sources
+    segment_sources.forget_friend(db, fid, keep=request.form.get('keepSegments') == '1')
     from services import challenges
     challenges.forget_friend(db, fid)                  # after their segments: a race on one of them finds or adds it again
     db.execute('DELETE FROM Friend WHERE id=?', [fid])
@@ -623,6 +626,21 @@ def delete(fid):
         _refresh_prs(db, sid)          # the ones still here: the friend's own segments went with them
     db.commit()
 
+    return redirect(url_for('friends.index'))
+
+
+@bp.route('/friends/<int:fid>/keep-segments', methods=['POST'])
+def keep_segments(fid):
+    """Keep all of a friend's segments (services/segment_sources.keep_all): ours from now on, staying when they go."""
+    db = get_db()
+    friend = query_db('SELECT name FROM Friend WHERE id=?', [fid], one=True)
+    if not friend:
+        abort(404)
+    from services import segment_sources
+    n = segment_sources.keep_all(db, fid)
+    db.commit()
+    flash(f"{n} of {friend['name']}'s segment{'' if n == 1 else 's'} kept: they're yours now, and stay if {friend['name']} goes."
+          if n else f"{friend['name']}'s segments are all yours already.", 'success')
     return redirect(url_for('friends.index'))
 
 
@@ -783,46 +801,10 @@ def _read_feed(db, pull, resp):
 
 
 def _store_segment(db, friend_id, obj):
-    """One of the friend's segments. Marked matchPending when it is new or where it is, its length or its family changed: every sync sends
-    every segment, and only those are matched again. Returns False for one that is ignored."""
-    from services.segments import clean_polyline, valid_coord
-    _sc = valid_coord(obj.get('startLat'), obj.get('startLng'))
-    _ec = valid_coord(obj.get('endLat'), obj.get('endLng'))
-    if not _sc or not _ec:
-        return False                       # a friend's segment with impossible coordinates is ignored
-    _fam = seg_sport({'sport': obj.get('family') or obj.get('sport')})     # 0.7.3 sent 'eride' for e-bike segments, older versions 'run' for foot
-    _shape = clean_polyline(obj.get('polyline'))
-    _poly = json.dumps(_shape) if _shape else None
-    def _row():
-        return db.execute(
-            "SELECT id, startLat, startLng, endLat, endLng, distanceM, polyline, COALESCE(sport, 'ride') "
-            'FROM Segment WHERE friendId=? AND sourceSegId=?',
-            [friend_id, obj['id']]
-        ).fetchone()
-    existing = _row()
-    if not existing:
-        # One we added for a race from someone's challenge line (services/segment_race): this is it, so it becomes theirs, not a second copy
-        from services import segment_race
-        sent = segment_race.clean({**obj, 'family': _fam, 'polyline': _poly})
-        if sent and segment_race.take_over(db, friend_id, sent, obj['id']):
-            existing = _row()
-    if existing:
-        changed = tuple(existing[1:]) != (_sc[0], _sc[1], _ec[0], _ec[1], obj.get('distanceM'), _poly, _fam)
-        db.execute('''UPDATE Segment SET name=?, startLat=?, startLng=?, endLat=?, endLng=?, challengeOnly=0,
-                          distanceM=?, elevationGainM=?, polyline=?, sport=?, matchPending=MAX(COALESCE(matchPending, 0), ?) WHERE id=?''', [
-            obj.get('name'), _sc[0], _sc[1], _ec[0], _ec[1],
-            obj.get('distanceM'), obj.get('elevationGainM'), _poly, _fam, int(changed),
-            existing[0],
-        ])
-    else:
-        db.execute('''INSERT INTO Segment (name, startLat, startLng, endLat, endLng,
-                          distanceM, elevationGainM, polyline, friendId, sourceSegId, sport, matchPending)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,1)''', [
-            obj.get('name'), _sc[0], _sc[1], _ec[0], _ec[1],
-            obj.get('distanceM'), obj.get('elevationGainM'), _poly,
-            friend_id, obj['id'], _fam,
-        ])
-    return True
+    """One of the friend's segments: a segment of theirs here, or another source of one here already, ours or another friend's
+    (services/segment_sources.store). Returns False for one that is ignored."""
+    from services import segment_sources
+    return segment_sources.store(db, friend_id, obj) is not None
 
 
 def _store_ride(db, friend_id, rider_id, obj):

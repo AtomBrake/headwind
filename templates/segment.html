@@ -1,14 +1,26 @@
 {% extends 'base.html' %}
 
 {% block title %}{{ seg.name }}{% endblock %}
-{% block page_title %}🏁 {{ seg.name }} <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); margin-left:0.4rem; vertical-align:middle;">{{ family_label }}</span>{% if seg.friend_name %} <span style="font-size:0.75rem; font-weight:400; background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-line); border-radius:999px; padding:0.15rem 0.6rem; margin-left:0.5rem; vertical-align:middle;">from {{ seg.friend_name }}</span>{% endif %}{% endblock %}
+{% block page_title %}🏁 {{ seg.name }} <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); margin-left:0.4rem; vertical-align:middle;">{{ family_label }}</span>{% if held.label and not seg.challengeOnly %} <span class="seg-held-pill" style="font-size:0.75rem; font-weight:400; background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-line); border-radius:999px; padding:0.15rem 0.6rem; margin-left:0.5rem; vertical-align:middle;">{{ held.label }}</span>{% endif %}{% endblock %}
 
 {% block parent %}<a href="{{ url_for('segments.index', sport=family, only=only) }}">Segments</a>{% endblock %}
 {% block topbar_actions %}
   {% if can_race %}<a class="btn btn-primary" href="{{ url_for('challenges.new_race', kind='segments', segment=seg.id) }}"
      title="Start a segment race with friends on this segment (and up to four more)">Race this segment</a>
   <button type="button" class="btn btn-secondary" id="raceAdd" hidden data-click="rdAdd()">Add to a race</button>{% endif %}
-  {% if not seg.friend_name and not seg.challengeOnly %}
+  {% if not mine and not seg.challengeOnly %}
+  <form method="POST" action="{{ url_for('segments.keep', sid=seg.id) }}" style="display:inline;">
+    <button class="btn btn-secondary" title="Keep it if {{ held.friends | map('last') | join(' and ') or 'they' }} go or stop sharing it, rename it, and share it with your friends">Add to my segments</button>
+  </form>
+  {% endif %}
+  {% if mine %}
+  <details class="seg-rename">
+    <summary class="btn btn-secondary">Rename</summary>
+    <form method="POST" action="{{ url_for('segments.rename', sid=seg.id) }}">
+      <input name="name" type="text" value="{{ seg.name }}" maxlength="200" required aria-label="The segment's name">
+      <button class="btn btn-primary">Save</button>
+    </form>
+  </details>
   <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" style="display:inline;"
         data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport.">
     <input type="hidden" name="sport" value="{{ 'ride' if family == 'foot' else 'foot' }}">
@@ -27,6 +39,16 @@
 {% block head %}
   <script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>
   {% include '_maps.html' %}
+<style>
+  .seg-rename { display:inline-block; position:relative; }
+  .seg-rename > summary { list-style:none; }
+  .seg-rename > summary::-webkit-details-marker { display:none; }
+  .seg-rename[open] > form { position:absolute; right:0; top:calc(100% + 0.3rem); z-index:20; display:flex; gap:0.4rem; padding:0.6rem;
+                             background:var(--card-bg); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 12px var(--shadow); }
+  .seg-rename input { width:16rem; max-width:60vw; }
+  .seg-split { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-top:0.6rem; }
+  @media (max-width: 700px) { .seg-held-pill { display:none; } }     /* no room beside the name: the card under it says the same */
+</style>
 {% endblock %}
 
 {% block content %}
@@ -36,6 +58,32 @@
 {% if races %}
 <div class="card" style="margin-bottom:1rem;">
   {% if seg.challengeOnly %}Here only for {% else %}In {% endif %}{% for r in races %}{% if not loop.first %}{{ ', ' if not loop.last else ' and ' }}{% endif %}the race <a href="{{ url_for('challenges.race', cid=r.id) }}">{{ r.name }}</a>{% endfor %}{% if seg.challengeOnly %}: a friend’s segment that came with it, not on your Segments page. It goes when the race does{% endif %}.
+</div>
+{% endif %}
+
+{% if held.friends and not seg.challengeOnly %}
+<div class="card seg-held" style="margin-bottom:1rem;">
+  {% set names = held.friends | map('last') | list %}
+  {% if mine %}
+  <b>{{ held.label }}.</b> {{ names | join(' and ') }} {{ 'sends' if names | length == 1 else 'send' }} you this segment too, so it’s one segment here: one leaderboard, and a PR each.
+  {% elif names | length > 1 %}
+  <b>{{ held.label }}.</b> They each send you this segment, so it’s one segment here, with {{ names[0] }}’s name for it.
+  Add it to your segments to keep it if they go, rename it and share it.
+  {% else %}
+  <b>{{ held.label }}.</b> Add it to your segments to keep it if {{ names[0] }} goes or stops sharing it, rename it, and share it with your friends.
+  {% endif %}
+  {% if held.split %}
+  <div class="seg-split">
+    <span class="hint">Taken for the same segment by its start, finish, length and line. Not the same one?</span>
+    {% for fid, name in held.split %}
+    <form method="POST" action="{{ url_for('segments.split', sid=seg.id) }}"
+          data-confirm="Make {{ name }}’s copy a segment of its own? Its efforts are found again on your activities and theirs; this one keeps its own.">
+      <input type="hidden" name="friend" value="{{ fid }}">
+      <button class="btn btn-secondary btn-sm">Not the same as {{ name }}’s</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 {% endif %}
 

@@ -48,6 +48,7 @@
   .fr-news a { color:inherit; text-decoration:underline; }
   .fr-x { background:none; border:none; cursor:pointer; color:var(--text-muted); font-size:1.1rem; line-height:1; padding:0.2rem 0.4rem; }
   .fr-x:hover { color:var(--danger); }
+  .fr-keep { display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; }
 
   .fr-new-token { margin-top:1rem; padding:0.9rem; border:1px solid var(--border); border-radius:8px; display:flex; gap:1.25rem; align-items:flex-start; flex-wrap:wrap; }
   .fr-new-token img { width:200px; height:200px; flex:none; background:var(--white); padding:6px; border-radius:10px; }
@@ -132,12 +133,36 @@
           <button type="button" data-click="syncFriend({{ f.id }}, this)" class="btn btn-secondary btn-sm"{% if f.id in syncing %} data-syncing="{{ f.id }}"{% endif %}>Sync</button>
           <button type="button" class="btn btn-secondary btn-sm" aria-expanded="false" data-click="toggleEdit(this, 'friend-{{ f.id }}')"
                   title="A new address or token for {{ f.name }}; their activities stay">Edit</button>
+          {% if f.segments.theirs %}
+          <button type="button" class="fr-x" title="Remove {{ f.name }}" aria-label="Remove {{ f.name }}" aria-expanded="false"
+                  aria-controls="remove-{{ f.id }}" data-click="toggleRow('remove-{{ f.id }}')">×</button>
+          {% else %}
           <form method="POST" action="{{ url_for('friends.delete', fid=f.id) }}"
-                data-confirm="Remove {{ f.name }}? Their activities and segments here are deleted; nothing changes on their own Headwind.">
+                data-confirm="Remove {{ f.name }}? Their activities here are deleted; nothing changes on their own Headwind.">
             <button type="submit" class="fr-x" title="Remove {{ f.name }}" aria-label="Remove {{ f.name }}">×</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% if f.segments.theirs %}
+      {% set n = f.segments.theirs %}
+      <tr class="fr-edit-row" id="remove-{{ f.id }}" data-follows hidden>
+        <td colspan="4">
+          <form method="POST" action="{{ url_for('friends.delete', fid=f.id) }}" class="fr-remove">
+            <p class="hint fr-note" style="margin:0 0 0.6rem;">Remove {{ f.name }}? Their activities here are deleted; nothing changes on their own Headwind.
+              {% if f.segments.only %}{% if f.segments.only == n %}{{ 'Their segment goes' if n == 1 else 'Their ' ~ n ~ ' segments go' }}{% else %}{{ f.segments.only }} of their {{ n }} segments go (the others someone else sends you too){% endif %},
+              with everyone’s times on {{ 'it' if f.segments.only == 1 else 'them' }}, unless you keep {{ 'it' if n == 1 else 'them' }}.
+              {% else %}Their segments stay: someone else sends you each of them too.{% endif %}</p>
+            <label class="check" style="margin-bottom:0.6rem;"><input type="checkbox" name="keepSegments" value="1"{% if f.segments.only %} checked{% endif %}>
+              Keep {{ f.name }}’s {{ n }} segment{{ '' if n == 1 else 's' }} as yours</label>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-danger">Remove {{ f.name }}</button>
+              <button type="button" class="btn btn-secondary" data-click="toggleRow('remove-{{ f.id }}')">Cancel</button>
+            </div>
           </form>
         </td>
       </tr>
+      {% endif %}
       <tr class="fr-edit-row" id="friend-{{ f.id }}" data-follows hidden>
         <td colspan="4">
           <p class="hint fr-note" style="margin:0 0 0.6rem;">Has {{ f.name }} moved their Headwind or sent you a new token? Paste the new code they made you,
@@ -158,6 +183,13 @@
             </label>
             <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Save</button>
           </form>
+          {% if f.segments.theirs %}
+          <p class="fr-or">{{ f.name }} sends you {{ f.segments.theirs }} segment{{ '' if f.segments.theirs == 1 else 's' }} you don’t have yourself.</p>
+          <form method="POST" action="{{ url_for('friends.keep_segments', fid=f.id) }}" class="fr-keep">
+            <button type="submit" class="btn btn-secondary" style="white-space:nowrap;">Keep all of {{ f.name }}’s segments</button>
+            <span class="hint">They become yours: they stay if {{ f.name }} goes or stops sharing them, can be renamed, and go to the friends you share segments with.</span>
+          </form>
+          {% endif %}
         </td>
       </tr>
       {% endfor %}

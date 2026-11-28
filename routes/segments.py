@@ -4,7 +4,7 @@ import logging
 from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, segment_race, whose
+from services import features, jobs, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import CLASS_ICONS, CLASS_LABELS, FAMILIES, FAMILY_ICONS, FAMILY_LABELS, class_sql, ebike_sql, family_of
@@ -166,14 +166,12 @@ def index():
         SELECT s.*,
                SUM(CASE WHEN e.id IS NOT NULL AND {keep} THEN 1 ELSE 0 END) AS effort_count,
                MIN(CASE WHEN {keep} THEN e.elapsedSecs END) AS best_secs,
-               MAX(CASE WHEN e.isPR=1 AND {keep} THEN e.activityDate END) AS pr_date,
-               f.name             AS friend_name
+               MAX(CASE WHEN e.isPR=1 AND {keep} THEN e.activityDate END) AS pr_date
         FROM Segment s
         LEFT JOIN SegmentEffort e ON e.segmentId = s.id
         LEFT JOIN SegActivity a ON a.id = e.activityId
         LEFT JOIN Bike b ON b.id = a.bikeId
         LEFT JOIN Rider r ON r.id = a.riderId
-        LEFT JOIN Friend f ON f.id = s.friendId
         WHERE (e.id IS NULL OR r.id = ?) AND COALESCE(s.sport, 'ride') = ? AND COALESCE(s.challengeOnly, 0) = 0
         GROUP BY s.id
         ORDER BY s.createdAt DESC
@@ -201,7 +199,9 @@ def index():
     counts = {r[0]: r[1] for r in db.execute("SELECT COALESCE(sport, 'ride'), COUNT(*) FROM Segment WHERE COALESCE(challengeOnly, 0) = 0 GROUP BY 1")}
     tabs = [{'family': f, 'label': FAMILY_LABELS[f], 'icon': FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in FAMILIES]
     only_links = _only_links('segments.index', only, sport='ride') if sport == 'ride' else []
-    return render_template('segments.html', segments=segs, kom_map=kom_map, sport=sport, tabs=tabs, only=only, only_links=only_links)
+    held = segment_sources.holders(db, [s['id'] for s in segs])          # who has each: "Yours and Sam's", "From Sam and Alex"
+    return render_template('segments.html', segments=segs, kom_map=kom_map, sport=sport, tabs=tabs, only=only, only_links=only_links,
+                           held=held)
 
 
 @bp.route('/segments/create', methods=['POST'])
@@ -254,12 +254,7 @@ def create():
 @bp.route('/segments/<int:sid>')
 def detail(sid):
     db  = get_db()
-    seg = query_db('''
-        SELECT s.*, f.name AS friend_name
-        FROM Segment s
-        LEFT JOIN Friend f ON f.id = s.friendId
-        WHERE s.id=?
-    ''', [sid], one=True)
+    seg = query_db('SELECT * FROM Segment WHERE id=?', [sid], one=True)
     if not seg:
         abort(404)
 
@@ -353,7 +348,10 @@ def detail(sid):
     can_race = features.on('challenges') and not seg['challengeOnly'] and any(p['id'] == sid for p in segment_race.pickable(db, whose.rider_id()))
     race_draft = {'rider': whose.rider_id(), 'url': url_for('challenges.new_race', kind='segments'), 'max': segment_race.MAX_SEGMENTS,
                   'seg': {'id': sid, 'name': seg['name'], 'family': family}} if can_race else None
-    return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data,
+    held = segment_sources.holders(db, [sid])[sid]
+    # Not the same: a friend's copy can come off a segment someone else (or we) has too (services/segment_sources.split)
+    held['split'] = [f for f in held['friends'] if held['mine'] or len(held['friends']) > 1]
+    return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=segment_sources.ours(seg),
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, on_foot=(family == 'foot'), laps=lap_numbers(efforts),
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
@@ -365,6 +363,7 @@ def detail(sid):
 def delete(sid):
     db = get_db()
     fam = db.execute("SELECT COALESCE(sport, 'ride') FROM Segment WHERE id=?", [sid]).fetchone()
+    db.execute('DELETE FROM SegmentSource WHERE segmentId=?', [sid])      # a friend who still sends it brings it back at their next sync
     db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
     db.execute('DELETE FROM Segment WHERE id=?', [sid])
     db.commit()
@@ -377,14 +376,53 @@ def set_sport(sid):
     its efforts go and every activity of the new family near it is matched again. A friend's segment keeps the family the friend gave it."""
     db = get_db()
     fam = request.form.get('sport')
-    seg = db.execute("SELECT COALESCE(sport, 'ride') AS sport, friendId FROM Segment WHERE id=?", [sid]).fetchone()
-    if not seg or fam not in FAMILIES or seg['friendId']:
+    seg = db.execute("SELECT COALESCE(sport, 'ride') AS sport, friendId, challengeOnly FROM Segment WHERE id=?", [sid]).fetchone()
+    if not seg or fam not in FAMILIES or not segment_sources.ours(seg):
         abort(400)
     if fam != seg['sport']:
         db.execute('UPDATE Segment SET sport=? WHERE id=?', [fam, sid])
         db.commit()
         queue_scan(db, [sid])                            # clears its efforts, matches the new family's activities, picks PRs
     return redirect(url_for('segments.detail', sid=sid))
+
+
+@bp.route('/segments/<int:sid>/keep', methods=['POST'])
+def keep(sid):
+    """Add a friend's segment to ours (services/segment_sources.keep). Back to the page it was asked from: the segment's, or the list."""
+    db = get_db()
+    if not segment_sources.keep(db, sid):
+        abort(400)
+    db.commit()
+    back = request.form.get('next')
+    return redirect(back if back and back.startswith('/segments') and not back.startswith('//') else url_for('segments.detail', sid=sid))
+
+
+@bp.route('/segments/<int:sid>/rename', methods=['POST'])
+def rename(sid):
+    """Rename one of our own segments (a friend's keeps the name they give it). It goes out on our feed with the new name."""
+    db = get_db()
+    seg = db.execute('SELECT friendId, challengeOnly FROM Segment WHERE id=?', [sid]).fetchone()
+    name = ' '.join((request.form.get('name') or '').split())[:200]
+    if not seg or not segment_sources.ours(seg) or not name:
+        abort(400)
+    db.execute('UPDATE Segment SET name=? WHERE id=?', [name, sid])
+    db.commit()
+    return redirect(url_for('segments.detail', sid=sid))
+
+
+@bp.route('/segments/<int:sid>/split', methods=['POST'])
+def split(sid):
+    """Not the same: a friend's copy, taken for this segment, comes off as a segment of its own (services/segment_sources.split)."""
+    db = get_db()
+    try:
+        friend_id = int(request.form.get('friend') or '')
+    except ValueError:
+        abort(400)
+    new = segment_sources.split(db, sid, friend_id)
+    if not new:
+        abort(400)
+    db.commit()
+    return redirect(url_for('segments.detail', sid=new))
 
 
 @bp.route('/segments/<int:sid>/efforts/<int:eid>/delete', methods=['POST'])

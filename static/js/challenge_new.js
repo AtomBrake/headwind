@@ -104,7 +104,7 @@ function rpRow(s, racers, full) {
     if (s.distanceM) meta.push((100 * s.elevationGainM / s.distanceM).toFixed(1) + '% avg');
   }
   meta.push(st.mine[0] ? 'you: ' + st.mine[0] + '×, last ' + fmtDate(st.mine[1]) : 'not done by you');
-  if (s.friend) meta.push(rpEsc(s.friend) + '’s');
+  if (s.holders) meta.push(rpEsc(s.holders));                // who has it: "From Sam and Alex", "Yours and Sam’s"
   var faces = racers.slice(1).map(function (rid) {
     var d = rpDone(s, rid), r = RP.riders[rid];
     return d[0] && r ? rpFace(r, r.name + ': ' + d[0] + '×, last ' + fmtDate(d[1])) : '';

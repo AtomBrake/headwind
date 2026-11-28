@@ -566,6 +566,77 @@ def siblings_of(seg, pool):
     return tuple(out)
 
 
+# ── The same segment ──
+# Two copies of one segment: a friend's segment line and ours, or two friends' (both imported the same Strava segments), or a race's shape
+# and the segment here (services/segment_race.find_local). The same family, both ends within TOLERANCE_M, lengths within LENGTH_TOL, and one
+# line: a sibling with the same ends 25-40 m off the other way down the hill (siblings_of) stays apart.
+
+LENGTH_TOL = 0.05       # b's length within this share of a's
+SHAPE_APART_M = 20      # two shapes are one line while neither runs further than this from the other ...
+SHAPE_RUN_M = 20        # ... for more than this far in a row. A sibling runs 25-40 m away for hundreds of metres
+
+
+def _longest_apart(offsets):
+    run = best = prev = 0.0
+    for step, off in offsets:
+        run = run + step if off > SHAPE_APART_M and prev > SHAPE_APART_M else 0.0
+        best = max(best, run)
+        prev = off
+    return best
+
+
+def _shape_gap(a, b):
+    """The mean distance in metres of shape a from shape b (lists of [lat, lng]) when they're one line, else None. One line: a's checkpoints
+    within CHECKPOINT_M of b, and neither runs further than SHAPE_APART_M from the other for more than SHAPE_RUN_M (a sibling, the other way
+    down the same hill 25-40 m off, passes the checkpoints but not that)."""
+    if any(_off_line(p[0], p[1], b) > CHECKPOINT_M for p in _sample_checkpoints(json.dumps(a))):
+        return None
+    ab, ba = _offsets(a, 0, len(a) - 1, b), _offsets(b, 0, len(b) - 1, a)
+    if _longest_apart(ab) > SHAPE_RUN_M or _longest_apart(ba) > SHAPE_RUN_M:
+        return None
+    length = sum(step for step, _ in ab)
+    return sum(step * off for step, off in ab) / length if length else 0.0
+
+
+def _field(s, key):
+    try:
+        return s[key]
+    except (KeyError, IndexError):
+        return None
+
+
+def family(s):
+    """The family of a segment row (its sport), or of a shape as a race or a source keeps it (its 'family')."""
+    return seg_sport({'sport': _field(s, 'family') or _field(s, 'sport')})
+
+
+def same_segment(a, b, pool=()):
+    """How far apart a and b are (a sort key, lower is nearer) when they are one segment, else None. Each is a Segment row or a shape as
+    services/segment_race.clean, SegmentSource or ChallengeSegment have it (its family in 'family'). pool: the segments around, for the
+    siblings: where either has no line there's nothing to tell it from a sibling by, so it's only the same when neither has one in the pool."""
+    if family(a) != family(b):
+        return None
+    try:
+        if _near(_window(a['startLat'], a['startLng'], TOLERANCE_M), b['startLat'], b['startLng'], TOLERANCE_M) is None \
+                or _near(_window(a['endLat'], a['endLng'], TOLERANCE_M), b['endLat'], b['endLng'], TOLERANCE_M) is None:
+            return None
+    except (TypeError, ValueError):
+        return None
+    da, db_ = _field(a, 'distanceM'), _field(b, 'distanceM')
+    if not da or not db_ or abs(db_ - da) > LENGTH_TOL * da:
+        return None
+    la, lb = clean_polyline(_field(a, 'polyline')), clean_polyline(_field(b, 'polyline'))
+    if la and lb:
+        return _shape_gap(la, lb)
+    ids = {_field(a, 'id'), _field(b, 'id')} - {None}
+    others = [g for g in pool if _field(g, 'id') not in ids]
+    for s in (a, b):
+        if siblings_of({'id': None, 'sport': family(s), 'startLat': s['startLat'], 'startLng': s['startLng'], 'endLat': s['endLat'],
+                        'endLng': s['endLng']}, others):
+            return None
+    return 0.0
+
+
 def match_segment_close(activity_streams_json, seg, siblings=()):
     """
     The forgiving second chance for a ride that follows a segment but is not PERFECTLY on it (a stop short of the end marker,

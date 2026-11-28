@@ -1,0 +1,340 @@
+"""Who has each segment. One Segment row for one segment, however many people have it: ours (made here, imported from our Strava export, or
+kept from a friend) and each friend whose feed sends it as a 'segment' line (routes/friends.feed). A friend's line is a SegmentSource: their
+segment's id on their instance, the segment here it is, and the shape and name they last sent. So a climb two of you imported from the same
+Strava segments is one row, with one set of efforts, one leaderboard and one PR each, listed once ("Yours and Sam's", "From Sam and Alex").
+
+Segment.friendId is NULL on ours. On one that isn't ours it is the friend whose copy the row follows, its lead (their name for it, their
+shape), with sourceSegId their id for it; the lead is one of the sources too. An older Headwind opening the database reads those two as it
+always did: ours are what it sends, a friend's says "from Sam" and goes when Sam does. It only can't tell the second friend's copy is the
+same one, and adds it again.
+
+A friend's line that isn't the same as anything here makes a new row, matched against every activity (matchPending). One that is the same
+as a segment here (services/segments.same_segment: same family, ends within TOLERANCE_M, length within 5%, one line) becomes another source
+of that one: ours first, then the nearest. When a friend changes their segment's shape, it moves only a segment they're the only source of
+and that isn't ours; otherwise their source comes off and is placed again, as a segment of its own or a source of another. **Not the same**
+(split) undoes a wrong guess: the source comes off as a segment of its own and is matched from scratch, and stays apart, being found by its
+source from then on. Removing a friend removes only their sources: a segment with nobody left that isn't ours goes, with its efforts.
+"""
+import json
+
+from services.segments import TOLERANCE_M, _refresh_prs, _window, clean_polyline, family, same_segment, valid_coord
+
+SHAPE = ('startLat', 'startLng', 'endLat', 'endLng', 'distanceM', 'polyline', 'family')     # a change in any of these is a move
+FIELDS = ('name', 'elevationGainM') + SHAPE
+
+
+def ensure_schema(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS SegmentSource (
+        friendId       INTEGER NOT NULL REFERENCES Friend(id),
+        sourceSegId    INTEGER NOT NULL,            -- the segment's id on the friend's instance
+        segmentId      INTEGER NOT NULL REFERENCES Segment(id),
+        name           TEXT,                        -- what they last sent: their name and shape for it
+        startLat       REAL NOT NULL,
+        startLng       REAL NOT NULL,
+        endLat         REAL NOT NULL,
+        endLng         REAL NOT NULL,
+        distanceM      REAL,
+        elevationGainM REAL,
+        polyline       TEXT,
+        family         TEXT NOT NULL,
+        createdAt      TEXT DEFAULT (datetime('now')),
+        PRIMARY KEY (friendId, sourceSegId)
+    )''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_segsource_segment ON SegmentSource(segmentId)')
+
+
+def ours(seg):
+    return seg['friendId'] is None and not seg['challengeOnly']
+
+
+def _num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f == f and abs(f) < 1e9 else None
+
+
+def clean_line(obj):
+    """A friend's 'segment' line, checked: the FIELDS and its 'id' there, or None for one with impossible ends or no id."""
+    s = valid_coord(obj.get('startLat'), obj.get('startLng'))
+    e = valid_coord(obj.get('endLat'), obj.get('endLng'))
+    src = obj.get('id')
+    if not s or not e or not isinstance(src, int) or isinstance(src, bool):
+        return None
+    shape = clean_polyline(obj.get('polyline'))
+    name = obj.get('name')
+    return {'id': src, 'name': str(name)[:200] if name is not None else None, 'startLat': s[0], 'startLng': s[1], 'endLat': e[0],
+            'endLng': e[1], 'distanceM': _num(obj.get('distanceM')), 'elevationGainM': _num(obj.get('elevationGainM')),
+            'polyline': json.dumps(shape) if shape else None,
+            # 0.7.3 sent 'eride' for e-bike segments, older versions 'run' for foot
+            'family': family({'family': obj.get('family') or obj.get('sport')})}
+
+
+def _near(db, s, challenge_only=False):
+    """The segments of s's family starting near s, wide enough for the siblings (siblings_of looks 2 x TOLERANCE_M out)."""
+    w = _window(s['startLat'], s['startLng'], 2 * TOLERANCE_M)
+    return db.execute(f"""SELECT * FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ?
+                          AND COALESCE(challengeOnly, 0) = ?""",
+                      [w[0] - w[2], w[0] + w[2], w[1] - w[3], w[1] + w[3], s['family'], int(challenge_only)]).fetchall()
+
+
+def find_same(db, s, skip=()):
+    """The id of the segment here (not one only for a race, not one in skip) that is s, or None: ours first, then the nearest shape."""
+    near = _near(db, s)
+    best = None
+    for g in near:
+        if g['id'] in skip:
+            continue
+        gap = same_segment(s, g, near)
+        if gap is not None:
+            key = (0 if ours(g) else 1, gap, g['id'])
+            best = key if best is None or key < best else best
+    return best[2] if best else None
+
+
+def _save_source(db, friend_id, s, segment_id):
+    db.execute(f'''INSERT INTO SegmentSource (friendId, sourceSegId, segmentId, {', '.join(FIELDS)}) VALUES (?,?,?,{','.join('?' * len(FIELDS))})
+                   ON CONFLICT(friendId, sourceSegId) DO UPDATE SET segmentId=excluded.segmentId,
+                   {', '.join(f'{k}=excluded.{k}' for k in FIELDS)}''', [friend_id, s['id'], segment_id, *(s[k] for k in FIELDS)])
+
+
+def _new_segment(db, friend_id, s):
+    """A row of the friend's for s, to be matched against every activity (the friend sync's pending pass)."""
+    return db.execute('''INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, elevationGainM, polyline, sport, friendId,
+                                              sourceSegId, matchPending) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)''',
+                      [s['name'] or 'Segment', s['startLat'], s['startLng'], s['endLat'], s['endLng'], s['distanceM'], s['elevationGainM'],
+                       s['polyline'], s['family'], friend_id, s['id']]).lastrowid
+
+
+def _lead_on(db, sid):
+    """Segment sid lost its lead (or its last source): the friend first in with it leads now, taking their name for it; with nobody left one
+    that isn't ours goes, with its efforts (a race on it finds or adds its segment again: segment_race.resolve). Ours stays as it is.
+    Returns True when it went. Does not commit."""
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    if not seg or seg['challengeOnly'] or ours(seg):
+        return False
+    srcs = db.execute('SELECT * FROM SegmentSource WHERE segmentId=? ORDER BY createdAt, rowid', [sid]).fetchall()
+    if any(r['friendId'] == seg['friendId'] and r['sourceSegId'] == seg['sourceSegId'] for r in srcs):
+        return False                                    # its lead is still there
+    if srcs:
+        n = srcs[0]
+        db.execute('UPDATE Segment SET friendId=?, sourceSegId=?, name=COALESCE(?, name) WHERE id=?', [n['friendId'], n['sourceSegId'], n['name'], sid])
+        return False
+    db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
+    db.execute('UPDATE ChallengeSegment SET segmentId=NULL WHERE segmentId=?', [sid])
+    db.execute('DELETE FROM Segment WHERE id=?', [sid])
+    return True
+
+
+def store(db, friend_id, obj):
+    """routes/friends._store_segment: one of the friend's 'segment' lines (every sync sends every one). Returns the id of the segment here it
+    is, or None for one that is ignored. A row that is new or moved is marked matchPending, and only those are matched again; a source added
+    to a segment already here needs nothing matched. Does not commit."""
+    s = clean_line(obj)
+    if not s:
+        return None
+    src = db.execute('SELECT * FROM SegmentSource WHERE friendId=? AND sourceSegId=?', [friend_id, s['id']]).fetchone()
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [src['segmentId']]).fetchone() if src else None
+    if src and seg:
+        moved = any(src[k] != s[k] for k in SHAPE)
+        _save_source(db, friend_id, s, seg['id'])
+        leads = not ours(seg) and seg['friendId'] == friend_id
+        alone = not db.execute('SELECT 1 FROM SegmentSource WHERE segmentId=? AND NOT (friendId=? AND sourceSegId=?)',
+                               [seg['id'], friend_id, s['id']]).fetchone()
+        if moved and not ours(seg) and alone:           # theirs alone: it moves with them, and is matched again
+            db.execute(f'''UPDATE Segment SET name=COALESCE(?, name), elevationGainM=?, startLat=?, startLng=?, endLat=?, endLng=?, distanceM=?,
+                              polyline=?, sport=?, friendId=?, sourceSegId=?, challengeOnly=0, matchPending=1 WHERE id=?''',
+                       [s['name'], s['elevationGainM'], s['startLat'], s['startLng'], s['endLat'], s['endLng'], s['distanceM'], s['polyline'],
+                        s['family'], friend_id, s['id'], seg['id']])
+            return seg['id']
+        if not moved or same_segment(s, seg, _near(db, s)) is not None:
+            if leads:
+                db.execute('UPDATE Segment SET name=COALESCE(?, name), elevationGainM=? WHERE id=?', [s['name'], s['elevationGainM'], seg['id']])
+            return seg['id']
+        # Moved off a segment someone else has too, or ours: their source comes off it, and is placed again below
+        db.execute('DELETE FROM SegmentSource WHERE friendId=? AND sourceSegId=?', [friend_id, s['id']])
+        _lead_on(db, seg['id'])
+        skip = {seg['id']}
+    else:
+        if src:                                         # its segment was deleted here: placed again
+            db.execute('DELETE FROM SegmentSource WHERE friendId=? AND sourceSegId=?', [friend_id, s['id']])
+        skip = set()
+    # A row of theirs from before sources (a database the merge step missed it in): theirs again
+    row = db.execute('SELECT id FROM Segment WHERE friendId=? AND sourceSegId=? AND COALESCE(challengeOnly, 0) = 0', [friend_id, s['id']]).fetchone()
+    sid = row[0] if row and row[0] not in skip else None
+    if sid is None:
+        # One added for a race from someone's challenge line (services/segment_race): this is it, so it becomes theirs, not a second copy
+        from services import segment_race
+        sent = segment_race.clean(s)
+        if sent:
+            sid = segment_race.take_over(db, friend_id, sent, s['id'])
+    if sid is None:
+        sid = find_same(db, s, skip)
+    if sid is None:
+        sid = _new_segment(db, friend_id, s)
+    _save_source(db, friend_id, s, sid)
+    return sid
+
+
+def forget_friend(db, friend_id, keep=False):
+    """A friend removed: their sources go. A segment someone else still sends, or ours, stays; the rest go with their efforts. keep: theirs
+    become ours first (keep_all), so all of them stay. Then anything still theirs (one here only for a race, a row from before sources) goes
+    too. Returns how many segments went. Does not commit."""
+    if keep:
+        keep_all(db, friend_id)
+    ids = [r[0] for r in db.execute('SELECT DISTINCT segmentId FROM SegmentSource WHERE friendId=?', [friend_id])]
+    db.execute('DELETE FROM SegmentSource WHERE friendId=?', [friend_id])
+    gone = sum(_lead_on(db, sid) for sid in ids)
+    # nothing turns SQLite's foreign keys on, so ON DELETE CASCADE never runs
+    left = [r[0] for r in db.execute('SELECT id FROM Segment WHERE friendId=?', [friend_id])]
+    for sid in left:
+        db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
+        db.execute('UPDATE ChallengeSegment SET segmentId=NULL WHERE segmentId=?', [sid])
+        db.execute('DELETE FROM Segment WHERE id=?', [sid])
+    return gone + len(left)
+
+
+def keep(db, sid):
+    """Add a friend's segment to ours: it stays when they go or stop sending it, can be renamed and goes out on our feed (with the privacy
+    zone check ours have). Their source stays, so it's still theirs as well. Returns False for one that is ours already or only for a race.
+    Does not commit."""
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    if not seg or seg['challengeOnly'] or ours(seg):
+        return False
+    db.execute('UPDATE Segment SET friendId=NULL, sourceSegId=NULL WHERE id=?', [sid])
+    if seg['matchPending']:                             # the friend sync matches only its friend's: the worker does this one
+        db.execute('UPDATE Segment SET matchPending=0 WHERE id=?', [sid])
+        from routes.segments import queue_scan
+        queue_scan(db, [sid])
+    return True
+
+
+def theirs(db, friend_id):
+    """The ids of the segments a friend sends that aren't ours: what keep_all would keep."""
+    return [r[0] for r in db.execute('''SELECT DISTINCT s.id FROM SegmentSource x JOIN Segment s ON s.id = x.segmentId
+                                        WHERE x.friendId=? AND s.friendId IS NOT NULL AND COALESCE(s.challengeOnly, 0) = 0''', [friend_id])]
+
+
+def keep_all(db, friend_id):
+    """keep() every segment the friend sends. Returns how many. Does not commit."""
+    return sum(keep(db, sid) for sid in theirs(db, friend_id))
+
+
+def split(db, sid, friend_id):
+    """**Not the same**: the friend's source comes off segment sid as a segment of its own, from the shape they last sent, matched from
+    scratch in the worker. From then on their line finds it by its source, so it stays apart. Returns the new segment's id, or None when
+    there's nothing to split it from (theirs is the only copy). Does not commit."""
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    src = db.execute('SELECT * FROM SegmentSource WHERE segmentId=? AND friendId=? ORDER BY createdAt, rowid', [sid, friend_id]).fetchone()
+    if not seg or not src:
+        return None
+    n = db.execute('SELECT COUNT(*) FROM SegmentSource WHERE segmentId=?', [sid]).fetchone()[0]
+    if not ours(seg) and n < 2:
+        return None
+    new = _new_segment(db, friend_id, {**dict(src), 'id': src['sourceSegId']})
+    db.execute('UPDATE Segment SET matchPending=0 WHERE id=?', [new])
+    db.execute('UPDATE SegmentSource SET segmentId=? WHERE friendId=? AND sourceSegId=?', [new, friend_id, src['sourceSegId']])
+    _lead_on(db, sid)
+    from routes.segments import queue_scan
+    queue_scan(db, [new])
+    return new
+
+
+# ── Who has it ──
+
+def _names(names):
+    return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+
+
+def label(mine, names):
+    """'Yours and Sam's', 'Yours, Sam's and Alex's', 'From Sam', 'From Sam and Alex'; None for one that is only ours."""
+    if mine:
+        return _names(['Yours'] + [f'{n}’s' for n in names]) if names else None
+    return f'From {_names(names)}' if names else None
+
+
+def holders(db, ids=None):
+    """{segment id: {'mine': bool, 'friends': [(friendId, name)], 'label': label()}} for the segments (ids, or all of them). A row of a
+    friend's from before sources counts that friend."""
+    where = f" WHERE s.id IN ({','.join('?' * len(ids))})" if ids is not None else ''
+    if ids is not None and not ids:
+        return {}
+    out = {}
+    for s in db.execute(f'SELECT s.id, s.friendId, s.challengeOnly FROM Segment s{where}', list(ids or [])):
+        out[s['id']] = {'mine': ours(s), 'friends': [], 'lead': s['friendId']}
+    for r in db.execute(f'''SELECT DISTINCT x.segmentId, f.id, f.name FROM SegmentSource x JOIN Friend f ON f.id = x.friendId
+                            JOIN Segment s ON s.id = x.segmentId{where} ORDER BY f.name COLLATE NOCASE''', list(ids or [])):
+        h = out.get(r[0])
+        if h is not None and r[1] not in [f[0] for f in h['friends']]:
+            h['friends'].append((r[1], r[2]))
+    lead_names = {r[0]: r[1] for r in db.execute('SELECT id, name FROM Friend')}
+    for h in out.values():
+        if not h['mine'] and h['lead'] and h['lead'] not in [f[0] for f in h['friends']] and h['lead'] in lead_names:
+            h['friends'].insert(0, (h['lead'], lead_names[h['lead']]))
+        h['label'] = label(h['mine'], [f[1] for f in h['friends']])
+    return out
+
+
+# ── The step that merges the ones already here ──
+
+def _cell(lat, lng):
+    return int(lat // 0.002), int(lng // 0.002)          # about 220 m by 140 m: a segment's same copy starts in this cell or one beside it
+
+
+def merge_into(db, gone, keep_id):
+    """Segment gone is keep_id: its sources, race links and efforts move across, then it goes and keep_id's PRs are picked again. An effort on
+    an activity keep_id has efforts on already is dropped (the same pass, timed on another copy of the shape). Does not commit."""
+    db.execute('UPDATE SegmentSource SET segmentId=? WHERE segmentId=?', [keep_id, gone])
+    db.execute('UPDATE ChallengeSegment SET segmentId=? WHERE segmentId=?', [keep_id, gone])
+    db.execute('''DELETE FROM SegmentEffort WHERE segmentId=? AND activityId IN (SELECT activityId FROM SegmentEffort WHERE segmentId=?)''',
+               [gone, keep_id])
+    db.execute('UPDATE OR IGNORE SegmentEffort SET segmentId=?, isPR=0 WHERE segmentId=?', [keep_id, gone])
+    db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [gone])
+    db.execute('DELETE FROM Segment WHERE id=?', [gone])
+    _refresh_prs(db, keep_id)
+
+
+def merge_all(db):
+    """Database step 21: a source for every friend's segment here, then each one that is the same as another merged into it (merge_into):
+    into ours, else into the oldest. Two of ours are never merged: each was made on purpose. Returns how many went. Does not commit."""
+    ensure_schema(db)
+    db.execute(f'''INSERT OR IGNORE INTO SegmentSource (friendId, sourceSegId, segmentId, {', '.join(FIELDS)})
+                   SELECT s.friendId, s.sourceSegId, s.id, {', '.join("COALESCE(s.sport, 'ride')" if k == 'family' else f's.{k}' for k in FIELDS)}
+                   FROM Segment s JOIN Friend f ON f.id = s.friendId
+                   WHERE s.sourceSegId IS NOT NULL AND COALESCE(s.challengeOnly, 0) = 0 ORDER BY s.id''')
+    rows = db.execute('''SELECT * FROM Segment WHERE COALESCE(challengeOnly, 0) = 0
+                         ORDER BY friendId IS NOT NULL, id''').fetchall()
+    every, kept = {}, {}
+    for s in rows:
+        every.setdefault(_cell(s['startLat'], s['startLng']), []).append(s)
+    gone = 0
+    for s in rows:
+        ci, cj = _cell(s['startLat'], s['startLng'])
+        cells = [(ci + i, cj + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+        if not ours(s):
+            pool = [g for c in cells for g in every.get(c, ())]
+            best = None
+            for g in (g for c in cells for g in kept.get(c, ())):
+                gap = same_segment(s, g, pool)
+                if gap is not None:
+                    key = (0 if ours(g) else 1, gap, g['id'])
+                    best = key if best is None or key < best else best
+            if best:
+                merge_into(db, s['id'], best[2])
+                gone += 1
+                continue
+        kept.setdefault((ci, cj), []).append(s)
+    return gone
+
+
+def counts(db, friend_id):
+    """What removing a friend would do to their segments: {'theirs': not ours (what keeping would keep), 'only': of those, the ones nobody
+    else sends (what removing them deletes)}."""
+    ids = theirs(db, friend_id)
+    if not ids:
+        return {'theirs': 0, 'only': 0}
+    marks = ','.join('?' * len(ids))
+    shared = {r[0] for r in db.execute(f'SELECT DISTINCT segmentId FROM SegmentSource WHERE segmentId IN ({marks}) AND friendId != ?',
+                                       [*ids, friend_id])}
+    return {'theirs': len(ids), 'only': len(ids) - len(shared)}
