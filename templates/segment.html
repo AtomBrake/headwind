@@ -6,7 +6,8 @@
 {% block parent %}<a href="{{ url_for('segments.index', sport=family, only=only) }}">Segments</a>{% endblock %}
 {% block topbar_actions %}
   {% if can_race %}<a class="btn btn-primary" href="{{ url_for('challenges.new_race', kind='segments', segment=seg.id) }}"
-     title="Start a segment race with friends on this segment (and up to four more)">Race this segment</a>{% endif %}
+     title="Start a segment race with friends on this segment (and up to four more)">Race this segment</a>
+  <button type="button" class="btn btn-secondary" id="raceAdd" hidden data-click="rdAdd()">Add to a race</button>{% endif %}
   {% if not seg.friend_name and not seg.challengeOnly %}
   <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" style="display:inline;"
         data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport.">
@@ -29,6 +30,8 @@
 {% endblock %}
 
 {% block content %}
+
+{% if can_race %}<div class="card race-draft" id="raceDraft" style="margin-bottom:1rem;" hidden></div>{% endif %}
 
 {% if races %}
 <div class="card" style="margin-bottom:1rem;">
@@ -245,4 +248,8 @@
   'trendDates': trend | map(attribute='activityDate') | list,
   'trendSecs': trend | map(attribute='elapsedSecs') | list} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/segment.js') }}"></script>
+{% if can_race %}
+<script type="application/json" id="raceDraftData">{{ race_draft | tojson }}</script>
+<script src="{{ url_for('static', filename='js/race_draft.js') }}"></script>
+{% endif %}
 {% endblock %}

@@ -1,7 +1,8 @@
 // Starting a segment race (templates/challenge_new.html, routes/challenges.new_race): three steps on one form. 1, who races: the class
 // (which efforts count) and the friends invited. 2, the segments: a list with a search, sorts and a map that follow each other, and a tray of
 // the picked ones in race order (up, down, out). 3, the dates and a name. The picks go as hidden `segments` fields in tray order, the order
-// services/segment_race.picked keeps; the rest are the short form's own fields, so challenges.start takes either.
+// services/segment_race.picked keeps; the rest are the short form's own fields, so challenges.start takes either. Opened from a race being
+// drafted (RP.draft, static/js/race_draft.js), the tray is that draft until the race is started.
 var RP = JSON.parse(document.getElementById('rpData').textContent);
 var rp = { step: 1, picks: RP.picks.slice(), map: null, layers: {}, shown: {}, fitted: null, lit: null };
 var RP_BY_ID = {};
@@ -189,6 +190,7 @@ function rpTray() {
   document.getElementById('rpPicked').innerHTML = rp.picks.map(function (id) { return '<input type="hidden" name="segments" value="' + id + '">'; }).join('');
   var name = document.getElementById('rpName');
   if (name) name.placeholder = segs.length ? 'Race: ' + segs[0].name : 'Race';
+  if (RP.draft) RaceDraft.save(RP.me, rpFamily(), segs.map(function (s) { return { id: s.id, name: s.name }; }));   // the tray is the draft
   rpRestyle();
 }
 
@@ -321,6 +323,7 @@ function rpInvite() { if (rp.step === 2) rpDraw(); }
 
 function rpSubmit() {
   if (!rp.picks.length) { rpGo(2); return false; }
+  if (RP.draft) RaceDraft.drop(RP.me);         // started: an error comes back with draft=1, and the tray saves it again
   return true;
 }
 

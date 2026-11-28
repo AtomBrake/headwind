@@ -350,13 +350,15 @@ def detail(sid):
                                             WHERE cs.segmentId=? AND c.dismissed=0 ORDER BY c.endDate DESC''', [sid])]
     diff_label, diff_colour, sub_segs = _difficulty(seg, all_segs)
 
+    can_race = features.on('challenges') and not seg['challengeOnly'] and any(p['id'] == sid for p in segment_race.pickable(db, whose.rider_id()))
+    race_draft = {'rider': whose.rider_id(), 'url': url_for('challenges.new_race', kind='segments'), 'max': segment_race.MAX_SEGMENTS,
+                  'seg': {'id': sid, 'name': seg['name'], 'family': family}} if can_race else None
     return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data,
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, on_foot=(family == 'foot'), laps=lap_numbers(efforts),
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
                            diff_colour=diff_colour, sub_segs=sub_segs, matching=scanning(db, sid), races=races,
-                           can_race=features.on('challenges') and not seg['challengeOnly'] and any(
-                               p['id'] == sid for p in segment_race.pickable(db, whose.rider_id())))
+                           can_race=can_race, race_draft=race_draft)
 
 
 @bp.route('/segments/<int:sid>/delete', methods=['POST'])

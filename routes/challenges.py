@@ -3,7 +3,8 @@ form addresses (/goals/challenges...) still answer here, so a page left open fro
 A segment race (services/segment_race.py) has a page of its own too, /challenges/<id>: the map of its segments, the overall table and a board
 for each segment. A segment race is started on /challenges/new?kind=segments (new_race), in steps: who races, the segments (a list with a
 search and a map, services/segment_race.candidates), then the dates and a name. It posts the short form's fields to start(), so either starts
-one. ?segment=<id> (more than one, in order) picks those first: the segment page's Race this segment, and the old /challenges?segment=<id>.
+one. ?segment=<id> (more than one, in order) picks those first: the segment page's Race this segment, an activity's Race these (its ticked
+segments in the order done), a race drafted with Add to a race (draft=1, static/js/race_draft.js) and the old /challenges?segment=<id>.
 Someone in a friend's challenge who isn't linked with us is listed under "Also in it", with Ask to link (services/connect.py)."""
 from urllib.parse import urlencode
 
@@ -94,7 +95,8 @@ def new_race():
               for k, v in found['riders'].items()}
     page = {'segments': found['segments'], 'riders': riders, 'me': rid,
             'tokens': [{'id': t['id'], 'name': t['name'], 'rider': pairs.get(t['id'])} for t in tokens],
-            'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY}
+            'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY,
+            'draft': request.args.get('draft') == '1'}     # opened from a race being drafted (static/js/race_draft.js): the tray keeps it
     return render_template('challenge_new.html', active_rider=active_rider, rid=rid, page=page, seg_class=seg_class,
                            seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS, class_hints=segment_race.CLASS_HINTS,
                            class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS, tokens=tokens,
@@ -134,6 +136,8 @@ def start():
     error = challenges.start_challenge(get_db(), rid, request.form)
     if error and request.form.get('from') == 'new':
         args = _race_args(rid, [s for s in request.form.getlist('segments') if s.isdigit()])
+        if request.form.get('draft') == '1':
+            args['draft'] = '1'
         return redirect(url_for('challenges.new_race', **args, segClass=request.form.get('segClass'), error=error))
     return _back(rid, error)
 

@@ -35,8 +35,11 @@ def test_handlers_call_functions_they_can_reach():
         text = _text(f)
         for m in re.finditer(r'data-(?:click|change|input|submit|keydown|error)="([^"]*)"', text):
             body = re.sub(r"\{\{.*?\}\}|\$\{[^}]*\}|'(?:[^'\\]|\\.)*'", '0', m.group(1))       # Jinja, ${...} and strings are values
+            line = text.count('\n', 0, m.start()) + 1
+            # actions.js runs calls only: `return f()` throws there, so f never runs and the default (a link's #, a form's post) goes ahead.
+            # A call that returns false cancels the default without it
+            assert not re.search(r'(?:^|;)\s*return\b', body), f'{f.name}:{line}: `return` in a handler: just the call, which returns false'
             for callee in re.findall(r'([A-Za-z_$][\w$.]*)\s*\(', body):
                 calls += 1
-                line = text.count('\n', 0, m.start()) + 1
                 assert callee.split('.')[0] in reachable, f'{f.name}:{line}: {callee}() is not a function a handler can reach'
     assert calls > 100

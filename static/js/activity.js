@@ -850,3 +850,25 @@ function saveNotes(rid) {
     }
   });
 }
+
+// Race these (the segment table's ticks, routes/activities.detail's race_ticks): the ticked segments to the race picker, in the order done
+// (data-order), which picks them in that order
+function raceTicked() {
+  return Array.prototype.slice.call(document.querySelectorAll('.race-tick:checked'))
+    .sort(function (a, b) { return Number(a.dataset.order) - Number(b.dataset.order); });
+}
+
+function raceTicks() {
+  var btn = document.getElementById('raceThese'), hint = document.getElementById('raceTheseHint');
+  var n = raceTicked().length, max = Number(btn.dataset.max);
+  if (!hint.dataset.idle) hint.dataset.idle = hint.textContent;
+  btn.disabled = !n || n > max;
+  btn.textContent = n ? '🏁 Race these ' + n : '🏁 Race these';
+  hint.textContent = n > max ? 'A race has at most ' + max + ' segments: untick ' + (n - max) + '.' : n ? 'In the order done; you can change it next.' : hint.dataset.idle;
+}
+
+function raceThese() {
+  var btn = document.getElementById('raceThese');
+  location.href = btn.dataset.url + raceTicked().map(function (t) { return '&segment=' + encodeURIComponent(t.value); }).join('');
+}
+window.addEventListener('pageshow', function () { if (document.getElementById('raceThese')) raceTicks(); });   // ticks the browser kept on Back
