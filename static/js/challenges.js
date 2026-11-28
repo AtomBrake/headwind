@@ -6,11 +6,16 @@ function challengeKind(sel) {
   raceClass(document.getElementById('chClass'));
 }
 
-// Only the segments of the class's family (rides for a bike or an e-bike, on foot for on foot); a ticked one of the other family is let go
+// Only the segments of the class's family (rides for a bike, an e-bike or all rides, on foot for on foot); a ticked one of the other family is
+// let go. The hint under the class says what counts.
 function raceClass(sel) {
+  if (!sel) return;
+  var opt = sel.options[sel.selectedIndex];
+  var hint = document.getElementById('chClassHint');
+  if (hint) hint.textContent = opt.dataset.hint || '';
   var picks = document.getElementById('racePicks');
-  if (!sel || !picks) return;
-  var family = sel.options[sel.selectedIndex].dataset.family;
+  if (!picks) return;
+  var family = opt.dataset.family;
   picks.querySelectorAll('label[data-family]').forEach(function (l) {
     var fits = l.dataset.family === family;
     l.hidden = !fits;

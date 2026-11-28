@@ -1,5 +1,5 @@
 """The segment race ("Mates Race"): a challenge (services/challenges.py) of metric 'segments'. One to five segments of one family and one class
-(services/sports.segment_class: 'bike', 'ebike' or 'foot'), each rider's fastest time on each between the first and the last day, and an overall
+(services/sports.segment_class: 'bike', 'ebike' or 'foot', or 'ride' for every ride, pedalled or on an e-bike), each rider's fastest time on each between the first and the last day, and an overall
 standing on points by place.
 
 The segments go with the challenge as their shapes (ChallengeSegment), not as ids: our feed sends only our own segments (routes/friends.feed), so
@@ -11,7 +11,8 @@ against it, it is never sent on, it isn't on the Segments page, and it goes when
 the same segment as a 'segment' line, routes/friends._store_segment takes that row over (take_over).
 
 Every instance works the standings out itself, from SegmentEffort on the activities it has: our own and the ones friends share. An approximate
-(close) effort doesn't count, as it never takes a PR; nor does one of another class (an e-bike ride in a pedal race). A friend on a Headwind from
+(close) effort doesn't count, as it never takes a PR; nor does one of another class (an e-bike ride in a pedal race). In a race of all rides
+('ride') pedalled and e-bike efforts race each other, and the boards mark the e-bike ones. A friend on a Headwind from
 before the race drops the line (its services/goals.check refuses the metric), so they're never in it.
 """
 import json
@@ -26,7 +27,11 @@ POINTS = (10, 8, 6, 5, 4, 3, 2, 1)       # by place on each segment; ninth and l
 LENGTH_TOL = 0.05                        # a local segment's length within this share of the sent one's
 SHAPE_APART_M = 20                       # two shapes are one line while neither runs further than this from the other ...
 SHAPE_RUN_M = 20                         # ... for more than this far in a row. A sibling runs 25-40 m away for hundreds of metres
-CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'foot': 'foot'}      # a race's class, and the segments (and Challenge.sport) it has
+CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'ride': 'ride', 'foot': 'foot'}   # a race's class, and the segments (and Challenge.sport) it has
+CLASS_LABELS = {'bike': sports.CLASS_LABELS['bike'], 'ebike': sports.CLASS_LABELS['ebike'], 'ride': 'All rides', 'foot': sports.CLASS_LABELS['foot']}
+CLASS_ICONS = {**sports.CLASS_ICONS, 'ride': '🚴⚡'}
+CLASS_HINTS = {'bike': 'Pedal bikes only: an e-bike ride doesn’t count.', 'ebike': 'E-bikes only: a pedalled ride doesn’t count.',
+               'ride': 'Every ride counts, pedalled or on an e-bike.', 'foot': 'Runs, walks and hikes.'}
 
 
 def ensure_schema(db):
@@ -60,7 +65,7 @@ def ensure_schema(db):
 
 def check(seg_class):
     """An error text for a class a race can't have, else None."""
-    return None if seg_class in CLASS_FAMILY else 'Pick a bike, an e-bike or on foot.'
+    return None if seg_class in CLASS_FAMILY else 'Pick a bike, an e-bike, all rides or on foot.'
 
 
 # ── Shapes ──
@@ -323,7 +328,8 @@ def boards(db, c, people, today=None):
         if cs['segmentId'] and riders and c['startDate'] <= last:
             seen = set()
             for e in db.execute(f'''
-                SELECT e.elapsedSecs, e.activityDate, e.startSecs, a.id AS activityId, a.name AS activityName, a.riderId
+                SELECT e.elapsedSecs, e.activityDate, e.startSecs, a.id AS activityId, a.name AS activityName, a.riderId,
+                       {sports.ebike_sql()} AS ebike
                 FROM SegmentEffort e JOIN SegActivity a ON a.id = e.activityId LEFT JOIN Bike b ON b.id = a.bikeId
                 WHERE e.segmentId=? AND COALESCE(e.approx, 0) = 0 AND a.riderId IN ({_riders_sql(len(riders))})
                   AND date(a.startDateLocal) BETWEEN ? AND ? AND {keep}
@@ -335,7 +341,7 @@ def boards(db, c, people, today=None):
                 rid, name, avatar, me = riders[e['riderId']]
                 place = len(board) + 1
                 board.append({'rider_id': rid, 'name': name, 'avatar': avatar, 'me': me, 'secs': e['elapsedSecs'], 'date': e['activityDate'],
-                              'activity_id': e['activityId'], 'activity_name': e['activityName'], 'place': place,
+                              'activity_id': e['activityId'], 'activity_name': e['activityName'], 'place': place, 'ebike': bool(e['ebike']),
                               'points': POINTS[place - 1] if place <= len(POINTS) else 0})
         segs.append({'position': cs['position'], 'id': cs['segmentId'], 'name': cs['name'], 'distanceM': cs['distanceM'],
                      'elevationGainM': cs['elevationGainM'], 'shape': clean_polyline(cs['polyline']),

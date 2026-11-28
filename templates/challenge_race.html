@@ -42,7 +42,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">Points by place on each segment: 10, 8, 6, 5, 4, 3, 2, 1. A tie goes to more segments won, then less time. Only {{ {'bike': 'bike', 'ebike': 'e-bike', 'foot': 'on-foot'}[c.segClass] }} efforts between the first and last day count, the fastest of each rider's; a close match (≈) doesn't.</p>
+  <p class="hint">Points by place on each segment: 10, 8, 6, 5, 4, 3, 2, 1. A tie goes to more segments won, then less time. {% if c.segClass == 'ride' %}Every ride's efforts between the first and last day count, pedalled or on an e-bike (⚡){% else %}Only {{ {'bike': 'bike', 'ebike': 'e-bike', 'foot': 'on-foot'}[c.segClass] }} efforts between the first and last day count{% endif %}, the fastest of each rider's; a close match (≈) doesn't.</p>
   {% else %}
   <p class="hint">Nobody is in it yet.</p>
   {% endif %}
@@ -66,7 +66,7 @@
           <td>{{ rider(r) }}{% if r.new %} <span class="chip accent">New</span>{% endif %}</td>
           <td class="num" style="font-weight:600;">{{ r.secs | fmt_duration }}</td>
           <td style="color:var(--text-muted);">{{ r.date | fmt_date }}</td>
-          <td><a href="{{ url_for('activities.detail', rid=r.activity_id) }}">{{ r.activity_name or 'Activity' }}</a></td>
+          <td>{% if c.segClass == 'ride' and r.ebike %}<span title="E-bike">⚡</span> {% endif %}<a href="{{ url_for('activities.detail', rid=r.activity_id) }}">{{ r.activity_name or 'Activity' }}</a></td>
         </tr>
         {% endfor %}
       </tbody>
