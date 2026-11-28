@@ -1,7 +1,9 @@
 """The Challenges page: races with friends over set dates (services/challenges.py). They used to be the second half of the Goals page, whose old
 form addresses (/goals/challenges...) still answer here, so a page left open from before the move still sends its forms to the right place.
 A segment race (services/segment_race.py) has a page of its own too, /challenges/<id>: the map of its segments, the overall table and a board
-for each segment. ?segment=<id> on the Challenges page opens the form for a race on that segment (the segment page's Race this segment).
+for each segment. A segment race is started on /challenges/new?kind=segments (new_race), in steps: who races, the segments (a list with a
+search and a map, services/segment_race.candidates), then the dates and a name. It posts the short form's fields to start(), so either starts
+one. ?segment=<id> (more than one, in order) picks those first: the segment page's Race this segment, and the old /challenges?segment=<id>.
 Someone in a friend's challenge who isn't linked with us is listed under "Also in it", with Ask to link (services/connect.py)."""
 from urllib.parse import urlencode
 
@@ -38,19 +40,67 @@ def index():
     _, active_rider, rid = _riders(request.args)
     db = get_db()
     today, p = tz.today(), periods.for_request()
-    pickable = segment_race.pickable(db, rid)
-    pick = request.args.get('segment', type=int)
-    pick = next((s for s in pickable if s['id'] == pick), None)
+    if request.args.get('segment') is not None:                     # a link from before the race picker had a page of its own
+        return redirect(url_for('challenges.new_race', **_race_args(rid)))
     return render_template('challenges.html', active_rider=active_rider, rid=rid, challenges=challenges.challenges(db, rid, today=today),
-                           pickable=pickable, pick=pick, seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS,
-                           class_hints=segment_race.CLASS_HINTS,
-                           class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS,
-                           pick_missing=request.args.get('segment') is not None and pick is None,
+                           max_segments=segment_race.MAX_SEGMENTS, new_race=url_for('challenges.new_race', **_race_args(rid, [])),
                            error=request.args.get('error'), notice=request.args.get('notice'), metrics=goals.METRIC_LABELS, groups=goals.GROUP_LABELS, group_icons=goals.GROUP_ICONS,
                            units_of={m: goals.unit_label(m) for m in goals.METRICS},
                            friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0], invitable=challenges.invitable(db),
                            link_requests=connect.waiting(db), outside=_outside(),
                            today=today.isoformat(), month_end=periods.current('month', p._replace(mode=periods.CALENDAR), today).last.isoformat())
+
+
+def _race_args(rid, segs=None):
+    """The new race page's query: kind, the rider when it isn't the default one, and the segments to pick first (this request's by default)."""
+    args = {'kind': 'segments'}
+    if rid and not query_db('SELECT isDefault FROM Rider WHERE id=?', [rid], one=True)['isDefault']:
+        args['rider'] = rid
+    segs = request.args.getlist('segment') if segs is None else segs
+    if segs:
+        args['segment'] = segs
+    return args
+
+
+def _month_on(day):
+    """The same day a month later, or the last of that month when it has fewer days (31 January: 28 or 29 February)."""
+    import calendar
+    y, m = (day.year + 1, 1) if day.month == 12 else (day.year, day.month + 1)
+    return day.replace(year=y, month=m, day=min(day.day, calendar.monthrange(y, m)[1]))
+
+
+@bp.route('/challenges/new')
+def new_race():
+    """The page that starts a segment race, in steps (templates/challenge_new.html, static/js/challenge_new.js). The other kinds keep the short
+    form on the Challenges page."""
+    from routes.dashboard import _riders
+    from services import tz
+    if request.args.get('kind', 'segments') != 'segments':
+        return redirect(url_for('challenges.index') + '#startChallenge')
+    _, active_rider, rid = _riders(request.args)
+    db = get_db()
+    today = tz.today()
+    found = segment_race.candidates(db, rid)
+    known = {s['id']: s for s in found['segments']}
+    wanted = list(dict.fromkeys(int(i) for i in request.args.getlist('segment') if str(i).isdigit()))
+    picks = [i for i in wanted if i in known][:segment_race.MAX_SEGMENTS]
+    tokens = challenges.invitable(db)
+    pairs = segment_race.pair_tokens(tokens, found['riders'])
+    family = known[picks[0]]['family'] if picks else None
+    seg_class = request.args.get('segClass')
+    if seg_class not in segment_race.CLASS_FAMILY or (family and segment_race.CLASS_FAMILY[seg_class] != family):
+        seg_class = 'foot' if family == 'foot' else 'bike'
+    riders = {str(k): {**v, 'avatar': url_for('static', filename='avatars/' + v['avatar']) if v['avatar'] else None}
+              for k, v in found['riders'].items()}
+    page = {'segments': found['segments'], 'riders': riders, 'me': rid,
+            'tokens': [{'id': t['id'], 'name': t['name'], 'rider': pairs.get(t['id'])} for t in tokens],
+            'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY}
+    return render_template('challenge_new.html', active_rider=active_rider, rid=rid, page=page, seg_class=seg_class,
+                           seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS, class_hints=segment_race.CLASS_HINTS,
+                           class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS, tokens=tokens,
+                           pick_missing=len(picks) < len(wanted), error=request.args.get('error'),
+                           today=today.isoformat(), last_day=_month_on(today).isoformat(),
+                           friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
 
 
 @bp.route('/challenges/<int:cid>')
@@ -78,8 +128,14 @@ def race(cid):
 
 @bp.route('/challenges', methods=['POST'])
 def start():
+    """Either form: the short one on the Challenges page, or the race picker's (`from`=new), which goes back to its own page on an error with
+    what was picked."""
     rid = _rider_id()
-    return _back(rid, challenges.start_challenge(get_db(), rid, request.form))
+    error = challenges.start_challenge(get_db(), rid, request.form)
+    if error and request.form.get('from') == 'new':
+        args = _race_args(rid, [s for s in request.form.getlist('segments') if s.isdigit()])
+        return redirect(url_for('challenges.new_race', **args, segClass=request.form.get('segClass'), error=error))
+    return _back(rid, error)
 
 
 @bp.route('/challenges/<int:cid>/<action>', methods=['POST'])

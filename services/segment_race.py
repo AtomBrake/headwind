@@ -279,6 +279,75 @@ def pickable(db, rider_id):
     return out
 
 
+MAP_POINTS = 40                          # the most points of each segment's line the picker's map gets
+
+
+def _thin(shape, most=MAP_POINTS):
+    """A line of at most `most` points, its ends kept, rounded to about a metre: enough to see on the picker's map."""
+    if not shape:
+        return None
+    step = max(1, -(-(len(shape) - 1) // (most - 1)))
+    pts = shape[::step]
+    if pts[-1] is not shape[-1]:
+        pts.append(shape[-1])
+    return [[round(p[0], 5), round(p[1], 5)] for p in pts]
+
+
+def _key(name):
+    return ' '.join(str(name or '').lower().split())
+
+
+def pair_tokens(tokens, riders):
+    """Which rider here each invitable feed token is for (tokens: [{id, name}]; riders: {riderId: {name, friend}}), by name, since a token and the
+    friend's own feed we follow aren't linked: the same name, else the same first word when only one friend has it. {tokenId: riderId}."""
+    by_name, by_first = {}, {}
+    for rid, r in riders.items():
+        if r.get('me'):
+            continue
+        for n in {_key(r['name']), _key(r.get('friend'))} - {''}:
+            by_name.setdefault(n, set()).add(rid)
+            by_first.setdefault(n.split()[0], set()).add(rid)
+    out = {}
+    for t in tokens:
+        n = _key(t['name'])
+        hit = by_name.get(n) or by_first.get(n.split()[0] if n else '', set())
+        if len(hit) == 1:
+            out[t['id']] = next(iter(hit))
+    return out
+
+
+def candidates(db, rider_id):
+    """What the race picker (/challenges/new?kind=segments) offers: pickable()'s segments, each with its ends, a thinned line and who has done
+    it, and the riders those efforts are by. {segments: [{id, name, family, distanceM, elevationGainM, friend, start, end, line, efforts:
+    {riderId: {'p': [count, last date], 'e': [...]}}}], riders: {riderId: {name, avatar, me, friend}}}. 'p' is pedalled (or on foot), 'e' on
+    an e-bike, so the page counts what the race's class would; an approximate effort doesn't count, as it doesn't in a race."""
+    rows = {s['id']: s for s in pickable(db, rider_id)}
+    riders = {}
+    me = db.execute('SELECT id, name, avatarPath FROM Rider WHERE id=?', [rider_id]).fetchone()
+    if me:
+        riders[me['id']] = {'name': me['name'], 'avatar': me['avatarPath'], 'me': True, 'friend': None}
+    for f in db.execute('''SELECT f.riderId, f.name AS friend, COALESCE(r.name, f.name) AS name, r.avatarPath FROM Friend f
+                           LEFT JOIN Rider r ON r.id = f.riderId WHERE f.riderId IS NOT NULL ORDER BY f.name COLLATE NOCASE'''):
+        riders.setdefault(f['riderId'], {'name': f['name'], 'avatar': f['avatarPath'], 'me': False, 'friend': f['friend']})
+    efforts = {}
+    if rows and riders:
+        for e in db.execute(f'''
+            SELECT e.segmentId, a.riderId, {sports.ebike_sql()} AS ebike, COUNT(*) AS n, MAX(date(a.startDateLocal)) AS last
+            FROM SegmentEffort e JOIN SegActivity a ON a.id = e.activityId LEFT JOIN Bike b ON b.id = a.bikeId
+            WHERE COALESCE(e.approx, 0) = 0 AND a.riderId IN ({_riders_sql(len(riders))})
+            GROUP BY e.segmentId, a.riderId, ebike''', list(riders)):
+            if e['segmentId'] in rows:
+                efforts.setdefault(e['segmentId'], {}).setdefault(e['riderId'], {})['e' if e['ebike'] else 'p'] = [e['n'], e['last']]
+    full = {s['id']: s for s in db.execute(f'SELECT id, startLat, startLng, endLat, endLng, polyline FROM Segment WHERE id IN '
+                                             f'({_riders_sql(len(rows))})', list(rows))} if rows else {}
+    out = []
+    for sid, s in rows.items():
+        f = full[sid]
+        out.append({**s, 'start': [f['startLat'], f['startLng']], 'end': [f['endLat'], f['endLng']],
+                    'line': _thin(clean_polyline(f['polyline'])), 'efforts': efforts.get(sid, {})})
+    return {'segments': out, 'riders': riders}
+
+
 def picked(db, rider_id, ids, seg_class):
     """The shapes for a race of these segment ids (in the order picked), or an error text. 1 to MAX_SEGMENTS of them, all of the class's
     family, none in the rider's privacy zones, none here only for a race."""

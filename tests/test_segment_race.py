@@ -555,10 +555,10 @@ def test_racing_a_segment_from_its_page(client):
     hill = in_app(client, add_segment)
     in_app(client, lambda d: add_ride(d, 'r1', today, up(6)))
     page = client.get(f'/segments/{hill}').get_data(as_text=True)
-    assert f'href="/challenges?segment={hill}#startChallenge"' in page and 'Race this segment' in page
-    form = client.get(f'/challenges?segment={hill}').get_data(as_text=True)
-    assert 'race-form' in form and f'name="segments" value="{hill}" data-change="racePick(this)" checked' in form
-    assert '<option value="segments" selected>' in form
+    assert f'href="/challenges/new?kind=segments&amp;segment={hill}"' in page and 'Race this segment' in page
+    r = client.get(f'/challenges?segment={hill}')                 # a link from before the picker had its page
+    assert r.status_code == 302 and r.headers['Location'].endswith(f'/challenges/new?kind=segments&segment={hill}')
+    assert picker(client, f'segment={hill}')['picks'] == [hill]
 
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'sport': 'all', 'segments': [str(hill)],
                                          'startDate': today, 'endDate': today})
@@ -584,7 +584,7 @@ def test_a_race_of_all_rides_on_its_page(client):
     today = date.today().isoformat()
     hill = in_app(client, add_segment)
     in_app(client, lambda d: add_ride(d, 'zoom', today, up(9), sport='EBikeRide'))
-    form = client.get('/challenges').get_data(as_text=True)
+    form = client.get('/challenges/new?kind=segments').get_data(as_text=True)
     assert '<option value="ride" data-family="ride" data-hint="Every ride counts, pedalled or on an e-bike.">🚴⚡ All rides</option>' in form
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'ride', 'segments': [str(hill)], 'startDate': today, 'endDate': today})
     assert r.status_code == 302 and 'error' not in r.headers['Location']
@@ -612,4 +612,117 @@ def test_a_bad_race_form_says_why(client):
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'segments': [str(hill)], 'startDate': '2026-10-01',
                                          'endDate': '2026-10-31'}, follow_redirects=True)
     assert 'privacy zones' in r.get_data(as_text=True)
-    assert 'can’t be raced' in client.get(f'/challenges?segment={hill}').get_data(as_text=True)
+    assert 'can’t be raced' in client.get(f'/challenges?segment={hill}', follow_redirects=True).get_data(as_text=True)
+
+
+# ── Picking a race's segments (/challenges/new?kind=segments) ─────
+
+def picker(client, query=''):
+    """The race picker page's data (#rpData)."""
+    r = client.get('/challenges/new?kind=segments' + ('&' + query if query else ''))
+    assert r.status_code == 200
+    page = r.get_data(as_text=True)
+    return json.loads(page.split('<script type="application/json" id="rpData">', 1)[1].split('</script>', 1)[0])
+
+
+def test_the_picker_page_and_the_short_form(client):
+    page = client.get('/challenges').get_data(as_text=True)
+    assert 'href="/challenges/new?kind=segments"' in page and 'Start a segment race' in page
+    assert 'value="segments"' not in page and 'racePicks' not in page           # the totals keep the short form
+    assert client.get('/challenges/new?kind=distance').status_code == 302
+    page = client.get('/challenges/new?kind=segments').get_data(as_text=True)
+    assert '/static/js/challenge_new.js' in page and 'id="rpMap"' in page and 'name="from" value="new"' in page
+    for sort in ('Done by all of you', 'Most done', 'Recently done', 'Nearest the map’s centre'):
+        assert sort in page
+
+
+def test_the_picker_lists_segments_with_who_has_done_them(client):
+    today = date.today().isoformat()
+    hill = in_app(client, add_segment)
+    other = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    trail = in_app(client, lambda d: add_segment(d, 'Trail', family='foot', x=9000))
+    in_app(client, lambda d: add_ride(d, 'r1', '2026-10-01', up(6)))
+    in_app(client, lambda d: add_ride(d, 'r2', today, up(7)))
+    in_app(client, lambda d: add_ride(d, 'e1', today, up(9), sport='EBikeRide'))
+    data = picker(client)
+    segs = {s['id']: s for s in data['segments']}
+    assert set(segs) == {hill, other, trail} and segs[trail]['family'] == 'foot'
+    me = str(data['me'])
+    assert segs[hill]['efforts'] == {me: {'p': [2, today], 'e': [1, today]}} and segs[other]['efforts'] == {}
+    assert data['riders'][me]['me'] is True
+    assert len(segs[hill]['line']) <= segment_race.MAP_POINTS and segs[hill]['line'][0] == [round(c, 5) for c in at(0, 200)]
+    assert segs[hill]['start'] == at(0, 200) and segs[hill]['end'] == at(0, 1400)
+
+
+def test_the_picker_keeps_the_order_and_the_class_of_the_segments_it_came_with(client):
+    hill = in_app(client, add_segment)
+    other = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    trail = in_app(client, lambda d: add_segment(d, 'Trail', family='foot', x=9000))
+    assert picker(client, f'segment={other}&segment={hill}&segment={other}')['picks'] == [other, hill]
+    page = client.get(f'/challenges/new?kind=segments&segment={trail}').get_data(as_text=True)
+    assert 'value="foot" data-family="foot"' in page and 'value="foot" data-family="foot" data-hint="Runs, walks and hikes." selected' in page
+    page = client.get('/challenges/new?kind=segments&segment=999').get_data(as_text=True)
+    assert 'can’t be raced' in page
+    assert picker(client, '&'.join(f'segment={hill}' for _ in range(2)))['picks'] == [hill]
+
+
+def test_a_segment_in_a_privacy_zone_isnt_in_the_picker(client):
+    hill = in_app(client, add_segment)
+    other = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    in_app(client, lambda d: privacy_zones.add(d, 1, 'Home', *at(0, 1400), radius=200))
+    assert [s['id'] for s in picker(client)['segments']] == [other]
+    assert picker(client, f'segment={hill}')['picks'] == []
+
+
+def test_the_pickers_form_starts_the_race_in_its_order(client):
+    today = date.today().isoformat()
+    hill = in_app(client, add_segment)
+    other = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    r = client.post('/challenges', data=MultiDict([('from', 'new'), ('metric', 'segments'), ('segClass', 'bike'), ('segments', str(other)),
+                                                   ('segments', str(hill)), ('startDate', today), ('endDate', today)]))
+    assert r.status_code == 302 and 'error' not in r.headers['Location'] and '/challenges/new' not in r.headers['Location']
+    assert in_app(client, lambda d: [tuple(x) for x in d.execute('SELECT position, name FROM ChallengeSegment ORDER BY position')]) == \
+        [(1, 'Far hill'), (2, 'Hill')]
+    assert in_app(client, lambda d: d.execute('SELECT name FROM Challenge').fetchone()[0]) == 'Race: Far hill'
+
+
+def test_the_pickers_form_goes_back_to_it_with_what_was_wrong(client):
+    hill = in_app(client, add_segment)
+    many = [in_app(client, lambda d, i=i: add_segment(d, f'Hill {i}', x=2000 * (i + 1))) for i in range(segment_race.MAX_SEGMENTS)]
+    r = client.post('/challenges', data=MultiDict([('from', 'new'), ('metric', 'segments'), ('segClass', 'ebike'), ('startDate', '2026-10-01'),
+                                                   ('endDate', '2026-10-31')] + [('segments', str(s)) for s in [hill] + many]))
+    loc = r.headers['Location']
+    assert r.status_code == 302 and '/challenges/new?kind=segments' in loc and f'segment={hill}' in loc and 'segClass=ebike' in loc
+    page = client.get(loc).get_data(as_text=True)
+    assert f'A race has at most {segment_race.MAX_SEGMENTS} segments.' in page and 'value="ebike" data-family="ride"' in page
+    assert in_app(client, lambda d: d.execute('SELECT COUNT(*) FROM Challenge').fetchone()[0]) == 0
+
+
+def test_a_race_a_month_from_today():
+    from routes.challenges import _month_on
+    assert _month_on(date(2026, 11, 28)) == date(2026, 12, 28)
+    assert _month_on(date(2026, 12, 15)) == date(2027, 1, 15)
+    assert _month_on(date(2027, 1, 31)) == date(2027, 2, 28)
+    assert _month_on(date(2028, 1, 31)) == date(2028, 2, 29)
+
+
+def test_invited_friends_are_paired_with_the_feeds_we_follow_by_name():
+    riders = {1: {'name': 'Tom', 'me': True, 'friend': None}, 5: {'name': 'Alex Smith', 'me': False, 'friend': 'Alex'},
+              6: {'name': 'Sam', 'me': False, 'friend': 'Sam'}, 7: {'name': 'Sam Jones', 'me': False, 'friend': 'Sammy'}}
+    tokens = [{'id': 1, 'name': 'alex'}, {'id': 2, 'name': 'Sam Jones'}, {'id': 3, 'name': 'Sam'}, {'id': 4, 'name': 'Tom'},
+              {'id': 5, 'name': 'Jo'}, {'id': 6, 'name': ''}]
+    assert segment_race.pair_tokens(tokens, riders) == {1: 5, 2: 7, 3: 6}
+
+
+def test_a_friends_efforts_and_their_token_in_the_picker(pair):
+    tom, alex = pair
+    hill = on(tom, add_segment)
+    sync(alex, 'Tom')                                             # Tom's segment, as Alex's friend's
+    on(alex, lambda d: add_ride(d, 'a1', '2026-10-06', up(8)))
+    sync(tom, 'Alex')
+    found = on(tom, lambda d: segment_race.candidates(d, 1))
+    alex_rider = on(tom, lambda d: d.execute("SELECT riderId FROM Friend WHERE name='Alex'").fetchone()[0])
+    assert found['riders'][alex_rider]['name'] == 'Alex' and not found['riders'][alex_rider]['me']
+    assert found['segments'][0]['id'] == hill and found['segments'][0]['efforts'] == {alex_rider: {'p': [1, '2026-10-06']}}
+    tokens = on(tom, challenges.invitable)
+    assert segment_race.pair_tokens(tokens, found['riders']) == {tokens[0]['id']: alex_rider}

@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{# Starting a segment race (routes/challenges.new_race): who races, then the segments (a list and a map, services/segment_race.candidates),
+   then the dates and a name, in steps (static/js/challenge_new.js). It posts the Challenges page's short form fields to challenges.start. #}
+{% block title %}Start a segment race{% endblock %}
+{% block page_title %}🏁 Start a segment race{% endblock %}
+{% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
+{% block head %}{% include '_maps.html' %}{% endblock %}
+
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if pick_missing %}<div class="flash flash-error">A segment you came with can’t be raced: it starts or ends in one of your privacy zones, or it’s gone.</div>{% endif %}
+<noscript><div class="flash flash-error">Picking a race’s segments needs JavaScript.</div></noscript>
+
+<ol class="rp-steps" id="rpSteps">
+  <li data-step="1" class="on">1. Who races</li>
+  <li data-step="2">2. Segments</li>
+  <li data-step="3">3. Dates and a name</li>
+</ol>
+
+<form method="POST" action="{{ url_for('challenges.start') }}" id="raceForm" data-submit="return rpSubmit()">
+  <input type="hidden" name="rider" value="{{ rid }}">
+  <input type="hidden" name="metric" value="segments">
+  <input type="hidden" name="from" value="new">
+  <div id="rpPicked"></div>
+
+  <section class="rp-step" id="rpStep1">
+    <div class="card" style="margin-bottom:1rem;">
+      <div class="card-title">What you race on</div>
+      <select name="segClass" id="rpClass" data-change="rpClass()">
+        {% for k, label in seg_classes.items() %}<option value="{{ k }}" data-family="{{ class_family[k] }}" data-hint="{{ class_hints[k] }}"{{ ' selected' if k == seg_class }}>{{ class_icons[k] }} {{ label }}</option>{% endfor %}
+      </select>
+      <p class="hint" id="rpClassHint">{{ class_hints[seg_class] }}</p>
+    </div>
+    <div class="card">
+      <div class="card-title">Invite</div>
+      {% if tokens %}
+      <div class="rp-who">
+        {% for t in page.tokens %}
+        <label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}" data-name="{{ t.name }}" data-change="rpInvite()"{{ ' checked' if tokens | length == 1 }}>
+          {{ t.name }}{% if not t.rider %} <span class="hint">· their activities aren’t here, so the list can’t say what they’ve done</span>{% endif %}</label>
+        {% endfor %}
+      </div>
+      <p class="hint">The friends you’ve given a feed token that shares your activities. Each sees the invitation after their next sync. Knowing who races lets the next step put first the segments you’ve all done. A friend on a Headwind from before segment races doesn’t see the invitation (nor, for a race of all rides, one from before those).</p>
+      {% else %}
+      <p class="hint">Nobody reads your feed yet: give a friend a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page so they can be invited. You can still start a race to try it on your own.</p>
+      {% endif %}
+    </div>
+    <div class="rp-nav"><span class="hint"></span><button type="button" class="btn btn-primary" data-click="rpGo(2)">Next: segments</button></div>
+  </section>
+
+  <section class="rp-step rp-step2" id="rpStep2" hidden>
+    <div class="rp-tray" id="rpTray">
+      <div class="rp-tray-head"><strong id="rpCount"></strong><span class="hint" id="rpTotals"></span></div>
+      <ol id="rpTrayList"></ol>
+      <div class="rp-nav" style="margin-top:0.5rem;">
+        <button type="button" class="btn btn-secondary btn-sm" data-click="rpGo(1)">Back</button>
+        <span class="hint" id="rpTrayHint"></span>
+        <button type="button" class="btn btn-primary btn-sm" id="rpNext2" data-click="rpGo(3)">Next: dates</button>
+      </div>
+    </div>
+    <div class="rp-pick">
+      <div class="card" id="rpMapBox" style="margin:0;">
+        <button type="button" class="btn btn-secondary btn-sm" id="rpMapFold" data-click="rpFold()" style="margin-bottom:0.4rem;">Hide the map</button>
+        <div id="rpMap"></div>
+        <p class="hint" style="margin:0.4rem 0 0;">Click a line to add it to the race. Zoom in to narrow the list to what’s on the map.</p>
+      </div>
+      <div>
+        <div class="rp-tools">
+          <input type="search" id="rpSearch" placeholder="Search by name" aria-label="Search segments by name" data-input="rpDraw()">
+          <label>Sort <select id="rpSort" data-change="rpDraw()">
+            <option value="all">Done by all of you</option>
+            <option value="most">Most done</option>
+            <option value="recent">Recently done</option>
+            <option value="near">Nearest the map’s centre</option>
+            <option value="name">Name</option>
+          </select></label>
+          <label class="check"><input type="checkbox" id="rpInView" checked data-change="rpDraw()"> Only what’s on the map</label>
+          <label class="check"><input type="checkbox" id="rpShowAll" data-change="rpShowAll()"> Show all</label>
+        </div>
+        <p class="hint" id="rpListNote" style="margin:0 0 0.4rem;"></p>
+        <ul class="rp-list" id="rpList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="rp-step" id="rpStep3" hidden>
+    <div class="card">
+      <div class="form-grid">
+        <label>First day<input type="date" name="startDate" value="{{ today }}" required></label>
+        <label>Last day<input type="date" name="endDate" value="{{ last_day }}" required></label>
+        <label class="wide">Name (optional)<input type="text" name="name" id="rpName" maxlength="80"></label>
+      </div>
+      <div class="card-title" style="margin-top:0.8rem;">The race</div>
+      <ol class="race-segs" id="rpSummary"></ol>
+      <p class="hint" id="rpWho"></p>
+      <p class="hint">Each rider’s fastest time on each segment between the first and last day counts; the places on each score 10, 8, 6, 5, 4, 3, 2 and 1 points. A friend’s times show here once you follow their feed too{% if not friends %} (you don’t follow anyone yet){% endif %}.</p>
+    </div>
+    <div class="rp-nav">
+      <button type="button" class="btn btn-secondary" data-click="rpGo(2)">Back</button><span class="hint"></span>
+      <button type="submit" class="btn btn-primary">Start the race</button>
+    </div>
+  </section>
+</form>
+
+<script type="application/json" id="rpData">{{ page | tojson }}</script>
+<script src="{{ url_for('static', filename='js/challenge_new.js') }}"></script>
+{% endblock %}
