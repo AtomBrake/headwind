@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.67-beta] - 2026-11-28
+
+### Added
+- **Segment races of all rides.** **Who races** on the Challenges page has **All rides** beside Bike, E-bike and On foot: every ride counts, pedalled or on an e-bike, each rider's fastest either way, and the race's boards mark the e-bike times with ⚡. The hint under **Who races** now says what counts for the one picked. A friend on a Headwind from before this doesn't see an all-rides race's invitation. Total challenges are as they were: **Rides** counts both.
+
 ## [0.7.66-beta] - 2026-11-28
 
 ### Fixed

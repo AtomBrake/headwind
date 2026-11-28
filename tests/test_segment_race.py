@@ -300,6 +300,34 @@ def test_an_ebike_ride_doesnt_count_in_a_pedal_race(pair):
     assert race(tom)[0] == {1: [('Tom', secs(tom, 'zoom'))]}
 
 
+def test_a_race_of_all_rides_counts_pedal_and_ebike_efforts(pair):
+    """'ride': the fastest of each rider's rides, pedalled or on an e-bike, and the boards mark the e-bike ones. It reaches a friend, who
+    races in it with an e-bike ride of their own."""
+    tom, alex = pair
+    hill = on(tom, add_segment)
+    on(tom, lambda d: add_ride(d, 'pedal', '2026-10-05', up(6)))
+    on(tom, lambda d: add_ride(d, 'zoom', '2026-10-06', up(9), sport='EBikeRide'))
+    assert start(tom, [hill], seg_class='ride', name='Any bike') is None
+    assert race(tom)[0] == {1: [('Tom', secs(tom, 'zoom'))]}
+    c = on(tom, lambda d: challenges.challenges(d, 1, today=TODAY)[0])
+    assert c['icon'] == '🚴⚡' and c['title'] == 'Fastest on 1 segment (all rides)' and c['sport'] == 'ride'
+    assert [r['ebike'] for r in c['race']['segments'][0]['board']] == [True]
+    sync(alex, 'Tom')
+    join(alex)
+    assert on(alex, lambda d: d.execute("SELECT segClass FROM Challenge WHERE metric='segments'").fetchone()[0]) == 'ride'
+    on(alex, lambda d: add_ride(d, 'a1', '2026-10-07', up(7)))
+    sync(alex, 'Tom')
+    assert race(alex)[0] == {1: [('Tom', secs(alex, 'f1_zoom')), ('Alex', secs(alex, 'a1'))]}
+    board = on(alex, lambda d: challenges.challenges(d, 1, today=TODAY)[0])['race']['segments'][0]['board']
+    assert [(r['name'], r['ebike']) for r in board] == [('Tom', True), ('Alex', False)]
+
+
+def test_a_race_of_all_rides_needs_ride_segments(pair):
+    tom, _ = pair
+    path = on(tom, lambda d: add_segment(d, 'Riverside', family='foot'))
+    assert start(tom, [path], seg_class='ride') == 'A race on a bike needs ride segments.'
+
+
 def test_a_race_on_foot(pair):
     tom, alex = pair
     path = on(tom, lambda d: add_segment(d, 'Riverside', family='foot'))
@@ -549,6 +577,22 @@ def test_racing_a_segment_from_its_page(client):
 
     assert f'the race <a href="/challenges/{cid}">Race: Hill</a>' in client.get(f'/segments/{hill}').get_data(as_text=True)
     assert client.get('/challenges/999').status_code == 404
+
+
+def test_a_race_of_all_rides_on_its_page(client):
+    """The form offers all rides beside bike and e-bike, and the race's page marks the e-bike efforts."""
+    today = date.today().isoformat()
+    hill = in_app(client, add_segment)
+    in_app(client, lambda d: add_ride(d, 'zoom', today, up(9), sport='EBikeRide'))
+    form = client.get('/challenges').get_data(as_text=True)
+    assert '<option value="ride" data-family="ride" data-hint="Every ride counts, pedalled or on an e-bike.">🚴⚡ All rides</option>' in form
+    r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'ride', 'segments': [str(hill)], 'startDate': today, 'endDate': today})
+    assert r.status_code == 302 and 'error' not in r.headers['Location']
+    assert 'Fastest on 1 segment (all rides)' in client.get('/challenges').get_data(as_text=True)
+    cid = in_app(client, lambda d: d.execute('SELECT id FROM Challenge').fetchone()[0])
+    page = client.get(f'/challenges/{cid}').get_data(as_text=True)
+    assert "Every ride's efforts between the first and last day count" in page
+    assert '<span title="E-bike">⚡</span> <a href="/activities/zoom">' in page
 
 
 def test_a_race_only_segment_isnt_on_the_segments_page(client):

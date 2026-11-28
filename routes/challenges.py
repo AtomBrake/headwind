@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import challenges, goals, segment_race, sports, whose
+from services import challenges, goals, segment_race, whose
 
 bp = Blueprint('challenges', __name__)
 
@@ -36,7 +36,8 @@ def index():
     pick = request.args.get('segment', type=int)
     pick = next((s for s in pickable if s['id'] == pick), None)
     return render_template('challenges.html', active_rider=active_rider, rid=rid, challenges=challenges.challenges(db, rid, today=today),
-                           pickable=pickable, pick=pick, seg_classes=sports.CLASS_LABELS, class_icons=sports.CLASS_ICONS,
+                           pickable=pickable, pick=pick, seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS,
+                           class_hints=segment_race.CLASS_HINTS,
                            class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS,
                            pick_missing=request.args.get('segment') is not None and pick is None,
                            error=request.args.get('error'), metrics=goals.METRIC_LABELS, groups=goals.GROUP_LABELS, group_icons=goals.GROUP_ICONS,

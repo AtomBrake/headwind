@@ -44,7 +44,7 @@ def ensure_schema(db):
         creatorName  TEXT,                         -- who started it, as their feed named them
         viaFriendId  INTEGER REFERENCES Friend(id),-- whose feed brought it (NULL: started here)
         createdAt    TEXT DEFAULT (datetime('now')),
-        segClass     TEXT                          -- a segment race's class (services/segment_race): 'bike', 'ebike' or 'foot'; else NULL
+        segClass     TEXT                          -- a segment race's class (services/segment_race): 'bike', 'ebike', 'ride' or 'foot'; else NULL
     )''')
     db.execute('''CREATE TABLE IF NOT EXISTS ChallengeMember (
         challengeId INTEGER NOT NULL REFERENCES Challenge(id) ON DELETE CASCADE,
@@ -67,14 +67,14 @@ def _check(metric, sport, seg_class=None):
     """An error text for a challenge that can't be measured, else None: a total as a goal's (services/goals.check), a segment race's class with the
     group (Challenge.sport) its segments are in."""
     if metric == SEGMENTS:
-        return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Pick a bike, an e-bike or on foot.')
+        return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Pick a bike, an e-bike, all rides or on foot.')
     return check(metric, sport)
 
 
 def _title(c):
     if c['metric'] == SEGMENTS:
         n = c['segments']
-        return f"Fastest on {n} segment{'s' if n != 1 else ''} ({segment_race.sports.CLASS_LABELS[c['segClass']].lower()})" if n else 'Segment race'
+        return f"Fastest on {n} segment{'s' if n != 1 else ''} ({segment_race.CLASS_LABELS[c['segClass']].lower()})" if n else 'Segment race'
     return describe(c['metric'], c['sport']) if c['target'] is None else f"First to {describe(c['metric'], c['sport'], c['target'])}"
 
 
@@ -178,7 +178,7 @@ def challenges(db, rider_id, today=None):
         standings, race = _measure(db, c, people_in, today)
         out.append({
             'id': c['id'], 'uid': c['uid'], 'name': c['name'], 'metric': c['metric'], 'sport': c['sport'],
-            'icon': segment_race.sports.CLASS_ICONS[c['segClass']] if c['segClass'] else GROUP_ICONS[c['sport']],
+            'icon': segment_race.CLASS_ICONS[c['segClass']] if c['segClass'] else GROUP_ICONS[c['sport']],
             'title': _title({**dict(c), 'segments': len(race['segments']) if race else 0}), 'race': race, 'segClass': c['segClass'],
             'status': _status(c, today), 'mine': bool(c['mine']), 'joined': bool(c['joined']),
             'invitation': not c['mine'] and not c['joined'], 'creator': c['creatorName'],

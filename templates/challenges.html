@@ -73,9 +73,9 @@
     <label class="total-only">Sport{{ sport_select() }}</label>
     <label class="race-only">Who races
       <select name="segClass" id="chClass" data-change="raceClass(this)">
-        {% for k, label in seg_classes.items() %}<option value="{{ k }}" data-family="{{ class_family[k] }}"{{ ' selected' if pick and class_family[k] == pick.family and (k != 'ebike') }}>{{ class_icons[k] }} {{ label }}</option>{% endfor %}
+        {% for k, label in seg_classes.items() %}<option value="{{ k }}" data-family="{{ class_family[k] }}" data-hint="{{ class_hints[k] }}"{{ ' selected' if pick and class_family[k] == pick.family and (k != 'ebike') and (k != 'ride') }}>{{ class_icons[k] }} {{ label }}</option>{% endfor %}
       </select>
-      <span class="hint">Only efforts of this kind count: an e-bike ride isn’t in a bike race.</span>
+      <span class="hint" id="chClassHint">{{ class_hints['bike'] }}</span>
     </label>
     <label>First day<input type="date" name="startDate" value="{{ today }}" required></label>
     <label>Last day<input type="date" name="endDate" value="{{ month_end }}" required></label>
@@ -86,7 +86,7 @@
       <div class="checks race-picks" id="racePicks" data-max="{{ max_segments }}">
         {% for s in pickable %}<label class="check" data-family="{{ s.family }}"><input type="checkbox" name="segments" value="{{ s.id }}" data-change="racePick(this)"{{ ' checked' if pick and pick.id == s.id }}> {{ s.name }} <span class="hint">{{ s.distanceM | fmt_dist }}{% if s.elevationGainM %} · {{ s.elevationGainM | fmt_elev }}{% endif %}{% if s.friend %} · {{ s.friend }}’s{% endif %}</span></label>{% endfor %}
       </div>
-      <p class="hint">Your segments and your friends’. Each rider’s fastest time on each counts; the places on each segment score 10, 8, 6, 5, 4, 3, 2 and 1 points. Segments that start or end in your privacy zones aren’t offered. A friend on a Headwind from before segment races doesn’t see the invitation.</p>
+      <p class="hint">Your segments and your friends’. Each rider’s fastest time on each counts; the places on each segment score 10, 8, 6, 5, 4, 3, 2 and 1 points. Segments that start or end in your privacy zones aren’t offered. A friend on a Headwind from before segment races doesn’t see the invitation (nor, for a race of all rides, one from before those).</p>
       {% else %}
       <p class="hint">No segments yet: make one on an activity’s page, or from a friend’s.</p>
       {% endif %}
