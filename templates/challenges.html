@@ -7,6 +7,7 @@
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {% if notice %}<div class="flash flash-success flash-auto">{{ notice }}</div>{% endif %}
 {{ request_boxes(link_requests, url_for('challenges.index'), outside) }}
+<div class="card race-draft" id="raceDraft" style="margin-bottom:1rem;" hidden></div>
 
 {% macro rider_field() %}<input type="hidden" name="rider" value="{{ rid }}">{% endmacro %}
 {% macro metric_select(id) %}
@@ -115,4 +116,6 @@
 {% endif %}
 
 <script src="{{ url_for('static', filename='js/goals.js') }}"></script>
+<script type="application/json" id="raceDraftData">{{ {'rider': rid, 'url': new_race, 'max': max_segments} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/race_draft.js') }}"></script>
 {% endblock %}

@@ -1218,6 +1218,16 @@ body.bulk-mode { padding-bottom: 6rem; }
 }
 .rp-step2 { display: flex; flex-direction: column; }
 @media (min-width: 901px) { #rpMapFold { display: none; } .rp-pick > #rpMapBox { order: 2; } }
+/* Race these (an activity's segment table) and a race being drafted (static/js/race_draft.js) */
+.race-tick { margin: 0 0.4rem 0 0; width: 1.05rem; height: 1.05rem; vertical-align: -0.15rem; }
+.race-these { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
+.race-these .hint { margin: 0; }
+.race-draft { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; border-color: var(--accent-line); }
+.race-draft[hidden] { display: none; }
+.race-draft ol { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; list-style: none; margin: 0; padding: 0; flex: 1 1 16rem; }
+.race-draft li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.race-draft .hint { margin: 0; flex-basis: 100%; }
+@media (max-width: 900px) { .race-tick { width: 1.35rem; height: 1.35rem; } }
 .race-segs { margin: 0.5rem 0 0; padding-left: 1.2rem; }
 .race-segs li + li { margin-top: 0.1rem; }
 /* A segment race's page (templates/challenge_race.html) */

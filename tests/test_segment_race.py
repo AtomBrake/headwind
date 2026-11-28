@@ -726,3 +726,74 @@ def test_a_friends_efforts_and_their_token_in_the_picker(pair):
     assert found['segments'][0]['id'] == hill and found['segments'][0]['efforts'] == {alex_rider: {'p': [1, '2026-10-06']}}
     tokens = on(tom, challenges.invitable)
     assert segment_race.pair_tokens(tokens, found['riders']) == {tokens[0]['id']: alex_rider}
+
+
+# ── Other ways in: Race these on an activity, Add to a race on a segment's page ─────
+
+def ticks(page):
+    """The segment table's Race these ticks: [(segment id, order done)] as they come in the table."""
+    import re
+    return [(int(v), int(n)) for v, n in re.findall(r'class="race-tick" value="(\d+)" data-order="(\d+)"', page)]
+
+
+def test_race_these_ticks_an_activitys_segments_in_the_order_ridden(client):
+    today = date.today().isoformat()
+    hill = in_app(client, add_segment)
+    far = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    # Far hill first and slowly, then Hill quickly and twice: the table, by time, has Hill first, and the race goes Far hill, Hill
+    in_app(client, lambda d: add_ride(d, 'loop', today, walk([(5000, 0, 5), (5000, 1600, 5), (0, 1600, 20), (0, 0, 20), (0, 1600, 9),
+                                                               (300, 1600, 20), (300, 0, 20), (0, 0, 20), (0, 1600, 8)])))
+    assert in_app(client, lambda d: d.execute('SELECT COUNT(*) FROM SegmentEffort WHERE activityId=?', ['loop']).fetchone()[0]) == 3
+    page = client.get('/activities/loop').get_data(as_text=True)
+    assert ticks(page) == [(hill, 2), (far, 1)]                   # one tick for Hill's two laps, on the first
+    assert 'id="raceThese"' in page and 'data-url="/challenges/new?kind=segments&amp;segClass=bike"' in page
+    assert f'Tick up to {segment_race.MAX_SEGMENTS} segments' in page and '/static/js/activity.js' in page
+    # what raceThese() builds from them, which the picker takes in that order
+    assert picker(client, f'segClass=bike&segment={far}&segment={hill}')['picks'] == [far, hill]
+
+
+def test_race_these_leaves_out_a_segment_that_cant_be_raced(client):
+    today = date.today().isoformat()
+    hill = in_app(client, add_segment)
+    far = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    in_app(client, lambda d: add_ride(d, 'loop', today, walk([(5000, 0, 5), (5000, 1600, 5), (0, 1600, 20), (0, 0, 20), (0, 1600, 9)])))
+    in_app(client, lambda d: privacy_zones.add(d, 1, 'Home', *at(0, 1400), radius=200))
+    page = client.get('/activities/loop').get_data(as_text=True)
+    assert ticks(page) == [(far, 1)] and 'Hill</a>' in page
+    in_app(client, lambda d: d.execute('DELETE FROM PrivacyZone'))
+    in_app(client, lambda d: d.execute('UPDATE Segment SET challengeOnly=1 WHERE id=?', [far]))
+    assert ticks(client.get('/activities/loop').get_data(as_text=True)) == [(hill, 1)]
+
+
+def test_race_these_on_a_run_is_a_race_on_foot(client):
+    today = date.today().isoformat()
+    trail = in_app(client, lambda d: add_segment(d, 'Trail', family='foot'))
+    in_app(client, lambda d: add_ride(d, 'run', today, up(3), sport='Run'))
+    page = client.get('/activities/run').get_data(as_text=True)
+    assert ticks(page) == [(trail, 1)] and 'segClass=foot' in page and 'in the order done' in page
+
+
+def test_add_to_a_race_on_a_segments_page(client):
+    """The draft itself is the browser's (static/js/race_draft.js): the pages give it the segment, the rider and the picker's address, and the
+    picker opened from it (draft=1) keeps it, through an error too."""
+    hill = in_app(client, add_segment)
+    page = client.get(f'/segments/{hill}').get_data(as_text=True)
+    assert 'id="raceAdd" hidden data-click="rdAdd()"' in page and 'id="raceDraft"' in page and '/static/js/race_draft.js' in page
+    data = json.loads(page.split('<script type="application/json" id="raceDraftData">', 1)[1].split('</script>', 1)[0])
+    assert data == {'rider': 1, 'url': '/challenges/new?kind=segments', 'max': segment_race.MAX_SEGMENTS,
+                    'seg': {'id': hill, 'name': 'Hill', 'family': 'ride'}}
+    page = client.get('/challenges').get_data(as_text=True)
+    assert 'id="raceDraft"' in page and '/static/js/race_draft.js' in page and '"url": "/challenges/new?kind=segments"' in page
+
+    assert picker(client, f'segment={hill}')['draft'] is False
+    assert picker(client, f'segment={hill}&draft=1')['draft'] is True
+    page = client.get(f'/challenges/new?kind=segments&segment={hill}&draft=1').get_data(as_text=True)
+    assert 'name="draft" value="1"' in page and page.index('js/race_draft.js') < page.index('js/challenge_new.js')
+    assert 'name="draft"' not in client.get(f'/challenges/new?kind=segments&segment={hill}').get_data(as_text=True)
+    r = client.post('/challenges', data={'from': 'new', 'draft': '1', 'metric': 'segments', 'segClass': 'bike', 'startDate': '2026-10-01',
+                                         'endDate': '2026-10-31'})
+    assert r.status_code == 302 and 'draft=1' in r.headers['Location'] and 'error=' in r.headers['Location']
+
+    in_app(client, lambda d: d.execute('UPDATE Segment SET challengeOnly=1 WHERE id=?', [hill]))
+    page = client.get(f'/segments/{hill}').get_data(as_text=True)
+    assert 'raceAdd' not in page and 'raceDraftData' not in page

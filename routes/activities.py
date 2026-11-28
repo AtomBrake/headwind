@@ -3,7 +3,7 @@ import json
 import re
 from flask import Blueprint, abort, current_app, redirect, render_template, request, send_from_directory, session, url_for
 from database import query_db, get_db
-from services import sports, whose
+from services import features, segment_race, sports, whose
 from routes.riders import _compute_badges
 from services.ai import PERSONALITIES
 from services import streams as _streams
@@ -216,6 +216,16 @@ def detail(rid):
             delta = e['elapsedSecs'] - prev['elapsedSecs']
             seg_trends[e['id']] = {'dir': 'up' if delta < 0 else ('down' if delta > 0 else 'flat'), 'delta': abs(delta)}
 
+    # Race these (the segment table's ticks): each segment that can be raced (segment_race.pickable), numbered in the order ridden, its tick
+    # on its first effort; the race picker takes them in that order
+    race_ticks, race_class = {}, None
+    if seg_efforts and features.on('challenges'):
+        ok = {p['id'] for p in segment_race.pickable(get_db(), whose.rider_id())}
+        for e in sorted(seg_efforts, key=lambda e: (e['startSecs'] is None, e['startSecs'] or 0, e['id'])):
+            if e['seg_id'] in ok and not any(t['seg'] == e['seg_id'] for t in race_ticks.values()):
+                race_ticks[e['id']] = {'seg': e['seg_id'], 'n': len(race_ticks) + 1}
+        race_class = seg_class if seg_class in segment_race.CLASS_FAMILY else None
+
     # Trends for rival riders: compare each rival's today time vs their previous effort
     rival_trends = {}  # {rider_id: {seg_id: {dir, delta}}}
     for seg_id, rivals_list in seg_rivals.items():
@@ -315,6 +325,7 @@ def detail(rid):
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
                            co_riders=co_riders, seg_rivals=seg_rivals,
                            seg_trends=seg_trends, rival_trends=rival_trends, seg_laps=seg_laps,
+                           race_ticks=race_ticks, race_class=race_class, race_max=segment_race.MAX_SEGMENTS,
                            elev_loss_m=elev_loss_m,
                            prev_ride=prev_ride, next_ride=next_ride,
                            is_ride=is_ride, seg_family=seg_family, seg_family_label=(sports.CLASS_LABELS['ebike'] if seg_class == 'ebike' else sports.FAMILY_LABELS.get(seg_family)), is_workout=is_workout,

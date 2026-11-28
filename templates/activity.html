@@ -875,6 +875,8 @@
       {% for e in seg_efforts %}
       <tr>
         <td data-sort="{{ e.seg_name }}">
+          {% if race_ticks.get(e.id) %}<input type="checkbox" class="race-tick" value="{{ e.seg_id }}" data-order="{{ race_ticks[e.id].n }}"
+            aria-label="Race {{ e.seg_name }}" title="Tick to race it with others, then Race these" data-change="raceTicks()">{% endif %}
           <a href="{{ url_for('segments.detail', sid=e.seg_id) }}" style="font-size:0.9375rem;">{{ e.seg_name }}</a>
           {% if seg_laps.get(e.id) %}<span style="margin-left:0.3rem; font-size:0.75rem; color:var(--text-muted);">lap {{ seg_laps[e.id] }}</span>{% endif %}
           {% if e.isPR %}<span style="margin-left:0.4rem; font-size:0.7rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}
@@ -957,6 +959,14 @@
       {% endfor %}
     </tbody>
   </table>
+  {% if race_ticks %}
+  {# Race these: the ticked segments to the race picker, in the order ridden (raceThese in static/js/activity.js) #}
+  <div class="race-these">
+    <button type="button" class="btn btn-secondary btn-sm" id="raceThese" disabled data-click="raceThese()" data-max="{{ race_max }}"
+            data-url="{{ url_for('challenges.new_race', kind='segments', **({'segClass': race_class} if race_class else {})) }}">🏁 Race these</button>
+    <span class="hint" id="raceTheseHint">Tick up to {{ race_max }} segments to start a race on them with friends, in the order {{ 'done' if seg_family == 'foot' else 'ridden' }}.</span>
+  </div>
+  {% endif %}
   {% else %}
   <p class="hint" style="margin:0 0 0.5rem;">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are only for outdoor rides, e-bike rides, walks, runs and hikes.{% endif %}</p>
   {% endif %}

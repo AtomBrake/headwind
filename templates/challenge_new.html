@@ -17,10 +17,11 @@
   <li data-step="3">3. Dates and a name</li>
 </ol>
 
-<form method="POST" action="{{ url_for('challenges.start') }}" id="raceForm" data-submit="return rpSubmit()">
+<form method="POST" action="{{ url_for('challenges.start') }}" id="raceForm" data-submit="rpSubmit()">
   <input type="hidden" name="rider" value="{{ rid }}">
   <input type="hidden" name="metric" value="segments">
   <input type="hidden" name="from" value="new">
+  {% if page.draft %}<input type="hidden" name="draft" value="1">{% endif %}
   <div id="rpPicked"></div>
 
   <section class="rp-step" id="rpStep1">
@@ -103,5 +104,6 @@
 </form>
 
 <script type="application/json" id="rpData">{{ page | tojson }}</script>
+<script src="{{ url_for('static', filename='js/race_draft.js') }}"></script>
 <script src="{{ url_for('static', filename='js/challenge_new.js') }}"></script>
 {% endblock %}
