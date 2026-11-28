@@ -908,10 +908,11 @@ def _step_1(db):
 def _ensure_service_tables(db):
     """The tables each service keeps for itself, made or brought up to date by its own ensure_schema (as the services also do before using them).
     Every start, after the steps: a service's new column goes in its ensure_schema, as before. Does not commit."""
-    from services import (best_efforts, challenges, contacts, duplicates, feed_tokens, garmin_changes, garmin_failures, gear, goals, jobs, kit,
-                          live_share, photos, privacy_zones, reimport, sport_fix, sport_guess, sport_records, strava_export, strava_gear, streams, tasks)
+    from services import (best_efforts, challenges, connect, contacts, duplicates, feed_tokens, garmin_changes, garmin_failures, gear, goals, jobs,
+                          kit, live_share, photos, privacy_zones, reimport, sport_fix, sport_guess, sport_records, strava_export, strava_gear, streams,
+                          tasks)
     for mod in (streams, sport_records, best_efforts, duplicates, gear, kit, strava_gear, photos, feed_tokens, tasks, garmin_failures, reimport,
-                strava_export, sport_fix, sport_guess, garmin_changes, goals, challenges, jobs, live_share, contacts, privacy_zones):
+                strava_export, sport_fix, sport_guess, garmin_changes, goals, challenges, connect, jobs, live_share, contacts, privacy_zones):
         mod.ensure_schema(db)
 
 
@@ -1648,6 +1649,25 @@ def _step_19(db):
         db.execute('ALTER TABLE Segment ADD COLUMN challengeOnly INTEGER DEFAULT 0')
 
 
+def _step_20(db):
+    """Linking with someone in a challenge (services/connect.py): FeedToken.pending, a token made for a link request that reads nothing until
+    it's accepted; ChallengeMember.inviteKey (what their line says about the token they read the starter with), .tokenId and .ref (on the
+    starter's instance: that token, and how the others in it name them asking to link); the people in a friend's challenge as its starter lists
+    them (ChallengePerson); and the requests (ConnectRequest). An older Headwind ignores the columns and tables, but would let a pending token
+    read like any other (it isn't revoked): a backup restored onto one loses that hold."""
+    from services import challenges, connect, feed_tokens
+    feed_tokens.ensure_schema(db)
+    challenges.ensure_schema(db)
+    connect.ensure_schema(db)
+    if 'pending' not in {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}:
+        db.execute('ALTER TABLE FeedToken ADD COLUMN pending INTEGER NOT NULL DEFAULT 0')
+    have = {r[1] for r in db.execute('PRAGMA table_info(ChallengeMember)').fetchall()}
+    for col, kind in (('inviteKey', 'TEXT'), ('tokenId', 'INTEGER'), ('ref', 'TEXT')):
+        if col not in have:
+            db.execute(f'ALTER TABLE ChallengeMember ADD COLUMN {col} {kind}')
+    db.execute('UPDATE ChallengeMember SET ref = lower(hex(randomblob(8))) WHERE ref IS NULL')     # how the others in it will name them
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1709,6 +1729,7 @@ STEPS = (
     (_step_17, False),
     (_step_18, False),
     (_step_19, False),
+    (_step_20, False),
 )
 LATEST = len(STEPS)
 

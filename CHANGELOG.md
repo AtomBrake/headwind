@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **See who else is in a friend's challenge, and ask to link with them.** Until now, someone in a friend's challenge who isn't linked with you was missing from your board, and nothing said they were there. Your standings could show you first when they'd done more. Each card, and a race's page, now lists them under **Also in it**. **Ask to link** sends them a request through the friend who started the challenge. It carries a code for your Headwind that reads nothing until they answer. They see it on their Challenges and Friends pages with your address. **Link** sends their code straight to your Headwind, and each adds the other as a friend sharing activities and segments (of the main rider; **Edit** on the Friends page changes it), so you're on each other's boards from the next sync. **No thanks** deletes your code, and **Withdraw** takes a request back. A friend you follow who just joined is marked as on the board after the next sync. All three Headwinds need this version: a friend on an older one can't pass a request on, and you're told so. The troubleshooting copy leaves out these names and requests.
+
 ## [0.7.67-beta] - 2026-11-28
 
 ### Added

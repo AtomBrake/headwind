@@ -64,7 +64,8 @@ FRAME = ('FROM Rider r WHERE NOT EXISTS', 'FROM Rider WHERE isDefault=1 ORDER BY
 
 def test_a_page_pays_for_its_frame_with_one_statement(client, statements):
     client.get('/settings/')                    # the first request after start-up also checks a rider exists
-    for url, most in (('/settings/', 10), ('/friends', 6)):        # 7 and 9 before (2026-11-01); /friends lists the riders a code can share,
+    for url, most in (('/settings/', 10), ('/friends', 7)):        # 7 and 9 before (2026-11-01); /friends lists the riders a code can share,
+        # and the link requests waiting for an answer (services/connect.waiting),
         # /settings/ the sports a favourite can be (services/favourites.choices), the contacts live links are emailed to
         # (services/contacts.listing), how the rider counts this week (services/periods.prefs), and the privacy zones, the start places
         # to offer as one (services/privacy_zones.page) and the map keys for their map (templates/_maps.html); both read the background worker's jobs (a backup being made, a friend being synced), which every

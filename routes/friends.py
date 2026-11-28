@@ -87,7 +87,8 @@ def feed():
     Each line is a JSON object with a 'type' field: meta | segment | challenge | ride | manifest | end ('end' only once everything was sent).
     A 'ride' is any of the rider's activities, of any sport (rides only before 0.7.6; the line keeps its name for older friends).
     A 'challenge' (0.7.20 on) is one the rider started and invited this token's friend to, or joined from a friend (services/challenges.feed_lines);
-    older friends ignore the line.
+    older friends ignore the line. A 'connect' is a request to link from someone else in a challenge started here, passed on to this token's
+    friend (services/connect.py).
     shareActivities on the token: share the activities, and the challenges (a race needs the activities).
     Accepts ?since=YYYY-MM-DD and ?rider=<name> to filter. The token decides whether segments and rides are sent at all, and
     its date window (inclusive) narrows the rides. A rider the token doesn't share is sent like one sharing no rides: no name, no
@@ -133,6 +134,9 @@ def feed():
         if share_rides and ids is None:
             from services import challenges
             for line in challenges.feed_lines(db, rider, scope['id'], zones):
+                yield json.dumps(line) + '\n'
+            from services import connect
+            for line in connect.feed_lines(db, scope['id']):
                 yield json.dumps(line) + '\n'
 
         where, args = ['riderId=?'], [owner_id]
@@ -185,6 +189,56 @@ def feed():
     return Response(stream_with_context(generate()), mimetype='application/x-ndjson')
 
 
+def _connect_json():
+    """A link request's JSON body (services/connect.py), or 400."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        abort(400)
+    return data
+
+
+@bp.route('/api/connect', methods=['POST'])
+def connect_relay():
+    """A friend in a challenge started here asks to link with someone else in it, or takes that back (services/connect.relay). Token-
+    authenticated, like the feed."""
+    from services import connect
+    status, answer = connect.relay(get_db(), _feed_token(), _connect_json())
+    return jsonify(answer), status
+
+
+@bp.route('/api/connect/answer', methods=['POST'])
+def connect_answer():
+    """Someone we asked to link says yes or no (services/connect.answer), with the pending token we made for them: the only thing it opens."""
+    from services import connect
+    row = feed_tokens.lookup_pending(request.headers.get('X-Feed-Token', ''))
+    if not row:
+        abort(403)
+    status, answer = connect.answer(get_db(), row, _connect_json())
+    return jsonify(answer), status
+
+
+@bp.route('/friends/connect/<int:req_id>/<action>', methods=['POST'])
+def connect_reply(req_id, action):
+    """Yes or no to a link request from someone in a challenge (services/connect.py), from the Friends or Challenges page."""
+    from services import connect
+    db = get_db()
+    back = request.form.get('next') or url_for('friends.index')
+    if not back.startswith('/') or back.startswith('//'):
+        back = url_for('friends.index')
+    if action == 'approve':
+        owner = query_db('SELECT name FROM Rider WHERE id=?', [owner_rider_id()], one=True)
+        err, name = connect.approve(db, req_id, share_url(), owner['name'] if owner else None)
+        if err:
+            flash(err, 'error')
+        else:
+            flash(f'Linked with {name}: they are on your Friends page, and each of your Headwinds is syncing the other now.', 'success')
+    elif action == 'decline':
+        connect.decline(db, req_id)
+    else:
+        abort(404)
+    return redirect(back)
+
+
 def _cut_for_friend(d, box, zones):
     """A feed ride's streams and start point with what's inside the rider's privacy zones taken out (services/privacy_zones.py). box: its
     ActivityTrack box and cells as JSON, so a track nowhere near a zone isn't read; None when it has no summary yet."""
@@ -218,8 +272,10 @@ def index():
     syncing = syncing_now(get_db())
     from services import external_url
     outside = external_url.describe(settings)['https'] if settings else external_url.https()
+    from services import connect
     return render_template('friends.html', friends=friends, feed_tokens=feed_tokens.tokens(), own_riders=feed_tokens.own_riders(),
-                           sync_interval=sync_interval, syncing=syncing, share_address=outside or request.host_url.rstrip('/'), outside_address=outside)
+                           sync_interval=sync_interval, syncing=syncing, share_address=outside or request.host_url.rstrip('/'), outside_address=outside,
+                           link_requests=connect.waiting(get_db()))
 
 
 _COUNTED = {'ride', 'run', 'walk', 'hike', 'swim', 'indoor run'}       # sports whose name counts as a noun: "2 new runs", not "2 new yogas"
@@ -321,6 +377,10 @@ def update_token(tid):
 @bp.route('/friends/tokens/<int:tid>/revoke', methods=['POST'])
 def revoke_token(tid):
     feed_tokens.revoke(tid)
+    from services import connect
+    db = get_db()
+    connect.forget_token(db, tid)          # a pending one's request is over
+    db.commit()
     return redirect(url_for('friends.index') + '#feed-tokens')
 
 
@@ -627,6 +687,7 @@ class _Pull:
         self.segments = 0
         self.manifest = None     # remote id -> updatedAt, every ride the friend shares (0.7.6 on)
         self.challenges = set()  # uids of the challenges the friend is in (0.7.20 on)
+        self.connects = set()    # rids of the link requests the friend passes on to us (services/connect.py)
         self.complete = False    # the feed said 'end'
         self.owner = owner_rider_id()   # whose a challenge invitation is: the instance's owner until each user has their own friends (release G)
 
@@ -683,6 +744,12 @@ def _read_feed(db, pull, resp):
                 uid = challenges.store_from_friend(db, friend_id, obj, pull.owner)
                 if uid:
                     pull.challenges.add(uid)
+
+            elif t == 'connect':
+                from services import connect
+                rid = connect.store_from_friend(db, friend_id, obj)
+                if rid:
+                    pull.connects.add(rid)
 
             elif t == 'ride' and pull.rider_id:
                 aid, kind = _store_ride(db, friend_id, pull.rider_id, obj)
@@ -820,6 +887,8 @@ def _do_ride_sync(friend_id):
     if pull.manifest is not None and pull.complete and pull.rider_id:
         from services import challenges
         challenges.forget_missing(db, friend_id, pull.challenges)       # the whole feed arrived: a challenge it didn't list, they're no longer in
+        from services import connect
+        connect.forget_missing(db, friend_id, pull.connects)           # and a request it no longer passes on was withdrawn
         db.commit()
         prefix = f'f{friend_id}_'
         remote = {prefix + k: u for k, u in pull.manifest.items()}

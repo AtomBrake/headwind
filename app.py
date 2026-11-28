@@ -461,6 +461,7 @@ def create_app():
     _PUBLIC = {'login.login_page', 'login.logout', 'static', 'demo.counter', 'demo.health',
                'friends.feed', 'friends.riders_list', 'import_rides.api_upload_ride',
                'friends.foods_feed', 'friends.food_image', 'avatar_files',
+               'friends.connect_relay', 'friends.connect_answer',     # link requests between friends' Headwinds (services/connect.py)
                'live_share.page', 'live_share.data'}       # a live tracking link, for whoever the rider sent it to
 
     # The phone app authenticates with a per-device Bearer token (services/device_auth.py) instead of a login session — accepted
