@@ -392,7 +392,7 @@ def test_an_older_style_line_still_works(pair):
     shape = {'name': 'Hill', 'startLat': at(0, 200)[0], 'startLng': at(0, 200)[1], 'endLat': at(0, 1400)[0], 'endLng': at(0, 1400)[1],
              'distanceM': 1200, 'polyline': json.dumps(line_shape()), 'family': 'ride'}
     bad = [{'segClass': 'bike'}, {'segClass': 'bike', 'segments': []}, {'segClass': 'rocket', 'segments': [shape]},
-           {'segClass': 'foot', 'sport': 'foot', 'segments': [shape]}, {'segClass': 'bike', 'segments': [shape] * 6},
+           {'segClass': 'foot', 'sport': 'foot', 'segments': [shape]}, {'segClass': 'bike', 'segments': [shape] * (segment_race.MAX_SEGMENTS + 1)},
            {'segClass': 'bike', 'segments': [{**shape, 'startLat': 123}]}]
     race_line = {**old, 'uid': 'abcdef0124', 'metric': 'segments'}
     assert on(alex, lambda d: [challenges.store_from_friend(d, 1, {**race_line, **b}, 1) for b in bad]) == [None] * len(bad)
@@ -537,6 +537,75 @@ def test_removing_a_friend_removes_the_efforts_on_their_segments(pair):
     assert on(alex, lambda d: (d.execute('SELECT COUNT(*) FROM Segment').fetchone()[0], d.execute('SELECT COUNT(*) FROM SegmentEffort').fetchone()[0])) == (0, 0)
 
 
+# ── Changing a race ───────────────────────────────────────────────
+
+def edit(app, seg_ids, seg_class='bike', tokens=None, **form):
+    """Change the race on `app` with the start form's fields."""
+    fields = {'metric': 'segments', 'segClass': seg_class, 'startDate': '2026-10-01', 'endDate': '2026-10-31', 'name': 'October hills', **form}
+
+    def go(d):
+        ids = [t['id'] for t in challenges.invitable(d)] if tokens is None else tokens
+        return challenges.edit_challenge(d, cid(app), 1, MultiDict(list(fields.items()) + [('tokens', str(i)) for i in ids]
+                                                                    + [('segments', str(s)) for s in seg_ids]))
+    return on(app, go)
+
+
+def look(app):
+    """The rider here looks at the race's page: the boards as they saw them (ChallengeSeen)."""
+    def go(d):
+        c = d.execute("SELECT * FROM Challenge WHERE metric='segments'").fetchone()
+        segment_race.seen(d, c['id'], 1, segment_race.boards(d, c, challenges.people(d, c), TODAY))
+    on(app, go)
+
+
+def test_a_changed_race_reaches_the_friend(pair):
+    tom, alex = pair
+    hill = on(tom, add_segment)
+    far = on(tom, lambda d: add_segment(d, 'Far hill', x=5000))
+    on(tom, lambda d: add_ride(d, 't1', '2026-10-05', up(6)))
+    start(tom, [hill])
+    sync(alex, 'Tom')
+    join(alex)
+    look(tom)
+    look(alex)
+    assert edit(tom, [far, hill], name='Two hills', startDate='2026-10-02') is None
+    order = [(1, 'Far hill'), (2, 'Hill')]
+    assert rows(tom, 'SELECT position, name FROM ChallengeSegment ORDER BY position') == order
+    assert rows(tom, 'SELECT COUNT(*) FROM ChallengeSeen') == [(0,)]            # the boards are by position: what was seen is forgotten
+    assert on(tom, lambda d: segment_race.notify_leaders(d, today=TODAY)) == []          # the leaders are noted again, without news
+    assert rows(tom, 'SELECT leaderRiderId FROM ChallengeSegment ORDER BY position') == [(None,), (1,)]
+    sync(alex, 'Tom')
+    assert rows(alex, 'SELECT name, startDate FROM Challenge') == [('Two hills', '2026-10-02')]
+    assert rows(alex, 'SELECT position, name FROM ChallengeSegment ORDER BY position') == order
+    assert rows(alex, 'SELECT COUNT(*) FROM ChallengeSeen') == [(0,)]
+    assert race(alex)[0] == {1: [], 2: [('Tom', secs(alex, 'f1_t1'))]}
+
+
+def test_a_race_of_more_than_five_segments_reaches_the_friend(pair):
+    """Five was the most at first; now it’s MAX_SEGMENTS, a ceiling for the feed’s line rather than a rule of the race."""
+    tom, alex = pair
+    hills = [on(tom, lambda d, i=i: add_segment(d, f'Hill {i}', x=2000 * i)) for i in range(7)]
+    assert start(tom, hills) is None
+    sync(alex, 'Tom')
+    assert rows(alex, 'SELECT name FROM ChallengeSegment ORDER BY position') == [(f'Hill {i}',) for i in range(7)]
+
+
+def test_changing_a_race_keeps_a_segment_only_in_it(pair):
+    """Tom deleted the segment a race was on: the race keeps its shape, which an edit keeps, though it's no longer pickable."""
+    tom, _ = pair
+    hill = on(tom, add_segment)
+    far = on(tom, lambda d: add_segment(d, 'Far hill', x=5000))
+    start(tom, [hill])
+    on(tom, lambda d: (d.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [hill]), d.execute('DELETE FROM Segment WHERE id=?', [hill])))
+    kept = list(on(tom, lambda d: segment_race.race_shapes(d, cid(tom))))
+    assert len(kept) == 1 and rows(tom, 'SELECT challengeOnly FROM Segment WHERE id=?', kept) == [(1,)]
+    assert edit(tom, kept + [far], seg_class='ride') is None
+    assert rows(tom, 'SELECT position, segmentId, name FROM ChallengeSegment ORDER BY position') == [(1, kept[0], 'Hill'), (2, far, 'Far hill')]
+    assert rows(tom, 'SELECT segClass FROM Challenge') == [('ride',)]
+    assert edit(tom, kept, seg_class='foot') == 'A race on foot needs segments on foot.'
+    assert edit(tom, [hill]) == 'One of those segments has gone. Pick again.'
+
+
 # ── The pages ─────────────────────────────────────────────────────
 
 from tests.test_goals import client      # noqa: E402,F401  (fixture: the whole app, signed in, rider Tom)
@@ -615,13 +684,45 @@ def test_a_bad_race_form_says_why(client):
     assert 'can’t be raced' in client.get(f'/challenges?segment={hill}', follow_redirects=True).get_data(as_text=True)
 
 
+def test_changing_a_race_on_its_page(client):
+    today = date.today().isoformat()
+    hill = in_app(client, add_segment)
+    far = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
+    client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'segments': [str(hill)], 'startDate': today, 'endDate': today})
+    cid = in_app(client, lambda d: d.execute('SELECT id FROM Challenge').fetchone()[0])
+    assert f'href="/challenges/{cid}/edit"' in client.get(f'/challenges/{cid}').get_data(as_text=True)
+    assert f'href="/challenges/{cid}/edit"' in client.get('/challenges').get_data(as_text=True)
+    page = client.get(f'/challenges/{cid}/edit').get_data(as_text=True)
+    assert f'action="/challenges/{cid}/edit"' in page and 'Save the race' in page and 'value="Race: Hill"' in page and f'value="{today}"' in page
+    assert 'name="from"' not in page and f'name="next" value="/challenges/{cid}"' in page
+    data = picker_data(page)
+    assert data['picks'] == [hill] and data['draft'] is False
+
+    r = client.post(f'/challenges/{cid}/edit', data=MultiDict([('metric', 'segments'), ('segClass', 'bike'), ('segments', str(far)),
+                                                              ('segments', str(hill)), ('startDate', today), ('endDate', today),
+                                                              ('next', f'/challenges/{cid}')]))
+    assert r.status_code == 302 and r.headers['Location'].startswith(f'/challenges/{cid}?') and 'notice=Saved' in r.headers['Location']
+    assert in_app(client, lambda d: [tuple(x) for x in d.execute('SELECT position, name FROM ChallengeSegment ORDER BY position')]) == \
+        [(1, 'Far hill'), (2, 'Hill')]
+    assert picker_data(client.get(f'/challenges/{cid}/edit').get_data(as_text=True))['picks'] == [far, hill]
+
+    r = client.post(f'/challenges/{cid}/edit', data={'metric': 'segments', 'segClass': 'ebike', 'startDate': today, 'endDate': today})
+    loc = r.headers['Location']
+    assert f'/challenges/{cid}/edit?' in loc and 'segClass=ebike' in loc
+    page = client.get(loc).get_data(as_text=True)
+    assert 'Pick at least one segment.' in page and 'value="ebike" data-family="ride" data-hint="E-bikes only: a pedalled ride doesn’t count." selected' in page
+
+
 # ── Picking a race's segments (/challenges/new?kind=segments) ─────
 
 def picker(client, query=''):
     """The race picker page's data (#rpData)."""
     r = client.get('/challenges/new?kind=segments' + ('&' + query if query else ''))
     assert r.status_code == 200
-    page = r.get_data(as_text=True)
+    return picker_data(r.get_data(as_text=True))
+
+
+def picker_data(page):
     return json.loads(page.split('<script type="application/json" id="rpData">', 1)[1].split('</script>', 1)[0])
 
 
@@ -747,7 +848,7 @@ def test_race_these_ticks_an_activitys_segments_in_the_order_ridden(client):
     page = client.get('/activities/loop').get_data(as_text=True)
     assert ticks(page) == [(hill, 2), (far, 1)]                   # one tick for Hill's two laps, on the first
     assert 'id="raceThese"' in page and 'data-url="/challenges/new?kind=segments&amp;segClass=bike"' in page
-    assert f'Tick up to {segment_race.MAX_SEGMENTS} segments' in page and '/static/js/activity.js' in page
+    assert 'Tick segments to start a race' in page and '/static/js/activity.js' in page
     # what raceThese() builds from them, which the picker takes in that order
     assert picker(client, f'segClass=bike&segment={far}&segment={hill}')['picks'] == [far, hill]
 

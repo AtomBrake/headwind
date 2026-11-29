@@ -964,7 +964,7 @@
   <div class="race-these">
     <button type="button" class="btn btn-secondary btn-sm" id="raceThese" disabled data-click="raceThese()" data-max="{{ race_max }}"
             data-url="{{ url_for('challenges.new_race', kind='segments', **({'segClass': race_class} if race_class else {})) }}">🏁 Race these</button>
-    <span class="hint" id="raceTheseHint">Tick up to {{ race_max }} segments to start a race on them with friends, in the order {{ 'done' if seg_family == 'foot' else 'ridden' }}.</span>
+    <span class="hint" id="raceTheseHint">Tick segments to start a race on them with friends, in the order {{ 'done' if seg_family == 'foot' else 'ridden' }}.</span>
   </div>
   {% endif %}
   {% else %}

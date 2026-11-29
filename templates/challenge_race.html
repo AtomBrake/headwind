@@ -90,6 +90,7 @@
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-primary" type="submit">Join</button></form>
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-secondary" type="submit">Not this time</button></form>
   {% elif c.mine %}
+  <a class="btn btn-secondary" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit the race</a>
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
         data-confirm="Delete the race {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Delete</button></form>

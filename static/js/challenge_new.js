@@ -175,7 +175,7 @@ function rpTray() {
   var segs = rp.picks.map(function (id) { return RP_BY_ID[id]; });
   var dist = 0, gain = 0;
   segs.forEach(function (s) { dist += s.distanceM || 0; gain += s.elevationGainM || 0; });
-  document.getElementById('rpCount').textContent = segs.length ? segs.length + ' of ' + RP.max + ' segments' : 'No segments picked yet (up to ' + RP.max + ')';
+  document.getElementById('rpCount').textContent = segs.length ? segs.length + ' segment' + (segs.length !== 1 ? 's' : '') : 'No segments picked yet';
   document.getElementById('rpTotals').textContent = segs.length ? rpDist(dist) + ' · ' + rpElev(gain) + ' in all' : '';
   document.getElementById('rpTrayList').innerHTML = segs.map(function (s, i) {
     return '<li><span class="race-num">' + (i + 1) + '</span><span class="rp-name">' + rpEsc(s.name) + '</span>' +

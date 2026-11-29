@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{# Changing a total challenge started here (routes/challenges.edit): the Challenges page's short form, filled in. A segment race is changed on
+   the race picker (challenge_new.html) instead. #}
+{% block title %}Edit {{ edit.name }}{% endblock %}
+{% block page_title %}Edit {{ edit.name }}{% endblock %}
+{% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+<div class="card">
+  <form method="POST" action="{{ url_for('challenges.edit', cid=edit.id) }}" class="form-grid">
+    <input type="hidden" name="rider" value="{{ rid }}">
+    <label class="wide">Name (optional)<input type="text" name="name" maxlength="80" value="{{ edit.name }}"></label>
+    <label>What<select name="metric" id="chMetric" data-units='{{ units_of | tojson }}' data-change="goalUnit(this)">
+      {% for k, label in metrics.items() %}<option value="{{ k }}"{{ ' selected' if k == edit.metric }}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>Sport<select name="sport">{% for k, label in groups.items() %}<option value="{{ k }}"{{ ' selected' if k == edit.sport }}>{{ group_icons[k] }} {{ label }}</option>{% endfor %}</select></label>
+    <label>First day<input type="date" name="startDate" value="{{ edit.start }}" required></label>
+    <label>Last day<input type="date" name="endDate" value="{{ edit.end }}" required></label>
+    <label><span>Target (<span data-unit-for="chMetric">{{ units_of[edit.metric] }}</span>, optional)</span><input type="number" name="target" min="0" step="any" value="{{ edit.target }}"><span class="hint">Blank: the most wins. Otherwise the race is to the target.</span></label>
+    {% if invitable %}
+    <fieldset class="wide">
+      <legend>Invite</legend>
+      <div class="checks">{% for t in invitable %}
+        {% set joined = t.id in edit.joined %}
+        <label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if t.id in edit.invited }}{{ ' disabled' if joined }}>
+          {%- if joined %}<input type="hidden" name="tokens" value="{{ t.id }}">{% endif %} {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}</label>
+      {% endfor %}</div>
+      <p class="hint">Someone who has joined stays in it. A friend you untick who hasn’t joined loses the invitation with their next sync.</p>
+    </fieldset>
+    {% endif %}
+    <div class="wide form-actions">
+      <button class="btn btn-primary" type="submit">Save</button>
+      <a class="btn btn-secondary" href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Cancel</a>
+      <span class="hint">The friends in it get your changes with their next sync.</span>
+    </div>
+  </form>
+</div>
+<script src="{{ url_for('static', filename='js/goals.js') }}"></script>
+{% endblock %}

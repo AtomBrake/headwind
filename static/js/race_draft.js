@@ -61,7 +61,7 @@ function rdDraw() {
     '<ol>' + d.segs.map(function (s, i) { return '<li><span class="race-num">' + (i + 1) + '</span>' + rdEsc(s.name) + '</li>'; }).join('') + '</ol>' +
     '<a class="btn btn-primary btn-sm" href="' + rdEsc(RaceDraft.url(RD.url, d)) + '">Carry on: who and when</a>' +
     '<button type="button" class="btn btn-danger-quiet btn-sm" data-click="rdDrop()">Drop it</button>' +
-    '<p class="hint">' + d.segs.length + ' of ' + RD.max + ' segments, kept in this browser. Add more with Add to a race on a segment’s page.' +
+    '<p class="hint">' + d.segs.length + ' segment' + (d.segs.length !== 1 ? 's' : '') + ', kept in this browser. Add more with Add to a race on a segment’s page.' +
     (note ? ' ' + note : '') + '</p>';
 }
 

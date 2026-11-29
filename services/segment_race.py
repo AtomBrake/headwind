@@ -1,4 +1,4 @@
-"""The segment race ("Mates Race"): a challenge (services/challenges.py) of metric 'segments'. One to five segments of one family and one class
+"""The segment race ("Mates Race"): a challenge (services/challenges.py) of metric 'segments'. One or more segments (up to MAX_SEGMENTS) of one family and one class
 (services/sports.segment_class: 'bike', 'ebike' or 'foot', or 'ride' for every ride, pedalled or on an e-bike), each rider's fastest time on each between the first and the last day, and an overall
 standing on points by place.
 
@@ -20,7 +20,8 @@ from datetime import date
 from services import sports
 from services.segments import TOLERANCE_M, _path_length_m, _window, clean_polyline, same_segment, seg_sport, valid_coord
 
-MAX_SEGMENTS = 5
+MAX_SEGMENTS = 50      # not a rule of the race but the feed's: each segment's shape goes in the race's one 'challenge' line, up to ~60 KB for
+                       # a 1,500-point line (segments.clean_polyline), and a line over 5 MB stops a friend's sync (limits.bounded_lines)
 POINTS = (10, 8, 6, 5, 4, 3, 2, 1)       # by place on each segment; ninth and lower score nothing
 CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'ride': 'ride', 'foot': 'foot'}   # a race's class, and the segments (and Challenge.sport) it has
 CLASS_LABELS = {'bike': sports.CLASS_LABELS['bike'], 'ebike': sports.CLASS_LABELS['ebike'], 'ride': 'All rides', 'foot': sports.CLASS_LABELS['foot']}
@@ -127,11 +128,16 @@ def take_over(db, friend_id, sent, source_id):
     return sid
 
 
+SHAPE_KEYS = ('name', 'startLat', 'startLng', 'endLat', 'endLng', 'distanceM', 'elevationGainM', 'polyline', 'family')
+
+
 def set_segments(db, challenge_id, shapes, friend_id=None):
     """The race's segments, from the start form or a friend's line (friend_id: whose): shapes in order, each clean(). A position whose shape is
-    the same as before keeps the segment it was matched to. Then resolve(). Does not commit."""
+    the same as before keeps the segment it was matched to. Then resolve(). One that changes (another segment there, or the race reordered)
+    forgets the boards as each rider last saw them, which are by position (ChallengeSeen). Does not commit."""
     old = {r['position']: r for r in db.execute('SELECT * FROM ChallengeSegment WHERE challengeId=?', [challenge_id])}
-    keys = ('name', 'startLat', 'startLng', 'endLat', 'endLng', 'distanceM', 'elevationGainM', 'polyline', 'family')
+    keys = SHAPE_KEYS
+    moved = len(old) > len(shapes)
     for pos, s in enumerate(shapes, 1):
         was = old.pop(pos, None)
         same = was is not None and all(was[k] == s[k] for k in keys if k != 'name')
@@ -139,13 +145,31 @@ def set_segments(db, challenge_id, shapes, friend_id=None):
             db.execute('UPDATE ChallengeSegment SET name=?, sourceSegId=COALESCE(?, sourceSegId) WHERE challengeId=? AND position=?',
                        [s['name'], s['sourceSegId'], challenge_id, pos])
             continue
+        moved = moved or was is not None
         db.execute('DELETE FROM ChallengeSegment WHERE challengeId=? AND position=?', [challenge_id, pos])
         db.execute(f'''INSERT INTO ChallengeSegment (challengeId, position, sourceSegId, sourceFriendId, {', '.join(keys)})
                        VALUES (?,?,?,?,{','.join('?' * len(keys))})''', [challenge_id, pos, s['sourceSegId'], friend_id, *(s[k] for k in keys)])
     for pos in old:
         db.execute('DELETE FROM ChallengeSegment WHERE challengeId=? AND position=?', [challenge_id, pos])
+    if moved:
+        db.execute('DELETE FROM ChallengeSeen WHERE challengeId=?', [challenge_id])
     resolve(db, challenge_id, friend_id)
     drop_orphans(db)
+
+
+def restart_marks(db, challenge_id):
+    """A race whose dates or class changed: its leaders are noted again without a notification (notify_leaders), and nothing on its boards
+    is marked new, as they're other boards now. Does not commit."""
+    db.execute('UPDATE ChallengeSegment SET leaderRiderId=NULL, leaderSecs=NULL WHERE challengeId=?', [challenge_id])
+    db.execute('DELETE FROM ChallengeSeen WHERE challengeId=?', [challenge_id])
+
+
+def race_shapes(db, challenge_id):
+    """A race's segments as they are in it, by the local segment each was matched to: {segmentId: shape (as clean() makes it)}. Changing a
+    race keeps these as they are, though one may not be pickable now (here only for the race, its own segment having gone). Does not commit."""
+    resolve(db, challenge_id)
+    return {cs['segmentId']: {**{k: cs[k] for k in SHAPE_KEYS}, 'sourceSegId': cs['sourceSegId']}
+            for cs in db.execute('SELECT * FROM ChallengeSegment WHERE challengeId=? AND segmentId IS NOT NULL ORDER BY position', [challenge_id])}
 
 
 def resolve(db, challenge_id, friend_id=None):
@@ -306,9 +330,23 @@ def candidates(db, rider_id):
     return {'segments': out, 'riders': riders}
 
 
-def picked(db, rider_id, ids, seg_class):
+def race_candidates(db, challenge_id, known):
+    """A race's segments that the picker doesn't offer (not in `known`, the ids candidates() gave), so changing the race can keep them: one
+    here only for the race, or in a privacy zone made since. As candidates() lists one, with nobody's efforts. [{...}] in race order."""
+    out = []
+    for cs in db.execute('SELECT * FROM ChallengeSegment WHERE challengeId=? AND segmentId IS NOT NULL ORDER BY position', [challenge_id]):
+        if cs['segmentId'] in known:
+            continue
+        out.append({'id': cs['segmentId'], 'name': cs['name'], 'family': cs['family'], 'distanceM': cs['distanceM'],
+                    'elevationGainM': cs['elevationGainM'], 'holders': 'Only in this race', 'start': [cs['startLat'], cs['startLng']],
+                    'end': [cs['endLat'], cs['endLng']], 'line': _thin(clean_polyline(cs['polyline'])), 'efforts': {}})
+    return out
+
+
+def picked(db, rider_id, ids, seg_class, kept=None):
     """The shapes for a race of these segment ids (in the order picked), or an error text. 1 to MAX_SEGMENTS of them, all of the class's
-    family, none in the rider's privacy zones, none here only for a race."""
+    family, none in the rider's privacy zones, none here only for a race. kept: a race being changed, its segments as they are in it
+    (race_shapes), which stay as they are, of the class's family."""
     from services import privacy_zones
     if check(seg_class):
         return check(seg_class)
@@ -320,6 +358,11 @@ def picked(db, rider_id, ids, seg_class):
     zones = privacy_zones.hider(db, rider_id)
     out = []
     for sid in ids:
+        if kept and sid in kept:
+            if kept[sid]['family'] != CLASS_FAMILY[seg_class]:
+                return ('A race on foot needs segments on foot.' if seg_class == 'foot' else 'A race on a bike needs ride segments.')
+            out.append(kept[sid])
+            continue
         s = db.execute('SELECT * FROM Segment WHERE id=? AND COALESCE(challengeOnly, 0) = 0', [sid]).fetchone()
         if not s:
             return 'One of those segments has gone. Pick again.'
