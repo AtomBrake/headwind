@@ -257,6 +257,7 @@ ENDPOINTS = {
     'api_v1.health_days': ('steps', 'weight', 'recovery'), 'api_v1.health_summary': ('steps', 'weight', 'recovery'),
     'api_v1.friend_token': 'friends', 'api_v1.friend_probe': 'friends', 'api_v1.friend_add': 'friends', 'api_v1.friend_list': 'friends',
     'api_v1.set_bike': 'gear',
+    'api_v1.goals_list': ('goals', 'challenges'),        # either half is null with its own switch off
     # Settings: the contacts a live link is emailed to
     'settings.add_contact': 'live', 'settings.save_contact': 'live', 'settings.delete_contact': 'live',
 }
@@ -326,6 +327,10 @@ def sensor_feature(uid):
         return _SENSOR_FEATURES[uid]
     if uid.startswith('garmin_'):
         return 'recovery'
+    if uid.startswith('goal_'):
+        return 'goals'                          # one for each goal (services/mqtt._progress_sensors)
+    if uid.startswith('challenge_'):
+        return 'challenges'
     if uid.startswith('nutrition_') and uid not in _ACTIVITY_SENSORS:
         return 'nutrition'
     return None

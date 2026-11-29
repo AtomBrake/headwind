@@ -1,0 +1,205 @@
+"""News about goals and challenges: a notification when a goal is reached, and when a friend overtakes you in a total challenge. Each is
+sent once, through ntfy (services/notify) and Home Assistant's notification topic (services/mqtt.push_news), as the gear alerts are.
+
+Nothing about goals or challenges is stored but what they are (services/goals, services/challenges work out where each stands on every
+read), so what has been said already is kept here, in GoalNews:
+  ('goal', <Goal.id>)        {"p": the period's first day, "hit": reached then}: the last time the goal was looked at.
+  ('ahead', <Challenge.id>)  [riderId, ...]: the friends we were strictly ahead of when last looked.
+  ('ha', <uid>)              a Home Assistant entity published for a goal or a challenge (services/mqtt._progress_sensors), so one whose
+                             goal or challenge has gone is taken down, even after a restart.
+
+A goal or challenge with no note yet is noted without a word, so a goal just set, or a challenge just joined, never says where it already
+stands. A goal is news once a period: a calendar one when it's reached in a period it wasn't reached in already, a rolling one (the past 7
+or 28 days, which moves every day) when it goes from not reached to reached. A friend overtakes you when they were strictly behind you
+(level isn't behind, so everyone on nothing at the start says nothing) and are now strictly ahead.
+
+check() runs after our own imports (services/ingest.after_ride_added), after a friend sync (routes/friends.py) and on the Home Assistant
+heartbeat (app.py), which keeps the notes up to date between activities. A segment race tells its own news (segment_race.notify_leaders).
+"""
+import json
+import logging
+from datetime import date
+
+log = logging.getLogger(__name__)
+
+TOTALS = ('distance', 'climb', 'time', 'count')         # services/goals.METRICS: the challenges one can overtake in by adding up
+
+
+def ensure_schema(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS GoalNews (
+        kind  TEXT NOT NULL,                  -- 'goal', 'ahead' or 'ha' (the module's docstring)
+        ref   TEXT NOT NULL,                  -- a Goal.id, a Challenge.id or an entity's uid
+        value TEXT,                           -- JSON
+        PRIMARY KEY (kind, ref)
+    )''')
+
+
+def notes(db, kind):
+    """{ref: value} of one kind of note."""
+    ensure_schema(db)
+    out = {}
+    for ref, value in db.execute('SELECT ref, value FROM GoalNews WHERE kind=?', [kind]).fetchall():
+        try:
+            out[ref] = json.loads(value) if value is not None else None
+        except (TypeError, ValueError):
+            out[ref] = None
+    return out
+
+
+def note(db, kind, ref, value):
+    db.execute('INSERT INTO GoalNews (kind, ref, value) VALUES (?,?,?) ON CONFLICT(kind, ref) DO UPDATE SET value=excluded.value',
+               [kind, str(ref), json.dumps(value, separators=(',', ':'))])
+
+
+def forget(db, kind, refs):
+    for ref in refs:
+        db.execute('DELETE FROM GoalNews WHERE kind=? AND ref=?', [kind, str(ref)])
+
+
+def _send(title, body, page, rider_id, kind):
+    """Out through ntfy and Home Assistant's notification topic. Never raises."""
+    from services import external_url
+    base = external_url.get()
+    try:
+        from services.notify import send_notification
+        send_notification(title, body, f'{base}{page}' if base else None)
+    except Exception:
+        log.warning('ntfy notification failed', exc_info=True)
+    try:
+        from services.mqtt import push_news
+        push_news(title, body, page, rider_id, kind)
+    except Exception:
+        log.warning('Home Assistant notification failed', exc_info=True)
+
+
+def _owner():
+    from services.rider_mode import owner_rider_id
+    return owner_rider_id()
+
+
+def _on(rider_id, feature):
+    from services import features
+    return rider_id is None or feature not in features.off(rider_id)
+
+
+def _who(db, rider_id, owner):
+    """'' for the owner, else 'Sam: ', for an instance with more than one rider."""
+    if rider_id == owner:
+        return ''
+    r = db.execute('SELECT name FROM Rider WHERE id=?', [rider_id]).fetchone()
+    return f"{r['name']}: " if r and r['name'] else ''
+
+
+# ── Goals ──
+
+def _reached_text(g):
+    spare = g['days_left'] - 1
+    when = ('on the last day' if spare <= 0 else f"with {spare} day{'s' if spare != 1 else ''} to spare") if not g['rolling'] else None
+    row = g['streak'] + 1
+    unit = {'week': 'week', 'month': 'month', 'year': 'year'}[g['period']]
+    if g['rolling'] and g['period'] == 'month':
+        unit = '28 days'
+    streak = f" That's {row} {unit}s in a row." if g['streak'] and unit != '28 days' else ''
+    return f"{g['done_fmt']} of {g['target_fmt']}" + (f', {when}.' if when else '.') + streak
+
+
+def check_goals(db, send=True, today=None):
+    """Each local rider's goals: a reached one that's news (see the module's docstring) is sent, and every goal's note brought up to date.
+    Only this period's total is worked out for each (it runs after every activity of an import); the whole goal, for the message, only when
+    there's news. Returns the titles sent. Does not commit."""
+    from services import goals, periods, tz
+    today = today or tz.today()
+    owner = _owner()
+    seen = notes(db, 'goal')
+    out, now, prefs = [], set(), {}
+    for g in db.execute('SELECT * FROM Goal ORDER BY id').fetchall():
+        rid, ref = g['riderId'], str(g['id'])
+        now.add(ref)
+        p = prefs.get(rid) or prefs.setdefault(rid, periods.prefs(rid))
+        cur = periods.current(g['period'], p, today)
+        hit = goals.total(db, rid, g['metric'], goals.stored_keys(g), cur.first, cur.last) >= g['target']
+        mark = {'p': cur.first.isoformat(), 'hit': hit}
+        was = seen.get(ref)
+        if was == mark:
+            continue
+        rolling = p.mode == periods.ROLLING and g['period'] != 'year'
+        news = hit and isinstance(was, dict) and (not was.get('hit') or (not rolling and was.get('p') != mark['p']))
+        note(db, 'goal', ref, mark)
+        if not news:
+            continue
+        full = next((x for x in goals.goals(db, rid, today, p) if x['id'] == g['id']), None)
+        if not full:
+            continue
+        title = f"{_who(db, rid, owner)}Goal reached: {full['title']}"
+        out.append(title)
+        if send and _on(rid, 'goals'):             # switched off: noted all the same, so switching on again isn't news
+            _send(title, _reached_text(full), '/goals', rid, 'goal')
+    forget(db, 'goal', set(seen) - now)          # goals deleted since
+    return out
+
+
+# ── Challenges ──
+
+def under_way(c, today):
+    """A challenge row on today: started (no start date: any) and not over (no end date: open)."""
+    t = today.isoformat()
+    return (not c['startDate'] or c['startDate'] <= t) and (not c['endDate'] or t <= c['endDate'])
+
+
+def totals(db, c, today):
+    """[(riderId, name, value, me)] of a total challenge's riders with a rider here, as its card measures them (services/challenges)."""
+    from services import challenges, goals
+    first = date.fromisoformat(c['startDate']) if c['startDate'] else date(1970, 1, 1)
+    last = min(date.fromisoformat(c['endDate']), today) if c['endDate'] else today
+    return [(rid, name, goals.total(db, rid, c['metric'], c['sport'], first, last), me)
+            for rid, name, _avatar, me in challenges.people(db, c) if rid]
+
+
+def check_overtakes(db, send=True, today=None):
+    """Each total challenge under way that the rider here is in: a friend who was strictly behind and is now strictly ahead is sent, once,
+    and the note of who we're ahead of brought up to date. Returns the titles sent. Does not commit."""
+    from services import goals, tz
+    today = today or tz.today()
+    owner = _owner()
+    seen = notes(db, 'ahead')
+    out, now = [], set()
+    for c in db.execute(f"""SELECT * FROM Challenge WHERE joined=1 AND dismissed=0 AND metric IN ({','.join('?' * len(TOTALS))})""",
+                        TOTALS).fetchall():
+        if not under_way(c, today):
+            continue
+        ref = str(c['id'])
+        now.add(ref)
+        rows = totals(db, c, today)
+        mine = next((v for rid, _, v, me in rows if me), None)
+        if mine is None:
+            continue
+        ahead = sorted(rid for rid, _, v, me in rows if not me and v < mine)
+        was = seen.get(ref)
+        if was == ahead:
+            continue
+        note(db, 'ahead', ref, ahead)
+        if not isinstance(was, list):
+            continue                             # first look: noted, no news
+        passed = [(rid, name, v) for rid, name, v, me in rows if not me and rid in was and v > mine]
+        for rid, name, v in passed:
+            title = f"{_who(db, c['riderId'], owner)}{c['name']}: {name} overtook you"
+            body = f"{name} {goals.fmt(c['metric'], v)}, you {goals.fmt(c['metric'], mine)}."
+            if c['endDate']:
+                left = (date.fromisoformat(c['endDate']) - today).days + 1
+                body += f" {left} day{'s' if left != 1 else ''} left."
+            out.append(title)
+            if send and _on(c['riderId'], 'challenges'):
+                _send(title, body, '/challenges', c['riderId'], 'challenge')
+    forget(db, 'ahead', set(seen) - now)        # challenges over, left or gone
+    return out
+
+
+def check(db, send=True, today=None):
+    """Both checks. Never raises; does not commit (a caller in the middle of an import commits it with the rest)."""
+    out = []
+    for fn in (check_goals, check_overtakes):
+        try:
+            out += fn(db, send, today)
+        except Exception:
+            log.warning('Checking %s failed', fn.__name__, exc_info=True)
+    return out

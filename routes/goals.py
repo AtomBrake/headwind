@@ -22,6 +22,17 @@ def _rider_id():
     return view.id if view else whose.rider_id()
 
 
+def _changed():
+    """A goal added or deleted: a new one noted as it stands, so it's news only once it's reached from here (services/goal_news), and the
+    Home Assistant sensors brought up to date."""
+    from services import goal_news
+    from services.mqtt import push_later
+    db = get_db()
+    goal_news.check_goals(db, send=False)
+    db.commit()
+    push_later()
+
+
 @bp.route('/goals')
 def index():
     from routes.dashboard import _riders
@@ -41,6 +52,8 @@ def add_goal():
     every = request.form.get('every') or ('sports' not in request.form and request.form.get('sport') == 'all')
     sport = None if every else request.form.getlist('sports') or request.form.get('sport') or []     # sport: one group, as the form had it
     err = goals.add_goal(get_db(), rid, request.form.get('metric'), request.form.get('period'), sport, request.form.get('target'))
+    if not err:
+        _changed()
     return _back(rid, err)
 
 
@@ -48,5 +61,6 @@ def add_goal():
 def delete_goal(gid):
     rid = _rider_id()
     goals.delete_goal(get_db(), rid, gid)
+    _changed()
     return _back(rid)
 

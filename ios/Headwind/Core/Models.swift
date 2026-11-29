@@ -33,6 +33,10 @@ struct Today: Decodable {
     var weight: WeightSnapshot?
     var entries: [FoodEntry]?
     var workouts: [Workout]?
+    /// The rider's weekly, monthly and yearly goals, and the challenges under way with invitations: nil from a server before api 4, or with
+    /// the feature off in Settings → Features. (`goals` above is the nutrition goals.)
+    var activityGoals: [ActivityGoal]?
+    var challenges: [ChallengeStanding]?
 
     struct Goals: Decodable {
         var cal: Double?
@@ -67,6 +71,69 @@ struct Today: Decodable {
         var trend: Double?
         var unit: String?
         var bodyFat: Double?
+    }
+}
+
+/// One of the rider's goals as /today sends it (routes/api_v1._goal_json): where it stands this week, month or year. The server words the
+/// values in the rider's units, so the app shows its text rather than converting.
+struct ActivityGoal: Decodable, Identifiable {
+    var id: Int
+    var title: String
+    var icon: String?
+    var metric: String?
+    var period: String?
+    var pct: Double?
+    var expectedPct: Double?
+    /// "done", "ahead" or "behind" an even pace.
+    var status: String?
+    var doneText: String?
+    var targetText: String?
+    var toGoText: String?
+    var daysLeft: Int?
+    var periodLabel: String?
+    var streak: Int?
+
+    var reached: Bool { status == "done" }
+}
+
+/// A challenge with friends as /today sends it (routes/api_v1._challenge_json): the rider's place, their total and the leader's. place is
+/// nil when they aren't on its board (an invitation not yet joined); start, end and daysLeft are nil for a challenge open that way.
+struct ChallengeStanding: Decodable, Identifiable {
+    var id: Int
+    var name: String
+    var title: String?
+    var icon: String?
+    var status: String?
+    var invitation: Bool?
+    var creator: String?
+    var daysLeft: Int?
+    var place: Int?
+    var of: Int?
+    var text: String?
+    var leader: String?
+    var leaderText: String?
+    var leaderIsMe: Bool?
+
+    /// "1st", "2nd", "3rd", "11th", "22nd".
+    nonisolated static func ordinal(_ n: Int) -> String {
+        let tens = (n / 10) % 10, ones = n % 10
+        let suffix = tens == 1 ? "th" : (ones == 1 ? "st" : ones == 2 ? "nd" : ones == 3 ? "rd" : "th")
+        return "\(n)\(suffix)"
+    }
+
+    /// "2nd of 3 · 45.2 mi", or for an invitation who it's from.
+    var standing: String? {
+        if invitation == true { return creator.map { "Invitation from \($0)" } ?? "Invitation" }
+        guard let place else { return nil }
+        let rank = (of ?? 0) > 1 ? "\(Self.ordinal(place)) of \(of ?? 0)" : Self.ordinal(place)
+        return [rank, text].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "You lead", "Sam leads · 60.1 mi", or nil when nobody has anything yet.
+    var leaderLine: String? {
+        guard invitation != true, let leader else { return nil }
+        if leaderIsMe == true { return "You lead" }
+        return [leader + " leads", leaderText].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

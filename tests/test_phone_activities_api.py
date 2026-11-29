@@ -8,7 +8,7 @@ from tests.test_ios_api import add, jpeg, phone  # noqa: F401  (phone is a fixtu
 
 
 def test_ping_says_the_activities_paths_are_there(phone):
-    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] == 3
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] == 4          # 4: /goals and /today's goals and challenges
 
 
 def test_the_list_has_every_sport_and_no_kind(phone):

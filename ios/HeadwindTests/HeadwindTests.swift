@@ -78,6 +78,29 @@ struct DecodingTests {
         #expect(today.entries?.first?.mealType == "breakfast")
     }
 
+    @Test func decodesTodaysGoalsAndChallenges() throws {
+        let today = try JSONDecoder.headwind.decode(Today.self, from: fixture("today"))
+        let goals = try #require(today.activityGoals)
+        #expect(goals.map(\.title) == ["100.0 mi of distance (rides) a week", "3 activities a week"])
+        #expect(goals[0].status == "behind" && goals[0].toGoText == "38.9 mi" && goals[0].daysLeft == 3 && !goals[0].reached)
+        #expect(goals[1].reached && goals[1].streak == 2)
+        let challenges = try #require(today.challenges)
+        #expect(challenges[0].standing == "2nd of 3 · 149.8 mi")
+        #expect(challenges[0].leaderLine == "Sam leads · 171.2 mi")
+        #expect(challenges[1].standing == "Invitation from Alex" && challenges[1].leaderLine == nil)
+        #expect(today.goals?.cal == 2400)                    // the nutrition goals keep their own key
+    }
+
+    @Test func ordinals() {
+        #expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(ChallengeStanding.ordinal)
+                == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "103rd", "111th"])
+    }
+
+    @Test func aServerBeforeAPI4SendsNoGoals() throws {
+        let today = try JSONDecoder.headwind.decode(Today.self, from: Data(#"{"date":"2026-11-29"}"#.utf8))
+        #expect(today.activityGoals == nil && today.challenges == nil)
+    }
+
     @Test func decodesOverview() throws {
         let o = try JSONDecoder.headwind.decode(Overview.self, from: fixture("overview"))
         #expect(o.groups.map(\.key) == ["ride", "foot", "Strength"])

@@ -22,6 +22,12 @@ struct TodayView: View {
                                 GoalBar(label: "", value: today.steps?.today, goal: today.steps?.goal, tint: .green)
                             }
                         }
+                        if let goals = today.activityGoals, !goals.isEmpty {
+                            GoalsCard(goals: goals)
+                        }
+                        if let challenges = today.challenges, !challenges.isEmpty {
+                            ChallengesCard(challenges: challenges)
+                        }
                         if let weight = today.weight, weight.raw != nil || weight.trend != nil {
                             WeightCard(weight: weight)
                         }
@@ -181,6 +187,72 @@ private struct DiaryCard: View {
                     }
                 }
                 if meal.name != meals.last?.name { Divider() }
+            }
+        }
+    }
+}
+
+/// The rider's goals (the Goals page's): each one's bar, green once reached, orange when behind an even pace, with what's left.
+private struct GoalsCard: View {
+    var goals: [ActivityGoal]
+
+    var body: some View {
+        Card(title: "Goals") {
+            ForEach(goals) { g in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        if let icon = g.icon, !icon.isEmpty {
+                            Text(icon).accessibilityHidden(true)
+                        }
+                        Text(g.title).lineLimit(2)
+                        Spacer()
+                        Text(g.doneText ?? "").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                    ProgressView(value: min(g.pct ?? 0, 100), total: 100)
+                        .tint(g.reached ? .green : g.status == "behind" ? .orange : .accentColor)
+                    Text(caption(g)).font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left".
+    private func caption(_ g: ActivityGoal) -> String {
+        if g.reached {
+            let row = (g.streak ?? 0) + 1
+            return row > 1 ? "Reached · \(row) \(g.period ?? "period")s in a row" : "Reached"
+        }
+        let left = g.daysLeft.map { $0 == 1 ? "last day" : "\($0) days left" }
+        return [g.toGoText.map { "\($0) to go" }, left].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// The challenges under way that the rider is in, and invitations: their place, their total and who leads.
+private struct ChallengesCard: View {
+    var challenges: [ChallengeStanding]
+
+    var body: some View {
+        Card(title: "Challenges") {
+            ForEach(challenges) { c in
+                HStack(alignment: .top) {
+                    Text(c.icon ?? "🏅").frame(width: 24).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.name).font(.subheadline.weight(.medium))
+                        if let standing = c.standing {
+                            Text(standing).font(.caption).monospacedDigit()
+                        }
+                        if let leader = c.leaderLine {
+                            Text(leader).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if let days = c.daysLeft, c.invitation != true {
+                        Text(days == 1 ? "Last day" : "\(days) days left").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
         }
     }

@@ -331,7 +331,6 @@ When an entry is done, check CHANGELOG.md says so, then delete it here: git hist
 
 - [ ] **Goals and challenges: what's left.** The Goals page (`routes/goals.py`, `services/goals.py`) is done.
   - [ ] Invite more friends to a challenge after it has started (the invite list is set on the form only).
-  - [ ] Goals and challenges in Home Assistant (MQTT sensors), `/api/v1` and the phone apps; a notification when a goal is hit or a friend overtakes you.
   - [ ] Goals belong to the rider shown (`?rider=`), but the dashboard card and invitations assume the owner, as the rest of the app does until **Proper multi-user support, with roles**.
 
 - [ ] **Two figures still unsure after the comparison with Strava.** two 2015 rides with long gaps in the recording (252063490, 232159147) now have well under Strava's moving time; it isn't clear which is right. Open-water swim best times can still be generous: GPS drift under 2.5 m/s isn't caught.

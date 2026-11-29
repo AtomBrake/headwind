@@ -4,7 +4,9 @@
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
                             and features_off: what's turned off in Settings → Features (services/features.py), e.g. ["nutrition"]
-  GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start)
+  GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
+                            ones under way, and invitations), short (_goal_json, _challenge_json)
+  GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
@@ -62,8 +64,8 @@ def ping():
     s = query_db('SELECT units, calorieAdjustPct, favouriteSports FROM Settings WHERE id=1', one=True)
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
-    # path or key an app needs is added, not when an old one is taken away.
-    return jsonify({'ok': True, 'api': 3,
+    # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
+    return jsonify({'ok': True, 'api': 4,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -142,6 +144,68 @@ def today():
         'recent': (recent.get('items') if isinstance(recent, dict) else recent) or [],
         'favourites': favs or [],
         'workouts': [_labelled(w) for w in workouts.recent(rider['id'], 0)],
+        # the rider's goals and challenges (not `goals`, which is the nutrition goals): null with the feature off
+        'activity_goals': [_goal_json(x) for x in _goals_of(rider['id'])] if features.on('goals') else None,
+        'challenges': [_challenge_json(c) for c in _challenges_of(rider['id']) if c['status'] == 'on' and c['joined'] or c['invitation']]
+                      if features.on('challenges') else None,
+    })
+
+
+def _goals_of(rid):
+    from services import goals, periods
+    return goals.goals(get_db(), rid, tz.today(), periods.for_request())
+
+
+def _challenges_of(rid):
+    from services import challenges
+    return challenges.challenges(get_db(), rid, tz.today())
+
+
+def _goal_json(g, history=False):
+    """A goal for the apps (services/goals.goals): values in metres, seconds or a count, with the text the pages show beside them."""
+    out = {'id': g['id'], 'title': g['title'], 'icon': g['icon'], 'metric': g['metric'], 'period': g['period'], 'sports': g['sports'],
+           'done': g['done'], 'target': g['target'], 'done_text': g['done_fmt'], 'target_text': g['target_fmt'], 'to_go_text': g['to_go_fmt'],
+           'per_day_text': g['per_day_fmt'], 'pct': g['pct'], 'expected_pct': g['expected_pct'], 'status': g['status'],
+           'days_left': g['days_left'], 'period_label': g['period_label'], 'period_dates': g['period_dates'], 'rolling': g['rolling'],
+           'streak': g['streak']}
+    if history:
+        out['history'] = [{'label': h['label'], 'value': h['value'], 'text': h['fmt'], 'pct': h['pct'], 'hit': h['hit']} for h in g['history']]
+    return out
+
+
+def _challenge_json(c, standings=False):
+    """A challenge for the apps (services/challenges.challenges): where the rider stands (place of `of`, their value and the leader's), and
+    with standings every rider on its board. A segment race's values are its points. start and end may be null (no limit that way)."""
+    race = c.get('race')
+    rows = ([{'name': o['name'], 'value': o['points'], 'text': f"{o['points']} pt{'s' if o['points'] != 1 else ''}", 'me': o['me']}
+             for o in race['overall']] if race else
+            [{'name': s['name'], 'value': s['value'], 'text': s['fmt'], 'me': s['me'], 'done': s['done']} for s in c['standings']])
+    me = next((i for i, r in enumerate(rows) if r['me']), None)
+    place = None
+    if me is not None:
+        place = 1 + sum(1 for r in rows if r['value'] > rows[me]['value']) if c['metric'] in ('distance', 'climb', 'time', 'count') else me + 1
+    lead = rows[0] if rows and c['leader'] else None
+    out = {'id': c['id'], 'name': c['name'], 'title': c['title'], 'icon': c['icon'], 'metric': c['metric'], 'status': c['status'],
+           'mine': c['mine'], 'joined': c['joined'], 'invitation': c['invitation'], 'creator': c['creator'], 'start': c['start'], 'end': c['end'],
+           'days_left': c['days_left'], 'target_text': c['target_fmt'], 'place': place, 'of': len(rows),
+           'value': rows[me]['value'] if me is not None else None, 'text': rows[me]['text'] if me is not None else None,
+           'leader': c['leader'], 'leader_text': lead['text'] if lead else None, 'leader_is_me': bool(lead and lead['me']),
+           'url': external_url.get() + ('/challenges/%d' % c['id'] if race else '/challenges')}
+    if standings:
+        out['standings'] = rows
+    return out
+
+
+@bp.route('/goals')
+def goals_list():
+    """The rider's goals with their history, and every challenge they have (invitations too, not the ones turned down) with its standings;
+    either is null with its feature off."""
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    return jsonify({
+        'goals': [_goal_json(g, history=True) for g in _goals_of(rider['id'])] if features.on('goals') else None,
+        'challenges': [_challenge_json(c, standings=True) for c in _challenges_of(rider['id'])] if features.on('challenges') else None,
     })
 
 
@@ -789,8 +853,8 @@ def sync_nutrition():
 
 def _profile(rid):
     """The Nutrition profile for the apps. rideKcalWeek is the typical week's exercise, whatever its sports (exerciseSports: keys as favourites
-    have them, None for every sport); rideGoalWeek, kept until the apps read the rider's goals, is the target of their weekly goal of a number
-    of activities (services/goals.weekly_count), None when they have none."""
+    have them, None for every sport); rideGoalWeek, for older apps (the iPhone app reads every goal from /today and /goals since api 4), is the
+    target of their weekly goal of a number of activities (services/goals.weekly_count), None when they have none."""
     from services import favourites, goals
     p = dict(query_db('SELECT sex, birthYear, birthDate, heightCm, lossLbPerWeek, stepGoal, goalAuto, rideKcalWeek, exerciseSports FROM Settings '
                       'WHERE id=1', one=True) or {})
@@ -837,7 +901,14 @@ def known_activities():
 
 
 def _refresh_after_change(kind):
-    """Re-publish the Home Assistant sensors after an activity was added or removed (never fatal)."""
+    """Re-publish the Home Assistant sensors after an activity was added or removed (never fatal), and tell of a goal it reached
+    (services/goal_news, which never raises)."""
+    from services import goal_news
+    try:
+        goal_news.check(get_db())
+        get_db().commit()
+    except Exception as e:
+        log.warning('goal check failed (non-fatal): %s', e)
     try:
         from services.mqtt import push_later
         push_later(nutrition_only=kind == 'workout')
