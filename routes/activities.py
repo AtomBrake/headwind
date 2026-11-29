@@ -3,7 +3,7 @@ import json
 import re
 from flask import Blueprint, abort, current_app, redirect, render_template, request, send_from_directory, session, url_for
 from database import query_db, get_db
-from services import features, segment_race, sports, whose
+from services import features, segment_race, sports, trail, whose
 from routes.riders import _compute_badges
 from services.ai import PERSONALITIES
 from services import streams as _streams
@@ -333,6 +333,7 @@ def detail(rid):
                            wx_manual=(not is_workout and activity['weatherSource'] == 'manual'), wx_storm=(not is_workout and activity['weatherSource'] == 'storm'),
                            is_virtual=sports.is_virtual(activity['sportType']), typed_in=duplicates.is_manual(activity),
                            ride_badges=ride_badges,
+                           trails=trail.for_activity(get_db(), activity['id']) if features.on('challenges') else [],
                            personalities=PERSONALITIES,
                            current_personality=query_db('SELECT coachPersonality FROM Settings WHERE id=1', one=True) or {},
                            mywindsock=_parse_mywindsock(activity['description']))

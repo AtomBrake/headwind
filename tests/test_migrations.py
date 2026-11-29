@@ -401,3 +401,38 @@ def test_step_18_turns_challenges_off_wherever_goals_were(tmp_path, fresh):
     finally:
         conn.close()
     assert not _missing(old, fresh)
+
+
+def test_the_trail_step_makes_a_challenges_dates_optional_and_keeps_every_row(tmp_path, fresh):
+    """The trail challenges' step (services/trail.py) rebuilds Challenge with its dates nullable and a sports column: a database from before it
+    keeps its challenges, their ids and the rows that refer to them, and a challenge with no dates can then be stored."""
+    import shutil
+    from services import challenges
+    old = tmp_path / 'old.db'
+    shutil.copy(fresh, old)
+    step = next(i for i, (fn, _) in enumerate(database.STEPS, 1) if fn.__name__ == '_step_24')
+    conn = sqlite3.connect(old)
+    conn.execute('DROP TABLE Challenge')
+    import re
+    before = re.sub(r',[ \t]*(--[^\n]*)?\n\s*sports [^\n]*', '', challenges.CHALLENGE_SQL)           # as it was before the step
+    conn.execute(before.format(name='Challenge', exists='').replace('startDate    TEXT,', 'startDate    TEXT NOT NULL,')
+                 .replace('endDate      TEXT,', 'endDate      TEXT NOT NULL,'))
+    conn.execute("INSERT INTO Challenge (id, uid, name, metric, sport, startDate, endDate, mine, joined) "
+                 "VALUES (7, 'abcdef0123', 'October', 'climb', 'ride', '2026-10-01', '2026-10-31', 1, 1)")
+    conn.execute("INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (7, 3)")
+    conn.execute(f'PRAGMA user_version = {step - 1}')
+    conn.commit()
+    assert 'sports' not in {r[1] for r in conn.execute('PRAGMA table_info(Challenge)')}
+    conn.close()
+    _migrate(old)
+    assert _missing(old, fresh) == [] and _schema(old)[2] == database.LATEST
+    conn = sqlite3.connect(old)
+    try:
+        cols = {r[1]: r[3] for r in conn.execute('PRAGMA table_info(Challenge)')}
+        assert cols['startDate'] == 0 and cols['endDate'] == 0 and 'sports' in cols
+        assert conn.execute('SELECT id, name, startDate, sports FROM Challenge').fetchall() == [(7, 'October', '2026-10-01', None)]
+        assert conn.execute('SELECT challengeId FROM ChallengeInvite').fetchall() == [(7,)]
+        conn.execute("INSERT INTO Challenge (uid, name, metric) VALUES ('0123456789ab', 'Coast to Coast', 'trail')")
+    finally:
+        conn.close()
+    assert list(tmp_path.glob('old.db.pre-*'))                                  # a copy kept first: an older Headwind can't take one

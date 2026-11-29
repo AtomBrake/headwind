@@ -311,6 +311,8 @@ def rebase_dates(db_path, days):
     c = sqlite3.connect(db_path, timeout=60)
     try:
         have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'TrailPending' in have:                                  # what was waiting before the shift, which queues every activity again
+            c.execute('CREATE TEMP TABLE _pendingBefore AS SELECT activityId FROM TrailPending')
         for table, cols, kind in DATE_COLUMNS:
             if table not in have:
                 continue
@@ -329,6 +331,9 @@ def rebase_dates(db_path, days):
                 c.execute('UPDATE GarminDaily SET hrStream=?, bodyBatteryStream=? WHERE date=?', [shift(hr), shift(bb), date_])
         if 'PartAlert' in have:
             c.execute('DELETE FROM PartAlert')                      # alert memory is keyed by dates: start clean, then re-announce silently
+        if 'TrailPending' in have:                                  # every date moved together, a trail challenge's too: the coverage still
+            c.execute('DELETE FROM TrailPending WHERE activityId NOT IN (SELECT activityId FROM _pendingBefore)')    # holds
+            c.execute('DROP TABLE _pendingBefore')
         c.commit()
     finally:
         c.close()

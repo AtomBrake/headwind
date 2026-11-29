@@ -7,7 +7,8 @@ It fails when the demo has anything of the real database's in it:
   * a name: a rider's (a word of it, whole), an activity's, a segment's, a bike's, a kit item's, a planned route's, a friend's, a saved meal's;
   * an id: an activity's;
   * a setting, secret or token: any text value of Settings, RiderSettings, Friend, FeedToken, DeviceToken, Contact or LiveShare;
-  * a place: a generated point (an activity's start, a sample of each track and of its map summary, a segment, a planned route) within --radius
+  * a place: a generated point (an activity's start, a sample of each track and of its map summary, a segment, a planned route, a trail
+    challenge's line) within --radius
     of a place the real activities often start or finish at, or of a privacy zone. Only how far, never where, is printed.
 It also fails when the demo has a secret of its own, a friend with an address that isn't example.org's, or a device or feed token.
 Both databases are opened read-only.
@@ -141,6 +142,9 @@ def demo_points(demo, every=25):
     if 'PlannedRoute' in tables(demo):
         for r in demo.execute('SELECT track FROM PlannedRoute WHERE track IS NOT NULL'):
             yield from (tuple(p[:2]) for p in json.loads(r[0] or '[]')[::10])
+    if 'ChallengeTrail' in tables(demo):                          # a trail challenge's line (services/trail.py), thinned already
+        for r in demo.execute('SELECT line FROM ChallengeTrail'):
+            yield from (tuple(p[:2]) for p in json.loads(r[0] or '[]')[::2])
 
 
 def demo_texts(demo):

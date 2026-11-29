@@ -6,13 +6,16 @@ search and a map, services/segment_race.candidates), then the dates and a name. 
 one. ?segment=<id> (more than one, in order) picks those first: the segment page's Race this segment, an activity's Race these (its ticked
 segments in the order done), a race drafted with Add to a race (draft=1, static/js/race_draft.js) and the old /challenges?segment=<id>.
 Someone in a friend's challenge who isn't linked with us is listed under "Also in it", with Ask to link (services/connect.py).
-A challenge started here can be changed on /challenges/<id>/edit: a segment race on the race picker, filled in; a total on a short form."""
+A challenge started here can be changed on /challenges/<id>/edit: a segment race on the race picker, filled in; a total on a short form.
+A trail challenge (services/trail.py) is started on /challenges/new?kind=trail from a saved route, and has a page of its own too: the trail on a
+map with each rider's done stretches, the table, the gaps and the activities that counted. An activity is left out of one from its page
+(trail_exclude)."""
 from urllib.parse import urlencode
 
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import challenges, connect, goals, place_search, segment_race, whose
+from services import challenges, connect, goals, place_search, segment_race, trail, whose
 
 bp = Blueprint('challenges', __name__)
 
@@ -46,6 +49,7 @@ def index():
         return redirect(url_for('challenges.new_race', **_race_args(rid)))
     return render_template('challenges.html', active_rider=active_rider, rid=rid, challenges=challenges.challenges(db, rid, today=today),
                            max_segments=segment_race.MAX_SEGMENTS, new_race=url_for('challenges.new_race', **_race_args(rid, [])),
+                           new_trail=url_for('challenges.new_race', **{**_race_args(rid, []), 'kind': 'trail'}),
                            error=request.args.get('error'), notice=request.args.get('notice'), metrics=goals.METRIC_LABELS, groups=goals.GROUP_LABELS, group_icons=goals.GROUP_ICONS,
                            units_of={m: goals.unit_label(m) for m in goals.METRICS},
                            friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0], invitable=challenges.invitable(db),
@@ -73,13 +77,30 @@ def _month_on(day):
 
 @bp.route('/challenges/new')
 def new_race():
-    """The page that starts a segment race, in steps (templates/challenge_new.html, static/js/challenge_new.js). The other kinds keep the short
-    form on the Challenges page."""
+    """The page that starts a segment race, in steps (templates/challenge_new.html, static/js/challenge_new.js), or a trail challenge (kind=trail,
+    templates/challenge_trail_new.html). The totals keep the short form on the Challenges page."""
     from routes.dashboard import _riders
-    if request.args.get('kind', 'segments') != 'segments':
+    kind = request.args.get('kind', 'segments')
+    if kind not in ('segments', 'trail'):
         return redirect(url_for('challenges.index') + '#startChallenge')
     _, active_rider, rid = _riders(request.args)
-    return _race_page(active_rider, rid)
+    return _trail_page(active_rider, rid) if kind == 'trail' else _race_page(active_rider, rid)
+
+
+def _trail_page(active_rider, rid, row=None):
+    """Start a trail challenge: one of the rider's saved routes that follow a line, the sports that count, the dates (both optional) and who
+    to invite; or change the trail challenge `row` (not its trail, whose pieces are everyone's coverage). ?route= picks one first."""
+    from services import favourites, tz
+    db = get_db()
+    keys = favourites.parse_set(row['sports']) if row is not None else None
+    picked = request.args.get('route', type=int)
+    found = trail.routes(db, rid) if row is None else []
+    page = {'routes': [{'id': r['id'], 'line': r['line']} for r in found]}
+    t = db.execute('SELECT name, distanceM FROM ChallengeTrail WHERE challengeId=?', [row['id']]).fetchone() if row is not None else None
+    return render_template('challenge_trail_new.html', active_rider=active_rider, rid=rid, routes=found, picked=picked, page=page,
+                           sport_choices=favourites.choices_with(db, rid, keys) if keys else favourites.choices(db, rid, every_group=True),
+                           keys=keys, edit=_editing(db, row), trail=t, tokens=challenges.invitable(db), error=request.args.get('error'),
+                           today=tz.today().isoformat(), friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
 
 
 def _race_page(active_rider, rid, row=None):
@@ -155,6 +176,8 @@ def edit(cid):
         abort(404)
     if row['metric'] == challenges.SEGMENTS:
         return _race_page(active_rider, rid, row)
+    if row['metric'] == challenges.TRAIL:
+        return _trail_page(active_rider, rid, row)
     return render_template('challenge_edit.html', active_rider=active_rider, rid=rid, edit=_editing(db, row), error=request.args.get('error'),
                            metrics=goals.METRIC_LABELS, groups=goals.GROUP_LABELS, group_icons=goals.GROUP_ICONS,
                            units_of={m: goals.unit_label(m) for m in goals.METRICS}, invitable=challenges.invitable(db),
@@ -163,8 +186,8 @@ def edit(cid):
 
 @bp.route('/challenges/<int:cid>')
 def race(cid):
-    """A segment race's page. The "new" marks are against the boards as this rider last saw them (ChallengeSeen), which become these once the
-    page is made."""
+    """A segment race's page, or a trail challenge's (templates/challenge_trail.html). A race's "new" marks are against the boards as this
+    rider last saw them (ChallengeSeen), which become these once the page is made."""
     from routes.dashboard import _riders
     from services import tz
     _, active_rider, rid = _riders(request.args)
@@ -172,6 +195,8 @@ def race(cid):
     c = next((c for c in challenges.challenges(db, rid, today=tz.today()) if c['id'] == cid), None)
     if c is None:
         abort(404)
+    if c['metric'] == challenges.TRAIL:
+        return _trail_view(db, active_rider, rid, c)
     if c['metric'] != challenges.SEGMENTS:
         return redirect(url_for('challenges.index', **({'rider': rid} if request.args.get('rider') else {})))
     new = segment_race.mark_new(db, cid, rid, c['race'])
@@ -184,12 +209,46 @@ def race(cid):
     return page
 
 
+TRAIL_COLOURS = ('--c-blue', '--c-violet', '--c-teal', '--c-pink', '--c-amber', '--c-green', '--c-red', '--c-cyan')   # the others' stretches; yours: --accent
+
+
+def _trail_view(db, active_rider, rid, c):
+    """A trail challenge's page: the trail on a map with each rider's done stretches, the table, the rider's gaps and the activities that
+    counted. The map's data: the line, metres along it at each point, and each rider's done stretches in metres."""
+    path = c['trail']
+    me = next((o for o in path['riders'] if o['me']), None) if path else None
+    others = iter(TRAIL_COLOURS)
+    for o in (path['riders'] if path else []):
+        o['colour'] = '--accent' if o['me'] else next(others, '--c-grey')
+    map_data = {'line': path['line'], 'cum': path['cum'],
+                'riders': [{'id': o['rider_id'], 'name': o['name'], 'me': o['me'], 'runs': o['runs'], 'colour': o['colour']}
+                           for o in path['riders']]} if path else None
+    return render_template('challenge_trail.html', active_rider=active_rider, rid=rid, c=c, path=path, me=me, map_data=map_data,
+                           link_requests=[r for r in connect.waiting(db) if r['challengeId'] == c['id']], outside=_outside(),
+                           error=request.args.get('error'), notice=request.args.get('notice'))
+
+
+@bp.route('/challenges/<int:cid>/trail-exclude', methods=['POST'])
+def trail_exclude(cid):
+    """Leave one of the rider's activities out of a trail challenge (out=1), or count it again (out=0); back to the page it came from."""
+    error = trail.set_excluded(get_db(), cid, request.form.get('activity') or '', request.form.get('out') == '1')
+    page = request.form.get('next') or ''
+    if page.startswith('/activities/') or page.startswith('/challenges/'):
+        return redirect(page + (('&' if '?' in page else '?') + urlencode({'error': error}) if error else ''))
+    return _back(_rider_id(), error)
+
+
 @bp.route('/challenges', methods=['POST'])
 def start():
-    """Either form: the short one on the Challenges page, or the race picker's (`from`=new), which goes back to its own page on an error with
-    what was picked."""
+    """Any form: the short one on the Challenges page, the race picker's (`from`=new) or the trail's (`from`=trail); those two go back to their
+    own page on an error with what was picked."""
     rid = _rider_id()
     error = challenges.start_challenge(get_db(), rid, request.form)
+    if error and request.form.get('from') == 'trail':
+        args = {'kind': 'trail', **({'route': request.form['route']} if str(request.form.get('route') or '').isdigit() else {})}
+        if rid and not query_db('SELECT isDefault FROM Rider WHERE id=?', [rid], one=True)['isDefault']:
+            args['rider'] = rid
+        return redirect(url_for('challenges.new_race', **args, error=error))
     if error and request.form.get('from') == 'new':
         args = _race_args(rid, [s for s in request.form.getlist('segments') if s.isdigit()])
         if request.form.get('draft') == '1':

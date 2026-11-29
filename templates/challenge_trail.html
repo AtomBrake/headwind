@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{# A trail challenge (routes/challenges.race, services/trail.progress): the trail on a map with each rider's done stretches, the table, your
+   gaps as the next sections to plan, and the activities that counted. #}
+{% block title %}{{ c.name }}{% endblock %}
+{% block page_title %}{{ c.icon }} {{ c.name }}{% endblock %}
+{% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
+{% block head %}{% include '_maps.html' %}{% endblock %}
+{% from '_challenge_people.html' import also_in, request_boxes %}
+{% from '_goals.html' import challenge_dates, challenge_chip %}
+
+{% macro rider(r) %}
+<span class="trail-swatch" style="background:var({{ r.colour }});"></span>
+{% if r.avatar %}<img src="{{ url_for('static', filename='avatars/' + r.avatar) }}" class="rider-avatar" alt="" style="width:26px;height:26px;">{% else %}<span class="rider-initial" style="width:26px;height:26px;font-size:0.75rem;">{{ (r.name or '?')[0] | upper }}</span>{% endif %}
+<span{% if r.me %} style="font-weight:600;"{% endif %}>{{ r.name }}{% if r.me %} <span class="hint">(you)</span>{% endif %}</span>
+{% endmacro %}
+
+{% macro km(m) %}{{ m | fmt_dist }}{% endmacro %}
+
+{% macro activities(list, own) %}
+<div style="overflow-x:auto;">
+<table class="table flush">
+  <thead><tr><th>Date</th><th>Activity</th><th class="num wide-only">Its distance</th><th class="num">New trail</th>{% if own %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+    {% for a in list %}
+    <tr>
+      <td style="color:var(--text-muted);white-space:nowrap;">{{ a.date | fmt_date }}</td>
+      <td><a href="{{ url_for('activities.detail', rid=a.id) }}">{{ a.name or 'Activity' }}</a></td>
+      <td class="num wide-only">{{ km(a.distance or 0) }}</td>
+      <td class="num" style="font-weight:600;">{{ km(a.added_m) }}</td>
+      {% if own %}<td style="text-align:right;">
+        <form method="POST" action="{{ url_for('challenges.trail_exclude', cid=c.id) }}" style="display:inline;">
+          <input type="hidden" name="activity" value="{{ a.id }}"><input type="hidden" name="out" value="1">
+          <input type="hidden" name="next" value="{{ url_for('challenges.race', cid=c.id) }}">
+          <button class="btn btn-danger-quiet btn-sm" type="submit" title="Leave it out of this challenge">Leave out</button>
+        </form></td>{% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if notice %}<div class="flash flash-success flash-auto">{{ notice }}</div>{% endif %}
+{{ request_boxes(link_requests, url_for('challenges.race', cid=c.id), outside) }}
+<div class="hint" style="margin-bottom:0.8rem;">
+  {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
+  {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %} · {{ challenge_chip(c) }}
+</div>
+{% if c.busy %}<div class="flash">Still working out the stretches already done from the activities here. This page shows them as they come.</div>{% endif %}
+{% if me and me.note %}<div class="card" style="margin-bottom:1rem;"><strong>🎉 {{ me.note }}</strong></div>{% endif %}
+
+{% if path %}
+<div class="card" style="margin-bottom:1rem;">
+  {% if path.riders | length > 1 %}
+  <label class="hint">Show <select id="trailWho" data-change="trailDraw()" style="width:auto;display:inline-block;">
+    <option value="">Everyone</option>
+    {% for o in path.riders %}<option value="{{ o.rider_id }}">{{ o.name }}{{ ' (you)' if o.me }}</option>{% endfor %}
+  </select></label>
+  {% endif %}
+  <div id="trailMap" style="height:420px;margin-top:0.4rem;"></div>
+  <p class="hint">Grey: the trail. Each rider’s done stretches in their own colour. A start dot and the 🏁 finish.</p>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <div class="card-title">Progress</div>
+  {% if path.riders %}
+  <table class="table flush">
+    <thead><tr><th>#</th><th>Rider</th><th class="num">Done</th><th class="num">%</th><th class="num">Left</th><th class="num wide-only">Finished</th></tr></thead>
+    <tbody>
+      {% for o in path.riders %}
+      <tr{% if o.me %} style="background:var(--accent-soft);"{% endif %}>
+        <td style="color:var(--text-muted);">{{ ['🥇', '🥈', '🥉'][o.place - 1] if o.finished and o.place <= 3 else o.place }}</td>
+        <td>{{ rider(o) }}</td>
+        <td class="num" style="font-weight:600;">{{ km(o.covered_m) }}</td>
+        <td class="num">{{ o.pct }}%</td>
+        <td class="num">{{ km(o.left_m) }}</td>
+        <td class="num wide-only">{{ o.finished | fmt_date if o.finished else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within about 50 m, either way; a stretch done twice counts once, and a walk that crosses the trail covers nothing. Ranked by distance covered; the first to finish the whole trail wins.</p>
+  {% else %}
+  <p class="hint">Nobody is in it yet.</p>
+  {% endif %}
+  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync hasn’t finished.</p>{% endif %}
+  {{ also_in(c, rid, url_for('challenges.race', cid=c.id), outside) }}
+</div>
+
+{% if me %}
+<div class="card" style="margin-bottom:1rem;">
+  <div class="card-title">Your next sections</div>
+  {% if me.gaps %}
+  <ol class="race-segs">
+    {% for g in me.gaps %}<li>From {{ km(g.from_m) }} to {{ km(g.to_m) }} · {{ km(g.m) }}</li>{% endfor %}
+  </ol>
+  <p class="hint">What’s left of the trail, in order from the start.</p>
+  {% else %}
+  <p>None: you’ve done the whole trail.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:1rem;">
+  <div class="card-title">What counted</div>
+  {% if me and me.activities | length > 10 %}
+  <details><summary>Yours ({{ me.activities | length }}), oldest first</summary>{{ activities(me.activities, not c.invitation) }}</details>
+  {% elif me and me.activities %}{{ activities(me.activities, not c.invitation) }}{% elif me %}<p class="hint">None of your activities has covered any of it yet.</p>{% endif %}
+  {% for o in path.riders if not o.me and o.activities %}
+  <details style="margin-top:0.6rem;"><summary>{{ o.name }}’s ({{ o.activities | length }})</summary>{{ activities(o.activities, false) }}</details>
+  {% endfor %}
+  {% if path.excluded %}
+  <div class="card-title" style="margin-top:0.8rem;">Left out</div>
+  <table class="table flush"><tbody>
+    {% for a in path.excluded %}
+    <tr><td style="color:var(--text-muted);">{{ a.date | fmt_date }}</td><td><a href="{{ url_for('activities.detail', rid=a.id) }}">{{ a.name or 'Activity' }}</a></td>
+      <td style="text-align:right;"><form method="POST" action="{{ url_for('challenges.trail_exclude', cid=c.id) }}" style="display:inline;">
+        <input type="hidden" name="activity" value="{{ a.id }}"><input type="hidden" name="out" value="0">
+        <input type="hidden" name="next" value="{{ url_for('challenges.race', cid=c.id) }}">
+        <button class="btn btn-secondary btn-sm" type="submit">Count it</button></form></td></tr>
+    {% endfor %}
+  </tbody></table>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="form-actions" style="margin-top:1rem;">
+  {% if c.invitation %}
+  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-primary" type="submit">Join</button></form>
+  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-secondary" type="submit">Not this time</button></form>
+  {% elif c.mine %}
+  <a class="btn btn-secondary" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
+  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
+        data-confirm="Delete {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
+    <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Delete</button></form>
+  {% else %}
+  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
+    <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Leave</button></form>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="trailData">{{ map_data | tojson }}</script>
+<script src="{{ url_for('static', filename='js/challenge_trail.js') }}"></script>
+{% endblock %}

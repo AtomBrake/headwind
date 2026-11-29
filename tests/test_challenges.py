@@ -138,7 +138,7 @@ def test_a_changed_challenge_reaches_the_friend(pair):
     assert round(row['target']) == round(5000 / 3.28084)                 # feet, as no units are set
     assert board(alex) == [('Autumn climbing', False, [('Alex', 450), ('Tom', 300)])]
 
-    assert edit(tom, metric='segments', segClass='bike') == 'A total can’t become a segment race, nor a segment race a total.'
+    assert edit(tom, metric='segments', segClass='bike') == 'A challenge keeps its kind: a total, a segment race or a trail.'
     assert edit(alex, cid=cid) == 'That challenge isn’t one you started.'        # only the one who started it changes it
 
 

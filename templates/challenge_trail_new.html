@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{# Starting a trail challenge (routes/challenges.new_race, kind=trail, services/trail.py): a saved route that follows a line, the sports that
+   count, the dates (both optional) and who to invite. Posts to challenges.start. Changing one started here (routes/challenges.edit, `edit`)
+   is the same page without the route, which stays. #}
+{% block title %}{% if edit %}Edit {{ edit.name }}{% else %}Start a trail challenge{% endif %}{% endblock %}
+{% block page_title %}{% if edit %}🧭 Edit {{ edit.name }}{% else %}🧭 Start a trail challenge{% endif %}{% endblock %}
+{% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
+{% block head %}{% include '_maps.html' %}{% endblock %}
+
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+<form method="POST" action="{{ url_for('challenges.edit', cid=edit.id) if edit else url_for('challenges.start') }}">
+  <input type="hidden" name="rider" value="{{ rid }}">
+  <input type="hidden" name="metric" value="trail">
+  {% if edit %}<input type="hidden" name="next" value="{{ url_for('challenges.race', cid=edit.id) }}">{% else %}<input type="hidden" name="from" value="trail">{% endif %}
+
+  <div class="card" style="margin-bottom:1rem;">
+    <div class="card-title">The trail</div>
+    {% if edit %}
+    <p>{{ trail.name }} · {{ trail.distanceM | fmt_dist }}</p>
+    <p class="hint">A trail stays as it was started: everyone’s progress is measured along it.</p>
+    {% elif routes %}
+    <label>Route<select name="route" id="trailRoute" data-change="trailPreview()">
+      {% for r in routes %}<option value="{{ r.id }}"{{ ' selected' if r.id == picked }}>{{ r.name }} · {{ r.distance | fmt_dist }}</option>{% endfor %}
+    </select></label>
+    <div id="trailMap" style="height:300px;margin-top:0.6rem;"></div>
+    <p class="hint">Any of your saved routes that follows a line. Bring one in from a GPX file, a Strava export or Garmin Connect on the
+      <a href="{{ url_for('saved_routes.index') }}">Routes</a> page, or save an activity as a route from its page.</p>
+    {% else %}
+    <p class="hint">You have no saved route that follows a line yet. Bring one in from a GPX file, a Strava export or Garmin Connect on the
+      <a href="{{ url_for('saved_routes.index') }}">Routes</a> page, or save an activity as a route from its page, then come back.</p>
+    {% endif %}
+  </div>
+
+  <div class="card" style="margin-bottom:1rem;">
+    <div class="form-grid">
+      <fieldset class="wide">
+        <legend>Sports that count</legend>
+        <div class="checks">
+          <label class="check"><input type="checkbox" name="every" value="1" data-change="goalSportTick(this)"{{ ' checked' if keys is none }}> 🏅 Every sport</label>
+          {% for f in sport_choices %}
+          <label class="check"><input type="checkbox" name="sports" value="{{ f.key }}" data-change="goalSportTick(this)"{{ ' checked' if keys and f.key in keys }}> {{ f.icon }} {{ f.label }}</label>
+          {% endfor %}
+        </div>
+        <p class="hint">Any activity with GPS can count: a walk, a hike, a run, or a ride on a bridleway stage. Tick “On foot” for walks, runs and hikes only. A virtual activity never counts.</p>
+      </fieldset>
+      <label>First day (optional)<input type="date" name="startDate" value="{{ edit.start or '' if edit else '' }}"><span class="hint">Blank: what you’ve already done counts, from any date.</span></label>
+      <label>Last day (optional)<input type="date" name="endDate" value="{{ edit.end or '' if edit else '' }}"><span class="hint">Blank: open until the trail is done.</span></label>
+      <label class="wide">Name (optional)<input type="text" name="name" maxlength="80" value="{{ edit.name if edit else '' }}" placeholder="The route’s name"></label>
+      {% if tokens %}
+      <fieldset class="wide">
+        <legend>Invite (optional)</legend>
+        <div class="checks">{% for t in tokens %}
+          {% set joined = edit and t.id in edit.joined %}
+          <label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if edit and t.id in edit.invited }}{{ ' disabled' if joined }}>
+            {%- if joined %}<input type="hidden" name="tokens" value="{{ t.id }}">{% endif %} {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}</label>
+        {% endfor %}</div>
+        <p class="hint">Do it on your own, or with friends: each of them sees the invitation after their next sync, and their progress shows here once you follow their feed too{% if not friends %} (you don’t follow anyone yet){% endif %}.</p>
+      </fieldset>
+      {% endif %}
+    </div>
+    <div class="form-actions" style="margin-top:0.8rem;">
+      <button class="btn btn-primary" type="submit"{{ ' disabled' if not edit and not routes }}>{{ 'Save' if edit else 'Start the challenge' }}</button>
+      <a class="btn btn-secondary" href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Cancel</a>
+      <span class="hint">Every activity of these sports in these dates counts for the stretches of the trail it follows{% if edit %}. The friends in it get your changes with their next sync{% endif %}.</span>
+    </div>
+  </div>
+</form>
+<script src="{{ url_for('static', filename='js/goals.js') }}"></script>
+<script type="application/json" id="trailNewData">{{ page | tojson }}</script>
+<script src="{{ url_for('static', filename='js/challenge_trail_new.js') }}"></script>
+{% endblock %}

@@ -549,8 +549,9 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
             sport_guess.note(db, kept, act)
             db.commit()
             asked = sport_guess.for_activity(db, kept)
-        from services import auto_analyse, goal_news, segment_race
+        from services import auto_analyse, goal_news, segment_race, trail
         segment_race.notify_leaders(db)                 # a segment race's top spot taken by this one
+        trail.settle(db)                                # the stretches of a trail challenge it follows
         goal_news.check(db)                             # a goal it reached (never raises)
         db.commit()
         auto_analyse.queue_ride(db, kept)               # this path does its own sanity, segment and race steps, not services/ingest.after_ride_added

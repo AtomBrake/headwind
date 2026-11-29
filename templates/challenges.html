@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_goals.html' import standings %}
+{% from '_goals.html' import standings, challenge_dates, challenge_chip %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
 {% block title %}Challenges{% endblock %}
 {% block page_title %}Challenges{% endblock %}
@@ -30,19 +30,18 @@
   <div class="card{{ ' invitation' if c.invitation }}">
     <div class="goal-head">
       <span class="goal-title">{{ c.icon }} {{ c.name }}</span>
-      {% if c.invitation %}<span class="chip accent">Invitation</span>
-      {% elif c.status == 'upcoming' %}<span class="chip">Starts {{ c.start | fmt_date }}</span>
-      {% else %}<span class="chip ok">{{ c.days_left }} day{{ 's' if c.days_left != 1 }} left</span>{% endif %}
+      {{ challenge_chip(c) }}
     </div>
     <div class="hint" style="margin-bottom:0.6rem;">
-      {{ c.title }} · {{ c.start | fmt_date }} to {{ c.end | fmt_date }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
+      {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
       {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %}
     </div>
     {{ standings(c) }}
+    {% if c.busy %}<p class="hint">Still working out the stretches already done…</p>{% endif %}
     {{ also_in(c, rid, '', outside) }}
     {% if c.race %}{{ race_segments(c) }}{% endif %}
     <div class="form-actions" style="margin-top:0.6rem;">
-      {% if c.race %}<a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.race', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Open the race</a>{% endif %}
+      {% if c.race or c.trail %}<a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.race', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">{{ 'Open the trail' if c.trail else 'Open the race' }}</a>{% endif %}
       {% if c.invitation %}
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}">{{ rider_field() }}<button class="btn btn-primary btn-sm" type="submit">Join</button></form>
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}">{{ rider_field() }}<button class="btn btn-secondary btn-sm" type="submit">Not this time</button></form>
@@ -64,8 +63,9 @@
 <div class="card empty-state">
   <div class="empty-icon">🏆</div>
   <h3>No challenges yet</h3>
-  <p>Race friends on distance, climbing, time or activities over the dates you pick, or for the fastest times on the segments you pick. Each of you needs the other's feed on the <a href="{{ url_for('friends.index') }}">Friends</a> page.</p>
-  <p><a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a></p>
+  <p>Race friends on distance, climbing, time or activities over the dates you pick, or for the fastest times on the segments you pick. Each of you needs the other's feed on the <a href="{{ url_for('friends.index') }}">Friends</a> page.
+    Or cover the whole of a long trail bit by bit, on your own or with friends.</p>
+  <p><a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a> <a class="btn btn-secondary btn-sm" href="{{ new_trail }}">Start a trail challenge</a></p>
 </div>
 {% endif %}
 
@@ -73,6 +73,8 @@
   <summary>+ Start a challenge</summary>
   <p class="race-start">🏁 <strong>A race on segments?</strong> The fastest on your and your friends’ segments, as many as you like, picked from a list and a map.
     <a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a></p>
+  <p class="race-start">🧭 <strong>A long trail?</strong> The whole of a route you’ve saved (the Coast to Coast, say), done a stretch at a time over months, on your own or with friends.
+    <a class="btn btn-secondary btn-sm" href="{{ new_trail }}">Start a trail challenge</a></p>
   <form method="POST" action="{{ url_for('challenges.start') }}" class="form-grid" id="challengeForm">
     {{ rider_field() }}
     <label class="wide">Name (optional)<input type="text" name="name" maxlength="80" placeholder="November climbing"></label>
@@ -103,10 +105,13 @@
   <div style="padding:0.5rem 0;{% if not loop.first %} border-top:1px solid var(--divider);{% endif %}">
     <div class="goal-head">
       <span class="goal-title">{{ c.icon }} {{ c.name }}</span>
-      <span class="hint">{{ c.start | fmt_date }} to {{ c.end | fmt_date }}{% if c.leader %} · won by {{ c.leader }}{% endif %}</span>
+      <span class="hint">{{ challenge_dates(c) }}{% if c.leader %} · won by {{ c.leader }}{% endif %}</span>
     </div>
+    {% set note = (c.trail.riders | selectattr('me') | map(attribute='note') | select | first) if c.trail else none %}
+    {% if note %}<p>🎉 {{ note }}</p>{% endif %}
     {{ standings(c) }}
     {% if c.race %}{{ race_segments(c) }}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the boards</a></p>{% endif %}
+    {% if c.trail %}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the trail</a></p>{% endif %}
     {% if c.mine %}
     <div class="form-actions">
       <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>

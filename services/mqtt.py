@@ -1080,10 +1080,11 @@ def _challenge_sensors(c, base):
         rows = [(o['name'], o['points'], o['me'], f"{o['points']} pt{'s' if o['points'] != 1 else ''}") for o in race['overall']]
         unit = 'pts'
         val = lambda v: v                       # noqa: E731
-    else:
+    else:                                       # a total, or a trail challenge: the distance along it, best first (finishers by when)
         rows = [(x['name'], x['value'], x['me'], x['fmt']) for x in c['standings']]
-        unit = _PROGRESS_UNITS.get(c['metric'])
-        val = (lambda v: _in_units(c['metric'], v)) if unit else (lambda v: v)     # noqa: E731
+        metric = 'distance' if c.get('trail') else c['metric']
+        unit = _PROGRESS_UNITS.get(metric)
+        val = (lambda v: _in_units(metric, v)) if unit else (lambda v: v)     # noqa: E731
     me = next((i for i, r in enumerate(rows) if r[2]), None)
     if me is None:
         return []
@@ -1091,7 +1092,7 @@ def _challenge_sensors(c, base):
     place = 1 + sum(1 for r in rows if r[1] > mine) if c['metric'] in _PROGRESS_UNITS else me + 1      # a total's tie shares the place
     lead = rows[0] if rows and c['leader'] else None
     common = {'challenge': c['name'], 'title': c['title'], 'start': c['start'], 'end': c['end'], 'days_left': c['days_left'],
-              'url': f"{base}/challenges" + (f"/{c['id']}" if race else '')}
+              'url': f"{base}/challenges" + (f"/{c['id']}" if race or c.get('trail') else '')}
     uid = f"challenge_{c['id']}"
     return [
         {'uid': f'{uid}_place', 'name': f"{c['name']} Place", 'icon': 'mdi:podium', 'unit': None, 'number': True, 'state': place,

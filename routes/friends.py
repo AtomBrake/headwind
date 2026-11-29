@@ -965,6 +965,8 @@ def _do_ride_sync(friend_id):
 
     from services import segment_race
     segment_race.notify_leaders(db)                 # a segment race's top spot taken by a ride that just came, or by one of ours on a new segment
+    from services import trail
+    trail.settle(db)                                # the received activities' stretches of trail challenges (queued as their streams were stored)
     from services import goal_news
     goal_news.check(db)                             # a friend overtaking us in a total challenge with what just came
     db.commit()

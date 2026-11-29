@@ -29,6 +29,20 @@
 </div>
 {% endmacro %}
 
+{# A challenge's dates: "1 Oct 2026 to 31 Oct 2026", or a trail's open ends: "from 1 Mar 2026", "until 30 Sep 2026", "any date, no end". #}
+{% macro challenge_dates(c) -%}
+{%- if c.start and c.end %}{{ c.start | fmt_date }} to {{ c.end | fmt_date }}{% elif c.start %}from {{ c.start | fmt_date }}, no end{% elif c.end %}any date until {{ c.end | fmt_date }}{% else %}any date, no end{% endif -%}
+{%- endmacro %}
+
+{# The chip saying where a challenge is: an invitation, upcoming, the days left, or a trail with no end under way. #}
+{% macro challenge_chip(c) -%}
+{%- if c.invitation %}<span class="chip accent">Invitation</span>
+{%- elif c.status == 'upcoming' %}<span class="chip">Starts {{ c.start | fmt_date }}</span>
+{%- elif c.status == 'finished' %}<span class="chip">Finished</span>
+{%- elif c.days_left is none %}<span class="chip ok">Under way</span>
+{%- else %}<span class="chip ok">{{ c.days_left }} day{{ 's' if c.days_left != 1 }} left</span>{% endif -%}
+{%- endmacro %}
+
 {# A challenge's standings, best first. #}
 {% macro standings(c) %}
 <div class="standings">
@@ -37,7 +51,7 @@
     <span class="standing-pos">{{ loop.index }}</span>
     {% if s.avatar %}<img src="{{ url_for('static', filename='avatars/' + s.avatar) }}" class="rider-avatar" alt="">{% else %}<span class="rider-initial">{{ s.name[0] | upper }}</span>{% endif %}
     <div class="standing-main">
-      <div class="standing-name">{{ s.name }}{% if s.me %} <span class="hint">(you)</span>{% endif %}{% if s.done %} <span class="chip ok">Reached it</span>{% endif %}</div>
+      <div class="standing-name">{{ s.name }}{% if s.me %} <span class="hint">(you)</span>{% endif %}{% if s.done %} <span class="chip ok">{{ 'Finished' if s.finished else 'Reached it' }}</span>{% endif %}</div>
       <div class="goal-bar"><div class="goal-fill{{ ' ahead' if loop.first and s.value > 0 else '' }}" style="width:{{ s.pct }}%;"></div></div>
     </div>
     <span class="standing-value">{{ s.fmt }}</span>

@@ -958,6 +958,8 @@ def _every_start(db):
     rebuilt = {t: heavy_last(db, t, cols) for t, cols in HEAVY_COLUMNS.items()}
     from services.tracks import ensure_schema as _tracks_schema
     _tracks_schema(db)
+    from services.trail import ensure_schema as _trail_schema
+    _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
     _drop_dead_secrets(db)
@@ -1697,6 +1699,24 @@ def _step_23(db):
         db.execute('ALTER TABLE Settings ADD COLUMN placeSearch TEXT')
 
 
+def _step_24(db):
+    """Trail challenges (services/trail.py): Challenge rebuilt with startDate and endDate nullable (a trail may have no start, counting
+    activities from any date, and no end, open until it's done) and with sports (a trail's, as Goal.sports keeps them); the trail as it was
+    sent (ChallengeTrail), the pieces each activity covers (TrailCoverage), the activities left out (TrailExclude) and those to work out again
+    (TrailPending, filled by triggers). An older Headwind can't take a challenge with no dates (its Challenges page fails on one), hence
+    the copy kept first."""
+    from services import challenges
+    cols = {r[1]: r for r in db.execute('PRAGMA table_info(Challenge)').fetchall()}
+    if cols and (cols['startDate'][3] or cols['endDate'][3] or 'sports' not in cols):
+        keep = ', '.join(c for c in cols if c != 'sports')
+        db.execute('DROP TABLE IF EXISTS Challenge_new')
+        db.execute(challenges.CHALLENGE_SQL.format(name='Challenge_new', exists=''))
+        db.execute(f'INSERT INTO Challenge_new ({keep}) SELECT {keep} FROM Challenge')
+        db.execute('DROP TABLE Challenge')                  # foreign keys aren't enforced: the tables that refer to it keep their rows
+        db.execute('ALTER TABLE Challenge_new RENAME TO Challenge')
+    challenges.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1762,6 +1782,7 @@ STEPS = (
     (_step_21, False),
     (_step_22, False),
     (_step_23, False),
+    (_step_24, True),        # an older Headwind fails on a challenge with no dates
 )
 LATEST = len(STEPS)
 

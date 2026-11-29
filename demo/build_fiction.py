@@ -214,6 +214,51 @@ def make_challenge(db, rider, friend_id, end_day):
         db.execute('INSERT INTO ChallengeMember (challengeId, friendId) VALUES (?,?)', [cid, friend_id])
 
 
+def make_trail(db, rider, friend_id, router):
+    """A trail challenge (services/trail.py) with no start or end date: a long walking route joined up through the walking starts of the area
+    Alex walks most in, start to start by the routing engine's hiking profile, saved as a route, with Sam in it. Alex's (and Sam's) walks,
+    hikes and runs there cover parts of it already, so the trail's map shows done stretches and gaps. Returns its length in km, or None
+    when it couldn't be routed (the routing engine isn't running)."""
+    from demo_areas import AREAS
+    from services import planned_routes, trail
+    if router is None:
+        return None
+    counts = {}
+    for lat, lng in db.execute("SELECT startLat, startLng FROM Activity WHERE riderId=? AND sportType IN ('Walk', 'Hike', 'Run') "
+                               "AND startLat IS NOT NULL", [rider]):
+        area = min(AREAS, key=lambda k: min((s[1] - lat) ** 2 + ((s[2] - lng) * 0.6) ** 2 for s in AREAS[k]['starts']))
+        counts[area] = counts.get(area, 0) + 1
+    if not counts:
+        return None
+    area = max(counts, key=counts.get)
+    starts = [s for s in AREAS[area]['starts'] if 'foot' in s[3]]
+    chain = [min(starts, key=lambda s: s[1])]                       # from the southernmost, each time to the nearest not yet on it
+    rest = [s for s in starts if s is not chain[0]]
+    while rest:
+        nxt = min(rest, key=lambda s: (s[1] - chain[-1][1]) ** 2 + ((s[2] - chain[-1][2]) * 0.6) ** 2)
+        chain.append(nxt)
+        rest.remove(nxt)
+    track = []
+    for a, b in zip(chain, chain[1:]):
+        leg = router.route([(a[1], a[2]), (b[1], b[2])], 'hiking-mountain')
+        if leg:
+            track += [list(p) for p in (leg[1:] if track else leg)]
+    line = trail.make_line(planned_routes.clean(track)) if len(track) > 1 else None
+    if not line:
+        return None
+    name = f"The {AREAS[area]['label']} Link"
+    route_id, _ = planned_routes.save(db, rider, name, track=planned_routes.clean(track), source='planner', sport='Hike')
+    cid = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, mine, joined, sports)
+                        VALUES (?,?,?,'trail','foot',NULL,NULL,NULL,1,1,'["group:foot"]')''', [secrets.token_hex(8), rider, name]).lastrowid
+    if friend_id:
+        db.execute('INSERT INTO ChallengeMember (challengeId, friendId) VALUES (?,?)', [cid, friend_id])
+    trail.set_trail(db, cid, name, line, route_id)
+    db.execute('DELETE FROM TrailPending')
+    trail.backfill(db, cid)                                         # the stretches already walked (commits)
+    trail.note_finishers(db, send=False, challenge_id=cid)
+    return round(trail.geometry(json.dumps(line, separators=(',', ':'))).length / 1000)
+
+
 def make_race(db, rider, friend_id, end_day, n=3):
     """A segment race against the friend (services/segment_race.py): the ride segments both have pedalled most often over the past four weeks,
     up to n of them, from then to the end of this month, so the race page has full boards. Returns how many segments, 0 when they share
@@ -284,7 +329,7 @@ def make_coach_notes(db, rider, rng, share=0.35):
     return n
 
 
-def make_extras(db, rider, lib, end_day, rng, out_db, friend_id=None):
+def make_extras(db, rider, lib, end_day, rng, out_db, friend_id=None, router=None):
     make_goals(db, rider)
     n_race = 0
     if friend_id:
@@ -293,5 +338,7 @@ def make_extras(db, rider, lib, end_day, rng, out_db, friend_id=None):
     n_routes = make_planned_routes(db, rider, lib, rng)
     n_notes = make_coach_notes(db, rider, rng)
     db.commit()
+    trail_km = make_trail(db, rider, friend_id, router)
+    db.commit()
     print(f'extras: 4 goals, {n_routes} planned routes, {n_notes} coach notes' + (', 2 challenges' if friend_id else '')
-          + (f', a segment race on {n_race} segments' if n_race else ''))
+          + (f', a segment race on {n_race} segments' if n_race else '') + (f', a {trail_km} km trail challenge' if trail_km else ', no trail challenge'))
