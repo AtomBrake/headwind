@@ -778,7 +778,7 @@ def test_the_picker_page_and_the_short_form(client):
     assert client.get('/challenges/new?kind=distance').status_code == 302
     page = client.get('/challenges/new?kind=segments').get_data(as_text=True)
     assert '/static/js/challenge_new.js' in page and 'id="rpMap"' in page and 'name="from" value="new"' in page
-    for sort in ('Done by all of you', 'Most done', 'Recently done', 'Nearest the map’s centre'):
+    for sort in ('Done by all of you', 'Most done', 'Recently done', 'Nearest to…', 'id="rpNear"'):
         assert sort in page
 
 

@@ -1204,9 +1204,29 @@ body.bulk-mode { padding-bottom: 6rem; }
 .rp-tray li .rp-name { flex: 1; min-width: 0; font-weight: 500; }
 .rp-tray li .hint { white-space: nowrap; }
 .rp-tray button { min-width: 2rem; }
+.rp-grip { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; width: 1.5rem; margin: -0.25rem 0;
+  color: var(--text-muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 0.3rem; }
+.rp-grip::before { content: '⠿'; font-size: 1.1rem; line-height: 1; }
+.rp-grip:hover { background: var(--hover-tint); color: var(--text); }
+.rp-tray ol.sorting { user-select: none; -webkit-user-select: none; }
+.rp-tray ol.sorting .rp-grip { cursor: grabbing; }
+.rp-tray li.dragging { position: relative; z-index: 2; background: var(--card-bg); box-shadow: var(--shadow); border-radius: 0.4rem; opacity: 0.95; }
+.rp-near { position: relative; margin: 0 0 0.5rem; }
+.rp-near > label { display: block; font-size: 0.8125rem; font-weight: 600; margin-bottom: 0.2rem; }
+.rp-near-field { display: flex; gap: 0.4rem; }
+.rp-near-field input { flex: 1; min-width: 0; }
+.rp-near-list { position: absolute; left: 0; right: 0; z-index: 600; list-style: none; margin: 0.2rem 0 0; padding: 0.2rem 0; max-height: 260px;
+  overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: 0.5rem; box-shadow: var(--shadow); }
+.rp-near-list li { padding: 0.45rem 0.7rem; cursor: pointer; overflow-wrap: anywhere; }
+.rp-near-list li:hover, .rp-near-list li.on { background: var(--hover-tint); }
+.rp-near-kind { font-size: 0.75rem; color: var(--text-muted); margin-right: 0.3rem; }
+.rp-near .hint { margin: 0.3rem 0 0; }
 .rp-nav { display: flex; gap: 0.6rem; align-items: center; margin-top: 1rem; }
 .rp-nav .hint { flex: 1; }
 @media (max-width: 900px) {
+  .rp-grip { width: 2.2rem; }
+  .rp-grip::before { font-size: 1.35rem; }
+  .rp-near-list li { padding: 0.7rem; }
   .rp-pick { grid-template-columns: 1fr; }
   #rpMap { position: static; height: 260px; }
   #rpMapBox.folded #rpMap { display: none; }
@@ -1215,6 +1235,12 @@ body.bulk-mode { padding-bottom: 6rem; }
   .rp-row input { width: 1.4rem; height: 1.4rem; }
   .rp-step2 > .rp-tray { order: 9; position: sticky; bottom: 0; z-index: 500; margin: 0.8rem -0.2rem 0; box-shadow: var(--shadow); }
   .rp-step2 > .rp-tray ol { max-height: 30vh; overflow-y: auto; }
+  /* .content scrolls nothing here (the page does), but its overflow makes it the box the tray sticks in, so it never stuck */
+  .content:has(#rpStep2:not([hidden])) { overflow: visible; }
+  .rp-tray li .rp-name { overflow-wrap: break-word; }          /* whole words, with the grip and buttons beside them */
+}
+@media (max-width: 480px) {
+  .rp-tray li .hint { display: none; }                         /* each one's distance: the totals are above */
 }
 .rp-step2 { display: flex; flex-direction: column; }
 @media (min-width: 901px) { #rpMapFold { display: none; } .rp-pick > #rpMapBox { order: 2; } }

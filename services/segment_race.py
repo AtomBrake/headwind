@@ -332,6 +332,18 @@ def candidates(db, rider_id):
     return {'segments': out, 'riders': riders}
 
 
+def route_places(db):
+    """The saved routes (PlannedRoute, every rider's, as the Routes page lists them) as places for the picker's Nearest to: [{name, line}],
+    each line thinned to MAP_POINTS, by name. A route with fewer than two points is left out."""
+    from services import route_library
+    out = []
+    for r in db.execute('SELECT id, name, track, waypoints FROM PlannedRoute ORDER BY name COLLATE NOCASE, id'):
+        line = route_library.map_line(r)
+        if len(line) >= 2:
+            out.append({'name': r['name'], 'line': _thin(line)})
+    return out
+
+
 def race_candidates(db, challenge_id, known):
     """A race's segments that the picker doesn't offer (not in `known`, the ids candidates() gave), so changing the race can keep them: one
     here only for the race, or in a privacy zone made since, or made private since. As candidates() lists one, with nobody's efforts.

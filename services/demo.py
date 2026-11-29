@@ -65,6 +65,7 @@ DENIED_ENDPOINTS = {
     'tasks.index', 'tasks.background', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
     'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.backup_status', 'api_v1.contacts_list', 'api_v1.friend_list', 'api_v1.live_share',
     'live_share.page', 'live_share.data', 'setup.wizard',
+    'places.search',        # a typed place name goes to Nominatim (services/place_search.py); the page's own box says it's off here
 }
 # reads checked as safe to show anyone: pages and APIs over the demo's own made-up data. Add a new page here only after looking at what it shows.
 SAFE_READS = {

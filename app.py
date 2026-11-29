@@ -708,6 +708,8 @@ def create_app():
     app.register_blueprint(matched_bp)
     from routes.live_share import bp as live_share_bp
     app.register_blueprint(live_share_bp)
+    from routes.places import bp as places_bp
+    app.register_blueprint(places_bp)
 
     if DEMO:
         from routes.demo import bp as demo_bp
