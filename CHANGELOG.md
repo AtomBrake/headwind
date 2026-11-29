@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.70-beta] - 2026-11-29
+
 ### Added
 - **Click a done stretch on a trail challenge's map** to see the activities that followed the trail there, as on the heatmap: each one's name, date, sport and distance, whose it is when more than one person is shown, and a link to its page. They're listed oldest first, so the one that did that stretch first is at the top, and an activity that only went over it again is listed too. What each one covered is drawn over the trail, and hovering one in the list brings its stretches forward. The pointer turns into a hand over a done stretch, and **Show** picks whose are listed.
 
