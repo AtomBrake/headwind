@@ -115,6 +115,8 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
     gear.on_ride_added(db, (dup or {}).get('kept', wid))  # attaches waiting phone sensors; the rider's default shoes for the sport
     from services import sanity
     sanity.flag(db, (dup or {}).get('kept', wid))        # a walk with a car journey in it
+    from services import segment_race
+    segment_race.notify_leaders(db)                      # a race on foot's top spot taken by this one
     db.commit()
     if dup and dup['parked'] == wid:
         return _kept_instead(wid), False

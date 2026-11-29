@@ -7,6 +7,7 @@
 
 ### Fixed
 - **A segment a friend stops sharing goes.** A friend's segment stayed on your Headwind for good once it had come, after they deleted it, stopped sharing segments with you or put a privacy zone round it. Now it goes at the next sync that arrives whole, with its efforts. One you added to your own segments stays; one someone else still sends you stays, theirs now; one in a race stays for the race only. A sync that stops part-way takes nothing away.
+- **Taking a race's top spot with a file, the phone or a Garmin run is announced straight away.** An activity imported from a file on the Import page, sent from the phone (a ride, or a run, walk or hike it recorded), or a run, walk or hike from Garmin took a segment race's top spot without the ntfy notification. It came only with the next friend sync or Garmin ride. Now every way an activity comes in checks the races as it's saved.
 
 ## [0.7.68-beta] - 2026-11-29
 
