@@ -538,6 +538,12 @@ legend { padding: 0; margin-bottom: 0.375rem; font-size: 0.875rem; font-weight: 
 .form-grid > fieldset { margin: 0; }
 .checks { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
 .checks > .check { margin: 0; }
+details.sport-pick { margin-top: 0.6rem; }                                   /* a trail's particular sports, under the groups */
+details.sport-pick > summary { cursor: pointer; color: var(--text-muted); font-size: 0.875rem; }
+details.sport-pick[open] > summary { margin-bottom: 0.4rem; }
+.sport-pick-row { display: flex; gap: 0.4rem 1rem; align-items: baseline; padding: 0.25rem 0 0.25rem 1rem; }
+.sport-pick-group { flex: 0 0 7.5rem; color: var(--text-muted); font-size: 0.875rem; }
+@media (max-width: 600px) { .sport-pick-row { flex-direction: column; } .sport-pick-group { flex: none; } }
 /* Settings → Features: a switch with what it covers under it; an upper one's parts indented, and dimmed while it's off (they keep their ticks) */
 .feature-switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.6rem 1.5rem; }
 .feature-hint { display: block; font-size: 0.8rem; }

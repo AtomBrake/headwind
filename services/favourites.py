@@ -112,6 +112,21 @@ def choices(db, rider_id, every_group=False):
     return [describe(f'group:{g}') for g in groups] + [describe(f'sport:{s}') for s in singles]
 
 
+def grouped(db, rider_id, keys=None, gps=False):
+    """The picker in two steps (templates/challenge_trail_new.html): {'groups': [Cycling, On foot, Swimming, each a describe() dict with its
+    'sports' the rider has], 'others': [each sport in no group]}. gps: only sports the rider has done outdoors with a track, what a trail can
+    count. Any of keys the rider has nothing of now still shows, so a sport picked once stays ticked; 'open' when one of keys is a sport."""
+    where = ' AND startLat IS NOT NULL AND NOT ' + sports.virtual_sql() if gps else ''
+    have = {sports.canonical(r[0]) for r in db.execute(
+        f"SELECT DISTINCT COALESCE(NULLIF(sportType, ''), 'Ride') FROM Activity WHERE riderId=?{where}", [rider_id])}
+    have |= {_split(k)[1] for k in keys or [] if _split(k) and _split(k)[0] == 'sport'}
+    singles = sorted(have, key=lambda s: (sports.stat_order(sports.stat_group(s)), sports.label(s)))
+    groups = [{**describe(f'group:{g}'), 'sports': [describe(f'sport:{s}') for s in singles if sports.stat_group(s) == g]}
+              for g in sorted(GROUP_NAMES, key=sports.stat_order)]
+    return {'groups': groups, 'others': [describe(f'sport:{s}') for s in singles if sports.stat_group(s) not in GROUP_NAMES],
+            'open': any(k.startswith('sport:') for k in keys or [])}
+
+
 def save(db, keys):
     """Store the picked keys (anything that isn't one is dropped, as are repeats). Does not commit."""
     keys = [k for k in dict.fromkeys(keys or []) if _split(k)][:MAX]
