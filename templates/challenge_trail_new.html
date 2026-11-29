@@ -36,13 +36,33 @@
     <div class="form-grid">
       <fieldset class="wide">
         <legend>Sports that count</legend>
-        <div class="checks">
-          <label class="check"><input type="checkbox" name="every" value="1" data-change="goalSportTick(this)"{{ ' checked' if keys is none }}> 🏅 Every sport</label>
-          {% for f in sport_choices %}
-          <label class="check"><input type="checkbox" name="sports" value="{{ f.key }}" data-change="goalSportTick(this)"{{ ' checked' if keys and f.key in keys }}> {{ f.icon }} {{ f.label }}</label>
+        <div class="checks" id="trailSports">
+          <label class="check"><input type="checkbox" name="every" value="1" data-change="trailSportTick(this)"{{ ' checked' if keys is none }}> 🏅 Every sport</label>
+          {% for g in sport_choices.groups %}
+          <label class="check"><input type="checkbox" name="sports" value="{{ g.key }}" data-group="{{ g.key }}" data-change="trailSportTick(this)"{{ ' checked' if keys and g.key in keys }}> {{ g.icon }} {{ g.label }}</label>
           {% endfor %}
         </div>
-        <p class="hint">Any activity with GPS can count: a walk, a hike, a run, or a ride on a bridleway stage. Tick “On foot” for walks, runs and hikes only. A virtual activity never counts.</p>
+        {% set filled = sport_choices.groups | selectattr('sports') | list %}
+        {% if filled or sport_choices.others %}
+        <details class="sport-pick"{{ ' open' if sport_choices.open }}>
+          <summary>Or particular sports</summary>
+          {% for g in filled %}{% set whole = keys and g.key in keys %}
+          <div class="sport-pick-row"><span class="sport-pick-group">{{ g.icon }} {{ g.label }}</span><div class="checks">
+            {% for f in g.sports %}
+            <label class="check"><input type="checkbox" name="sports" value="{{ f.key }}" data-in="{{ g.key }}" data-change="trailSportTick(this)"{{ ' checked' if whole or (keys and f.key in keys) }}{{ ' disabled' if whole }}> {{ f.label }}</label>
+            {% endfor %}
+          </div></div>
+          {% endfor %}
+          {% if sport_choices.others %}
+          <div class="sport-pick-row"><span class="sport-pick-group">Other</span><div class="checks">
+            {% for f in sport_choices.others %}
+            <label class="check"><input type="checkbox" name="sports" value="{{ f.key }}" data-change="trailSportTick(this)"{{ ' checked' if keys and f.key in keys }}> {{ f.icon }} {{ f.label }}</label>
+            {% endfor %}
+          </div></div>
+          {% endif %}
+        </details>
+        {% endif %}
+        <p class="hint">Any activity with GPS can count: a walk, a hike, a run, or a ride on a bridleway stage. Tick “On foot” for walks, runs and hikes only, or open the particular sports for just runs, say. Only the sports you’ve done outdoors are listed. A virtual activity never counts.</p>
       </fieldset>
       <label>First day (optional)<input type="date" name="startDate" value="{{ edit.start or '' if edit else '' }}"><span class="hint">Blank: what you’ve already done counts, from any date.</span></label>
       <label>Last day (optional)<input type="date" name="endDate" value="{{ edit.end or '' if edit else '' }}"><span class="hint">Blank: open until the trail is done.</span></label>
@@ -66,7 +86,6 @@
     </div>
   </div>
 </form>
-<script src="{{ url_for('static', filename='js/goals.js') }}"></script>
 <script type="application/json" id="trailNewData">{{ page | tojson }}</script>
 <script src="{{ url_for('static', filename='js/challenge_trail_new.js') }}"></script>
 {% endblock %}

@@ -112,3 +112,18 @@ def test_the_phone_app_gets_them_from_ping(client):
     with client.application.test_request_context('/api/v1/ping'):          # the view itself: the device token check is tested elsewhere
         body = api_v1.ping().get_json()
     assert body['favourite_sports'] == [{'label': 'On foot', 'icon': '🏃', 'group': 'foot'}, {'label': 'Swim', 'icon': '🏊', 'sport': 'Swim'}]
+
+
+def test_a_trail_picks_groups_first_then_the_sports_done_outdoors(client):
+    with client.application.app_context():
+        db = database.get_db()
+        _add(db, 'kayak', 'Kayaking')
+        db.execute("UPDATE Activity SET startLat=54.5, startLng=-3.0 WHERE id IN ('road', 'zwift', 'run', 'kayak')")   # yoga, walk, swim: no track
+        db.commit()
+        got = favourites.grouped(db, 1, ['group:foot', 'sport:Swim'], gps=True)
+    assert [(g['key'], [s['key'] for s in g['sports']]) for g in got['groups']] == \
+        [('group:ride', ['sport:Ride']), ('group:foot', ['sport:Run']), ('group:swim', ['sport:Swim'])]   # Swim: picked once, so still there
+    assert [s['key'] for s in got['others']] == ['sport:Kayaking'] and got['open']
+    page = client.get('/challenges/new?kind=trail').get_data(as_text=True)
+    assert re.findall(r'name="sports" value="([^"]+)" data-group', page) == ['group:ride', 'group:foot', 'group:swim']
+    assert '<details class="sport-pick">' in page                     # the particular sports start folded away

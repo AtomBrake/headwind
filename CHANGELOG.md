@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **A trail challenge's sports: the groups first.** Starting or editing a trail challenge asks first for Every sport, Cycling, On foot or Swimming, one line instead of every sport you've ever done. **Or particular sports** opens the single sports under their group (Cycling: Ride, Gravel ride, ...; On foot: Run, Walk, Hike; then the rest), for a challenge of runs only, say. Ticking a group ticks its sports with it. Only the sports you've done outdoors with GPS are listed, as nothing else can count: an indoor ride, yoga or a workout with no track isn't offered.
+
 ## [0.7.69-beta] - 2026-11-29
 
 ### Added

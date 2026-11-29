@@ -98,7 +98,7 @@ def _trail_page(active_rider, rid, row=None):
     page = {'routes': [{'id': r['id'], 'line': r['line']} for r in found]}
     t = db.execute('SELECT name, distanceM FROM ChallengeTrail WHERE challengeId=?', [row['id']]).fetchone() if row is not None else None
     return render_template('challenge_trail_new.html', active_rider=active_rider, rid=rid, routes=found, picked=picked, page=page,
-                           sport_choices=favourites.choices_with(db, rid, keys) if keys else favourites.choices(db, rid, every_group=True),
+                           sport_choices=favourites.grouped(db, rid, keys, gps=True),
                            keys=keys, edit=_editing(db, row), trail=t, tokens=challenges.invitable(db), error=request.args.get('error'),
                            today=tz.today().isoformat(), friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
 
