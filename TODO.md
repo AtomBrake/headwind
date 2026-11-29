@@ -118,6 +118,11 @@ When an entry is done, check CHANGELOG.md says so, then delete it here: git hist
 
 - [ ] **Favourite sports in the iPhone app.** The web's favourites (`services/favourites.py`, Settings → Display) reach the app as `favourite_sports` in `GET /api/v1/ping`, each `{label, icon, group}` or `{label, icon, sport}`, the arguments `GET /api/v1/activities` filters by. The Activities tab could offer them as one-tap filters beside its sport menu.
 
+- [ ] **Uplift mode for bike park and uplift days** (asked 2026-11-29). On a day of lift or shuttle-van uplift (`MountainBikeRide`, `EBikeRide`), the climbs were done by the lift, not the rider, so today the ride's climb, moving time, average speed, calories and segment efforts all count the lift rides as riding.
+  - [ ] **Find the uplifts:** a steady climb at lift or van speed with no cadence or power (when the file has them), heart rate falling or flat, on a straight line for a chairlift or gondola or on a road for a van. Let the rider mark a ride as an uplift day (and the app could suggest it when it sees two or more such climbs), and fix any stretch found wrongly.
+  - [ ] **What changes:** leave the uplift stretches out of moving time, climb, average speed, calories and segment matching, and show the day as runs instead: how many, vertical metres descended, each run's time and speed, the best run per trail, and time on the lift against time riding.
+  - [ ] Ski days at a resort (`AlpineSki`, `Snowboard`, see **Sport lists in tiers** above) are the same shape, lift up and run down, so build it to serve both.
+
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). Half of it is built: **Add food → photo** on the Nutrition page (`static/js/nutrition.js`, `openPhotoMeal`) sends one photo and an optional note to `POST /nutrition/api/estimate-meal` (`routes/nutrition.estimate_meal_photo`), which asks the AI provider for a name, items with portions, calories, protein, carbs, fat and fibre, a confidence, its assumptions and a calorie range (`services/food_vision.estimate_meal`, `MEAL_PROMPT`). The review lets you scale the portion and edit the numbers, then logs one `FoodLog` row with `source='photo_ai'` and the photo kept in `foodimg/`. What's missing to make it the quick way to log everything:
