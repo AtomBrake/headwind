@@ -622,8 +622,9 @@ def progress(db, c, people_in, today=None):
     """Each rider's progress along a trail challenge's trail. c: its Challenge row; people_in: [(riderId, name, avatar, me)].
     {name, distanceM, pieces, line ([[lat, lng], ...]), cum (metres along at each point), riders: [{rider_id, name, avatar, me, covered_m, pct,
     left_m, finished (date or None), runs ([[from_m, to_m], ...] done), gaps ([{from_m, to_m, m}]), activities [{id, name, date, sport,
-    distance, added_m, excluded}] oldest first, place}], all_finished, excluded (the rider here's unticked activities)}. A rider with no riderId
-    yet isn't on it. Only the activities that count now count (the sports and dates may have changed since their coverage was worked out)."""
+    distance, added_m, trail_m}] oldest first (the ones that added to it), covers [{id, name, date, sport (its label), distance, runs}]
+    oldest first (every one that counts, with the stretches it followed, for the map's click), place}], all_finished, excluded (the rider
+    here's unticked activities)}. A rider with no riderId yet isn't on it. Only the activities that count now count (the sports and dates may have changed since their coverage was worked out)."""
     t = db.execute('SELECT * FROM ChallengeTrail WHERE challengeId=?', [c['id']]).fetchone()
     if t is None:
         return None
@@ -631,7 +632,7 @@ def progress(db, c, people_in, today=None):
     keys = keys_of(c)
     riders = {p[0]: p for p in people_in if p[0]}
     out_ids = excluded_ids(db, c['id'])
-    per = {rid: {'done': set(), 'acts': [], 'finished': None} for rid in riders}
+    per = {rid: {'done': set(), 'acts': [], 'covers': [], 'finished': None} for rid in riders}
     rows = db.execute('''SELECT tc.activityId, tc.pieceIndex, a.riderId, a.name, a.sportType, a.distance, a.startDateLocal
                          FROM TrailCoverage tc JOIN Activity a ON a.id = tc.activityId
                          WHERE tc.challengeId=? ORDER BY a.startDateLocal, a.id, tc.pieceIndex''', [c['id']]).fetchall()
@@ -655,6 +656,8 @@ def progress(db, c, people_in, today=None):
             if riders[a['rider']][3]:
                 mine_out.append({k: a[k] for k in ('id', 'name', 'date', 'sport', 'distance')})
             continue
+        p['covers'].append({'id': a['id'], 'name': a['name'], 'date': a['date'], 'sport': sports.label(a['sport']),
+                            'distance': round(a['distance']) if a['distance'] is not None else None, 'runs': _runs_of(geom, a['pieces'])})
         new = [k for k in a['pieces'] if k not in p['done']]
         p['done'].update(new)
         if new:
@@ -667,17 +670,10 @@ def progress(db, c, people_in, today=None):
         p = per[rid]
         done = p['done']
         got = sum(geom.piece_m(k) for k in done)
-        runs, gaps, k = [], [], 0
-        while k < geom.n:
-            j = k
-            while j + 1 < geom.n and ((j + 1) in done) == (k in done):
-                j += 1
-            lo, hi = geom.bounds(k)[0], geom.bounds(j)[1]
-            (runs if k in done else gaps).append([round(lo), round(hi)])
-            k = j + 1
+        runs, gaps = _stretches(geom, done)
         table.append({'rider_id': rid, 'name': name, 'avatar': avatar, 'me': me, 'covered_m': got, 'left_m': max(0.0, geom.length - got),
                       'pct': min(100, int(100 * got / geom.length)) if geom.length else 0, 'finished': p['finished'],
-                      'runs': runs, 'gaps': [{'from_m': a, 'to_m': b, 'm': b - a} for a, b in gaps], 'activities': p['acts'],
+                      'runs': runs, 'gaps': [{'from_m': a, 'to_m': b, 'm': b - a} for a, b in gaps], 'activities': p['acts'], 'covers': p['covers'],
                       'note': _note(c['name'], p['acts']) if p['finished'] else None})
     table.sort(key=lambda o: (o['finished'] is None, o['finished'] or '', -o['covered_m'], (o['name'] or '').casefold()))
     for i, o in enumerate(table, 1):
@@ -685,6 +681,32 @@ def progress(db, c, people_in, today=None):
     return {'name': t['name'], 'distanceM': geom.length, 'pieces': geom.n, 'riders': table,
             'line': [[p[0], p[1]] for p in geom.line], 'cum': [round(m) for m in geom.cum],
             'all_finished': bool(table) and all(o['finished'] for o in table), 'excluded': mine_out}
+
+
+def _stretches(geom, done):
+    """(runs, gaps): the stretches of the trail in the pieces `done` and the ones not, each [from_m, to_m] in order along it."""
+    runs, gaps, k = [], [], 0
+    while k < geom.n:
+        j = k
+        while j + 1 < geom.n and ((j + 1) in done) == (k in done):
+            j += 1
+        lo, hi = geom.bounds(k)[0], geom.bounds(j)[1]
+        (runs if k in done else gaps).append([round(lo), round(hi)])
+        k = j + 1
+    return runs, gaps
+
+
+def _runs_of(geom, pieces):
+    """The stretches of the trail in some pieces, each [from_m, to_m]: _stretches' runs, from the pieces alone (one activity's few)."""
+    runs = []
+    for k in sorted(set(pieces)):
+        lo, hi = geom.bounds(k)
+        if runs and k == last + 1:
+            runs[-1][1] = round(hi)
+        else:
+            runs.append([round(lo), round(hi)])
+        last = k
+    return runs
 
 
 def _note(name, acts):

@@ -253,7 +253,7 @@ map.on('click', function (e) {
   var tol = (pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches) ? 14 : 6;     // a finger is less exact than a mouse
   var hits = tracksNear(e.latlng, tol);
   if (!hits.length) return;
-  L.popup(L.extend({ className: 'heat-pick', maxWidth: 320, minWidth: 220, maxHeight: 300 }, clearOfPanel()))
+  L.popup(L.extend({ className: 'map-pick', maxWidth: 320, minWidth: 220, maxHeight: 300 }, clearOfPanel()))
    .setLatLng(e.latlng).setContent(pickList(hits)).openOn(map);
   highlight(hits);                     // after openOn, which closes the last popup and with it the last highlight
 });
@@ -262,7 +262,7 @@ map.on('popupclose', function () { pickGroup.clearLayers(); picked = []; });
 // A mouse over a track turns into a hand, as over a link, so it's plain the line can be clicked. Checked once a frame at most, and not
 // while the map is being dragged (the grabbing hand stays) or over the popup.
 var hoverAt = null, dragging = false;
-function setHover(on) { map.getContainer().classList.toggle('heat-hover', on); }
+function setHover(on) { map.getContainer().classList.toggle('map-hover', on); }
 function hoverCheck() {
   var at = hoverAt; hoverAt = null;
   setHover(!!(at && loaded && !dragging && tracksNear(at, 6, true).length));

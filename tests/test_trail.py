@@ -286,6 +286,24 @@ def test_the_gaps_are_the_next_sections(pair):
     assert me['runs'] == [[0, 1000], [2000, 3000]]
 
 
+def test_each_activitys_own_stretches_for_the_maps_click(pair):
+    """The map lists the activities that followed the trail where it's clicked: every one that counts, one that added nothing new too, each
+    with the stretches it covered; a left-out one isn't there."""
+    tom, _ = pair
+    start(tom)
+    on(tom, lambda d: walk(d, 'one', '2026-03-11', along(0, 1000)))
+    on(tom, lambda d: walk(d, 'two', '2026-03-12', along(2000, 3000)))
+    on(tom, lambda d: walk(d, 'again', '2026-03-13', along(0, 500)))          # all done already
+    on(tom, lambda d: walk(d, 'dog', '2026-03-14', along(4000, 5000)))
+    settle(tom)
+    c = cid(tom)
+    on(tom, lambda d: trail.set_excluded(d, c, 'dog', True))
+    me = on(tom, lambda d: challenges.challenges(d, 1))[0]['trail']['riders'][0]
+    assert [(a['id'], a['runs']) for a in me['covers']] == [('one', [[0, 1000]]), ('two', [[2000, 3000]]), ('again', [[0, 500]])]
+    assert [a['id'] for a in me['activities']] == ['one', 'two']                # What counted: the ones that added to it
+    assert me['covers'][0]['sport'] == 'Walk'
+
+
 # ── With a friend ───────────────────────────────────────────────
 
 def test_a_friends_walk_counts_once_it_syncs_and_their_untick_reaches_us(pair):
@@ -394,6 +412,7 @@ def test_the_pages(client):
     page = client.get(f'/challenges/{c["id"]}').get_data(as_text=True)
     data = page_data(page, 'trailData')
     assert data['riders'][0]['runs'] == [[0, 1200]] and len(data['line']) == len(data['cum'])
+    assert [(a['id'], a['runs']) for a in data['riders'][0]['covers']] == [('w1', [[0, 1200]])]
     assert 'From 1.2 km to 5.0 km' in page                                   # the gap (the client is metric)
     assert 'Open the trail' in client.get('/challenges').get_data(as_text=True)
     assert client.get('/', follow_redirects=True).status_code == 200          # the dashboard's row
