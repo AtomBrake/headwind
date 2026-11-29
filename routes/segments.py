@@ -239,10 +239,10 @@ def create():
 
     db.execute('''
         INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM,
-                             sourceActivityId, polyline, elevationGainM, sport)
-        VALUES (?,?,?,?,?,?,?,?,?,?)
+                             sourceActivityId, polyline, elevationGainM, sport, private)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
     ''', [name, start_lat, start_lng, end_lat, end_lng, distance_m,
-          activity_id, polyline, elev_gain, sport])
+          activity_id, polyline, elev_gain, sport, segment_sources.starts_private(db)])
     db.commit()
 
     seg_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
@@ -351,7 +351,13 @@ def detail(sid):
     held = segment_sources.holders(db, [sid])[sid]
     # Not the same: a friend's copy can come off a segment someone else (or we) has too (services/segment_sources.split)
     held['split'] = [f for f in held['friends'] if held['mine'] or len(held['friends']) > 1]
-    return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=segment_sources.ours(seg),
+    mine = segment_sources.ours(seg)
+    # Private (set_private): which codes get it now, and the friends who send it back as theirs, who keep theirs whatever we do
+    names = lambda xs: segment_sources.names(xs) if xs else ''
+    theirs = [f[1] for f in held['friends']]
+    privacy = {'private': bool(seg['private']), 'sent_to': names(_sent_to(db)), 'theirs': names(theirs), 'n_theirs': len(theirs),
+               'races': names([r['name'] for r in races]), 'raceable': features.on('challenges')} if mine else None
+    return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, on_foot=(family == 'foot'), laps=lap_numbers(efforts),
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
@@ -384,6 +390,26 @@ def set_sport(sid):
         db.commit()
         queue_scan(db, [sid])                            # clears its efforts, matches the new family's activities, picks PRs
     return redirect(url_for('segments.detail', sid=sid))
+
+
+@bp.route('/segments/<int:sid>/private', methods=['POST'])
+def set_private(sid):
+    """Make one of our own segments private (never sent to friends: routes/friends.feed, segment_race.pickable) or shared again. A friend's
+    Headwind drops a private one at its next complete sync (services/segment_sources.forget_unsent), unless they kept it; made shared, it goes
+    out again at the next. A race it's in already keeps it as it was started: the friends in it have it."""
+    db = get_db()
+    seg = db.execute('SELECT friendId, challengeOnly FROM Segment WHERE id=?', [sid]).fetchone()
+    if not seg or not segment_sources.ours(seg) or request.form.get('private') not in ('0', '1'):
+        abort(400)
+    db.execute('UPDATE Segment SET private=? WHERE id=?', [int(request.form['private']), sid])
+    db.commit()
+    return redirect(url_for('segments.detail', sid=sid))
+
+
+def _sent_to(db):
+    """The names of the friend codes that get our segments now (not revoked, not waiting on a link request, sharing segments)."""
+    return [r[0] for r in db.execute('SELECT name FROM FeedToken WHERE revokedAt IS NULL AND pending=0 AND shareSegments=1 '
+                                     'ORDER BY name COLLATE NOCASE')]
 
 
 @bp.route('/segments/<int:sid>/keep', methods=['POST'])

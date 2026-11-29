@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Private segments.** A climb up your own lane, a loop round a private estate: **🔒 Make private** on a segment of yours keeps it to yourself. It goes to no friend's Headwind, whatever their code shares, and a race can't be started on it, since a race sends its segments to everyone in it: the race picker and **Race these** on an activity leave it out, and **Race this segment** says why. The Segments list marks it with a lock, and **Share with friends** on its page sends it again. A friend who has it loses it, with its efforts, at their next sync, unless they added it to their own segments: the page says who has (a friend who sends it back to you as theirs) and that they keep it. Making private a segment that's in a race asks first; the race keeps it as it was started, since it went out with it, and your friends see it in that race only. **Settings → Sharing → Private segments** can make new segments start private: the ones you make, import from Strava or add from a friend. Your own pages, leaderboards, PRs, the AI coach, Home Assistant and the troubleshooting copy are the same either way. A Headwind from before this one ignores the switch and sends the segment again.
+
+### Fixed
+- **A segment a friend stops sharing goes.** A friend's segment stayed on your Headwind for good once it had come, after they deleted it, stopped sharing segments with you or put a privacy zone round it. Now it goes at the next sync that arrives whole, with its efforts. One you added to your own segments stays; one someone else still sends you stays, theirs now; one in a race stays for the race only. A sync that stops part-way takes nothing away.
+
 ## [0.7.68-beta] - 2026-11-29
 
 ### Added

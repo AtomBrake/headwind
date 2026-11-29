@@ -1291,7 +1291,9 @@ def import_strava(db, rows):
             out['existing'] += 1
             continue
         name = (row.get('Segment Name') or '').strip()[:200] or 'Strava segment'
-        db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport) '
-                   'VALUES (?,?,?,?,?,?,?,?,?,?)', [name, start[0], start[1], end[0], end[1], dist, aid, json.dumps(poly), gain, fam])
+        from services.segment_sources import starts_private
+        db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport, '
+                   'private) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                   [name, start[0], start[1], end[0], end[1], dist, aid, json.dumps(poly), gain, fam, starts_private(db)])
         out['created'].append(db.execute('SELECT last_insert_rowid()').fetchone()[0])
     return out
