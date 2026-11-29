@@ -763,7 +763,7 @@ def main():
             got, missed = backfill_missing(db, pause=0.1)
             print(f'weather for the rest: {got} fetched, {missed} without')
         make_nutrition(db, rider, yesterday, rng)
-        make_extras(db, rider, lib, yesterday, rng, out_db, friend_id)
+        make_extras(db, rider, lib, yesterday, rng, out_db, friend_id, router)
         from services import gear as gear_svc
         gear_svc.evaluate_alerts(db, send=False)
         finish(db)

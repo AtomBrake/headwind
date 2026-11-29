@@ -973,6 +973,34 @@
 </div>
 {% endif %}
 
+{% if trails %}
+{# The trail challenges this activity counts for (services/trail.for_activity), each with Leave it out / Count it #}
+<div class="card" style="margin-top:1rem;" id="trailsCard">
+  <div class="card-title">Trail challenges</div>
+  <table class="table flush">
+    <tbody>
+      {% for t in trails %}
+      <tr>
+        <td><a href="{{ url_for('challenges.race', cid=t.id) }}">🧭 {{ t.name }}</a></td>
+        <td class="num">{{ t.trail_m | fmt_dist }} of the trail</td>
+        <td style="text-align:right;">
+          {% if t.excluded %}<span class="chip">Left out{% if t.by %} by {{ t.by }}{% endif %}</span>{% endif %}
+          {% if t.can_toggle %}
+          <form method="POST" action="{{ url_for('challenges.trail_exclude', cid=t.id) }}" style="display:inline;">
+            <input type="hidden" name="activity" value="{{ activity.id }}"><input type="hidden" name="out" value="{{ '0' if t.excluded else '1' }}">
+            <input type="hidden" name="next" value="{{ url_for('activities.detail', rid=activity.id) }}">
+            <button class="btn btn-secondary btn-sm" type="submit">{{ 'Count it' if t.excluded else 'Leave it out' }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint" style="margin:0.4rem 0 0;">Every activity of a trail challenge's sports in its dates counts for the stretches it follows. Leave one out that shouldn't (a dog walk along the trail); friends in it leave it out too after their next sync.</p>
+</div>
+{% endif %}
+
 <!-- Notes -->
 {% if not friend %}
 <div class="card" style="margin-top:1rem;">

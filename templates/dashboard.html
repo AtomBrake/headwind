@@ -196,8 +196,9 @@
   <div class="goal">
     <div class="goal-head">
       <span class="goal-title"><a class="dash-link" href="{{ url_for('challenges.index', rider=None if active_rider.isDefault else active_rider.id) }}">🏆 {{ c.name }}</a></span>
-      <span class="hint">{{ c.days_left }} day{{ 's' if c.days_left != 1 }} left</span>
+      <span class="hint">{% if c.days_left is none %}{% if me %}{{ me.pct }}% done{% else %}under way{% endif %}{% else %}{{ c.days_left }} day{{ 's' if c.days_left != 1 }} left{% endif %}</span>
     </div>
+    {% if c.trail and me %}<div class="goal-bar"><div class="goal-fill ahead" style="width:{{ me.pct }}%;"></div></div>{% endif %}
     <div class="hint">
       {% if me and c.standings | length > 1 %}You're {{ (c.standings.index(me) + 1) }} of {{ c.standings | length }} with {{ me.fmt }}{% if c.leader and not c.standings[0].me %}; {{ c.leader }} leads with {{ c.standings[0].fmt }}{% endif %}.
       {% elif me %}{{ me.fmt }} so far; nobody else has joined yet.{% endif %}

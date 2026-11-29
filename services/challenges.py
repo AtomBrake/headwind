@@ -26,11 +26,12 @@ the fastest on one or more segments (up to segment_race.MAX_SEGMENTS), which has
 (_check, _measure, the line's own fields), so another kind adds its own beside these.
 """
 import hashlib
+import json
 import re
 import secrets
 from datetime import date
 
-from services import feed_tokens, segment_race
+from services import favourites, feed_tokens, segment_race, trail, units
 from services.goals import GROUP_ICONS, check, describe, fmt, to_stored, total, unit_label
 
 _UID = re.compile(r'^[0-9a-f]{8,40}$')
@@ -38,16 +39,15 @@ _KEY = re.compile(r'^[0-9a-f]{64}$')
 MAX_PEOPLE = 50                                    # on a starter's line: more is not a race between friends
 
 
-def ensure_schema(db):
-    db.execute('''CREATE TABLE IF NOT EXISTS Challenge (
+CHALLENGE_SQL = '''CREATE TABLE {exists}{name} (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,
         uid          TEXT NOT NULL UNIQUE,         -- made where it was started; the same on every instance that has it
         riderId      INTEGER REFERENCES Rider(id), -- the rider here it belongs to
         name         TEXT NOT NULL,
         metric       TEXT NOT NULL,
         sport        TEXT NOT NULL DEFAULT 'all',
-        startDate    TEXT NOT NULL,                -- inclusive, local dates
-        endDate      TEXT NOT NULL,
+        startDate    TEXT,                         -- inclusive, local dates; NULL (a trail only): from any date, or no end until it's done
+        endDate      TEXT,
         target       REAL,                         -- NULL: the most wins; else the first to it
         mine         INTEGER NOT NULL DEFAULT 0,   -- 1: started here
         joined       INTEGER NOT NULL DEFAULT 0,   -- 1: the rider here is in it (always, for one started here)
@@ -55,8 +55,13 @@ def ensure_schema(db):
         creatorName  TEXT,                         -- who started it, as their feed named them
         viaFriendId  INTEGER REFERENCES Friend(id),-- whose feed brought it (NULL: started here)
         createdAt    TEXT DEFAULT (datetime('now')),
-        segClass     TEXT                          -- a segment race's class (services/segment_race): 'bike', 'ebike', 'ride' or 'foot'; else NULL
-    )''')
+        segClass     TEXT,                         -- a segment race's class (services/segment_race): 'bike', 'ebike', 'ride' or 'foot'; else NULL
+        sports       TEXT                          -- a trail's sports: services/favourites.parse_set keys as JSON; NULL every sport
+    )'''
+
+
+def ensure_schema(db):
+    db.execute(CHALLENGE_SQL.format(name='Challenge', exists='IF NOT EXISTS '))
     db.execute('''CREATE TABLE IF NOT EXISTS ChallengeMember (
         challengeId INTEGER NOT NULL REFERENCES Challenge(id) ON DELETE CASCADE,
         friendId    INTEGER NOT NULL REFERENCES Friend(id) ON DELETE CASCADE,
@@ -78,21 +83,35 @@ def ensure_schema(db):
         PRIMARY KEY (challengeId, tokenId)
     )''')
     segment_race.ensure_schema(db)
+    trail.ensure_schema(db)
 
 
 SEGMENTS = 'segments'                              # Challenge.metric of a segment race
-KIND_LABELS = {'total': 'A total', SEGMENTS: 'A segment race'}
+TRAIL = trail.TRAIL                                # ... and of a trail challenge
+KIND_LABELS = {'total': 'A total', SEGMENTS: 'A segment race', TRAIL: 'A trail'}
+
+
+def kind(metric):
+    """'segments', 'trail' or 'total': a challenge keeps its kind when it's changed."""
+    return metric if metric in (SEGMENTS, TRAIL) else 'total'
 
 
 def _check(metric, sport, seg_class=None):
     """An error text for a challenge that can't be measured, else None: a total as a goal's (services/goals.check), a segment race's class with the
-    group (Challenge.sport) its segments are in."""
+    group (Challenge.sport) its segments are in. A trail counts any sports (Challenge.sports); its sport is only what an older Headwind reads."""
+    if metric == TRAIL:
+        return None if sport in ('ride', 'foot', 'swim', 'all') else 'Pick the sports that count.'
     if metric == SEGMENTS:
         return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Pick a bike, an e-bike, all rides or on foot.')
     return check(metric, sport)
 
 
 def _title(c):
+    if c['metric'] == TRAIL:
+        t = c.get('trail')
+        keys = favourites.parse_set(c.get('sports'))
+        what = f"{t['name']}, {units.fmt_dist(t['distanceM'], places=0)}" if t else 'a trail'
+        return f"The whole of {what}" + (f", {favourites.nouns(keys)}" if keys is not None else ', any sport')
     if c['metric'] == SEGMENTS:
         n = c['segments']
         return f"Fastest on {n} segment{'s' if n != 1 else ''} ({segment_race.CLASS_LABELS[c['segClass']].lower()})" if n else 'Segment race'
@@ -119,14 +138,25 @@ def joined_tokens(db, challenge_id):
 
 
 def _read_form(db, rider_id, form, row=None):
-    """The start or edit form's fields, checked: {name, metric, sport, first, last, target, seg_class, shapes, tokens}, or an error text.
-    row: the challenge being changed. Its kind stays (a total or a segment race), its segments can stay though they aren't pickable now
-    (segment_race.race_shapes), and so do its invitations to friends who have joined and to tokens the form doesn't offer (revoked, or no
-    longer sharing activities), which the rider couldn't untick."""
+    """The start or edit form's fields, checked: {name, metric, sport, sports, first, last, target, seg_class, shapes, trail, tokens}, or an
+    error text. row: the challenge being changed. Its kind stays (a total, a segment race or a trail), its segments can stay though they aren't
+    pickable now (segment_race.race_shapes), a trail's line stays as it is (its pieces are everyone's coverage), and so do its invitations to
+    friends who have joined and to tokens the form doesn't offer (revoked, or no longer sharing activities), which the rider couldn't untick.
+    A trail's dates are optional and it can be done alone, with nobody invited."""
     metric, sport = form.get('metric'), form.get('sport') or 'all'
-    if row is not None and (metric == SEGMENTS) != (row['metric'] == SEGMENTS):
-        return 'A total can’t become a segment race, nor a segment race a total.'
-    seg_class, shapes = None, None
+    if row is not None and kind(metric) != kind(row['metric']):
+        return 'A challenge keeps its kind: a total, a segment race or a trail.'
+    seg_class, shapes, keys, path = None, None, None, None
+    if metric == TRAIL:
+        if row is None:
+            path = trail.from_route(db, rider_id, int(form['route']) if str(form.get('route') or '').isdigit() else None)
+            if isinstance(path, str):
+                return path
+        if not form.get('every'):
+            keys = [k for k in form.getlist('sports') if favourites.describe(k)]
+            if not keys:
+                return 'Pick at least one sport, or every sport.'
+        sport = trail.group_for(keys)
     if metric == SEGMENTS:
         seg_class = form.get('segClass')
         sport = segment_race.CLASS_FAMILY.get(seg_class)
@@ -142,22 +172,26 @@ def _read_form(db, rider_id, form, row=None):
     if row is not None:
         old = {r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [row['id']])}
         tokens |= (old - can) | (old & joined_tokens(db, row['id']))
-    if can and not tokens:
+    if can and not tokens and metric != TRAIL:
         return 'Pick at least one friend to invite.'
     first, last = _date(form.get('startDate')), _date(form.get('endDate'))
-    if not first or not last:
+    if (not first or not last) and metric != TRAIL:
         return 'Pick the first and last day.'
-    if last < first:
+    if first and last and last < first:
         first, last = last, first
     target = None
-    if metric != SEGMENTS and (form.get('target') or '').strip():
+    if metric not in (SEGMENTS, TRAIL) and (form.get('target') or '').strip():
         try:
             target = to_stored(metric, form.get('target'))
         except ValueError:
             return f'Type the target as a number of {unit_label(metric)}, or leave it blank for "the most wins".'
-    name = (form.get('name') or '').strip()[:80] or (f"Race: {shapes[0]['name']}"[:80] if shapes else describe(metric, sport, target))
-    return {'name': name, 'metric': metric, 'sport': sport, 'first': first, 'last': last, 'target': target, 'seg_class': seg_class,
-            'shapes': shapes, 'tokens': tokens}
+    if metric == TRAIL:
+        default = path[0] if path else (row['name'] if row is not None else 'Trail')
+    else:
+        default = f"Race: {shapes[0]['name']}" if shapes else describe(metric, sport, target)
+    name = (form.get('name') or '').strip()[:80] or default[:80]
+    return {'name': name, 'metric': metric, 'sport': sport, 'sports': favourites.dump_set(keys) if metric == TRAIL else None, 'first': first,
+            'last': last, 'target': target, 'seg_class': seg_class, 'shapes': shapes, 'trail': path, 'tokens': tokens}
 
 
 def start_challenge(db, rider_id, form):
@@ -166,13 +200,17 @@ def start_challenge(db, rider_id, form):
     f = _read_form(db, rider_id, form)
     if isinstance(f, str):
         return f
-    cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, mine, joined, segClass)
-                        VALUES (?,?,?,?,?,?,?,?,1,1,?)''', [secrets.token_hex(8), rider_id, f['name'], f['metric'], f['sport'], f['first'], f['last'],
-                                                         f['target'], f['seg_class']])
+    cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, mine, joined, segClass, sports)
+                        VALUES (?,?,?,?,?,?,?,?,1,1,?,?)''', [secrets.token_hex(8), rider_id, f['name'], f['metric'], f['sport'], f['first'], f['last'],
+                                                           f['target'], f['seg_class'], f['sports']])
     db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(cur.lastrowid, t) for t in sorted(f['tokens'])])
     if f['shapes']:
         segment_race.set_segments(db, cur.lastrowid, f['shapes'])
         segment_race.notify_leaders(db, send=False, challenge_id=cur.lastrowid)     # the leaders it starts with are no news
+    if f['trail']:
+        name, line, route_id = f['trail']
+        trail.set_trail(db, cur.lastrowid, name, line, route_id)
+        trail.queue(db, cur.lastrowid)                  # the parts already done, from the activities here (in the worker)
     db.commit()
     return None
 
@@ -187,8 +225,8 @@ def edit_challenge(db, challenge_id, rider_id, form):
     f = _read_form(db, rider_id, form, row)
     if isinstance(f, str):
         return f
-    db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, segClass=? WHERE id=?',
-               [f['name'], f['metric'], f['sport'], f['first'], f['last'], f['target'], f['seg_class'], challenge_id])
+    db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, segClass=?, sports=? WHERE id=?',
+               [f['name'], f['metric'], f['sport'], f['first'], f['last'], f['target'], f['seg_class'], f['sports'], challenge_id])
     db.execute('DELETE FROM ChallengeInvite WHERE challengeId=?', [challenge_id])
     db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(challenge_id, t) for t in sorted(f['tokens'])])
     if f['shapes']:
@@ -196,6 +234,8 @@ def edit_challenge(db, challenge_id, rider_id, form):
             segment_race.restart_marks(db, challenge_id)    # other dates or class: other boards, which are no news
         segment_race.set_segments(db, challenge_id, f['shapes'])
         segment_race.notify_leaders(db, send=False, challenge_id=challenge_id)
+    if f['metric'] == TRAIL and (row['startDate'], row['endDate'], row['sports']) != (f['first'], f['last'], f['sports']):
+        trail.queue(db, challenge_id)                   # other dates or sports: other activities count
     db.commit()
     return None
 
@@ -209,6 +249,8 @@ def set_joined(db, challenge_id, joined):
     if joined:
         segment_race.resolve(db, challenge_id)            # its segments went while it was turned down (segment_race.drop_orphans)
         segment_race.notify_leaders(db, send=False, challenge_id=challenge_id)
+        if db.execute('SELECT 1 FROM ChallengeTrail WHERE challengeId=?', [challenge_id]).fetchone():
+            trail.queue(db, challenge_id)                 # our own activities on it now
     _tidy(db)
     db.commit()
 
@@ -229,32 +271,46 @@ def _tidy(db):
     from services import connect
     connect.tidy(db)
     segment_race.drop_orphans(db)
+    trail.forget(db)
 
 
-def _status(c, today):
-    if today.isoformat() < c['startDate']:
+def _status(c, today, path=None):
+    """'upcoming', 'on' or 'finished'. A challenge with no start has begun, one with no end goes on; a trail is finished too when everyone in
+    it has done the whole of it (path: trail.progress)."""
+    if c['startDate'] and today.isoformat() < c['startDate']:
         return 'upcoming'
-    return 'finished' if today.isoformat() > c['endDate'] else 'on'
+    if c['endDate'] and today.isoformat() > c['endDate']:
+        return 'finished'
+    return 'finished' if path and path['all_finished'] else 'on'
 
 
 def challenges(db, rider_id, today=None):
     """The rider's challenges, each with its standings: {id, uid, name, title, icon, status ('upcoming', 'on', 'finished'), mine, joined,
-    invitation (a friend's, not joined, not turned down), creator, start, end, days_left, target_fmt, standings [{name, avatar, value, fmt, pct,
-    me, done (reached the target)}] best first, leader (the name at the top when anyone has anything), friends_missing (friends in it who have no
-    rider here yet: their first sync hasn't finished)}. Invitations turned down are left out."""
+    invitation (a friend's, not joined, not turned down), creator, start, end (None: a trail with no first or last day), days_left (None with
+    no end), target_fmt, standings [{name, avatar, value, fmt, pct, me, done (reached the target, or finished the trail), finished (a trail:
+    the day they did)}] best first, leader (the name at the top when anyone has anything), friends_missing (friends in it who have no rider here
+    yet: their first sync hasn't finished), race (a segment race's boards), trail (a trail's progress, services/trail.progress), sports
+    (a trail's keys, None for every sport), busy (a trail's coverage is still being worked out)}. Invitations turned down are left out. Those
+    with no end come first, then by the last day."""
     today = today or date.today()
     out = []
-    for c in db.execute('SELECT * FROM Challenge WHERE riderId IS ? AND dismissed=0 ORDER BY endDate DESC, id DESC', [rider_id]).fetchall():
-        last = date.fromisoformat(c['endDate'])
+    for c in db.execute('SELECT * FROM Challenge WHERE riderId IS ? AND dismissed=0 ORDER BY endDate IS NULL DESC, endDate DESC, id DESC',
+                        [rider_id]).fetchall():
+        last = date.fromisoformat(c['endDate']) if c['endDate'] else None
         people_in = people(db, c)
-        standings, race = _measure(db, c, people_in, today)
+        standings, race, path = _measure(db, c, people_in, today)
+        icon = segment_race.CLASS_ICONS[c['segClass']] if c['segClass'] else GROUP_ICONS.get(c['sport'], GROUP_ICONS['all'])
+        if c['metric'] == TRAIL:
+            keys = favourites.parse_set(c['sports'])
+            icon = '🧭' + (favourites.icons(keys) if keys is not None else '')
         out.append({
-            'id': c['id'], 'uid': c['uid'], 'name': c['name'], 'metric': c['metric'], 'sport': c['sport'],
-            'icon': segment_race.CLASS_ICONS[c['segClass']] if c['segClass'] else GROUP_ICONS[c['sport']],
-            'title': _title({**dict(c), 'segments': len(race['segments']) if race else 0}), 'race': race, 'segClass': c['segClass'],
-            'status': _status(c, today), 'mine': bool(c['mine']), 'joined': bool(c['joined']),
+            'id': c['id'], 'uid': c['uid'], 'name': c['name'], 'metric': c['metric'], 'sport': c['sport'], 'icon': icon,
+            'title': _title({**dict(c), 'segments': len(race['segments']) if race else 0, 'trail': path}), 'race': race, 'trail': path,
+            'segClass': c['segClass'], 'sports': favourites.parse_set(c['sports']), 'status': _status(c, today, path),
+            'mine': bool(c['mine']), 'joined': bool(c['joined']),
             'invitation': not c['mine'] and not c['joined'], 'creator': c['creatorName'],
-            'start': c['startDate'], 'end': c['endDate'], 'days_left': (last - today).days + 1,
+            'start': c['startDate'], 'end': c['endDate'], 'days_left': (last - today).days + 1 if last else None,
+            'busy': c['metric'] == TRAIL and trail.busy(db, c['id']),
             'target_fmt': fmt(c['metric'], c['target']) if c['target'] else None, 'standings': standings,
             'invited': [r[0] for r in db.execute('SELECT t.name FROM ChallengeInvite i JOIN FeedToken t ON t.id = i.tokenId '
                                                  'WHERE i.challengeId=? ORDER BY t.name', [c['id']])] if c['mine'] else [],
@@ -318,15 +374,19 @@ def people(db, c):
 
 
 def _measure(db, c, people_in, today):
-    """The standings for a challenge's card, best first [{name, avatar, value, fmt, pct, me, done}], and a segment race's boards
-    (segment_race.boards; None for a total). A race's card shows its top three on points."""
+    """The standings for a challenge's card, best first [{name, avatar, value, fmt, pct, me, done}], a segment race's boards
+    (segment_race.boards) and a trail's progress (services/trail.progress), each None for the other kinds. A race's card shows its top three
+    on points; a trail's, everyone's share of it, the ones who finished first, in the order they did."""
+    if c['metric'] == TRAIL:
+        path = trail.progress(db, c, people_in, today)
+        return (trail.standings(path) if path else []), None, path
     first, last = date.fromisoformat(c['startDate']), date.fromisoformat(c['endDate'])
     if c['metric'] == SEGMENTS:
         race = segment_race.boards(db, c, people_in, today)
         most = len(race['segments']) * segment_race.POINTS[0] or 1
         return [{'name': o['name'], 'avatar': o['avatar'], 'value': o['points'], 'me': o['me'], 'done': False,
                  'fmt': f"{o['points']} pt{'s' if o['points'] != 1 else ''}" + (f" · {o['wins']} won" if o['wins'] else ''),
-                 'pct': min(100, round(100 * o['points'] / most))} for o in race['overall'][:3]], race
+                 'pct': min(100, round(100 * o['points'] / most))} for o in race['overall'][:3]], race, None
     standings = []
     for rid, name, avatar, is_me in people_in:
         v = total(db, rid, c['metric'], c['sport'], first, min(last, today)) if rid and first <= today else 0
@@ -336,7 +396,7 @@ def _measure(db, c, people_in, today):
     scale = max([c['target'] or 0] + [s['value'] for s in standings]) or 1
     for s in standings:
         s['pct'] = min(100, round(100 * s['value'] / scale))
-    return standings, None
+    return standings, None, None
 
 
 # ── On the friends feed ──
@@ -363,6 +423,13 @@ def feed_lines(db, rider, token_id, zones=None):
             line['segments'] = segment_race.line_segments(db, c['id'], zones)
             if not line['segments']:
                 continue
+        if c['metric'] == TRAIL:
+            t = db.execute('SELECT name, distanceM, line FROM ChallengeTrail WHERE challengeId=?', [c['id']]).fetchone()
+            if t is None:
+                continue
+            line['sports'] = favourites.parse_set(c['sports'])
+            line['trail'] = {'name': t['name'], 'distanceM': t['distanceM'], 'line': json.loads(t['line'])}
+            line['excluded'] = trail.line_excluded(db, c['id'])
         out.append(line)
     return out
 
@@ -400,7 +467,20 @@ def store_from_friend(db, friend_id, obj, rider_id):
     metric, sport = obj.get('metric'), obj.get('sport') or 'all'
     first, last = _date(obj.get('startDate')), _date(obj.get('endDate'))
     seg_class = obj.get('segClass') if metric == SEGMENTS else None
-    if not _UID.match(uid) or _check(metric, sport, seg_class) or not first or not last or last < first:
+    keys, path = None, None
+    if metric == TRAIL:
+        sent = obj.get('sports')
+        if sent is not None:
+            keys = [k for k in sent if isinstance(k, str) and favourites.describe(k)] if isinstance(sent, list) else []
+            if not keys:
+                return None
+        sport = trail.group_for(keys)
+        t = obj.get('trail') if isinstance(obj.get('trail'), dict) else {}
+        line = trail.clean_line(t.get('line'))
+        if line is None:
+            return None
+        path = (str(t.get('name') or '').strip()[:80] or 'Trail', line)
+    if not _UID.match(uid) or _check(metric, sport, seg_class) or (metric != TRAIL and (not first or not last)) or (first and last and last < first):
         return None
     shapes = None
     if metric == SEGMENTS:
@@ -417,16 +497,21 @@ def store_from_friend(db, friend_id, obj, rider_id):
         return None
     if target is not None and not 0 < target < 1e12:
         return None
-    if metric == SEGMENTS:
+    if metric in (SEGMENTS, TRAIL):
         target = None
-    name = str(obj.get('name') or '').strip()[:80] or (f"Race: {shapes[0]['name']}"[:80] if shapes else describe(metric, sport, target))
+    stored_keys = favourites.dump_set(keys) if metric == TRAIL else None
+    default = path[0] if path else f"Race: {shapes[0]['name']}" if shapes else describe(metric, sport, target)
+    name = str(obj.get('name') or '').strip()[:80] or default[:80]
     creator = str(obj.get('creator') or '').strip()[:60] or None
-    row = db.execute('SELECT id, mine, viaFriendId, startDate, endDate, segClass FROM Challenge WHERE uid=?', [uid]).fetchone()
+    row = db.execute('SELECT id, mine, viaFriendId, startDate, endDate, segClass, metric, sports FROM Challenge WHERE uid=?', [uid]).fetchone()
     if row is None and not obj.get('own'):
         return None
+    if row is not None and kind(row['metric']) != kind(metric):
+        return None                                     # a challenge keeps its kind
     if row is None:
-        cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, creatorName, viaFriendId, segClass)
-                            VALUES (?,?,?,?,?,?,?,?,?,?,?)''', [uid, rider_id, name, metric, sport, first, last, target, creator, friend_id, seg_class])
+        cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, creatorName, viaFriendId, segClass,
+                                                   sports) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                         [uid, rider_id, name, metric, sport, first, last, target, creator, friend_id, seg_class, stored_keys])
         cid = cur.lastrowid
         if shapes:
             segment_race.set_segments(db, cid, shapes, friend_id)
@@ -435,8 +520,10 @@ def store_from_friend(db, friend_id, obj, rider_id):
         if obj.get('own') and not row['mine']:          # the one who started it changed it
             if shapes and (row['startDate'], row['endDate'], row['segClass']) != (first, last, seg_class):
                 segment_race.restart_marks(db, cid)     # other dates or class: other boards, which are no news
-            db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, creatorName=?, segClass=? WHERE id=?',
-                       [name, metric, sport, first, last, target, creator, seg_class, cid])
+            db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, creatorName=?, segClass=?, sports=? '
+                       'WHERE id=?', [name, metric, sport, first, last, target, creator, seg_class, stored_keys, cid])
+            if path and (row['startDate'], row['endDate'], row['sports']) != (first, last, stored_keys):
+                trail.queue(db, cid)                    # other dates or sports: other activities count
             if shapes:
                 segment_race.set_segments(db, cid, shapes, friend_id)
         elif shapes and not row['mine']:
@@ -448,7 +535,17 @@ def store_from_friend(db, friend_id, obj, rider_id):
                 segment_race.resolve(db, cid, friend_id)
         elif shapes:
             segment_race.resolve(db, cid)               # ours: our own segments, found again if one went
-    db.execute('INSERT OR IGNORE INTO ChallengeMember (challengeId, friendId, ref) VALUES (?,?,?)', [cid, friend_id, secrets.token_hex(8)])
+    if path:
+        # The line stays as it first came, whoever sends it after: its pieces are everyone's coverage here
+        if not db.execute('SELECT 1 FROM ChallengeTrail WHERE challengeId=?', [cid]).fetchone():
+            trail.set_trail(db, cid, path[0], path[1])
+        trail.store_excluded(db, cid, friend_id, obj.get('excluded'))     # their own unticks
+    joined_now = db.execute('INSERT OR IGNORE INTO ChallengeMember (challengeId, friendId, ref) VALUES (?,?,?)',
+                            [cid, friend_id, secrets.token_hex(8)]).rowcount
+    if path and joined_now:
+        f = db.execute('SELECT riderId FROM Friend WHERE id=?', [friend_id]).fetchone()
+        if f and f['riderId']:
+            trail.queue(db, cid, [f['riderId']])        # their activities here on it (a first sync's come as they arrive: trail.settle)
     key = obj.get('inviteKey') if isinstance(obj.get('inviteKey'), str) and _KEY.match(obj['inviteKey']) else None
     token_id = None
     if key and row is not None and row['mine']:         # one started here: which of our invite tokens they read it with
@@ -477,6 +574,7 @@ def forget_friend(db, friend_id):
     from services import connect
     connect.forget_friend(db, friend_id)
     db.execute('DELETE FROM ChallengeMember WHERE friendId=?', [friend_id])
+    db.execute('DELETE FROM TrailExclude WHERE friendId=?', [friend_id])
     db.execute('DELETE FROM ChallengePerson WHERE challengeId IN (SELECT id FROM Challenge WHERE viaFriendId=?)', [friend_id])   # their list
     db.execute('DELETE FROM Challenge WHERE mine=0 AND joined=0 AND viaFriendId=?', [friend_id])
     db.execute('UPDATE Challenge SET viaFriendId=NULL WHERE viaFriendId=?', [friend_id])

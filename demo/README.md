@@ -22,7 +22,9 @@ and the dates move forward a week at a time so the data always ends yesterday.
 A made-up athlete, Alex, over the last two years: road, gravel, mountain-bike and e-bike rides, runs, walks and hikes, paddles on lakes, and
 indoor rides, pool swims and gym sessions, in four national parks (the Peak District, the Lake District, Snowdonia and the Yorkshire Dales), a few
 weeks in each at a time. A friend, Sam, rides and runs with Alex on some days. Around them: four bikes with parts and a service log, shoes and a
-board, a food diary, water, weigh-ins, steps, sleep and recovery, goals, two challenges, planned routes and the AI coach's notes.
+board, a food diary, water, weigh-ins, steps, sleep and recovery, goals, two challenges, a segment race, a trail challenge (a walking route
+through the walking starts of the area Alex walks most in, routed like the rest, with no dates and the stretches already walked done), planned
+routes and the AI coach's notes.
 
 No real track is in it. Every route is drawn by a routing engine ([BRouter](https://github.com/abrensch/brouter), on OpenStreetMap) between
 public places in `demo_areas.py` (stations, visitor centres, village car parks, summits), or across a lake from OpenStreetMap's outline of it.
