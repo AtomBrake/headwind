@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import challenges, connect, goals, segment_race, whose
+from services import challenges, connect, goals, place_search, segment_race, whose
 
 bp = Blueprint('challenges', __name__)
 
@@ -110,13 +110,14 @@ def _race_page(active_rider, rid, row=None):
     page = {'segments': found['segments'], 'riders': riders, 'me': rid,
             'tokens': [{'id': t['id'], 'name': t['name'], 'rider': pairs.get(t['id'])} for t in tokens],
             'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY,
+            'routes': segment_race.route_places(db), 'lookup': place_search.describe()['on'],   # Nearest to: saved routes, and names looked up
             'draft': row is None and request.args.get('draft') == '1'}   # opened from a race being drafted (static/js/race_draft.js): the tray keeps it
     return render_template('challenge_new.html', active_rider=active_rider, rid=rid, page=page, seg_class=seg_class,
                            seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS, class_hints=segment_race.CLASS_HINTS,
                            class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS, tokens=tokens,
                            pick_missing=len(picks) < len(wanted), error=request.args.get('error'),
                            today=today.isoformat(), last_day=_month_on(today).isoformat(), edit=_editing(db, row),
-                           friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
+                           friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0], places=place_search.describe())
 
 
 def _editing(db, row):
@@ -157,7 +158,7 @@ def edit(cid):
     return render_template('challenge_edit.html', active_rider=active_rider, rid=rid, edit=_editing(db, row), error=request.args.get('error'),
                            metrics=goals.METRIC_LABELS, groups=goals.GROUP_LABELS, group_icons=goals.GROUP_ICONS,
                            units_of={m: goals.unit_label(m) for m in goals.METRICS}, invitable=challenges.invitable(db),
-                           friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
+                           friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0], places=place_search.describe())
 
 
 @bp.route('/challenges/<int:cid>')

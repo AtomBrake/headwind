@@ -185,7 +185,16 @@ def index():
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
                            feature_groups=features.groups(), features_set=features.stored(rid),
                            features_default=default_off, features_default_labels=[features.BY_KEY[n].label for n in features.NAMES if n in default_off],
-                           period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES)
+                           period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s))
+
+
+def _place_search_form(s):
+    """What the Place search card shows ticked: {'mode': 'osm' | 'own' | 'off', 'url': a self-hosted address or ''}."""
+    from services import place_search
+    v = ((s['placeSearch'] if s and 'placeSearch' in s.keys() else '') or '').strip()
+    if v == place_search.OFF:
+        return {'mode': 'off', 'url': ''}
+    return {'mode': 'own', 'url': v} if v else {'mode': 'osm', 'url': ''}
 
 
 @bp.route('/features', methods=['POST'])
@@ -582,6 +591,29 @@ def save_map_keys():
     db.commit()
     flash('Map keys saved.', 'success')
     return redirect('/settings#maps')
+
+
+@bp.route('/place-search', methods=['POST'])
+def save_place_search():
+    """Where a typed place name is looked up (services/place_search.py): OpenStreetMap's Nominatim, one of your own, or nowhere."""
+    from services import place_search
+    mode = request.form.get('placeSearch')
+    if mode == 'own':
+        try:
+            value = place_search.clean(request.form.get('placeSearchUrl'))
+        except ValueError as e:
+            flash(f"That address won't work: {e}.", 'error')
+            return redirect('/settings#place-search')
+        if not value:
+            flash('Give your Nominatim’s address, or pick another choice.', 'error')
+            return redirect('/settings#place-search')
+    else:
+        value = place_search.OFF if mode == 'off' else None
+    db = get_db()
+    db.execute('INSERT INTO Settings (id, placeSearch) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET placeSearch=excluded.placeSearch', [value])
+    db.commit()
+    flash('Place names aren’t looked up now.' if mode == 'off' else 'Place search saved.', 'success')
+    return redirect('/settings#place-search')
 
 
 def _db_path():

@@ -72,15 +72,31 @@
       <div>
         <div class="rp-tools">
           <input type="search" id="rpSearch" placeholder="Search by name" aria-label="Search segments by name" data-input="rpDraw()">
-          <label>Sort <select id="rpSort" data-change="rpDraw()">
+          <label>Sort <select id="rpSort" data-change="rpSortChange()">
             <option value="all">Done by all of you</option>
             <option value="most">Most done</option>
             <option value="recent">Recently done</option>
-            <option value="near">Nearest the map’s centre</option>
+            <option value="near">Nearest to…</option>
             <option value="name">Name</option>
           </select></label>
           <label class="check"><input type="checkbox" id="rpInView" checked data-change="rpDraw()"> Only what’s on the map</label>
           <label class="check"><input type="checkbox" id="rpShowAll" data-change="rpShowAll()"> Show all</label>
+        </div>
+        {# Nearest to (static/js/place_search.js): the map's centre while the box is empty, else what's picked from it #}
+        <div class="rp-near" id="rpNearBox" hidden>
+          <label for="rpNear">Nearest to</label>
+          <div class="rp-near-field">
+            <input type="search" id="rpNear" placeholder="The map’s centre" autocomplete="off" enterkeyhint="search" role="combobox"
+                   aria-autocomplete="list" aria-controls="rpNearList" aria-expanded="false"
+                   data-input="rpNearType()" data-keydown="rpNearKey(event)">
+            {% if places.on %}<button type="button" class="btn btn-secondary btn-sm" data-click="rpNearLookup()">Find</button>{% endif %}
+          </div>
+          <ul class="rp-near-list" id="rpNearList" role="listbox" hidden></ul>
+          <p class="hint" id="rpNearNote">Type coordinates, or a segment or saved route by name{% if places.on %}, or a place: place names are looked up on
+            {% if places.osm %}OpenStreetMap’s Nominatim{% else %}your Nominatim ({{ places.host }}){% endif %}, which sees what you type
+            (<a href="{{ url_for('settings.index') }}#place-search">Settings</a>){% elif places.demo %}. Place names aren’t looked up in the demo{% else %}.
+            Place names aren’t looked up: <a href="{{ url_for('settings.index') }}#place-search">Settings → Place search</a>{% endif %}.</p>
+          <p class="hint rp-near-error" id="rpNearError" hidden></p>
         </div>
         <p class="hint" id="rpListNote" style="margin:0 0 0.4rem;"></p>
         <ul class="rp-list" id="rpList"></ul>
@@ -109,5 +125,6 @@
 
 <script type="application/json" id="rpData">{{ page | tojson }}</script>
 <script src="{{ url_for('static', filename='js/race_draft.js') }}"></script>
+<script src="{{ url_for('static', filename='js/place_search.js') }}"></script>
 <script src="{{ url_for('static', filename='js/challenge_new.js') }}"></script>
 {% endblock %}

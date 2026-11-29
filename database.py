@@ -1690,6 +1690,13 @@ def _step_22(db):
         db.execute('ALTER TABLE Settings ADD COLUMN newSegmentsPrivate INTEGER NOT NULL DEFAULT 0')
 
 
+def _step_23(db):
+    """Settings.placeSearch, where a typed place name is looked up (services/place_search.py): NULL for OpenStreetMap's Nominatim, 'off' for
+    nowhere, else the address of a self-hosted Nominatim. An older Headwind ignores it."""
+    if 'placeSearch' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN placeSearch TEXT')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1754,6 +1761,7 @@ STEPS = (
     (_step_20, False),
     (_step_21, False),
     (_step_22, False),
+    (_step_23, False),
 )
 LATEST = len(STEPS)
 
