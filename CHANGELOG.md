@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.68-beta] - 2026-11-29
+
+### Added
+- **Edit a challenge you started.** Each challenge you started has **Edit** on its card on the Challenges page, and a segment race has **Edit the race** on its page. A segment race opens in the race picker with everything filled in: change who's invited, the class, the segments and their order (add, take out, move up and down), the dates and the name. A total challenge has a short form: the name, what it counts, the sport, the dates, the target and who's invited. Friends get the change with their next sync. Someone who has joined stays in it; a friend you untick who hasn't joined loses the invitation. A segment of the race you can't pick any more (you deleted your own copy) stays in it unless you take it out. Changing a race's segments, their order, its dates or its class clears the "new since you last looked" marks, on your Headwind and your friends', and a new leader that only the change made isn't sent as a notification. A total can't become a segment race, nor a race a total.
+
+### Changed
+- **Segment races aren't limited to five segments.** Pick as many as you like, up to 50: the race picker's tray, **Race these** on an activity and **Add to a race** no longer stop at five. The 50 is there so a race's segments always fit in one line of the friends feed. A friend on 0.7.65 to 0.7.67 can't take a race of more than five segments: they don't see its invitation, and if you edit one they've joined to more than five, their Headwind keeps the old race without you in it until they update.
+
 ## [0.7.67-beta] - 2026-11-28
 
 ### Added
