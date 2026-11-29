@@ -1025,6 +1025,134 @@ def _broker_send(msgs, host, port, auth, tls=None):
         socket.setdefaulttimeout(old)
 
 
+# ── Goals and challenges: entities that come and go with them ──
+# One for each goal (goal_<id>: what's done this period) and three for each challenge under way that the rider is in
+# (challenge_<id>_place, _total and _leader), each with its details as attributes. Distances, climbs and times are in mi, ft and hours, as
+# the other sensors are. Which were published is kept in GoalNews ('ha', services/goal_news), so one whose goal or challenge has gone (or
+# whose feature is switched off) is taken down, even after a restart.
+
+_PROGRESS_UNITS = {'distance': 'mi', 'climb': 'ft', 'time': 'h', 'count': 'activities'}
+
+
+def _in_units(metric, value):
+    """A goal's or challenge's stored value (metres, seconds, a count) in the units its entity has."""
+    value = value or 0
+    if metric == 'distance':
+        return round(value / 1609.344, 1)
+    if metric == 'climb':
+        return round(value * 3.28084)
+    if metric == 'time':
+        return round(value / 3600, 1)
+    return round(value) if isinstance(value, (int, float)) else value
+
+
+def _progress_sensors(db, rid, today=None):
+    """[{uid, name, icon, unit, state, attrs, number}] for rid's goals and the challenges under way they're in, as their features allow."""
+    from services import challenges, external_url, features, goals, periods, tz
+    if rid is None:
+        return []
+    today = today or tz.today()
+    off = features.off(rid)
+    base = external_url.get()
+    out = []
+    if 'goals' not in off:
+        for g in goals.goals(db, rid, today, periods.prefs(rid)):
+            out.append({'uid': f"goal_{g['id']}", 'name': f"Goal {g['title']}", 'icon': 'mdi:bullseye-arrow', 'number': True,
+                        'unit': _PROGRESS_UNITS[g['metric']], 'state': _in_units(g['metric'], g['done']),
+                        'attrs': {'title': g['title'], 'target': _in_units(g['metric'], g['target']), 'text': g['done_fmt'],
+                                  'target_text': g['target_fmt'], 'pct': g['pct'], 'expected_pct': g['expected_pct'], 'status': g['status'],
+                                  'to_go': g['to_go_fmt'], 'per_day': g['per_day_fmt'], 'days_left': g['days_left'],
+                                  'period': g['period_label'], 'dates': g['period_dates'], 'streak': g['streak'], 'url': f'{base}/goals'}})
+    if 'challenges' not in off:
+        for c in challenges.challenges(db, rid, today):
+            if c['status'] != 'on' or not c['joined']:
+                continue
+            out += _challenge_sensors(c, base)
+    for x in out:
+        x['state'] = str(x['state'])
+    return out
+
+
+def _challenge_sensors(c, base):
+    """The three entities of one challenge under way (services/challenges.challenges' dict), or none when the rider here isn't on its board."""
+    race = c.get('race')
+    if race:                                    # a segment race: its overall table, on points
+        rows = [(o['name'], o['points'], o['me'], f"{o['points']} pt{'s' if o['points'] != 1 else ''}") for o in race['overall']]
+        unit = 'pts'
+        val = lambda v: v                       # noqa: E731
+    else:
+        rows = [(x['name'], x['value'], x['me'], x['fmt']) for x in c['standings']]
+        unit = _PROGRESS_UNITS.get(c['metric'])
+        val = (lambda v: _in_units(c['metric'], v)) if unit else (lambda v: v)     # noqa: E731
+    me = next((i for i, r in enumerate(rows) if r[2]), None)
+    if me is None:
+        return []
+    mine = rows[me][1]
+    place = 1 + sum(1 for r in rows if r[1] > mine) if c['metric'] in _PROGRESS_UNITS else me + 1      # a total's tie shares the place
+    lead = rows[0] if rows and c['leader'] else None
+    common = {'challenge': c['name'], 'title': c['title'], 'start': c['start'], 'end': c['end'], 'days_left': c['days_left'],
+              'url': f"{base}/challenges" + (f"/{c['id']}" if race else '')}
+    uid = f"challenge_{c['id']}"
+    return [
+        {'uid': f'{uid}_place', 'name': f"{c['name']} Place", 'icon': 'mdi:podium', 'unit': None, 'number': True, 'state': place,
+         'attrs': {**common, 'of': len(rows), 'standings': [{'name': r[0], 'value': val(r[1]), 'text': r[3], 'me': r[2]} for r in rows]}},
+        {'uid': f'{uid}_total', 'name': f"{c['name']} Total", 'icon': 'mdi:sigma', 'unit': unit, 'number': True, 'state': val(mine),
+         'attrs': {**common, 'text': rows[me][3], 'target': c['target_fmt']}},
+        {'uid': f'{uid}_leader', 'name': f"{c['name']} Leader", 'icon': 'mdi:crown', 'unit': None, 'number': False,
+         'state': c['leader'] or NO_VALUE,
+         'attrs': {**common, 'value': val(lead[1]) if lead else None, 'text': lead[3] if lead else None, 'me': bool(lead and lead[2]),
+                   'gap': val(lead[1] - mine) if lead else None}},
+    ]
+
+
+def _progress_msgs(rid, force=False):
+    """(messages, done) for the goal and challenge entities: the ones changed since last sent (all of them with force) published, the ones
+    gone taken down. done() is called once they're sent, to remember them. Never raises: on a failure, no messages."""
+    from database import get_db
+    from services import goal_news
+    try:
+        db = get_db()
+        sensors = _progress_sensors(db, rid)
+        published = set(goal_news.notes(db, 'ha'))
+    except Exception:
+        log.warning('Working out the goal and challenge entities failed', exc_info=True)
+        return [], lambda: None
+    msgs, sent = [], {}
+    for x in sensors:
+        uid = x['uid']
+        attrs = json.dumps(x['attrs'], separators=(',', ':'), sort_keys=True)
+        key = (x['name'], x['state'], attrs)
+        if not force and uid in published and _last_state.get(uid) == key:
+            continue
+        config_topic, state_topic, config_json = _discovery(uid, x['name'], x['icon'], x['unit'])
+        config = json.loads(config_json)
+        config['json_attributes_topic'] = _attr_topic(uid)
+        if x['number']:
+            config['state_class'] = 'measurement'
+        msgs.append({'topic': config_topic, 'payload': json.dumps(config), 'retain': True, 'qos': 1})
+        msgs.append({'topic': state_topic, 'payload': x['state'], 'retain': True, 'qos': 1})
+        msgs.append({'topic': _attr_topic(uid), 'payload': attrs, 'retain': True, 'qos': 1})
+        sent[uid] = key
+    gone = published - {x['uid'] for x in sensors}
+    for uid in sorted(gone):
+        config_topic, state_topic, _ = _discovery(uid, uid, None, None)
+        for topic in (config_topic, state_topic, _attr_topic(uid)):
+            msgs.append({'topic': topic, 'payload': '', 'retain': True, 'qos': 1})
+
+    def done():
+        try:
+            _last_state.update(sent)
+            for uid in gone:
+                _last_state.pop(uid, None)
+            for uid in set(sent) - published:
+                goal_news.note(db, 'ha', uid, 1)
+            goal_news.forget(db, 'ha', gone)
+            db.commit()
+        except Exception:
+            log.warning('Remembering the goal and challenge entities failed', exc_info=True)
+    return msgs, done
+
+
 def publish(settings, stats, rid):
     """Force-publish all HA sensors: stats is _gather_stats(rid), rid is sensor_rider(). Called by the manual Settings button.
     Resets the change-detection cache so the next heartbeat sees a clean baseline."""
@@ -1055,7 +1183,10 @@ def publish(settings, stats, rid):
                 msgs.append({'topic': _attr_topic(uid), 'payload': _hist_now(rid).get(uid, '{}'), 'retain': True, 'qos': 1})
             log.debug("MQTT queued %s = %s", uid, state_map[uid])
 
+    progress, progress_done = _progress_msgs(rid, force=True)
+    msgs += progress
     _broker_send(msgs, *conn)
+    progress_done()
     # Reset cache so next heartbeat sees the freshly published values as the baseline
     all_states = {}
     all_states.update(states)
@@ -1097,6 +1228,8 @@ def push_update(activity=None, background=False):
                    if _last_state.get(uid) != val or _last_name.get(uid, sensor_lookup[uid][0]) != sensor_lookup[uid][0]}   # or renamed (services/periods)
 
         msgs = _take_down(off)
+        progress, progress_done = _progress_msgs(rid)
+        msgs += progress
         if changed:
             for uid in changed:
                 name, icon, unit = sensor_lookup[uid]
@@ -1146,6 +1279,7 @@ def push_update(activity=None, background=False):
 
         if msgs:
             _broker_send(msgs, *conn)
+            progress_done()
             _last_state.update({uid: all_states[uid] for uid in changed})
             _last_name.update({uid: sensor_lookup[uid][0] for uid in changed})
             log.info("MQTT push_update — %d sensor(s) changed%s",
@@ -1176,6 +1310,23 @@ def push_workout(w, rider_name, url):
         return
     title, message = workouts.summary(w, rider_name)
     payload = {'title': title, 'message': message, 'url': url, 'rider': rider_name, 'ride_id': w['id'], 'kind': 'workout'}
+    _broker_send([{'topic': f'{_prefix()}/new_ride', 'payload': json.dumps(payload), 'qos': 1}], *conn)
+
+
+def push_news(title, message, page, rider_id, kind):
+    """A goal reached or a friend overtaking in a challenge (services/goal_news): same topic and shape as the ride-added message, so the one
+    HA automation delivers it to the right phone. kind: 'goal' or 'challenge'."""
+    from database import query_db
+    from services import demo, external_url
+    conn = broker()
+    if not conn or demo.enabled():
+        return
+    r = query_db('SELECT name, haDevice FROM Rider WHERE id=?', [rider_id], one=True) if rider_id is not None else None
+    base = external_url.get()
+    payload = {'title': title, 'message': message, 'url': f'{base}{page}' if base else page, 'rider': r['name'] if r else None,
+               'kind': kind, 'ride_id': None}
+    if r and r['haDevice']:
+        payload['ha_device'] = r['haDevice']
     _broker_send([{'topic': f'{_prefix()}/new_ride', 'payload': json.dumps(payload), 'qos': 1}], *conn)
 
 

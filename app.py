@@ -139,6 +139,10 @@ def _mqtt_heartbeat(app):
             log.warning('Emptying Recently deleted failed: %s', e)
         try:
             with app.app_context():
+                from database import get_db
+                from services import goal_news
+                goal_news.check(get_db())                     # keeps the notes of goals and challenges up to date between activities
+                get_db().commit()
                 from services.mqtt import push_update
                 push_update(background=True)
                 from services import live

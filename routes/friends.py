@@ -965,6 +965,11 @@ def _do_ride_sync(friend_id):
 
     from services import segment_race
     segment_race.notify_leaders(db)                 # a segment race's top spot taken by a ride that just came, or by one of ours on a new segment
+    from services import goal_news
+    goal_news.check(db)                             # a friend overtaking us in a total challenge with what just came
+    db.commit()
+    from services.mqtt import push_later
+    push_later()                                    # the challenges' places in Home Assistant
 
     old_friend = pull.manifest is None and not pull.complete      # a version before 0.7.6 sends no 'end': all it can tell us is no error
     # Friend.name is the label you typed when adding them: the feed's own name never replaces it,
