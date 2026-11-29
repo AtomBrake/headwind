@@ -14,8 +14,16 @@ of that one: ours first, then the nearest. When a friend changes their segment's
 and that isn't ours; otherwise their source comes off and is placed again, as a segment of its own or a source of another. **Not the same**
 (split) undoes a wrong guess: the source comes off as a segment of its own and is matched from scratch, and stays apart, being found by its
 source from then on. Removing a friend removes only their sources: a segment with nobody left that isn't ours goes, with its efforts.
+
+A friend's feed sends every segment they share at every sync, so one it stops sending (they made it private or deleted it, unticked Segments
+on our code, or put a privacy zone round it) is taken back after a sync that arrived whole (forget_unsent): their source goes, and the segment
+is settled as when they're removed. One we kept is ours and stays; one in a race stays for the race only (challengeOnly), with its efforts.
+
+Segment.private: one of ours that never goes to friends (routes/friends.feed leaves it out, segment_race.pickable doesn't offer it). Our own
+pages, leaderboards and PRs are the same either way.
 """
 import json
+import sqlite3
 
 from services.segments import TOLERANCE_M, _refresh_prs, _window, clean_polyline, family, same_segment, valid_coord
 
@@ -195,14 +203,54 @@ def forget_friend(db, friend_id, keep=False):
     return gone + len(left)
 
 
+def forget_unsent(db, friend_id, sent):
+    """After a sync whose feed arrived whole (its 'end' line): the friend's segments it didn't send are theirs no longer. sent: the ids (on
+    their instance) of every segment line it had. Their sources for the rest go, and each segment is settled as when the friend is removed
+    (_lead_on): another friend who sends it leads it now, one we kept is ours and stays, and one with nobody left goes with its efforts, unless
+    a race still has it: then it stays for the race only (challengeOnly), with its efforts, as the race keeps the shape it was started with.
+    Never call it after a sync that stopped early: a segment line not reached isn't one taken back. Returns the ids of the segments that
+    went. Does not commit."""
+    sent = {i for i in sent if isinstance(i, int) and not isinstance(i, bool)}
+    dropped = [r for r in db.execute('SELECT sourceSegId, segmentId FROM SegmentSource WHERE friendId=?', [friend_id]).fetchall()
+               if r['sourceSegId'] not in sent]
+    ids = {r['segmentId'] for r in dropped}
+    db.executemany('DELETE FROM SegmentSource WHERE friendId=? AND sourceSegId=?', [(friend_id, r['sourceSegId']) for r in dropped])
+    # A row of theirs from before sources has none to drop: one their feed didn't send is taken back the same way
+    ids.update(r[0] for r in db.execute('''SELECT id FROM Segment s WHERE friendId=? AND COALESCE(challengeOnly, 0) = 0
+                                           AND NOT EXISTS (SELECT 1 FROM SegmentSource x WHERE x.segmentId = s.id)''', [friend_id]))
+    gone = []
+    for sid in sorted(ids):
+        seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+        if not seg or seg['challengeOnly'] or ours(seg):
+            continue                                    # one we kept is ours: theirs to keep, whatever the friend does
+        alone = not db.execute('SELECT 1 FROM SegmentSource WHERE segmentId=?', [sid]).fetchone()
+        raced = db.execute('''SELECT 1 FROM ChallengeSegment cs JOIN Challenge c ON c.id = cs.challengeId
+                              WHERE cs.segmentId=? AND c.dismissed=0''', [sid]).fetchone()
+        if alone and raced:
+            db.execute('UPDATE Segment SET challengeOnly=1 WHERE id=?', [sid])     # still the friend's, so their sync matches it
+            continue
+        if _lead_on(db, sid):
+            gone.append(sid)
+    return gone
+
+
+def starts_private(db):
+    """Settings → Sharing: whether a segment we make, import or keep from a friend starts private. 1 or 0, for Segment.private."""
+    try:
+        row = db.execute('SELECT newSegmentsPrivate FROM Settings WHERE id=1').fetchone()
+    except sqlite3.OperationalError:                    # a database before step 22
+        return 0
+    return 1 if row and row[0] else 0
+
+
 def keep(db, sid):
     """Add a friend's segment to ours: it stays when they go or stop sending it, can be renamed and goes out on our feed (with the privacy
-    zone check ours have). Their source stays, so it's still theirs as well. Returns False for one that is ours already or only for a race.
-    Does not commit."""
+    zone check ours have), unless new segments start private (starts_private). Their source stays, so it's still theirs as well. Returns
+    False for one that is ours already or only for a race. Does not commit."""
     seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
     if not seg or seg['challengeOnly'] or ours(seg):
         return False
-    db.execute('UPDATE Segment SET friendId=NULL, sourceSegId=NULL WHERE id=?', [sid])
+    db.execute('UPDATE Segment SET friendId=NULL, sourceSegId=NULL, private=? WHERE id=?', [starts_private(db), sid])
     if seg['matchPending']:                             # the friend sync matches only its friend's: the worker does this one
         db.execute('UPDATE Segment SET matchPending=0 WHERE id=?', [sid])
         from routes.segments import queue_scan
@@ -243,15 +291,16 @@ def split(db, sid, friend_id):
 
 # ── Who has it ──
 
-def _names(names):
-    return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+def names(xs):
+    """'Sam', 'Sam and Alex', 'Sam, Alex and Jo'."""
+    return xs[0] if len(xs) == 1 else ', '.join(xs[:-1]) + ' and ' + xs[-1]
 
 
-def label(mine, names):
+def label(mine, who):
     """'Yours and Sam's', 'Yours, Sam's and Alex's', 'From Sam', 'From Sam and Alex'; None for one that is only ours."""
     if mine:
-        return _names(['Yours'] + [f'{n}’s' for n in names]) if names else None
-    return f'From {_names(names)}' if names else None
+        return names(['Yours'] + [f'{n}’s' for n in who]) if who else None
+    return f'From {names(who)}' if who else None
 
 
 def holders(db, ids=None):

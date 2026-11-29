@@ -244,16 +244,18 @@ def line_segments(db, challenge_id, zones=None):
 # ── Picking segments to race ──
 
 def pickable(db, rider_id):
-    """The segments the start form offers: our own and friends', not ones here only for a race, and not one that starts or ends in the rider's
-    privacy zones. One row for one segment, however many have it (services/segment_sources), with who has it: holders, "Yours and Sam's" or
-    "From Sam and Alex", None for one only ours. [{id, name, family, distanceM, elevationGainM, holders}] by family, then name."""
+    """The segments the start form offers: our own and friends', not ones here only for a race, not a private one (Segment.private), and not
+    one that starts or ends in the rider's privacy zones: a race's 'challenge' line carries its segments' shapes to everyone in it
+    (line_segments). Race these on an activity ticks only these too. One row for one segment, however many have it
+    (services/segment_sources), with who has it: holders, "Yours and Sam's" or "From Sam and Alex", None for one only ours. [{id, name, family, distanceM, elevationGainM, holders}] by family, then name."""
     from services import privacy_zones, segment_sources
     zones = privacy_zones.hider(db, rider_id)
     held = segment_sources.holders(db)
     out = []
     for s in db.execute('''SELECT s.id, s.name, COALESCE(s.sport, 'ride') AS family, s.distanceM, s.elevationGainM, s.startLat, s.startLng,
                                   s.endLat, s.endLng FROM Segment s
-                           WHERE COALESCE(s.challengeOnly, 0) = 0 ORDER BY family, s.name COLLATE NOCASE, s.id'''):
+                           WHERE COALESCE(s.challengeOnly, 0) = 0 AND COALESCE(s.private, 0) = 0
+                           ORDER BY family, s.name COLLATE NOCASE, s.id'''):
         if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
             continue
         out.append({**{k: s[k] for k in ('id', 'name', 'family', 'distanceM', 'elevationGainM')},
@@ -332,7 +334,8 @@ def candidates(db, rider_id):
 
 def race_candidates(db, challenge_id, known):
     """A race's segments that the picker doesn't offer (not in `known`, the ids candidates() gave), so changing the race can keep them: one
-    here only for the race, or in a privacy zone made since. As candidates() lists one, with nobody's efforts. [{...}] in race order."""
+    here only for the race, or in a privacy zone made since, or made private since. As candidates() lists one, with nobody's efforts.
+    [{...}] in race order."""
     out = []
     for cs in db.execute('SELECT * FROM ChallengeSegment WHERE challengeId=? AND segmentId IS NOT NULL ORDER BY position', [challenge_id]):
         if cs['segmentId'] in known:
@@ -345,8 +348,8 @@ def race_candidates(db, challenge_id, known):
 
 def picked(db, rider_id, ids, seg_class, kept=None):
     """The shapes for a race of these segment ids (in the order picked), or an error text. 1 to MAX_SEGMENTS of them, all of the class's
-    family, none in the rider's privacy zones, none here only for a race. kept: a race being changed, its segments as they are in it
-    (race_shapes), which stay as they are, of the class's family."""
+    family, none in the rider's privacy zones, none private, none here only for a race. kept: a race being changed, its segments as they are
+    in it (race_shapes), which stay as they are (one made private since too: it has gone out already), of the class's family."""
     from services import privacy_zones
     if check(seg_class):
         return check(seg_class)
@@ -370,6 +373,8 @@ def picked(db, rider_id, ids, seg_class, kept=None):
             return ('A race on foot needs segments on foot.' if seg_class == 'foot' else 'A race on a bike needs ride segments.')
         if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
             return f'“{s["name"]}” starts or ends in one of your privacy zones, so it can’t go to friends.'
+        if s['private']:
+            return f'“{s["name"]}” is private, so it can’t go to friends.'
         shape = clean({**dict(s), 'family': seg_sport(s), 'id': None})
         if not shape:
             return f'“{s["name"]}” has no length to race.'

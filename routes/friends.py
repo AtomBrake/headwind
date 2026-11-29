@@ -98,7 +98,9 @@ def feed():
     the rides that started after `since`, as before.
     An activity starting more than a day ahead (sanity.future_start) is in none of it until its date is fixed.
     Nothing inside the rider's privacy zones goes out (services/privacy_zones.py): not a ride's positions or the samples taken there, its start
-    point, or a segment that starts or ends in one.
+    point, or a segment that starts or ends in one. Nor a private segment (Segment.private), for any token.
+    Every segment line goes out at every sync (not for ?ids=), so a friend whose feed arrived whole drops one it no longer has
+    (services/segment_sources.forget_unsent).
     """
     scope = dict(_feed_token())
 
@@ -124,7 +126,7 @@ def feed():
         if scope['shareSegments'] and ids is None:
             for s in db.execute('SELECT id, name, startLat, startLng, endLat, endLng, '
                                 "distanceM, elevationGainM, polyline, COALESCE(sport, 'ride') AS family FROM Segment "
-                                "WHERE friendId IS NULL AND COALESCE(challengeOnly, 0) = 0"):
+                                "WHERE friendId IS NULL AND COALESCE(challengeOnly, 0) = 0 AND COALESCE(private, 0) = 0"):
                 # `sport` is what a friend on a version before 0.7.3 reads: 'run' for anything on foot, else 'ride'. `family` is the whole answer.
                 if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
                     continue                    # one that starts or ends in a privacy zone would say where it is
@@ -703,6 +705,7 @@ class _Pull:
         self.new = 0             # of those, missing here before
         self.changed = 0         # and different from what was here: the rest came again unchanged (an old feed's ?since=, a stopped sync)
         self.segments = 0
+        self.sent_segments = set()   # the ids there of every segment line: what a complete sync keeps (segment_sources.forget_unsent)
         self.manifest = None     # remote id -> updatedAt, every ride the friend shares (0.7.6 on)
         self.challenges = set()  # uids of the challenges the friend is in (0.7.20 on)
         self.connects = set()    # rids of the link requests the friend passes on to us (services/connect.py)
@@ -754,6 +757,8 @@ def _read_feed(db, pull, resp):
                     db.execute('UPDATE Rider SET name=? WHERE id=?', [pull.name, pull.rider_id])
 
             elif t == 'segment':
+                if isinstance(obj.get('id'), int):
+                    pull.sent_segments.add(obj['id'])       # sent, even if it's ignored here: not one they took back
                 if _store_segment(db, friend_id, obj):
                     pull.segments += 1
 
@@ -871,6 +876,10 @@ def _do_ride_sync(friend_id):
         challenges.forget_missing(db, friend_id, pull.challenges)       # the whole feed arrived: a challenge it didn't list, they're no longer in
         from services import connect
         connect.forget_missing(db, friend_id, pull.connects)           # and a request it no longer passes on was withdrawn
+        from services import segment_sources
+        taken = segment_sources.forget_unsent(db, friend_id, pull.sent_segments)    # and a segment it no longer sends, they took back
+        if taken:
+            log.info('Friends sync: %d segments no longer shared by "%s" removed', len(taken), pull.name)
         db.commit()
         prefix = f'f{friend_id}_'
         remote = {prefix + k: u for k, u in pull.manifest.items()}

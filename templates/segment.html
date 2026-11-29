@@ -6,8 +6,10 @@
 {% block parent %}<a href="{{ url_for('segments.index', sport=family, only=only) }}">Segments</a>{% endblock %}
 {% block topbar_actions %}
   {% if can_race %}<a class="btn btn-primary" href="{{ url_for('challenges.new_race', kind='segments', segment=seg.id) }}"
-     title="Start a segment race with friends on this segment (and up to four more)">Race this segment</a>
-  <button type="button" class="btn btn-secondary" id="raceAdd" hidden data-click="rdAdd()">Add to a race</button>{% endif %}
+     title="Start a segment race with friends on this segment (and more if you like)">Race this segment</a>
+  <button type="button" class="btn btn-secondary" id="raceAdd" hidden data-click="rdAdd()">Add to a race</button>
+  {% elif privacy and privacy.private and privacy.raceable %}<button type="button" class="btn btn-primary" disabled
+     title="It’s private: a race sends its segments to everyone in it. Share it with friends to race it">Race this segment</button>{% endif %}
   {% if not mine and not seg.challengeOnly %}
   <form method="POST" action="{{ url_for('segments.keep', sid=seg.id) }}" style="display:inline;">
     <button class="btn btn-secondary" title="Keep it if {{ held.friends | map('last') | join(' and ') or 'they' }} go or stop sharing it, rename it, and share it with your friends">Add to my segments</button>
@@ -21,18 +23,35 @@
       <button class="btn btn-primary">Save</button>
     </form>
   </details>
-  <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" style="display:inline;"
-        data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport.">
-    <input type="hidden" name="sport" value="{{ 'ride' if family == 'foot' else 'foot' }}">
-    <button class="btn btn-secondary" title="Strava's export doesn't say which sport a segment is for, so an import can guess wrong">
-      Make it {{ 'a ride' if family == 'foot' else 'an on-foot' }} segment</button>
+  <!-- Private (routes/segments.set_private): never sent to friends; the card below says who has it -->
+  <form method="POST" action="{{ url_for('segments.set_private', sid=seg.id) }}" style="display:inline;"
+        {% if not privacy.private and privacy.races %}data-confirm="This segment is in the race {{ privacy.races }}. Make it private? The race keeps it as it was started, since the friends in it have it already. It comes off your friends’ Headwinds at their next sync, and no new race can be started on it."{% endif %}>
+    <input type="hidden" name="private" value="{{ 0 if privacy.private else 1 }}">
+    {% if privacy.private %}
+    <button class="btn btn-secondary" title="Send it to your friends again, with your other segments">Share with friends</button>
+    {% else %}
+    <button class="btn btn-secondary" title="Keep it to yourself: {% if privacy.sent_to %}your codes that share segments ({{ privacy.sent_to }}) stop sending it, and {% endif %}your friends’ Headwinds drop it at their next sync{% if privacy.theirs %}, except {{ privacy.theirs }}, who {{ 'has' if privacy.n_theirs == 1 else 'have' }} it as their own{% endif %}">🔒 Make private</button>
+    {% endif %}
   </form>
   {% endif %}
   {% if not seg.challengeOnly %}
-  <form method="POST" action="{{ url_for('segments.delete', sid=seg.id) }}" style="display:inline;"
-        data-confirm="Delete this segment and all its efforts? The activities stay. This cannot be undone.">
-    <button class="btn btn-danger">Delete</button>
-  </form>
+  <!-- The less-used actions behind ⋯, as on an activity's page -->
+  <details class="more-menu">
+    <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
+    <div class="more-menu-list">
+      {% if mine %}
+      <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}"
+            data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport.">
+        <input type="hidden" name="sport" value="{{ 'ride' if family == 'foot' else 'foot' }}">
+        <button type="submit" title="Strava's export doesn't say which sport a segment is for, so an import can guess wrong">Make it {{ 'a ride' if family == 'foot' else 'an on-foot' }} segment</button>
+      </form>
+      {% endif %}
+      <form method="POST" action="{{ url_for('segments.delete', sid=seg.id) }}"
+            data-confirm="Delete this segment and all its efforts? The activities stay. This cannot be undone.">
+        <button type="submit" class="danger">Delete</button>
+      </form>
+    </div>
+  </details>
   {% endif %}
 {% endblock %}
 
@@ -61,11 +80,22 @@
 </div>
 {% endif %}
 
+{% if privacy and privacy.private %}
+<div class="card seg-private" style="margin-bottom:1rem;">
+  <b>🔒 Private.</b> Your friends’ Headwinds don’t get it{% if privacy.raceable %}, and a race can’t be started on it, since a race sends its
+  segments to everyone in it{% endif %}. Your own pages, leaderboards and PRs are the same as ever.
+  {% if privacy.theirs %}{{ privacy.theirs }} already {{ 'has' if privacy.n_theirs == 1 else 'have' }} it as their own, so it stays on
+  theirs; they don’t get your changes to it.{% endif %}
+  {% if privacy.sent_to %}Share it, and your codes that share segments ({{ privacy.sent_to }}) send it again.{% endif %}
+</div>
+{% endif %}
+
 {% if held.friends and not seg.challengeOnly %}
 <div class="card seg-held" style="margin-bottom:1rem;">
   {% set names = held.friends | map('last') | list %}
   {% if mine %}
   <b>{{ held.label }}.</b> {{ names | join(' and ') }} {{ 'sends' if names | length == 1 else 'send' }} you this segment too, so it’s one segment here: one leaderboard, and a PR each.
+  {% if not privacy.private %}It’s theirs as well, so making it private doesn’t take it from them; they don’t get your changes to it.{% endif %}
   {% elif names | length > 1 %}
   <b>{{ held.label }}.</b> They each send you this segment, so it’s one segment here, with {{ names[0] }}’s name for it.
   Add it to your segments to keep it if they go, rename it and share it.

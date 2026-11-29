@@ -1680,6 +1680,16 @@ def _step_21(db):
         logging.getLogger(__name__).warning('Segments: %d copies of the same segment made one with the other', n)
 
 
+def _step_22(db):
+    """Private segments (services/segment_sources.py): Segment.private, one of ours that never goes to friends (the feed leaves it out, and a
+    race can't be started on it), and Settings.newSegmentsPrivate, whether the segments we make, import or keep from a friend start private.
+    An older Headwind ignores both, and so sends a private segment again."""
+    if 'private' not in {r[1] for r in db.execute('PRAGMA table_info(Segment)').fetchall()}:
+        db.execute('ALTER TABLE Segment ADD COLUMN private INTEGER NOT NULL DEFAULT 0')
+    if 'newSegmentsPrivate' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN newSegmentsPrivate INTEGER NOT NULL DEFAULT 0')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1743,6 +1753,7 @@ STEPS = (
     (_step_19, False),
     (_step_20, False),
     (_step_21, False),
+    (_step_22, False),
 )
 LATEST = len(STEPS)
 

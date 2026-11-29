@@ -55,6 +55,7 @@
         <td data-sort="{{ s.name }}">
           <div style="font-weight:600;">
             <a href="{{ url_for('segments.detail', sid=s.id, only=only) }}">{{ s.name }}</a>
+            {% if s.private %}<span title="Private: not sent to your friends" aria-label="Private" style="font-size:0.8rem;">🔒</span>{% endif %}
             {% set h = held.get(s.id) %}
             {% if h and h.label %}
             <span style="font-size:0.7rem; font-weight:400; background:var(--accent-soft);

@@ -9,7 +9,7 @@
 
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
-{% if pick_missing %}<div class="flash flash-error">A segment you came with can’t be raced: it starts or ends in one of your privacy zones, or it’s gone.</div>{% endif %}
+{% if pick_missing %}<div class="flash flash-error">A segment you came with can’t be raced: it’s private, it starts or ends in one of your privacy zones, or it’s gone.</div>{% endif %}
 <noscript><div class="flash flash-error">Picking a race’s segments needs JavaScript.</div></noscript>
 
 <ol class="rp-steps" id="rpSteps">

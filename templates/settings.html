@@ -557,6 +557,19 @@
   <script type="application/json" id="privacyData">{{ {'zones': privacy.zones, 'suggest': privacy.suggest} | tojson }}</script>
   {% endif %}
 
+  <!-- Private segments (services/segment_sources.starts_private): whether new ones start private; each segment's page has the switch -->
+  {% if feature('segments') and feature('friends') %}
+  <form method="POST" action="{{ url_for('settings.save_segment_privacy') }}" class="card" id="segment-privacy">
+    <div class="card-title">Private segments</div>
+    <p class="hint" style="margin:0 0 0.75rem;">Your segments go to the friends whose codes share segments, unless one starts or ends in a
+      privacy zone. A private one goes to nobody: make one private on its own page, or have new ones start private here. A friend who
+      already has one keeps it if they added it to their own segments.</p>
+    <label class="check" style="margin:0 0 0.75rem;"><input type="checkbox" name="newSegmentsPrivate" value="1"
+      {{ 'checked' if s and s.newSegmentsPrivate }}> New segments start private: the ones you make, import from Strava or add from a friend</label>
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+  {% endif %}
+
   <!-- Contacts (services/contacts.py): who each live tracking link is emailed to as it starts (Live tracking's, so it goes with it) -->
   {% if feature('live') %}
   <div class="card" id="contacts">

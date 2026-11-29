@@ -294,6 +294,20 @@ def test_email():
     return jsonify({'ok': True, 'message': f'Sent to {to}: check it arrived (and not in spam), then press Save to keep these settings'})
 
 
+@bp.route('/segment-privacy', methods=['POST'])
+def save_segment_privacy():
+    """Whether the segments we make, import or keep from a friend start private (services/segment_sources.starts_private). The ones here
+    already stay as they are."""
+    db = get_db()
+    on = 1 if request.form.get('newSegmentsPrivate') == '1' else 0
+    db.execute('INSERT INTO Settings (id, newSegmentsPrivate) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET newSegmentsPrivate=excluded.newSegmentsPrivate',
+               [on])
+    db.commit()
+    flash('New segments start private: your friends don’t get them until you share each one.' if on else
+          'New segments go to your friends, as your others do.', 'success')
+    return redirect('/settings#segment-privacy')
+
+
 @bp.route('/privacy-zones', methods=['POST'])
 def add_privacy_zone():
     """A place whose surroundings are cut from every track that leaves Headwind (services/privacy_zones.py). The place comes as lat and lng
