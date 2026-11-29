@@ -47,6 +47,7 @@
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}">{{ rider_field() }}<button class="btn btn-primary btn-sm" type="submit">Join</button></form>
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}">{{ rider_field() }}<button class="btn btn-secondary btn-sm" type="submit">Not this time</button></form>
       {% elif c.mine %}
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
             data-confirm="Delete the challenge {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
         {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
@@ -63,14 +64,14 @@
 <div class="card empty-state">
   <div class="empty-icon">🏆</div>
   <h3>No challenges yet</h3>
-  <p>Race friends on distance, climbing, time or activities over the dates you pick, or for the fastest times on up to {{ max_segments }} segments. Each of you needs the other's feed on the <a href="{{ url_for('friends.index') }}">Friends</a> page.</p>
+  <p>Race friends on distance, climbing, time or activities over the dates you pick, or for the fastest times on the segments you pick. Each of you needs the other's feed on the <a href="{{ url_for('friends.index') }}">Friends</a> page.</p>
   <p><a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a></p>
 </div>
 {% endif %}
 
 <details class="gcard" id="startChallenge"{% if not challenges and friends %} open{% endif %}>
   <summary>+ Start a challenge</summary>
-  <p class="race-start">🏁 <strong>A race on segments?</strong> The fastest on up to {{ max_segments }} of your and your friends’ segments, picked from a list and a map.
+  <p class="race-start">🏁 <strong>A race on segments?</strong> The fastest on your and your friends’ segments, as many as you like, picked from a list and a map.
     <a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a></p>
   <form method="POST" action="{{ url_for('challenges.start') }}" class="form-grid" id="challengeForm">
     {{ rider_field() }}
@@ -107,8 +108,11 @@
     {{ standings(c) }}
     {% if c.race %}{{ race_segments(c) }}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the boards</a></p>{% endif %}
     {% if c.mine %}
-    <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}" data-confirm="Delete the challenge {{ c.name }}? This cannot be undone.">
-      {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
+    <div class="form-actions">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
+      <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}" data-confirm="Delete the challenge {{ c.name }}? This cannot be undone.">
+        {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
+    </div>
     {% endif %}
   </div>
   {% endfor %}

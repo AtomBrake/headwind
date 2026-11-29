@@ -5,7 +5,8 @@ for each segment. A segment race is started on /challenges/new?kind=segments (ne
 search and a map, services/segment_race.candidates), then the dates and a name. It posts the short form's fields to start(), so either starts
 one. ?segment=<id> (more than one, in order) picks those first: the segment page's Race this segment, an activity's Race these (its ticked
 segments in the order done), a race drafted with Add to a race (draft=1, static/js/race_draft.js) and the old /challenges?segment=<id>.
-Someone in a friend's challenge who isn't linked with us is listed under "Also in it", with Ask to link (services/connect.py)."""
+Someone in a friend's challenge who isn't linked with us is listed under "Also in it", with Ask to link (services/connect.py).
+A challenge started here can be changed on /challenges/<id>/edit: a segment race on the race picker, filled in; a total on a short form."""
 from urllib.parse import urlencode
 
 from flask import Blueprint, abort, redirect, render_template, request, url_for
@@ -75,20 +76,33 @@ def new_race():
     """The page that starts a segment race, in steps (templates/challenge_new.html, static/js/challenge_new.js). The other kinds keep the short
     form on the Challenges page."""
     from routes.dashboard import _riders
-    from services import tz
     if request.args.get('kind', 'segments') != 'segments':
         return redirect(url_for('challenges.index') + '#startChallenge')
     _, active_rider, rid = _riders(request.args)
+    return _race_page(active_rider, rid)
+
+
+def _race_page(active_rider, rid, row=None):
+    """The race picker: a new race, or the race `row` (a Challenge started here) being changed, its segments, class, invitations, dates and
+    name filled in. ?segment= and ?segClass= (a form that came back with an error) go before either."""
+    from services import tz
     db = get_db()
     today = tz.today()
     found = segment_race.candidates(db, rid)
+    if row is not None:
+        segment_race.resolve(db, row['id'])
+        found['segments'] += segment_race.race_candidates(db, row['id'], {s['id'] for s in found['segments']})
     known = {s['id']: s for s in found['segments']}
-    wanted = list(dict.fromkeys(int(i) for i in request.args.getlist('segment') if str(i).isdigit()))
+    asked = request.args.getlist('segment')
+    if row is not None and not asked:
+        asked = [r[0] for r in db.execute('SELECT segmentId FROM ChallengeSegment WHERE challengeId=? AND segmentId IS NOT NULL ORDER BY position',
+                                          [row['id']])]
+    wanted = list(dict.fromkeys(int(i) for i in asked if str(i).isdigit()))
     picks = [i for i in wanted if i in known][:segment_race.MAX_SEGMENTS]
     tokens = challenges.invitable(db)
     pairs = segment_race.pair_tokens(tokens, found['riders'])
     family = known[picks[0]]['family'] if picks else None
-    seg_class = request.args.get('segClass')
+    seg_class = request.args.get('segClass') or (row['segClass'] if row is not None else None)
     if seg_class not in segment_race.CLASS_FAMILY or (family and segment_race.CLASS_FAMILY[seg_class] != family):
         seg_class = 'foot' if family == 'foot' else 'bike'
     riders = {str(k): {**v, 'avatar': url_for('static', filename='avatars/' + v['avatar']) if v['avatar'] else None}
@@ -96,12 +110,53 @@ def new_race():
     page = {'segments': found['segments'], 'riders': riders, 'me': rid,
             'tokens': [{'id': t['id'], 'name': t['name'], 'rider': pairs.get(t['id'])} for t in tokens],
             'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY,
-            'draft': request.args.get('draft') == '1'}     # opened from a race being drafted (static/js/race_draft.js): the tray keeps it
+            'draft': row is None and request.args.get('draft') == '1'}   # opened from a race being drafted (static/js/race_draft.js): the tray keeps it
     return render_template('challenge_new.html', active_rider=active_rider, rid=rid, page=page, seg_class=seg_class,
                            seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS, class_hints=segment_race.CLASS_HINTS,
                            class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS, tokens=tokens,
                            pick_missing=len(picks) < len(wanted), error=request.args.get('error'),
-                           today=today.isoformat(), last_day=_month_on(today).isoformat(),
+                           today=today.isoformat(), last_day=_month_on(today).isoformat(), edit=_editing(db, row),
+                           friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
+
+
+def _editing(db, row):
+    """What an edit page fills in for a challenge started here: {id, name, start, end, target (as typed), invited and joined (token ids)}, or
+    None for a new one."""
+    if row is None:
+        return None
+    return {'id': row['id'], 'name': row['name'], 'start': row['startDate'], 'end': row['endDate'], 'metric': row['metric'], 'sport': row['sport'],
+            'target': goals.to_typed(row['metric'], row['target']) if row['target'] is not None and row['metric'] != challenges.SEGMENTS else '',
+            'invited': {r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [row['id']])},
+            'joined': challenges.joined_tokens(db, row['id'])}
+
+
+@bp.route('/challenges/<int:cid>/edit', methods=['GET', 'POST'])
+def edit(cid):
+    """Change a challenge started here: a segment race on the race picker, filled in; a total on a short form of its own
+    (templates/challenge_edit.html). Saving goes to the race's page, or the Challenges page; an error comes back here with what was picked."""
+    from routes.dashboard import _riders
+    if request.method == 'POST':
+        rid = _rider_id()
+        error = challenges.edit_challenge(get_db(), cid, rid, request.form)
+        if error:
+            args = _race_args(rid, [s for s in request.form.getlist('segments') if s.isdigit()])
+            del args['kind']
+            if request.form.get('metric') == challenges.SEGMENTS:
+                args['segClass'] = request.form.get('segClass')
+            else:
+                args.pop('segment', None)
+            return redirect(url_for('challenges.edit', cid=cid, **args, error=error))
+        return _back(rid, notice='Saved. Your friends get the changes with their next sync.')
+    _, active_rider, rid = _riders(request.args)
+    db = get_db()
+    row = db.execute('SELECT * FROM Challenge WHERE id=? AND mine=1 AND riderId IS ?', [cid, rid]).fetchone()
+    if row is None:
+        abort(404)
+    if row['metric'] == challenges.SEGMENTS:
+        return _race_page(active_rider, rid, row)
+    return render_template('challenge_edit.html', active_rider=active_rider, rid=rid, edit=_editing(db, row), error=request.args.get('error'),
+                           metrics=goals.METRIC_LABELS, groups=goals.GROUP_LABELS, group_icons=goals.GROUP_ICONS,
+                           units_of={m: goals.unit_label(m) for m in goals.METRICS}, invitable=challenges.invitable(db),
                            friends=query_db('SELECT COUNT(*) FROM Friend', one=True)[0])
 
 

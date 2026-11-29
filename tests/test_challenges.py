@@ -109,6 +109,55 @@ def test_removing_a_friend_removes_their_invitations(pair):
     assert board(alex) == []
 
 
+def edit(app, cid=None, tokens=None, **form):
+    """Change the challenge `cid` (default: the only one) on `app` with the start form's fields, sent to these feed token ids (default: every
+    one that can be invited)."""
+    from werkzeug.datastructures import MultiDict
+    fields = {'metric': 'climb', 'sport': 'ride', 'startDate': '2026-10-01', 'endDate': '2026-10-31', 'name': 'October climbing', **form}
+
+    def go(d):
+        ids = [t['id'] for t in challenges.invitable(d)] if tokens is None else tokens
+        c = cid or d.execute('SELECT id FROM Challenge').fetchone()[0]
+        return challenges.edit_challenge(d, c, 1, MultiDict(list(fields.items()) + [('tokens', str(i)) for i in ids]))
+    return on(app, go)
+
+
+def test_a_changed_challenge_reaches_the_friend(pair):
+    tom, alex = pair
+    on(tom, lambda d: ride(d, 't1', '2026-09-29', climb=300))            # before it started, until the edit
+    on(alex, lambda d: ride(d, 'm1', '2026-10-06', climb=450))
+    start(tom)
+    sync(alex)
+    cid = on(alex, lambda d: d.execute('SELECT id FROM Challenge').fetchone()[0])
+    on(alex, lambda d: challenges.set_joined(d, cid, True))
+    assert board(alex)[0][2] == [('Alex', 450), ('Tom', 0)]
+    assert edit(tom, name='Autumn climbing', startDate='2026-09-28', endDate='2026-11-30', target='5000') is None
+    sync(alex)
+    row = on(alex, lambda d: dict(d.execute('SELECT name, startDate, endDate, target, joined FROM Challenge').fetchone()))
+    assert row == {'name': 'Autumn climbing', 'startDate': '2026-09-28', 'endDate': '2026-11-30', 'target': row['target'], 'joined': 1}
+    assert round(row['target']) == round(5000 / 3.28084)                 # feet, as no units are set
+    assert board(alex) == [('Autumn climbing', False, [('Alex', 450), ('Tom', 300)])]
+
+    assert edit(tom, metric='segments', segClass='bike') == 'A total can’t become a segment race, nor a segment race a total.'
+    assert edit(alex, cid=cid) == 'That challenge isn’t one you started.'        # only the one who started it changes it
+
+
+def test_an_edit_keeps_who_has_joined_and_takes_back_the_rest(pair):
+    tom, alex = pair
+    sam = on(tom, lambda d: d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam', ?)", [feed_tokens._hash('for-sam')]).lastrowid)
+    on(tom, lambda d: d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, 1)', [sam]))
+    start(tom)
+    sync(alex)
+    on(alex, lambda d: challenges.set_joined(d, d.execute('SELECT id FROM Challenge').fetchone()[0], True))
+    sync(tom)                                                            # Alex's line says which of Tom's tokens is theirs
+    alex_token = on(tom, lambda d: d.execute("SELECT id FROM FeedToken WHERE name='Alex'").fetchone()[0])
+    assert on(tom, lambda d: challenges.joined_tokens(d, 1)) == {alex_token}
+    assert edit(tom, tokens=[]) is None                                  # Alex can't be taken off; Sam, who hasn't joined, can
+    assert on(tom, lambda d: challenges.challenges(d, 1)[0]['invited']) == ['Alex']
+    assert edit(tom, tokens=[sam]) is None                               # and asked again
+    assert on(tom, lambda d: challenges.challenges(d, 1)[0]['invited']) == ['Alex', 'Sam']
+
+
 # ── The page ───────────────────────────────────────────────────────────
 
 def test_starting_a_challenge_from_the_page(client):
@@ -118,6 +167,24 @@ def test_starting_a_challenge_from_the_page(client):
     html = client.get('/challenges').get_data(as_text=True)
     assert 'The most time' in html and 'Tom' in html and 'Nobody reads your feed yet' in html
     assert 'The most time' in client.get('/dashboard').get_data(as_text=True)
+
+
+def test_changing_a_challenge_from_its_page(client):
+    client.post('/challenges', data={'metric': 'time', 'sport': 'all', 'startDate': '2026-10-01', 'endDate': '2026-10-31', 'target': '10'})
+    cards = client.get('/challenges').get_data(as_text=True)
+    assert 'href="/challenges/1/edit"' in cards
+    page = client.get('/challenges/1/edit').get_data(as_text=True)
+    assert 'action="/challenges/1/edit"' in page and 'value="2026-10-31"' in page and 'name="target" min="0" step="any" value="10.0"' in page
+    assert '<option value="time" selected>' in page
+    r = client.post('/challenges/1/edit', data={'metric': 'distance', 'sport': 'ride', 'startDate': '2026-10-01', 'endDate': '2026-11-15',
+                                                'target': '', 'name': ''})
+    assert r.status_code == 302 and 'notice=Saved' in r.headers['Location'] and r.headers['Location'].split('?')[0].endswith('/challenges')
+    cards = client.get('/challenges').get_data(as_text=True)
+    assert 'The most distance' in cards and 'The most time' not in cards
+    r = client.post('/challenges/1/edit', data={'metric': 'distance', 'sport': 'ride', 'startDate': 'soon', 'endDate': '2026-11-15'})
+    assert '/challenges/1/edit?' in r.headers['Location'] and 'error=' in r.headers['Location']
+    assert 'Pick the first and last day.' in client.get(r.headers['Location']).get_data(as_text=True)
+    assert client.get('/challenges/99/edit').status_code == 404
 
 
 def test_a_form_from_before_the_move_still_lands(client):

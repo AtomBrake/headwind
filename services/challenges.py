@@ -8,7 +8,8 @@ not ours, so the others in it see us in it but nobody gets an invitation from an
 brings one this instance doesn't have, it is shown as an invitation; when any friend's feed brings one we have, that friend is in it
 (ChallengeMember). Every instance works out the standings itself, from its own activities and the ones its friends share with it, so nobody's
 numbers are sent twice and a friend whose activities we can't see can't be in the race here. A challenge the friend no longer lists (they left, or
-deleted the one they started) loses them on their next complete sync.
+deleted the one they started) loses them on their next complete sync. The one who started it can change it (edit_challenge): its line
+carries the change, which a friend's instance takes from the starter's line only.
 
 So someone in a challenge who isn't linked with us is in nobody's race here, and before database step 20 nothing said they were in it. Now the starter's line
 lists who is in it (`people`, each with a `ref` and the `key` below) for each friend it goes to, leaving that friend out, and the card here names
@@ -21,7 +22,7 @@ The feed and the sync carry challenges whether or not the switch is on: it hides
 every race as up to date as the activities are.
 
 Two kinds, by metric: a total (distance, climbing, time or activities, services/goals), or a segment race ('segments', services/segment_race.py),
-the fastest on one to five segments, which has a page of its own (/challenges/<id>). Each kind is checked, measured and sent by its own code
+the fastest on one or more segments (up to segment_race.MAX_SEGMENTS), which has a page of its own (/challenges/<id>). Each kind is checked, measured and sent by its own code
 (_check, _measure, the line's own fields), so another kind adds its own beside these.
 """
 import hashlib
@@ -111,15 +112,26 @@ def invitable(db):
     return [dict(r) for r in db.execute('SELECT id, name FROM FeedToken WHERE revokedAt IS NULL AND pending=0 AND shareActivities=1 ORDER BY name')]
 
 
-def start_challenge(db, rider_id, form):
-    """A challenge started here, from the Challenges page's form (name, metric, sport, startDate, endDate, target in the rider's units or blank,
-    and `tokens`: the ids of the friends' feed tokens it goes to). Returns an error text, or None. Commits."""
+def joined_tokens(db, challenge_id):
+    """Our invite tokens of the friends who have joined a challenge started here, as far as their lines tell (ChallengeMember.tokenId): an
+    edit can't take them off it."""
+    return {r[0] for r in db.execute('SELECT tokenId FROM ChallengeMember WHERE challengeId=? AND tokenId IS NOT NULL', [challenge_id])}
+
+
+def _read_form(db, rider_id, form, row=None):
+    """The start or edit form's fields, checked: {name, metric, sport, first, last, target, seg_class, shapes, tokens}, or an error text.
+    row: the challenge being changed. Its kind stays (a total or a segment race), its segments can stay though they aren't pickable now
+    (segment_race.race_shapes), and so do its invitations to friends who have joined and to tokens the form doesn't offer (revoked, or no
+    longer sharing activities), which the rider couldn't untick."""
     metric, sport = form.get('metric'), form.get('sport') or 'all'
+    if row is not None and (metric == SEGMENTS) != (row['metric'] == SEGMENTS):
+        return 'A total can’t become a segment race, nor a segment race a total.'
     seg_class, shapes = None, None
     if metric == SEGMENTS:
         seg_class = form.get('segClass')
         sport = segment_race.CLASS_FAMILY.get(seg_class)
-        shapes = segment_race.picked(db, rider_id, [int(i) for i in form.getlist('segments') if str(i).isdigit()], seg_class)
+        kept = segment_race.race_shapes(db, row['id']) if row is not None else None
+        shapes = segment_race.picked(db, rider_id, [int(i) for i in form.getlist('segments') if str(i).isdigit()], seg_class, kept)
         if isinstance(shapes, str):
             return shapes
     err = _check(metric, sport, seg_class)
@@ -127,6 +139,9 @@ def start_challenge(db, rider_id, form):
         return err
     can = {t['id'] for t in invitable(db)}
     tokens = {int(t) for t in form.getlist('tokens') if str(t).isdigit() and int(t) in can}
+    if row is not None:
+        old = {r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [row['id']])}
+        tokens |= (old - can) | (old & joined_tokens(db, row['id']))
     if can and not tokens:
         return 'Pick at least one friend to invite.'
     first, last = _date(form.get('startDate')), _date(form.get('endDate'))
@@ -141,12 +156,46 @@ def start_challenge(db, rider_id, form):
         except ValueError:
             return f'Type the target as a number of {unit_label(metric)}, or leave it blank for "the most wins".'
     name = (form.get('name') or '').strip()[:80] or (f"Race: {shapes[0]['name']}"[:80] if shapes else describe(metric, sport, target))
+    return {'name': name, 'metric': metric, 'sport': sport, 'first': first, 'last': last, 'target': target, 'seg_class': seg_class,
+            'shapes': shapes, 'tokens': tokens}
+
+
+def start_challenge(db, rider_id, form):
+    """A challenge started here, from the Challenges page's form (name, metric, sport, startDate, endDate, target in the rider's units or blank,
+    and `tokens`: the ids of the friends' feed tokens it goes to). Returns an error text, or None. Commits."""
+    f = _read_form(db, rider_id, form)
+    if isinstance(f, str):
+        return f
     cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, mine, joined, segClass)
-                        VALUES (?,?,?,?,?,?,?,?,1,1,?)''', [secrets.token_hex(8), rider_id, name, metric, sport, first, last, target, seg_class])
-    db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(cur.lastrowid, t) for t in sorted(tokens)])
-    if shapes:
-        segment_race.set_segments(db, cur.lastrowid, shapes)
+                        VALUES (?,?,?,?,?,?,?,?,1,1,?)''', [secrets.token_hex(8), rider_id, f['name'], f['metric'], f['sport'], f['first'], f['last'],
+                                                         f['target'], f['seg_class']])
+    db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(cur.lastrowid, t) for t in sorted(f['tokens'])])
+    if f['shapes']:
+        segment_race.set_segments(db, cur.lastrowid, f['shapes'])
         segment_race.notify_leaders(db, send=False, challenge_id=cur.lastrowid)     # the leaders it starts with are no news
+    db.commit()
+    return None
+
+
+def edit_challenge(db, challenge_id, rider_id, form):
+    """Change a challenge started here, from its edit page: the start form's fields. Friends get the change on their next sync, as the line of
+    the one who started it (store_from_friend); a friend no longer invited who hadn't joined loses the invitation on their next complete sync,
+    and one who had joined keeps racing it. Returns an error text, or None. Commits."""
+    row = db.execute('SELECT * FROM Challenge WHERE id=? AND mine=1 AND riderId IS ?', [challenge_id, rider_id]).fetchone()
+    if row is None:
+        return 'That challenge isn’t one you started.'
+    f = _read_form(db, rider_id, form, row)
+    if isinstance(f, str):
+        return f
+    db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, segClass=? WHERE id=?',
+               [f['name'], f['metric'], f['sport'], f['first'], f['last'], f['target'], f['seg_class'], challenge_id])
+    db.execute('DELETE FROM ChallengeInvite WHERE challengeId=?', [challenge_id])
+    db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(challenge_id, t) for t in sorted(f['tokens'])])
+    if f['shapes']:
+        if (row['startDate'], row['endDate'], row['segClass']) != (f['first'], f['last'], f['seg_class']):
+            segment_race.restart_marks(db, challenge_id)    # other dates or class: other boards, which are no news
+        segment_race.set_segments(db, challenge_id, f['shapes'])
+        segment_race.notify_leaders(db, send=False, challenge_id=challenge_id)
     db.commit()
     return None
 
@@ -372,7 +421,7 @@ def store_from_friend(db, friend_id, obj, rider_id):
         target = None
     name = str(obj.get('name') or '').strip()[:80] or (f"Race: {shapes[0]['name']}"[:80] if shapes else describe(metric, sport, target))
     creator = str(obj.get('creator') or '').strip()[:60] or None
-    row = db.execute('SELECT id, mine, viaFriendId FROM Challenge WHERE uid=?', [uid]).fetchone()
+    row = db.execute('SELECT id, mine, viaFriendId, startDate, endDate, segClass FROM Challenge WHERE uid=?', [uid]).fetchone()
     if row is None and not obj.get('own'):
         return None
     if row is None:
@@ -384,6 +433,8 @@ def store_from_friend(db, friend_id, obj, rider_id):
     else:
         cid = row['id']
         if obj.get('own') and not row['mine']:          # the one who started it changed it
+            if shapes and (row['startDate'], row['endDate'], row['segClass']) != (first, last, seg_class):
+                segment_race.restart_marks(db, cid)     # other dates or class: other boards, which are no news
             db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, creatorName=?, segClass=? WHERE id=?',
                        [name, metric, sport, first, last, target, creator, seg_class, cid])
             if shapes:
