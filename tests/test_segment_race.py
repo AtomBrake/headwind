@@ -524,6 +524,51 @@ def test_a_new_leader_is_notified_once(pair, monkeypatch):
     assert sent[-1] == 'October hills: you took Hill' and len(sent) == 2
 
 
+def gpx(streams, kind, day):
+    """A GPX file of the streams from 08:00 UTC on day, with <type>kind</type>."""
+    pts = ''.join(f'<trkpt lat="{lat:.7f}" lon="{lng:.7f}"><time>{day}T08:{t // 60:02d}:{t % 60:02d}Z</time></trkpt>'
+                  for (lat, lng), t in zip(streams['latlng']['data'], streams['time']['data']))
+    return (f'<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><type>{kind}</type>'
+            f'<trkseg>{pts}</trkseg></trk></gpx>').encode()
+
+
+def leader_race(monkeypatch, pair, family, seg_class, sport):
+    """Alex leads a race of one segment on Tom's instance; returns the notifications Tom's instance sends."""
+    tom, alex = pair
+    sent = []
+    from services import notify
+    monkeypatch.setattr(notify, 'send_notification', lambda title, body, url=None: sent.append(title))
+    monkeypatch.setattr('services.weather.fetch_weather', lambda *a, **k: None)
+    hill = on(tom, lambda d: add_segment(d, family=family))
+    start(tom, [hill], seg_class=seg_class, startDate='2026-10-01', endDate=date.today().isoformat())
+    sync(alex, 'Tom')
+    join(alex)
+    on(alex, lambda d: add_ride(d, 'a1', date.today().isoformat(), up(3), sport=sport))
+    sync(tom, 'Alex')
+    assert sent == ['October hills: Alex took Hill']
+    return sent
+
+
+def test_a_ride_from_the_import_page_or_the_phone_takes_the_lead(pair, monkeypatch, tmp_path):
+    """The single-file import (the Import page, the phone's ride uploads, the upload API) checks the races' leaders as other imports do."""
+    tom, _ = pair
+    sent = leader_race(monkeypatch, pair, 'ride', 'bike', 'Ride')
+    path = tmp_path / 'ride.gpx'
+    path.write_bytes(gpx(up(8), 'cycling', date.today().isoformat()))
+    from routes.import_rides import _process_single_file
+    on(tom, lambda d: list(_process_single_file(str(path), 'ride.gpx', 1)))
+    assert sent[-1] == 'October hills: you took Hill' and len(sent) == 2
+
+
+def test_a_run_from_the_phone_takes_the_lead(pair, monkeypatch):
+    """A run recorded on the phone (services/workouts.save_from_gpx) checks the races on foot's leaders."""
+    tom, _ = pair
+    sent = leader_race(monkeypatch, pair, 'foot', 'foot', 'Run')
+    from services import workouts
+    on(tom, lambda d: workouts.save_from_gpx(1, gpx(up(4), 'running', date.today().isoformat()), sport='Run', client_id='run-1'))
+    assert sent[-1] == 'October hills: you took Hill' and len(sent) == 2
+
+
 # ── Removing a friend ─────────────────────────────────────────────
 
 def test_removing_a_friend_removes_the_efforts_on_their_segments(pair):
