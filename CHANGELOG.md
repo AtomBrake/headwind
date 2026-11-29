@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Click a done stretch on a trail challenge's map** to see the activities that followed the trail there, as on the heatmap: each one's name, date, sport and distance, whose it is when more than one person is shown, and a link to its page. They're listed oldest first, so the one that did that stretch first is at the top, and an activity that only went over it again is listed too. What each one covered is drawn over the trail, and hovering one in the list brings its stretches forward. The pointer turns into a hand over a done stretch, and **Show** picks whose are listed.
+
 ### Changed
 - **A trail challenge's sports: the groups first.** Starting or editing a trail challenge asks first for Every sport, Cycling, On foot or Swimming, one line instead of every sport you've ever done. **Or particular sports** opens the single sports under their group (Cycling: Ride, Gravel ride, ...; On foot: Run, Walk, Hike; then the rest), for a challenge of runs only, say. Ticking a group ticks its sports with it. Only the sports you've done outdoors with GPS are listed, as nothing else can count: an indoor ride, yoga or a workout with no track isn't offered.
 

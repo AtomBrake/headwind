@@ -214,14 +214,15 @@ TRAIL_COLOURS = ('--c-blue', '--c-violet', '--c-teal', '--c-pink', '--c-amber', 
 
 def _trail_view(db, active_rider, rid, c):
     """A trail challenge's page: the trail on a map with each rider's done stretches, the table, the rider's gaps and the activities that
-    counted. The map's data: the line, metres along it at each point, and each rider's done stretches in metres."""
+    counted. The map's data: the line, metres along it at each point, and each rider's done stretches in metres, with each activity's own
+    (a click on the map lists the ones there)."""
     path = c['trail']
     me = next((o for o in path['riders'] if o['me']), None) if path else None
     others = iter(TRAIL_COLOURS)
     for o in (path['riders'] if path else []):
         o['colour'] = '--accent' if o['me'] else next(others, '--c-grey')
     map_data = {'line': path['line'], 'cum': path['cum'],
-                'riders': [{'id': o['rider_id'], 'name': o['name'], 'me': o['me'], 'runs': o['runs'], 'colour': o['colour']}
+                'riders': [{'id': o['rider_id'], 'name': o['name'], 'me': o['me'], 'runs': o['runs'], 'colour': o['colour'], 'covers': o['covers']}
                            for o in path['riders']]} if path else None
     return render_template('challenge_trail.html', active_rider=active_rider, rid=rid, c=c, path=path, me=me, map_data=map_data,
                            link_requests=[r for r in connect.waiting(db) if r['challengeId'] == c['id']], outside=_outside(),
