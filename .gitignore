@@ -49,6 +49,7 @@ scripts/headwind-both.sh
 
 # Generated per-install secrets
 .secret_key
+.secrets_key
 .admin_login
 
 # Personal HA dashboards / per-person deploys (kept locally, not published)
