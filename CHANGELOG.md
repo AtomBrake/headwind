@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.71-beta] - 2026-11-30
+
 ### Added
 - **See an activity's whole track from a trail challenge's map.** In the list a click on a done stretch opens, pointing at an activity draws its whole track on the map, in white edged dark, with the stretches it covered on top: where it joined the trail, where it left and where it went in between. It goes again when the pointer leaves. Each track is fetched the first time and kept while the page is open.
 - **A link to the trail challenge near the top of an activity's page.** An activity that counts for a trail challenge has a link to it just above the figures: "🧭 Coast to Coast: 12.4 km of the trail". The Trail challenges card further down still has **Leave it out** and **Count it**, and an activity that's been left out has no link at the top.
