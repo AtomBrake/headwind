@@ -402,17 +402,30 @@ body {
   flex-direction: column;
   gap: 0.75rem;
 }
-.map-charts-grid.has-both .charts-col { height: 520px; }
+.map-charts-grid.has-both .charts-col { min-height: 520px; }
 .map-charts-grid.has-both .charts-col .card {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   padding-bottom: 0.5rem;
 }
 /* Chart.js (maintainAspectRatio: false) sizes the canvas to its parent, so each canvas sits in a .cbox that takes
-   what's left of the card under its title. Sized by the card itself, a chart was drawn as tall as the whole card and squashed. */
+   what's left of the card under its title. Sized by the card itself, a chart was drawn as tall as the whole card and squashed.
+   Beside a map, the cards share the map's height, but none goes below a plot that can be read: four of them (a ride with power)
+   make the column taller than 520 px, and the activity's map (.map-fill) grows to match on a desktop. */
 .charts-col .card .cbox { position: relative; flex: 1; min-height: 0; }
+.map-charts-grid.has-both .charts-col .card .cbox { min-height: 120px; }
+.map-charts-grid.has-both .charts-col .card .cbox > canvas { position: absolute; left: 0; top: 0; }   /* its first 150 px would count as the card's own */
+.map-charts-grid.has-both { align-items: stretch; }
+.map-charts-grid.has-both > .map-card:has(.map-fill) { display: flex; flex-direction: column; }
+.map-card .leaflet-container.map-fill, .map-fill { flex: 1; height: auto; min-height: 520px; }
+@media (max-width: 900px) {
+  .map-charts-grid.has-both .charts-col { min-height: 0; }        /* under the map on a phone: each card its own height */
+  .map-card .leaflet-container.map-fill, .map-fill { flex: none; height: 520px; }
+}
+/* The two lines of the Elevation & Heart Rate chart, named in its title in their colours (static/js/activity.js makeElevHrChart) */
+.card-title .key-elev { color: var(--success); }
+.card-title .key-hr { color: var(--danger); }
 /* Distance / Time above the charts (static/js/activity.js setChartAxis): its own row, the full width when the charts are a grid */
 .chart-axis-row { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; flex: none; grid-column: 1 / -1; }
 .chart-axis-label { font-size: 0.75rem; color: var(--text-muted); }

@@ -564,7 +564,7 @@ Headwind can also email each new link itself to people you choose beforehand: ad
 - Best times for 1 km, 1 mile, 3 km, 5 km, 10 km, 15 km, half and full marathon, worked out from the GPS of your recorded runs (the fastest stretch of that distance inside any one run; indoor runs count in the totals but not the best times), plus pace, weekly/monthly/yearly totals, 12 weeks of distance, recent runs and the latest route, are shown in Home Assistant on a **Running** tab (see `docs/ha`). Every other sport has its own totals sensors too.
 
 ### Nutrition and body
-- Barcode scanner (phone camera) and text search, backed by **Open Food Facts** — no API key.
+- Barcode scanner (phone camera) and text search (UK products first, worldwide when the UK has none), backed by **Open Food Facts** — no API key.
 - Meals: Breakfast, Lunch, Dinner, Snacks, **Ride fuel** and **Recovery**.
 - **Recent foods per meal** — pick *Add* on a meal and see what you most often (and most recently) log for that meal.
 - **Saved meals** and **recipes**, **Go-Tos** (favourites), **My Foods** (your own foods, per-100 g).
