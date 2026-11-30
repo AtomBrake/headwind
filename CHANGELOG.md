@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.73-beta] - 2026-11-30
+
 ### Changed
 - **The dashboard's Sync button syncs everything, not only Garmin.** It now also syncs every linked friend (the same sync the automatic one runs, in the background) and reads Home Assistant's weigh-ins and weather, whichever of those you've set up. It waits for the friends' sync to finish, then says how many activities came in from all of them, and reloads the page if any did. Before this, it said Garmin wasn't configured on an instance without Garmin, even with friends linked. If one source fails, the others still sync: the button says so, and hovering over it shows the errors.
 - **The README's pictures are new, from the demo's made-up data.** Every screenshot and banner had come from upstream's old demo, from before 0.7. They're now taken from the public demo's generated data (a fictional rider in four national parks, no real tracks), with the pages as they are now. New ones show the Activities list, a run, a swim, light mode, Routes and a route, Goals, Challenges, Settings → Features and Tasks. The wizard's pictures follow its six steps, with the outside-address step that was missing. `scripts/screenshots.py` takes them all again in about three minutes: it copies a demo build to a temporary folder, moves its dates on to end today, cuts its outward links, serves it on a free local port and drives the pages with Playwright, at desktop size and at phone size. The banners are made from the pictures it has just taken.
