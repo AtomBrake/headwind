@@ -103,7 +103,7 @@ SAFE_READS = {
     'settings.index',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
-_STATIC = ('static', 'avatar_files')
+_STATIC = ('static', 'avatar_files', 'root_icon')
 
 
 def decide(method, endpoint):
