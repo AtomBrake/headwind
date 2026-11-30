@@ -214,6 +214,14 @@
 </div>
 {% endif %}
 
+{% set trails_counted = trails | rejectattr('excluded') | list %}
+{% if trails_counted %}
+{# The trail challenges it counts for, where they're seen: the Trail challenges card further down has Leave it out #}
+<div class="link-chips">
+  {% for t in trails_counted %}<a class="link-chip" href="{{ url_for('challenges.race', cid=t.id) }}">🧭 {{ t.name }}: {{ t.trail_m | fmt_dist }} of the trail</a>{% endfor %}
+</div>
+{% endif %}
+
 <!-- Stats grid: what fits the sport (services/activity_detail.view): pace on foot and in the pool, runs and vertical on a ski day, no climb on the water -->
 {% set pl = detail.pool %}{% set ski = detail.ski %}
 {% set moved = activity.distance and activity.distance > 0 %}{# yoga, weights, a session with no distance: no distance, speed or climb to show #}

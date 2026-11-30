@@ -1220,6 +1220,9 @@ def _every_start(db):
                       "the segment was made on; the stop still counts in its time. A wait at the top before setting off, or at the bottom after "
                       "finishing, no longer counts in it.")
         db.commit()
+    from services.trail import rework as _trail_rework
+    _trail_rework(db)                                   # trail challenges worked out by an older matcher: again, in the worker
+    db.commit()
     res = _moving_time.repair_paused(db)
     if res.get('fixed'):
         n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600

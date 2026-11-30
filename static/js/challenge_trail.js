@@ -1,6 +1,6 @@
 // A trail challenge's map (templates/challenge_trail.html): the trail in grey, each rider's done stretches in their colour (all of them,
 // widest underneath so each shows, or one picked in "Show"), its start and finish. A click on a done stretch lists the activities that
-// followed it there, as the heatmap's click does, and draws what each of them covered.
+// followed it there, as the heatmap's click does, and draws what each of them covered; the pointer over one in the list draws its whole track.
 var trailMapState = null;
 
 function trailSlice(line, cum, a, b) {
@@ -102,8 +102,8 @@ function trailPickList(hits) {
     sub.className = 'pick-sub';
     sub.textContent = bits.join(' · ');
     a.append(name, sub);
-    a.addEventListener('mouseenter', function () { trailEmphasise(n); });
-    a.addEventListener('mouseleave', function () { trailEmphasise(null); });
+    a.addEventListener('mouseenter', function () { trailEmphasise(n); trailWhole(h, n); });
+    a.addEventListener('mouseleave', function () { trailEmphasise(null); trailWhole(null); });
     box.appendChild(a);
   });
   return box;
@@ -133,6 +133,34 @@ function trailEmphasise(n) {
   });
 }
 
+// The whole track of the one the pointer is over, to compare with the trail: the page has only the stretches each covered, so it's fetched
+// the first time (a thinned line, as the heatmap draws it) and kept. Light edged dark (dark edged light on a dark page), under its own
+// stretches, over everything else.
+var trailTracks = {};                    // activity id → [[lat, lng], ...], or a promise of it while it's fetched
+var trailWholeId = null;                 // whose track is drawn, or about to be
+
+function trailWhole(h, n) {
+  var group = trailMapState.whole;
+  group.clearLayers();
+  trailWholeId = h ? h.act.id : null;
+  if (!h) return;
+  var id = h.act.id, got = trailTracks[id];
+  function draw(pts) {
+    if (trailWholeId !== id || !pts || pts.length < 2) return;      // the pointer has moved on since
+    L.polyline(pts, { color: cssVar('--text'), weight: 6, opacity: 0.8, interactive: false }).addTo(group);       // a plain line, not a rider's
+    L.polyline(pts, { color: cssVar('--card-bg'), weight: 2.5, opacity: 1, interactive: false }).addTo(group);    // colour: it's no stretch
+    trailEmphasise(n);                   // its stretches back on top
+  }
+  if (Array.isArray(got)) { draw(got); return; }
+  if (!got) {
+    got = trailTracks[id] = fetch('/challenges/' + trailMapState.data.id + '/trail-track?activity=' + encodeURIComponent(id))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return (trailTracks[id] = (j && j.line) || []); })
+      .catch(function () { delete trailTracks[id]; return null; });      // offline for a moment: tried again next time
+  }
+  got.then(draw);
+}
+
 function trailTolerance(e) {
   var pointer = e.originalEvent && e.originalEvent.pointerType;
   return (pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches) ? 14 : 6;     // a finger is less exact than a mouse
@@ -148,7 +176,8 @@ function trailTolerance(e) {
   var first = data.line[0], last = data.line[data.line.length - 1];
   L.circleMarker(first, { color: cssVar('--success'), fillColor: cssVar('--success'), fillOpacity: 1, radius: 6 }).addTo(map).bindTooltip('Start');
   L.marker(last, { icon: L.divIcon({ html: '<div style="font-size:18px;line-height:1;">🏁</div>', className: '', iconAnchor: [9, 18] }) }).addTo(map);
-  trailMapState = { map: map, data: data, layer: L.layerGroup().addTo(map), picks: L.layerGroup().addTo(map), px: null, zoom: null };
+  trailMapState = { map: map, data: data, layer: L.layerGroup().addTo(map), whole: L.layerGroup().addTo(map),
+                   picks: L.layerGroup().addTo(map), px: null, zoom: null };
   map.fitBounds(L.latLngBounds(data.line), { padding: [20, 20] });
   trailDraw();
 
@@ -158,7 +187,7 @@ function trailTolerance(e) {
     L.popup({ className: 'map-pick', maxWidth: 320, minWidth: 220, maxHeight: 300 }).setLatLng(e.latlng).setContent(trailPickList(hits)).openOn(map);
     trailHighlight(hits);              // after openOn, which closes the last popup and with it the last highlight
   });
-  map.on('popupclose', function () { trailMapState.picks.clearLayers(); trailPicked = []; });
+  map.on('popupclose', function () { trailMapState.picks.clearLayers(); trailPicked = []; trailWhole(null); });
 
   // A hand over a done stretch, which can be clicked; checked once a frame at most, not while dragging or over the popup
   var hoverAt = null, dragging = false;

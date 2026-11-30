@@ -60,7 +60,7 @@
   </select></label>
   {% endif %}
   <div id="trailMap" style="height:420px;margin-top:0.4rem;"></div>
-  <p class="hint">Grey: the trail. Each rider’s done stretches in their own colour; click one for the activities that did it. A start dot and the 🏁 finish.</p>
+  <p class="hint">Grey: the trail. Each rider’s done stretches in their own colour; click one for the activities that did it, and point at one of those to see its whole track. A start dot and the 🏁 finish.</p>
 </div>
 
 <div class="card" style="margin-bottom:1rem;">
@@ -81,7 +81,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within about 50 m, either way; a stretch done twice counts once, and a walk that crosses the trail covers nothing. Ranked by distance covered; the first to finish the whole trail wins.</p>
+  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within about 50 m, either way, or goes a short way beside it and comes back to it further on; a stretch done twice counts once, and a walk that crosses the trail covers nothing. Ranked by distance covered; the first to finish the whole trail wins.</p>
   {% else %}
   <p class="hint">Nobody is in it yet.</p>
   {% endif %}
