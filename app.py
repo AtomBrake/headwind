@@ -466,7 +466,8 @@ def create_app():
                'friends.feed', 'friends.riders_list', 'import_rides.api_upload_ride',
                'friends.foods_feed', 'friends.food_image', 'avatar_files',
                'friends.connect_relay', 'friends.connect_answer',     # link requests between friends' Headwinds (services/connect.py)
-               'live_share.page', 'live_share.data'}       # a live tracking link, for whoever the rider sent it to
+               'live_share.page', 'live_share.data',       # a live tracking link, for whoever the rider sent it to
+               'root_icon'}                                # /favicon.ico and /apple-touch-icon*.png, asked for before any login
 
     # The phone app authenticates with a per-device Bearer token (services/device_auth.py) instead of a login session — accepted
     # only on the app's own API paths, never on the web pages.
@@ -657,6 +658,16 @@ def create_app():
     def inject_rider_mode():
         from services.rider_mode import multi_rider, owner_rider_id
         return {'multi_rider': multi_rider(), 'owner_rider_id': owner_rider_id()}
+
+    # Browsers ask for these at the site root whatever the page links (Safari tries both apple-touch-icon names, and a page
+    # that isn't HTML has no <link> at all): answer with the files in static/ instead of a 404.
+    @app.route('/favicon.ico')
+    @app.route('/apple-touch-icon.png')
+    @app.route('/apple-touch-icon-precomposed.png')
+    def root_icon():
+        from flask import send_from_directory
+        name = 'favicon.ico' if request.path == '/favicon.ico' else 'apple-touch-icon.png'
+        return send_from_directory(app.static_folder, name, max_age=86400)
 
     # Packaged/desktop installs keep photos in the user's data folder instead of the app folder (AVATAR_DIR); serve them at
     # the same /static/avatars/ URLs the templates already use.

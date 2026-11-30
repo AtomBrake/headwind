@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **The site icon at the addresses browsers try on their own.** Safari and others ask for `/favicon.ico`, `/apple-touch-icon.png` and `/apple-touch-icon-precomposed.png` at the root, whatever the page links to, and got a 404. They now get Headwind's icon, signed in or not, which also shows when the site is added to an iPhone's home screen.
+
 ## [0.7.72-beta] - 2026-11-30
 
 ### Added
