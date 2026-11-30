@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **The README's pictures are new, from the demo's made-up data.** Every screenshot and banner had come from upstream's old demo, from before 0.7. They're now taken from the public demo's generated data (a fictional rider in four national parks, no real tracks), with the pages as they are now. New ones show the Activities list, a run, a swim, light mode, Routes and a route, Goals, Challenges, Settings → Features and Tasks. The wizard's pictures follow its six steps, with the outside-address step that was missing. `scripts/screenshots.py` takes them all again in about three minutes: it copies a demo build to a temporary folder, moves its dates on to end today, cuts its outward links, serves it on a free local port and drives the pages with Playwright, at desktop size and at phone size. The banners are made from the pictures it has just taken. The food-search picture is still the old one: Open Food Facts' search currently refuses Headwind's request, so it would show no results.
+
 ### Fixed
 - **The site icon at the addresses browsers try on their own.** Safari and others ask for `/favicon.ico`, `/apple-touch-icon.png` and `/apple-touch-icon-precomposed.png` at the root, whatever the page links to, and got a 404. They now get Headwind's icon, signed in or not, which also shows when the site is added to an iPhone's home screen.
 

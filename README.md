@@ -16,7 +16,7 @@ Press **Enter the demo**: no sign-up, no password. A made-up athlete's two years
 
 Built on [lordmaa's original Headwind](https://github.com/lordmaa/headwind), and now a separate project going its own way: see [Where Headwind came from](#where-headwind-came-from). Found a bug or want something added? [Open an issue](../../issues).
 
-<img src="docs/promo/headwind-hero.jpg" alt="Headwind: your rides, your data. A self-hosted cycling archive." width="900">
+<img src="docs/promo/headwind-hero.jpg" alt="Headwind: every sport, your data. A self-hosted training and health app." width="900">
 
 
 
@@ -106,9 +106,9 @@ Please [open an issue](../../issues) for anything: a bug, something confusing, a
 
 ## A quick tour
 
-> All images: demo data — a fictional rider "Alex" riding real roads around Hathersage, Castleton, Edale and Bakewell. They were taken before the 0.7 releases, so some pages now look a little different (one shared style across the app, light mode, every sport) and newer pages such as Activities, Goals and Tasks aren't pictured yet.
+> All images: the [public demo](#public-demo)'s made-up data, a fictional rider "Alex" with generated activities in the Peak District, the Lake District, Snowdonia and the Yorkshire Dales. `scripts/screenshots.py` takes them all again from a demo build, so they can be kept up to date.
 
-<img src="docs/promo/riding-analytics.jpg" alt="Built around the riding: every ride, and everywhere you've ridden" width="900">
+<img src="docs/promo/riding-analytics.jpg" alt="Every activity, every place: maps, segments, best efforts and a heatmap of the lot" width="900">
 
 ### Dashboard
 Lifetime totals, a 12-week performance chart you can flip between distance, elevation, speed and calories, your goals, and your recent activities with a sport filter.
@@ -135,7 +135,7 @@ Speed (or pace) over time, monthly distance, year-on-year, length distribution, 
 
 <img src="docs/screenshots/analytics.jpg" alt="Analytics" width="900">
 
-<img src="docs/promo/performance-context.jpg" alt="The stuff around the ride matters too: recovery, bodyweight and nutrition beside your cycling data" width="900">
+<img src="docs/promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Nutrition
 A diary built for speed: barcode scan, per-meal recent foods, saved meals, hydration, macro rings, and calorie goals that include what you burn training.
@@ -197,79 +197,124 @@ Add your bikes, shoes and other kit (with photos) and give each kind of activity
 
 ## Every page and feature
 
-All 68 screens below use the same synthetic demo data (a fictional rider on real roads). Open a group to browse it.
+All 78 screens below use the same made-up demo data. Open a group to browse it.
 
 <details>
-<summary><b>Riding</b> (12 screens)</summary>
+<summary><b>Activities</b> (17 screens)</summary>
 
-**Dashboard: lifetime totals, a 12-week performance chart (distance, elevation, speed, calories) and your recent rides.**
+**Dashboard: your goals, totals for every sport, gear that needs attention, and a sport filter.**
 
-<img src="docs/screenshots/dashboard.jpg" alt="Dashboard: lifetime totals, a 12-week performance chart (distance, elevation, speed, calories) and your recent rides." width="800">
+<img src="docs/screenshots/dashboard.jpg" alt="Dashboard: your goals, totals for every sport, gear that needs attention, and a sport filter." width="800">
 
-**Ride detail: satellite map, elevation and heart-rate charts, cadence, weather at the start and a headwind/tailwind/crosswind call.**
+**Activities: every sport in one list, by year and month, with search and filters.**
 
-<img src="docs/screenshots/ride-detail.jpg" alt="Ride detail: satellite map, elevation and heart-rate charts, cadence, weather at the start and a headwind/tailwind/crosswind call." width="800">
+<img src="docs/screenshots/activities.jpg" alt="Activities: every sport in one list, by year and month, with search and filters." width="800">
 
-**A full ride page with the AI coach's analysis, segment efforts and ride notes.**
+**A ride: satellite map with direction arrows, and elevation, heart rate, speed, power and cadence charts against distance or time.**
 
-<img src="docs/screenshots/ride-detail-ai.jpg" alt="A full ride page with the AI coach's analysis, segment efforts and ride notes." width="800">
+<img src="docs/screenshots/ride-detail.jpg" alt="A ride: satellite map with direction arrows, and elevation, heart rate, speed, power and cadence charts against distance or time." width="800">
 
-**Creating a segment: slide the start and finish markers along the ride, then name it.**
+**The top of a ride: its type, bike, stats and the weather at the start, with a headwind/tailwind/crosswind call.**
 
-<img src="docs/screenshots/ride-create-segment.jpg" alt="Creating a segment: slide the start and finish markers along the ride, then name it." width="800">
+<img src="docs/screenshots/gear-ride-bike.jpg" alt="The top of a ride: its type, bike, stats and the weather at the start, with a headwind/tailwind/crosswind call." width="800">
 
-**Segments list with efforts and difficulty.**
+**Further down: Same route, segment efforts, notes and the AI coach's analysis.**
 
-<img src="docs/screenshots/segments.jpg" alt="Segments list with efforts and difficulty." width="800">
+<img src="docs/screenshots/ride-detail-ai.jpg" alt="Further down: Same route, segment efforts, notes and the AI coach's analysis." width="800">
 
-**Segment leaderboard: every effort ranked, your trend over time, and linked friends' efforts on the same board.**
+**A run: pace instead of speed, splits per km, and cadence in steps a minute.**
 
-<img src="docs/screenshots/segment-leaderboard.jpg" alt="Segment leaderboard: every effort ranked, your trend over time, and linked friends' efforts on the same board." width="800">
+<img src="docs/screenshots/run-detail.jpg" alt="A run: pace instead of speed, splits per km, and cadence in steps a minute." width="800">
 
-**GPS heatmap of everywhere you've ridden, run, walked or swum, filterable by date range and sport.**
+**A pool swim: pace per 100 m, typed in by hand or from a watch.**
 
-<img src="docs/screenshots/heatmap.jpg" alt="GPS heatmap of everywhere you've ridden, run, walked or swum, filterable by date range and sport." width="800">
+<img src="docs/screenshots/swim-detail.jpg" alt="A pool swim: pace per 100 m, typed in by hand or from a watch." width="800">
 
-**The same heatmap on satellite imagery (also Dark, Light, topographic and cycling maps, with HD export).**
+**Creating a segment: slide the start and finish markers along the activity, then name it.**
 
-<img src="docs/screenshots/heatmap-satellite.jpg" alt="The same heatmap on satellite imagery (also Dark, Light, topographic and cycling maps, with HD export)." width="800">
+<img src="docs/screenshots/ride-create-segment.jpg" alt="Creating a segment: slide the start and finish markers along the activity, then name it." width="800">
 
-**Analytics: best efforts, climbing records, speed trend, monthly distance, distribution, weather scatters, and more.**
+**Segments, for rides and on foot, with efforts and your best times.**
 
-<img src="docs/screenshots/analytics.jpg" alt="Analytics: best efforts, climbing records, speed trend, monthly distance, distribution, weather scatters, and more." width="800">
+<img src="docs/screenshots/segments.jpg" alt="Segments, for rides and on foot, with efforts and your best times." width="800">
 
-**Profile and trophy case: lifetime stats, segment PRs, best efforts and badges.**
+**A segment: every effort ranked, your trend over time, and linked friends' efforts on the same board.**
 
-<img src="docs/screenshots/profile.jpg" alt="Profile and trophy case: lifetime stats, segment PRs, best efforts and badges." width="800">
+<img src="docs/screenshots/segment-leaderboard.jpg" alt="A segment: every effort ranked, your trend over time, and linked friends' efforts on the same board." width="800">
 
-**Import: drop in .fit / .gpx / .tcx files or a full Strava export zip.**
+**The heatmap of everywhere you've been, filterable by date range, sport and whose activities.**
 
-<img src="docs/screenshots/import.jpg" alt="Import: drop in .fit / .gpx / .tcx files or a full Strava export zip." width="800">
+<img src="docs/screenshots/heatmap.jpg" alt="The heatmap of everywhere you've been, filterable by date range, sport and whose activities." width="800">
+
+**The same heatmap on satellite imagery (also grey, topographic and cycling maps, with HD export).**
+
+<img src="docs/screenshots/heatmap-satellite.jpg" alt="The same heatmap on satellite imagery (also grey, topographic and cycling maps, with HD export)." width="800">
+
+**Analytics: best times and records for each sport, climbing, trends, distributions and weather scatters.**
+
+<img src="docs/screenshots/analytics.jpg" alt="Analytics: best times and records for each sport, climbing, trends, distributions and weather scatters." width="800">
+
+**Profile: lifetime stats, segment PRs and best efforts.**
+
+<img src="docs/screenshots/profile.jpg" alt="Profile: lifetime stats, segment PRs and best efforts." width="800">
+
+**Import: drop in .fit, .gpx and .tcx files or a whole Strava export zip.**
+
+<img src="docs/screenshots/import.jpg" alt="Import: drop in .fit, .gpx and .tcx files or a whole Strava export zip." width="800">
+
+**Light mode: every page follows your device, or pick Light or Dark in Settings.**
+
+<img src="docs/screenshots/ride-detail-light.jpg" alt="Light mode: every page follows your device, or pick Light or Dark in Settings." width="800">
+
+**The dashboard in light mode.**
+
+<img src="docs/screenshots/dashboard-light.jpg" alt="The dashboard in light mode." width="800">
 
 </details>
 
 <details>
-<summary><b>Gear</b> (7 screens)</summary>
+<summary><b>Routes, goals and challenges</b> (5 screens)</summary>
+
+**Routes: every saved route on one map, and a table to search and sort.**
+
+<img src="docs/screenshots/routes.jpg" alt="Routes: every saved route on one map, and a table to search and sort." width="800">
+
+**A route: its map, climb profile, and the activities that followed it.**
+
+<img src="docs/screenshots/route.jpg" alt="A route: its map, climb profile, and the activities that followed it." width="800">
+
+**The route planner: click the map to draw a route on real roads and paths.**
+
+<img src="docs/screenshots/route-planner.jpg" alt="The route planner: click the map to draw a route on real roads and paths." width="800">
+
+**Goals: distance, climbing, time or activity count per week, month or year, for the sports you pick.**
+
+<img src="docs/screenshots/goals.jpg" alt="Goals: distance, climbing, time or activity count per week, month or year, for the sports you pick." width="800">
+
+**Challenges: race linked friends over set dates, on totals, segments or a long trail.**
+
+<img src="docs/screenshots/challenges.jpg" alt="Challenges: race linked friends over set dates, on totals, segments or a long trail." width="800">
+
+</details>
+
+<details>
+<summary><b>Gear</b> (6 screens)</summary>
 
 **Gear: your bikes with photos, odometers and what needs attention (overdue / due / soon).**
 
-<img src="docs/screenshots/gear-overview.jpg" alt="Gear: your bikes with photos, odometers and what needs attention." width="800">
+<img src="docs/screenshots/gear-overview.jpg" alt="Gear: your bikes with photos, odometers and what needs attention (overdue / due / soon)." width="800">
 
-**A bike: odometer, stats, a distance-by-year chart, every part with replace/check wear bars, and the service log.**
+**A bike: odometer, stats, a distance-by-year chart, its sports, parts with wear bars and the service log.**
 
-<img src="docs/screenshots/gear-bike.jpg" alt="A bike: odometer, stats, distance by year, parts with wear bars and the service log." width="800">
+<img src="docs/screenshots/gear-bike.jpg" alt="A bike: odometer, stats, a distance-by-year chart, its sports, parts with wear bars and the service log." width="800">
 
 **On each bike's page: pick a date range and every ride in it goes on that bike (with a live count first).**
 
-<img src="docs/screenshots/gear-bike-assign.jpg" alt="Assign a date range of rides to a bike from the bike's own page." width="800">
+<img src="docs/screenshots/gear-bike-assign.jpg" alt="On each bike's page: pick a date range and every ride in it goes on that bike (with a live count first)." width="800">
 
-**Assign rides to bikes: pick days or a date range on the calendar, choose the bike, see exactly how many rides will change, apply.**
+**Assign rides to bikes: pick days or a date range on the calendar, choose the bike, see how many rides will change, apply.**
 
-<img src="docs/screenshots/gear-assign.jpg" alt="Assign rides to bikes by calendar with a live preview." width="800">
-
-**Every ride has a Bike picker at the top (new rides get your default bike).**
-
-<img src="docs/screenshots/gear-ride-bike.jpg" alt="The Bike picker on a ride." width="800">
+<img src="docs/screenshots/gear-assign.jpg" alt="Assign rides to bikes: pick days or a date range on the calendar, choose the bike, see how many rides will change, apply." width="800">
 
 <p><img src="docs/screenshots/m-gear.jpg" alt="Gear on a phone." width="200" title="Gear on a phone."> <img src="docs/screenshots/m-gear-assign.jpg" alt="Assign rides on a phone." width="200" title="Assign rides on a phone."></p>
 
@@ -378,19 +423,23 @@ All 68 screens below use the same synthetic demo data (a fictional rider on real
 </details>
 
 <details>
-<summary><b>Social, coaching and settings</b> (7 screens)</summary>
+<summary><b>Friends, coaching and settings</b> (9 screens)</summary>
 
-**Friends: your feed token, add a friend by URL + token, and auto-sync.**
+**Friends: who you're linked to, a code for each friend who can read your feed, and adding a friend by their code.**
 
-<img src="docs/screenshots/friends.jpg" alt="Friends: your feed token, add a friend by URL + token, and auto-sync." width="800">
+<img src="docs/screenshots/friends.jpg" alt="Friends: who you're linked to, a code for each friend who can read your feed, and adding a friend by their code." width="800">
 
-**AI Coach: your coaching goals, and bulk analysis of activities by date range.**
+**AI Coach: which sports get notes as they arrive, your coaching goals, and bulk analysis by date range.**
 
-<img src="docs/screenshots/ai-coach.jpg" alt="AI Coach: your coaching goals, and bulk analysis of activities by date range." width="800">
+<img src="docs/screenshots/ai-coach.jpg" alt="AI Coach: which sports get notes as they arrive, your coaching goals, and bulk analysis by date range." width="800">
 
-**Settings, in four sections: You (display, features, profile and goals, calorie burn), Connections (Garmin Connect, Home Assistant, AI provider, maps), Sharing (outside address, contacts for live links, email) and This server (login, backup and restore). The screenshot is from before the regroup.**
+**Settings, in four sections: You (display, features, profile and goals, calorie burn), Connections (Garmin Connect, Home Assistant, AI provider, maps), Sharing (outside address, contacts for live links, email) and This server (login, backup and restore).**
 
-<img src="docs/screenshots/settings.jpg" alt="Settings: display, features, profile, Garmin Connect, Home Assistant, AI provider, maps, outside address, email, login, backup and restore." width="800">
+<img src="docs/screenshots/settings.jpg" alt="Settings, in four sections: You (display, features, profile and goals, calorie burn), Connections (Garmin Connect, Home Assistant, AI provider, maps), Sharing (outside address, contacts for live links, email) and This server (login, backup and restore)." width="800">
+
+**Features: turn off what you don't use, and it leaves the sidebar, the dashboard and the background work.**
+
+<img src="docs/screenshots/settings-features.jpg" alt="Features: turn off what you don't use, and it leaves the sidebar, the dashboard and the background work." width="800">
 
 **Home Assistant: connect with a long-lived token and import health readings.**
 
@@ -399,6 +448,10 @@ All 68 screens below use the same synthetic demo data (a fictional rider on real
 **Pair a phone with a QR code and a per-device token (HTTPS required).**
 
 <img src="docs/screenshots/phones-pairing.jpg" alt="Pair a phone with a QR code and a per-device token (HTTPS required)." width="800">
+
+**Tasks: what's running in the background, what it did lately, and the log when something goes wrong.**
+
+<img src="docs/screenshots/tasks.jpg" alt="Tasks: what's running in the background, what it did lately, and the log when something goes wrong." width="800">
 
 **About: what's in the app.**
 
@@ -421,17 +474,17 @@ All 68 screens below use the same synthetic demo data (a fictional rider on real
 
 <img src="docs/screenshots/wizard-2-units.jpg" alt="Step 2: units." width="800">
 
-**Step 4: Garmin Connect (optional, MFA-capable).**
+**Step 3: the outside address the phone app and friends use (optional).**
 
-<img src="docs/screenshots/wizard-3-garmin.jpg" alt="Step 4: Garmin Connect (optional, MFA-capable)." width="800">
+<img src="docs/screenshots/wizard-3-address.jpg" alt="Step 3: the outside address the phone app and friends use (optional)." width="800">
+
+**Step 4: Garmin Connect (optional, with two-step verification).**
+
+<img src="docs/screenshots/wizard-4-garmin.jpg" alt="Step 4: Garmin Connect (optional, with two-step verification)." width="800">
 
 **Step 5: Home Assistant (optional).**
 
-<img src="docs/screenshots/wizard-4-home-assistant.jpg" alt="Step 5: Home Assistant (optional)." width="800">
-
-**Choosing a health entity from Home Assistant.**
-
-<img src="docs/screenshots/wizard-4b-ha-entity-picker.jpg" alt="Choosing a health entity from Home Assistant." width="800">
+<img src="docs/screenshots/wizard-5-home-assistant.jpg" alt="Step 5: Home Assistant (optional)." width="800">
 
 **Step 6: done.**
 
@@ -440,9 +493,9 @@ All 68 screens below use the same synthetic demo data (a fictional rider on real
 </details>
 
 <details>
-<summary><b>On your phone (the nutrition tracker installs as a PWA)</b> (11 screens)</summary>
+<summary><b>On your phone (the nutrition tracker installs as a PWA)</b> (12 screens)</summary>
 
-<p><img src="docs/screenshots/m-dashboard.jpg" alt="Dashboard." width="200" title="Dashboard."> <img src="docs/screenshots/m-ride-detail.jpg" alt="Ride detail." width="200" title="Ride detail."> <img src="docs/screenshots/m-heatmap.jpg" alt="Heatmap." width="200" title="Heatmap."> <img src="docs/screenshots/m-segment-leaderboard.jpg" alt="Segment leaderboard." width="200" title="Segment leaderboard."> <img src="docs/screenshots/m-recovery.jpg" alt="Recovery." width="200" title="Recovery."> <img src="docs/screenshots/m-nutrition-day.jpg" alt="Diary." width="200" title="Diary."> <img src="docs/screenshots/m-nutrition-add-food.jpg" alt="Add food: recent first." width="200" title="Add food: recent first."> <img src="docs/screenshots/m-nutrition-meal-portion.jpg" alt="Meal portion scaling." width="200" title="Meal portion scaling."> <img src="docs/screenshots/m-nutrition-food-detail.jpg" alt="Weight edit with macros following." width="200" title="Weight edit with macros following."> <img src="docs/screenshots/m-weight-trend.jpg" alt="Weight trend." width="200" title="Weight trend."> <img src="docs/screenshots/m-settings.jpg" alt="Settings." width="200" title="Settings."></p>
+<p><img src="docs/screenshots/m-dashboard.jpg" alt="Dashboard." width="200" title="Dashboard."> <img src="docs/screenshots/m-activities.jpg" alt="Activities." width="200" title="Activities."> <img src="docs/screenshots/m-ride-detail.jpg" alt="A ride." width="200" title="A ride."> <img src="docs/screenshots/m-heatmap.jpg" alt="Heatmap." width="200" title="Heatmap."> <img src="docs/screenshots/m-segment-leaderboard.jpg" alt="Segment leaderboard." width="200" title="Segment leaderboard."> <img src="docs/screenshots/m-recovery.jpg" alt="Recovery." width="200" title="Recovery."> <img src="docs/screenshots/m-nutrition-day.jpg" alt="Diary." width="200" title="Diary."> <img src="docs/screenshots/m-nutrition-add-food.jpg" alt="Add food: recent first." width="200" title="Add food: recent first."> <img src="docs/screenshots/m-nutrition-meal-portion.jpg" alt="Meal portion scaling." width="200" title="Meal portion scaling."> <img src="docs/screenshots/m-nutrition-food-detail.jpg" alt="Weight edit with macros following." width="200" title="Weight edit with macros following."> <img src="docs/screenshots/m-weight-trend.jpg" alt="Weight trend." width="200" title="Weight trend."> <img src="docs/screenshots/m-settings.jpg" alt="Settings." width="200" title="Settings."></p>
 
 </details>
 
