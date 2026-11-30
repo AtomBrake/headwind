@@ -8,10 +8,12 @@ sent (ChallengeTrail), so it travels on the 'challenge' line and every instance 
 thinning a route takes about 9 points a kilometre: the Coast to Coast's line is some 2,700 points, about 60 KB on the feed.
 
 Coverage. The line is cut into PIECE_M pieces by distance along it. Each GPS point of an activity is matched to the nearest place on the trail
-within NEAR_M (looked for near the last one first, so a path that doubles back on itself is followed, not jumped), and two points in a row that
-both are mark the stretch of trail between their two places as covered, when that stretch is about as long as the step between them: a track
-crossing the trail at right angles matches the same place twice and covers nothing, a lone stray point has no partner, and walking it the other
-way covers the same. A piece is done when one activity covers COVER_SHARE of it. Each counting activity's done pieces are TrailCoverage rows; a
+within NEAR_M, and to the place on each other pass of it nearly as near (where the trail goes the same way twice: out and back, a loop's start
+and finish on one road), and two points in a row that both are mark the stretch of trail between their places as covered, when that stretch is
+about as long as the step between them: a track crossing the trail at right angles matches the same place twice and covers nothing, a lone
+stray point has no partner, and walking it the other way covers the same. A track that leaves the trail but stays within BRIDGE_NEAR_M of it
+(the trail drawn on the other side of a river, bad GPS under trees, a path closed round) and comes back to it a short way on covers the stretch
+between, when the way it went is about as long: not a detour, not a short cut. A piece is done when one activity covers COVER_SHARE of it. Each counting activity's done pieces are TrailCoverage rows; a
 rider's are the union of theirs, so a stretch done twice counts once.
 
 When. Triggers queue an activity (TrailPending) whenever its streams are stored or changed, or its sport, date or rider changes: our own
@@ -45,6 +47,11 @@ STEP_SLACK = 1.5         # two points in a row cover the trail between their pla
 STEP_PLUS_M = 2 * SAMPLE_M   # ... plus this, for where each place was rounded to a sample
 CONTINUE_M = 15          # a point is put on the part of the trail nearest the last point's place when that is within this of its nearest
 LEG_GAP_M = 3 * SAMPLE_M     # ... places in reach further apart than this along the trail are two passes of it, not one
+BRIDGE_NEAR_M = 150      # a track that leaves the trail but stays this near it, and comes back to it ...
+BRIDGE_M = 500           # ... no further than this along it, covers the stretch between ...
+BRIDGE_SLACK = 1.3       # ... when the way it went is no more than this times that stretch (not a detour) ...
+BRIDGE_PLUS_M = 2 * NEAR_M   # ... plus this, for leaving and coming back at an angle ...
+BRIDGE_CUT = 1.1         # ... and that stretch no more than this times the way it went, plus STEP_PLUS_M (not a short cut)
 TWIN_M = 12              # two passes of the trail this close are one path walked twice (a spur out and back): covering one covers both
 SIMPLIFY_M = 5           # the line as kept and sent: within this of the route's own points
 MAX_POINTS = 10_000      # a line with more is thinned further: 230 KB at most on a 'challenge' line
@@ -52,6 +59,7 @@ MAX_EXCLUDED = 5_000     # unticks on one rider's line
 INLINE_MAX = 5           # settle() works this many queued activities in place; more go to the worker
 _K = 6_371_000 * 3.141592653589793 / 180       # metres in a degree of latitude
 JOB = 'trail_cover'
+MATCHER = 2              # how covered() works: a trail worked out another way is worked out again (rework). 2: every pass, bridging
 
 
 def ensure_schema(db):
@@ -63,8 +71,11 @@ def ensure_schema(db):
         distanceM   REAL NOT NULL,                -- worked out here from the line, not taken from a friend's line
         line        TEXT NOT NULL,                -- [[lat, lng, ele or null], ...] as sent: every instance cuts the same pieces from it
         routeId     INTEGER,                      -- the saved route it was made from, on the instance that started it
-        finishers   TEXT                          -- JSON: the riders here noted as having finished (note_finishers); NULL: not looked yet
+        finishers   TEXT,                         -- JSON: the riders here noted as having finished (note_finishers); NULL: not looked yet
+        matcher     INTEGER                       -- MATCHER its coverage was worked out with; another (NULL: before 0.7.71) is worked out again
     )''')
+    if 'matcher' not in {r[1] for r in db.execute('PRAGMA table_info(ChallengeTrail)')}:
+        db.execute('ALTER TABLE ChallengeTrail ADD COLUMN matcher INTEGER')
     db.execute('''CREATE TABLE IF NOT EXISTS TrailCoverage (
         challengeId INTEGER NOT NULL,
         activityId  TEXT NOT NULL,
@@ -187,6 +198,9 @@ class Geometry:
             self.grid.setdefault(key, []).append(smp)
         for gx, gy in self.grid:
             self.near.update((gx + i, gy + j) for i in (-1, 0, 1) for j in (-1, 0, 1))
+        self.wide = {}                                      # the samples by BRIDGE_NEAR_M square, for within()
+        for smp in self.samples:
+            self.wide.setdefault((int(smp[1] // BRIDGE_NEAR_M), int(smp[2] // BRIDGE_NEAR_M)), []).append(smp)
         self.twins = self._twins()
         self.box = tracks.box_of([p[:2] for p in line], NEAR_M)
         spaced = [self.point_at(s) for s in range(0, int(self.length) + 1, PIECE_M)] + [tuple(line[-1][:2])]
@@ -205,6 +219,12 @@ class Geometry:
             if hits:
                 out.setdefault(self.piece_of(s), []).append((s, hits))
         return out
+
+    def within(self, x, y, m):
+        """Is the point x, y within m metres (BRIDGE_NEAR_M at most) of the trail?"""
+        gx, gy, m2 = int(x // BRIDGE_NEAR_M), int(y // BRIDGE_NEAR_M), m * m
+        return any((sx - x) ** 2 + (sy - y) ** 2 <= m2 for i in (-1, 0, 1) for j in (-1, 0, 1)
+                   for _, sx, sy in self.wide.get((gx + i, gy + j), ()))
 
     def piece_of(self, s):
         return min(self.n - 1, int(s // PIECE_M))
@@ -239,55 +259,85 @@ def geometry(line_text):
     return _geometry(line_text)
 
 
+def _places(geom, x, y):
+    """Where on the trail a point at x, y is: the place on each pass of it in reach (NEAR_M) that is nearly as near (CONTINUE_M) as the
+    nearest, as a list of metres along it; [] off the trail. More than one is the trail passing here twice (out and back, a path doubling
+    back, a loop's start and finish on the same road): the point is on each, and which one the activity is following is for the steps either
+    side of it to say (covered). Places in reach run along the trail in passes; within a pass, the nearest (round a hairpin the passes are
+    one, and the place moves on with the point)."""
+    gx, gy = int(x // NEAR_M), int(y // NEAR_M)
+    if (gx, gy) not in geom.near:
+        return []
+    near2 = NEAR_M * NEAR_M
+    cands = []
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            for s, sx, sy in geom.grid.get((gx + i, gy + j), ()):
+                d2 = (sx - x) ** 2 + (sy - y) ** 2
+                if d2 <= near2:
+                    cands.append((s, d2))
+    if len(cands) < 2:
+        return [c[0] for c in cands]
+    cands.sort()
+    passes = [[cands[0]]]
+    for c in cands[1:]:
+        if c[0] - passes[-1][-1][0] > LEG_GAP_M:
+            passes.append([c])
+        else:
+            passes[-1].append(c)
+    nearest = [min(p, key=lambda c: c[1]) for p in passes]
+    lim = (min(c[1] for c in nearest) ** 0.5 + CONTINUE_M) ** 2
+    return [c[0] for c in nearest if c[1] <= lim]
+
+
+def _steps(was, now, step):
+    """The stretches of trail between two points' places (_places) that a move of `step` metres covers: from each place now, back to the
+    nearest place before, when that's about as far along the trail as the move (STEP_SLACK, STEP_PLUS_M)."""
+    out = []
+    for s in now:
+        s0 = min(was, key=lambda w: abs(w - s))
+        if abs(s - s0) <= STEP_SLACK * step + STEP_PLUS_M:
+            out.append((min(s, s0), max(s, s0)))
+    return out
+
+
 def covered(geom, latlng):
     """The pieces of the trail one track covers (see the module's docstring): a set of piece indexes."""
-    near2 = NEAR_M * NEAR_M
-    grid, near, lng0 = geom.grid, geom.near, geom.lng0
+    lng0 = geom.lng0
     spans = []
-    prev = None                                          # (s, x, y) of the last point, when it was on the trail
+    prev = None                     # (places, x, y) of the last point, when it was on the trail
+    left = None                     # (places, metres travelled) of the last point on the trail, while the track is off it but near (bridging)
+    path, last = 0.0, None          # metres travelled so far; x, y of the last point
     for p in latlng:
         try:
             lat, lng = float(p[0]), float(p[1])
         except (TypeError, ValueError, IndexError):
-            prev = None
+            prev = left = last = None
             continue
         x, y = (lng - lng0) * _K * cos(radians(lat)), lat * _K
-        gx, gy = int(x // NEAR_M), int(y // NEAR_M)
-        if (gx, gy) not in near:
+        if last is not None:
+            path += hypot(x - last[0], y - last[1])
+        last = (x, y)
+        here = _places(geom, x, y)
+        if not here:
+            if prev is not None:
+                left = (prev[0], path - hypot(x - prev[1], y - prev[2]))
             prev = None
+            if left is not None and (path - left[1] > BRIDGE_SLACK * BRIDGE_M + BRIDGE_PLUS_M or not geom.within(x, y, BRIDGE_NEAR_M)):
+                left = None
             continue
-        cands = []
-        for i in (-1, 0, 1):
-            for j in (-1, 0, 1):
-                for s, sx, sy in grid.get((gx + i, gy + j), ()):
-                    d2 = (sx - x) ** 2 + (sy - y) ** 2
-                    if d2 <= near2:
-                        cands.append((d2, s))
-        if not cands:
-            prev = None
-            continue
-        best = min(cands)
-        s = best[1]
-        if prev is not None and len(cands) > 1:
-            # The places in reach, in runs along the trail: more than one run is the trail passing here twice (out and back, a path
-            # doubling back), and the point stays on the run of the last one's place if that's nearly as near. Within a run, the nearest:
-            # round a hairpin the runs are one, and the place moves on with the point.
-            cands.sort(key=lambda c: c[1])
-            runs = [[cands[0]]]
-            for c in cands[1:]:
-                if c[1] - runs[-1][-1][1] > LEG_GAP_M:
-                    runs.append([c])
-                else:
-                    runs[-1].append(c)
-            if len(runs) > 1:
-                lim = (best[0] ** 0.5 + CONTINUE_M) ** 2
-                run = min((r for r in runs if min(r)[0] <= lim), key=lambda r: min(abs(c[1] - prev[0]) for c in r))
-                s = min(run)[1]
         if prev is not None:
-            step = hypot(x - prev[1], y - prev[2])
-            if abs(s - prev[0]) <= STEP_SLACK * step + STEP_PLUS_M:
-                spans.append((min(s, prev[0]), max(s, prev[0])))
-        prev = (s, x, y)
+            spans += _steps(prev[0], here, hypot(x - prev[1], y - prev[2]))
+        elif left is not None:
+            # Back on the trail after a short way beside it (the trail drawn on the other side of the road, bad GPS under trees, a path
+            # closed round): the stretch between is covered when the way travelled is about as long as it, neither a detour nor a short cut
+            went = path - left[1]
+            for s in here:
+                s0 = min(left[0], key=lambda w: abs(w - s))
+                along = abs(s - s0)
+                if along <= BRIDGE_M and went <= BRIDGE_SLACK * along + BRIDGE_PLUS_M and along <= BRIDGE_CUT * went + STEP_PLUS_M:
+                    spans.append((min(s, s0), max(s, s0)))
+        prev, left = (here, x, y), None
     if not spans:
         return set()
     spans.sort()
@@ -446,6 +496,17 @@ def queue(db, cid, riders=None):
     return jobs.enqueue(db, JOB, args, once=False)
 
 
+def rework(db):
+    """At start: every trail challenge whose coverage was worked out by an older covered() (ChallengeTrail.matcher) is worked out again in the
+    worker, as when it was started. Returns how many were queued. Never raises."""
+    try:
+        stale = [r[0] for r in db.execute('SELECT challengeId FROM ChallengeTrail WHERE matcher IS NOT ?', [MATCHER])]
+        return sum(1 for cid in stale if queue(db, cid) is not None)
+    except Exception:
+        log.warning('Queueing the trail challenges to work out again failed', exc_info=True)
+        return 0
+
+
 def busy(db, cid):
     """Is a challenge's coverage being worked out, or about to be?"""
     for r in db.execute("SELECT args FROM Job WHERE kind=? AND state IN ('queued', 'running')", [JOB]):
@@ -499,6 +560,8 @@ def backfill(db, cid, riders=None, on_batch=None):
         db.commit()
     for aid in had - set(todo):
         db.execute('DELETE FROM TrailCoverage WHERE challengeId=? AND activityId=?', [cid, aid])
+    if not riders:
+        db.execute('UPDATE ChallengeTrail SET matcher=? WHERE challengeId=?', [MATCHER, cid])
     note_finishers(db, challenge_id=cid)
     db.commit()
     return len(todo)
@@ -566,9 +629,10 @@ def store_excluded(db, cid, friend_id, sent):
 # ── Setting one up ──
 
 def set_trail(db, cid, name, line, route_id=None):
-    """The challenge's trail, its line as clean_line or make_line made it. Does not commit."""
-    db.execute('INSERT OR REPLACE INTO ChallengeTrail (challengeId, name, distanceM, line, routeId) VALUES (?,?,?,?,?)',
-               [cid, name[:80], round(_length(line), 1), json.dumps(line, separators=(',', ':')), route_id])
+    """The challenge's trail, its line as clean_line or make_line made it. Its coverage is worked out from here on with this covered(). Does
+    not commit."""
+    db.execute('INSERT OR REPLACE INTO ChallengeTrail (challengeId, name, distanceM, line, routeId, matcher) VALUES (?,?,?,?,?,?)',
+               [cid, name[:80], round(_length(line), 1), json.dumps(line, separators=(',', ':')), route_id, MATCHER])
 
 
 def from_route(db, rider_id, route_id):
@@ -756,6 +820,21 @@ def for_activity(db, act_id):
         out.append({'id': c['id'], 'name': c['name'], 'trail_m': sum(geom.piece_m(k) for k in pieces if k < geom.n),
                     'excluded': bool(c['exId']), 'by': by, 'can_toggle': act['riderId'] == c['riderId'] and not c['exFriend']})
     return out
+
+
+def track_of(db, cid, act_id):
+    """The whole track of an activity that covers some of a trail challenge's trail, for its map (hovering over it in a done stretch's list):
+    its line as the heatmap draws it (ActivityTrack.line, JSON text of [[lat, lng], ...]), made now if it isn't yet. None for an activity
+    that covers none of it: the map shows only those, ours and the friends' in it, from their synced streams."""
+    from services import streams as _streams, tracks
+    if not db.execute('SELECT 1 FROM TrailCoverage WHERE challengeId=? AND activityId=? LIMIT 1', [cid, act_id]).fetchone():
+        return None
+    row = db.execute('SELECT line FROM ActivityTrack WHERE activityId=?', [act_id]).fetchone()
+    if row is None:
+        tracks.store(db, act_id, _streams.load_json(db, act_id))
+        db.commit()
+        row = db.execute('SELECT line FROM ActivityTrack WHERE activityId=?', [act_id]).fetchone()
+    return row['line'] if row and row['line'] else None
 
 
 # ── Finishing ──

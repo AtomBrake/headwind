@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+- **See an activity's whole track from a trail challenge's map.** In the list a click on a done stretch opens, pointing at an activity draws its whole track on the map, in white edged dark, with the stretches it covered on top: where it joined the trail, where it left and where it went in between. It goes again when the pointer leaves. Each track is fetched the first time and kept while the page is open.
+- **A link to the trail challenge near the top of an activity's page.** An activity that counts for a trail challenge has a link to it just above the figures: "🧭 Coast to Coast: 12.4 km of the trail". The Trail challenges card further down still has **Leave it out** and **Count it**, and an activity that's been left out has no link at the top.
+
+### Fixed
+- **Trail challenges count activities that followed the trail as whole stretches, not in bits.** On a test database, an 80 km trail with 1,479 activities on it gained 2,719 pieces (272 km), and short gaps inside an activity's stretches nearly halved. Two causes:
+  - **A short way beside the trail.** A track more than 50 m from the trail broke the stretch, even for a few hundred metres on the other side of a river, under trees or round a closed path. Now, after leaving the trail, coming back to it a little further on covers the stretch between. That holds for up to 500 m of trail, if the track never went more than 150 m from it and went about as far as the trail does. A detour round a field, going further away, or a short cut across a corner still leaves a gap.
+  - **A road the trail takes twice.** Where a loop starts and finishes on the same road, its two recordings can be 15 m apart. Going along it once covered only one of them. Now it covers both, as an out-and-back spur already did.
+  - Every trail challenge is worked out again in the background after the update, the same way as when it was started. On the test database it took 18 s.
+
 ## [0.7.70-beta] - 2026-11-29
 
 ### Added

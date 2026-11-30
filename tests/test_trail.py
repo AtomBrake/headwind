@@ -161,6 +161,72 @@ def test_a_spur_out_and_back_is_covered_both_ways():
     assert len(trail.covered(g, out_only)) >= 2 * 7                                    # its pieces and their twins on the way back
 
 
+def _lakes():
+    """The Lakes Way's Geometry, as start() makes it, without the pair of instances."""
+    return trail.Geometry(trail.make_line([at(s) + [100] for s in range(0, 5001, 50)]))
+
+
+def _km(g, pts):
+    return round(sum(g.piece_m(k) for k in trail.covered(g, pts)) / 1000, 1)
+
+
+def test_a_loop_whose_start_and_finish_share_a_road_covers_both_passes_of_it():
+    """A loop out along a lane and home along it, the way home recorded 15 m beside the way out (further apart than TWIN_M, as two
+    recordings of a road can be): walking the lane once covers both passes of it, not only whichever pass each point was nearest."""
+    pts = [[LAT0, LNG0 + s / KLNG] for s in range(0, 1001, 20)]                          # out east along the lane
+    pts += [[LAT0 + s / KLAT, LNG0 + 1000 / KLNG] for s in range(20, 301, 20)]          # north
+    pts += [[LAT0 + 300 / KLAT, LNG0 + s / KLNG] for s in range(980, -1, -20)]          # west
+    pts += [[LAT0 + s / KLAT, LNG0] for s in range(280, 14, -20)] + [[LAT0 + 15 / KLAT, LNG0]]
+    pts += [[LAT0 + 15 / KLAT, LNG0 + s / KLNG] for s in range(20, 1001, 20)]           # and home east along the lane, 15 m north
+    g = trail.Geometry(trail.clean_line(pts))
+    walked = [[LAT0 + (4 + 3 * (i % 2)) / KLAT, LNG0 + i * 5 / KLNG] for i in range(201)]   # the lane once, wobbling between 4 and 7 m north
+    done = trail.covered(g, walked)
+    assert set(range(10)) <= done                                                   # the way out
+    assert {k for k in done if k >= 23} == set(range(g.n - 10, g.n))                # and the way home
+
+
+def test_a_stretch_beside_the_trail_is_bridged():
+    """Back on the trail after 400 m some 70 m beside it (the trail drawn on the other side of a river, a path closed round): the stretch
+    between counts, as the walk carried on along the trail either side."""
+    g = _lakes()
+    pts = along(0, 1000) + along(1000, 1400, off=70)[1:-1] + along(1400, 2000)
+    assert _km(g, pts) == 2.0
+    gappy = along(0, 1000) + along(1000, 1400, off=70)[1:-1] + along(1400, 1420)    # back on it only for a moment: still bridged
+    assert _km(g, gappy) == 1.4
+
+
+def test_what_isnt_bridged():
+    g = _lakes()
+    far = along(0, 1000) + along(1000, 1400, off=200)[1:-1] + along(1400, 2000)     # too far from the trail: another way
+    assert _km(g, far) == 1.6
+    long_way = along(0, 1000) + along(1000, 1700, off=90)[1:-1] + along(1700, 2600)  # beside it for longer than BRIDGE_M
+    assert _km(g, long_way) == 1.9
+    wander = along(0, 1000) + [at(1000 + 20 * (i % 15), 60 + 4 * (i % 20)) for i in range(60)] + along(1300, 2000)   # round a field
+    assert _km(g, wander) == 1.7
+    corner = along(2000, 2800) + [[LAT0 + y / KLAT, LNG0 + (2800 + y) / KLNG] for y in range(4, 200, 4)] + along(3200, 3600)
+    assert _km(g, corner) == 1.2                                                     # a short cut across the corner, 283 m for 400
+    there_and_back = along(0, 1000) + along(1000, 1300, off=80)[1:] + along(1300, 1000, off=-80) + along(1000, 0)   # a lane beside it
+    assert _km(g, there_and_back) == 1.0                                             # out and back again: back where it left
+
+
+def test_a_trail_worked_out_by_an_older_matcher_is_worked_out_again(pair):
+    tom, _ = pair
+    start(tom)
+    on(tom, lambda d: walk(d, 'w', '2026-03-11', along(0, 1000) + along(1000, 1400, off=70)[1:-1] + along(1400, 2000)))
+    settle(tom)
+    assert km(tom) == 2.0
+    assert on(tom, lambda d: trail.rework(d)) == 0                                   # worked out with this one already
+    c = cid(tom)
+    on(tom, lambda d: (d.execute('UPDATE ChallengeTrail SET matcher=NULL'),
+                       d.execute("DELETE FROM TrailCoverage WHERE pieceIndex BETWEEN 10 AND 13"), d.commit()))   # as the old one left it
+    assert km(tom) == 1.6
+    assert on(tom, lambda d: trail.rework(d)) == 1
+    assert on(tom, lambda d: trail.rework(d)) == 0                                   # queued once
+    jobs.run_queued(tom)
+    assert km(tom) == 2.0
+    assert on(tom, lambda d: d.execute('SELECT matcher FROM ChallengeTrail WHERE challengeId=?', [c]).fetchone()[0]) == trail.MATCHER
+
+
 def test_activities_already_here_count_when_its_started(pair):
     tom, _ = pair
     on(tom, lambda d: walk(d, 'old', '2019-05-01', along(0, 1000)))     # years ago: no start date, so it counts
@@ -397,6 +463,7 @@ def test_the_pages(client):
         d = get_db()
         rid = route(d)
         walk(d, 'w1', '2026-03-11', along(0, 1200))
+        walk(d, 'off', '2026-03-12', along(0, 1200, off=500))                    # nowhere near the trail
         d.commit()
     page = client.get('/challenges/new?kind=trail').get_data(as_text=True)
     assert 'Lakes Way' in page and page_data(page, 'trailNewData')['routes'][0]['id'] == rid
@@ -414,14 +481,21 @@ def test_the_pages(client):
     assert data['riders'][0]['runs'] == [[0, 1200]] and len(data['line']) == len(data['cum'])
     assert [(a['id'], a['runs']) for a in data['riders'][0]['covers']] == [('w1', [[0, 1200]])]
     assert 'From 1.2 km to 5.0 km' in page                                   # the gap (the client is metric)
+    assert data['id'] == c['id']
+    whole = client.get(f'/challenges/{c["id"]}/trail-track?activity=w1')       # the whole track, for hovering over it in a stretch's list
+    assert whole.status_code == 200 and whole.json['line'][0] == [round(x, 5) for x in at(0)] and len(whole.json['line']) >= 2
+    assert client.get(f'/challenges/{c["id"]}/trail-track?activity=off').status_code == 404      # covers none of it
+    assert client.get(f'/challenges/{c["id"]}/trail-track?activity=nonesuch').status_code == 404
     assert 'Open the trail' in client.get('/challenges').get_data(as_text=True)
     assert client.get('/', follow_redirects=True).status_code == 200          # the dashboard's row
 
     act = client.get('/activities/w1').get_data(as_text=True)
     assert 'Trail challenges' in act and 'Leave it out' in act
+    assert f'class="link-chip" href="/challenges/{c["id"]}">🧭 Lakes Way: 1.2 km of the trail</a>' in act      # near the top too
     resp = client.post(f'/challenges/{c["id"]}/trail-exclude', data={'activity': 'w1', 'out': '1', 'next': '/activities/w1'})
     assert resp.status_code == 302 and resp.headers['Location'].endswith('/activities/w1')
-    assert 'Count it' in client.get('/activities/w1').get_data(as_text=True)
+    act = client.get('/activities/w1').get_data(as_text=True)
+    assert 'Count it' in act and 'link-chip' not in act                       # left out: only the card, to count it again
     page = client.get(f'/challenges/{c["id"]}').get_data(as_text=True)
     assert page_data(page, 'trailData')['riders'][0]['runs'] == [] and 'Left out' in page
 

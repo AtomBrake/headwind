@@ -12,7 +12,7 @@ map with each rider's done stretches, the table, the gaps and the activities tha
 (trail_exclude)."""
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
 from database import get_db, query_db
 from services import challenges, connect, goals, place_search, segment_race, trail, whose
@@ -221,12 +221,22 @@ def _trail_view(db, active_rider, rid, c):
     others = iter(TRAIL_COLOURS)
     for o in (path['riders'] if path else []):
         o['colour'] = '--accent' if o['me'] else next(others, '--c-grey')
-    map_data = {'line': path['line'], 'cum': path['cum'],
+    map_data = {'id': c['id'], 'line': path['line'], 'cum': path['cum'],
                 'riders': [{'id': o['rider_id'], 'name': o['name'], 'me': o['me'], 'runs': o['runs'], 'colour': o['colour'], 'covers': o['covers']}
                            for o in path['riders']]} if path else None
     return render_template('challenge_trail.html', active_rider=active_rider, rid=rid, c=c, path=path, me=me, map_data=map_data,
                            link_requests=[r for r in connect.waiting(db) if r['challengeId'] == c['id']], outside=_outside(),
                            error=request.args.get('error'), notice=request.args.get('notice'))
+
+
+@bp.route('/challenges/<int:cid>/trail-track')
+def trail_track(cid):
+    """{line: [[lat, lng], ...]}: the whole track of ?activity=, one that covers some of the trail, drawn when the pointer is over it in a done
+    stretch's list (static/js/challenge_trail.js). 404 for any other."""
+    line = trail.track_of(get_db(), cid, request.args.get('activity') or '')
+    if line is None:
+        abort(404)
+    return current_app.response_class('{"line":' + line + '}', mimetype='application/json')
 
 
 @bp.route('/challenges/<int:cid>/trail-exclude', methods=['POST'])

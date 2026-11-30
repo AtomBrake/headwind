@@ -176,6 +176,8 @@ One layout: the label above the field, a `.hint` below it, and an error in a `.f
 
 `.chip` is a small label on a row or card: `.chip.ok`, `.soon`, `.due`, `.overdue` for wear and status, `.chip.default` for the default bike.
 
+`.link-chip` is a link to what a page's subject is part of, in ordinary words, in a `.link-chips` row near the top: the trail challenges an activity counts for ("🧭 Coast to Coast: 12.4 km of the trail"). The card further down keeps the details and controls.
+
 ## Dates and numbers
 
 Dates go through `fmt_date` (`15 May 2026`), moments Headwind recorded itself (`datetime('now')`, UTC) through `fmt_when` (`24 Oct 2026, 14:05`, at home time), and distances, climbs, speeds and paces through the `services/units.py` filters (`fmt_dist`, `fmt_elev`, `fmt_speed`, `fmt_rate`, `dist_val` …). Page scripts use `window.UNITS`. Never slice an ISO date (`[:10]`) or write your own 1609.344.
