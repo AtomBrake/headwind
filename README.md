@@ -111,7 +111,7 @@ Please [open an issue](../../issues) for anything: a bug, something confusing, a
 <img src="docs/promo/riding-analytics.jpg" alt="Every activity, every place: maps, segments, best efforts and a heatmap of the lot" width="900">
 
 ### Dashboard
-Lifetime totals, a 12-week performance chart you can flip between distance, elevation, speed and calories, your goals, and your recent activities with a sport filter.
+Lifetime totals, a 12-week performance chart you can flip between distance, elevation, speed and calories, your goals, and your recent activities with a sport filter. **Sync** at the top pulls everything in at once: Garmin Connect, Home Assistant's weigh-ins and every linked friend, whichever of those you've set up. It waits for the friends' sync to finish, then says how many activities came in.
 
 <img src="docs/screenshots/dashboard.jpg" alt="Dashboard" width="900">
 

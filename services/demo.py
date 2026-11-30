@@ -78,7 +78,7 @@ SAFE_READS = {
     'challenges.trail_track',       # the track of an activity on a trail challenge's map, as its own page and GPX show it
     'dashboard.activities_page', 'dashboard.dashboard', 'dashboard.history', 'dashboard.index', 'dashboard.workouts_page',
     'data.index',
-    'friends.index', 'friends.sync_status',
+    'friends.index', 'friends.sync_status', 'sync.sync_friends_status',
     'garmin.history_status', 'garmin.sports_page',
     'garmin_page.index',
     'gear.api_calendar', 'gear.api_day_rides', 'gear.assign_page', 'gear.bike', 'gear.bike_form', 'gear.index', 'gear.kit_form', 'gear.kit_page', 'gear.merged_page',
