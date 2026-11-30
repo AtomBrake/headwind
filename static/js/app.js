@@ -28,27 +28,54 @@ document.addEventListener('keydown', function (ev) {
 function setDisplay(id, value) { document.getElementById(id).style.display = value; }
 function toggleHidden(id) { document.getElementById(id).toggleAttribute('hidden'); }
 
+// The dashboard's Sync: Garmin, Home Assistant and every friend (routes/sync.py). The friends' sync runs in the background worker, so the
+// button follows it until it's over, then says how many activities arrived in all and reloads the page if any did.
 function doSync() {
   var btn = document.getElementById('syncBtn');
   if (!btn) return;
+  function activities(n) { return n + ' activit' + (n === 1 ? 'y' : 'ies'); }
+  function done(text, reload) {
+    btn.textContent = text;
+    setTimeout(function () {
+      btn.disabled = false;
+      btn.textContent = 'Sync';
+      if (reload) location.reload();
+    }, 2000);
+  }
+  function finish(data, friends) {
+    var n = (data.synced || 0) + friends;
+    if (data.errors && data.errors.length) {
+      btn.title = data.errors.join('\n');
+      done(n ? 'Synced ' + activities(n) + ', with errors' : data.errors[0], n > 0);
+    } else {
+      btn.title = '';
+      done('Synced ' + activities(n), n > 0);
+    }
+  }
+  function followFriends(data, tries) {
+    fetch('/sync/friends/' + data.friends_job)
+      .then(function (r) { return r.json(); })
+      .then(function (st) {
+        if (!st.running) finish(data, st.synced || 0);
+        else if (tries < 150) setTimeout(function () { followFriends(data, tries + 1); }, 2000);
+        else done('Friends still syncing: see Tasks', (data.synced || 0) > 0);    // a first sync can take minutes
+      })
+      .catch(function () { finish(data, 0); });
+  }
   btn.disabled = true;
   btn.textContent = 'Syncing...';
   fetch('/sync', { method: 'POST' })
     .then(function (r) { return r.json(); })
     .then(function (data) {
-      btn.textContent = data.synced !== undefined
-        ? 'Synced ' + data.synced + ' activit' + (data.synced === 1 ? 'y' : 'ies')
-        : (data.error || 'Error');
-      setTimeout(function () {
-        btn.disabled = false;
-        btn.textContent = 'Sync';
-        if (data.synced) location.reload();
-      }, 2000);
+      if (data.error) return done(data.error, false);
+      if (data.friends_job) {
+        btn.textContent = 'Syncing friends...';
+        followFriends(data, 0);
+      } else {
+        finish(data, 0);
+      }
     })
-    .catch(function () {
-      btn.textContent = 'Error';
-      setTimeout(function () { btn.disabled = false; btn.textContent = 'Sync'; }, 2000);
-    });
+    .catch(function () { done('Error', false); });
 }
 
 function getKudos(rid) {
