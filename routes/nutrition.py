@@ -449,6 +449,14 @@ OFF_FIELDS = (
 )
 
 
+def _first_brand(brands):
+    """search.openfoodfacts.org gives `brands` as a list of tags ('xx:Co-op'); the v2 product API (used by lookup())
+    as a comma-separated string. The first brand, either way, without the tag's language."""
+    brands = brands or ''
+    first = (brands[0] if brands else '') if isinstance(brands, list) else brands.split(',')[0]
+    return re.sub(r'^[a-z]{2}:', '', str(first).strip())
+
+
 def _off_product_to_dict(p):
     name = (p.get('product_name_en') or p.get('product_name') or '').strip()
     if not name:
@@ -457,10 +465,7 @@ def _off_product_to_dict(p):
     kcal = n.get('energy-kcal_100g')
     if kcal is None:  # 0 is a real, legitimate value (water, black coffee) — only missing data means "not found"
         return None
-    # search.openfoodfacts.org returns `brands` as a list; the v2 product API
-    # (used by lookup()) returns it as a comma-separated string — handle both.
-    brands = p.get('brands') or ''
-    brand = (brands[0] if brands else '').strip() if isinstance(brands, list) else brands.split(',')[0].strip()
+    brand = _first_brand(p.get('brands'))
     return {
         'barcode':           p.get('code', ''),
         'name':              name,
@@ -479,39 +484,56 @@ def _off_product_to_dict(p):
     }
 
 
+def _products_from_hits(hits, fetch=None, budget=None):
+    """The search's hits as products, in its order. The search index has no nutrients for most products any more, so a hit
+    without them is filled in from the local copy if that's fresh, else from the product API: every such hit, or only those
+    `fetch(hit)` picks, and only as many as its pace allows within `budget` seconds. Those from the local copy are marked
+    '_kept', for callers to leave out of what they store."""
+    from services import food_cache, off_search
+    deadline = time.monotonic() + budget if budget is not None else None
+    slots, missing = [], []
+    for h in hits:
+        p = _off_product_to_dict(h)
+        code = str(h.get('code') or '')
+        if p is None and code and not h.get('nutriments') and (fetch is None or fetch(h)):
+            p = food_cache.get_by_barcode(code, max_age_days=food_cache.FRESH_DAYS)
+            if p:
+                p.pop('cached', None)
+                p['_kept'] = True
+            else:
+                missing.append(code)
+        slots.append((code, p))
+    got = off_search.products(missing, OFF_FIELDS, deadline=deadline) if missing else {}
+    out = []
+    for code, p in slots:
+        if p is None and code in got:
+            p = _off_product_to_dict({**got[code], 'code': code})
+        if p:
+            out.append(p)
+    return out
+
+
+def _to_store(products):
+    """The products to keep in the local copy: those just fetched, not those read from it."""
+    return [p for p in products if not p.pop('_kept', False)]
+
+
 @bp.route('/api/search')
 def search_food():
-    from services import food_cache
+    from services import food_cache, off_search
     q = request.args.get('q', '').strip()
     if not q:
         return jsonify([])
     food_cache.init_path()
-    off_ok, products = False, []
-    try:
-        # world.openfoodfacts.org/cgi/search.pl (legacy) is prone to 503s under
-        # light load — search.openfoodfacts.org is OFF's current search index.
-        resp = requests.get(
-            'https://search.openfoodfacts.org/search',
-            params={
-                'q':                 q,
-                'page_size':         12,
-                'fields':            OFF_FIELDS,
-                'countries_tags_en': 'United Kingdom',
-            },
-            timeout=4,
-            headers={'User-Agent': 'Headwind-Nutrition/1.0'},
-        )
-        if resp.ok:
-            off_ok = True
-            for hit in resp.json().get('hits', []):
-                p = _off_product_to_dict(hit)
-                if p:
-                    products.append(p)
-    except Exception:
-        log.warning('Open Food Facts search failed', exc_info=True)
+    # UK products first: the country is a filter, so look worldwide only when the UK has nothing by that name
+    hits = off_search.search(q, 12, OFF_FIELDS, uk_only=True, timeout=4)
+    if hits == []:
+        hits = off_search.search(q, 12, OFF_FIELDS, timeout=4)
+    off_ok = hits is not None
+    products = _products_from_hits(hits or [], budget=3)   # the product API's pace: about 7 filled in, if none are kept
 
     if products:
-        food_cache.store(products)  # every product we see is kept for when the API is down
+        food_cache.store(_to_store(products))  # every product we see is kept for when the API is down
     else:
         # API down, or nothing found: fall back to the local copy (flagged so the UI can say so)
         products = food_cache.search(q)
@@ -563,21 +585,14 @@ def lookup(barcode):
     fresh = food_cache.get_by_barcode(barcode, max_age_days=food_cache.FRESH_DAYS)
     if fresh:
         return from_cache(fresh)
-    url = f'https://world.openfoodfacts.org/api/v2/product/{barcode}.json'
-    try:
-        resp = requests.get(
-            url, params={'fields': OFF_FIELDS}, timeout=5,
-            headers={'User-Agent': 'Headwind-Nutrition/1.0'},
-        )
-        data = resp.json() if resp.ok else {}
-        product = _off_product_to_dict(data['product']) if data.get('status') == 1 else None
-        if product:
-            product['barcode'] = barcode
-            food_cache.store([product])
-            sugars = product.pop('_sugars_per_100g', None)
-            return jsonify(_with_quality(_apply_override(product), sugars))
-    except Exception:
-        log.warning('Open Food Facts barcode lookup failed', exc_info=True)
+    from services import off_search
+    found = off_search.product(barcode, OFF_FIELDS)
+    product = _off_product_to_dict(found) if found else None
+    if product:
+        product['barcode'] = barcode
+        food_cache.store([product])
+        sugars = product.pop('_sugars_per_100g', None)
+        return jsonify(_with_quality(_apply_override(product), sugars))
     # API down or product missing there: a stale local copy beats nothing
     stale = food_cache.get_by_barcode(barcode)
     if stale:
@@ -594,24 +609,12 @@ def stock_image():
     name = request.args.get('name', '').strip()
     if not name:
         return jsonify({'image_url': None})
-    try:
-        resp = requests.get(
-            'https://search.openfoodfacts.org/search',
-            params={
-                'q':          name,
-                'page_size':  5,
-                'fields':     'product_name,product_name_en,image_front_small_url,image_front_url,image_url',
-            },
-            timeout=6,
-            headers={'User-Agent': 'Headwind-Nutrition/1.0'},
-        )
-        if resp.ok:
-            for p in resp.json().get('hits', []):
-                img = p.get('image_front_small_url') or p.get('image_front_url') or p.get('image_url')
-                if img:
-                    return jsonify({'image_url': img})
-    except Exception:
-        log.debug('Open Food Facts image lookup failed', exc_info=True)
+    from services import off_search
+    for p in off_search.search(name, 5, 'product_name,product_name_en,image_front_small_url,image_front_url,image_url',
+                               timeout=6) or []:
+        img = p.get('image_front_small_url') or p.get('image_front_url') or p.get('image_url')
+        if img:
+            return jsonify({'image_url': img})
     return jsonify({'image_url': None})
 
 
@@ -701,20 +704,14 @@ def _image_queries(name, brand):
 
 
 def _off_images(q):
-    try:
-        resp = requests.get('https://search.openfoodfacts.org/search', timeout=5,
-                            params={'q': q, 'page_size': 8, 'fields': OFF_FIELDS},
-                            headers={'User-Agent': 'Headwind-Nutrition/1.0'})
-        hits = resp.json().get('hits', []) if resp.ok else []
-    except Exception:
-        return []
+    from services import off_search
     out = []
-    for h in hits:
-        p = _off_product_to_dict(h)
-        url = (p or {}).get('image_url') or h.get('image_front_url') or h.get('image_url')
+    for h in off_search.search(q, 8, OFF_FIELDS) or []:
+        url = h.get('image_front_small_url') or h.get('image_front_url') or h.get('image_url')
         if url:
-            title = f"{p.get('brand', '')} {p.get('name', '')}".strip() if p else ''
-            out.append({'url': url, 'title': title, 'source': 'Open Food Facts'})
+            brand = _first_brand(h.get('brands'))
+            name = (h.get('product_name_en') or h.get('product_name') or '').strip()
+            out.append({'url': url, 'title': f'{brand} {name}'.strip(), 'source': 'Open Food Facts'})
     return out
 
 

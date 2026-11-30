@@ -7,9 +7,7 @@ The item's own calories (from the source app) are never changed — macros are s
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import requests
-
-from services import food_cache
+from services import food_cache, off_search
 
 STOP = {'recipe', 'homemade', 'the', 'and', 'of', 'with', 'in', 'a', 'x', 'raw', 'cooked', 'skin', 'off', 'pack', 'pk'}
 SIZE_RE = re.compile(r'(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b', re.I)
@@ -82,20 +80,35 @@ def _from_recipes(name, kcal):
 
 
 def _search_off(query, uk_only=True):
+    """The search's hits: None = API unreachable or refused (distinct from [] = reachable, no results)."""
     from routes.nutrition import OFF_FIELDS
-    params = {'q': query, 'page_size': 10, 'fields': OFF_FIELDS}
-    if uk_only:
-        params['countries_tags_en'] = 'United Kingdom'
-    try:
-        r = requests.get('https://search.openfoodfacts.org/search', params=params, timeout=6,
-                         headers={'User-Agent': 'Headwind-Nutrition/1.0'})
-        return r.json().get('hits', []) if r.ok else None
-    except Exception:
-        return None  # None = API unreachable (distinct from [] = reachable, no results)
+    return off_search.search(query, 10, OFF_FIELDS, uk_only=uk_only, timeout=6)
+
+
+FETCH_PER_ITEM = 3   # hits whose nutrients are asked of the product API, per item: an import looks up many items, at about one a second
+
+
+def _worth_fetching(qtok):
+    """Picks the hits to fill in from the product API: only those whose wording could pass the match below, each once
+    (the worldwide search finds the UK's products again, and those were weighed already), and no more than FETCH_PER_ITEM,
+    so an import doesn't ask Open Food Facts for every product every search returns."""
+    from routes.nutrition import _first_brand
+    asked = set()
+
+    def pick(hit):
+        name = hit.get('product_name_en') or hit.get('product_name') or ''
+        ctok = _tokens(f"{_first_brand(hit.get('brands'))} {name}")
+        shared = len(qtok & ctok)
+        code = str(hit.get('code'))
+        if not ctok or shared / len(qtok) < 0.75 or shared / len(ctok) < 0.6 or code in asked or len(asked) >= FETCH_PER_ITEM:
+            return False
+        asked.add(code)
+        return True
+    return pick
 
 
 def _from_off(name, kcal, sink=None):
-    from routes.nutrition import _off_product_to_dict, _apply_override
+    from routes.nutrition import _apply_override, _products_from_hits, _to_store
     from services import food_cache
     qtok = _tokens(name)
     if not qtok:
@@ -104,6 +117,7 @@ def _from_off(name, kcal, sink=None):
     query = ' '.join(re.sub(r'\([^)]*\)', ' ', SIZE_RE.sub(' ', name)).split())
 
     best = None
+    worth_fetching = _worth_fetching(qtok)
     for uk_only in (True, False):
         hits = _search_off(query, uk_only)
         if hits is None:  # API down — use the local copy instead
@@ -111,9 +125,9 @@ def _from_off(name, kcal, sink=None):
         else:
             # Same chain every other lookup path uses — otherwise a user's own corrected macros for a barcode
             # get silently ignored here, unlike search/lookup which always route through _apply_override.
-            products = [_apply_override(pp) for pp in (_off_product_to_dict(h) for h in hits) if pp]
+            products = [_apply_override(pp) for pp in _products_from_hits(hits, fetch=worth_fetching)]
             if sink is not None:
-                sink.extend(p for p in products if p)
+                sink.extend(_to_store([dict(p) for p in products]))
         for p in products:
             if not p or p['protein_per_100g'] is None or p['carbs_per_100g'] is None or p['fat_per_100g'] is None:
                 continue

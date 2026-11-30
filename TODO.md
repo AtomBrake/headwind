@@ -36,17 +36,11 @@ The order: the dev branch, then beta and stable channels, then the first stable 
 
 - [ ] **The first stable, public release.** Do it once the two entries above are in place. A checklist of what has to be done first, mostly entries that already exist:
   - [ ] **Mark the repo as its own, not a fork, on GitHub.** See **On GitHub** under **Run this repo as a project of its own** below.
-  - [ ] **Screenshots and promo images:** retaken 2026-11-30; the two pictures left wait on fixes (see that entry).
+  - [x] **Screenshots and promo images:** retaken 2026-11-30, the food search and the ride pictures too once their fixes were in. Retake them before the release itself (**Retake them before each release** under Housekeeping).
   - [ ] **Windows:** decide **One way to install** under P2 first, so the first stable release doesn't ship an install method that's about to be removed.
   - [ ] **README.** Rewrite **Beta status — read this first** and the orange `status-beta` badge for a stable release, keeping a short note on the beta channel. Change "There's no `latest` tag until a release comes out of beta" (Install) and point `docker-compose.yml` and the examples at `:latest`. Explain the channels and how to switch. Read the whole README against the app once more (**Keep the README up to date** below).
   - [ ] **A last review before going public:** the security notes in the README, which still describe the 0.1.0-beta review; the issue forms (they should ask which version and channel); a `SECURITY.md` saying how to report a vulnerability privately; and a `CONTRIBUTING.md` that says PRs go against `dev`.
   - [ ] **Then release** `1.0.0` from the soaked beta, following `docs/RELEASING.md` word for word, and fix the document wherever it's wrong.
-
-### Fixes
-
-- [ ] **Food search finds nothing: Open Food Facts refuses the request** (found 2026-11-30, taking the screenshots). `search_food` in `routes/nutrition.py` sends `countries_tags_en=United Kingdom` to `search.openfoodfacts.org/search`, which now answers 422 ("Extra inputs are not permitted"), so every search falls back to the local cache (`food_cache.search`), which for most words is empty: "porridge oats" gives "No results with calorie data". The same search without that parameter gives 318 hits. Put the country in the query instead if the search-a-licious API takes it there (`countries_tags:"en:united-kingdom"`), or drop it, and add a test that the request has only parameters the API knows. Then retake the food-search picture (**Screenshots and promo images** below).
-
-- [ ] **A ride's first chart is squashed flat beside the map** (found 2026-11-30, taking the screenshots). On a ride with power, the column beside the map (`.map-charts-grid.has-both .charts-col`, a fixed 520 px in `static/css/style.css`) holds the Distance / Time switch and four cards (elevation and heart rate, speed, power, cadence), so each gets about 110 px. The first chart's legend (`makeElevHrChart` in `static/js/activity.js`) then leaves it no room: its line is flat at 0 and both axes read 0, though the data is there. A run has three cards and draws. Give each chart a minimum height and let the column grow past the map, or drop that chart's legend (its axes are coloured already).
 
 ### Housekeeping
 
@@ -55,8 +49,6 @@ The order: the dev branch, then beta and stable channels, then the first stable 
   - Moving over from upstream's 0.8–0.9: see **Test moving from upstream's newest release** below.
   - Done 2026-11-28: the README links this repo's own demo at the top again (**A public demo of this repo's own** under P2, Demo).
   - Done 2026-11-30 (CHANGELOG, Unreleased): every screenshot and banner retaken from the demo's generated data by `scripts/screenshots.py`, with the new pages added and the wizard's six steps. Still to do:
-    - [ ] **The food-search picture.** `nutrition-search-results.jpg` is upstream's old one, as the search shows nothing until **Food search finds nothing** below is fixed. Then `python3 scripts/screenshots.py --only nutrition-search-results`.
-    - [ ] **The ride pictures** (`ride-detail`, `ride-detail-light`, `ride-create-segment`, `m-ride-detail`) show the empty Elevation & Heart Rate chart of **A ride's first chart is squashed flat** below. Take them again once that's fixed.
     - [ ] **Retake them before each release**, and look at every one before committing: `python3 scripts/screenshots.py --build ~/headwind-demo-build/full --python <a venv with requirements.txt>`. Add a shot to `SHOTS` for each new page.
   - [ ] **On GitHub.** The repo is still marked as a fork of lordmaa/headwind. GitHub shows "forked from" under the name, offers **Sync fork** (which would throw away this repo's history, since upstream rewrote its own), opens new PRs against upstream by default, and leaves forks out of code search. Only GitHub Support can detach a fork; the repo keeps its stars, issues and releases. Then add a description, topics and a homepage, and remove the `upstream` remote.
 

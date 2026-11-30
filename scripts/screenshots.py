@@ -225,9 +225,12 @@ def go(path, scroll=None):
     return fn
 
 
+RIDE_MAP_ABOVE = 16     # a ride with power has four charts, and the map grows to their height (801 px): all of it in the picture
+
+
 def _ride_map(pg, k):
     pg.go(f'/activities/{k.ride}')
-    pg.scroll_to('#map')
+    pg.scroll_to('#map', RIDE_MAP_ABOVE)
 
 
 def _food(then=None, ms=900):
@@ -263,7 +266,7 @@ shot('run-detail')(go(lambda k: f'/activities/{k.run}', '#map'))
 def _(pg, k):
     _ride_map(pg, k)
     pg.js('enterSegmentMode()')
-    pg.scroll_to('#map')
+    pg.scroll_to('#map', RIDE_MAP_ABOVE)
 
 
 def _heatmap(pg, k):

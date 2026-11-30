@@ -7,11 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import requests
 from app import create_app
 from database import query_db
-from routes.nutrition import OFF_FIELDS, _off_product_to_dict
-from services import food_cache
+from routes.nutrition import OFF_FIELDS, _products_from_hits, _to_store
+from services import food_cache, off_search
 
 STAPLES = """weetabix porridge oats cornflakes granola muesli bread wholemeal bread white bread bagel crumpet wrap tortilla
 pitta naan rice basmati rice pasta spaghetti noodles couscous potatoes sweet potato chips oven chips beans baked beans
@@ -42,15 +41,9 @@ def main():
         food_cache.init_path()
         before = food_cache.stats()
         for i, q in enumerate(qs, 1):
-            try:
-                r = requests.get('https://search.openfoodfacts.org/search', timeout=8,
-                                 headers={'User-Agent': 'Headwind-Nutrition/1.0'},
-                                 params={'q': q, 'page_size': 15, 'fields': OFF_FIELDS,
-                                         'countries_tags_en': 'United Kingdom'})
-                if r.ok:
-                    food_cache.store([p for p in (_off_product_to_dict(h) for h in r.json().get('hits', [])) if p])
-            except Exception:
-                pass
+            hits = off_search.search(q, 15, OFF_FIELDS, uk_only=True, timeout=8)
+            if hits:   # most come without nutrients, each filled in by the product API at its pace (off_search.PACE)
+                food_cache.store(_to_store(_products_from_hits(hits)))
             if i % 25 == 0:
                 print(f'{i}/{len(qs)} queries, {food_cache.stats()} products cached', flush=True)
             time.sleep(0.4)

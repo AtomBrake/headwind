@@ -760,7 +760,7 @@ function makeElevHrChart(id, elevData, hrData) {
     { series: hrData, values: hrData.values, style: { label: 'HR (bpm)', borderColor: cssVar('--danger'), fill: false, yAxisID: 'yHr' } }
   ], {
     plugins: {
-      legend: { display: true, labels: { color: cssVar('--text-muted'), font: { size: 10 }, boxWidth: 10, padding: 12 } },
+      legend: { display: false },     // the card's title names each line in its colour (templates/activity.html): a legend took the plot's height
       tooltip: { mode: 'index', intersect: false }
     },
     scales: {
