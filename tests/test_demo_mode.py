@@ -230,6 +230,15 @@ def test_rebase_moves_everything_by_whole_weeks_without_collisions(tmp_path):
         demo.rebase_dates(path, 10)
 
 
+def test_rebase_by_any_number_of_days_when_asked(tmp_path):
+    """scripts/screenshots.py moves a copy so it ends today, weekdays or not."""
+    path = _demo_db(tmp_path)
+    demo.rebase_dates(path, 3, whole_weeks=False)
+    c = sqlite3.connect(path)
+    assert c.execute("SELECT startDate FROM Activity").fetchone()[0] == '2026-03-04T08:00:00'
+    assert [r[0] for r in c.execute('SELECT logDate FROM WeightLog ORDER BY logDate')] == ['2026-03-04', '2026-03-05', '2026-03-06', '2026-03-07', '2026-03-08']
+
+
 def test_rebase_if_needed_only_moves_when_a_week_has_passed_and_remembers_it(tmp_path):
     from datetime import date
     path = _demo_db(tmp_path)

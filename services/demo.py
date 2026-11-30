@@ -304,10 +304,12 @@ DATE_COLUMNS = [
 ]
 
 
-def rebase_dates(db_path, days):
-    """Move every dated row forward by `days` (a multiple of 7). Two phases per column (far ahead, then back) so UNIQUE date columns never collide mid-update."""
+def rebase_dates(db_path, days, whole_weeks=True):
+    """Move every dated row forward by `days` (a multiple of 7, unless `whole_weeks` is False, as for scripts/screenshots.py, which wants the data
+    to end today and doesn't mind the weekdays moving). Two phases per column (far ahead, then back) so UNIQUE date columns never collide
+    mid-update."""
     import json as _json
-    if days % 7:
+    if whole_weeks and days % 7:
         raise ValueError('rebase by whole weeks only')
     c = sqlite3.connect(db_path, timeout=60)
     try:

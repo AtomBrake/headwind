@@ -66,6 +66,10 @@ On the machine with the real data, never on the demo's (it gets only the audited
 
 A build takes a few minutes. `pristine.db` goes over as one file (no WAL: the demo opens it read-only) and is swapped in whole.
 
+The README's screenshots and banners come from a build too: `python3 scripts/screenshots.py --build <a build folder that passed its audit>
+--python <the venv's Python>` (Playwright needs to be in the Python that runs it). It serves a copy, without demo mode and its banner, and
+writes `docs/screenshots/` and `docs/promo/`.
+
 ## Run it (a machine on a home network, through a Cloudflare tunnel)
 1. In Cloudflare Zero Trust (Networks, Tunnels), create a tunnel and give it a public hostname whose service is `http://headwind-demo:5001`.
 2. Write `demo/.env` (ignored by git), `chmod 600`:
