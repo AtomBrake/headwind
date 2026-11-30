@@ -168,7 +168,7 @@ def index():
     from services import tz
     from services import backup, downloads, garmin, tasks
     last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
-    from services import contacts, favourites, features, mail, periods, privacy_zones, whose
+    from services import contacts, favourites, features, mail, notify, periods, privacy_zones, whose
     rid = whose.rider_id()
     default_off = features.instance_default()
     email_cfg = mail.config(get_db(), row=s)
@@ -185,7 +185,8 @@ def index():
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
                            feature_groups=features.groups(), features_set=features.stored(rid),
                            features_default=default_off, features_default_labels=[features.BY_KEY[n].label for n in features.NAMES if n in default_off],
-                           period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s))
+                           period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
+                           ntfy=notify.config(s) if s else notify.config())
 
 
 def _place_search_form(s):
@@ -614,6 +615,52 @@ def save_place_search():
     db.commit()
     flash('Place names aren’t looked up now.' if mode == 'off' else 'Place search saved.', 'success')
     return redirect('/settings#place-search')
+
+
+def _ntfy_form(saved):
+    """The Notifications card's values: {'url', 'token'}, a token left blank keeping the saved one. Raises ValueError with the reason."""
+    from services import notify
+    return {'url': notify.clean_url(request.form.get('ntfyUrl')),
+            'token': (request.form.get('ntfyToken') or '').strip() or saved['token']}
+
+
+@bp.route('/ntfy', methods=['POST'])
+def save_ntfy():
+    """Where notifications go through ntfy (services/notify.py): a topic's address, blank for none, and an access token for a server whose
+    topics need one. A token left blank keeps the saved one; a ticked "Remove" clears it."""
+    from services import notify
+    try:
+        cfg = _ntfy_form(notify.config())
+    except ValueError as e:
+        flash(f"Not saved: that address won't work: {e}.", 'error')
+        return redirect('/settings#ntfy')
+    token = None if request.form.get('clear_ntfyToken') else cfg['token']
+    db = get_db()
+    db.execute('INSERT INTO Settings (id, ntfyUrl, ntfyToken) VALUES (1, ?, ?) '
+               'ON CONFLICT(id) DO UPDATE SET ntfyUrl=excluded.ntfyUrl, ntfyToken=excluded.ntfyToken',
+               [cfg['url'] or None, vault.seal(token) if token else None])
+    db.commit()
+    flash('Notifications go to your ntfy topic now.' if cfg['url'] else 'Nothing is sent through ntfy now.', 'success')
+    return redirect('/settings#ntfy')
+
+
+@bp.route('/test-ntfy', methods=['POST'])
+def test_ntfy():
+    """Send one notification to the topic typed into the card (saved or not)."""
+    from services import notify
+    try:
+        cfg = _ntfy_form(notify.config())
+    except ValueError as e:
+        return jsonify({'error': f"That address won't work: {e}"}), 400
+    if not cfg['url']:
+        return jsonify({'error': 'Give your topic’s address first'}), 400
+    base = external_url.get()
+    err = notify.send(cfg['url'], cfg['token'], 'Headwind: a test notification',
+                      'This is a test from Headwind. Goals reached, gear coming due and challenge news will reach you this way.',
+                      f'{base}/settings#ntfy' if base else None)
+    if err:
+        return jsonify({'error': err[0].upper() + err[1:]}), 400
+    return jsonify({'ok': True, 'message': 'Sent: check it arrived, then press Save to keep it'})
 
 
 def _db_path():

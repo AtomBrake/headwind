@@ -391,6 +391,34 @@
     </form>
   </div>
 
+  <!-- Notifications through ntfy (services/notify.py): a topic's address, and a token for a server whose topics need one -->
+  <form method="POST" action="{{ url_for('settings.save_ntfy') }}" class="card" id="ntfy">
+    <div class="card-title">Notifications (ntfy)</div>
+    <p class="hint" style="margin:0 0 0.75rem;"><a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> sends notifications to the
+      ntfy app on your phone or a browser, with no account. Headwind sends these to it: a goal reached, a friend overtaking you in a challenge,
+      a new leader on a segment race's segment, someone finishing a trail, a bike part or shoes coming due, a backup ready, and the AI coach's
+      notes on a new activity. Subscribe to the same topic in the ntfy app. On ntfy.sh anyone who knows a topic's name can read it, so make the
+      name hard to guess, or use a server of your own. One topic serves every rider here.</p>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="ntfyUrl">Topic address <span class="hint">(blank: off)</span></label>
+        <input type="url" id="ntfyUrl" name="ntfyUrl" value="{{ ntfy.url }}" autocomplete="off" placeholder="https://ntfy.sh/your-hard-to-guess-topic">
+      </div>
+      <div class="form-group">
+        <label for="ntfyToken">Access token <span class="hint">(optional)</span></label>
+        <input type="password" id="ntfyToken" name="ntfyToken" value="" autocomplete="off"
+               placeholder="{{ 'Saved: leave blank to keep it' if ntfy.token else 'tk_… for a topic that needs one' }}">
+        <span class="hint">Only for a server whose topics need signing in to, such as your own with access control on.</span>
+        {% if ntfy.token %}<label class="check" style="margin-top:0.4rem;"><input type="checkbox" name="clear_ntfyToken"> Remove the saved token</label>{% endif %}
+      </div>
+    </div>
+    <div style="display:flex; gap:0.75rem; margin-top:1rem; align-items:center; flex-wrap:wrap;">
+      <button type="submit" class="btn btn-primary">Save</button>
+      <button type="button" class="btn btn-secondary" data-click="testSetting('ntfy', this)">Send a test notification</button>
+      <span id="ntfyStatus" style="font-size:0.8125rem; color:var(--text-muted);"></span>
+    </div>
+  </form>
+
   <!-- AI Provider -->
   <form method="POST" class="card" id="ai">
     <div class="card-title">AI Provider</div>

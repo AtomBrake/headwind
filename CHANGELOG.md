@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Notifications through ntfy, set up in Settings.** **Settings → Connections → Notifications (ntfy)** takes the address of an [ntfy](https://ntfy.sh) topic, on ntfy.sh or a server of your own, and an access token for a topic that needs one, kept encrypted like the other keys. **Send a test notification** tries what's typed before you save it. ntfy then gets goals reached, a friend overtaking you, someone finishing a trail, gear coming due, a segment race's new leaders, a backup ready and the AI coach's notes on a new activity. Before this, the address could only be set in the database by hand, so a segment race's new leaders, which go only through ntfy, reached no one.
+
 ## [0.7.71-beta] - 2026-11-30
 
 ### Added

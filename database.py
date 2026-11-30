@@ -1720,6 +1720,13 @@ def _step_24(db):
     challenges.ensure_schema(db)
 
 
+def _step_25(db):
+    """Settings.ntfyToken, the access token for an ntfy server whose topics need one (services/notify.py, Settings → Notifications), sealed
+    by services/vault.py. An older Headwind ignores it."""
+    if 'ntfyToken' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN ntfyToken TEXT')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1786,6 +1793,7 @@ STEPS = (
     (_step_22, False),
     (_step_23, False),
     (_step_24, True),        # an older Headwind fails on a challenge with no dates
+    (_step_25, False),
 )
 LATEST = len(STEPS)
 

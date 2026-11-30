@@ -1,4 +1,4 @@
-"""Secrets kept in the database (the AI keys, the Home Assistant token, the MQTT and mail server passwords, the feed tokens friends gave us,
+"""Secrets kept in the database (the AI keys, the Home Assistant token, the MQTT and mail server passwords, the ntfy token, the feed tokens friends gave us,
 the Garmin sign-in) are encrypted with a key kept beside it, in `.secrets_key`, and never in it: a copy of bike.db or a backup shared for
 troubleshooting gives none of them away. Not Flask's SECRET_KEY, which can come from the environment and be changed: that would lose every
 secret.
@@ -24,7 +24,7 @@ COLUMNS = {
     # feedToken: the shared feed token from before per-friend tokens. services/feed_tokens.py moves it to a FeedToken row and the column is
     # dropped, so it's only ever found in an old copy of the database (seal_copies) or in a restore not yet migrated.
     'Settings': ('openaiKey', 'claudeKey', 'haToken', 'mqttPassword', 'garminEmail', 'garminPassword', 'feedToken', 'thunderforestKey',
-                 'osMapsKey', 'smtpPassword'),
+                 'osMapsKey', 'smtpPassword', 'ntfyToken'),
     'Friend':   ('token',),
     'ConnectRequest': ('shareCode',),       # a link request's code, from someone in a challenge (services/connect.py)
 }
@@ -41,6 +41,7 @@ LABELS = {
     'thunderforestKey': 'the Thunderforest API key (Settings → Maps)',
     'osMapsKey':      'the OS Maps API key (Settings → Maps)',
     'smtpPassword':   'the mail server password (Settings → Email)',
+    'ntfyToken':      'the ntfy access token (Settings → Notifications)',
     'garminEmail':    'the Garmin sign-in (Settings → Garmin Connect)',
     'garminPassword': 'the Garmin sign-in (Settings → Garmin Connect)',
     'feedToken':      'the shared feed token from before per-friend tokens (Friends: give each friend a code of their own)',
