@@ -11,9 +11,14 @@ Coverage. The line is cut into PIECE_M pieces by distance along it. Each GPS poi
 within NEAR_M, and to the place on each other pass of it nearly as near (where the trail goes the same way twice: out and back, a loop's start
 and finish on one road), and two points in a row that both are mark the stretch of trail between their places as covered, when that stretch is
 about as long as the step between them: a track crossing the trail at right angles matches the same place twice and covers nothing, a lone
-stray point has no partner, and walking it the other way covers the same. A track that leaves the trail but stays within BRIDGE_NEAR_M of it
-(the trail drawn on the other side of a river, bad GPS under trees, a path closed round) and comes back to it a short way on covers the stretch
-between, when the way it went is about as long: not a detour, not a short cut. A piece is done when one activity covers COVER_SHARE of it. Each counting activity's done pieces are TrailCoverage rows; a
+stray point has no partner, and walking it the other way covers the same.
+
+Long trails are walked with small diversions: a path closed by a landslip and sent round inland, the line drawn on the far side of a river
+or kinked where the route was drawn, bad GPS under trees, a road on the way through a town. So a gap of up to DIVERT_M in one activity's
+own coverage, between two stretches it followed, counts too when the way it went between them kept within DIVERT_NEAR_M of the trail (or,
+for a longer gap, half its length, up to DIVERT_FAR_M), and every bit of the trail in the gap is as near the way it went and no further from
+it than the distance it went: a detour round a field or a closed cliff path counts, a short cut across the neck of a big headland doesn't.
+A gap between where one activity left off and another began isn't filled: no one track shows the way between. A piece is done when one activity covers COVER_SHARE of it. Each counting activity's done pieces are TrailCoverage rows; a
 rider's are the union of theirs, so a stretch done twice counts once.
 
 When. Triggers queue an activity (TrailPending) whenever its streams are stored or changed, or its sport, date or rider changes: our own
@@ -28,7 +33,7 @@ that shouldn't count. Unticks are applied when the standings are worked out, so 
 """
 import json
 import logging
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from datetime import date
 from functools import lru_cache
 from math import cos, hypot, radians
@@ -47,11 +52,12 @@ STEP_SLACK = 1.5         # two points in a row cover the trail between their pla
 STEP_PLUS_M = 2 * SAMPLE_M   # ... plus this, for where each place was rounded to a sample
 CONTINUE_M = 15          # a point is put on the part of the trail nearest the last point's place when that is within this of its nearest
 LEG_GAP_M = 3 * SAMPLE_M     # ... places in reach further apart than this along the trail are two passes of it, not one
-BRIDGE_NEAR_M = 150      # a track that leaves the trail but stays this near it, and comes back to it ...
-BRIDGE_M = 500           # ... no further than this along it, covers the stretch between ...
-BRIDGE_SLACK = 1.3       # ... when the way it went is no more than this times that stretch (not a detour) ...
-BRIDGE_PLUS_M = 2 * NEAR_M   # ... plus this, for leaving and coming back at an angle ...
-BRIDGE_CUT = 1.1         # ... and that stretch no more than this times the way it went, plus STEP_PLUS_M (not a short cut)
+DIVERT_M = 3000          # a gap this long or shorter in one activity's coverage, between two stretches it followed, is covered ...
+DIVERT_NEAR_M = 300      # ... when the way it went there kept within this of the trail, or half the gap's length when that's more ...
+DIVERT_FAR_M = 600       # ... up to this, and every bit of the trail in the gap is as near the way it went and no further than its length,
+DIVERT_CUT = 1.25        # ... and the gap is no longer than this times the way it went ...
+DIVERT_CUT_M = 100       # ... plus this (where the line was drawn with a kink or a spike the walk didn't follow): not a short cut
+DIVERT_THIN_M = 25       # (the way it went is checked a point at least this far from the last one checked)
 TWIN_M = 12              # two passes of the trail this close are one path walked twice (a spur out and back): covering one covers both
 SIMPLIFY_M = 5           # the line as kept and sent: within this of the route's own points
 MAX_POINTS = 10_000      # a line with more is thinned further: 230 KB at most on a 'challenge' line
@@ -59,7 +65,8 @@ MAX_EXCLUDED = 5_000     # unticks on one rider's line
 INLINE_MAX = 5           # settle() works this many queued activities in place; more go to the worker
 _K = 6_371_000 * 3.141592653589793 / 180       # metres in a degree of latitude
 JOB = 'trail_cover'
-MATCHER = 2              # how covered() works: a trail worked out another way is worked out again (rework). 2: every pass, bridging
+MATCHER = 3              # how covered() works: a trail worked out another way is worked out again (rework). 2: every pass, bridging;
+                         # 3: diversions of up to DIVERT_M in place of bridging
 
 
 def ensure_schema(db):
@@ -198,9 +205,9 @@ class Geometry:
             self.grid.setdefault(key, []).append(smp)
         for gx, gy in self.grid:
             self.near.update((gx + i, gy + j) for i in (-1, 0, 1) for j in (-1, 0, 1))
-        self.wide = {}                                      # the samples by BRIDGE_NEAR_M square, for within()
+        self.wide = {}                                      # the samples by DIVERT_FAR_M square, for within()
         for smp in self.samples:
-            self.wide.setdefault((int(smp[1] // BRIDGE_NEAR_M), int(smp[2] // BRIDGE_NEAR_M)), []).append(smp)
+            self.wide.setdefault((int(smp[1] // DIVERT_FAR_M), int(smp[2] // DIVERT_FAR_M)), []).append(smp)
         self.twins = self._twins()
         self.box = tracks.box_of([p[:2] for p in line], NEAR_M)
         spaced = [self.point_at(s) for s in range(0, int(self.length) + 1, PIECE_M)] + [tuple(line[-1][:2])]
@@ -221,8 +228,10 @@ class Geometry:
         return out
 
     def within(self, x, y, m):
-        """Is the point x, y within m metres (BRIDGE_NEAR_M at most) of the trail?"""
-        gx, gy, m2 = int(x // BRIDGE_NEAR_M), int(y // BRIDGE_NEAR_M), m * m
+        """Is the point x, y within m metres (DIVERT_FAR_M at most) of the trail?"""
+        if (int(x // NEAR_M), int(y // NEAR_M)) in self.grid and m >= 2 * NEAR_M:
+            return True                                     # a sample in its own NEAR_M square: within 71 m
+        gx, gy, m2 = int(x // DIVERT_FAR_M), int(y // DIVERT_FAR_M), m * m
         return any((sx - x) ** 2 + (sy - y) ** 2 <= m2 for i in (-1, 0, 1) for j in (-1, 0, 1)
                    for _, sx, sy in self.wide.get((gx + i, gy + j), ()))
 
@@ -292,61 +301,95 @@ def _places(geom, x, y):
 
 def _steps(was, now, step):
     """The stretches of trail between two points' places (_places) that a move of `step` metres covers: from each place now, back to the
-    nearest place before, when that's about as far along the trail as the move (STEP_SLACK, STEP_PLUS_M)."""
+    nearest place before, when that's about as far along the trail as the move (STEP_SLACK, STEP_PLUS_M). [(place before, place now)]"""
     out = []
     for s in now:
         s0 = min(was, key=lambda w: abs(w - s))
         if abs(s - s0) <= STEP_SLACK * step + STEP_PLUS_M:
-            out.append((min(s, s0), max(s, s0)))
+            out.append((s0, s))
     return out
+
+
+def _merge(spans):
+    """Stretches [(from_m, to_m), ...] joined where they meet or overlap: [[from_m, to_m], ...] in order."""
+    out = []
+    for a, b in sorted(map(tuple, spans)):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def _diverted(geom, pts, cum, a, b, at_a, at_b):
+    """Does the way a track went between the end of one stretch it covered (a, metres along the trail) and the start of the next (b) cover
+    the gap between (see the module's docstring)? pts: its points (x, y, or None for one that couldn't be read), cum: metres travelled at
+    each, at_a / at_b: the indexes of its points at a and at b. Of those, the two nearest in the track are taken: the way between them."""
+    at_b = sorted(set(at_b))
+    i, j = min(((i, at_b[k]) for i in set(at_a) for k in (bisect_left(at_b, i) - 1, bisect_left(at_b, i)) if 0 <= k < len(at_b)),
+               key=lambda t: abs(t[0] - t[1]))
+    lo, hi = min(i, j), max(i, j)
+    if b - a > DIVERT_CUT * (cum[hi] - cum[lo]) + DIVERT_CUT_M:
+        return False
+    far = max(DIVERT_NEAR_M, min(DIVERT_FAR_M, (b - a) / 2))
+    reach = min(far, max(DIVERT_NEAR_M, cum[hi] - cum[lo]))     # the trail's furthest from the way it went: not a short cut
+    way, last = [], None
+    for p in pts[lo:hi + 1]:
+        if p is not None and (last is None or hypot(p[0] - last[0], p[1] - last[1]) >= DIVERT_THIN_M):
+            if not geom.within(p[0], p[1], far):
+                return False
+            way.append(p)
+            last = p
+    grid = {}
+    for x, y in way:
+        grid.setdefault((int(x // far), int(y // far)), []).append((x, y))
+    r2 = reach * reach
+    for s, x, y in geom.samples[bisect_left(geom.samples, (a,)):]:
+        if s > b:
+            break
+        gx, gy = int(x // far), int(y // far)
+        if not any((px - x) ** 2 + (py - y) ** 2 <= r2 for i in (-1, 0, 1) for j in (-1, 0, 1) for px, py in grid.get((gx + i, gy + j), ())):
+            return False
+    return True
 
 
 def covered(geom, latlng):
     """The pieces of the trail one track covers (see the module's docstring): a set of piece indexes."""
     lng0 = geom.lng0
-    spans = []
-    prev = None                     # (places, x, y) of the last point, when it was on the trail
-    left = None                     # (places, metres travelled) of the last point on the trail, while the track is off it but near (bridging)
-    path, last = 0.0, None          # metres travelled so far; x, y of the last point
+    pts = []
     for p in latlng:
         try:
             lat, lng = float(p[0]), float(p[1])
+            pts.append(((lng - lng0) * _K * cos(radians(lat)), lat * _K))
         except (TypeError, ValueError, IndexError):
-            prev = left = last = None
-            continue
-        x, y = (lng - lng0) * _K * cos(radians(lat)), lat * _K
-        if last is not None:
-            path += hypot(x - last[0], y - last[1])
-        last = (x, y)
-        here = _places(geom, x, y)
+            pts.append(None)
+    cum, went, last = [], 0.0, None     # metres travelled at each point
+    for p in pts:
+        if p is not None:
+            if last is not None:
+                went += hypot(p[0] - last[0], p[1] - last[1])
+            last = p
+        cum.append(went)
+    spans, ends = [], {}                # ends: the indexes of the points at each place a stretch starts or ends
+    prev = None                         # (places, x, y, index) of the last point, when it was on the trail
+    for i, p in enumerate(pts):
+        here = _places(geom, p[0], p[1]) if p is not None else []
         if not here:
-            if prev is not None:
-                left = (prev[0], path - hypot(x - prev[1], y - prev[2]))
             prev = None
-            if left is not None and (path - left[1] > BRIDGE_SLACK * BRIDGE_M + BRIDGE_PLUS_M or not geom.within(x, y, BRIDGE_NEAR_M)):
-                left = None
             continue
         if prev is not None:
-            spans += _steps(prev[0], here, hypot(x - prev[1], y - prev[2]))
-        elif left is not None:
-            # Back on the trail after a short way beside it (the trail drawn on the other side of the road, bad GPS under trees, a path
-            # closed round): the stretch between is covered when the way travelled is about as long as it, neither a detour nor a short cut
-            went = path - left[1]
-            for s in here:
-                s0 = min(left[0], key=lambda w: abs(w - s))
-                along = abs(s - s0)
-                if along <= BRIDGE_M and went <= BRIDGE_SLACK * along + BRIDGE_PLUS_M and along <= BRIDGE_CUT * went + STEP_PLUS_M:
-                    spans.append((min(s, s0), max(s, s0)))
-        prev, left = (here, x, y), None
+            for s0, s in _steps(prev[0], here, hypot(p[0] - prev[1], p[1] - prev[2])):
+                spans.append((min(s, s0), max(s, s0)))
+                ends.setdefault(s0, []).append(prev[3])
+                ends.setdefault(s, []).append(i)
+        prev = (here, p[0], p[1], i)
     if not spans:
         return set()
-    spans.sort()
-    merged = [list(spans[0])]
-    for a, b in spans[1:]:
-        if a <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], b)
-        else:
-            merged.append([a, b])
+    merged = _merge(spans)
+    gaps = [(a, b) for (_, a), (b, _) in zip(merged, merged[1:]) if b - a <= DIVERT_M]
+    fill = [(a, b) for a, b in gaps if _diverted(geom, pts, cum, a, b, ends[a], ends[b])]
+    if fill:
+        merged = _merge(merged + fill)
     got = {}
     for a, b in merged:
         for k in range(min(geom.n - 1, int(a // PIECE_M)), min(geom.n - 1, int(b // PIECE_M)) + 1):

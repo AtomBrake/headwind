@@ -5,6 +5,9 @@
 ### Added
 - **Notifications through ntfy, set up in Settings.** **Settings → Connections → Notifications (ntfy)** takes the address of an [ntfy](https://ntfy.sh) topic, on ntfy.sh or a server of your own, and an access token for a topic that needs one, kept encrypted like the other keys. **Send a test notification** tries what's typed before you save it. ntfy then gets goals reached, a friend overtaking you, someone finishing a trail, gear coming due, a segment race's new leaders, a backup ready and the AI coach's notes on a new activity. Before this, the address could only be set in the database by hand, so a segment race's new leaders, which go only through ntfy, reached no one.
 
+### Fixed
+- **Trail challenges are less fussy about following the exact line.** Long trails have diversions: a cliff path closed by a landslip and sent inland, a route drawn with kinks or a stretch along the same road twice, a parallel path through a town. Stretches walked like that showed as gaps between done stretches. Now a gap of up to 3 km inside one activity's coverage counts when the activity kept within about 300 m of the trail (on a longer gap, up to half its length, at most 600 m) and came back to it, and the trail in the gap is as near the way it went. This replaces the 500 m and 150 m limits of 0.7.71. A short cut still doesn't count: the trail in the gap may be at most a quarter longer than the way the activity went, plus 100 m, so crossing the neck of a headland leaves the headland undone. A gap between where one activity ended and another began isn't filled. On the South West Coast Path, from one rider's 155 walks and runs near it, the trail done went from 154 km to 171 km, with no piece lost. Every trail challenge is worked out again in the background after the update.
+
 ## [0.7.71-beta] - 2026-11-30
 
 ### Added

@@ -185,26 +185,32 @@ def test_a_loop_whose_start_and_finish_share_a_road_covers_both_passes_of_it():
     assert {k for k in done if k >= 23} == set(range(g.n - 10, g.n))                # and the way home
 
 
-def test_a_stretch_beside_the_trail_is_bridged():
-    """Back on the trail after 400 m some 70 m beside it (the trail drawn on the other side of a river, a path closed round): the stretch
-    between counts, as the walk carried on along the trail either side."""
+def test_a_diversion_counts():
+    """Back on the trail after a way beside it (the trail drawn on the other side of a river, a path closed round, a landslip sent inland):
+    the stretch between counts, as the walk carried on along the trail either side."""
     g = _lakes()
     pts = along(0, 1000) + along(1000, 1400, off=70)[1:-1] + along(1400, 2000)
     assert _km(g, pts) == 2.0
-    gappy = along(0, 1000) + along(1000, 1400, off=70)[1:-1] + along(1400, 1420)    # back on it only for a moment: still bridged
+    gappy = along(0, 1000) + along(1000, 1400, off=70)[1:-1] + along(1400, 1420)    # back on it only for a moment: still counts
     assert _km(g, gappy) == 1.4
-
-
-def test_what_isnt_bridged():
-    g = _lakes()
-    far = along(0, 1000) + along(1000, 1400, off=200)[1:-1] + along(1400, 2000)     # too far from the trail: another way
-    assert _km(g, far) == 1.6
-    long_way = along(0, 1000) + along(1000, 1700, off=90)[1:-1] + along(1700, 2600)  # beside it for longer than BRIDGE_M
-    assert _km(g, long_way) == 1.9
+    wide = along(0, 1000) + along(1000, 1400, off=200)[1:-1] + along(1400, 2000)    # round a closed path, 200 m away
+    assert _km(g, wide) == 2.0
+    long_way = along(0, 1000) + along(1000, 1700, off=90)[1:-1] + along(1700, 2600)  # beside it for 700 m
+    assert _km(g, long_way) == 2.6
     wander = along(0, 1000) + [at(1000 + 20 * (i % 15), 60 + 4 * (i % 20)) for i in range(60)] + along(1300, 2000)   # round a field
-    assert _km(g, wander) == 1.7
-    corner = along(2000, 2800) + [[LAT0 + y / KLAT, LNG0 + (2800 + y) / KLNG] for y in range(4, 200, 4)] + along(3200, 3600)
-    assert _km(g, corner) == 1.2                                                     # a short cut across the corner, 283 m for 400
+    assert _km(g, wander) == 2.0
+    inland = along(0, 1000) + [at(1000, o) for o in range(4, 500, 4)] + along(1000, 2200, off=500) + [at(2200, o) for o in range(496, 0, -4)]
+    assert _km(g, inland + along(2200, 2800)) == 2.8                                # 1.2 km of landslip, round by a lane 500 m inland
+
+
+def test_what_isnt_a_diversion():
+    g = _lakes()
+    far = along(0, 1000) + along(1000, 1400, off=400)[1:-1] + along(1400, 2000)     # too far from the trail for so short a gap: another way
+    assert _km(g, far) == 1.6
+    too_long = along(0, 500) + along(500, 3800, off=-90)[1:-1] + along(3800, 5000)  # beside it for longer than DIVERT_M
+    assert _km(g, too_long) == 1.7
+    corner = along(1500, 2400) + [[LAT0 + y / KLAT, LNG0 + (2400 + y) / KLNG] for y in range(4, 600, 4)] + along(3600, 4200)
+    assert _km(g, corner) == 1.5                                                     # a short cut across the corner, 849 m for 1,200
     there_and_back = along(0, 1000) + along(1000, 1300, off=80)[1:] + along(1300, 1000, off=-80) + along(1000, 0)   # a lane beside it
     assert _km(g, there_and_back) == 1.0                                             # out and back again: back where it left
 
