@@ -636,6 +636,14 @@ Data lives in `./data` (database, avatars, food photos, the saved login) and `./
 
 **Health check.** The image checks `/login` every 30 seconds, and `docker ps` shows `healthy` once it answers. The first start on a new version brings the database up to date before the web server starts, which can take minutes on a big one, so the container shows `starting` for up to 10 minutes before a failed check counts. A database a newer Headwind has opened is refused, with the reason in `docker logs`, rather than changed.
 
+**From Docker Desktop, without Compose.** Search for `atombrake/headwind` in Docker Desktop, pull the `beta` tag, and press **Run** on it under **Images**. Open **Optional settings** before **Run**, as Docker Desktop leaves these empty and an image can't fill them in:
+
+- **Ports:** type `5001` in the **Host port** box beside `5001/tcp`. Left empty, the port isn't published and **http://localhost:5001** doesn't answer.
+- **Volumes:** a folder of yours (e.g. `C:\headwind\data`) as the host path for the container path `/data`, and another (e.g. `C:\headwind\garmin_tokens`) for `/app/.garmin_tokens`. Without them your data is inside the container, and it goes when the container is deleted, as it is to upgrade.
+- **Environment variables** (optional): `TZ`, and any others from `.env.example`.
+
+The generated password is in the container's **Logs** tab. To upgrade, pull the image again, delete the container, and run the new one with the same settings. Compose remembers all this for you, so it's the easier way if you're happy to use a terminal.
+
 To reach it from outside your home, at an HTTPS address, add a Cloudflare Tunnel: see [Putting it on the internet safely](#recommended-cloudflare-tunnel).
 
 Images are published for **amd64 and arm64** on the GitHub Container Registry as [`ghcr.io/atombrake/headwind`](https://github.com/AtomBrake/headwind/pkgs/container/headwind), and on Docker Hub as [`atombrake/headwind`](https://hub.docker.com/r/atombrake/headwind), where Docker Desktop's search finds it. Both carry the same image and tags. The `beta` tag follows the newest release, and each release also has a tag of its own version, to stay on one. There's no `latest` tag until a release comes out of beta.

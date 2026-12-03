@@ -41,9 +41,12 @@ RUN mkdir -p /data/avatars /app/.garmin_tokens && rm -rf /app/static/avatars && 
     && touch /app/.env && chown headwind:headwind /data /data/avatars /app/.garmin_tokens /app/.env \
     && chmod 755 /app/docker-entrypoint.sh
 
+# EXPOSE only documents the port: Docker publishes it when the container is started with one (Compose's ports:, docker run -p,
+# or Docker Desktop's Host port box). The address a bare `docker run` would have, until Settings has an outside address.
 EXPOSE 5001
 
 ENV DATABASE_URL=/data/bike.db
+ENV APP_URL=http://localhost:5001
 
 # /login needs no sign-in. The start period covers a first start on a new version, which migrates the database before it
 # answers (minutes on a big one); a check that passes earlier ends it.

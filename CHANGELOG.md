@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **Running the image from Docker Desktop is written up, port and folders included.** Docker Desktop's **Run** leaves the host port empty, so a container started from the **Images** tab has no published port and http://localhost:5001 doesn't answer until you type `5001` in **Host port** under **Optional settings**. An image can't publish its own port; only Compose's `ports:`, `docker run -p` or that box can. The README and the Docker Hub page now cover it, along with the two folders to mount (without them the data goes when the container is deleted to upgrade). The image also has `APP_URL=http://localhost:5001` now, so a container started without Compose no longer falls back to port 5000 as its own address.
+
 ## [0.7.75-beta] - 2026-12-03
 
 ### Security

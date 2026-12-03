@@ -54,6 +54,13 @@ docker run -d --name headwind -p 5001:5001 \
   --restart unless-stopped atombrake/headwind:beta
 ```
 
+Or in **Docker Desktop**: pull `atombrake/headwind:beta`, press **Run** on it under **Images**, and open **Optional settings** first, as Docker Desktop leaves these empty:
+
+- **Ports:** type `5001` in the **Host port** box. Left empty, the port isn't published and the page won't open.
+- **Volumes:** a folder of yours for `/data`, and another for `/app/.garmin_tokens` (see [Volumes](#volumes)). Without them your data goes when the container is deleted, as it is to upgrade.
+
+The password is in the container's **Logs** tab.
+
 ## Tags
 
 | Tag | What it is |
