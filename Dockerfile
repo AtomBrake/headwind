@@ -7,12 +7,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # The exact versions and hashes in requirements.lock (pip-compile from requirements.txt: see the README to refresh it)
 COPY requirements.lock .
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.lock
+# pip goes once they're in: the app never runs it, and the libraries it vendors (an older urllib3, msgpack, setuptools'
+# pkg_resources) are what image scanners flag
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.lock \
+    && /opt/venv/bin/python -m pip uninstall -y pip
 
 
 FROM python:3.14-slim
 
 WORKDIR /app
+
+# Debian's security fixes that came out since the base image was built, and the base image's own pip out (see above).
+# CI passes the run's id as APT_REFRESH, so its layer cache can't hand back an upgrade from an earlier release.
+ARG APT_REFRESH
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
 
 # The app runs as this user (docker-entrypoint.sh drops root at start). uid 1000, so on a Linux host a bind-mounted
 # ./data belongs to the usual first user.

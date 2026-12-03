@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.7.75-beta] - 2026-12-03
+
+### Security
+- **The Docker image no longer carries the vulnerabilities that have fixes.** Docker Hub's scan flagged 6 high and 4 medium. Most were in libraries that pip bundles inside itself (an older urllib3, msgpack, and setuptools' `pkg_resources`), not in anything Headwind runs. The image now leaves pip out, as nothing in it uses pip once it's built. The build also installs Debian's security updates released since the Python base image was made, such as zstd's. What's left are Debian packages that don't have a fix yet: mostly `mount` and the other util-linux tools, plus SQLite's FTS5 and session extensions and OpenSSL's QUIC, none of which Headwind uses.
+
 ## [0.7.74-beta] - 2026-12-03
 
 ### Added

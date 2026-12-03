@@ -41,6 +41,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: headwind:smoke
+          build-args: APT_REFRESH=${{ github.run_id }}   # the Dockerfile's Debian upgrade runs once per run, shared with the push below
           cache-from: type=gha
       - name: Smoke test
         run: sh scripts/docker_smoke.sh headwind:smoke
@@ -74,5 +75,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: APT_REFRESH=${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
