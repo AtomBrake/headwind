@@ -638,7 +638,7 @@ Data lives in `./data` (database, avatars, food photos, the saved login) and `./
 
 To reach it from outside your home, at an HTTPS address, add a Cloudflare Tunnel: see [Putting it on the internet safely](#recommended-cloudflare-tunnel).
 
-Images are published for **amd64 and arm64** on the GitHub Container Registry as [`ghcr.io/atombrake/headwind`](https://github.com/AtomBrake/headwind/pkgs/container/headwind). The `beta` tag follows the newest release, and each release also has a tag of its own version, to stay on one. There's no `latest` tag until a release comes out of beta.
+Images are published for **amd64 and arm64** on the GitHub Container Registry as [`ghcr.io/atombrake/headwind`](https://github.com/AtomBrake/headwind/pkgs/container/headwind), and on Docker Hub as [`atombrake/headwind`](https://hub.docker.com/r/atombrake/headwind), where Docker Desktop's search finds it. Both carry the same image and tags. The `beta` tag follows the newest release, and each release also has a tag of its own version, to stay on one. There's no `latest` tag until a release comes out of beta.
 
 ### Moving from the original Headwind
 

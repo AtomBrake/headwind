@@ -37,11 +37,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # v0.5.4-beta -> :0.5.4-beta and :beta; a tag without a suffix (v0.6.0) -> :0.6.0 and :latest
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # v0.5.4-beta -> :0.5.4-beta and :beta; a tag without a suffix (v0.6.0) -> :0.6.0 and :latest.
+      # The same tags go to both registries: Docker Hub is where Docker Desktop's search looks.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: |
+            ghcr.io/${{ github.repository }}
+            docker.io/atombrake/headwind
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
