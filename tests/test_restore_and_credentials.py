@@ -157,7 +157,7 @@ def test_sessions_under_the_environment_password_stay_signed_in(creds):
 def test_generated_password_kept_in_memory_when_it_cant_be_saved(creds):
     creds.setenv('APP_PASSWORD', '')
 
-    def read_only(path, text):
+    def read_only(path, text, new=False):
         raise PermissionError(13, 'Read-only file system')
     creds.setattr(credentials, '_write_private', read_only)
     av = credentials.auth_version()
@@ -176,6 +176,55 @@ def test_plain_file_in_a_read_only_folder_is_hashed_once_in_memory(creds, tmp_pa
     creds.setattr(credentials, '_write_private', lambda *a: (_ for _ in ()).throw(OSError(30, 'Read-only file system')))
     av = credentials.auth_version()
     assert credentials.auth_version() == av and credentials.check('admin', 'typed-in-settings')
+
+
+def test_a_login_another_process_made_first_is_taken_not_replaced(creds, tmp_path):
+    creds.setenv('APP_PASSWORD', '')
+    credentials.admin_login()                             # "another process": its login is on disk now
+    theirs = credentials.generated_password()
+    creds.setattr(credentials, '_generated', None)
+    login = credentials._generate('admin', replace=False)  # this one also found no file a moment ago
+    assert credentials.check('admin', theirs) and login.password_hash == _login_file(tmp_path)['password_hash']
+    assert credentials.generated_password() is None      # nothing new made, so nothing to log or show
+
+
+_START = """
+import os, sys, time
+while not os.path.exists(sys.argv[1]):
+    time.sleep(0.005)
+from services import credentials
+import config
+credentials.admin_login()
+print(config.Config.SECRET_KEY, credentials.generated_password() or '')
+"""
+
+
+def test_processes_starting_together_make_one_password_and_one_key(tmp_path):
+    """Gunicorn's web workers and the background worker all start at once on a new data folder: they used to log a password each, and only
+    the last one written worked."""
+    import subprocess
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    (tmp_path / 'env').write_text('', encoding='utf-8')
+    env = {k: v for k, v in os.environ.items() if k not in ('APP_USERNAME', 'APP_PASSWORD', 'SECRET_KEY')}
+    env.update(DATABASE_URL=str(tmp_path / 'bike.db'), HEADWIND_ENV=str(tmp_path / 'env'), PYTHONPATH=root)
+    go = tmp_path / 'go'
+    procs = [subprocess.Popen([sys.executable, '-c', _START, str(go)], cwd=str(tmp_path), env=env, stdout=subprocess.PIPE, text=True,
+                              encoding='utf-8') for _ in range(4)]
+    go.touch()
+    out = [p.communicate(timeout=60)[0].split() for p in procs]
+    assert all(p.returncode == 0 for p in procs)
+    keys = {o[0] for o in out}
+    passwords = [o[1] for o in out if len(o) > 1]
+    assert keys == {(tmp_path / '.secret_key').read_text(encoding='utf-8').strip()}
+    assert len(passwords) == 1
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(credentials, '_data_dir', lambda: str(tmp_path))
+        mp.setattr(credentials, '_unsaved', None)
+        mp.setattr(credentials, '_sig_checked', None)
+        mp.delenv('APP_USERNAME', raising=False)
+        mp.delenv('APP_PASSWORD', raising=False)
+        assert credentials.check('admin', passwords[0])
 
 
 def test_new_password_for_the_windows_tray(creds):

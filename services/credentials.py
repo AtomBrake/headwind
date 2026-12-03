@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import secrets
+import time
 from collections import namedtuple
 
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -26,10 +27,36 @@ def _path(name):
     return os.path.join(_data_dir(), name)
 
 
-def _write_private(path, text):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+def _write_private(path, text, new=False):
+    """Write a file only its owner can read. new: only if there is none yet, returning False when there is (another process made it first)."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | (os.O_EXCL if new else os.O_TRUNC), 0o600)
+    except FileExistsError:
+        if new:
+            return False
+        raise
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
         f.write(text)
+    return True
+
+
+def _wait_for(read):
+    """What another process is writing, once read() gets it: it made the file a moment ago (os.O_EXCL), so it may not have written it yet.
+    None if it still hasn't after a few seconds."""
+    for _ in range(50):
+        got = read()
+        if got:
+            return got
+        time.sleep(0.1)
+    return None
+
+
+def _read_text(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return f.read().strip()
+    except OSError:
+        return None
 
 
 def secret_key(env_value, db_path):
@@ -47,7 +74,11 @@ def secret_key(env_value, db_path):
         pass
     key = secrets.token_hex(32)
     try:
-        _write_private(path, key)
+        if not _write_private(path, key, new=True):      # another process (a second web worker) made it first: use that one
+            theirs = _wait_for(lambda: _read_text(path))
+            if theirs:
+                return theirs
+            _write_private(path, key)                     # made but never written: the process that made it has gone
     except OSError as e:
         log.warning('Could not persist signing key (%s) — sessions will reset on restart', e)
     return key
@@ -122,12 +153,14 @@ def _read_login_file():
         return None
 
 
-def _save(d):
-    """Write the login file. If the data folder won't take it (read-only), keep it in memory until Headwind restarts."""
+def _save(d, new=False):
+    """Write the login file. If the data folder won't take it (read-only), keep it in memory until Headwind restarts. new: only if there is
+    no login file, returning None when another process has just made one."""
     global _unsaved, _av
     _av = None
     try:
-        _write_private(_login_file(), json.dumps(d))
+        if not _write_private(_login_file(), json.dumps(d), new):
+            return None
         _unsaved = None
         return True
     except OSError as e:
@@ -168,14 +201,22 @@ def admin_login():
             return Login(d.get('username') or env_user, d['password_hash'], None, bool(d.get('generated')), d.get('old_av'))
     if env_real:
         return Login(env_user, None, env_pw, False, None)
-    return _generate(env_user)
+    return _generate(env_user, replace=d is not None or os.path.exists(_login_file()))
 
 
-def _generate(username):
+def _generate(username, replace=True):
+    """A new password for first login, saved and logged. Not replacing one (no login file yet), several processes starting at once (the web
+    workers and the background worker) may all get here: the first to make the file wins, and the others take its login, so only one
+    password is logged and it's the one that works."""
     global _generated
     pw = secrets.token_urlsafe(12)
     d = {'username': username, 'password_hash': generate_password_hash(pw), 'env_sig': _env_sig(), 'generated': True}
-    kept = (f'Only a hash of it is kept, in {_login_file()}.' if _save(d)
+    saved = _save(d, new=not replace)
+    if saved is None:
+        if _wait_for(_read_login_file):
+            return admin_login()
+        saved = _save(d)                                   # made but never written: the process that made it has gone
+    kept = (f'Only a hash of it is kept, in {_login_file()}.' if saved
             else "It couldn't be saved, so it works until Headwind restarts.")
     _generated = pw
     log.warning('\n%s\n  No admin password configured — generated one for first login:\n    username: %s\n    password: %s\n'

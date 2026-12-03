@@ -1935,8 +1935,9 @@ def query_db(query, args=(), one=False):
 
 
 def main(argv):
-    """`python -m database migrate`: run the steps and the start-up work against the configured database (DATABASE_URL), then exit. Docker runs
-    it before Gunicorn starts (docker-entrypoint.sh). Exits 1, saying why, when the database is newer than this version."""
+    """`python -m database migrate`: run the steps and the start-up work against the configured database (DATABASE_URL), and generate the
+    first-login password if one is needed, then exit. Docker runs it before Gunicorn starts (docker-entrypoint.sh). Exits 1, saying why, when
+    the database is newer than this version."""
     import sys
     from flask import Flask
     from config import Config
@@ -1954,6 +1955,9 @@ def main(argv):
     except SchemaTooNew as e:
         logging.getLogger(__name__).error('%s', e)
         return 1
+    # The first-login password, made and logged here, once, rather than by each of Gunicorn's processes as it starts
+    from services import credentials
+    credentials.admin_login()
     return 0
 
 
