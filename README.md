@@ -1145,7 +1145,7 @@ uv venv && uv pip install -r requirements-dev.txt   # once, and again after requ
 uv run python -m pytest tests -q -n auto            # unit tests, spread across every core
 ```
 
-Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. CI runs the tests on Linux, Windows and macOS. Text opened without `encoding=` fails a test on all three (`pytest.ini`), because Windows would otherwise read it as cp1252.
+Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. CI runs the tests on Linux at every push, and on Windows at each release before the Windows build. Text opened without `encoding=` fails a test on both (`pytest.ini`), because Windows would otherwise read it as cp1252. Before an image is pushed, `scripts/docker_smoke.sh` starts it on an empty data folder and checks that it becomes healthy, runs as uid 1000, and that signing in, the setup wizard and the main pages work; run it yourself with `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
 
 ```bash
 # End-to-end smoke tests — throwaway instance only (they write data):
