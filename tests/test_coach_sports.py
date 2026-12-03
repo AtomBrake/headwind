@@ -302,6 +302,8 @@ def test_progress_setting_reads_every_choice():
 
 def test_progress_by_month_covers_the_last_6_months_by_default(app, monkeypatch):
     _months_of_runs(app)
+    # A run earlier the same day, so run_now's month has a row whatever today is: run_before (5 days back) is last month on the 1st to the 5th
+    _add(app, ('run_am', 'Early run', 'Run', 1, _day(0, 7), 5000, 1500, 3.333, 20, None))
     _, user = _prompt(app, 'run_now', monkeypatch)
     assert 'Progress by month, runs (the last 6 months' in user and 'Comeback' not in user
     assert '⚠️ partial month' in user                                            # the activity's own month
