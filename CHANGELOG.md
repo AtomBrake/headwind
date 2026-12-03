@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.7.74-beta] - 2026-12-03
+
+### Added
+- **The image is on Docker Hub too, as [`atombrake/headwind`](https://hub.docker.com/r/atombrake/headwind),** so Docker Desktop's search and `docker search` find it. It's the same image with the same tags as `ghcr.io/atombrake/headwind`, which carries on as before: change nothing to stay on it. The Docker Hub page's overview is `docs/DOCKER_HUB.md`.
+
 ## [0.7.73-beta] - 2026-11-30
 
 ### Changed
