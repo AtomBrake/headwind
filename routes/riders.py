@@ -586,10 +586,10 @@ def index():
         return redirect(url_for('riders.detail', rid=whose.rider_id()))
     riders = query_db('''
         SELECT r.*,
-               COUNT(a.id) AS ride_count,
+               COUNT(a.id) AS activity_count,
                SUM(a.distance) AS total_dist
         FROM Rider r
-        LEFT JOIN Ride a ON a.riderId = r.id
+        LEFT JOIN Activity a ON a.riderId = r.id
         GROUP BY r.id
         ORDER BY r.isDefault DESC, r.name ASC
     ''')
@@ -602,17 +602,23 @@ def detail(rid):
     if not rider:
         abort(404)
 
+    from services import best_efforts, sports, units
+    # The profile's totals and recent list are every sport's, like the Athletes list's count. The badges still get the rides alone:
+    # "1,000 rides" counts rides, and a walk is not one.
     totals = query_db(
-        'SELECT COUNT(*) as rides, SUM(distance) as dist, '
-        'SUM(totalElevationGain) as elev, SUM(movingTime) as secs, '
-        'SUM(calories) as cals FROM Ride WHERE riderId=?',
+        f'SELECT COUNT(*) as n, SUM(distance) as dist, SUM({sports.climb_sql()}) as elev, SUM(movingTime) as secs, '
+        'SUM(calories) as cals FROM Activity WHERE riderId=?',
+        [rid], one=True,
+    )
+    ride_totals = query_db(
+        'SELECT COUNT(*) as rides, SUM(distance) as dist, SUM(totalElevationGain) as elev FROM Ride WHERE riderId=?',
         [rid], one=True,
     )
 
     recent = query_db('''
         SELECT id, name, sportType, startDateLocal, distance, movingTime,
                totalElevationGain, averageSpeed
-        FROM Ride WHERE riderId=? ORDER BY startDateLocal DESC LIMIT 20
+        FROM Activity WHERE riderId=? ORDER BY startDateLocal DESC LIMIT 20
     ''', [rid])
 
     seg_prs = query_db('''
@@ -625,7 +631,6 @@ def detail(rid):
         ORDER BY s.name
     ''', [rid])
 
-    from services import best_efforts, sports, units
     es = best_efforts.effort_set(units.current())   # 5 to 100 miles, or 5 to 160 km for a metric rider
     effort_rows = query_db(f'''
         SELECT e.{es.col} AS dist, e.elapsedSecs, e.avgSpeedMps, e.activityDate,
@@ -641,7 +646,7 @@ def detail(rid):
         (indoor_by_dist if sports.is_virtual(e['sportType']) else best_by_dist).setdefault(int(e['dist']), e)
     brackets = [(d, units.fmt_dist(es.metres(d), places=0)) for d in es.brackets]
 
-    badges = _compute_badges(rid, totals)        # works out any run and swim best times still missing (services/sport_records.ensure)
+    badges = _compute_badges(rid, ride_totals)   # works out any run and swim best times still missing (services/sport_records.ensure)
     from services import sport_records
     sport_bests = []                                # [(heading, kind, [(distance label, effort row, m/s)])]: indoor rides, runs, indoor runs, swims
     if indoor_by_dist:

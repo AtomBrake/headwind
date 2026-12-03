@@ -254,9 +254,9 @@ All 78 screens below use the same made-up demo data. Open a group to browse it.
 
 <img src="docs/screenshots/analytics.jpg" alt="Analytics: best times and records for each sport, climbing, trends, distributions and weather scatters." width="800">
 
-**Profile: lifetime stats, segment PRs and best efforts.**
+**Profile: lifetime totals across every sport, segment PRs and best efforts.**
 
-<img src="docs/screenshots/profile.jpg" alt="Profile: lifetime stats, segment PRs and best efforts." width="800">
+<img src="docs/screenshots/profile.jpg" alt="Profile: lifetime totals across every sport, segment PRs and best efforts." width="800">
 
 **Import: drop in .fit, .gpx and .tcx files or a whole Strava export zip.**
 
