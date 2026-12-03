@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.77-beta] - 2026-12-03
 
 ### Changed
 - **The people on an instance are athletes now, not riders,** since Headwind is for every sport. The Riders page is **Athletes** (at `/athletes`; old `/riders` links and bookmarks still land), and the setup wizard, segment and challenge leaderboards, the Friends, Import, Routes, Settings and Tasks pages, the live tracking link, messages and the iPhone app all say athlete. The setup wizard's welcome now reads "Self-hosted, private training analytics for every sport". `HEADWIND_MULTI_ATHLETE=1` turns on the multi-athlete mode; the old `HEADWIND_MULTI_RIDER=1` still works. Nothing changes underneath: the database, the API (`riderId`, the friend feed's `/api/riders`) and the `rider` field in Home Assistant's notifications keep their names, so friends on older versions, the iPhone app and automations go on working.
