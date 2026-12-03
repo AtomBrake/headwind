@@ -1250,7 +1250,7 @@ def push_update(activity=None, background=False):
             speed_mph = round((act.get('averageSpeed') or 0) * 2.23694, 1)
             wx        = act.get('weatherSummary') or ''
 
-            rider_name = 'Rider'
+            rider_name = 'Athlete'
             ha_device  = None
             if act.get('riderId'):
                 rider = query_db('SELECT name, haDevice FROM Rider WHERE id=?', [act['riderId']], one=True)

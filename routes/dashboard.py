@@ -418,7 +418,7 @@ def activities_new():
     km = f.get('unit') == 'km'
     try:
         if not rider or friend_rides.is_friend_rider(get_db(), rider['id']):
-            raise ValueError("that rider's activities come from their own Headwind")
+            raise ValueError("that athlete's activities come from their own Headwind")
         dur = (float(f.get('hours') or 0) * 3600) + (float(f.get('minutes') or 0) * 60)
         dist = float(f.get('distance') or 0) * (1000 if km else 1609.344)
         elev = float(f['elevation']) * (1 if km else 0.3048) if f.get('elevation') else None

@@ -246,7 +246,7 @@ def _food(then=None, ms=900):
 for _name, _path, _scroll in (
         ('dashboard', '/dashboard', None), ('activities', '/activities', None), ('analytics', '/data', None), ('segments', '/segments', None),
         ('segment-leaderboard', lambda k: f'/segments/{k.segment}', None), ('gear-ride-bike', lambda k: f'/activities/{k.ride}', None),
-        ('swim-detail', lambda k: f'/activities/{k.swim}', None), ('profile', lambda k: f'/riders/{k.rider}', None),
+        ('swim-detail', lambda k: f'/activities/{k.swim}', None), ('profile', lambda k: f'/athletes/{k.rider}', None),
         ('goals', '/goals', None), ('challenges', '/challenges', None), ('routes', '/routes/', None), ('route', lambda k: f'/routes/{k.route}', None),
         ('import', '/import', None), ('gear-overview', '/gear/', None), ('gear-bike', lambda k: f'/gear/bike/{k.bike}', None),
         ('recovery', '/recovery', None), ('steps', '/nutrition/steps', None), ('weight-backfill', '/nutrition/weight/backfill', None),

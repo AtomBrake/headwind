@@ -1,6 +1,6 @@
-"""One person per Headwind instance is the supported default; several local riders is an advanced mode.
+"""One person per Headwind instance is the supported default; several local athletes (riders, in the code) is an advanced mode.
 
-Multi-rider is on when HEADWIND_MULTI_RIDER=1, or automatically for an existing instance that already has more than one
+Multi-rider is on when HEADWIND_MULTI_ATHLETE=1 (or its old name, HEADWIND_MULTI_RIDER=1), or automatically for an existing instance that already has more than one
 local rider (friends' riders, created by friend sync, don't count). So upgrading never takes features away from anyone
 who is already using them — new installs just start simple."""
 import os
@@ -10,7 +10,7 @@ from services import page_facts
 
 
 def multi_rider():
-    if os.environ.get('HEADWIND_MULTI_RIDER') == '1':
+    if '1' in (os.environ.get('HEADWIND_MULTI_ATHLETE'), os.environ.get('HEADWIND_MULTI_RIDER')):
         return True
     facts = page_facts.get()
     if facts:

@@ -66,7 +66,7 @@
 <div class="page-greeting" style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
   <div>
     {% if friends_list %}<h2>Friends' activities</h2>{% else %}
-    <h2 id="greetingText" data-name="{{ active_rider.name if active_rider else 'rider' }}">Welcome back, {{ active_rider.name if active_rider else 'rider' }}</h2>{% endif %}
+    <h2 id="greetingText" data-name="{{ active_rider.name if active_rider else 'athlete' }}">Welcome back, {{ active_rider.name if active_rider else 'athlete' }}</h2>{% endif %}
     <div class="sub">{{ now | fmt_date }}</div>
   </div>
   {% if weather %}

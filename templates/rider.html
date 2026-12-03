@@ -4,12 +4,12 @@
 {% block title %}{{ rider.name }}{% endblock %}
 {% block page_title %}{{ rider.name }}{% endblock %}
 
-{% block parent %}{% if multi_rider %}<a href="{{ url_for('riders.index') }}">Riders</a>{% endif %}{% endblock %}
+{% block parent %}{% if multi_rider %}<a href="{{ url_for('riders.index') }}">Athletes</a>{% endif %}{% endblock %}
 {% block topbar_actions %}
   {% if multi_rider and not rider.isDefault %}
   <form method="POST" action="{{ url_for('riders.delete', rid=rider.id) }}" style="display:inline;"
         data-confirm="Delete {{ rider.name }} and all their activities and segment times? This cannot be undone.">
-    <button class="btn btn-danger">Delete Rider</button>
+    <button class="btn btn-danger">Delete Athlete</button>
   </form>
   {% endif %}
 {% endblock %}

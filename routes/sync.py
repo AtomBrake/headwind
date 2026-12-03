@@ -17,7 +17,7 @@ def sync():
     down, so it isn't one; activities also arrive from the phone app (POST /api/v1/activities) and imports (routes/import_rides.py)."""
     rider = whose.rider()
     if not rider:
-        return jsonify({'error': 'No default rider found'}), 400
+        return jsonify({'error': 'No athlete found'}), 400
 
     from services.garmin import connected
     s = query_db('SELECT garminEmail, garminPassword, garminSyncMode FROM Settings WHERE id=1', one=True)

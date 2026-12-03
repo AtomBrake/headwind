@@ -1,0 +1,73 @@
+"""The people on an instance are athletes, not riders, everywhere someone reads it: the pages moved from /riders to /athletes, the old
+addresses still land (a bookmark, or a form on a page left open: 308 keeps a POST a POST), and HEADWIND_MULTI_ATHLETE switches on the
+multi-athlete mode as its old name HEADWIND_MULTI_RIDER still does. The code and the database keep "rider". Full app, throwaway DB."""
+import re
+
+import pytest
+from flask import Flask
+
+import app as app_module
+import config
+import database
+from services import credentials, logs
+
+
+class _NoThread:
+    def __init__(self, *a, **kw): pass
+    def start(self): pass
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    path = str(tmp_path / 't.db')
+    pre = Flask('pre')
+    pre.config['DATABASE'] = path
+    with pre.app_context():
+        database.migrate_db()
+        db = database.get_db()
+        db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Alex', 1)")
+        db.commit()
+    for name in ('LOG_DIR', 'HEADWIND_MULTI_ATHLETE', 'HEADWIND_MULTI_RIDER'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config.Config, 'DATABASE', path)
+    monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)
+    app = app_module.create_app()
+    with app.app_context():
+        av = credentials.auth_version()
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s['logged_in'] = True
+        s['av'] = av
+    yield c
+    logs.setup()
+
+
+@pytest.mark.parametrize('old, new', [('/riders', '/athletes'), ('/riders/1', '/athletes/1'), ('/riders/1?x=2', '/athletes/1?x=2')])
+def test_the_old_addresses_land_on_the_new_ones(client, old, new):
+    r = client.get(old)
+    assert r.status_code == 308 and r.headers['Location'] == new
+
+
+def test_a_post_to_an_old_address_stays_a_post(client):
+    r = client.post('/riders/1/edit', data={'name': 'Alex'})
+    assert r.status_code == 308 and r.headers['Location'] == '/athletes/1/edit'
+
+
+def _riders(page):
+    """The word as someone reads it: not the code's names (data-rider-id, .rider-avatar, name="rider") nor the ride-count badge Regular Rider."""
+    return re.findall(r'(?<![\w-])[Rr]iders?(?![\w-])', re.sub(r'<[^>]*>', ' ', page).replace('Regular Rider', ''))
+
+
+def test_one_person_sees_a_profile_and_no_riders(client):
+    assert client.get('/athletes').headers['Location'] == '/athletes/1'
+    page = client.get('/athletes/1').get_data(as_text=True)
+    assert 'Profile' in page and _riders(page) == []
+
+
+@pytest.mark.parametrize('var', ['HEADWIND_MULTI_ATHLETE', 'HEADWIND_MULTI_RIDER'])
+def test_either_name_turns_on_several_athletes(client, monkeypatch, var):
+    monkeypatch.setenv(var, '1')
+    r = client.get('/athletes')
+    assert r.status_code == 200
+    page = r.get_data(as_text=True)
+    assert '+ Add Athlete' in page and _riders(page) == []

@@ -222,7 +222,7 @@ def _check(db, act_ids, kit_id):
     if kit_id is not None:
         k = get(db, kit_id)
         if not k or any(r['riderId'] != k['riderId'] for r in rows):
-            raise ValueError('that kit belongs to a different rider')
+            raise ValueError('that kit belongs to a different athlete')
     if any(sports.is_ride(r['sportType']) for r in rows):
         raise ValueError('a ride has a bike, not kit')
     return [r['id'] for r in rows]

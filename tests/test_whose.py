@@ -25,6 +25,7 @@ class _NoThread:
 def app(tmp_path, monkeypatch):
     """Tom (1) is the owner, Sam (2) a friend synced here, Lee (3) another rider who lives here: two local riders, so multi-rider mode."""
     monkeypatch.delenv('HEADWIND_MULTI_RIDER', raising=False)
+    monkeypatch.delenv('HEADWIND_MULTI_ATHLETE', raising=False)
     monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 't.db'))
     monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)
     a = app_module.create_app()

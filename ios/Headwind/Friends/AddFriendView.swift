@@ -82,7 +82,7 @@ struct AddFriendView: View {
         Section {
             LabeledContent("Their Headwind", value: URL(string: probe.url)?.host() ?? probe.url)
             if probe.riders.count > 1 {
-                Picker("Rider", selection: $rider) {
+                Picker("Athlete", selection: $rider) {
                     ForEach(probe.riders, id: \.self) { r in
                         Text(r.name + (r.isDefault ? " (default)" : "")).tag(r.name)
                     }

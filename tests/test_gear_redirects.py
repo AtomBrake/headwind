@@ -43,12 +43,12 @@ def client(tmp_path, monkeypatch):
 def test_next_or_the_fallback_never_the_referer(client, url, fallback):
     form = {'rider': '1', 'bike': '1'}
     evil = {'Referer': 'https://evil.example/'}
-    assert client.post(url, data={**form, 'next': '/riders/1'}, headers=evil).headers['Location'] == '/riders/1'
+    assert client.post(url, data={**form, 'next': '/athletes/1'}, headers=evil).headers['Location'] == '/athletes/1'
     for bad in ('https://evil.example/', '//evil.example/', '/\\evil.example', 'riders/1', ''):
         assert client.post(url, data={**form, 'next': bad}, headers=evil).headers['Location'] == fallback, bad
     assert client.post(url, data=form, headers=evil).headers['Location'] == fallback
 
 
 def test_rider_page_form_sends_next(client):
-    page = client.get('/riders/1').get_data(as_text=True)
-    assert '<input type="hidden" name="next" value="/riders/1">' in page
+    page = client.get('/athletes/1').get_data(as_text=True)
+    assert '<input type="hidden" name="next" value="/athletes/1">' in page

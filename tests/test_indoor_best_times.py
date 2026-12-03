@@ -122,7 +122,7 @@ def test_a_rider_who_only_rides_zwift_gets_no_empty_outdoor_table(app, client):
 
 
 def test_profile_lists_indoor_best_times_under_their_own_headings(client):
-    html = client.get('/riders/1').get_data(as_text=True)
+    html = client.get('/athletes/1').get_data(as_text=True)
     best = html[html.index('Best Efforts'):]
     i_ride, i_run = best.index('Indoor rides'), best.index('Indoor runs')
     assert best.index('/activities/ride_out') < i_ride < best.index('/activities/ride_zw')

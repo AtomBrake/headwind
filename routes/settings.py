@@ -219,7 +219,7 @@ def save_features():
         log.warning('Home Assistant update after the feature switches changed failed', exc_info=True)
     eff = features.off(rid)
     flash('Features saved: ' + ('everything is on.' if not eff else ', '.join(features.BY_KEY[n].label for n in features.NAMES if n in eff)
-                                + ' turned off.') + (' New riders start with these.' if request.form.get('default') == '1' else ''), 'success')
+                                + ' turned off.') + (' New athletes start with these.' if request.form.get('default') == '1' else ''), 'success')
     return redirect('/settings#features')
 
 

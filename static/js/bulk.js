@@ -149,8 +149,8 @@
     if (!sel.value || !n) return;
     var label = sel.options[sel.selectedIndex].text;
     var q = { sport: 'Change ' + plural(n) + ' to ' + label + '? Rides that become another sport lose their bike and ride segment times.',
-              bike: 'Set the bike on ' + plural(n) + ' to ' + label + '? Only rides of that bike’s rider change.',
-              kit: 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike; only that rider’s other activities change.',
+              bike: 'Set the bike on ' + plural(n) + ' to ' + label + '? Only rides of that bike’s athlete change.',
+              kit: 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike; only that athlete’s other activities change.',
               rider: 'Move ' + plural(n) + ' to ' + label + '? Their bikes are cleared.',
               commute: (sel.value === '1' ? 'Mark ' + plural(n) + ' as a commute?' : 'Mark ' + plural(n) + ' as not a commute?') }[sel.name];
     if (!q || !confirm(q)) { sel.value = ''; return; }

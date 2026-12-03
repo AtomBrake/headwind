@@ -51,7 +51,7 @@
       </select></div>
     <div class="fact"><span class="hint">From</span>
       <b>{% if r.activityId %}<a href="{{ url_for('activities.detail', rid=r.activityId) }}">{{ r.activityName or source_labels.activity }}</a>{% else %}{{ source_labels.get(r.source, r.source) }}{% endif %}</b></div>
-    {% if multi and r.riderName %}<div class="fact"><span class="hint">Rider</span><b>{{ r.riderName }}</b></div>{% endif %}
+    {% if multi and r.riderName %}<div class="fact"><span class="hint">Athlete</span><b>{{ r.riderName }}</b></div>{% endif %}
     {% if r.createdAt %}<div class="fact"><span class="hint">Added</span><b>{{ r.createdAt | fmt_when }}</b></div>{% endif %}
   </div>
   <div id="routeMap"></div>

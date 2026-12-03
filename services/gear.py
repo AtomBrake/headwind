@@ -389,7 +389,7 @@ def set_ride_bike(db, act_id, bike_id):
     if bike_id is not None:
         b = get_bike(db, bike_id)
         if not b or b['riderId'] != a['riderId']:
-            raise ValueError('that bike belongs to a different rider')
+            raise ValueError('that bike belongs to a different athlete')
     before = _classes(db, [act_id])
     db.execute('UPDATE Activity SET bikeId=? WHERE id=?', [bike_id, act_id])
     _repick_moved(db, before)

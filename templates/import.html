@@ -93,7 +93,7 @@
 
   {% if riders %}
   <div class="form-group" style="margin-top:1rem;">
-    <label for="riderSelect">Rider</label>
+    <label for="riderSelect">Athlete</label>
     <select id="riderSelect" style="max-width:260px;">
       {% for r in riders %}
       <option value="{{ r.id }}" {% if r.isDefault %}selected{% endif %}>{{ r.name }}</option>
