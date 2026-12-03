@@ -15,13 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Linux is what Docker runs; Windows is the Headwind.exe build; the app is developed on Windows and a Mac
+  # Linux only: it's what the Docker image runs, Docker Desktop on a Mac or Windows included. The Windows build (windows.yml)
+  # runs the tests on Windows at each tag before it builds Headwind.exe, and PYTHONWARNDEFAULTENCODING catches here the
+  # usual Windows-only fault, a file opened without encoding=.
   pytest:
-    strategy:
-      fail-fast: false            # one OS failing still shows how the others did
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       PYTHONWARNDEFAULTENCODING: '1'   # text opened without encoding= warns, and pytest.ini makes that fail the test: cp1252 on Windows otherwise
