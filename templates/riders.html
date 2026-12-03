@@ -19,7 +19,7 @@
     {% endif %}
     <div style="font-weight:600; font-size:1rem;">{{ r.name }}</div>
     <div class="hint">
-      {{ r.ride_count or 0 }} ride{% if r.ride_count != 1 %}s{% endif %}
+      {{ "{:,}".format(r.activity_count or 0) }} activit{{ 'y' if r.activity_count == 1 else 'ies' }}
       {% if r.total_dist %}&middot; {{ r.total_dist | fmt_dist }}{% endif %}
     </div>
     {% if r.isDefault %}
