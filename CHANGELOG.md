@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+## [0.7.76-beta] - 2026-12-03
+
 ### Changed
 - **Running the image from Docker Desktop is written up, port and folders included.** Docker Desktop's **Run** leaves the host port empty, so a container started from the **Images** tab has no published port and http://localhost:5001 doesn't answer until you type `5001` in **Host port** under **Optional settings**. An image can't publish its own port; only Compose's `ports:`, `docker run -p` or that box can. The README and the Docker Hub page now cover it, along with the two folders to mount (without them the data goes when the container is deleted to upgrade). The image also has `APP_URL=http://localhost:5001` now, so a container started without Compose no longer falls back to port 5000 as its own address.
+
+### Fixed
+- **A new Docker install logs one generated password, and it's the one that works.** It used to log three different ones, and only the last would sign in. The image runs three processes (two web workers and the background worker). On an empty data folder, each one found no saved login, made its own password, logged it and saved it, so the last save replaced the other two. The password is now made once, before Gunicorn starts, in the same step that brings the database up to date. Processes started together some other way now use whichever login was saved first, instead of saving one each. The session-signing key that is generated when none is set gets the same treatment.
 
 ## [0.7.75-beta] - 2026-12-03
 
