@@ -20,7 +20,7 @@ def apply(db, action, ids, sport=None, bike_id=None, rider_id=None, name=None, c
     if action == 'sport' and sport not in convert.SPORTS:
         raise ValueError('pick one of: ' + ', '.join(convert.SPORTS))
     if action == 'rider' and not any(r['id'] == rider_id for r in own_riders(db)):
-        raise ValueError('pick one of your riders')
+        raise ValueError('pick one of your athletes')
     if action == 'rename' and not (name or '').strip():
         raise ValueError('type a name')
     if action == 'commute' and commute not in ('0', '1'):

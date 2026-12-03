@@ -73,10 +73,10 @@ def test_the_pages_show_the_set_the_units_pick(client):
         db = database.get_db()
         best_efforts.save_best_efforts(db, 'r45', '2026-10-01', streams.load_json(db, 'r45'))
         db.commit()
-    page = client.get('/riders/1').get_data(as_text=True)
+    page = client.get('/athletes/1').get_data(as_text=True)
     assert '>20 mi</a>' in page and '>40 km</a>' not in page
     client.post('/settings/', data={'units': 'metric'})
-    page = client.get('/riders/1').get_data(as_text=True)
+    page = client.get('/athletes/1').get_data(as_text=True)
     assert '>40 km</a>' in page and '>20 km</a>' in page and '>32 km<' not in page   # round kilometres, not 20 miles converted
     assert '40 km' in client.get('/data').get_data(as_text=True)
 

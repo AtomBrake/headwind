@@ -8,7 +8,15 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from database import get_db, query_db
 from services import limits
 
-bp = Blueprint('riders', __name__)
+bp = Blueprint('riders', __name__)       # the athletes' pages; "riders" is the name the code and the database keep
+
+
+@bp.route('/riders', defaults={'rest': ''}, methods=['GET', 'POST'])
+@bp.route('/riders/<path:rest>', methods=['GET', 'POST'])
+def old_address(rest):
+    """The pages were /riders until they became /athletes: a bookmark, or a form on a page left open, still lands (308 keeps a POST a POST)."""
+    query = request.query_string.decode('utf-8', 'replace')
+    return redirect('/athletes' + ('/' + rest if rest else '') + ('?' + query if query else ''), code=308)
 
 _ALLOWED = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'}
 
@@ -570,7 +578,7 @@ def _avatar_dir():
     return os.environ.get('AVATAR_DIR') or os.path.join(current_app.root_path, 'static', 'avatars')
 
 
-@bp.route('/riders')
+@bp.route('/athletes')
 def index():
     from services import whose
     from services.rider_mode import multi_rider
@@ -588,7 +596,7 @@ def index():
     return render_template('riders.html', riders=riders)
 
 
-@bp.route('/riders/<int:rid>')
+@bp.route('/athletes/<int:rid>')
 def detail(rid):
     rider = query_db('SELECT * FROM Rider WHERE id=?', [rid], one=True)
     if not rider:
@@ -652,7 +660,7 @@ def detail(rid):
                            badges=badges)
 
 
-@bp.route('/riders/<int:rid>/avatar', methods=['POST'])
+@bp.route('/athletes/<int:rid>/avatar', methods=['POST'])
 def upload_avatar(rid):
     import logging
     log = logging.getLogger(__name__)
@@ -721,7 +729,7 @@ def upload_avatar(rid):
     return redirect(url_for('riders.detail', rid=rid))
 
 
-@bp.route('/riders/<int:rid>/edit', methods=['POST'])
+@bp.route('/athletes/<int:rid>/edit', methods=['POST'])
 def edit(rid):
     name      = (request.form.get('name')     or '').strip()
     ha_device = (request.form.get('haDevice') or '').strip()
@@ -734,7 +742,7 @@ def edit(rid):
     return redirect(url_for('riders.detail', rid=rid))
 
 
-@bp.route('/riders/<int:rid>/delete', methods=['POST'])
+@bp.route('/athletes/<int:rid>/delete', methods=['POST'])
 def delete(rid):
     db  = get_db()
     rider = db.execute('SELECT isDefault FROM Rider WHERE id=?', [rid]).fetchone()
@@ -776,12 +784,12 @@ def delete(rid):
     return redirect(url_for('riders.index'))
 
 
-@bp.route('/riders/create', methods=['POST'])
+@bp.route('/athletes/create', methods=['POST'])
 def create():
     from services.rider_mode import multi_rider
     if not multi_rider():
-        abort(403)    # one person per instance; set HEADWIND_MULTI_RIDER=1 for the advanced multi-rider mode
-    name = (request.form.get('name') or '').strip() or 'New Rider'
+        abort(403)    # one person per instance; set HEADWIND_MULTI_ATHLETE=1 for the advanced multi-athlete mode
+    name = (request.form.get('name') or '').strip() or 'New athlete'
     db = get_db()
     db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [name])
     db.commit()

@@ -81,7 +81,7 @@ ok('viewing pages does not create alerts', con.execute('select count(*) from Par
 bikepage = c.get('/gear/bike/1'); ok('bike page shows the part and its status', bikepage.status_code == 200 and b'Chain' in bikepage.data and b'Service log' in bikepage.data)
 ok('due items on the overview', c.get('/gear/').status_code == 200 and b'Needs attention' in c.get('/gear/').data)
 ok('dashboard shows a gear card when something is due', b'Gear needs attention' in c.get('/dashboard').data)
-ok('rider page has the default-bike picker', b'Default bike for new rides' in c.get('/riders/1').data)
+ok('rider page has the default-bike picker', b'Default bike for new rides' in c.get('/athletes/1').data)
 r = c.post('/gear/bike/1/service', data={'action': 'replaced', 'part': '1', 'date': '2026-09-20', 'cost': '35', 'fit_new': '1', 'new_name': 'New chain'})
 ok('replacing a part retires it and fits a new one', r.status_code == 302 and con.execute("select count(*) from Part where retiredOn is not null").fetchone()[0] == 1 and con.execute("select count(*) from Part where retiredOn is null").fetchone()[0] == 1)
 ok('service log lists it', b'Replaced' in c.get('/gear/bike/1').data)

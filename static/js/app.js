@@ -342,7 +342,7 @@ function fmtMonth(ym) {
     var img = e.target;
     if (img.tagName !== 'IMG' || !img.src.includes('/avatars/')) return;
     var rid = img.getAttribute('data-rider-id');
-    if (rid) { e.preventDefault(); window.location = '/riders/' + rid; }   // the avatar can sit inside a link to the ride
+    if (rid) { e.preventDefault(); window.location = '/athletes/' + rid; }   // the avatar can sit inside a link to the ride
   });
 })();
 

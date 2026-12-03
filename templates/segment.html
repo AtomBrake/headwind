@@ -242,7 +242,7 @@
     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
       {% if all_riders | length > 1 %}
       <select id="riderFilter" data-change="filterEfforts()" style="background-color:var(--field-bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:0.3rem 0.6rem; font-size:0.875rem; cursor:pointer;">
-        <option value="all">All Riders</option>
+        <option value="all">All Athletes</option>
         {% for e in efforts | unique(attribute='rider_id') %}
         <option value="{{ e.rider_id }}">{{ e.rider_name or 'Unknown' }}</option>
         {% endfor %}
@@ -261,7 +261,7 @@
     <thead>
       <tr>
         <th aria-sort="ascending" data-col="rank">#</th>
-        <th>Rider</th>
+        <th>Athlete</th>
         <th data-first="desc">Date</th>
         <th>Activity</th>
         <th class="num">Time</th>

@@ -302,7 +302,7 @@
     <img src="{{ url_for('static', filename='logo.png') }}" alt="Headwind">
     <div class="wizard-hero-text">
       <h1>Welcome to Headwind</h1>
-      <p>Self-hosted, private cycling analytics — let's get you set up.</p>
+      <p>Self-hosted, private training analytics for every sport — let's get you set up.</p>
     </div>
   </div>
 
@@ -313,37 +313,37 @@
   </div>
 
   {% if step == '1' %}
-  <div class="step-label">Step 1 of 6 — Riders</div>
+  <div class="step-label">Step 1 of 6 — Athletes</div>
 
   {% if multi_rider %}
   <!-- Architecture explanation -->
   <div class="arch-box">
-    <div class="arch-box-title">How riders work</div>
+    <div class="arch-box-title">How athletes work</div>
     <div class="arch-row">
       <span class="arch-icon">🔑</span>
       <span>
         <strong>One Garmin account per instance.</strong>
-        The first rider can connect Garmin for automatic sync — but file import (FIT, GPX, or a Strava
-        data-export zip) works for everyone, including the first rider. Garmin is optional.
+        The first athlete can connect Garmin for automatic sync — but file import (FIT, GPX, or a Strava
+        data-export zip) works for everyone, including the first athlete. Garmin is optional.
       </span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">👥</span>
       <span>
-        <strong>Additional riders</strong> are co-riders — training partners, family, club mates.
+        <strong>Additional athletes</strong> are the people you train with — training partners, family, club mates.
         Everyone uses file import. No Garmin account needed.
       </span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">📊</span>
       <span>
-        Every rider gets their own <strong>stats, segment PRs, achievements, and AI coaching</strong>.
+        Every athlete gets their own <strong>stats, segment PRs, achievements, and AI coaching</strong>.
         Heatmap and segments are shared across everyone on the instance.
       </span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">➕</span>
-      <span>You can add or remove riders any time from the <strong>Riders</strong> page.</span>
+      <span>You can add or remove athletes any time from the <strong>Athletes</strong> page.</span>
     </div>
   </div>
 
@@ -351,7 +351,7 @@
   <div class="arch-box">
     <div class="arch-box-title">One person per Headwind</div>
     <div class="arch-row">
-      <span class="arch-icon">🚴</span>
+      <span class="arch-icon">👤</span>
       <span>
         Headwind tracks <strong>one person</strong>: your activities, nutrition, weight and AI coaching. Connect Garmin for automatic
         sync, or import FIT/GPX files or a Strava export — both are optional.
@@ -385,17 +385,17 @@
           autocomplete="off">
       </div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0.3rem 0 0;">
-        This rider can connect Garmin for automatic sync, or import activities from FIT, GPX or TCX files — or both.
+        You can connect Garmin for automatic sync, or import activities from FIT, GPX or TCX files — or both.
       </p>
     </div>
 
     {% if multi_rider %}
     <!-- Additional riders -->
     <div class="section-label" style="margin-bottom:0.5rem;">
-      Additional riders <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span>
+      Additional athletes <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span>
     </div>
     <div id="extraRiders"></div>
-    <button type="button" class="btn-add" data-click="addRider()">+ Add another rider</button>
+    <button type="button" class="btn-add" data-click="addRider()">+ Add another athlete</button>
 
     {% endif %}
     {% if generated_login %}
@@ -444,7 +444,7 @@
              data-autosubmit>
     </label>
     <p style="font-size:0.75rem; color:var(--text-muted); text-align:center; margin:0.5rem 0 0;">
-      Restores all riders, activities, segments, and settings from a previous Headwind instance.
+      Restores all athletes, activities, segments, and settings from a previous Headwind instance.
     </p>
   </form>
 

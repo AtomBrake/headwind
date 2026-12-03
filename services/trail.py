@@ -644,7 +644,7 @@ def set_excluded(db, cid, act_id, out):
     if c is None or c['metric'] != TRAIL or act is None:
         return 'That activity or challenge has gone.'
     if act['riderId'] != c['riderId']:
-        return 'Only its own rider can leave an activity out.'
+        return 'Only its own athlete can leave an activity out.'
     if out:
         db.execute('INSERT OR REPLACE INTO TrailExclude (challengeId, activityId, friendId) VALUES (?,?,NULL)', [cid, act_id])
     else:

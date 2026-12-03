@@ -12,7 +12,7 @@ from services import credentials, units
 from services import streams as _streams
 from tests.page_data import page_data
 
-PAGES = ['/dashboard', '/activities/r1', '/activities/r2', '/data', '/riders/1', '/segments', '/segments/1', '/ai', '/planner/', '/roughness',
+PAGES = ['/dashboard', '/activities/r1', '/activities/r2', '/data', '/athletes/1', '/segments', '/segments/1', '/ai', '/planner/', '/roughness',
          '/dashboard?min_dist=10&max_dist=100']
 IMPERIAL = re.compile(r'\bmph\b|\d\s?mi\b|\bmi\b(?=[<)\'",])|\d\s?ft\b|\bft\b(?=[<)\'",])|/mi\b|\bmiles\b|\(ft\)')
 
@@ -177,7 +177,7 @@ def test_a_metric_riders_badges_count_against_the_round_figures_they_show(client
 
     def earned(system):
         _set(client, units=system)
-        with client.application.test_request_context('/riders/1'):
+        with client.application.test_request_context('/athletes/1'):
             cats = riders._count_badges(1, {'rides': 3, 'dist': 79900, 'elev': 751})
         return {b['desc'] for c in cats for b in c['badges'] if b['earned']}
     metric = earned('metric')

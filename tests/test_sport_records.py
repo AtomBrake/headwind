@@ -107,7 +107,7 @@ def test_data_page_best_times_per_sport_and_records_by_sport(client):
 
 
 def test_rider_page_best_efforts_per_sport(client):
-    html = client.get('/riders/1').get_data(as_text=True)
+    html = client.get('/athletes/1').get_data(as_text=True)
     assert '>Runs</td>' in html and '>Swims</td>' in html and '5 km' in html and '/activities/swim1' in html
     assert '/activities/ski1' not in html.split('Best Efforts', 1)[1].split('Trophy Case', 1)[0]
 

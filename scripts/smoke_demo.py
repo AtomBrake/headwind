@@ -30,7 +30,7 @@ for label, method, url, kw in [
     ('connect Garmin', 'post', '/garmin/connect', {'json': {}}),
     ('create a phone token', 'post', '/phones/create', {'json': {'name': 'x'}}),
     ('heavy segment scan', 'post', '/segments/scan', {}),
-    ('delete a rider', 'post', '/riders/1/delete', {}),
+    ('delete a rider', 'post', '/athletes/1/delete', {}),
     ('proxy third-party map tiles', 'get', '/heatmap/tile/5/1/1', {}),
     ('run the setup wizard', 'post', '/setup', {'data': {'riders[]': 'x'}}),
     ('the AI estimate (outbound)', 'post', '/nutrition/api/estimate-meal', {'json': {}}),

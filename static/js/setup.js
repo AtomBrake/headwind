@@ -6,7 +6,7 @@ function addRider() {
   div.className = 'rider-row';
   div.id = 'extra-' + extraCount;
   div.innerHTML =
-    '<input type="text" name="riders[]" placeholder="Rider name" autocomplete="off">' +
+    '<input type="text" name="riders[]" placeholder="Name" autocomplete="off">' +
     '<button type="button" class="btn-remove" data-click="removeRider(' + extraCount + ')" title="Remove">×</button>';
   document.getElementById('extraRiders').appendChild(div);
   div.querySelector('input').focus();

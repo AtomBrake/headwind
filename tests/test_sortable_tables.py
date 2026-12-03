@@ -71,7 +71,7 @@ def test_the_bike_page_tables_sort_with_their_edit_rows(client):
 
 
 @pytest.mark.parametrize('page, names', [
-    ('/riders/1', ['prs']),
+    ('/athletes/1', ['prs']),
     ('/nutrition/week', ['sort']),
 ])
 def test_other_pages_have_their_sortable_tables(client, page, names):

@@ -89,7 +89,7 @@
       <select id="whoFilter" class="overlay-select" data-change="reloadAndFit()">
         <option value="">Mine</option>
         <option value="all">Everyone together</option>
-        {% if others %}<optgroup label="Riders">{% for p in others %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
+        {% if others %}<optgroup label="Athletes">{% for p in others %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
         {% if friends %}<optgroup label="Friends">{% for p in friends %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</optgroup>{% endif %}
       </select>
     </div>

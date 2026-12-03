@@ -165,7 +165,7 @@ def sync_activities():
 
     rider = whose.rider()
     if not rider:
-        return jsonify({'error': 'No default rider found'}), 400
+        return jsonify({'error': 'No athlete found'}), 400
     db = get_db()
     job = jobs.enqueue(db, 'garmin_activity_sync', {'rider': rider['id']}) or jobs.active(db, 'garmin_activity_sync')['id']
     return jsonify({'job': job})

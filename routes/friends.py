@@ -588,7 +588,7 @@ def set_connection(fid):
         return back
     names = {r.get('name') for r in (riders if isinstance(riders, list) else []) if isinstance(r, dict) and r.get('id') is not None}
     if friend['riderName'] and names and friend['riderName'] not in names:
-        flash(f"Nothing changed for {friend['name']}: the Headwind at {url} has no rider called {friend['riderName']}.", 'error')
+        flash(f"Nothing changed for {friend['name']}: the Headwind at {url} has no athlete called {friend['riderName']}.", 'error')
         return back
     db = get_db()
     db.execute('UPDATE Friend SET url=?, token=? WHERE id=?', [url, vault.seal(token), fid])

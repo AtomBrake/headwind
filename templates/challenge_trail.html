@@ -60,14 +60,14 @@
   </select></label>
   {% endif %}
   <div id="trailMap" style="height:420px;margin-top:0.4rem;"></div>
-  <p class="hint">Grey: the trail. Each rider’s done stretches in their own colour; click one for the activities that did it, and point at one of those to see its whole track. A start dot and the 🏁 finish.</p>
+  <p class="hint">Grey: the trail. Each athlete’s done stretches in their own colour; click one for the activities that did it, and point at one of those to see its whole track. A start dot and the 🏁 finish.</p>
 </div>
 
 <div class="card" style="margin-bottom:1rem;">
   <div class="card-title">Progress</div>
   {% if path.riders %}
   <table class="table flush">
-    <thead><tr><th>#</th><th>Rider</th><th class="num">Done</th><th class="num">%</th><th class="num">Left</th><th class="num wide-only">Finished</th></tr></thead>
+    <thead><tr><th>#</th><th>Athlete</th><th class="num">Done</th><th class="num">%</th><th class="num">Left</th><th class="num wide-only">Finished</th></tr></thead>
     <tbody>
       {% for o in path.riders %}
       <tr{% if o.me %} style="background:var(--accent-soft);"{% endif %}>

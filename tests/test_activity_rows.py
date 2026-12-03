@@ -57,7 +57,7 @@ RATES = {'ride1': '18.6 mph', 'run1': '8:03 /mi', 'walk1': '19:19 /mi'}      # 3
     ('/activities?skip=Ride', {'run1', 'walk1'}),
     ('/gear/bike/1', {'ride1'}),
     ('/gear/kit/1', {'run1'}),
-    ('/riders/1', {'ride1'}),
+    ('/athletes/1', {'ride1'}),
 ])
 def test_every_list_shows_the_same_row_with_speed_or_pace_by_sport(client, page, ids):
     rows = _rows(client.get(page).get_data(as_text=True))

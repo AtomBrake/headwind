@@ -104,7 +104,7 @@
   {% if friends %}
   <table class="table fr-table sortable" data-sort-name="friends">
     <thead>
-      <tr><th>Rider</th><th data-first="desc">Latest activity</th><th data-first="desc">Last synced</th><th></th></tr>
+      <tr><th>Athlete</th><th data-first="desc">Latest activity</th><th data-first="desc">Last synced</th><th></th></tr>
     </thead>
     <tbody>
       {% for f in friends %}
@@ -369,7 +369,7 @@
     <input type="hidden" name="url" id="form-url">
     <input type="hidden" name="token" id="form-token">
     <div class="fr-grid fr-connect">
-      <label class="fr-field">Rider
+      <label class="fr-field">Athlete
         <select name="riderName" id="rider-select"></select>
       </label>
       <label class="fr-field">Show them here as
@@ -377,7 +377,7 @@
       </label>
       <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Add &amp; Sync</button>
     </div>
-    <p class="hint fr-note" style="margin-top:0.5rem;">The same address can be added more than once, with a different rider each time.</p>
+    <p class="hint fr-note" style="margin-top:0.5rem;">The same address can be added more than once, with a different athlete each time.</p>
   </form>
 </div>
 

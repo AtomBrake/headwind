@@ -47,7 +47,7 @@ _LISTINGS = {'GarminMissing': ('activity',), 'GarminChange': ('garmin',)}
 _JSON = {'GarminMissing': ('activity',), 'GarminChange': ('garmin', 'diffs'), 'GarminSeen': ('summary',), 'ImportChange': ('act', 'diffs'),
          'ActivitySensor': ('data', 'summary')}
 
-LEFT = ('your activities (names, dates and times, notes, distances, heart rate, power and the other figures), riders\' names, bikes and '
+LEFT = ('your activities (names, dates and times, notes, distances, heart rate, power and the other figures), athletes\' names, bikes and '
         'kit, weigh-ins, the food log, Garmin and Apple Health days (sleep, HRV, resting heart rate, steps), the body details in Settings '
         '(height, sex, birth date), goals and the task log')
 
@@ -470,7 +470,7 @@ def strip(db, no_gps=False, no_streams=False):
 def readme(no_gps, no_streams):
     out = [f'A copy of a Headwind database for troubleshooting, made {datetime.now():%Y-%m-%d %H:%M}.', '',
            'Taken out: every saved key, password and token, the Garmin email, the addresses of Home Assistant, Ollama, ntfy, the MQTT '
-           'broker, the mail server and friends\' servers, the contacts live links go to, your privacy zones, friends\' names, riders, activities, segments '
+           'broker, the mail server and friends\' servers, the contacts live links go to, your privacy zones, friends\' names, athletes, activities, segments '
            'and foods, and every photo and avatar.']
     if no_gps or no_streams:
         out.append('Also taken out: GPS (tracks, start points, segments and planned routes).')

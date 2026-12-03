@@ -140,7 +140,7 @@ def test_deleting_the_export_or_its_rider_deletes_the_file(app, client):
     assert sorted(os.listdir(_dir(app))) == ['1.zip', '2.zip']
     client.post('/import/strava-export/1/delete')
     assert os.listdir(_dir(app)) == ['2.zip'] and _row(app) is None
-    client.post('/riders/2/delete')
+    client.post('/athletes/2/delete')
     assert os.listdir(_dir(app)) == [] and _row(app, 2) is None
     assert 'Strava export kept' not in client.get('/import').get_data(as_text=True)
 
@@ -204,7 +204,7 @@ def test_only_riders_who_imported_an_export_are_asked(app, client, monkeypatch):
     _advise(monkeypatch, 'Photos on runs')
     with app.app_context():
         assert [a['riderId'] for a in strava_export.advice(database.get_db(), app.config['DATABASE'])] == [2]
-    client.post('/riders/2/delete')
+    client.post('/athletes/2/delete')
     with app.app_context():
         assert database.get_db().execute('SELECT COUNT(*) FROM StravaExportRead').fetchone()[0] == 0
 

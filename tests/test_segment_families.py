@@ -274,7 +274,7 @@ def test_a_segment_takes_its_family_from_the_activity_it_was_made_on(client):
     ride_page = client.get('/activities/zwift').get_data(as_text=True)
     assert 'Create Segment' not in ride_page and 'Segments are only for outdoor' in ride_page
     assert 'name="sport"      value="foot"' in client.get('/activities/walk').get_data(as_text=True)
-    rider = client.get('/riders/1').get_data(as_text=True)
+    rider = client.get('/athletes/1').get_data(as_text=True)
     assert 'E-Bike Segments' in rider and 'Segments on Foot' in rider and 'First Steps' in rider
     assert client.get('/segments?sport=eride').status_code == 200                                                    # a bookmark from 0.7.3
 

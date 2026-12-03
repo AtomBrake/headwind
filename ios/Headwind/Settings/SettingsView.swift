@@ -15,7 +15,7 @@ struct SettingsView: View {
             Form {
                 Section("Server") {
                     LabeledContent("Address", value: session.pairing?.server.absoluteString ?? "–")
-                    LabeledContent("Rider", value: session.info?.rider ?? "–")
+                    LabeledContent("Athlete", value: session.info?.rider ?? "–")
                     LabeledContent("Units", value: session.units.metric ? "Metric" : "Imperial")
                     if let server = session.pairing?.server {
                         Link("Open Headwind in Safari", destination: server)
@@ -167,7 +167,7 @@ struct SettingsView: View {
         } header: {
             Text("Apple Health")
         } footer: {
-            Text("Headwind reads only what's switched on, and sends it to your own server. For riders without a Garmin, or days without one: Garmin's figure wins on a day it has one. Change what Headwind may read in the Health app, under Sharing → Apps.")
+            Text("Headwind reads only what's switched on, and sends it to your own server. For athletes without a Garmin, or days without one: Garmin's figure wins on a day it has one. Change what Headwind may read in the Health app, under Sharing → Apps.")
         }
     }
 }
