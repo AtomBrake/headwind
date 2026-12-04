@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **The list of named storms keeps itself current.** It was a fixed list that ended at Storm Dave (April 2026), so a ride on a storm named since then wasn't counted as **Storm**, nor listed on the Analytics page to confirm. Headwind now reads the Met Office's UK Storm Centre page once a week. It adds any new storm, corrects one whose days the Met Office changes, and counts the activities already on their days, as it does when a new activity's weather is saved. A condition you picked yourself stays as it is. In September it reads the season that has just ended once more. The **Tasks** page shows the last check, with **Check now**. If the page can't be reached or read, the list stays as it was and the Tasks page says why. Storm Austen (23 October 2026) and Storm Boelo (24–25 October 2026) are in the list from the start.
+
 ## [0.7.77-beta] - 2026-12-03
 
 ### Changed

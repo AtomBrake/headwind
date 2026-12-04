@@ -263,6 +263,27 @@ def overview(db):
     except Exception:
         log.debug('Weather card on the Tasks page failed', exc_info=True)
 
+    # Named storms (services/storms.py): the Met Office's list, checked every week by a loop of the worker's (app._storm_check)
+    try:
+        from services import demo, storms
+        st, run = storms.state(db), last(db, 'storm_check')
+        known = f"{st['count']} storms known, the latest {st['latest']}." if st['latest'] else 'No storms known yet.'
+        if demo.enabled():
+            jobs.append(_card('Named storms', 'off', f'{known} The demo never asks the Met Office for new ones.'))
+        elif run and run['status'] == 'running':
+            jobs.append(_card('Named storms', 'running', "Reading the Met Office's list…"))
+        elif st['error']:
+            again = 'The next check is within a day.' if not st['result'] else 'Checked every week.'
+            jobs.append(_card('Named storms', 'failed', f"{st['error']} {again}", st['checkedAt'], {'url': '/tasks/run/storms', 'label': 'Check now'}))
+        elif st['checkedAt']:
+            jobs.append(_card('Named storms', 'done', f"{st['result']} Checked against the Met Office's list every week.", st['checkedAt'],
+                              {'url': '/tasks/run/storms', 'label': 'Check now'}))
+        else:
+            jobs.append(_card('Named storms', 'idle', f"{known} The Met Office's list is checked every week, the first time a few minutes after Headwind starts.",
+                              None, {'url': '/tasks/run/storms', 'label': 'Check now'}))
+    except Exception:
+        log.debug('Named storms card on the Tasks page failed', exc_info=True)
+
     # An import started on the Import page, running or in the last day (routes/import_rides: a job the worker runs)
     try:
         from services import jobs as _jobs
