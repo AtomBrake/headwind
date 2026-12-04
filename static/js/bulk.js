@@ -43,7 +43,11 @@
     optionsLoaded = true;
     fetch('/activities/bulk/options').then(function (r) { return r.json(); }).then(function (d) {
       var sport = bar.querySelector('[name=sport]'), bike = bar.querySelector('[name=bike]'), rider = bar.querySelector('[name=rider]'), kit = bar.querySelector('[name=kit]');
-      d.sports.forEach(function (s) { sport.add(new Option(s.label, s.value)); });
+      var fam = null;
+      d.sports.forEach(function (s) {                                   // one group per family of the sport tree (services/sports.TREE)
+        if (!fam || fam.label !== s.family) { fam = document.createElement('optgroup'); fam.label = s.family; sport.appendChild(fam); }
+        fam.appendChild(new Option(s.label, s.value));
+      });
       d.riders.forEach(function (r) {
         rider.add(new Option(r.name, r.id));
         [[bike, r.bikes], [kit, r.kit || []]].forEach(function (p) {        // one group of bikes (and of shoes and other kit) per rider

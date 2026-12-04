@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from '_goals.html' import goal_progress %}
+{% from '_sport_picker.html' import sport_picker %}
 {% block title %}Goals{% endblock %}
 {% block page_title %}Goals{% endblock %}
 {% block content %}
@@ -42,13 +43,8 @@
     <label><span>Target (<span data-unit-for="goalMetric">{{ units_of.distance }}</span>)</span><input type="number" name="target" min="0" step="any" required></label>
     <fieldset class="wide">
       <legend>Sports it counts</legend>
-      <div class="checks">
-        <label class="check"><input type="checkbox" name="every" value="1" data-change="goalSportTick(this)"{{ ' checked' if not sport_choices }}> 🏅 Every sport</label>
-        {% for f in sport_choices %}
-        <label class="check"><input type="checkbox" name="sports" value="{{ f.key }}" data-change="goalSportTick(this)"{{ ' checked' if loop.first }}> {{ f.icon }} {{ f.label }}</label>
-        {% endfor %}
-      </div>
-      <p class="hint">Pick as many as you like: "3 activities a week" can be rides or runs. Cycling takes in every kind of ride, On foot runs, walks and hikes, and Every sport any you start later too. A distance goal needs sports whose distances add up: rides, or runs and walks, not both.</p>
+      {{ sport_picker('sports', sport_choices, none, first=true) }}
+      <p class="hint">Pick as many as you like: "3 activities a week" can be rides or runs. Rides takes in every kind of ride, Runs every kind of run, and Every sport any you start later too. A distance goal needs sports whose distances add up: rides, or runs and walks, not both.</p>
     </fieldset>
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Add goal</button></div>
   </form>

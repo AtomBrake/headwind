@@ -5,7 +5,7 @@ from math import atan2, ceil, cos, isfinite, radians, sin, sqrt
 
 from services import tracks
 from services.parser import MOVING_MPS
-from services.sports import FAMILIES, class_of, ebike_sql, family_of, segment_family
+from services.sports import SEGMENT_FAMILIES, class_of, ebike_sql, family_of, segment_family
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -43,13 +43,13 @@ MISALIGNED_MAX = 10     # a track whose time stream has more points than its pos
 
 
 def seg_sport(seg):
-    """A segment's family (services/sports.FAMILIES). 'run' is what segments on foot were called before 0.7.3, and 'eride' what 0.7.3 called e-bike
+    """A segment's family (services/sports.SEGMENT_FAMILIES). 'run' is what segments on foot were called before 0.7.3, and 'eride' what 0.7.3 called e-bike
     segments; a friend on an older version still sends them."""
     try:
         v = (seg['sport'] if 'sport' in seg.keys() else None) or 'ride'
     except AttributeError:
         v = seg.get('sport') or 'ride'
-    return v if v in FAMILIES else ('foot' if v == 'run' else 'ride')
+    return v if v in SEGMENT_FAMILIES else ('foot' if v == 'run' else 'ride')
 
 
 def min_speed(seg):
@@ -1259,7 +1259,7 @@ def import_strava(db, rows):
             out['invalid'] += 1
             continue
         if _segment_here(db, start, end):                  # quick: nothing saved here of either family is the common case on a second import
-            if all(_segment_here(db, start, end, f) for f in FAMILIES):
+            if all(_segment_here(db, start, end, f) for f in SEGMENT_FAMILIES):
                 out['existing'] += 1
                 continue
         source = str(row.get('Activity ID') or '').strip()

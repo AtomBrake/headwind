@@ -61,8 +61,8 @@ def add(phone, aid, sport, day, dist=0, secs=1800, kcal=100, rider=1):
 @pytest.mark.parametrize('key, sport', [
     ('strength_training', 'Strength'), ('Weight Training', 'Strength'), ('Crossfit', 'Strength'), ('TraditionalStrengthTraining', 'Strength'),
     ('FunctionalStrengthTraining', 'Strength'), ('CoreTraining', 'Strength'), ('hiit', 'HIIT'), ('HighIntensityIntervalTraining', 'HIIT'),
-    ('yoga', 'Yoga'), ('Yoga', 'Yoga'), ('pilates', 'Other'), ('MindAndBody', 'Other'),
-    ('indoor_rowing', 'Row'), ('running', 'Run'), ('lap_swimming', 'Swim'),          # unchanged
+    ('yoga', 'Yoga'), ('Yoga', 'Yoga'), ('pilates', 'Pilates'), ('MindAndBody', 'Other'),
+    ('indoor_rowing', 'VirtualRow'), ('running', 'Run'), ('lap_swimming', 'PoolSwim'),
 ])
 def test_strength_hiit_and_yoga_are_sports(key, sport):
     assert sports.from_type(key) == sport

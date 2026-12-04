@@ -181,9 +181,9 @@ def is_manual(row):
 
 
 def _sport_family(row):
-    from services.sports import from_type, is_ride
+    from services.sports import coarse_sport, is_ride
     sport = _get(row, 'sportType')
-    return 'ride' if is_ride(sport) else from_type(sport)              # Strava's "Alpine Ski" and a watch's "Ski" are one sport
+    return 'ride' if is_ride(sport) else coarse_sport(sport)           # Strava's "Alpine Ski" and a watch's "Ski" are one sport
 
 
 def _long_piece(part, whole, sp, sw):

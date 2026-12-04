@@ -580,6 +580,19 @@ def _sport_choices(db, rider_id, have=(), usual=True):
     return out
 
 
+def _by_family(choices):
+    """[(key, sport)] grouped as the sport tree has them (services/sports.TREE): [{key, label, icon, sports: [(key, label)]}], the families in
+    the tree's order and each one's sports in theirs. The Gear page's "default for" ticks a whole family at once."""
+    from services import sports
+    by = {}
+    for key, s in choices:
+        by.setdefault(sports.family(s), []).append((key, s))
+    return [{'key': f, 'label': sports.family_label(f), 'icon': sports.family_icon(f),
+             'sports': [(key, sports.menu_label(s) if sports.canonical(s) in sports.MENU_LABELS else default_label(key))
+                        for key, s in sorted(ss, key=lambda ks: sports.sport_order(ks[1]))]}
+            for f, ss in sorted(by.items(), key=lambda kv: sports.family_order(kv[0]))]
+
+
 @bp.route('/kit/new')
 @bp.route('/kit/<int:kit_id>/edit')
 def kit_form(kit_id=None):
@@ -590,8 +603,9 @@ def kit_form(kit_id=None):
     have = kit.defaults_of(db, kit_id) if k else []
     taken = {s: kid for s, kid in kit.defaults(db, rid).items() if kid != kit_id}
     names = {x['id']: x['name'] for x in kit.list_kit(db, rid, include_retired=True)}
-    sports = [(kit.COMMUTE, 'Commutes')] + [(key, default_label(key)) for key, s in _sport_choices(db, rid, have)]
-    return render_template('gear_form.html', what='kit', item=k, kinds=kit.KINDS, units=units, rid=rid, error=request.args.get('error'),
+    sports = [(kit.COMMUTE, 'Commutes')]
+    sport_tree = _by_family(_sport_choices(db, rid, have))
+    return render_template('gear_form.html', what='kit', sport_tree=sport_tree, item=k, kinds=kit.KINDS, units=units, rid=rid, error=request.args.get('error'),
                            kind=(k['kind'] if k else request.args.get('kind') or 'shoes'), sports=sports, have=set(have),
                            taken={s: names.get(kid, '') for s, kid in taken.items()}, retired=bool(k and k['retiredOn']),
                            start_disp=_disp_dist(k['startMeters'], units) if k and k['startMeters'] else '',

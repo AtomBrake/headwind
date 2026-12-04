@@ -409,8 +409,9 @@ def _listed_riders(rider, which):
 
 @bp.route('/activities', methods=['GET'])
 def activity_list():
-    """Every activity, rides and the rest, as one newest-first list, paged: ?offset=0&limit=30&sport=Ride&group=foot&q=text&rider=. group is a stat group
-    (services/sports.stat_group: ride, foot, swim, or the sport itself); rider is a friend's rider id (GET /api/v1/friends) or 'all' for yours and
+    """Every activity, rides and the rest, as one newest-first list, paged: ?offset=0&limit=30&sport=Ride&group=run&q=text&rider=. group is a
+    family of the sport tree (services/sports.TREE: ride, run, walk, swim, water, ...), foot (runs and walks, as older apps send it) or a stat
+    group (the sport itself); rider is a friend's rider id (GET /api/v1/friends) or 'all' for yours and
     every friend's, and each item says whose it is (rider, own)."""
     rider = whose.rider()
     if not rider:
@@ -441,7 +442,7 @@ def activity_list():
         where.append('lower(sport)=?'); args.append(sport)
     if group:
         from services import sports as sp
-        names = [r[0] for r in query_db(f'SELECT DISTINCT sportType FROM Activity WHERE riderId IN ({who})', list(riders)) if sp.stat_group(r[0]) == group]
+        names = [r[0] for r in query_db(f'SELECT DISTINCT sportType FROM Activity WHERE riderId IN ({who})', list(riders)) if sp.in_group(r[0], group)]
         if not names:
             return jsonify({'total': 0, 'offset': offset, 'items': []})
         where.append(f"COALESCE(sport, '') IN ({','.join('?' * len(names))})"); args += [n or '' for n in names]

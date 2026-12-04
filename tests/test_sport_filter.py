@@ -85,7 +85,8 @@ def test_leaving_out_rides_and_swims_gives_distance_and_pace_on_foot(client):
 def test_only_shortcuts_and_old_one_sport_links(client):
     html = client.get('/dashboard').get_data(as_text=True)
     hrefs = re.findall(r'<a class="sport-only[^"]*" href="([^"]+)"', html)
-    assert len(hrefs) == 3 and '/dashboard?group=ride' in hrefs          # "only rides", by what it keeps: a kind of ride done later joins it
+    assert hrefs == ['/dashboard?group=ride', '/dashboard?group=run', '/dashboard?group=walk', '/dashboard?group=swim']   # one per family, by what it
+    # keeps: a kind of ride done later joins it
     html = client.get('/dashboard?group=foot').get_data(as_text=True)
     assert '/activities/run1' in html and '/activities/walk1' in html and '/activities/r1' not in html and _dash(html, 'rateStyle') == 'pace'
     html = client.get('/dashboard?sport=swim').get_data(as_text=True)              # an old link: one sport, by part of its name

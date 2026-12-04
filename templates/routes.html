@@ -171,7 +171,7 @@
           <select aria-label="Sport of {{ r.name }}" data-change="setSport({{ r.id }}, this)">
             <option value="">Not set</option>
             {% if r.sportType and r.sportType not in sports | map('first') | list %}<option value="{{ r.sportType }}" selected>{{ r.sportType }}</option>{% endif %}
-            {% for v, l in sports %}<option value="{{ v }}" {{ 'selected' if r.sportType == v }}>{{ l }}</option>{% endfor %}
+            {% for f in sport_tree %}<optgroup label="{{ f.icon }} {{ f.label }}">{% for v, l in f.sports %}<option value="{{ v }}" {{ 'selected' if r.sportType == v }}>{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
           </select>
         </td>
         <td class="num" data-sort="{{ r.distance or 0 }}">{{ r.distance | fmt_dist }}</td>

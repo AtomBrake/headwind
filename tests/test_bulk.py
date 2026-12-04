@@ -112,7 +112,7 @@ def test_download_is_a_zip_of_gpx_files_in_utc(client):
 def test_options_and_the_lists_offer_select_mode(client):
     d = client.get('/activities/bulk/options').get_json()
     assert [r['name'] for r in d['riders']] == ['Tom', 'Sam'] and d['riders'][0]['bikes'] == [{'id': 1, 'name': 'Road bike'}]
-    assert {'value': 'VirtualRide', 'label': 'Indoor ride'} in d['sports']
+    assert {'value': 'VirtualRide', 'label': 'Indoor ride', 'family': 'Rides'} in d['sports']
     for url, row in (('/dashboard', 'data-pick="r1"'), ('/activities', 'data-pick="wk1"'), ('/athletes/1', 'data-pick="r1"')):
         html = client.get(url).get_data(as_text=True)
         assert 'data-pick-toggle' in html and row in html and 'id="bulkBar"' in html, url

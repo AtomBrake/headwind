@@ -178,7 +178,7 @@ def index():
                            app_version=__version__, backup_job=downloads.status(backup.KIND),
                            last_backup=last_backup if last_backup and last_backup['status'] == 'done' else None,
                            address=external_url.describe(s), browser_url=request.host_url.rstrip('/'),
-                           favourite_choices=favourites.choices(get_db(), rid) if rid else [],
+                           favourite_choices=favourites.grouped(get_db(), rid, favourites.parse(s['favouriteSports'] if s else None), whole=True) if rid else None,
                            favourites_on=favourites.parse(s['favouriteSports'] if s else None),
                            email=email_cfg, email_problem=mail.problem(email_cfg), email_ports=mail.PORTS,
                            contacts=contacts.listing(get_db(), rid) if rid else [], max_contacts=contacts.MAX_CONTACTS,

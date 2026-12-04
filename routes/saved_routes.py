@@ -47,7 +47,7 @@ def index():
     last = jobs.last(get_db(), GARMIN_JOB)
     used = sorted({r['sportType'] for r in rows if r['sportType']}, key=lambda s: sports.label(s).lower())
     return render_template('routes.html', routes=rows, multi=multi_rider(), source_labels=SOURCE_LABELS,
-                           sports=[(s, sports.label(s)) for s in sports.SPORTS], garmin_on=_garmin_on(), kept=_kept_exports(),
+                           sports=[(s, sports.label(s)) for s in sports.SPORTS], sport_tree=sports.tree(), garmin_on=_garmin_on(), kept=_kept_exports(),
                            garmin_job=last['id'] if last and last['state'] in ('queued', 'running') else None,
                            used_sports=[(s, sports.label(s)) for s in used],
                            used_sources=[(k, SOURCE_LABELS.get(k, k)) for k in SOURCE_LABELS if any(r['source'] == k for r in rows)],
@@ -80,7 +80,7 @@ def route(route_id):
     if not r:
         abort(404)
     return render_template('route.html', r=r, multi=multi_rider(), source_labels=SOURCE_LABELS,
-                           sports=[(s, sports.label(s)) for s in sports.SPORTS], page=dict(_centre(), id=route_id))
+                           sports=[(s, sports.label(s)) for s in sports.SPORTS], sport_tree=sports.tree(), page=dict(_centre(), id=route_id))
 
 
 @bp.route('/<int:route_id>/activities')

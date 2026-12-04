@@ -40,7 +40,17 @@
         </label>
         {% endfor %}
       </div>
-      <p class="hint" style="margin:.4rem 0 0;">{% if is_bike %}A new ride of a ticked kind is put on this bike automatically; "every other ride" means every ride without a default of its own.{% else %}A new activity of a ticked sport is put on this automatically.{% endif %}
+      {% for f in sport_tree or [] %}
+      <div class="sport-pick-row"><label class="check sport-pick-group"><input type="checkbox" data-family="{{ f.key }}" data-change="kitFamilyTick(this)"
+          {{ 'checked' if f.sports | map('first') | select('in', have) | list | length == f.sports | length }}> {{ f.icon }} {{ f.label }}</label><div class="checks">
+        {% for key, label in f.sports %}
+        <label class="check" {% if taken.get(key) %}title="Now the default: {{ taken[key] }}"{% endif %}>
+          <input type="checkbox" name="sport" value="{{ key }}" data-in="{{ f.key }}" {{ 'checked' if key in have }}> {{ label }}{% if taken.get(key) %} <span class="hint">({{ taken[key] }})</span>{% endif %}
+        </label>
+        {% endfor %}
+      </div></div>
+      {% endfor %}
+      <p class="hint" style="margin:.4rem 0 0;">{% if is_bike %}A new ride of a ticked kind is put on this bike automatically; "every other ride" means every ride without a default of its own.{% else %}A new activity of a ticked sport is put on this automatically, and ticking a family ticks every sport in it. A trail run, an indoor run or a hike with no default of its own takes its family's first: the runs', the walks'.{% endif %}
         A commute goes on its commute default whatever its sport. Ticking something another {{ 'bike' if is_bike else 'item' }} has takes it over.</p>
     </fieldset>
     {% endif %}
@@ -52,3 +62,4 @@
   </form>
 </div>
 {% endblock %}
+{% block scripts %}{% if sport_tree %}<script src="{{ url_for('static', filename='js/sport_picker.js') }}"></script>{% endif %}{% endblock %}

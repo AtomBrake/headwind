@@ -37,13 +37,19 @@ def sport_of(db, aid):
 def test_canonical():
     assert [sports.canonical(s) for s in ('Virtual Ride', 'Virtual Run', 'E-Bike Ride', 'Mountain Bike Ride', 'Gravel Ride')] == \
         ['VirtualRide', 'VirtualRun', 'EBikeRide', 'MountainBikeRide', 'GravelRide']
-    assert [sports.canonical(s) for s in ('VirtualRide', 'Ride', 'Trail Run', 'E-Mountain Bike Ride', '', None)] == \
-        ['VirtualRide', 'Ride', 'Trail Run', 'E-Mountain Bike Ride', '', None]          # no name of Headwind's for these: kept as they are
+    assert [sports.canonical(s) for s in ('Trail Run', 'E-Mountain Bike Ride', 'Alpine Ski', 'Stand Up Paddling', 'Kayaking', 'Surfing', 'Water Sport')] == \
+        ['TrailRun', 'EMountainBikeRide', 'AlpineSki', 'StandUpPaddle', 'Kayak', 'Surf', 'WaterSport']      # the sport tree's names
+    assert [sports.canonical(s) for s in ('VirtualRide', 'Ride', 'Soccer', 'Windsurf', '', None)] == \
+        ['VirtualRide', 'Ride', 'Soccer', 'Windsurf', '', None]          # no other name of Headwind's for these: kept as they are
     for strava, ours in sports.STRAVA_NAMES.items():                                       # the same sport to every test that reads one
         if ours in sports.NO_DISTANCE:                                                       # more than a spelling: tested below
             continue
-        assert (sports.is_ride(strava), sports.is_virtual(strava), sports.is_ebike(strava), sports.segment_family(strava), sports.stat_group(strava)) == \
-               (sports.is_ride(ours), sports.is_virtual(ours), sports.is_ebike(ours), sports.segment_family(ours), sports.stat_group(ours))
+        assert ours in sports.SPORTS, strava
+        assert (sports.is_ride(strava), sports.is_virtual(strava), sports.is_ebike(strava), sports.segment_family(strava), sports.family(strava),
+                sports.rate_style(strava), sports.on_water(strava)) == \
+               (sports.is_ride(ours), sports.is_virtual(ours), sports.is_ebike(ours), sports.segment_family(ours), sports.family(ours),
+                sports.rate_style(ours), sports.on_water(ours)), strava
+        assert sports.stat_group(strava) in (sports.stat_group(ours), strava)                 # its own distances, under either name
 
 
 def test_activities_already_saved_take_headwinds_name_and_the_filter_lists_each_sport_once(db):
@@ -52,10 +58,10 @@ def test_activities_already_saved_take_headwinds_name_and_the_filter_lists_each_
         add(db, aid, sport)
     db.commit()
     assert [s for s, _ in SportFilter(db, 1, MultiDict()).sports].count('Virtual Ride') == 1
-    assert sport_fix.fix_spellings(db) == {'Virtual Ride': 1, 'E-Bike Ride': 1, 'Virtual Run': 1}
+    assert sport_fix.fix_spellings(db) == {'Virtual Ride': 1, 'E-Bike Ride': 1, 'Virtual Run': 1, 'Trail Run': 1}
     assert sport_of(db, 'strava_z') == sport_of(db, 'garmin_z') == ('VirtualRide', 'VirtualRide')
     assert sport_of(db, 'strava_e') == ('EBikeRide', 'EBikeRide') and sport_of(db, 'strava_vr') == ('VirtualRun', 'VirtualRun')
-    assert sport_of(db, 'strava_trail') == ('Trail Run', 'Trail Run')
+    assert sport_of(db, 'strava_trail') == ('TrailRun', 'TrailRun')
     assert dict(SportFilter(db, 1, MultiDict()).sports)['VirtualRide'] == 2
     labels = [sports.label(s) for s, _ in SportFilter(db, 1, MultiDict()).sports]
     assert len(labels) == len(set(labels))
@@ -73,7 +79,7 @@ def test_the_start_up_repair_runs_and_says_what_it_did(db):
 def test_the_strava_import_saves_headwinds_name(db):
     run_import(db, [row('z', 'Oct 17, 2026', 'Virtual Ride'), row('e', 'Oct 16, 2026', 'E-Bike Ride'), row('t', 'Oct 15, 2026', 'Trail Run', km=8)])
     assert sport_of(db, 'z') == ('VirtualRide', 'VirtualRide') and sport_of(db, 'e') == ('EBikeRide', 'EBikeRide')
-    assert sport_of(db, 't') == ('Trail Run', 'Trail Run')
+    assert sport_of(db, 't') == ('TrailRun', 'TrailRun')
 
 
 def test_a_friend_on_an_older_headwind_is_saved_with_headwinds_name_and_not_changed_on_every_sync(db):
