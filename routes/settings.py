@@ -156,15 +156,9 @@ def index():
     s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
     from services import credentials
     current_username = credentials.admin_login().username
-    try:
-        with open('/app/build_time.txt', encoding='utf-8') as _f:
-            build_time = _f.read().strip()
-    except FileNotFoundError:
-        build_time = None
-    try:
-        from version import __version__
-    except ImportError:
-        __version__ = 'dev'
+    from services import versions
+    from version import __version__
+    build = versions.build()
     from services import tz
     from services import backup, downloads, garmin, tasks
     last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
@@ -174,8 +168,9 @@ def index():
     email_cfg = mail.config(get_db(), row=s)
     return render_template('settings.html', s=s, openai_models=OPENAI_MODELS, zones=tz.names(), server_zone=tz.server_zone_name(),
                            claude_models=CLAUDE_MODELS, garmin_on=garmin.connected(s),
-                           current_username=current_username, min_password=credentials.MIN_PASSWORD, build_time=build_time,
-                           app_version=__version__, backup_job=downloads.status(backup.KIND),
+                           current_username=current_username, min_password=credentials.MIN_PASSWORD, build=build,
+                           app_version=__version__, release_channel=release_channel(s), release_channels=versions.CHANNELS,
+                           image_tags=versions.IMAGE_TAG, backup_job=downloads.status(backup.KIND),
                            last_backup=last_backup if last_backup and last_backup['status'] == 'done' else None,
                            address=external_url.describe(s), browser_url=request.host_url.rstrip('/'),
                            favourite_choices=favourites.grouped(get_db(), rid, favourites.parse(s['favouriteSports'] if s else None), whole=True) if rid else None,
@@ -479,38 +474,79 @@ def test_mqtt():
     return jsonify({'ok': True})
 
 
-RELEASES_REPO = 'AtomBrake/headwind'       # this fork's releases: each v<version> tag builds the Docker image (.github/workflows/docker.yml)
+RELEASES_REPO = 'AtomBrake/headwind'       # this repo's releases: each v<version> tag builds the image and its GitHub Release (.github/workflows/docker.yml)
 
 
-def version_key(v):
-    """'0.7.36-beta' -> a sortable key, or None for a tag that isn't a version. A release without a suffix sorts after its -beta."""
-    import re
-    m = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?', (v or '').strip())
-    if not m:
-        return None
-    return (int(m[1]), int(m[2]), int(m[3]), m[4] is None, m[4] or '')
+def release_channel(s=None):
+    """The channel the update check follows (services/versions.py): Settings.releaseChannel, or else the running version's own (a version with
+    a suffix is a beta), a dev build's beta."""
+    from services import versions
+    from version import __version__
+    if s is None:
+        s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
+    chosen = s['releaseChannel'] if s and 'releaseChannel' in s.keys() else None
+    if chosen in versions.CHANNELS:
+        return chosen
+    return 'beta' if versions.build()['kind'] == 'dev' else versions.channel_of(__version__)
+
+
+def _published():
+    """[(version, notes page)] of this repo's published GitHub Releases. A Release is published only once its images are pushed
+    (docker.yml), so a version isn't offered before it can be pulled. Until the first Release, the tags, which the check read before."""
+    import requests
+    from services import versions
+    head = {'User-Agent': 'Headwind', 'Accept': 'application/vnd.github+json'}
+    r = requests.get(f'https://api.github.com/repos/{RELEASES_REPO}/releases', params={'per_page': 100}, timeout=8, headers=head)
+    r.raise_for_status()
+    found = [(x.get('tag_name'), x.get('html_url')) for x in r.json() if isinstance(x, dict) and not x.get('draft')]
+    found = [(versions.clean(t), url) for t, url in found if versions.key(t)]
+    if found:
+        return found
+    r = requests.get(f'https://api.github.com/repos/{RELEASES_REPO}/tags', params={'per_page': 100}, timeout=8, headers=head)
+    r.raise_for_status()
+    tags = [t.get('name') for t in r.json() if isinstance(t, dict)]
+    return [(versions.clean(t), f'https://github.com/{RELEASES_REPO}/releases/tag/{t}') for t in tags if versions.key(t)]
 
 
 @bp.route('/version-check')
 def version_check():
-    """The newest release tag on this fork's GitHub repository, and whether it's newer than the version running. Before 0.7.37 this asked Docker Hub
-    when upstream's old image was last pushed, which said nothing about this fork's releases."""
-    import requests
+    """The newest release on this repo's GitHub the chosen channel offers, and whether it's newer than the version running. Stable is told
+    only about releases without a suffix; beta about every one. A dev build runs the version in version.py plus later commits, so a release
+    of that same version isn't newer. Before 0.7.37 this asked Docker Hub when upstream's old image was last pushed."""
+    from services import versions
+    from version import __version__ as current
+    channel = release_channel()
+    b = versions.build()
+    out = {'current': current, 'channel': channel, 'image': versions.IMAGE_TAG[channel], 'kind': b['kind'], 'commit': b['commit']}
     try:
-        r = requests.get(f'https://api.github.com/repos/{RELEASES_REPO}/tags', params={'per_page': 100}, timeout=8,
-                         headers={'User-Agent': 'Headwind/1.0', 'Accept': 'application/vnd.github+json'})
-        r.raise_for_status()
-        tags = [t.get('name') for t in r.json() if isinstance(t, dict)]
-        versions = [t for t in tags if version_key(t)]
-        if not versions:
-            return jsonify({'error': 'No releases found'}), 502
-        latest = max(versions, key=version_key).lstrip('v')
-        from version import __version__ as current
-        mine = version_key(current)
-        return jsonify({'latest': latest, 'current': current, 'newer': bool(mine and version_key(latest) > mine)})
+        found = _published()
     except Exception:
         log.warning('Update check failed', exc_info=True)
-        return jsonify({'error': 'Could not reach GitHub'}), 502
+        return jsonify({**out, 'error': 'Could not reach GitHub'}), 502
+    if not found:
+        return jsonify({**out, 'error': 'No releases found'}), 502
+    latest = versions.newest([v for v, _ in found], channel)
+    if not latest:
+        return jsonify({**out, 'latest': None, 'newer': False, 'error': 'No stable release yet'})
+    mine = versions.key(current)
+    return jsonify({**out, 'latest': latest, 'url': dict(found).get(latest), 'newer': bool(mine and versions.key(latest) > mine)})
+
+
+@bp.route('/release-channel', methods=['POST'])
+def save_release_channel():
+    """Settings.releaseChannel: which releases Check for update tells you about. Blank goes back to the running version's own."""
+    from services import versions
+    chosen = request.form.get('releaseChannel') or None
+    if chosen is not None and chosen not in versions.CHANNELS:
+        chosen = None
+    db = get_db()
+    db.execute('INSERT INTO Settings (id, releaseChannel) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET releaseChannel=excluded.releaseChannel',
+               [chosen])
+    db.commit()
+    channel = release_channel()
+    tag = versions.IMAGE_TAG[channel]
+    flash(f'Check for update follows the {channel} releases now. To run them, use the image tag :{tag}.', 'success')
+    return redirect('/settings#server')
 
 
 @bp.route('/calorie-adjust', methods=['POST'])

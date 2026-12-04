@@ -794,9 +794,13 @@
         <div style="display:flex; align-items:baseline; gap:0.6rem; margin-bottom:0.15rem;">
           <span style="font-weight:700; font-size:0.95rem; color:var(--text);">v{{ app_version }}</span>
           <span style="font-size:0.75rem; color:var(--text-muted);">
-            {{ '· built ' + build_time if build_time else '· dev build' }}
+            {%- if build.kind == 'dev' %} · dev build{{ ' of ' + build.commit[:7] if build.commit }}{{ ', built ' + build.time if build.time }}
+            {%- elif build.kind == 'release' %}{{ ' · built ' + build.time if build.time }}
+            {%- else %} · running from source{% endif %}
           </span>
         </div>
+        {% if build.kind == 'dev' %}<div class="hint" style="margin:0;">The <code>:dev</code> image: what's coming in the next release, built
+          from each change. It can break, and a database it has changed may not open on the release before it.</div>{% endif %}
       </div>
       <div style="display:flex; align-items:center; gap:0.5rem;">
         <span id="update-badge" style="display:none; font-size:0.75rem; font-weight:600;
@@ -805,6 +809,21 @@
                 class="btn btn-secondary btn-sm">Check for update</button>
       </div>
     </div>
+
+    <!-- Release channel (services/versions.py): which releases Check for update tells you about -->
+    <form method="POST" action="{{ url_for('settings.save_release_channel') }}" id="release-channel" style="margin:0 0 0.75rem;">
+      <div class="form-group" style="margin-bottom:0.4rem;">
+        <label for="releaseChannel">Release channel</label>
+        <select id="releaseChannel" name="releaseChannel" data-change="this.form.submit()" style="max-width:14rem;">
+          {% for c in release_channels %}<option value="{{ c }}"{{ ' selected' if c == release_channel }}>{{ c|capitalize }}</option>{% endfor %}
+        </select>
+        <span class="hint"><strong>Stable</strong> is releases that have been tested as a beta first: the <code>:latest</code> image.
+          <strong>Beta</strong> is every release as it comes out, for trying new things first and reporting problems: the <code>:beta</code>
+          image. This sets which ones <strong>Check for update</strong> tells you about. The image tag you run is what you get, so change it to
+          <code>:{{ image_tags[release_channel] }}</code> as well (the README's Install says how).</span>
+      </div>
+      <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>
+    </form>
 
     <p class="hint" style="margin:0 0 0.75rem;">What's set outside the app, before Headwind starts (where the database is, the first login, the
       log), is in environment variables: the README's Configuration section lists them.</p>

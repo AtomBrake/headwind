@@ -72,3 +72,4 @@ demo/publish.env
 
 # iOS signing team (ios/Config/Signing.xcconfig includes it)
 ios/Config/Signing.local.xcconfig
+build.json

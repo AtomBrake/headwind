@@ -69,10 +69,18 @@ jobs:
         with:
           name: Headwind-windows-x64
           path: Headwind-windows-x64.zip
-      - name: Attach to GitHub release (tag builds only)
+      # docker.yml publishes the Release once the images are pushed (scripts/github_release.py). If this finishes first, the Release is
+      # made here as a draft to hold the zip, and docker.yml publishes it with the CHANGELOG notes.
+      - name: Attach to the GitHub release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$env:GITHUB_REF_NAME" Headwind-windows-x64.zip --prerelease --title "Headwind $env:GITHUB_REF_NAME" --notes "Experimental beta. Windows build: extract the zip and run Headwind\Headwind.exe (see the README's Windows section). Unsigned, so SmartScreen will warn."
+          gh release view "$env:GITHUB_REF_NAME" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "$env:GITHUB_REF_NAME" --draft --verify-tag --title "Headwind $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes "Being built."
+            if ($LASTEXITCODE -ne 0) { gh release view "$env:GITHUB_REF_NAME" *> $null }    # docker.yml made it meanwhile
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          gh release upload "$env:GITHUB_REF_NAME" Headwind-windows-x64.zip --clobber

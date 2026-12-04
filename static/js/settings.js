@@ -9,6 +9,20 @@ function checkForUpdate() {
   btn.textContent = 'Checking…';
   btn.disabled = true;
   badge.style.display = 'none';
+  badge.textContent = '';
+
+  function show(text, bg, fg, url) {
+    if (url) {      // the release's notes on GitHub
+      var a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; a.style.color = 'inherit';
+      badge.appendChild(a);
+    } else {
+      badge.textContent = text;
+    }
+    badge.style.background = bg;
+    badge.style.color = fg;
+    badge.style.display = 'inline-block';
+  }
 
   fetch('/settings/version-check')
     .then(function(r) { return r.json(); })
@@ -16,27 +30,19 @@ function checkForUpdate() {
       btn.textContent = 'Check for update';
       btn.disabled = false;
       if (!data.latest) {
-        badge.textContent = data.error || 'Could not check';
-        badge.style.background = 'var(--raised-bg)';
-        badge.style.color = 'var(--text-muted)';
+        show(data.error || 'Could not check', 'var(--raised-bg)', 'var(--text-muted)');
       } else if (data.newer) {
-        badge.textContent = 'Update available: v' + data.latest;
-        badge.style.background = 'var(--due-soft)';
-        badge.style.color = 'var(--due)';
+        show('Update available: v' + data.latest, 'var(--due-soft)', 'var(--due)', data.url);
+      } else if (data.kind === 'dev') {
+        show('Dev build, ahead of v' + data.latest, 'var(--success-soft)', 'var(--success-text)', data.url);
       } else {
-        badge.textContent = 'Up to date';
-        badge.style.background = 'var(--success-soft)';
-        badge.style.color = 'var(--success-text)';
+        show('Up to date', 'var(--success-soft)', 'var(--success-text)', data.url);
       }
-      badge.style.display = 'inline-block';
     })
     .catch(function() {
       btn.textContent = 'Check for update';
       btn.disabled = false;
-      badge.textContent = 'Check failed';
-      badge.style.background = 'var(--raised-bg)';
-      badge.style.color = 'var(--text-muted)';
-      badge.style.display = 'inline-block';
+      show('Check failed', 'var(--raised-bg)', 'var(--text-muted)');
     });
 }
 

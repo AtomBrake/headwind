@@ -647,7 +647,17 @@ The generated password is in the container's **Logs** tab. To upgrade, pull the 
 
 To reach it from outside your home, at an HTTPS address, add a Cloudflare Tunnel: see [Putting it on the internet safely](#recommended-cloudflare-tunnel).
 
-Images are published for **amd64 and arm64** on the GitHub Container Registry as [`ghcr.io/atombrake/headwind`](https://github.com/AtomBrake/headwind/pkgs/container/headwind), and on Docker Hub as [`atombrake/headwind`](https://hub.docker.com/r/atombrake/headwind), where Docker Desktop's search finds it. Both carry the same image and tags. The `beta` tag follows the newest release, and each release also has a tag of its own version, to stay on one. There's no `latest` tag until a release comes out of beta.
+Images are published for **amd64 and arm64** on the GitHub Container Registry as [`ghcr.io/atombrake/headwind`](https://github.com/AtomBrake/headwind/pkgs/container/headwind), and on Docker Hub as [`atombrake/headwind`](https://hub.docker.com/r/atombrake/headwind), where Docker Desktop's search finds it. Both carry the same image and tags. Which tag to run:
+
+| Tag | What you get |
+|---|---|
+| `beta` | Each release as it comes out, beta or stable: new things first, for people happy to report problems. What `docker-compose.yml` uses. |
+| `latest` | Stable releases only: a beta that has run for a while without trouble, plus fixes. There's no `latest` until the first stable release. |
+| `1`, `1.0` | The newest stable of that major or minor version, once there is one. |
+| a version, e.g. `0.7.77-beta` | That release and nothing newer, to stay on one. |
+| `dev` | What's coming in the next release, built from each change. **For testing only:** it can break, and a database it has changed may not open on the release before it. Run it on a copy of your data. |
+
+**Settings → This server → Release channel** sets which releases **Check for update** tells you about, Stable or Beta. It starts as the one your version belongs to. It doesn't change what you run: change the tag in your `docker-compose.yml` to switch.
 
 ### Moving from the original Headwind
 
@@ -1002,7 +1012,7 @@ Where a direct client can still arrive from a private address (Docker Desktop on
 - **Backup:** **Settings → Backup & Restore → Make backup** makes one zip: the database, athlete avatars, food photos, gear photos and activity photos. It's made in the background, so a big database can't time out behind a reverse proxy: the card says how far it's got (the database copied, then files *n* of *N*), and you can leave the page. When it's ready, a notice at the top of whatever page is open links to the download (`headwind-backup-<date>.zip`), and ntfy says so too when it's set up. The zip is kept beside the database for a day, or until the next one is made, then deleted; the Settings card says how big the last one was. It deliberately excludes the Garmin token files, the kept Strava export, earlier backups, your generated login/key files and `.env`. The keys and passwords saved in Settings (AI, maps, MQTT, Home Assistant, friends' feed tokens, the Garmin email) stay encrypted in it, and the key to them (`.secrets_key`) is left out, so a backup shared by mistake doesn't give them away. Tick **Include the secrets key** to put it in (the file is then named `headwind-backup-with-secrets-<date>.zip`), so a restore on another server keeps them; anyone else with that zip can read them too. The rest of your data (rides with GPS, health, food) is in it as it is, so store it accordingly.
 - **Restore:** **Settings → Backup & Restore → Restore** (or from the setup wizard on a fresh install). The uploaded database is checked for integrity, migrated and smoke-tested **before** anything live is touched; your current database is kept as `bike.db.pre-restore`; the swap itself is atomic. A backup this version can't use is rejected with "Nothing was changed". Restored on another server, the backup's saved keys and passwords can't be read: Headwind lists which to enter again. To keep them, restore a backup made with **Include the secrets key** (they're encrypted again with the new server's own key), or copy `.secrets_key` from beside the old database to beside the new one and restart.
 - **Copies made before an upgrade or a restore** (`bike.db.pre-0.7.0`, `bike.db.pre-<version>`, `bike.db.pre-restore`) stay beside the database. Their saved keys and passwords are encrypted at start, as the database's are, so restoring one on the same server keeps them; going back to an older Headwind with one means entering them again.
-- **Updating (Docker):** `docker compose pull && docker compose up -d`. The database is brought up to date at start-up, before the web server answers. Take a backup first on a beta. **Going back** to an older version after an upgrade needs a backup made before it (or the `bike.db.pre-<version>` copy kept before a change an older version can't read): an older Headwind won't open a database a newer one has changed.
+- **Updating (Docker):** `docker compose pull && docker compose up -d`, which brings the newest release of the tag you run (see [the tags](#docker-recommended)); **Check for update** under **Settings → This server** says when there's one, and links to what it changes. The database is brought up to date at start-up, before the web server answers. Take a backup first on a beta. **Going back** to an older version after an upgrade needs a backup made before it (or the `bike.db.pre-<version>` copy kept before a change an older version can't read): an older Headwind won't open a database a newer one has changed.
 - **Upgrading from an older compose file that used the placeholder `changeme` login:** the placeholder is no longer accepted — a random login is generated; read it from `docker logs`.
 - **Moving to a new host:** copy `./data` and `./garmin_tokens`, or restore a backup and sign in to Garmin again.
 
@@ -1172,7 +1182,8 @@ Other smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `
   docker run --rm -v "$PWD":/src -w /src python:3.14-slim sh -c "pip install -q pip-tools && pip-compile --upgrade --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.lock requirements.txt"
   ```
   Leave out `--upgrade` to keep the current pins and only add what `requirements.txt` changed. CI runs `pip-audit` against the lock on every push. The Windows build has a lock of its own, `requirements-windows.lock`, from `requirements.txt` and `requirements-windows-build.txt` (PyInstaller), because pip-compile leaves out the Windows-only packages when it runs on Linux. Make it by running the **Windows lock** workflow from the Actions tab (tick **upgrade** for newer versions) and committing the file it uploads. Until that file is in the repo, the Windows build installs loosely.
-- Contributions are welcome — open an issue first for anything big. Please include a test or a smoke check with behaviour changes.
+- **Branches and releases:** work lands on `dev`, which builds the `:dev` image at each push; `main` holds only released code, and moves only when a release is cut from `dev` (`scripts/release.py`). Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](docs/RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable.
+- Contributions are welcome — open an issue first for anything big. Pull requests go against `dev`, not `main`. Please include a test or a smoke check with behaviour changes.
 
 ---
 

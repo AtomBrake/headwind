@@ -32,8 +32,11 @@ ENV PATH=/opt/venv/bin:$PATH
 
 COPY . .
 
-# Stamp build time so the settings page can show it and check for updates
-RUN date -u +%Y-%m-%dT%H:%M:%SZ > /app/build_time.txt
+# What this image is, for Settings → This server and the update check (services/versions.build): a release (built from a v* tag) or the
+# :dev image (from a push to the dev branch), the commit, and when. docker.yml passes the first two.
+ARG BUILD_KIND=release
+ARG BUILD_COMMIT=
+RUN printf '{"kind": "%s", "commit": "%s", "time": "%s"}\n' "$BUILD_KIND" "$BUILD_COMMIT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /app/build.json
 
 # Persistent data lives outside the image; rider avatars are symlinked into the /data volume so they survive upgrades.
 # The code stays root's; the user gets the data folders and .env, which Settings writes a changed login to.

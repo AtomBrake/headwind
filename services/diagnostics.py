@@ -56,14 +56,8 @@ def task_log(db, limit=200):
 
 def about(database):
     from version import __version__
-    build = None
-    for p in ('/app/build_time.txt', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build_time.txt')):
-        try:
-            with open(p, encoding='utf-8') as f:
-                build = f.read().strip()
-            break
-        except OSError:
-            pass
+    from services import versions
+    build = versions.build()
     try:
         db_bytes = os.path.getsize(database)
     except OSError:
@@ -71,7 +65,7 @@ def about(database):
     env = {k: (os.environ[k] if k in _ENV_VALUES else 'set')
            for k in sorted(os.environ) if k in _ENV_VALUES or k.startswith(_ENV_NAMES)}
     return {
-        'version': __version__, 'build_time': build, 'generated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'version': __version__, 'build_time': build['time'], 'build': build['kind'], 'commit': build['commit'], 'generated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'python': sys.version.split()[0], 'platform': platform.platform(), 'machine': platform.machine(),
         'sqlite': sqlite3.sqlite_version, 'database_bytes': db_bytes, 'docker': os.path.exists('/.dockerenv'),
         'log_level': logging.getLevelName(logs.level()), 'log_file': os.path.basename(logs.file_path()) if logs.file_path() else None,
