@@ -1820,6 +1820,13 @@ def _step_26(db):
                            [sport_key(n), sport_key(old)])
 
 
+def _step_27(db):
+    """Settings.releaseChannel, the releases Check for update tells you about (routes/settings.release_channel, services/versions.py):
+    'stable', 'beta', or NULL for the running version's own. An older Headwind ignores it."""
+    if 'releaseChannel' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN releaseChannel TEXT')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1888,6 +1895,7 @@ STEPS = (
     (_step_24, True),        # an older Headwind fails on a challenge with no dates
     (_step_25, False),
     (_step_26, False),
+    (_step_27, False),
 )
 LATEST = len(STEPS)
 
