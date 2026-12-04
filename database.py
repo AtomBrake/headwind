@@ -1728,6 +1728,98 @@ def _step_25(db):
         db.execute('ALTER TABLE Settings ADD COLUMN ntfyToken TEXT')
 
 
+def _step_26(db):
+    """Sports in tiers (services/sports.TREE): each family, then its sports, with as much detail as the sources give. Strava's spellings take the
+    tree's names (sport_fix.fix_spellings: "Alpine Ski" AlpineSki, "Stand Up Paddling" StandUpPaddle, "Kayaking" Kayak, and a gear default
+    kept under the old name moves with them). A Garmin activity saved under the coarser name an older Headwind gave its type (sports.OLD_NAMES:
+    resort_skiing saved as Ski, stand_up_paddleboarding as Paddle, trail_running as Run, e_enduro_mtb as EBikeRide) takes the detailed one,
+    unless the athlete said to keep its sport (SportFix 'kept'). An e-bike ride that was a mountain bike ride before its e-bike made it one is an
+    EMountainBikeRide. A stored set of sports that says 'group:foot' (runs and walks, before there were families) says 'group:run' and
+    'group:walk' instead (Goal.sports, Challenge.sports, Settings.favouriteSports, aiAutoSports and exerciseSports); one that names a sport by
+    Strava's spelling takes the tree's, and one that names a coarse sport counts its detailed ones too ('sport:Run' also 'sport:TrailRun'), as
+    does a gear default, so nothing that counted before stops counting. An older Headwind reads the new names as sports of their own, and a
+    set of keys of families it doesn't know as no sports."""
+    import json
+    from services import sport_fix, sports
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'Activity' not in tables:
+        return
+    log = logging.getLogger(__name__)
+    sport_fix.fix_spellings(db)
+    moved = {}
+    if 'GarminSeen' in tables:
+        kept = {r[0] for r in db.execute("SELECT activityId FROM SportFix WHERE status='kept'")} if 'SportFix' in tables else set()
+        friends = "a.riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)" if 'Friend' in tables else '1=1'
+        rows = db.execute(rf"""SELECT a.id, a.sportType, s.summary FROM Activity a JOIN GarminSeen s ON a.id = 'garmin_' || s.garminId WHERE {friends}
+                               UNION ALL
+                               SELECT a.id, a.sportType, s.summary FROM Activity a JOIN GarminSeen s ON a.originId = 'garmin_' || s.garminId
+                               WHERE a.id NOT LIKE 'garmin\_%' ESCAPE '\' AND {friends}""").fetchall()
+        for r in rows:
+            try:
+                key = (json.loads(r[2]) or {}).get('typeKey')
+            except (TypeError, ValueError, AttributeError):
+                continue
+            new = sports.from_type(key) if key else None
+            if new and r[0] not in kept and r[1] in sports.OLD_NAMES.get(new, ()):
+                db.execute('UPDATE Activity SET sportType=?, type=? WHERE id=?', [new, new, r[0]])
+                moved[(r[1], new)] = moved.get((r[1], new), 0) + 1
+    if 'sportBeforeBike' in {r[1] for r in db.execute('PRAGMA table_info(Activity)').fetchall()}:
+        n = db.execute("""UPDATE Activity SET sportType='EMountainBikeRide', type='EMountainBikeRide'
+                          WHERE sportType='EBikeRide' AND sportBeforeBike IN ('MountainBikeRide', 'Mountain Bike Ride')""").rowcount
+        if n:
+            moved[('EBikeRide', 'EMountainBikeRide')] = moved.get(('EBikeRide', 'EMountainBikeRide'), 0) + n
+    if moved:
+        log.warning('Sports: %s', ', '.join(f'{n} {old} made {new}' for (old, new), n in sorted(moved.items())))
+
+    # What a coarse name now stands for as well (sports.OLD_NAMES the other way): a set that counted Run counts trail runs too, as it did when
+    # they were saved as runs. Only within a family: Garmin's paddle tennis was a Paddle once, but a set of paddles doesn't take in padel.
+    wider = {}
+    for new_name, olds in sports.OLD_NAMES.items():
+        for o in olds:
+            if sports.family(o) == sports.family(new_name):
+                wider.setdefault(o, []).append(new_name)
+
+    def rewrite(raw, widen):
+        try:
+            keys = json.loads(raw)
+        except (TypeError, ValueError):
+            return raw
+        if not isinstance(keys, list):
+            return raw
+        out = []
+        for k in keys:
+            if k == 'group:foot':
+                out += ['group:run', 'group:walk']
+            elif isinstance(k, str) and k.startswith('sport:'):
+                name = sports.canonical(k[6:])
+                out += [f'sport:{name}'] + ([f'sport:{w}' for w in wider.get(name, ())] if widen else [])
+            else:
+                out.append(k)
+        out = list(dict.fromkeys(out))
+        return raw if out == keys else json.dumps(out)
+    # favouriteSports: each key is an item in the sidebar, so "Run" stays one item, not two; the rest are sets of sports that count.
+    places = [('Goal', 'sports', True), ('Challenge', 'sports', True), ('Settings', 'favouriteSports', False),
+              ('Settings', 'aiAutoSports', True), ('Settings', 'exerciseSports', True)]
+    for table, col, widen in places:
+        if table not in tables or col not in {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}:
+            continue
+        for row in db.execute(f"SELECT rowid, {col} FROM {table} WHERE {col} LIKE '%group:foot%' OR {col} LIKE '%sport:%'").fetchall():
+            new = rewrite(row[1], widen)
+            if new != row[1]:
+                db.execute(f'UPDATE {table} SET {col}=? WHERE rowid=?', [new, row[0]])
+    # A gear default for a coarse name serves its detailed ones too (a Paddle's board for a stand-up paddle, a Ski's skis for an alpine ski),
+    # as it did when they were saved under it; one the detailed sport already has stays.
+    from services.kit import sport_key
+    for table in ('KitDefault', 'BikeDefault'):
+        if table not in tables:
+            continue
+        for old, news in wider.items():
+            for n in news:
+                db.execute(f'INSERT OR IGNORE INTO {table} (riderId, sport, {"kitId" if table == "KitDefault" else "bikeId"}) '
+                           f'SELECT riderId, ?, {"kitId" if table == "KitDefault" else "bikeId"} FROM {table} WHERE sport=?',
+                           [sport_key(n), sport_key(old)])
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1795,6 +1887,7 @@ STEPS = (
     (_step_23, False),
     (_step_24, True),        # an older Headwind fails on a challenge with no dates
     (_step_25, False),
+    (_step_26, False),
 )
 LATEST = len(STEPS)
 

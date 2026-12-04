@@ -94,14 +94,14 @@ def test_profiles():
 
 
 def test_every_personality_fills_in_for_every_sport():
-    from services.sports import SPORTS
-    for sport in SPORTS:
+    from services import sports
+    for sport in sports.SPORTS:
         p = coach_sports.profile(sport)
         words = {'rider_name': 'Sam', 'sport': p.sport_word, 'session': p.noun, 'athlete': p.athlete}
         for key, persona in ai.PERSONALITIES.items():
             text = persona['framing'].format(**words) + (persona['tone_override'] or '').format(**words)
             assert '{' not in text, (sport, key)
-            if sport not in ('Ride', 'VirtualRide', 'EBikeRide', 'MountainBikeRide', 'GravelRide'):
+            if sport not in sports.RIDES:
                 assert 'cycl' not in text.lower(), (sport, key)
 
 

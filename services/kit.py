@@ -27,8 +27,11 @@ KIND_ICONS = {'shoes': '👟', 'wetsuit': '🤿', 'skis': '⛷️', 'snowboard':
 REPLACE_DEFAULT_M = {'shoes': 700_000}       # running shoes are usually done somewhere between 500 and 800 km
 SOON, DUE, OVERDUE = 0.9, 1.0, 1.25
 LEVEL_ORDER = {'ok': 0, 'soon': 1, 'due': 2, 'overdue': 3}
-# The sports a default can be set for: what Headwind records, Strava's names for the same, then the rest
-DEFAULT_SPORTS = ['Run', 'TrailRun', 'VirtualRun', 'Walk', 'Hike', 'Swim', 'Ski', 'AlpineSki', 'NordicSki', 'Snowboard', 'Surf', 'Kitesurf', 'Wingfoil', 'Paddle', 'Row', 'Skate', 'Other']
+# The sports a default can be set for: every one of the tree but the rides, which have a bike (services/sports.TREE)
+DEFAULT_SPORTS = [s for s in sports.SPORTS if not sports.is_ride(s)]
+# Families whose sports share their kit: a trail run with no default of its own takes the runs' shoes, a pool swim the swims' goggles. Not the
+# others: a kayak isn't a surfboard, nor squash a tennis racket.
+SHARED_KIT = ('run', 'walk', 'swim')
 COMMUTE = 'Commute'          # a default for commutes (Activity.commute), kept beside the sports' (KitDefault, gear's BikeDefault)
 
 
@@ -183,9 +186,12 @@ def set_defaults(db, kit_id, sports_):
 
 
 def default_for(db, rider_id, sport, commute=False):
-    """The item a new activity of this sport gets: the rider's one for commutes when it is one, else the sport's, and for an indoor run
-    (a treadmill, Zwift) with no default of its own, the runs'. Retired items are never picked. None for none."""
-    keys = ([COMMUTE] if commute else []) + [sport_key(sport)] + (['Run'] if sport_key(sport) == 'VirtualRun' else [])
+    """The item a new activity of this sport gets: the rider's one for commutes when it is one, else the sport's, and for a sport with no
+    default of its own, its family's first sport's where the family shares its kit (SHARED_KIT: an indoor or trail run takes the runs', a pool
+    swim the swims'). Retired items are never picked. None for none."""
+    fam = sports.family(sport)
+    first = [sport_key(sports.FAMILY_SPORTS[fam][0])] if fam in SHARED_KIT else []
+    keys = list(dict.fromkeys(([COMMUTE] if commute else []) + [sport_key(sport)] + first))
     for key in keys:
         r = db.execute('SELECT d.kitId FROM KitDefault d JOIN Kit k ON k.id = d.kitId WHERE d.riderId=? AND d.sport=? AND k.retiredOn IS NULL',
                        [rider_id, key]).fetchone()

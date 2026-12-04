@@ -319,7 +319,7 @@ def detail(rid):
     future_start = bool(activity['flagReason'] and _sanity.future_start(activity))
     from services import sport_guess as _sport_guess
     sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
-    return render_template('activity.html', friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=_photos.for_activity(get_db(), activity['id']), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS),
+    return render_template('activity.html', friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=_photos.for_activity(get_db(), activity['id']), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
@@ -328,7 +328,7 @@ def detail(rid):
                            race_ticks=race_ticks, race_class=race_class, race_max=segment_race.MAX_SEGMENTS,
                            elev_loss_m=elev_loss_m,
                            prev_ride=prev_ride, next_ride=next_ride,
-                           is_ride=is_ride, seg_family=seg_family, seg_family_label=(sports.CLASS_LABELS['ebike'] if seg_class == 'ebike' else sports.FAMILY_LABELS.get(seg_family)), is_workout=is_workout,
+                           is_ride=is_ride, seg_family=seg_family, seg_family_label=(sports.CLASS_LABELS['ebike'] if seg_class == 'ebike' else sports.SEGMENT_FAMILY_LABELS.get(seg_family)), is_workout=is_workout,
                            wx_categories=list(_wx.CATEGORIES), wx_condition=_wx.bucket(activity['weatherCode'] if not is_workout else None),
                            wx_manual=(not is_workout and activity['weatherSource'] == 'manual'), wx_storm=(not is_workout and activity['weatherSource'] == 'storm'),
                            is_virtual=sports.is_virtual(activity['sportType']), typed_in=duplicates.is_manual(activity),
@@ -682,7 +682,7 @@ def bulk_options():
     for r in riders:
         r['bikes'] = [{'id': b['id'], 'name': b['name'] + (' (retired)' if b['archived'] else '')} for b in gear.list_bikes(db, r['id'], include_archived=True)]
         r['kit'] = [{'id': k['id'], 'name': k['name'] + (' (retired)' if k['retiredOn'] else '')} for k in kit.list_kit(db, r['id'], include_retired=True)]
-    return jsonify({'riders': riders, 'sports': [{'value': s, 'label': sports.label(s)} for s in convert.SPORTS]})
+    return jsonify({'riders': riders, 'sports': [{'value': s, 'label': lab, 'family': f['label']} for f in sports.tree() for s, lab in f['sports']]})
 
 
 @bp.route('/bulk/download', methods=['POST'])

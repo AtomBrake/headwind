@@ -187,7 +187,7 @@ def test_kit_apply_and_assign_by_date(db):
 def test_garmin_keeps_mountain_and_gravel_rides(db):
     from services.garmin import garmin_sport
     assert garmin_sport('mountain_biking') == 'MountainBikeRide' and garmin_sport('gravel_cycling') == 'GravelRide'
-    assert garmin_sport('road_biking') == 'Ride' and garmin_sport('e_bike_mountain') == 'EBikeRide'
+    assert garmin_sport('road_biking') == 'Ride' and garmin_sport('e_bike_mountain') == 'EMountainBikeRide'
     assert sports.label('MountainBikeRide') == 'Mountain bike ride' and sports.is_ride('GravelRide')
 
 

@@ -47,7 +47,7 @@
       <select id="sportSelect" data-change="setSport(this)" data-was="{{ r.sportType or '' }}">
         <option value="">Not set</option>
         {% if r.sportType and r.sportType not in sports | map('first') | list %}<option value="{{ r.sportType }}" selected>{{ r.sportType }}</option>{% endif %}
-        {% for v, l in sports %}<option value="{{ v }}" {{ 'selected' if r.sportType == v }}>{{ l }}</option>{% endfor %}
+        {% for f in sport_tree %}<optgroup label="{{ f.icon }} {{ f.label }}">{% for v, l in f.sports %}<option value="{{ v }}" {{ 'selected' if r.sportType == v }}>{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
       </select></div>
     <div class="fact"><span class="hint">From</span>
       <b>{% if r.activityId %}<a href="{{ url_for('activities.detail', rid=r.activityId) }}">{{ r.activityName or source_labels.activity }}</a>{% else %}{{ source_labels.get(r.source, r.source) }}{% endif %}</b></div>

@@ -256,7 +256,7 @@ def test_goals_page_adds_shows_and_deletes_a_goal(client):
 
 def test_the_goal_form_takes_any_set_of_sports(client):
     html = client.get('/goals').get_data(as_text=True)
-    for key in ('group:ride', 'group:foot', 'group:swim', 'sport:Ride'):    # the groups even before any run or swim, and the sports the rider has
+    for key in ('group:ride', 'group:run', 'group:walk', 'group:swim', 'group:racket', 'sport:Ride', 'sport:TrailRun'):    # the whole tree
         assert f'value="{key}"' in html
     r = client.post('/goals/add', data={'metric': 'count', 'period': 'week', 'target': '3', 'sports': ['group:ride', 'sport:Run']})
     assert r.status_code == 302 and 'error' not in r.headers['Location']

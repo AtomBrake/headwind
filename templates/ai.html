@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_sport_picker.html' import sport_picker %}
 
 {% block title %}AI Coach{% endblock %}
 {% block page_title %}AI Coach{% endblock %}
@@ -117,13 +118,8 @@
     </label>
     <fieldset style="margin:0 0 1rem;" {% if locked %}disabled{% endif %}>
       <legend>Sports to analyse</legend>
-      <div class="checks">
-        <label class="check"><input type="checkbox" name="every" value="1" id="autoEvery" {% if auto_sports is none %}checked{% endif %}> 🏅 Every sport</label>
-        {% for f in sport_choices %}
-        <label class="check"><input type="checkbox" name="sport" value="{{ f.key }}" {% if auto_sports is not none and f.key in auto_sports %}checked{% endif %}> {{ f.icon }} {{ f.label }}</label>
-        {% endfor %}
-      </div>
-      <p class="hint" style="margin:0.3rem 0 0;">Every sport takes in any you start later too. Cycling takes in every kind of ride (indoor, e-bike, mountain bike, gravel), On foot runs, walks and hikes.</p>
+      {{ sport_picker('sport', sport_choices, auto_sports) }}
+      <p class="hint" style="margin:0.3rem 0 0;">Every sport takes in any you start later too. Rides takes in every kind of ride (indoor, e-bike, mountain bike, gravel), Runs every kind of run.</p>
     </fieldset>
     <button type="submit" class="btn btn-secondary" {% if locked %}disabled{% endif %}>Save</button>
   </form>
@@ -175,7 +171,8 @@
         <label for="bulkSport">Sport</label>
         <select id="bulkSport">
           <option value="">🏅 Every sport</option>
-          {% for f in sport_choices %}<option value="{{ f.key }}">{{ f.icon }} {{ f.label }}</option>{% endfor %}
+          {% for g in sport_choices.groups %}<optgroup label="{{ g.label }}"><option value="{{ g.key }}">{{ g.icon }} Every kind</option>
+            {%- for f in g.sports %}<option value="{{ f.key }}">{{ f.icon }} {{ f.menu }}</option>{% endfor %}</optgroup>{% endfor %}
         </select>
       </div>
 

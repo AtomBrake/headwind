@@ -116,10 +116,7 @@ def index():
     from services import ai, auto_analyse, favourites, whose
     rid = whose.rider_id()
     auto_sports = auto_analyse.chosen(settings['aiAutoSports'] if settings and 'aiAutoSports' in settings.keys() else None)
-    sport_choices = favourites.choices(get_db(), rid) if rid else []
-    for key in auto_sports or []:                      # a sport picked once, of which nothing is left, still shows ticked
-        if key not in {c['key'] for c in sport_choices} and favourites.describe(key):
-            sport_choices.append(favourites.describe(key))
+    sport_choices = favourites.grouped(get_db(), rid, auto_sports) if rid else {'groups': [], 'old': []}   # a sport picked once still shows
     ai_ready = ai.get_chat() is not None
     from services.context import PROGRESS_CHOICES, progress_setting
     progress, progress_from = progress_setting(settings['coachProgressFrom'] if settings else None)

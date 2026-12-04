@@ -35,11 +35,11 @@ def add_ride(db, rid, sport='Ride', name='Activity', dist=20000.0, max_speed=8.0
 
 
 @pytest.mark.parametrize('key, sport', [
-    ('cycling', 'Ride'), ('road_biking', 'Ride'), ('mountain_biking', 'MountainBikeRide'), ('gravel_cycling', 'GravelRide'), ('downhill_biking', 'MountainBikeRide'), ('e_bike_mountain', 'EBikeRide'), ('e_bike_fitness', 'EBikeRide'),
+    ('cycling', 'Ride'), ('road_biking', 'Ride'), ('mountain_biking', 'MountainBikeRide'), ('gravel_cycling', 'GravelRide'), ('downhill_biking', 'MountainBikeRide'), ('e_bike_mountain', 'EMountainBikeRide'), ('e_enduro_mtb', 'EMountainBikeRide'), ('e_bike_fitness', 'EBikeRide'),
     ('indoor_cycling', 'VirtualRide'), ('virtual_ride', 'VirtualRide'),
-    ('running', 'Run'), ('trail_running', 'Run'), ('treadmill_running', 'VirtualRun'), ('virtual_run', 'VirtualRun'), ('indoor_running', 'VirtualRun'), ('walking', 'Walk'), ('hiking', 'Hike'),
-    ('lap_swimming', 'Swim'), ('open_water_swimming', 'Swim'), ('surfing', 'Surf'), ('kiteboarding', 'Kitesurf'), ('wind_kite_surfing', 'Kitesurf'), ('wingfoiling', 'Wingfoil'), ('kayaking', 'Paddle'), ('stand_up_paddleboarding', 'Paddle'),
-    ('stand_up_paddleboarding_v2', 'Paddle'), ('rowing', 'Row'), ('resort_skiing_snowboarding', 'Ski'), ('cross_country_skiing_ws', 'Ski'), ('golf', 'Golf'), ('rock_climbing', 'Climb'),
+    ('running', 'Run'), ('trail_running', 'TrailRun'), ('treadmill_running', 'VirtualRun'), ('virtual_run', 'VirtualRun'), ('indoor_running', 'VirtualRun'), ('walking', 'Walk'), ('hiking', 'Hike'),
+    ('lap_swimming', 'PoolSwim'), ('open_water_swimming', 'OpenWaterSwim'), ('surfing', 'Surf'), ('kiteboarding', 'Kitesurf'), ('wind_kite_surfing', 'Kitesurf'), ('wingfoiling', 'Wingfoil'), ('kayaking', 'Kayak'), ('stand_up_paddleboarding', 'StandUpPaddle'), ('whitewater_rafting_kayaking', 'Kayak'), ('sailing', 'Sail'), ('windsurfing', 'Windsurf'),
+    ('stand_up_paddleboarding_v2', 'StandUpPaddle'), ('indoor_rowing', 'VirtualRow'), ('rowing', 'Row'), ('resort_skiing_snowboarding', 'AlpineSki'), ('resort_skiing', 'AlpineSki'), ('resort_snowboarding', 'Snowboard'), ('backcountry_skiing', 'BackcountrySki'), ('cross_country_skiing_ws', 'NordicSki'), ('cross_country_classic_skiing', 'NordicSki'), ('skate_skiing_ws', 'NordicSki'), ('snowshoeing', 'Snowshoe'), ('tennis', 'Tennis'), ('padel', 'Padel'), ('pickleball', 'Pickleball'), ('platform_tennis', 'Tennis'), ('table_tennis', 'TableTennis'), ('squash', 'Squash'), ('badminton', 'Badminton'), ('pilates', 'Pilates'), ('elliptical', 'Elliptical'), ('stair_climbing', 'StairStepper'), ('inline_skating', 'InlineSkate'), ('ice_skating', 'IceSkate'), ('golf', 'Golf'), ('rock_climbing', 'Climb'),
     ('motorcycling', 'Other'), ('multi_sport', 'Other'), ('', 'Other'),
 ])
 def test_garmin_types_map_to_our_sports_and_unknown_is_never_a_ride(key, sport):
@@ -69,14 +69,14 @@ def test_check_lists_the_wrong_sports_and_apply_moves_them(db):
 
     res = sport_fix.scan(db, api, 1)
     assert res == {'checked': 5, 'found': 5, 'proposed': 5}
-    assert {p['activityId']: p['newSport'] for p in sport_fix.pending(db, 1)} == {'garmin_1': 'Swim', 'garmin_2': 'MountainBikeRide', 'garmin_3': 'Run',
+    assert {p['activityId']: p['newSport'] for p in sport_fix.pending(db, 1)} == {'garmin_1': 'PoolSwim', 'garmin_2': 'MountainBikeRide', 'garmin_3': 'TrailRun',
                                                                             'garmin_4': 'VirtualRide', 'garmin_5': 'Surf'}   # a mountain bike ride gets its kind back
 
     res = sport_fix.apply(db, 1, ['garmin_1', 'garmin_3', 'garmin_4'])               # garmin_2 and garmin_5 left as they are
     assert res == {'changed': 3, 'failed': 0, 'kept': 2}
-    swim = db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE sportType='Swim'").fetchone()
+    swim = db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE sportType='PoolSwim'").fetchone()
     assert swim and swim['calories'] == 210                                        # the watch's calories, not a walking estimate
-    assert db.execute("SELECT COUNT(*) FROM Activity WHERE sportType='Run'").fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM Activity WHERE sportType='TrailRun'").fetchone()[0] == 1
     assert db.execute("SELECT sportType FROM Activity WHERE id='garmin_4'").fetchone()[0] == 'VirtualRide'
     assert not db.execute("SELECT 1 FROM Ride WHERE id IN ('garmin_1','garmin_3')").fetchone()
     assert swim['id'] == 'garmin_1' and duplicates.exists_anywhere(db, 'garmin_1')  # same id: a Garmin re-sync finds it and won't bring it back as a ride
@@ -159,7 +159,7 @@ def test_sync_puts_a_swim_in_workouts_and_a_ride_in_rides_with_a_sane_top_speed(
 
     events = list(garmin.sync_garmin_activities(1))
     assert events[-1]['imported'] == 2
-    assert db.execute("SELECT sportType FROM Activity WHERE id='garmin_11'").fetchone()[0] == 'Swim'
+    assert db.execute("SELECT sportType FROM Activity WHERE id='garmin_11'").fetchone()[0] == 'PoolSwim'
     assert not db.execute("SELECT 1 FROM Ride WHERE id='garmin_11'").fetchone()
     assert db.execute("SELECT maxSpeed FROM Activity WHERE id='garmin_12'").fetchone()[0] == 14.0
 

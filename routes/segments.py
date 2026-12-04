@@ -7,7 +7,7 @@ from database import get_db, query_db
 from services import features, jobs, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
-from services.sports import CLASS_ICONS, CLASS_LABELS, FAMILIES, FAMILY_ICONS, FAMILY_LABELS, class_sql, ebike_sql, family_of
+from services.sports import CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, class_sql, ebike_sql, family_of
 
 log = logging.getLogger(__name__)
 
@@ -157,7 +157,7 @@ def index():
     only = request.args.get('only')
     if sport == 'eride':                                # a bookmark from 0.7.3, when e-bike rides had segments of their own
         sport, only = 'ride', 'ebike'
-    sport = 'foot' if sport == 'run' else (sport if sport in FAMILIES else 'ride')      # ?sport=run: a bookmark from before 0.7.3
+    sport = 'foot' if sport == 'run' else (sport if sport in SEGMENT_FAMILIES else 'ride')      # ?sport=run: a bookmark from before 0.7.3
     only = _only(sport, only)
     # A segment is listed as before (no efforts yet, or some of the request's own rider's, whose.rider_id); its numbers count that rider's
     # efforts that the filter keeps.
@@ -197,7 +197,7 @@ def index():
             if koms:
                 kom_map[seg['id']] = koms
     counts = {r[0]: r[1] for r in db.execute("SELECT COALESCE(sport, 'ride'), COUNT(*) FROM Segment WHERE COALESCE(challengeOnly, 0) = 0 GROUP BY 1")}
-    tabs = [{'family': f, 'label': FAMILY_LABELS[f], 'icon': FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in FAMILIES]
+    tabs = [{'family': f, 'label': SEGMENT_FAMILY_LABELS[f], 'icon': SEGMENT_FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in SEGMENT_FAMILIES]
     only_links = _only_links('segments.index', only, sport='ride') if sport == 'ride' else []
     held = segment_sources.holders(db, [s['id'] for s in segs])          # who has each: "Yours and Sam's", "From Sam and Alex"
     return render_template('segments.html', segments=segs, kom_map=kom_map, sport=sport, tabs=tabs, only=only, only_links=only_links,
@@ -358,7 +358,7 @@ def detail(sid):
     privacy = {'private': bool(seg['private']), 'sent_to': names(_sent_to(db)), 'theirs': names(theirs), 'n_theirs': len(theirs),
                'races': names([r['name'] for r in races]), 'raceable': features.on('challenges')} if mine else None
     return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
-                           trend=trend, trend_rolling=trend_rolling, family=family, family_label=FAMILY_LABELS[family],
+                           trend=trend, trend_rolling=trend_rolling, family=family, family_label=SEGMENT_FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, on_foot=(family == 'foot'), laps=lap_numbers(efforts),
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
                            diff_colour=diff_colour, sub_segs=sub_segs, matching=scanning(db, sid), races=races,
@@ -383,7 +383,7 @@ def set_sport(sid):
     db = get_db()
     fam = request.form.get('sport')
     seg = db.execute("SELECT COALESCE(sport, 'ride') AS sport, friendId, challengeOnly FROM Segment WHERE id=?", [sid]).fetchone()
-    if not seg or fam not in FAMILIES or not segment_sources.ours(seg):
+    if not seg or fam not in SEGMENT_FAMILIES or not segment_sources.ours(seg):
         abort(400)
     if fam != seg['sport']:
         db.execute('UPDATE Segment SET sport=? WHERE id=?', [fam, sid])

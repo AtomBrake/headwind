@@ -68,8 +68,8 @@ def client(app):
     ('virtual_run', None, 'VirtualRun'), ('treadmill_running', None, 'VirtualRun'), ('indoor_running', None, 'VirtualRun'),   # Garmin's types
     ('running', 'treadmill', 'VirtualRun'), ('running', 'virtual_activity', 'VirtualRun'), ('running', 'indoor_running', 'VirtualRun'),   # FIT's
     ('VirtualRun', None, 'VirtualRun'), ('Virtual Run', None, 'VirtualRun'),                                     # a GPX's, Strava's
-    ('running', None, 'Run'), ('trail_running', 'trail', 'Run'),
-    ('cycling', 'virtual_activity', 'VirtualRide'), ('indoor_rowing', None, 'Row'),
+    ('running', None, 'Run'), ('trail_running', 'trail', 'TrailRun'),
+    ('cycling', 'virtual_activity', 'VirtualRide'), ('indoor_rowing', None, 'VirtualRow'),
 ])
 def test_indoor_runs_are_told_apart_on_the_way_in(key, sub, sport):
     assert sports.from_type(key, sub) == sport

@@ -17,6 +17,8 @@ METRIC_LABELS = {'distance': 'Distance', 'climb': 'Climbing', 'time': 'Time', 'c
 PERIODS = ('week', 'month', 'year')
 PERIOD_LABELS = {'week': 'a week', 'month': 'a month', 'year': 'a year'}
 ROLLING_PERIOD_LABELS = {'month': 'every 28 days'}    # services/periods.ROLLING
+# A challenge's one group (Challenge.sport), and Goal.sport: what a friend's Headwind and an older one read, so these stay as they were. What a
+# goal or a trail counts is its keys (Goal.sports, Challenge.sports), any family or sport of services/sports.TREE.
 GROUPS = ('ride', 'foot', 'swim', 'all')        # services/sports.stat_group, plus every sport together
 GROUP_LABELS = {'ride': 'Rides', 'foot': 'On foot', 'swim': 'Swims', 'all': 'Every sport'}
 GROUP_ICONS = {'ride': '🚴', 'foot': '🏃', 'swim': '🏊', 'all': '🏅'}
@@ -137,7 +139,7 @@ def check(metric, sport, period=None):
     keys = keys_of(sport)
     if keys == []:
         return 'Pick at least one sport, or every sport.'
-    groups = {favourites.group_of(k) for k in keys or ()}
+    groups = set().union(*(favourites.stat_groups(k) for k in keys or ()))
     if metric == 'distance' and (keys is None or len(groups) > 1):
         return ('A distance goal needs sports whose distances add up: rides, or runs and walks, not both. A swim’s or a run’s distance '
                 'doesn’t add to a ride’s.')

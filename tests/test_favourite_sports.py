@@ -58,18 +58,19 @@ def _pick(client, *keys):
     return client.post('/settings/', data={'favouritesShown': '1', 'favourite': list(keys), 'units': 'imperial'})
 
 
-def test_the_choices_are_the_groups_then_each_sport(client):
+def test_the_choices_are_the_families_then_each_sport_of_the_tree(client):
     page = client.get('/settings/').get_data(as_text=True)
     keys = re.findall(r'name="favourite" value="([^"]+)"', page)
-    assert keys[:3] == ['group:ride', 'group:foot', 'group:swim']
-    assert {'sport:Ride', 'sport:VirtualRide', 'sport:Run', 'sport:Walk', 'sport:Swim', 'sport:Yoga'} == set(keys[3:])
+    assert keys[:9] == ['group:ride', 'group:run', 'group:walk', 'group:swim', 'group:water', 'group:snow', 'group:gym', 'group:racket', 'group:other']
+    assert {'sport:Ride', 'sport:VirtualRide', 'sport:Run', 'sport:TrailRun', 'sport:Walk', 'sport:Swim', 'sport:Yoga', 'sport:AlpineSki'} <= set(keys[9:])
+    assert 'data-group=' not in page                                     # a family and its own sports are ticked apart: two items
 
 
 def test_a_favourite_adds_its_item_and_opens_only_that_sport(client):
     assert _sidebar(client.get('/dashboard').get_data(as_text=True)) == []
     assert _pick(client, 'group:ride', 'sport:Run').status_code == 302
     html = client.get('/dashboard').get_data(as_text=True)
-    assert _sidebar(html) == [('/activities?group=ride', '', 'Cycling'), ('/activities?only=Run', '', 'Run')]
+    assert _sidebar(html) == [('/activities?group=ride', '', 'Rides'), ('/activities?only=Run', '', 'Run')]
     rides = client.get('/activities?group=ride').get_data(as_text=True)
     assert _listed(rides) == {'road', 'zwift'}
     assert _sidebar(rides)[0][1] == 'active' and not re.search(r'class="nav-item active">\s*<svg[^>]*>.*?</svg> Activities', rides, re.S)
@@ -92,7 +93,9 @@ def test_links_on_a_favourites_list_keep_saying_what_it_keeps(client):
     html = client.get('/activities?group=ride').get_data(as_text=True)
     assert 'name="group" value="ride" data-keep' in html                  # the search form keeps it until a box is changed
     assert 'skip=Run' not in html
-    assert 'href="/activities?group=foot"' in html                        # the "Only on foot" shortcut says what it keeps too
+    assert 'href="/activities?group=run"' in html                         # the "Only runs" shortcut says what it keeps too
+    old = client.get('/activities?group=foot').get_data(as_text=True)        # an older link: runs and walks
+    assert _listed(old) == {'run', 'walk'}
 
 
 def test_removing_a_favourite_takes_the_item_away_and_junk_is_dropped(client):
@@ -114,7 +117,7 @@ def test_the_phone_app_gets_them_from_ping(client):
     assert body['favourite_sports'] == [{'label': 'On foot', 'icon': '🏃', 'group': 'foot'}, {'label': 'Swim', 'icon': '🏊', 'sport': 'Swim'}]
 
 
-def test_a_trail_picks_groups_first_then_the_sports_done_outdoors(client):
+def test_a_trail_picks_families_first_then_the_sports_done_outdoors(client):
     with client.application.app_context():
         db = database.get_db()
         _add(db, 'kayak', 'Kayaking')
@@ -122,8 +125,8 @@ def test_a_trail_picks_groups_first_then_the_sports_done_outdoors(client):
         db.commit()
         got = favourites.grouped(db, 1, ['group:foot', 'sport:Swim'], gps=True)
     assert [(g['key'], [s['key'] for s in g['sports']]) for g in got['groups']] == \
-        [('group:ride', ['sport:Ride']), ('group:foot', ['sport:Run']), ('group:swim', ['sport:Swim'])]   # Swim: picked once, so still there
-    assert [s['key'] for s in got['others']] == ['sport:Kayaking'] and got['open']
+        [('group:ride', ['sport:Ride']), ('group:run', ['sport:Run']), ('group:swim', ['sport:Swim']), ('group:water', ['sport:Kayak'])]
+    assert [g['key'] for g in got['old']] == ['group:foot'] and got['open']       # Swim: picked once, so still there; foot: an older group
     page = client.get('/challenges/new?kind=trail').get_data(as_text=True)
-    assert re.findall(r'name="sports" value="([^"]+)" data-group', page) == ['group:ride', 'group:foot', 'group:swim']
+    assert re.findall(r'name="sports" value="([^"]+)" data-group', page) == ['group:ride', 'group:run', 'group:water']
     assert '<details class="sport-pick">' in page                     # the particular sports start folded away

@@ -43,7 +43,7 @@ def index():
     every = {k: goals.ROLLING_PERIOD_LABELS.get(k, f'every {k}') if p.mode == periods.ROLLING else f'every {k}' for k in goals.PERIODS}
     return render_template('goals.html', active_rider=active_rider, rid=rid, goals=goals.goals(db, rid, today, p),
                            error=request.args.get('error'), metrics=goals.METRIC_LABELS, periods=goals.PERIODS, every=every,
-                           sport_choices=favourites.choices(db, rid, every_group=True) if rid else [], units_of={m: goals.unit_label(m) for m in goals.METRICS})
+                           sport_choices=favourites.grouped(db, rid, whole=True) if rid else {'groups': [], 'old': []}, units_of={m: goals.unit_label(m) for m in goals.METRICS})
 
 
 @bp.route('/goals/add', methods=['POST'])

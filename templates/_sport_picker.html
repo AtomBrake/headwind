@@ -1,0 +1,32 @@
+{# The sport picker: the families of the sport tree (services/sports.TREE, from services/favourites.grouped), then their particular sports under
+   "Or particular sports". Each box sends a favourites key: 'group:run' for every kind of run, 'sport:TrailRun' for one. A family ticked covers
+   its own sports, shown ticked and fixed (a disabled box isn't sent: the family's key stands for them). An older group still stored
+   ('group:foot': runs and walks) shows ticked until it's unticked.
+   name: the boxes' field name. picker: favourites.grouped(...). keys: what's ticked now (None: every sport). every: show "Every sport", whose
+   box is sent as every=1 and unticks the rest. first: with nothing stored, tick the first family (a new goal). cover=false: a family and its
+   own sports can be ticked apart (favourites: "Rides" and "Mountain bike ride" are two items in the sidebar). #}
+{% macro sport_picker(name, picker, keys, every=true, first=false, cover=true) %}
+<div class="checks sport-picker">
+  {% if every %}<label class="check"><input type="checkbox" name="every" value="1" data-change="sportPickTick(this)"{{ ' checked' if keys is none and not first }}> 🏅 Every sport</label>{% endif %}
+  {% for g in picker.old %}
+  <label class="check"><input type="checkbox" name="{{ name }}" value="{{ g.key }}" data-change="sportPickTick(this)" checked> {{ g.icon }} {{ g.label }}</label>
+  {% endfor %}
+  {% for g in picker.groups %}
+  <label class="check"><input type="checkbox" name="{{ name }}" value="{{ g.key }}" {% if cover %}data-group="{{ g.key }}" {% endif %}data-change="sportPickTick(this)"{{ ' checked' if (keys and g.key in keys) or (first and keys is none and loop.first) }}> {{ g.icon }} {{ g.label }}</label>
+  {% endfor %}
+</div>
+{% set filled = picker.groups | selectattr('sports') | list %}
+{% if filled %}
+<details class="sport-pick"{{ ' open' if picker.open }}>
+  <summary>Or particular sports</summary>
+  {% for g in filled %}{% set whole = cover and ((keys and g.key in keys) or (first and keys is none and loop.first)) %}
+  <div class="sport-pick-row"><span class="sport-pick-group">{{ g.icon }} {{ g.label }}</span><div class="checks">
+    {% for f in g.sports %}
+    <label class="check"><input type="checkbox" name="{{ name }}" value="{{ f.key }}" data-in="{{ g.key }}" data-change="sportPickTick(this)"{{ ' checked' if whole or (keys and f.key in keys) }}{{ ' disabled' if whole }}> {{ f.icon }} {{ f.menu }}</label>
+    {% endfor %}
+  </div></div>
+  {% endfor %}
+</details>
+{% endif %}
+<script src="{{ url_for('static', filename='js/sport_picker.js') }}"></script>
+{% endmacro %}

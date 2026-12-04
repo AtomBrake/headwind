@@ -2,7 +2,11 @@
 those (skip=…), so a sport that turns up later is shown. Old links with sport=X (one sport, matched on part of its name) still work: they leave out
 every sport that doesn't match.
 
-A link can also say what's kept: group=ride (a stat group: every kind of ride, a kind first ridden tomorrow too) or only=Run (one sport). Each
+The boxes are grouped by family (services/sports.TREE: rides, runs, walks and hikes, ...), only the families and sports the athlete has; a family
+of more than one sport has a box of its own that ticks or unticks all of them, and one of a single sport is just that sport's box.
+
+A link can also say what's kept: group=run (a family: every kind of run, a kind first done tomorrow too; group=foot, from before there were
+families, is runs and walks together; a stat group such as group=Golf from an older link still works) or only=Run (one sport). Each
 request turns it into the skip list for the sports there are now, and links made from that page keep the group= or only= rather than the list,
 so a favourite in the sidebar (services/favourites.py) or a saved "only rides" link never goes stale.
 
@@ -46,7 +50,7 @@ class SportFilter:
         ids = rider_id if isinstance(rider_id, (list, tuple)) else [rider_id]
         rows = db.execute(f"SELECT {COL_SQL.format(col='sportType')} AS s, COUNT(*), SUM(commute = 1) FROM Activity "
                           f"WHERE riderId IN ({','.join('?' * len(ids))}) GROUP BY s", ids).fetchall()
-        self.sports = sorted(((r[0], r[1]) for r in rows), key=lambda r: (sports.stat_order(sports.stat_group(r[0])), r[0]))
+        self.sports = sorted(((r[0], r[1]) for r in rows), key=lambda r: sports.sport_order(r[0]))
         self.commutes = sum(r[2] or 0 for r in rows)
         self.commute = args.get('commute') if args.get('commute') in COMMUTE_SQL else ''
         left = {r[0] for r in rows if (r[2] or 0) > 0} if self.commute == 'only' else \
@@ -71,6 +75,8 @@ class SportFilter:
         self.style = sports.rate_style(group=self.group) if self.group else None
         self.has_rides = 'ride' in self.groups
         self.all_groups = list(dict.fromkeys(sorted((sports.stat_group(s) for s in names), key=sports.stat_order)))
+        counts = dict(self.sports)
+        self.tree = [dict(f, sports=[(s, lab, counts[s]) for s, lab in f['sports']]) for f in sports.tree(names)]     # the boxes, by family
 
     @property
     def show_commute(self):
@@ -103,11 +109,12 @@ class SportFilter:
         return urlencode(self.args())
 
     def only(self, group):
-        """The skip list that leaves in one stat group."""
-        return [s for s, _ in self.sports if sports.stat_group(s) != group]
+        """The skip list that leaves in one group: a family, 'foot' or a stat group (sports.in_group)."""
+        return [s for s, _ in self.sports if not sports.in_group(s, group)]
 
     def shortcuts(self):
-        """(label, icon, group, active) for each stat group, when there are several: a one-click "only rides" / "only on foot"."""
-        if len(self.all_groups) < 2:
+        """(label, icon, family, active) for each family the athlete has, when there are several: a one-click "only rides" / "only runs"."""
+        if len(self.tree) < 2:
             return []
-        return [(sports.stat_label(g), sports.STAT_ICONS.get(g, ''), g, self.groups == [g]) for g in self.all_groups]
+        kept = set(self.kept)
+        return [(f['label'], f['icon'], f['key'], kept == {s for s, _, _ in f['sports']}) for f in self.tree]

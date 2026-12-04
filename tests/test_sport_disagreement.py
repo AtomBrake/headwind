@@ -140,7 +140,7 @@ def test_an_e_bike_ride_saved_as_a_ride_is_proposed_from_what_garmin_listed(db, 
     monkeypatch.setattr(garmin, '_client', lambda *a, **k: pytest.fail('Garmin was asked'), raising=False)
     _add(db, 'garmin_1', 'Ride')
     _add(db, 'garmin_2', 'Ride', day='2026-02-11')
-    _add(db, 'garmin_3', 'EBikeRide', day='2026-02-12')
+    _add(db, 'garmin_3', 'EMountainBikeRide', day='2026-02-12')
     _seen(db, '1', 'e_bike_fitness')
     _seen(db, '2', 'cycling')
     _seen(db, '3', 'e_bike_mountain')
@@ -227,7 +227,7 @@ def test_a_ride_put_on_an_e_bike_becomes_an_e_bike_ride_and_goes_back_off_it(db,
     road, ebike = bikes
     _add(db, 'r1', 'MountainBikeRide')
     gear.set_ride_bike(db, 'r1', ebike)
-    assert (_sport(db, 'r1'), _sport(db, 'r1', 'sportBeforeBike')) == ('EBikeRide', 'MountainBikeRide')
+    assert (_sport(db, 'r1'), _sport(db, 'r1', 'sportBeforeBike')) == ('EMountainBikeRide', 'MountainBikeRide')     # a mountain bike ride stays one
     gear.set_ride_bike(db, 'r1', road)
     assert (_sport(db, 'r1'), _sport(db, 'r1', 'sportBeforeBike')) == ('MountainBikeRide', None)
 

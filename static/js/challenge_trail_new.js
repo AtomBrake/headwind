@@ -14,20 +14,7 @@ function trailPreview() {
   trailMapState.map.fitBounds(L.latLngBounds(r.line), { padding: [20, 20], maxZoom: 15 });
 }
 
-// The sports that count: Every sport, or groups and particular sports. A group ticked covers its own sports, shown ticked and fixed (a disabled
-// box isn't sent: the group's key stands for them); unticking it frees them again.
-function trailSportTick(box) {
-  var form = box.form;
-  var boxes = form.querySelectorAll('input[name=every], input[name=sports]');
-  if (box.checked && box.name === 'every') {
-    boxes.forEach(function (b) { if (b !== box) { b.checked = false; b.disabled = false; } });
-    return;
-  }
-  if (box.checked) form.querySelector('input[name=every]').checked = false;
-  if (box.dataset.group) {
-    form.querySelectorAll('input[data-in="' + box.dataset.group + '"]').forEach(function (b) { b.checked = box.checked; b.disabled = box.checked; });
-  }
-}
+// The sports that count: static/js/sport_picker.js.
 
 (function () {
   var el = document.getElementById('trailMap');

@@ -164,7 +164,8 @@ def set_default(db, rider_id, bike_id):
 
 # ---------- defaults: which bike a new ride gets ----------
 ANY = '*'                                          # in a bike's defaults: every other ride, i.e. it is the rider's default bike (Rider.defaultBikeId)
-RIDE_DEFAULT_SPORTS = ('MountainBikeRide', 'GravelRide', 'EBikeRide', 'VirtualRide')      # offered whether or not the rider has any yet
+RIDE_DEFAULT_SPORTS = ('MountainBikeRide', 'GravelRide', 'EBikeRide', 'EMountainBikeRide', 'VirtualRide')      # offered whether or not the rider has any yet
+_BIKE_FALLBACK = {'EMountainBikeRide': 'EBikeRide'}     # an e-MTB ride with no default of its own goes on the e-bike rides' bike, not the road bike
 
 
 def ride_sport_choices(db, rider_id, have=()):
@@ -243,7 +244,8 @@ def _picker(db, rider_id):
     def pick(sport, commute=False):
         if commute and COMMUTE in d:
             return d[COMMUTE]
-        return d.get(sport_key(sport), fallback)
+        key = sport_key(sport)
+        return d.get(key) or d.get(_BIKE_FALLBACK.get(key), fallback)
     return pick
 
 
@@ -327,10 +329,11 @@ def _repick_moved(db, before):
 def ebike_sport(db, ids):
     """Anything ridden on an e-bike is an e-bike ride: each of these rides that is on a bike of kind 'ebike' chosen for it (by hand, by the phone,
     a Strava export, Assign by date: not a default given automatically, gear._auto, which is only a guess) becomes an EBikeRide, so it shows
+    (an EMountainBikeRide when it was a MountainBikeRide), so it shows
     and counts as one in the lists, the sport filter and the totals. Its sport before is kept (Activity.sportBeforeBike), and it goes back to that
     once it is no longer on an e-bike, unless its sport was changed since. Indoor rides stay indoor ones. Friends' rides are left alone.
     Does not commit. Returns the ids changed."""
-    from services.sports import is_ebike, is_ride, is_virtual
+    from services.sports import canonical, is_ebike, is_ride, is_virtual
     changed = []
     ids = list(ids)
     for i in range(0, len(ids), 500):
@@ -342,7 +345,8 @@ def ebike_sport(db, ids):
             sport = r['sportType']
             if r['kind'] == 'ebike':
                 if is_ride(sport) and not is_ebike(sport) and not is_virtual(sport) and not _auto(r['bikeId'], r['bikeAuto']):
-                    db.execute("UPDATE Activity SET sportType='EBikeRide', type='EBikeRide', sportBeforeBike=? WHERE id=?", [sport or 'Ride', r['id']])
+                    new = 'EMountainBikeRide' if canonical(sport) == 'MountainBikeRide' else 'EBikeRide'
+                    db.execute('UPDATE Activity SET sportType=?, type=?, sportBeforeBike=? WHERE id=?', [new, new, sport or 'Ride', r['id']])
                     changed.append(r['id'])
             elif r['sportBeforeBike']:
                 if is_ebike(sport):

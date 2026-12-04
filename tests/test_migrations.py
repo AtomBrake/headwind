@@ -348,7 +348,7 @@ def test_step_17_turns_each_goal_into_a_list_and_the_ride_goal_into_a_goal(tmp_p
     conn = sqlite3.connect(old)
     try:
         assert conn.execute("SELECT sport, sports FROM Goal WHERE riderId=1 ORDER BY id").fetchall() == [
-            ('ride', '["group:ride"]'), ('foot', '["group:foot"]'), ('swim', '["group:swim"]'), ('all', None)]
+            ('ride', '["group:ride"]'), ('foot', '["group:run", "group:walk"]'), ('swim', '["group:swim"]'), ('all', None)]     # step 26 splits foot
         assert conn.execute("SELECT riderId, metric, period, sports, target FROM Goal WHERE riderId=2").fetchall() == [
             (2, 'count', 'week', '["group:ride"]', 3.0)]                     # the default rider's, as the setting was
         assert conn.execute('SELECT exerciseSports, rideKcalWeek FROM Settings').fetchone() == ('["group:ride"]', 2800.0)    # was rides

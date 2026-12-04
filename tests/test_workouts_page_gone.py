@@ -50,7 +50,7 @@ def test_workouts_lands_on_activities_with_the_rides_left_out(client):
     r = client.get('/workouts?q=wa&from=2020-01-01')
     url = urlsplit(r.headers['Location'])
     assert r.status_code == 302 and url.path == '/activities'
-    assert parse_qs(url.query) == {'q': ['wa'], 'from': ['2020-01-01'], 'skip': ['EBikeRide', 'Ride']}
+    assert parse_qs(url.query) == {'q': ['wa'], 'from': ['2020-01-01'], 'skip': ['Ride', 'EBikeRide']}
     page = client.get(r.headers['Location']).get_data(as_text=True)
     assert 'data-pick="walk1"' in page and 'data-pick="ride1"' not in page
     assert parse_qs(urlsplit(client.get('/workouts?sport=Run').headers['Location']).query) == {'sport': ['Run']}

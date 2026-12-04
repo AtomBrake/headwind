@@ -115,16 +115,7 @@ document.getElementById('bulkForce').addEventListener('change', updateCount);
 if (document.getElementById('bulkSport')) document.getElementById('bulkSport').addEventListener('change', updateCount);
 updateCount();
 
-// Analyse New Activities: ticking Every sport greys out the single sports, which it takes in
-(function () {
-  var every = document.getElementById('autoEvery');
-  if (!every) return;
-  function sync() {
-    document.querySelectorAll('input[name="sport"]').forEach(function (cb) { cb.disabled = every.checked; });
-  }
-  every.addEventListener('change', sync);
-  sync();
-})();
+// Analyse New Activities: the sports are static/js/sport_picker.js's
 
 function startBulk() {
   var from  = document.getElementById('bulkFrom').value;
