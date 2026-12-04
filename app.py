@@ -319,6 +319,22 @@ def _garmin_history(app):
         garmin.HISTORY_WAKE.wait(600)
 
 
+def _storm_check(app):
+    """The named-storm list (services/storms.py) against the Met Office's: every week, or straight away from the Tasks page's Check now."""
+    from services import storms
+    woken = storms.WAKE.wait(180)               # let the app and the first syncs start
+    while True:
+        storms.WAKE.clear()
+        try:
+            with app.app_context():
+                db = get_db()
+                if woken or storms.due(db):
+                    storms.run_check(db)
+        except Exception as e:
+            log.warning('Named-storm check error: %s', e)
+        woken = storms.WAKE.wait(3600)
+
+
 def create_app():
     app = Flask(__name__)
     from services import trusted_proxy
@@ -734,7 +750,7 @@ def create_app():
 
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
-    idle check, the Garmin history, MQTT commands and the friends' automatic sync; in demo mode only its nightly reset. The worker starts them
+    idle check, the Garmin history, MQTT commands, the friends' automatic sync and the weekly named-storm check; in demo mode only its nightly reset. The worker starts them
     (services/worker.py), never the web server, so each runs once however many processes serve pages."""
     from services import demo as _demo
     threading.Thread(target=_track_summaries, args=(app,), daemon=True).start()
@@ -747,6 +763,7 @@ def start_loops(app):
     threading.Thread(target=_garmin_history,   args=(app,), daemon=True).start()
     threading.Thread(target=__import__('services.mqtt_commands', fromlist=['run']).run, args=(app,), daemon=True).start()
     threading.Thread(target=_friends_autosync, args=(app,), daemon=True).start()
+    threading.Thread(target=_storm_check,      args=(app,), daemon=True).start()
 
 
 if __name__ == '__main__':

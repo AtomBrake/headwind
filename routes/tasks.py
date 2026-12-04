@@ -41,6 +41,10 @@ def run_now(job):
         db.commit()
         garmin.HISTORY_WAKE.set()
         flash('Trying again now.', 'success')
+    elif job == 'storms':
+        from services import storms
+        storms.WAKE.set()
+        flash("Checking the Met Office's list of named storms. Refresh in a minute to see how it went.", 'success')
     elif job == 'weather':
         from services import weather
         if weather.backfill_offered(weather.backfill_state(db)) and jobs.enqueue(db, 'weather_backfill'):

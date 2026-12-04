@@ -72,6 +72,20 @@ def test_run_now_wakes_the_jobs(client):
     garmin.HISTORY_WAKE.clear()
 
 
+def test_the_named_storm_check_has_a_card_and_check_now(client):
+    from services import storms
+    html = client.get('/tasks').get_data(as_text=True)
+    assert 'Named storms' in html and 'storms known, the latest Storm Boelo' in html and 'action="/tasks/run/storms"' in html
+    storms.WAKE.clear()
+    client.post('/tasks/run/storms')
+    assert storms.WAKE.is_set()
+    storms.WAKE.clear()
+    with client.application.app_context():
+        storms.run_check(database.get_db(), fetch=lambda url: '<p>Down for maintenance</p>')
+    html = client.get('/tasks').get_data(as_text=True)
+    assert "The Met Office&#39;s page has no table of storm names. The list of storms is kept as it was. The next check is within a day." in html
+
+
 def test_task_log_runs_failures_orphans_and_pruning(client):
     with client.application.app_context():
         db = database.get_db()
