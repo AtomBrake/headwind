@@ -376,6 +376,7 @@ def create_app():
     app.template_filter('pace_mi')(lambda mps: _units.fmt_pace(mps))       # old name, still used by a few templates
     from services import sports as _sports
     app.template_filter('has_climbing')(lambda sport: _sports.has_climbing(sport))       # no climb on the water: it's GPS noise
+    app.template_filter('sport_kind')(lambda sport: _sports.kind(sport))                # 'ride' (takes a bike) or 'workout' (takes kit)
     app.template_filter('has_distance')(lambda sport: sport not in _sports.NO_DISTANCE)  # yoga, strength, HIIT: timed only
     app.template_filter('fmt_rate')(lambda mps, sport: _units.fmt_rate(mps, _sports.rate_style(sport)))   # speed, pace or per 100 m, by sport
     app.template_filter('fmt_temp')(lambda c: _units.fmt_temp(c))                   # weather: °C or °F (Settings.tempUnit)

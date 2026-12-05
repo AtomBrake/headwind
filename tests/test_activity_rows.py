@@ -44,7 +44,7 @@ def client(tmp_path, monkeypatch):
 def _rows(html):
     """{activity id: the text of its row's second line}"""
     return {aid: re.sub(r'<[^>]+>', '', meta) for aid, meta in
-            re.findall(r'<div class="act-row" data-pick="([^"]+)">.*?<div class="act-meta">(.*?)</div>', html, re.S)}
+            re.findall(r'<div class="act-row" data-pick="([^"]+)"[^>]*>.*?<div class="act-meta">(.*?)</div>', html, re.S)}
 
 
 RATES = {'ride1': '18.6 mph', 'run1': '8:03 /mi', 'walk1': '19:19 /mi'}      # 30 km/h; 5:00 /km; 12:00 /km
