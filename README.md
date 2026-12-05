@@ -33,7 +33,7 @@ Built on [lordmaa's original Headwind](https://github.com/lordmaa/headwind), and
 - [A quick tour](#a-quick-tour)
 - [Every page and feature](#every-page-and-feature)
 - [Features](#features)
-- [Install](#install) — [Docker](#docker-recommended) · [Raspberry Pi](#raspberry-pi) · [Windows](#windows-experimental) · [From source](#from-source)
+- [Install](#install) — [Docker](#docker): [Windows](#windows) · [Mac](#mac) · [Raspberry Pi](#raspberry-pi) · [Linux](#linux) · [Moving from the Windows app](#moving-from-the-windows-app) · [From source](#from-source) (development)
 - [First run: the setup wizard](#first-run-the-setup-wizard)
 - [Configuration](#configuration) — [Turning features off](#turning-features-off)
 - [Integrations](#integrations) — Garmin · Home Assistant / MQTT · AI coaching · Friends · Notifications
@@ -91,7 +91,7 @@ Headwind is a real, working application used daily by its maintainer. The first 
 - **Shared admin login.** There is one login for the whole instance. It is not a multi-user system: for several people, run a Headwind each (one container per person) and link them as friends. Don't give the login to people you don't trust with your data.
 - **Back up before you upgrade** and before you import years of history.
 - **The iPhone and Apple Watch app isn't on the App Store** — build it yourself with Xcode (see [ios/README.md](ios/README.md)). It hasn't yet been tried on every device it supports.
-- **The arm64 (Raspberry Pi) image and the Windows build are new** and have had little real-world testing.
+- **The arm64 (Raspberry Pi) image is new**, and Docker Desktop on Windows has had little testing so far.
 - **Don't expose it to the internet without HTTPS** — see [Putting it on the internet safely](#putting-it-on-the-internet-safely).
 
 ---
@@ -100,7 +100,7 @@ Headwind is a real, working application used daily by its maintainer. The first 
 
 Please [open an issue](../../issues) for anything: a bug, something confusing, a sport or a device that isn't handled well, an import that went wrong, or a feature you'd like. Small requests are welcome too, and so are "this works but it's annoying". Headwind grows from what people ask for.
 
-**New issue** offers a form for a bug and one for a feature request, which ask for what's below. For a bug, it helps to include the version (**Settings → This server**, beside **Check for update**), how you run it (Docker, Raspberry Pi, Windows or from source), what you did and what you expected. The **Tasks** page has a **Download diagnostics** button for the logs; look through it before attaching it, as it can hold activity names and places.
+**New issue** offers a form for a bug and one for a feature request, which ask for what's below. For a bug, it helps to include the version (**Settings → This server**, beside **Check for update**), how you run it (Docker on Linux, Docker Desktop on Windows or a Mac, a Raspberry Pi, or from source), what you did and what you expected. The **Tasks** page has a **Download diagnostics** button for the logs; look through it before attaching it, as it can hold activity names and places.
 
 ---
 
@@ -612,9 +612,11 @@ Headwind can also email each new link itself to people you choose beforehand: ad
 
 ## Install
 
-### Docker (recommended)
+Headwind runs as a Docker image, the same one on a Windows PC, a Mac, a Raspberry Pi or a Linux server, so everyone runs what's been tested. [From source](#from-source) is for development.
 
-You need Docker with the Compose plugin. No clone required:
+### Docker
+
+You need Docker with the Compose plugin: how to get it on [Windows](#windows), a [Mac](#mac), a [Raspberry Pi](#raspberry-pi) or [Linux](#linux) is below. Then, with no clone required:
 
 ```bash
 mkdir headwind && cd headwind
@@ -623,6 +625,45 @@ curl -O https://raw.githubusercontent.com/AtomBrake/headwind/main/.env.example
 
 docker compose up -d
 ```
+
+#### Windows
+
+Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/), which is free for personal use and small businesses. It needs 64-bit Windows 10 or 11, virtualisation turned on in the BIOS (often called Intel VT-x, AMD-V or SVM), and about 4 GB of RAM to spare. It turns on WSL 2 as it installs, which may ask you to restart. Start Docker Desktop (you can skip signing in), and in its **Settings → General** tick **Start Docker Desktop when you sign in to your computer**, so Headwind is back after a restart. Then, in PowerShell, where `curl` is spelled `curl.exe`:
+
+```powershell
+mkdir headwind
+cd headwind
+curl.exe -O https://raw.githubusercontent.com/AtomBrake/headwind/main/docker-compose.yml
+curl.exe -O https://raw.githubusercontent.com/AtomBrake/headwind/main/.env.example
+docker compose up -d
+```
+
+The generated password is in the container's **Logs** tab in Docker Desktop, as well as in `docker logs headwind`.
+
+#### Mac
+
+Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) (free for personal use and small businesses), or [OrbStack](https://orbstack.dev), a lighter alternative (free for personal use). Either brings the Compose plugin, on Apple silicon or Intel. Then the steps above, in Terminal.
+
+#### Raspberry Pi
+
+A Raspberry Pi 4 or 5 with the **64-bit** Raspberry Pi OS: the image is built for arm64 and has no 32-bit build. Install Docker with its install script, let yourself use it without `sudo`, then log out and in again:
+
+```bash
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER
+```
+
+Then the steps above. The arm64 image is new: if something misbehaves, please report it. Tips:
+
+- Keep `./data` on an SSD or good SD card; SQLite is happiest on reliable storage.
+- Expect the first Garmin history sync and weather backfill to take longer than on a PC.
+- Running **Watchtower** will keep the image current automatically — convenient, but updates then happen without you watching.
+
+#### Linux
+
+Install Docker Engine and the Compose plugin from [Docker's own packages](https://docs.docker.com/engine/install/) for your distribution (a distribution's own package is often older, or lacks the Compose plugin), then the steps above.
+
+#### After the first start
 
 Open **http://localhost:5001**. On the first start Headwind generates a random signing key and an admin password and prints it **once** in the logs:
 
@@ -685,30 +726,31 @@ Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database
 - If you imported a Strava export into the original's rewrite, the **Import** page asks you to import it again (from 0.5.3, nothing asks, but it's worth doing too). Activities already here are matched, not doubled, and the page lists what reads better now for you to accept, such as a track the original couldn't read. It also brings in the export's bikes and shoes, and its photos.
 - The original's Android app doesn't work with this Headwind, which has an iPhone and Apple Watch app of its own.
 
-### Raspberry Pi
+### Moving from the Windows app
 
-The same Docker instructions work on a Raspberry Pi 4/5 (64-bit OS). The arm64 image is new — if something misbehaves, please report it. Tips:
+Earlier releases had a Windows app, `Headwind.exe` with an icon in the tray. It's gone: on Windows, Headwind now runs in Docker Desktop, the same image as everywhere else. Your data comes across as it is, login and Garmin sign-in included: the image reads the Windows app's data folder as it was.
 
-- Keep `./data` on an SSD or good SD card; SQLite is happiest on reliable storage.
-- Expect the first Garmin history sync and weather backfill to take longer than on a PC.
-- Running **Watchtower** will keep the image current automatically — convenient, but updates then happen without you watching.
+1. Install Docker Desktop and make the `headwind` folder with its two files, as under [Windows](#windows), but **don't run `docker compose up -d` yet**. (If you already have, run `docker compose down` and move the new `data` folder aside.)
+2. Right-click Headwind's tray icon (bottom right, near the clock), untick **Start with Windows**, then choose **Quit Headwind**. Quitting closes the database cleanly, and the old app mustn't start again and hold port 5001.
+3. In PowerShell, in the `headwind` folder, copy your data in:
+
+   ```powershell
+   Copy-Item -Recurse "$env:LOCALAPPDATA\Headwind" data
+   ```
+
+   If you had moved your data with `HEADWIND_DATA`, copy that folder instead.
+4. If you had set anything in `headwind.env` (in that folder), put those lines in a file called `.env` beside `docker-compose.yml` instead. `docker-compose.yml` passes on `SECRET_KEY`, `APP_USERNAME`, `APP_PASSWORD`, `TZ`, `LOG_LEVEL` and `WEB_WORKERS`; add any other under its `environment:`. Then delete `data\headwind.env` and `data\headwind.log` (the old app's console log; Headwind's own log is in `data\logs`).
+5. `docker compose up -d`, open **http://localhost:5001** and sign in as before. At its first start the container copies the Garmin sign-in from `data\garmin_tokens` to the `garmin_tokens` folder beside it, where the image keeps it. If you never chose a password of your own, the generated one isn't shown again: see **Can't sign in** under [Troubleshooting](#troubleshooting).
+
+Two differences from the Windows app. Headwind can be reached from other machines on your network, not from this PC only; to keep it to this PC, change the `ports:` line in `docker-compose.yml` to `"127.0.0.1:5001:5001"`. And upgrading is `docker compose pull` then `docker compose up -d`, not a new zip. Once Headwind is working, delete the folder you extracted `Headwind.exe` into, and later, once you're sure, `%LOCALAPPDATA%\Headwind`.
 
 ### Portainer
 
 Deploy as a stack using the Compose file from this repo and set `SECRET_KEY`, `APP_USERNAME` and `APP_PASSWORD` under **Environment variables**.
 
-### Windows (experimental)
-
-Download `Headwind-windows-x64.zip` from the [Releases](../../releases) page, extract it somewhere writable (not *Program Files*), and run `Headwind\Headwind.exe`. It runs as a desktop app: a tray icon (bottom right, near the clock — you may need to click the ^ arrow) and Headwind opens in its own app-style window. A dialog shows your first sign-in.
-
-Tray menu (right-click, or double-click to open): **Open Headwind**, **Show sign-in details** (the generated password, until you choose your own or Headwind quits), **Reset sign-in password** (if you've forgotten yours: a new random one, shown once), **Open data folder** (`%LOCALAPPDATA%\Headwind`), **Start with Windows**, **Quit Headwind**. Closing the window does *not* stop it (it keeps syncing); use Quit.
-
-- Your data survives updates — replace the extracted folder.
-- It listens on this PC only by default. For a phone on your network set `HEADWIND_HOST=0.0.0.0` before launching.
-- The build is **unsigned**: SmartScreen will say "unknown publisher" (More info → Run anyway) and some antivirus tools flag PyInstaller apps. If that worries you, use Docker or run from source.
-- Build it yourself: `pip install -r requirements.txt waitress pyinstaller` then `python scripts\build_windows.py dist`.
-
 ### From source
+
+For development, not for running Headwind day to day: use [Docker](#docker) for that.
 
 ```bash
 git clone https://github.com/AtomBrake/headwind.git
@@ -719,7 +761,7 @@ cp .env.example .env
 python3 app.py          # http://localhost:5001
 ```
 
-`python3 app.py` is for development: it listens on all interfaces. `HEADWIND_DEBUG=1` turns on Flask's debugger, which runs code for anyone who reaches it, so then it listens on `127.0.0.1` only (and says so in the log). For anything long-lived use Docker (gunicorn) or put it behind a proper service manager.
+`python3 app.py` is for development: it listens on all interfaces. `HEADWIND_DEBUG=1` turns on Flask's debugger, which runs code for anyone who reaches it, so then it listens on `127.0.0.1` only (and says so in the log). For anything long-lived use Docker, which runs it under Gunicorn with the background worker beside it.
 
 To build the Docker image yourself:
 
@@ -773,9 +815,6 @@ Set these in a `.env` file next to `docker-compose.yml` (Compose reads it automa
 | `LOG_LEVEL` | `INFO` | How much goes in the log. `DEBUG` adds every page load and every call to Strava, Garmin, the weather, food lookup and the AI; use it while chasing a fault. |
 | `LOG_DIR` | `logs` beside the database (`./data/logs` in Docker) | Where the log files go (`headwind.log`, rotated at 5 MB, 5 kept). `off` keeps the log on the console only. |
 | `LOG_FORMAT` | text | `json` writes one JSON object per line, for a log collector. |
-| `LOG_CONSOLE_LEVEL` | same as `LOG_LEVEL` | Keep the console quieter than the log file (the Windows build sets `WARNING`). |
-
-Windows-build only: `HEADWIND_HOST`, `HEADWIND_DATA`, `HEADWIND_NO_TRAY`.
 
 ### Settings inside the app
 
@@ -1016,7 +1055,7 @@ Where a direct client can still arrive from a private address (Docker Desktop on
 - **Backup:** **Settings → Backup & Restore → Make backup** makes one zip: the database, athlete avatars, food photos, gear photos and activity photos. It's made in the background, so a big database can't time out behind a reverse proxy: the card says how far it's got (the database copied, then files *n* of *N*), and you can leave the page. When it's ready, a notice at the top of whatever page is open links to the download (`headwind-backup-<date>.zip`), and ntfy says so too when it's set up. The zip is kept beside the database for a day, or until the next one is made, then deleted; the Settings card says how big the last one was. It deliberately excludes the Garmin token files, the kept Strava export, earlier backups, your generated login/key files and `.env`. The keys and passwords saved in Settings (AI, maps, MQTT, Home Assistant, friends' feed tokens, the Garmin email) stay encrypted in it, and the key to them (`.secrets_key`) is left out, so a backup shared by mistake doesn't give them away. Tick **Include the secrets key** to put it in (the file is then named `headwind-backup-with-secrets-<date>.zip`), so a restore on another server keeps them; anyone else with that zip can read them too. The rest of your data (rides with GPS, health, food) is in it as it is, so store it accordingly.
 - **Restore:** **Settings → Backup & Restore → Restore** (or from the setup wizard on a fresh install). The uploaded database is checked for integrity, migrated and smoke-tested **before** anything live is touched; your current database is kept as `bike.db.pre-restore`; the swap itself is atomic. A backup this version can't use is rejected with "Nothing was changed". Restored on another server, the backup's saved keys and passwords can't be read: Headwind lists which to enter again. To keep them, restore a backup made with **Include the secrets key** (they're encrypted again with the new server's own key), or copy `.secrets_key` from beside the old database to beside the new one and restart.
 - **Copies made before an upgrade or a restore** (`bike.db.pre-0.7.0`, `bike.db.pre-<version>`, `bike.db.pre-restore`) stay beside the database. Their saved keys and passwords are encrypted at start, as the database's are, so restoring one on the same server keeps them; going back to an older Headwind with one means entering them again.
-- **Updating (Docker):** `docker compose pull && docker compose up -d`, which brings the newest release of the tag you run (see [the tags](#docker-recommended)); **Check for update** under **Settings → This server** says when there's one, and links to what it changes. The database is brought up to date at start-up, before the web server answers. Take a backup first on a beta. **Going back** to an older version after an upgrade needs a backup made before it (or the `bike.db.pre-<version>` copy kept before a change an older version can't read): an older Headwind won't open a database a newer one has changed.
+- **Updating (Docker):** `docker compose pull && docker compose up -d`, which brings the newest release of the tag you run (see [the tags](#docker)); **Check for update** under **Settings → This server** says when there's one, and links to what it changes. The database is brought up to date at start-up, before the web server answers. Take a backup first on a beta. **Going back** to an older version after an upgrade needs a backup made before it (or the `bike.db.pre-<version>` copy kept before a change an older version can't read): an older Headwind won't open a database a newer one has changed.
 - **Upgrading from an older compose file that used the placeholder `changeme` login:** the placeholder is no longer accepted — a random login is generated; read it from `docker logs`.
 - **Moving to a new host:** copy `./data` and `./garmin_tokens`, or restore a backup and sign in to Garmin again.
 
@@ -1104,7 +1143,7 @@ It **requires HTTPS**, and a server new enough for it: an app from this release 
 
 | Problem | Try |
 |---|---|
-| **Can't sign in / forgot the password** | A generated one that's still in use: `docker logs headwind 2>&1 \| grep -A3 "generated one"`. Otherwise Headwind keeps only a hash, so set a new `APP_PASSWORD` in `.env` (one it hasn't seen before) and recreate the container: that one then works, and you can choose another under **Settings**. On Windows, use **Reset sign-in password** in the tray menu. After 8 wrong tries from one address, or 30 from everywhere, sign-in waits 5 minutes. |
+| **Can't sign in / forgot the password** | A generated one that's still in use: `docker logs headwind 2>&1 \| grep -A3 "generated one"`. Otherwise Headwind keeps only a hash, so set a new `APP_PASSWORD` in `.env` (one it hasn't seen before) and recreate the container: that one then works, and you can choose another under **Settings**. After 8 wrong tries from one address, or 30 from everywhere, sign-in waits 5 minutes. |
 | **"Too many attempts"** | The login locks for a few minutes after 8 failures. Wait, or restart the container. |
 | **Port 5001 is in use** | Change the left side of `ports` in `docker-compose.yml`, e.g. `"5002:5001"`. |
 | **Garmin asks you to sign in again after every restart** | The `garmin_tokens` folder must be a persistent volume; check it's mounted and writable. |
@@ -1112,7 +1151,7 @@ It **requires HTTPS**, and a server new enough for it: an app from this release 
 | **Phone app can't pair** | It needs an **HTTPS** address. Put Headwind behind a [Cloudflare Tunnel](#recommended-cloudflare-tunnel) or another TLS proxy and save that address under **Settings → Outside address**. |
 | **Home Assistant sensors missing** | Check the MQTT broker settings, that discovery is enabled in HA, and that no other Headwind uses the same `HEADWIND_MQTT_PREFIX`. |
 | **Map is blank** | Your browser needs to reach the map tile hosts listed under [Privacy](#privacy). The map and chart libraries come from Headwind itself. |
-| **Windows SmartScreen warning** | The build is unsigned. More info → Run anyway, or use Docker. |
+| **Docker Desktop won't start on Windows** | Virtualisation must be on in the BIOS (Intel VT-x, AMD-V or SVM), and WSL 2 installed: run `wsl --install` in PowerShell as administrator, then restart. |
 | **Restore says "not compatible"** | The backup's database couldn't be migrated, or is from a newer Headwind. Nothing was changed — your current data is intact. |
 | **Reporting a bug** | **Tasks → Download diagnostics** gives one zip to attach: the recent logs, the version, settings without passwords, keys or addresses, and row counts. When someone helping needs your data itself, **Tasks → Make a copy for troubleshooting** makes the database without saved keys, passwords, tokens, addresses, your friends' data or photos, and without GPS or the streams if you tick them (with GPS left in, the places inside your [privacy zones](#privacy-zones) are cut out of it); the page lists what's still in it. It's made in the background (a minute or so on a big database; you can leave the page) and offered on the Tasks page for a day, or until you delete it or make another. An error page shows a reference such as `3f9c2a1b`, and so does a message when a sync, an AI analysis, a friend's address or a restore fails for a reason other than something you can fix; quote it, and the matching log lines carry `[3f9c2a1b]`. The log file is `./data/logs/headwind.log`. Set `LOG_LEVEL=DEBUG` in `.env` and recreate the container for more detail. |
 | **Want to start over** | Stop the container and move `./data` aside (don't delete it until you're sure). |
@@ -1121,7 +1160,7 @@ It **requires HTTPS**, and a server new enough for it: an app from this release 
 
 ## How it works
 
-**Stack** — Python 3.14 / Flask, SQLite (WAL), Jinja templates, vanilla JavaScript, Chart.js, Leaflet. Two gunicorn workers (`WEB_WORKERS`) with several threads each serve the pages, sharing nothing but the database; the background work (imports, backups, the Garmin and friend syncs, MQTT, AI analyses: whatever a page starts, and the timed loops) runs in a worker process beside it, which Gunicorn starts. Shipped as a multi-arch Docker image. Windows build: PyInstaller + waitress + pystray.
+**Stack** — Python 3.14 / Flask, SQLite (WAL), Jinja templates, vanilla JavaScript, Chart.js, Leaflet. Two gunicorn workers (`WEB_WORKERS`) with several threads each serve the pages, sharing nothing but the database; the background work (imports, backups, the Garmin and friend syncs, MQTT, AI analyses: whatever a page starts, and the timed loops) runs in a worker process beside it, which Gunicorn starts. Shipped as a multi-arch Docker image.
 
 **Layout**
 
@@ -1134,7 +1173,7 @@ services/           Garmin, parsing, segments, best efforts, AI, MQTT, backup, c
                     worker.py + jobs.py: the background worker and its queue
 gunicorn.conf.py    starts the background worker beside Gunicorn
 templates/ static/  UI; static/vendor holds Chart.js, Leaflet and the barcode scanner (scripts/vendor.py)
-scripts/            smoke tests, Windows build, helpers
+scripts/            smoke tests, release, helpers
 tests/              unit tests
 docs/               Home Assistant builders, screenshots, notes
 ```
@@ -1148,14 +1187,13 @@ docs/               Home Assistant builders, screenshots, notes
 **Known limitations**
 - One shared admin login. For several people, run a Headwind each.
 - Phone-API tokens aren't scoped per athlete (only matters in the advanced multi-athlete mode).
-- The arm64 image and Windows build are new and lightly tested; the Windows build is unsigned.
+- The arm64 image is new and lightly tested, and so is Docker Desktop on Windows.
 - Strava's live API is closed to new apps, so Strava is import-only (export zip).
 - Large imports and bulk AI analyses run in the background worker, and can still take a while on small hardware.
 - Dependencies aren't yet pinned to an exact lock file.
 
 **Roadmap (no promises)**
 - Per-device scopes.
-- Signed Windows build and an installer.
 - More analytics and a deeper recovery view.
 
 ---
@@ -1169,7 +1207,7 @@ uv venv && uv pip install -r requirements-dev.txt   # once, and again after requ
 uv run python -m pytest tests -q -n auto            # unit tests, spread across every core
 ```
 
-Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. CI runs the tests on Linux at every push, and on Windows at each release before the Windows build. Text opened without `encoding=` fails a test on both (`pytest.ini`), because Windows would otherwise read it as cp1252. Before an image is pushed, `scripts/docker_smoke.sh` starts it on an empty data folder and checks that it becomes healthy, runs as uid 1000, and that signing in, the setup wizard and the main pages work; run it yourself with `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
+Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. CI runs the tests on Linux at every push, and again at each release tag before the image is built. Text opened without `encoding=` fails a test (`pytest.ini`), because running from source on Windows would otherwise read it as cp1252. Before an image is pushed, `scripts/docker_smoke.sh` starts it on an empty data folder and checks that it becomes healthy, runs as uid 1000, and that signing in, the setup wizard and the main pages work; run it yourself with `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
 
 ```bash
 # End-to-end smoke tests — throwaway instance only (they write data):
@@ -1185,7 +1223,7 @@ Other smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `
   ```bash
   docker run --rm -v "$PWD":/src -w /src python:3.14-slim sh -c "pip install -q pip-tools && pip-compile --upgrade --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.lock requirements.txt"
   ```
-  Leave out `--upgrade` to keep the current pins and only add what `requirements.txt` changed. CI runs `pip-audit` against the lock on every push. The Windows build has a lock of its own, `requirements-windows.lock`, from `requirements.txt` and `requirements-windows-build.txt` (PyInstaller), because pip-compile leaves out the Windows-only packages when it runs on Linux. Make it by running the **Windows lock** workflow from the Actions tab (tick **upgrade** for newer versions) and committing the file it uploads. Until that file is in the repo, the Windows build installs loosely.
+  Leave out `--upgrade` to keep the current pins and only add what `requirements.txt` changed. CI runs `pip-audit` against the lock on every push.
 - **Branches and releases:** work lands on `dev`, which builds the `:dev` image at each push; `main` holds only released code, and moves only when a release is cut from `dev` (`scripts/release.py`). Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](docs/RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable.
 - Contributions are welcome — open an issue first for anything big. Pull requests go against `dev`, not `main`. Please include a test or a smoke check with behaviour changes.
 

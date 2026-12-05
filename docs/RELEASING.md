@@ -141,5 +141,5 @@ it there if it started on the release branch, and copy its CHANGELOG lines into 
 ## GitHub Releases
 
 `docker.yml`'s last job publishes each tag's Release once the images are pushed (`scripts/github_release.py`): its CHANGELOG section as
-the notes, a beta marked as a pre-release, the newest stable marked **Latest**. The Windows build (`windows.yml`, switched off for now)
-attaches its zip to the same Release, making it as a draft first if it finishes before the images.
+the notes, a beta marked as a pre-release, the newest stable marked **Latest**. Nothing is uploaded to it beyond GitHub's own source
+archives: the Docker image is the one way to install.

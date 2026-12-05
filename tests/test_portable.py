@@ -1,4 +1,4 @@
-"""The Windows build must run the same code as Linux: no strftime directives that only Linux understands."""
+"""Running from source on Windows must run the same code as Linux: no strftime directives that only Linux understands."""
 import re
 from pathlib import Path
 

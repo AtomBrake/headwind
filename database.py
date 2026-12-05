@@ -1866,7 +1866,7 @@ def _compact(db):
 # runs in one transaction, so one that fails leaves the database as it was; one that moves a lot of data may commit in batches instead, and
 # must then carry on from wherever it stopped when it's run again. keep_copy: an older Headwind can't open the result, so the whole database
 # is copied beside itself first, as <database>.pre-<version>. Docker runs them before Gunicorn starts (`python -m database migrate`, from
-# docker-entrypoint.sh), so a long one isn't cut short by its worker timeout; create_app runs any still to do (the Windows app, `python app.py`).
+# docker-entrypoint.sh), so a long one isn't cut short by its worker timeout; create_app runs any still to do (`python app.py`).
 STEPS = (
     # (function, keep_copy)
     (_step_1, False),
@@ -1949,7 +1949,7 @@ def migrate_db():
 def _one_at_a_time(db):
     """An exclusive lock on <database>.lock, held while a process migrates. Every process does at its start, each web worker and the
     background worker, and _every_start's once-only repairs read their flag and then act, which two processes at once would both do. Nothing
-    to hold where there's no fcntl (Windows: the app is one process) or no file (a database in memory)."""
+    to hold where there's no fcntl (Windows, running from source: one process) or no file (a database in memory)."""
     import contextlib
     try:
         import fcntl

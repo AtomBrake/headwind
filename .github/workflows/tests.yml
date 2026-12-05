@@ -1,7 +1,7 @@
 name: Tests
 
 on:
-  # every branch push; tag pushes are left to the Windows build, which runs the tests itself
+  # every branch push; a tag push runs them in docker.yml, before its image is built
   push:
     branches: ['**']
   workflow_dispatch:
@@ -15,9 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Linux only: it's what the Docker image runs, Docker Desktop on a Mac or Windows included. The Windows build (windows.yml)
-  # runs the tests on Windows at each tag before it builds Headwind.exe, and PYTHONWARNDEFAULTENCODING catches here the
-  # usual Windows-only fault, a file opened without encoding=.
+  # Linux only: it's what the Docker image runs, Docker Desktop on a Mac or Windows included. PYTHONWARNDEFAULTENCODING
+  # catches here the usual fault of running from source on Windows, a file opened without encoding=.
   pytest:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -27,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: '3.14'   # matches the Docker image and the Windows build
+          python-version: '3.14'   # matches the Docker image
           cache: pip
       - name: Install
         run: pip install -r requirements-dev.txt
@@ -47,6 +46,3 @@ jobs:
         run: pip install pip-audit
       - name: Audit requirements.lock
         run: pip-audit --requirement requirements.lock --require-hashes --progress-spinner off
-      - name: Audit requirements-windows.lock
-        if: hashFiles('requirements-windows.lock') != ''
-        run: pip-audit --requirement requirements-windows.lock --require-hashes --progress-spinner off

@@ -85,7 +85,7 @@ Importing a **Strava export** makes an item for each pair of shoes your walks, r
 
 ## Data and backups
 Gear adds tables `Bike`, `Part`, `ServiceLog`, `PartAlert` and `BikeDefault`, a `bikeId` and `bikeAuto` on rides and a `defaultBikeId` on riders; shoes and other gear add `Kit`, `KitDefault`, `KitAlert` and `StravaKit`, and a `kitId` and `kitAuto` on activities (`*Auto`: the gear a default gave it). They are created automatically on upgrade (nothing is dropped).
-Bike and kit photos live in `<data folder>/bikeimg/`: `/data/bikeimg/` in Docker, `%LOCALAPPDATA%\Headwind\bikeimg\` for the Windows build. Settings > Backup includes them and Restore brings them back.
+Bike and kit photos live in `<data folder>/bikeimg/`: `/data/bikeimg/` in Docker. Settings > Backup includes them and Restore brings them back.
 
 ## Not in v1 (planned)
 The phone app does not have a Gear screen yet (a bike picker on ride detail is next). Components cannot yet be moved between bikes (log a replacement on the new bike instead).

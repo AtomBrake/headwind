@@ -6,7 +6,7 @@ commands, the friends' automatic sync, the track summaries) and the jobs pages q
 jobs at a time (and beyond that the quick ones a page waits for) and one of each kind.
 
 Started by Gunicorn's master in Docker (gunicorn.conf.py runs `python -m services.worker --keep`, which starts it again if it stops), or as a thread of the
-one process by the Windows app and `python app.py` (start_in_process). At its start it marks what the last one left running as stopped."""
+one process by `python app.py` (start_in_process). At its start it marks what the last one left running as stopped."""
 import logging
 import threading
 import time
@@ -56,7 +56,7 @@ def serve(app, stop=None):
 
 
 def start_in_process(app):
-    """The worker as a thread of this process: the Windows app and `python app.py`, which have one process."""
+    """The worker as a thread of this process: `python app.py`, which has one process."""
     threading.Thread(target=serve, args=(app,), daemon=True, name='worker').start()
 
 

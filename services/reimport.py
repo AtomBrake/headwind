@@ -62,17 +62,12 @@ _reader_version = None
 
 
 def reader_version():
-    """A hash of READER_MODULES' source and READER_LIBRARIES' versions: it changes whenever a release changes how files are read. Where the
-    source can't be read (the Windows build ships compiled code), Headwind's version stands in for it, so every release reads files again."""
+    """A hash of READER_MODULES' source and READER_LIBRARIES' versions: it changes whenever a release changes how files are read."""
     global _reader_version
     if _reader_version is None:
         h = hashlib.sha1()
         for name in READER_MODULES:
-            try:
-                src = inspect.getsource(importlib.import_module(name))
-            except (OSError, TypeError):
-                from version import __version__
-                src = 'version ' + __version__
+            src = inspect.getsource(importlib.import_module(name))
             h.update(name.encode() + b'\0' + src.encode() + b'\0')
         from importlib import metadata
         for lib in READER_LIBRARIES:

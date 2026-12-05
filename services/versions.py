@@ -60,7 +60,7 @@ def build():
     """What this copy of Headwind was built as: {'kind', 'commit', 'time'}.
 
     kind is 'release' (an image built from a v* tag), 'dev' (the :dev image, from a push to the dev branch) or 'source' (no build stamp:
-    running from a git checkout, or the Windows app). The Dockerfile writes build.json from the workflow's build arguments; one built
+    running from a git checkout). The Dockerfile writes build.json from the workflow's build arguments; one built
     without them (docker build on your own machine) counts as a release.
     """
     for folder in _FOLDERS:

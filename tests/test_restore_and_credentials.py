@@ -42,6 +42,28 @@ def test_settings_change_survives_env_resupply(creds):
     assert not credentials.check('rob', 'compose-pw-1')
 
 
+@pytest.mark.parametrize('before, after', [(None, 'admin'), ('admin', None), ('', 'admin'), ('admin', '')])
+def test_an_unset_username_and_admin_are_the_same_environment(creds, before, after):
+    """A login saved with APP_USERNAME unset (python app.py, the old Windows app) still wins under docker-compose.yml, which sets it to
+    admin, and the other way round: both mean the username admin. Found moving a Windows app's data folder into Docker."""
+    if before is not None:
+        creds.setenv('APP_USERNAME', before)
+    credentials.save_login(None, 'my-own-password-1')
+    if after is None:
+        creds.delenv('APP_USERNAME', raising=False)
+    else:
+        creds.setenv('APP_USERNAME', after)
+    creds.setenv('APP_PASSWORD', '')
+    login = credentials.admin_login()
+    assert not login.generated and credentials.check('admin', 'my-own-password-1')
+
+
+def test_another_username_is_still_a_changed_environment(creds):
+    credentials.save_login(None, 'my-own-password-1')                   # APP_USERNAME unset
+    creds.setenv('APP_USERNAME', 'rob'); creds.setenv('APP_PASSWORD', 'compose-pw-1')
+    assert credentials.check('rob', 'compose-pw-1') and not credentials.check('admin', 'my-own-password-1')
+
+
 def test_operator_editing_env_still_wins(creds):
     creds.setenv('APP_USERNAME', 'rob'); creds.setenv('APP_PASSWORD', 'compose-pw-1')
     credentials.save_login(None, 'changed-in-settings')
@@ -69,7 +91,7 @@ def test_only_a_hash_is_saved(creds, tmp_path):
     assert set(d) == {'username', 'password_hash', 'env_sig'}
     assert d['username'] == 'rob' and d['password_hash'].startswith('scrypt:')
     assert 'a-long-password' not in (tmp_path / '.admin_login').read_text(encoding='utf-8')
-    if os.name != 'nt':                 # Windows has no such mode bits: the file is private by the ACL of %LOCALAPPDATA%\Headwind (the user's own)
+    if os.name != 'nt':                 # Windows has no such mode bits: the file is private by the ACL of the user's own folder
         assert oct((tmp_path / '.admin_login').stat().st_mode & 0o777) == '0o600'
 
 
@@ -225,12 +247,6 @@ def test_processes_starting_together_make_one_password_and_one_key(tmp_path):
         mp.delenv('APP_USERNAME', raising=False)
         mp.delenv('APP_PASSWORD', raising=False)
         assert credentials.check('admin', passwords[0])
-
-
-def test_new_password_for_the_windows_tray(creds):
-    creds.setenv('APP_PASSWORD', 'compose-pw-1')
-    pw = credentials.new_password()
-    assert credentials.check('admin', pw) and credentials.generated_password() == pw and credentials.admin_login().generated
 
 
 # ---------- Settings and the setup wizard ----------
