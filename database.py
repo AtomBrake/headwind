@@ -1866,7 +1866,7 @@ def _compact(db):
 # runs in one transaction, so one that fails leaves the database as it was; one that moves a lot of data may commit in batches instead, and
 # must then carry on from wherever it stopped when it's run again. keep_copy: an older Headwind can't open the result, so the whole database
 # is copied beside itself first, as <database>.pre-<version>. Docker runs them before Gunicorn starts (`python -m database migrate`, from
-# docker-entrypoint.sh), so a long one isn't cut short by its worker timeout; create_app runs any still to do (`python app.py`).
+# docker_entrypoint.py), so a long one isn't cut short by its worker timeout; create_app runs any still to do (`python app.py`).
 STEPS = (
     # (function, keep_copy)
     (_step_1, False),
@@ -2038,7 +2038,7 @@ def query_db(query, args=(), one=False):
 
 def main(argv):
     """`python -m database migrate`: run the steps and the start-up work against the configured database (DATABASE_URL), and generate the
-    first-login password if one is needed, then exit. Docker runs it before Gunicorn starts (docker-entrypoint.sh). Exits 1, saying why, when
+    first-login password if one is needed, then exit. Docker runs it before Gunicorn starts (docker_entrypoint.py). Exits 1, saying why, when
     the database is newer than this version."""
     import sys
     from flask import Flask

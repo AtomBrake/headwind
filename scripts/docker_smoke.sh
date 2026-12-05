@@ -4,7 +4,8 @@
 #
 # It checks that the container becomes healthy (the entrypoint, the database steps before Gunicorn, the HEALTHCHECK), that the
 # data folder ends up belonging to uid 1000 (the entrypoint hands over a folder made by someone else, then drops root), and that
-# signing in, the setup wizard and the dashboard work.
+# signing in, the setup wizard and the dashboard work. It uses no tool from the image but Python, which every version of it has (no sh, stat
+# or rm: a later image has no shell).
 set -eu
 
 image=${1:?usage: docker_smoke.sh IMAGE}
@@ -23,7 +24,9 @@ cleanup() {
         docker logs "$name" 2>&1 | tail -80 || true
     fi
     docker rm -f "$name" >/dev/null 2>&1 || true
-    docker run --rm -v "$work/data:/data" --entrypoint sh "$image" -c 'rm -rf /data/* /data/.[!.]*' >/dev/null 2>&1 || true
+    docker run --rm -v "$work/data:/data" --entrypoint python "$image" -c \
+        'import os, shutil; [shutil.rmtree(e.path) if e.is_dir(follow_symlinks=False) else os.remove(e.path) for e in os.scandir("/data")]' \
+        >/dev/null 2>&1 || true
     rm -rf "$work" 2>/dev/null || true
     exit "$status"
 }
@@ -50,12 +53,18 @@ done
 echo "ok: healthy"
 
 if [ "$(uname)" = Linux ]; then     # Docker Desktop on a Mac shows a bind-mounted folder's files as root's, whoever wrote them
-    owner=$(docker exec "$name" stat -c %u /data/bike.db)
+    owner=$(docker exec "$name" python -c 'import os; print(os.stat("/data/bike.db").st_uid)')
     [ "$owner" = 1000 ] || fail "/data/bike.db belongs to uid $owner, not 1000"
 fi
-web_uid=$(docker exec "$name" stat -c %u /proc/1)      # the entrypoint execs Gunicorn's master as PID 1; its workers inherit its uid
+# The entrypoint execs Gunicorn's master as PID 1; its workers inherit its uid
+web_uid=$(docker exec "$name" python -c 'import os; print(os.stat("/proc/1").st_uid)')
 [ "$web_uid" = 1000 ] || fail "Gunicorn runs as uid $web_uid, not 1000"
 echo "ok: the data and Gunicorn belong to uid 1000"
+
+# The libraries Python and the app's packages load at run time, which an image could leave out without the build noticing
+docker exec "$name" python -c 'import sqlite3, ssl, lzma, bz2, zoneinfo, PIL.Image, cryptography.fernet, curl_cffi, tzfpy' \
+    || fail "a native module doesn't import"
+echo "ok: the native modules import"
 
 base=http://127.0.0.1:$port
 code() { curl -s -o /dev/null -w '%{http_code}' -b "$jar" -c "$jar" "$@"; }
