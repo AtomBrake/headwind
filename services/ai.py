@@ -1,7 +1,11 @@
+import email.utils
 import logging
+import random
 import time
+from urllib.parse import urlsplit
 
-from openai import OpenAI
+import requests
+
 from database import query_db
 from services import streams as _streams
 
@@ -178,9 +182,24 @@ class AIDeclined(RuntimeError):
     """The model refused the request. Its message is ours and safe to show, unlike an arbitrary provider error's."""
 
 
+class AIError(RuntimeError):
+    """The provider sent back an error or couldn't be reached. The text is the API's own error.message ('invalid x-api-key',
+    'Incorrect API key provided: …'), which Settings → Test shows as it is; status is the HTTP status, None when there was no reply."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.message, self.status = message, status
+
+
 CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
 PROVIDER_NAMES = {'openai': 'OpenAI', 'claude': 'Claude', 'ollama': 'Ollama'}
 _CLAUDE_FALLBACK_MODELS = ('claude-opus-5-5', 'claude-sonnet-5-5')    # the ones that take fallbacks="default"
+_CLAUDE_FALLBACK_BETA = 'server-side-fallback-2026-07-01'
+_ANTHROPIC_VERSION = '2023-06-01'
+_TIMEOUT = 300           # seconds to wait for a reply when the caller sets none (the SDKs waited 600): long enough for Claude's thinking
+_OLLAMA_TIMEOUT = 600    # a local model on a Pi's CPU can take minutes to read a long coaching prompt
+_CONNECT_TIMEOUT = 10
+_RETRIES = 2             # as the SDKs did: on 408, 409, 429, 5xx and connection errors (a timeout isn't retried: the reply may still be coming)
 
 
 def _blank(v):
@@ -190,18 +209,19 @@ def _blank(v):
 class Chat:
     """One configured AI provider. Messages use OpenAI's roles, with content either a string or a list of
     {'type': 'text', 'text': ...} and {'type': 'image', 'media_type': ..., 'data': <base64>} parts.
-    Made once per job, so worker threads can share it without touching the database."""
+    Made once per job, so worker threads can share it without touching the database. Plain HTTP through requests:
+    OpenAI and Ollama's /v1/chat/completions, Claude's /v1/messages."""
 
     def __init__(self, provider, model, key=None, url=None, timeout=None):
         self.provider, self.model = provider, model
-        opts = {'timeout': timeout} if timeout else {}
+        self.timeout = timeout or (_OLLAMA_TIMEOUT if provider == 'ollama' else _TIMEOUT)
         if provider == 'claude':
-            import anthropic
-            self._client = anthropic.Anthropic(api_key=key, **opts)
-        elif provider == 'ollama':
-            self._client = OpenAI(api_key='ollama', base_url=f'{url}/v1', **opts)
+            self._url = 'https://api.anthropic.com/v1/messages'
+            self._headers = {'x-api-key': key or '', 'anthropic-version': _ANTHROPIC_VERSION}
         else:
-            self._client = OpenAI(api_key=key, **opts)
+            base = (url or '').rstrip('/') if provider == 'ollama' else 'https://api.openai.com'
+            self._url = f'{base}/v1/chat/completions'
+            self._headers = {'Authorization': f'Bearer {"ollama" if provider == "ollama" else key or ""}'}
 
     @property
     def name(self):
@@ -221,32 +241,104 @@ class Chat:
     def _ask(self, messages, system, max_tokens, temperature, json):
         if self.provider == 'claude':
             return self._claude(messages, system, json)
-        msgs = ([{'role': 'system', 'content': system}] if system else []) + [
-            {'role': m['role'], 'content': _openai_content(m['content'])} for m in messages]
-        kw = {'max_tokens': max_tokens}
+        body = {'model': self.model,
+                'messages': ([{'role': 'system', 'content': system}] if system else []) + [
+                    {'role': m['role'], 'content': _openai_content(m['content'])} for m in messages],
+                'max_tokens': max_tokens}
         if temperature is not None:
-            kw['temperature'] = temperature
+            body['temperature'] = temperature
         if json:
-            kw['response_format'] = {'type': 'json_object'}
-        resp = self._client.chat.completions.create(model=self.model, messages=msgs, **kw)
-        return resp.choices[0].message.content or ''
+            body['response_format'] = {'type': 'json_object'}
+        data = self._post(body)
+        try:
+            return data['choices'][0]['message']['content'] or ''
+        except (KeyError, IndexError, TypeError):
+            raise AIError(f'{self.name} sent back a reply with no message in it.') from None
 
     def _claude(self, messages, system, json):
         # Current Claude models always think and reject temperature, so neither max_tokens nor temperature
         # carries over from the OpenAI call: the budget has to cover the thinking as well as the reply.
-        kw = {}
+        body = {'model': self.model, 'max_tokens': 16000, 'output_config': {'effort': 'medium'},
+                'messages': [{'role': m['role'], 'content': _claude_content(m['content'])} for m in messages]}
+        headers = {}
         if system:
-            kw['system'] = system
+            body['system'] = system
         if self.model in _CLAUDE_FALLBACK_MODELS:    # a safety decline is retried on another model, not lost
-            kw['betas'] = ['server-side-fallback-2026-07-01']
-            kw['fallbacks'] = 'default'
-        resp = self._client.beta.messages.create(
-            model=self.model, max_tokens=16000, output_config={'effort': 'medium'},
-            messages=[{'role': m['role'], 'content': _claude_content(m['content'])} for m in messages], **kw)
-        if resp.stop_reason == 'refusal':
+            headers['anthropic-beta'] = _CLAUDE_FALLBACK_BETA
+            body['fallbacks'] = 'default'
+        data = self._post(body, headers)
+        if data.get('stop_reason') == 'refusal':
             raise AIDeclined('Claude declined this request.')
-        text = ''.join(b.text for b in resp.content if b.type == 'text')
+        text = ''.join(b.get('text') or '' for b in data.get('content') or [] if isinstance(b, dict) and b.get('type') == 'text')
         return _json_only(text) if json else text
+
+    def _post(self, body, headers=None):
+        """POST body as JSON and return the decoded reply. Retried as the SDKs did: _RETRIES times on 408, 409, 429, 5xx
+        (or when the API says x-should-retry) and on connection errors, after the server's retry-after, else 0.5 s doubling."""
+        headers = {**self._headers, **(headers or {})}
+        for attempt in range(_RETRIES + 1):
+            last = attempt == _RETRIES
+            try:
+                r = requests.post(self._url, json=body, headers=headers, timeout=(_CONNECT_TIMEOUT, self.timeout))
+            except requests.ConnectionError as e:    # includes a connect timeout
+                if last:
+                    raise AIError(f"Couldn't reach {self.name} at {urlsplit(self._url).netloc}.") from e
+                time.sleep(_backoff(None, attempt))
+                continue
+            except requests.Timeout as e:
+                raise AIError(f"{self.name} didn't reply within {self.timeout:g} seconds.") from e
+            if r.ok:
+                try:
+                    data = r.json()
+                except ValueError:
+                    data = None
+                if not isinstance(data, dict):
+                    raise AIError(f"{self.name} sent back something that isn't JSON.", r.status_code)
+                return data
+            if last or not _should_retry(r):
+                raise AIError(_error_message(r, self.name), r.status_code)
+            time.sleep(_backoff(r, attempt))
+
+
+def _should_retry(r):
+    told = (r.headers.get('x-should-retry') or '').lower()
+    if told in ('true', 'false'):
+        return told == 'true'
+    return r.status_code in (408, 409, 429) or r.status_code >= 500
+
+
+def _retry_after(headers):
+    """Seconds the server asked us to wait (retry-after-ms, or retry-after as seconds or an HTTP date), or None."""
+    try:
+        return float(headers['retry-after-ms']) / 1000
+    except (KeyError, TypeError, ValueError):
+        pass
+    value = headers.get('retry-after')
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        when = email.utils.parsedate_tz(value)
+        return email.utils.mktime_tz(when) - time.time() if when else None
+
+
+def _backoff(r, attempt):
+    """How long to wait before the next try: the server's retry-after when it's sane (up to a minute), else 0.5 s, 1 s, … up to 8 s, less up to a quarter at random."""
+    wait = _retry_after(r.headers) if r is not None else None
+    if wait is not None and 0 < wait <= 60:
+        return wait
+    return min(0.5 * 2 ** attempt, 8.0) * (1 - 0.25 * random.random())
+
+
+def _error_message(r, name):
+    """The API's own error.message: OpenAI's and Claude's {"error": {"message": ...}}, or Ollama's {"error": "..."}; else the status."""
+    try:
+        err = r.json().get('error')
+    except (ValueError, AttributeError):
+        err = None
+    msg = err.get('message') if isinstance(err, dict) else err if isinstance(err, str) else None
+    return str(msg) if msg else f'{name} returned {r.status_code} {r.reason or ""}'.rstrip()
 
 
 def _openai_content(content):

@@ -30,7 +30,7 @@ FILE_BYTES = 5 * 1024 * 1024
 FILE_COUNT = 5
 SLOW_REQUEST = 1.0          # seconds: a request slower than this is logged at INFO even when it's a plain GET
 SLOW_CALL = 3.0             # the same for an outbound call
-NOISY = ('urllib3', 'requests', 'garminconnect', 'garth', 'paho', 'httpx', 'httpcore', 'openai', 'anthropic', 'PIL', 'fitparse', 'werkzeug')
+NOISY = ('urllib3', 'requests', 'garminconnect', 'garth', 'paho', 'PIL', 'fitparse', 'werkzeug')
 
 _ctx = contextvars.ContextVar('headwind_log_id', default=None)
 _handlers = []              # the handlers setup() added, so a second call (a test's create_app) replaces them instead of doubling every line
