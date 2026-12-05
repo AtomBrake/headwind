@@ -47,7 +47,7 @@
 <div class="imp-col">
 {% for a in advice %}
 <div class="card" id="advice-{{ a.riderId }}" style="border-color:var(--accent);">
-  <div class="card-title">Import {{ a.riderName ~ "'s" if riders | length > 1 else 'your' }} Strava export again</div>
+  <div class="card-title">Import {{ 'your' if a.riderId == owner else a.riderName ~ "'s" }} Strava export again</div>
   <p style="font-size:0.875rem;line-height:1.6;margin:0 0 0.5rem;">
     Headwind reads more from it than when it was last imported{% if a.readAt %} ({{ a.readAt | fmt_date }}){% endif %}.
     These fixes only reach the activities already here when the export is imported again:</p>
@@ -92,17 +92,6 @@
   </div>
 
   <div id="selectedFile" style="display:none;margin-top:0.75rem;font-size:0.875rem;color:var(--text-muted);"></div>
-
-  {% if riders %}
-  <div class="form-group" style="margin-top:1rem;">
-    <label for="riderSelect">Athlete</label>
-    <select id="riderSelect" style="max-width:260px;">
-      {% for r in riders %}
-      <option value="{{ r.id }}" {% if r.isDefault %}selected{% endif %}>{{ r.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  {% endif %}
 
   <fieldset style="margin:1rem 0 0;">
     <legend>From a Strava export, also bring in</legend>
@@ -151,20 +140,12 @@
 <div class="card" id="folder">
   <div class="card-title">Auto-import folder</div>
   <p class="hint" style="margin:0 0 0.75rem;">
-    Any activity file that appears in <code>{{ folder.path }}</code> or a folder inside it is imported{% if riders | length <= 1 %},
-    as an upload here would be{% endif %}. Headwind looks about every minute and waits until a file has stopped changing. Each file read goes
+    Any activity file that appears in <code>{{ folder.path }}</code> or a folder inside it is imported,
+    as an upload here would be. Headwind looks about every minute and waits until a file has stopped changing. Each file read goes
     into <code>imported/</code> in the folder, or <code>failed/</code> when it couldn't be imported.
   </p>
   {% if folder.error %}
   <p style="font-size:0.875rem;line-height:1.6;margin:0 0 0.75rem;color:var(--danger);">{{ folder.error }}</p>
-  {% endif %}
-  {% if riders | length > 1 %}
-  <form method="POST" action="{{ url_for('import_rides.folder_athlete') }}" class="form-group" style="margin:0 0 0.75rem;">
-    <label for="folderRider">Import for</label>
-    <select id="folderRider" name="riderId" data-autosubmit style="max-width:260px;">
-      {% for r in riders %}<option value="{{ r.id }}" {% if r.id == folder.riderId %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
-    </select>
-  </form>
   {% endif %}
   <p class="hint" style="margin:0 0 0.75rem;">
     {% if folder.lookedAt %}Last look: {{ folder.lookedAt | fmt_when }}.{% else %}Not looked in yet.{% endif %}
@@ -188,7 +169,7 @@
 <div class="imp-col">
 {% for k in kept %}
 <div class="card"{% if loop.first %} id="kept"{% endif %}>
-  <div class="card-title">Strava export kept{% if riders | length > 1 %} for {{ k.riderName }}{% endif %}</div>
+  <div class="card-title">Strava export kept{% if k.riderId != owner %} for {{ k.riderName }}{% endif %}</div>
   <p class="hint" style="margin:0 0 0.75rem;">
     Uploaded {{ k.keptAt | fmt_date }}: {{ k.sizeBytes | filesizeformat }}, {{ k.activities or 'its' }} activities.
     Last imported {{ k.readAt | fmt_date }}. Import it again to pick up what a newer version of Headwind reads from it, with the options ticked under Import activities.
@@ -549,7 +530,7 @@
   <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
     <span style="flex:1; min-width:12rem;">
       {{ b.startDateLocal | fmt_date }} · {{ b.name or (b.sportType | sport_label) }}
-      <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.distance %} · {{ b.distance | fmt_dist }}{% endif %}{% if riders | length > 1 and b.riderName %} · {{ b.riderName }}{% endif %}</span>
+      <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.distance %} · {{ b.distance | fmt_dist }}{% endif %}{% if b.riderName and b.riderId != owner %} · {{ b.riderName }}{% endif %}</span>
       <br><span style="color:var(--text-muted);">Deleted {{ b.deletedAt | fmt_date }}; kept until {{ b.until | fmt_date }}</span>
     </span>
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='restore') }}" style="margin:0;">

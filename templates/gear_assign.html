@@ -2,15 +2,14 @@
 {% block title %}Assign rides to bikes{% endblock %}
 {% block page_title %}Assign rides to bikes{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/gear.css') }}">{% endblock %}
-{% block parent %}<a href="{{ url_for('gear.index', rider=rid) }}">Gear</a>{% endblock %}
+{% block parent %}<a href="{{ url_for('gear.index') }}">Gear</a>{% endblock %}
 {% block topbar_actions %}
-  {% if riders %}<form method="GET" style="display:inline;"><select name="rider" data-autosubmit>{% for r in riders %}<option value="{{ r.id }}" {{ 'selected' if r.id == rid }}>{{ r.name }}</option>{% endfor %}</select></form>{% endif %}
 {% endblock %}
 {% block content %}
 {% if not bikes %}
-  <div class="card" style="text-align:center;padding:2rem 1rem;"><p class="hint">Add a bike first, then come back here to say which bike rode which rides.</p><a class="btn btn-primary" href="{{ url_for('gear.bike_form', rider=rid) }}">+ Add a bike</a></div>
+  <div class="card" style="text-align:center;padding:2rem 1rem;"><p class="hint">Add a bike first, then come back here to say which bike rode which rides.</p><a class="btn btn-primary" href="{{ url_for('gear.bike_form') }}">+ Add a bike</a></div>
 {% else %}
-<p class="hint" style="margin-top:0;">Click days to pick them (shift-click to pick a stretch), or set a date range, then choose a bike and apply. Days with rides that have no bike yet are outlined in orange; the picked days' rides are listed under the calendar, where each can get its own bike. Walks and runs are never touched.{% if span.unassigned %} <a href="{{ url_for('dashboard.activities_page', gear='bike-none', rider=rid) }}">See all {{ '{:,}'.format(span.unassigned) }} rides with no bike</a>.{% endif %}</p>
+<p class="hint" style="margin-top:0;">Click days to pick them (shift-click to pick a stretch), or set a date range, then choose a bike and apply. Days with rides that have no bike yet are outlined in orange; the picked days' rides are listed under the calendar, where each can get its own bike. Walks and runs are never touched.{% if span.unassigned %} <a href="{{ url_for('dashboard.activities_page', gear='bike-none') }}">See all {{ '{:,}'.format(span.unassigned) }} rides with no bike</a>.{% endif %}</p>
 <div class="cal-wrap">
   <div class="card">
     <div class="cal-bar">
@@ -50,7 +49,7 @@
     <div class="hint" id="result" style="margin-top:.6rem;"></div>
   </div>
 </div>
-<script type="application/json" id="gearAssign">{{ {'bikes': bikes | map(attribute='id') | list, 'names': bike_names, 'span': span, 'today': today, 'rider': rid, 'weekStart': week_start} | tojson }}</script>
+<script type="application/json" id="gearAssign">{{ {'bikes': bikes | map(attribute='id') | list, 'names': bike_names, 'span': span, 'today': today, 'weekStart': week_start} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/gear_assign.js') }}"></script>
 {% endif %}
 {% endblock %}

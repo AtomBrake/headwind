@@ -43,28 +43,23 @@
   function loadOptions() {
     optionsLoaded = true;
     fetch('/activities/bulk/options').then(function (r) { return r.json(); }).then(function (d) {
-      var sport = bar.querySelector('[name=sport]'), gear = bar.querySelector('[name=gear]'), rider = bar.querySelector('[name=rider]');
+      var sport = bar.querySelector('[name=sport]'), gear = bar.querySelector('[name=gear]');
       var fam = null;
       d.sports.forEach(function (s) {                                   // one group per family of the sport tree (services/sports.TREE)
         if (!fam || fam.label !== s.family) { fam = document.createElement('optgroup'); fam.label = s.family; sport.appendChild(fam); }
         fam.appendChild(new Option(s.label, s.value));
       });
-      var many = d.riders.length > 1;
-      d.riders.forEach(function (r) {
-        rider.add(new Option(r.name, r.id));
-        // One picker for all gear: the bikes (rides only) and the shoes and other kit (every other sport), a group of each per athlete.
-        // The value says which: "bike:<id>" or "kit:<id>"; routes/activities.bulk sends each to its own action (services/bulk.apply).
-        [['bike', 'Bikes', r.bikes], ['kit', 'Shoes and other gear', r.kit || []]].forEach(function (p) {
-          if (!p[2].length) return;
-          var g = document.createElement('optgroup');
-          g.label = many ? r.name + ': ' + p[1].toLowerCase() : p[1];
-          g.dataset.kind = p[0] === 'bike' ? 'ride' : 'workout';
-          p[2].forEach(function (b) { g.appendChild(new Option(b.name, p[0] + ':' + b.id)); });
-          gear.appendChild(g);
-          gear.hidden = false;
-        });
+      // One picker for all gear: the bikes (rides only) and the shoes and other kit (every other sport), a group of each.
+      // The value says which: "bike:<id>" or "kit:<id>"; routes/activities.bulk sends each to its own action (services/bulk.apply).
+      [['bike', 'Bikes', d.bikes], ['kit', 'Shoes and other gear', d.kit]].forEach(function (p) {
+        if (!p[2].length) return;
+        var g = document.createElement('optgroup');
+        g.label = p[1];
+        g.dataset.kind = p[0] === 'bike' ? 'ride' : 'workout';
+        p[2].forEach(function (b) { g.appendChild(new Option(b.name, p[0] + ':' + b.id)); });
+        gear.appendChild(g);
+        gear.hidden = false;
       });
-      if (!many) rider.hidden = true;
       render();
     }).catch(function () {});
   }
@@ -170,9 +165,8 @@
     var label = sel.options[sel.selectedIndex].text;
     var q = { sport: 'Change ' + plural(n) + ' to ' + label + '? Rides that become another sport lose their bike and ride segment times.',
               gear: sel.value.indexOf('bike:') === 0
-                ? 'Set the bike on ' + plural(n) + ' to ' + label + '? Only rides of that bike’s athlete change; other sports keep their gear.'
-                : 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike; only that athlete’s other activities change.',
-              rider: 'Move ' + plural(n) + ' to ' + label + '? Their bikes are cleared.',
+                ? 'Set the bike on ' + plural(n) + ' to ' + label + '? Other sports keep their gear.'
+                : 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike.',
               commute: (sel.value === '1' ? 'Mark ' + plural(n) + ' as a commute?' : 'Mark ' + plural(n) + ' as not a commute?') }[sel.name];
     if (!q || !confirm(q)) { sel.value = ''; return; }
     bar.querySelectorAll('select').forEach(function (o) { if (o !== sel) o.value = ''; });

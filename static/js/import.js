@@ -30,8 +30,6 @@ async function startUpload() {
 
   const fd = new FormData();
   fd.append('zipfile', chosenFile);
-  const riderSel = document.getElementById('riderSelect');
-  if (riderSel) fd.append('riderId', riderSel.value);
   fd.append('importPhotos', document.getElementById('optPhotos').checked ? '1' : '0');
   fd.append('importSegments', document.getElementById('optSegments').checked ? '1' : '0');
   fd.append('importRoutes', document.getElementById('optRoutes').checked ? '1' : '0');

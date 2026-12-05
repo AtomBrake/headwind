@@ -72,7 +72,7 @@ def test_delete_mixes_rides_and_workouts_and_refreshes_once(client):
         assert 'Deleted 4 activities. 1 could not be changed.' in str(s.get('_flashes'))
 
 
-def test_change_type_bike_rider_rename_and_flags(client):
+def test_change_type_bike_rename_and_flags(client):
     bulk(client, 'sport', ['r1', 'wk1'], sport='VirtualRide')
     assert q(client, "SELECT sportType FROM Activity WHERE id='r1'")[0][0] == 'VirtualRide'
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE sportType='VirtualRide'")[0][0] == 2          # the walk became an indoor ride
@@ -82,8 +82,8 @@ def test_change_type_bike_rider_rename_and_flags(client):
     bulk(client, 'bike', ['r2'], bike='2')                                                            # Sam's bike: not Tom's ride
     assert q(client, "SELECT bikeId FROM Activity WHERE id='r2'")[0][0] == 1
 
-    bulk(client, 'rider', ['r3'], rider='2')
-    assert tuple(q(client, "SELECT riderId, bikeId FROM Activity WHERE id='r3'")[0]) == (2, None)
+    bulk(client, 'rider', ['r3'], rider='2')                                                          # Move to athlete is gone
+    assert tuple(q(client, "SELECT riderId, bikeId FROM Activity WHERE id='r3'")[0]) == (1, 1)
 
     bulk(client, 'rename', ['r2', 'r3'], name='  Commute  ')
     assert {x[0] for x in q(client, "SELECT name FROM Activity WHERE id IN ('r2','r3')")} == {'Commute'}
@@ -131,7 +131,7 @@ def test_download_is_a_zip_of_gpx_files_in_utc(client):
 
 def test_options_and_the_lists_offer_select_mode(client):
     d = client.get('/activities/bulk/options').get_json()
-    assert [r['name'] for r in d['riders']] == ['Tom', 'Sam'] and d['riders'][0]['bikes'] == [{'id': 1, 'name': 'Road bike'}]
+    assert 'riders' not in d and d['bikes'] == [{'id': 1, 'name': 'Road bike'}]          # yours alone: Sam's bike isn't offered
     assert {'value': 'VirtualRide', 'label': 'Indoor ride', 'family': 'Rides'} in d['sports']
     for url, row in (('/dashboard', 'data-pick="r1"'), ('/activities', 'data-pick="wk1"'), ('/athletes/1', 'data-pick="r1"')):
         html = client.get(url).get_data(as_text=True)

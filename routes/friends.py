@@ -15,7 +15,7 @@ from services.segments import scan_activity_against_segments, scan_all_activitie
 from services.limits import LimitExceeded, bounded_lines
 from services.peer_http import open_peer
 from services import feed_tokens, jobs, logs, privacy_zones, qr, sanity, sports, vault
-from services.rider_mode import owner_rider_id
+from services.whose import owner_rider_id
 from services import streams as _streams
 
 bp = Blueprint('friends', __name__)

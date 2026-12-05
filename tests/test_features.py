@@ -108,16 +108,16 @@ def test_step_13_makes_rider_settings_and_the_default(app):
     assert 'featuresOff' in run(app, lambda db: cols(db, 'Settings'))
 
 
-def test_each_rider_has_their_own_and_a_new_one_takes_the_default(app, client):
+def test_each_rider_has_their_own_and_there_is_no_default_for_new_ones(app, client):
+    """One person per Headwind: no athlete is added later, so Save, and start new athletes with these is gone, and a form that still sends
+    default=1 changes only your own."""
     switch(client, 'heatmap')
     assert stored(app, 1) == {'heatmap'}
     assert stored(app, 2) == frozenset()                # Sam has no row: the instance default, everything on
     switch(client, 'heatmap', 'coach', default=True)
     assert stored(app, 1) == {'heatmap', 'coach'}
-    assert stored(app, 2) == {'heatmap', 'coach'}       # still no row of their own: a new or untouched rider follows the default
-    run(app, lambda db: features.save(db, 2, set()))
-    switch(client, default=True)                       # everything on again, for Tom and as the default
-    assert stored(app, 2) == frozenset() and stored(app, 1) == frozenset()
+    assert stored(app, 2) == frozenset()                # the default didn't move
+    assert 'start new athletes' not in client.get('/settings').get_data(as_text=True)
 
 
 def test_a_deleted_riders_switches_go_with_them(app, client):

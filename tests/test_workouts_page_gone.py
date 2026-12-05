@@ -85,10 +85,10 @@ def test_an_activity_added_by_hand_on_the_activities_page(client):
         row = database.get_db().execute("SELECT riderId, distance, movingTime FROM Activity WHERE sportType='Run' AND id NOT IN ('run1')").fetchone()
     assert tuple(row) == (1, 5000, 2400)
 
-    r = client.post('/activities/new', data=dict(form, rider='2'))               # added from Kim's list: Kim's
-    assert r.headers['Location'] == '/activities?rider=2'
+    r = client.post('/activities/new', data=dict(form, rider='2'))               # Kim is a leftover: never shown, so yours
+    assert r.headers['Location'] == '/activities'
     with client.application.app_context():
-        assert database.get_db().execute("SELECT COUNT(*) FROM Activity WHERE riderId=2").fetchone()[0] == 1
+        assert database.get_db().execute("SELECT COUNT(*) FROM Activity WHERE riderId=2").fetchone()[0] == 0
 
     r = client.post('/activities/new', data=dict(form, date='2999-01-01'))
     assert 'error=' in r.headers['Location']

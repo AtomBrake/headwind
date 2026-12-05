@@ -12,7 +12,6 @@ from flask import Blueprint, abort, current_app, jsonify, redirect, render_templ
 from database import get_db, query_db
 from services import jobs, planned_routes, route_library, sports
 from services import whose
-from services.rider_mode import multi_rider
 
 log = logging.getLogger(__name__)
 bp = Blueprint('saved_routes', __name__, url_prefix='/routes')
@@ -39,14 +38,13 @@ def index():
         return redirect(url_for('saved_routes.route', route_id=show))
     rows = query_db('''
         SELECT p.id, p.name, p.createdAt, COALESCE(p.source, 'planner') AS source, p.sourceId, p.sportType, p.distance, p.elevationGain,
-               r.name AS riderName, a.id AS activityId
+               a.id AS activityId
         FROM PlannedRoute p
-        LEFT JOIN Rider r ON r.id = p.riderId
         LEFT JOIN Activity a ON p.source = 'activity' AND a.id = p.sourceId
         ORDER BY p.createdAt DESC, p.id DESC''')
     last = jobs.last(get_db(), GARMIN_JOB)
     used = sorted({r['sportType'] for r in rows if r['sportType']}, key=lambda s: sports.label(s).lower())
-    return render_template('routes.html', routes=rows, multi=multi_rider(), source_labels=SOURCE_LABELS,
+    return render_template('routes.html', routes=rows, source_labels=SOURCE_LABELS,
                            sports=[(s, sports.label(s)) for s in sports.SPORTS], sport_tree=sports.tree(), garmin_on=_garmin_on(), kept=_kept_exports(),
                            garmin_job=last['id'] if last and last['state'] in ('queued', 'running') else None,
                            used_sports=[(s, sports.label(s)) for s in used],
@@ -72,14 +70,13 @@ def route(route_id):
     followed it, fetched after the page (activities)."""
     r = query_db('''
         SELECT p.id, p.name, p.createdAt, COALESCE(p.source, 'planner') AS source, p.sourceId, p.sportType, p.distance, p.elevationGain,
-               p.riderId, r.name AS riderName, a.id AS activityId, a.name AS activityName
+               p.riderId, a.id AS activityId, a.name AS activityName
         FROM PlannedRoute p
-        LEFT JOIN Rider r ON r.id = p.riderId
         LEFT JOIN Activity a ON p.source = 'activity' AND a.id = p.sourceId
         WHERE p.id = ?''', [route_id], one=True)
     if not r:
         abort(404)
-    return render_template('route.html', r=r, multi=multi_rider(), source_labels=SOURCE_LABELS,
+    return render_template('route.html', r=r, source_labels=SOURCE_LABELS,
                            sports=[(s, sports.label(s)) for s in sports.SPORTS], sport_tree=sports.tree(), page=dict(_centre(), id=route_id))
 
 

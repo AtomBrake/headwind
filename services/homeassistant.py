@@ -191,9 +191,9 @@ def _daily_last(url, token, entity_id, since):
 
 
 def import_rider():
-    """Whose weights and body figures the readings from Home Assistant become: the instance's owner (rider_mode.owner_rider_id), whoever
+    """Whose weights and body figures the readings from Home Assistant become: the instance's owner (whose.owner_rider_id), whoever
     is signed in. Callers ask once and hand it to sync, sync_if_due and refresh; nothing here looks a rider up itself."""
-    from services.rider_mode import owner_rider_id
+    from services.whose import owner_rider_id
     return owner_rider_id()
 
 

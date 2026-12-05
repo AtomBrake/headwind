@@ -1,20 +1,4 @@
 const PAGE = JSON.parse(document.getElementById('setupData').textContent);
-var extraCount = 0;
-function addRider() {
-  extraCount++;
-  var div = document.createElement('div');
-  div.className = 'rider-row';
-  div.id = 'extra-' + extraCount;
-  div.innerHTML =
-    '<input type="text" name="riders[]" placeholder="Name" autocomplete="off">' +
-    '<button type="button" class="btn-remove" data-click="removeRider(' + extraCount + ')" title="Remove">×</button>';
-  document.getElementById('extraRiders').appendChild(div);
-  div.querySelector('input').focus();
-}
-function removeRider(id) {
-  var el = document.getElementById('extra-' + id);
-  if (el) el.remove();
-}
 function pickUnits(v) {
   // Only present on step 2 — this used to run unconditionally on every step and threw on
   // the others (null.classList), which silently killed the rest of this script block on

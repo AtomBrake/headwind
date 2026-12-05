@@ -35,22 +35,15 @@ def wizard():
 
     if request.method == 'POST':
         if step == '1':
-            names = [n.strip() for n in request.form.getlist('riders[]') if n.strip()]
-            from services.rider_mode import multi_rider
-            if not multi_rider():
-                names = names[:1]
-            if not names:
+            name = next((n.strip() for n in request.form.getlist('riders[]') if n.strip()), None)   # one person per Headwind: the first name
+            if not name:
                 return _page('1')
             problem = _choose_password(request.form.get('newPassword', '').strip(),
                                        request.form.get('confirmPassword', '').strip())
             if problem:
                 return _page('1', password_error=problem)
             db = get_db()
-            for i, name in enumerate(names):
-                db.execute(
-                    "INSERT INTO Rider (name, avatarPath, isDefault) VALUES (?, 'custard_cream.svg', ?)",
-                    [name, 1 if i == 0 else 0],
-                )
+            db.execute("INSERT INTO Rider (name, avatarPath, isDefault) VALUES (?, 'custard_cream.svg', 1)", [name])
             db.commit()
             return redirect('/setup?step=2')
 

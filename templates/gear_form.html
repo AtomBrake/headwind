@@ -6,7 +6,7 @@
 {% block title %}{{ 'Edit ' ~ item.name if item else ('Add bike' if is_bike else 'Add gear') }}{% endblock %}
 {% block page_title %}{{ 'Edit ' ~ item.name if item else ('Add a bike' if is_bike else 'Add shoes or other gear') }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/gear.css') }}">{% endblock %}
-{% set back = (url_for('gear.bike', bike_id=item.id) if is_bike else url_for('gear.kit_page', kit_id=item.id)) if item else url_for('gear.index', rider=rid) %}
+{% set back = (url_for('gear.bike', bike_id=item.id) if is_bike else url_for('gear.kit_page', kit_id=item.id)) if item else url_for('gear.index') %}
 {% block parent %}<a href="{{ back }}">{{ item.name if item else 'Gear' }}</a>{% endblock %}
 {% block topbar_actions %}<a class="btn btn-secondary" href="{{ back }}">Cancel</a>{% endblock %}
 {% block content %}
@@ -15,7 +15,6 @@
 <div class="card" style="max-width:760px;">
   <form method="POST" action="{{ url_for('gear.bike_save' if is_bike else 'gear.kit_save') }}" enctype="multipart/form-data" class="form-grid">
     {% if item %}<input type="hidden" name="id" value="{{ item.id }}">{% endif %}
-    <input type="hidden" name="rider" value="{{ rid }}">
     <label class="wide">Name<input name="name" required maxlength="80" value="{{ item.name if item else '' }}" placeholder="{{ 'e.g. Roubaix, Winter bike, Gravel' if is_bike else 'e.g. Road shoes, Trail shoes, Winter wetsuit' }}"></label>
     <label>Type<select name="kind">{% for k, l in kinds %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ l }}</option>{% endfor %}</select></label>
     <label>Brand<input name="brand" maxlength="80" value="{{ item.brand or '' if item else '' }}"></label>

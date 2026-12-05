@@ -133,9 +133,7 @@
     </div>
     <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; margin-top:1rem;">
       <button type="submit" class="btn btn-primary">Save features</button>
-      <button type="submit" class="btn btn-secondary" name="default" value="1">Save, and start new athletes with these</button>
     </div>
-    <p class="hint" style="margin:0.5rem 0 0;">An athlete added later starts with {{ 'everything on' if not features_default else (features_default_labels | join(', ') ~ ' off') }}; athletes already here keep their own.</p>
   </form>
 
   <!-- Profile & goals: the stats the smart goals work from (Nutrition's, so it goes with Nutrition) -->

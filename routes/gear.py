@@ -8,9 +8,8 @@ import re
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 from database import get_db, query_db
-from services import bulk, gear, kit, whose
+from services import gear, kit, whose
 from services.gear_catalog import CATALOG, GROUPS
-from services.rider_mode import multi_rider
 
 log = logging.getLogger(__name__)
 bp = Blueprint('gear', __name__)
@@ -22,15 +21,9 @@ def _units():
 
 
 def _rider_id():
-    """The rider whose gear we are looking at, or adding to: ?rider=N or the form's rider when whose.viewable says it's the request's own or,
-    in a multi-rider install, another rider who lives here; else the request's own. Never a friend's rider: their gear is theirs to keep."""
-    view = whose.viewable(request.values.get('rider'))
-    return view.id if view and view.how in (whose.OWN, whose.LOCAL) else whose.rider_id()
-
-
-def _pickable():
-    """The riders the gear pages' rider picker offers: in a multi-rider install, every one who lives here (not friends' riders)."""
-    return bulk.own_riders(get_db()) if multi_rider() else []
+    """The rider whose gear we are looking at, or adding to: always the request's own. A friend's gear is theirs to keep, and ?rider= is
+    ignored here."""
+    return whose.rider_id()
 
 
 def _bike_or_404(bike_id):
@@ -112,7 +105,7 @@ def _item(db, what, row, stats, full=False):
     kit.all_stats on the Gear page. full adds what only the item's own page needs."""
     from services import strava_gear
     is_bike = what == 'bike'
-    rid, iid = row['riderId'], row['id']
+    iid = row['id']
     from services import features
     upkeep = features.on('maintenance')               # off: no wear, as the parts and replace-at that give it are hidden
     if is_bike:
@@ -135,7 +128,7 @@ def _item(db, what, row, stats, full=False):
         icon, kind_label = kit.KIND_ICONS.get(row['kind'], ''), kit.kind_label(row['kind'])
         strava = strava_gear.strava_kit_name(db, iid)
     page = url_for('gear.bike', bike_id=iid) if is_bike else url_for('gear.kit_page', kit_id=iid)
-    out = {'what': what, 'id': iid, 'row': row, 'rider': rid, 'name': row['name'], 'kind_label': kind_label, 'icon': icon,
+    out = {'what': what, 'id': iid, 'row': row, 'name': row['name'], 'kind_label': kind_label, 'icon': icon,
            'photo': url_for('gear.photo', name=row['photo']) if row['photo'] else None, 'sub': ' '.join(str(x) for x in sub if x),
            'bought': row['boughtOn'], 'strava': strava, 'odometer': odo, 'start': row['startMeters'], 'notes': row['notes'],
            'retired': retired, 'retired_on': retired_on, 'defaults': [default_label(k) for k in defaults], 'wear': wear,
@@ -146,7 +139,7 @@ def _item(db, what, row, stats, full=False):
         out.update(urls={'edit': url_for('gear.bike_form', bike_id=iid) if is_bike else url_for('gear.kit_form', kit_id=iid),
                          'retire': url_for('gear.bike_archive', bike_id=iid) if is_bike else url_for('gear.kit_retire', kit_id=iid),
                          'delete': url_for('gear.bike_delete', bike_id=iid) if is_bike else url_for('gear.kit_delete', kit_id=iid),
-                         'all': url_for('dashboard.activities_page', gear=f'{what}-{iid}', rider=rid)},
+                         'all': url_for('dashboard.activities_page', gear=f'{what}-{iid}')},
                    sport=(stats['by_sport'][0]['sport'] if stats.get('by_sport') else ('Ride' if is_bike else None)))
         from services.sports import rate_style
         out['rate_label'] = 'Average speed' if rate_style(out['sport']) == 'speed' else 'Average pace'     # its most done sport's (sports.rate_style)
@@ -174,7 +167,7 @@ def index():
     upkeep = features.on('maintenance')               # off: no "Needs attention" list
     return render_template('gear.html', bikes=bikes, kit_items=items, no_gear=_no_gear(db, rid), kit_due=kit.due_items(db, rid) if upkeep else [], show_retired=request.args.get('retired') == '1',
                            has_retired=bool(query_db('SELECT 1 FROM Kit WHERE riderId=? AND retiredOn IS NOT NULL', [rid], one=True)), strava=strava, due=gear.due_items(db, rid) if upkeep else [], span=gear.ride_span(db, rid), rid=rid,
-                           riders=_pickable(), error=request.args.get('error'), units=units,
+                           error=request.args.get('error'), units=units,
                            show_archived=request.args.get('archived') == '1', has_archived=bool(query_db('SELECT 1 FROM Bike WHERE riderId=? AND archived=1', [rid], one=True)),
                            defaults=_defaults_card(db, rid), done=request.args.get('done'), merged=merged_gear.count(db, rid))
 
@@ -226,8 +219,8 @@ def defaults_save():
         db.commit()
     except ValueError as e:
         db.rollback()
-        return _flash_redirect(url_for('gear.index', rider=rid), e)
-    return redirect(url_for('gear.index', rider=rid, done='Defaults saved.') + '#defaults')
+        return _flash_redirect(url_for('gear.index'), e)
+    return redirect(url_for('gear.index', done='Defaults saved.') + '#defaults')
 
 
 @bp.route('/defaults/apply', methods=['POST'])
@@ -242,7 +235,7 @@ def defaults_apply():
     db.commit()
     gear.evaluate_alerts(db, rider_id=rid)
     db.commit()
-    return redirect(url_for('gear.index', rider=rid, done=f"{n:,} activit{'y' if n == 1 else 'ies'} put on {'its' if n == 1 else 'their'} default gear.") + '#defaults')
+    return redirect(url_for('gear.index', done=f"{n:,} activit{'y' if n == 1 else 'ies'} put on {'its' if n == 1 else 'their'} default gear.") + '#defaults')
 
 
 def _no_gear(db, rid):
@@ -257,7 +250,7 @@ def _no_gear(db, rid):
     if not counts:
         return None
     names = [s for s, _ in SportFilter(db, rid, MultiDict()).sports]
-    href = lambda skip=(): url_for('dashboard.activities_page') + '?' + urlencode([('gear', which), ('rider', rid)] + [('skip', x) for x in skip])
+    href = lambda skip=(): url_for('dashboard.activities_page') + '?' + urlencode([('gear', which)] + [('skip', x) for x in skip])
     return {'href': href(), 'n': sum(n for _, n in counts), 'types': [(s, n, href([x for x in names if x != s])) for s, n in counts]}
 
 
@@ -363,7 +356,7 @@ def strava_page():
     rid = _rider_id()
     rows = strava_gear.overview(db, rid)
     return render_template('gear_strava.html', rows=rows, bikes=gear.list_bikes(db, rid, include_archived=True), kinds=gear.BIKE_KINDS, rid=rid,
-                           riders=_pickable(), error=request.args.get('error'),
+                           error=request.args.get('error'),
                            elsewhere=sum(r['elsewhere'] for r in rows), done=request.args.get('done'))
 
 
@@ -380,7 +373,7 @@ def strava_save():
         db.commit()
     except ValueError as e:
         db.rollback()
-        return _flash_redirect(url_for('gear.strava_page', rider=rid), e)
+        return _flash_redirect(url_for('gear.strava_page'), e)
     try:
         from services.mqtt import push_later
         push_later()
@@ -388,7 +381,7 @@ def strava_save():
         log.warning('Home Assistant update after matching Strava bikes failed', exc_info=True)
     n, m = len(res['created']), res['moved']
     done = (f"Added {n} bike{'s' if n != 1 else ''}; " if n else '') + (f"{m:,} rides put on their Strava bikes." if m != 1 else "1 ride put on its Strava bike.")
-    return redirect(url_for('gear.strava_page', rider=rid, done=done))
+    return redirect(url_for('gear.strava_page', done=done))
 
 
 @bp.route('/merged')
@@ -397,8 +390,7 @@ def merged_page():
     from services import merged_gear
     db = get_db()
     rid = _rider_id()
-    return render_template('gear_merged.html', rows=merged_gear.conflicts(db, rid), rid=rid, done=request.args.get('done'), error=request.args.get('error'),
-                           riders=_pickable())
+    return render_template('gear_merged.html', rows=merged_gear.conflicts(db, rid), rid=rid, done=request.args.get('done'), error=request.args.get('error'))
 
 
 @bp.route('/merged/<dup_id>/<choice>', methods=['POST'])
@@ -410,7 +402,7 @@ def merged_save(dup_id, choice):
     db = get_db()
     rid = _rider_id()
     found = merged_gear.conflicts(db, rid) if dup_id == 'all' else merged_gear.conflicts(db, dup_ids=[dup_id])
-    back = _back(url_for('gear.merged_page', rider=rid))
+    back = _back(url_for('gear.merged_page'))
     try:
         n = merged_gear.use_other(db, found) if choice == 'other' else merged_gear.keep(db, found)
         db.commit()
@@ -420,7 +412,7 @@ def merged_save(dup_id, choice):
     if dup_id != 'all':
         return redirect(back)
     done = f"{n:,} activit{'y' if n == 1 else 'ies'} " + ('put on the gear of the other recording.' if choice == 'other' else 'left on the gear they have.')
-    return redirect(url_for('gear.merged_page', rider=rid, done=done))
+    return redirect(url_for('gear.merged_page', done=done))
 
 
 @bp.route('/bike/<int:bike_id>/default', methods=['POST'])
@@ -460,11 +452,11 @@ def bike_archive(bike_id):
 @bp.route('/bike/<int:bike_id>/delete', methods=['POST'])
 def bike_delete(bike_id):
     db = get_db()
-    b = _bike_or_404(bike_id)
+    _bike_or_404(bike_id)
     gear.remove_photo(db, bike_id, current_app.config['DATABASE'])
     gear.delete_bike(db, bike_id)
     db.commit()
-    return redirect(url_for('gear.index', rider=b['riderId']))
+    return redirect(url_for('gear.index'))
 
 
 @bp.route('/bike/<int:bike_id>/photo', methods=['POST'])
@@ -670,11 +662,11 @@ def kit_retire(kit_id):
 @bp.route('/kit/<int:kit_id>/delete', methods=['POST'])
 def kit_delete(kit_id):
     db = get_db()
-    k = _kit_or_404(kit_id)
+    _kit_or_404(kit_id)
     gear.remove_photo(db, kit_id, current_app.config['DATABASE'], 'kit')
     kit.delete(db, kit_id)
     db.commit()
-    return redirect(url_for('gear.index', rider=k['riderId']))
+    return redirect(url_for('gear.index'))
 
 
 @bp.route('/api/kit-assign', methods=['POST'])
@@ -740,8 +732,7 @@ def assign_page():
     rid = _rider_id()
     bikes = gear.list_bikes(db, rid, include_archived=True)     # retired last: old rides may have been on them
     from services import periods
-    return render_template('gear_assign.html', week_start=periods.for_request().week_start, bikes=bikes, bike_names=[b['name'] + (' (retired)' if b['archived'] else '') for b in bikes], span=gear.ride_span(db, rid), rid=rid, today=gear.today().isoformat(), preselect=request.args.get('bike', type=int),
-                           riders=_pickable())
+    return render_template('gear_assign.html', week_start=periods.for_request().week_start, bikes=bikes, bike_names=[b['name'] + (' (retired)' if b['archived'] else '') for b in bikes], span=gear.ride_span(db, rid), rid=rid, today=gear.today().isoformat(), preselect=request.args.get('bike', type=int))
 
 
 @bp.route('/api/calendar')
