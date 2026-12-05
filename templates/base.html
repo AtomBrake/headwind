@@ -126,9 +126,9 @@
       {% endif %}
 
       <div class="nav-section-label">System</div>
-      <a href="{{ url_for('riders.index') }}"
+      <a href="{{ leftover_url if leftover_count else url_for('riders.index') }}"
          class="nav-item {% if request.blueprint == 'riders' %}active{% endif %}">
-        {% include 'icons/_users.svg' %} Profile
+        {% include 'icons/_users.svg' %} Profile{% if leftover_count %} <span class="nav-badge" title="Athletes to move to their own Headwind">{{ leftover_count }}</span>{% endif %}
       </a>
       <a href="{{ url_for('phones.index') }}"
          class="nav-item {% if request.blueprint == 'phones' %}active{% endif %}">

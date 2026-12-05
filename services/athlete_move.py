@@ -103,6 +103,12 @@ def page(rid):
     return f'/athletes/{int(rid)}#move'
 
 
+def notice_page(rid):
+    """Where a move started from the notice on the owner's profile comes back to: the profile, at this athlete's line."""
+    from services import whose
+    return f'/athletes/{whose.owner_rider_id()}#leftover-{int(rid)}'
+
+
 def start(db, rid, database, avatar_dir, back=None):
     """Queue the zip for this athlete (refused() first: the caller checks). back: the page that shows its progress and offers it, the athlete's
     own by default. Returns False when a move is being made already, for this athlete or another."""
@@ -115,9 +121,10 @@ def start(db, rid, database, avatar_dir, back=None):
 
 
 def status(rid):
-    """The move's state for this athlete's page: downloads.status, or {'state': 'none'} when the latest move is someone else's."""
+    """The move's state for this athlete's page and their line in the profile's notice: downloads.status, or {'state': 'none'} when the latest
+    move is someone else's. Started from either, it's on both."""
     s = downloads.status(KIND)
-    return s if s.get('page') == page(rid) or s['state'] == 'none' else {'state': 'none'}
+    return s if s['state'] == 'none' or s.get('page') in (page(rid), notice_page(rid)) else {'state': 'none'}
 
 
 # ── The copy ────────────────────────────────────────────────────────────────

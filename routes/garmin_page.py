@@ -16,9 +16,9 @@ def index():
 
     # Dates that have a ride (for chart markers)
     ride_dates = {
-        r['d'] for r in query_db('''
+        r['d'] for r in query_db(f'''
             SELECT DISTINCT date(startDateLocal) as d FROM Ride
-            WHERE date(startDateLocal) >= date('now', ? || ' days')
+            WHERE date(startDateLocal) >= date('now', ? || ' days') AND {whose.shown()}
         ''', [f'-{days}'])
     }
 

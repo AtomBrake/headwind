@@ -649,12 +649,13 @@ def detail(rid):
 
     from services import gear as gear_svc
     rider_bikes = gear_svc.list_bikes(get_db(), rid)
-    from services import athlete_move, friend_rides
+    from services import athlete_move, friend_rides, whose
     friend_rider = friend_rides.is_friend_rider(get_db(), rid)
     # A leftover: another athlete who lives here, from the mode with several athletes. Their page stays so they can be moved to a Headwind of
-    # their own or deleted, and offers nothing else that acts as them.
+    # their own or deleted, and offers nothing else that acts as them. The owner's profile lists them all (the notice), each with its move.
+    leftovers = [dict(l, move_job=athlete_move.status(l['id'])) for l in whose.leftovers(get_db())] if rider['isDefault'] else []
     return render_template('rider.html', rider=rider, totals=totals, rider_bikes=rider_bikes,
-                           friend_rider=friend_rider, leftover=not rider['isDefault'] and not friend_rider,
+                           friend_rider=friend_rider, leftover=not rider['isDefault'] and not friend_rider, leftovers=leftovers,
                            movable=not athlete_move.refused(get_db(), rid), move_job=athlete_move.status(rid),
                            recent=recent, seg_prs=seg_prs,
                            best_by_dist=best_by_dist, brackets=brackets, sport_bests=sport_bests,
@@ -762,15 +763,24 @@ def delete(rid):
 @bp.route('/athletes/<int:rid>/move', methods=['POST'])
 def move(rid):
     """Start the zip that moves an athlete who lives here to a Headwind of their own (services/athlete_move.py), in the background. Never the
-    owner, and never a friend's athlete. The athlete's page shows how it's going and offers it."""
+    owner, and never a friend's athlete. The athlete's page shows how it's going and offers it, or with back=profile the notice on the owner's
+    profile that started it."""
     from services import athlete_move
     db = get_db()
     no = athlete_move.refused(db, rid)
     if no:
         abort(no[0])
-    if not athlete_move.start(db, rid, current_app.config['DATABASE'], _avatar_dir()):
+    back = _move_back(rid)
+    if not athlete_move.start(db, rid, current_app.config['DATABASE'], _avatar_dir(), back=back):
         flash('A move is already being made: wait for it to finish, then start this one.', 'error')
-    return redirect(athlete_move.page(rid))
+    return redirect(back)
+
+
+def _move_back(rid):
+    """The page a move's buttons came from: the owner's profile (back=profile, its notice of leftover athletes) or the athlete's own. Never an
+    address from the form."""
+    from services import athlete_move
+    return athlete_move.notice_page(rid) if request.form.get('back') == 'profile' else athlete_move.page(rid)
 
 
 @bp.route('/athletes/<int:rid>/move/status')
@@ -801,4 +811,4 @@ def move_delete(rid):
     from services import athlete_move, downloads
     if athlete_move.status(rid)['state'] != 'none':
         downloads.discard(athlete_move.KIND)
-    return redirect(athlete_move.page(rid))
+    return redirect(_move_back(rid))

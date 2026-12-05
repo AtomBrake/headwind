@@ -333,11 +333,13 @@ def candidates(db, rider_id):
 
 
 def route_places(db):
-    """The saved routes (PlannedRoute, every rider's, as the Routes page lists them) as places for the picker's Nearest to: [{name, line}],
+    """The saved routes (PlannedRoute, the owner's, as the Routes page lists them) as places for the picker's Nearest to: [{name, line}],
     each line thinned to MAP_POINTS, by name. A route with fewer than two points is left out."""
     from services import route_library
     out = []
-    for r in db.execute('SELECT id, name, track, waypoints FROM PlannedRoute ORDER BY name COLLATE NOCASE, id'):
+    from services import whose
+    for r in db.execute(f"SELECT id, name, track, waypoints FROM PlannedRoute WHERE {whose.shown('riderId', or_none=True)} "
+                        'ORDER BY name COLLATE NOCASE, id'):
         line = route_library.map_line(r)
         if len(line) >= 2:
             out.append({'name': r['name'], 'line': _thin(line)})

@@ -869,8 +869,9 @@ def track_of(db, cid, act_id):
     """The whole track of an activity that covers some of a trail challenge's trail, for its map (hovering over it in a done stretch's list):
     its line as the heatmap draws it (ActivityTrack.line, JSON text of [[lat, lng], ...]), made now if it isn't yet. None for an activity
     that covers none of it: the map shows only those, ours and the friends' in it, from their synced streams."""
-    from services import streams as _streams, tracks
-    if not db.execute('SELECT 1 FROM TrailCoverage WHERE challengeId=? AND activityId=? LIMIT 1', [cid, act_id]).fetchone():
+    from services import streams as _streams, tracks, whose
+    if not db.execute(f'''SELECT 1 FROM TrailCoverage tc JOIN Activity a ON a.id = tc.activityId
+                          WHERE tc.challengeId=? AND tc.activityId=? AND {whose.shown('a.riderId')} LIMIT 1''', [cid, act_id]).fetchone():
         return None
     row = db.execute('SELECT line FROM ActivityTrack WHERE activityId=?', [act_id]).fetchone()
     if row is None:

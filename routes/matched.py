@@ -2,9 +2,10 @@
 from flask import Blueprint, abort, render_template
 
 from database import get_db
-from services import matched
+from services import matched, whose
 
 bp = Blueprint('matched', __name__)
+whose.hide_leftovers(bp, rid='Activity')     # a leftover athlete's activity: 404
 
 
 @bp.route('/activities/<rid>/matched')

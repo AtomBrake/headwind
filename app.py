@@ -674,6 +674,21 @@ def create_app():
         except Exception:
             return {'reimport_advised': 0}
 
+    @app.context_processor
+    def inject_leftover_notice():
+        """How many leftover athletes this Headwind still holds (services/whose.leftovers): a badge on Profile, and a card on the dashboard,
+        pointing at the notice on the owner's profile that moves or deletes them. 0 on every Headwind but one that had several athletes."""
+        if not session.get('logged_in'):
+            return {'leftover_count': 0}
+        try:
+            from services import page_facts, whose
+            facts = page_facts.get()
+            n = facts['leftovers'] if facts else len(whose.leftovers(get_db()))
+            owner = whose.owner_rider_id()
+            return {'leftover_count': n if owner is not None else 0, 'leftover_url': f'/athletes/{owner}#leftovers'}
+        except Exception:
+            return {'leftover_count': 0}
+
     @app.template_global()
     def map_keys():
         """The optional map keys for static/js/maps.js (templates/_maps.html), only on pages with a map."""
@@ -763,12 +778,30 @@ def create_app():
     return app
 
 
+def warn_leftovers():
+    """A warning in the log at start-up while this Headwind holds leftover athletes (services/whose.leftovers): someone who upgraded with
+    several athletes and never opens Profile still learns where they went. How many, not who: logs get pasted into issues. In an app context."""
+    from services import whose
+    left = whose.leftovers(get_db())
+    if left:
+        n = len(left)
+        log.warning("This Headwind still holds %d athlete%s besides its owner, from when it could hold several. Each Headwind is one "
+                    "person's now, so they're on no page. Move each to their own Headwind, or delete them, from the notice on the Profile "
+                    'page (/athletes/%s#leftovers).', n, '' if n == 1 else 's', whose.owner_rider_id())
+
+
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
     idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly named-storm check and the auto-import folder; in demo
     mode only its nightly reset. The worker starts them
-    (services/worker.py), never the web server, so each runs once however many processes serve pages."""
+    (services/worker.py), never the web server, so each runs once however many processes serve pages; so does the warning about leftover
+    athletes, first."""
     from services import demo as _demo
+    try:
+        with app.app_context():
+            warn_leftovers()
+    except Exception:
+        log.warning('Looking for leftover athletes failed', exc_info=True)
     threading.Thread(target=_track_summaries, args=(app,), daemon=True).start()
     if _demo.enabled():                        # no background threads that talk to the network; just the nightly reset
         threading.Thread(target=_demo.reset_loop, args=(app,), daemon=True).start()

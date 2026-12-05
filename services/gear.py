@@ -786,8 +786,9 @@ def evaluate_alerts(db, rider_id=None, send=True):
     quiet = features.riders_without('maintenance', db)     # Gear maintenance off: nothing is checked or remembered, so it all comes when it's on
     if rider_id and rider_id in quiet:
         return []
-    q = '''SELECT p.*, b.name AS bikeName, b.riderId AS riderId FROM Part p JOIN Bike b ON b.id=p.bikeId
-           WHERE p.retiredOn IS NULL AND p.notify=1 AND b.archived=0 AND b.noWarnings=0'''
+    from services import whose
+    q = f'''SELECT p.*, b.name AS bikeName, b.riderId AS riderId FROM Part p JOIN Bike b ON b.id=p.bikeId
+           WHERE p.retiredOn IS NULL AND p.notify=1 AND b.archived=0 AND b.noWarnings=0 AND {whose.shown('b.riderId')}'''   # never a leftover's
     args = []
     if rider_id:
         q += ' AND b.riderId=?'; args.append(rider_id)

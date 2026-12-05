@@ -18,6 +18,16 @@
 {% set rq = rider_query %}
 {% set data_url = '#ride-history' if friends_list else '/data' ~ ('?' ~ rq if rq else '') %}{# the Data page is one rider's #}
 {% macro list_url(f, t) %}/dashboard?{% if rq %}{{ rq }}&amp;{% endif %}from={{ f }}&amp;to={{ t }}#ride-history{% endmacro %}
+{% if leftover_count %}{# athletes left from the mode with several (services/whose.leftovers): the notice that moves them is on Profile #}
+<div class="card" style="margin-bottom:1.25rem;border-color:var(--accent);">
+  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
+    <strong>{{ leftover_count }} other athlete{{ 's' if leftover_count != 1 }} still here</strong>
+    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">Each Headwind is one person's now, so they're on no
+      page. Move them to their own Headwind, or delete them, on your profile.</span>
+    <a class="btn btn-secondary btn-sm" href="{{ leftover_url }}">Open Profile</a>
+  </div>
+</div>
+{% endif %}
 {% if gear_due %}
 <div class="card" style="margin-bottom:1.25rem;border-color:var(--due-line);">
   <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">

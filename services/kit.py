@@ -398,7 +398,8 @@ def evaluate_alerts(db, rider_id=None, skip=()):
     """Items that have newly passed a level, remembered so each fires once per item (KitAlert). Returns them in gear.evaluate_alerts' shape
     ({'kitId', 'riderId', 'what', 'level', 'text'}); gear.evaluate_alerts sends them with the bike parts'. skip: riders left out (Gear
     maintenance off, services/features.py). Does not commit."""
-    q, args = 'SELECT * FROM Kit WHERE retiredOn IS NULL AND replaceAtM > 0 AND noWarnings=0', []
+    from services import whose
+    q, args = f'SELECT * FROM Kit WHERE retiredOn IS NULL AND replaceAtM > 0 AND noWarnings=0 AND {whose.shown()}', []   # never a leftover's
     if rider_id:
         q += ' AND riderId=?'; args.append(rider_id)
     if skip:

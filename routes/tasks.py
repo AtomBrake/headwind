@@ -5,7 +5,7 @@ import re
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from database import get_db
-from services import jobs
+from services import jobs, whose
 
 bp = Blueprint('tasks', __name__)
 
@@ -191,8 +191,8 @@ def _activity_links(db, texts):
         part = ids[i:i + 500]
         marks = ','.join('?' * len(part))
         for r in db.execute(f"SELECT id, primaryId, json_extract(rowJson, '$.name') AS name FROM ActivityDuplicate "
-                            f"WHERE id IN ({marks}) AND status='parked'", part):
+                            f"WHERE id IN ({marks}) AND status='parked' AND {whose.shown('riderId', or_none=True)}", part):
             links[str(r['id'])] = {'url': url_for('activities.view_duplicate', rid=r['primaryId'], dup_id=r['id']), 'name': r['name'] or ''}
-        for r in db.execute(f'SELECT id, name FROM Activity WHERE id IN ({marks})', part):     # live wins over a stale copy of the same id
+        for r in db.execute(f'SELECT id, name FROM Activity WHERE id IN ({marks}) AND {whose.shown("riderId", or_none=True)}', part):   # live wins over a stale copy; never a leftover's
             links[str(r['id'])] = {'url': url_for('activities.detail', rid=r['id']), 'name': r['name'] or ''}
     return links

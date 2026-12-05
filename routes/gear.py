@@ -13,6 +13,7 @@ from services.gear_catalog import CATALOG, GROUPS
 
 log = logging.getLogger(__name__)
 bp = Blueprint('gear', __name__)
+whose.hide_leftovers(bp, rid='Activity', bike_id='Bike', kit_id='Kit')     # a leftover athlete's: 404
 
 
 def _units():
