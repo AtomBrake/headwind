@@ -79,6 +79,8 @@ Images are built for **amd64 and arm64**, so they run on a Raspberry Pi 4 or 5 w
 
 The app runs as uid/gid 1000, not root. At each start the container hands over any files in these folders that belong to someone else.
 
+The image has no shell or package manager: only Python, the app and its libraries, on a distroless Debian 13 base. So `docker exec -it headwind sh` doesn't work. To look inside, use `docker exec -it headwind python`, or `docker run --rm -it --entrypoint python atombrake/headwind:beta`; Docker Desktop's `docker debug headwind`, where it's offered, adds a shell beside the container.
+
 ## Environment variables
 
 You only need these if you want to change the defaults. Everything else, including Garmin, MQTT, AI keys and the address others reach you at, is set inside the app.

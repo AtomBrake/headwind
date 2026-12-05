@@ -114,6 +114,8 @@ def push(conf, out):
     single_file(db)
     dest, ct, box = conf['DEMO_PUSH_DIR'].rstrip('/'), conf.get('DEMO_PUSH_CT'), conf['DEMO_CONTAINER']
     q = shlex.quote
+    # reset.flag made as the app's user, by the image's Python: the image has no shell or touch
+    touch = f'docker exec -u headwind {q(box)} python -c ' + q('open("/data/reset.flag", "a").close()')
     with tempfile.TemporaryDirectory() as tmp:
         tarball = os.path.join(tmp, 'bikeimg.tar.gz')
         with tarfile.open(tarball, 'w:gz') as tf:
@@ -130,7 +132,7 @@ def push(conf, out):
                      f' && pct exec {q(ct)} -- sh -c {q(f"cd {q(dest)} && rm -rf bikeimg.new && mkdir bikeimg.new && tar -xzf /tmp/headwind-demo-bikeimg.tar.gz -C bikeimg.new --strip-components=1 --no-same-owner; rm -f /tmp/headwind-demo-bikeimg.tar.gz; rm -rf bikeimg.old; [ -d bikeimg ] && mv bikeimg bikeimg.old; mv bikeimg.new bikeimg && rm -rf bikeimg.old && mv pristine.db.new pristine.db")}'
                      f'; rm -f /tmp/headwind-demo-pristine.db /tmp/headwind-demo-bikeimg.tar.gz')
             run(['ssh', host, inner])
-            reset = f'pct exec {q(ct)} -- docker exec -u headwind {q(box)} touch /data/reset.flag'
+            reset = f'pct exec {q(ct)} -- {touch}'
         else:
             run(['scp', '-q', db, f'{host}:{dest}/pristine.db.new'])
             run(['scp', '-q', tarball, f'{host}:/tmp/headwind-demo-bikeimg.tar.gz'])
@@ -138,7 +140,7 @@ def push(conf, out):
                      f' && rm -f /tmp/headwind-demo-bikeimg.tar.gz && rm -rf bikeimg.old && {{ [ ! -d bikeimg ] || mv bikeimg bikeimg.old; }} && mv bikeimg.new bikeimg'
                      f' && rm -rf bikeimg.old && mv pristine.db.new pristine.db')
             run(['ssh', host, inner])
-            reset = f'docker exec -u headwind {q(box)} touch /data/reset.flag'
+            reset = touch
         step('5. the reset')
         run(['ssh', host, reset])
     print('\nDone: the demo resets from the new data within 30 s.')

@@ -55,9 +55,10 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: headwind:smoke
-          # the Dockerfile's Debian upgrade runs once per run, shared with the push below; BUILD_* is the image's build stamp
+          # the newest bases each time (the Dockerfile's distroless and python:3.14-slim), not the runner's or the cache's copies
+          pull: true
+          # BUILD_* is the image's build stamp
           build-args: |
-            APT_REFRESH=${{ github.run_id }}
             BUILD_KIND=${{ steps.which.outputs.kind }}
             BUILD_COMMIT=${{ github.sha }}
           cache-from: type=gha
@@ -89,8 +90,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          pull: true
           build-args: |
-            APT_REFRESH=${{ github.run_id }}
             BUILD_KIND=${{ steps.which.outputs.kind }}
             BUILD_COMMIT=${{ github.sha }}
           cache-from: type=gha
