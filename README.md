@@ -515,6 +515,7 @@ All 78 screens below use the same made-up demo data. Open a group to browse it.
 - **Commutes** and **photos** on any activity. Give a photo a caption and drag the photos into order on the activity page; the first is the cover.
 - **GPX export** of any activity.
 - **Phone and watch recording** — the iPhone and Apple Watch app records every sport and uploads it (see [The iPhone and Apple Watch app](#the-iphone-and-apple-watch-app)).
+- **Auto-import folder** — set `HEADWIND_IMPORT_DIR` and any `.fit`, `.gpx` or `.tcx` file (gzipped or not), or a zip of them, that appears in that folder or a folder inside it is imported, as an upload would be. Point it at a Dropbox, Syncthing or NAS folder that a Wahoo, Hammerhead, Zwift or Coros saves its activities to, and they arrive with no account to connect. Headwind looks about every minute and reads a file once it has stopped changing, so a half-synced file waits. Each file read moves to `imported/` in the folder, or `failed/` when it couldn't be imported, keeping its subfolder. One already here is skipped as with any import. The **Import** page shows the folder, the last look, the latest files and what became of each, with **Check now**, and, with several athletes, who the files are imported for (the default athlete until you choose). A Strava export zip isn't read from the folder: upload it on the Import page, where its options are. In Docker, mount the folder and give its path inside the container (see [Data and volumes](#data-and-volumes)).
 - **Upload endpoint** — `POST /import/api/upload-ride` with an `X-Upload-Token` header (set `RIDE_UPLOAD_TOKEN`) lets a script, a Pi attached to a bike computer, or an automation push GPX files in.
 
 ### Activity pages and analytics
@@ -759,6 +760,7 @@ Set these in a `.env` file next to `docker-compose.yml` (Compose reads it automa
 | `APP_URL` | `http://localhost:5001` | The address others (and your phone) reach this instance at, used until one is saved under **Settings → Outside address**, which is the easier place to set it: no restart, and the setup wizard asks for it. |
 | `DATABASE_URL` | `/data/bike.db` (Docker) | Path to the SQLite database. |
 | `HEADWIND_MULTI_ATHLETE` | *(unset)* | `1` enables the advanced multi-athlete mode (several local athletes on one instance). The old name, `HEADWIND_MULTI_RIDER`, still works. |
+| `HEADWIND_IMPORT_DIR` | *(unset)* | A folder to import activity files from as they appear in it (see **Auto-import folder** under [Activities and import](#activities-and-import)). In Docker, the path inside the container, such as `/import`. |
 | `RIDE_UPLOAD_TOKEN` | *(unset)* | Enables `POST /import/api/upload-ride` (authenticated by the `X-Upload-Token` header). Disabled when unset. |
 | `SESSION_COOKIE_SECURE` | `false` | Set to `true` when serving over HTTPS so the login cookie is never sent over plain HTTP. |
 | `TRUSTED_PROXIES` | private addresses | Where a reverse proxy may connect from for Headwind to believe its `X-Forwarded-*` headers: comma-separated addresses or networks (e.g. `203.0.113.7` or `10.8.0.0/24`), or `none`. Unset, any loopback or private address is trusted (a proxy on the same machine, LAN or Docker network, or a local tunnel), and the first forwarded request from a private address that isn't loopback is noted once in the log. Set it if your proxy reaches Headwind from a public address, or to your proxy's address to close the gap described under [Other reverse proxies](#other-reverse-proxies). |
@@ -821,6 +823,8 @@ Each athlete has their own switches. **Save, and start new athletes with these**
 | `/data/prepared-downloads/` | A backup or a copy for troubleshooting while it's waiting to be downloaded (a day at most). Emptied at every start. Not in backups. |
 | `/data/.secrets_key` | The key those saved secrets, and the Garmin token file, are encrypted with (mode 600). Not in backups unless you tick **Include the secrets key**: otherwise keep a copy to move to another server with them. |
 | `/app/.garmin_tokens/` | Garmin login tokens (so MFA isn't needed every sync), encrypted with `.secrets_key`: a copy of this folder without the data folder doesn't sign anyone in. |
+
+To use an auto-import folder in Docker, mount it and name it in the environment, for example `- /path/to/Dropbox/Apps/WahooFitness:/import` under `volumes:` and `HEADWIND_IMPORT_DIR=/import`. The container runs as user 1000, which needs write access to the folder to move each file into `imported/` or `failed/`. Without it the files stay where they are, and Headwind remembers which it has read so each is imported once.
 
 ---
 

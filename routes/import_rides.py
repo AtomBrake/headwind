@@ -31,7 +31,7 @@ def index():
     from services import reimport, strava_gear
     from services import strava_export
     from services import whose
-    from services import garmin, garmin_changes, merged_sport, recently_deleted, sport_fix, sport_guess, tasks
+    from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, sport_fix, sport_guess, tasks
     riders = query_db('SELECT id, name FROM Rider ORDER BY isDefault DESC, name ASC')
     return render_template('import.html', riders=riders, changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
                            binned=recently_deleted.listing(get_db()), bin_days=recently_deleted.DAYS,
@@ -44,7 +44,40 @@ def index():
                            kept=strava_export.kept(get_db(), current_app.config['DATABASE']),
                            advice=strava_export.advice(get_db(), current_app.config['DATABASE']),
                            out_of_step=reimport.out_of_step(get_db()),
+                           folder=import_folder.status(get_db()),
                            garmin_on=garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)))
+
+
+@bp.route('/import/folder/athlete', methods=['POST'])
+def folder_athlete():
+    """The athlete the auto-import folder (services/import_folder.py) imports for, from then on."""
+    from flask import abort, flash, redirect, url_for
+    from services import import_folder
+    db = get_db()
+    try:
+        rid = int(request.form.get('riderId') or 0)
+    except ValueError:
+        abort(400)
+    row = db.execute('SELECT name FROM Rider WHERE id=?', [rid]).fetchone()
+    if not row:
+        abort(400)
+    import_folder.set_rider(db, rid)
+    db.commit()
+    flash(f"Files in the folder are imported for {row['name']} from now on.", 'success')
+    return redirect(url_for('import_rides.index') + '#folder')
+
+
+@bp.route('/import/folder/check', methods=['POST'])
+def folder_check_now():
+    """Wake the auto-import folder's loop in the worker (app._import_folder) to look now, not at its next minute."""
+    from flask import flash, redirect, url_for
+    from services import import_folder
+    if not import_folder.folder():
+        flash('No auto-import folder is set.', 'error')
+    else:
+        import_folder.WAKE.set()
+        flash('Looking in the folder now. Refresh in a minute to see what it found.', 'success')
+    return redirect(url_for('import_rides.index') + '#folder')
 
 
 @bp.route('/import/deleted/<path:act_id>/<choice>', methods=['POST'])

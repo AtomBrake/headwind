@@ -80,6 +80,8 @@
     An activity that's already here is skipped, unless the file differs from what's saved (it was broken the first time, say):
     those are listed below for you to decide. Importing the same file again is quick: what hasn't changed since the last import isn't read
     again, unless this version of Headwind reads files differently from the one that imported it.
+    {% if not folder %}To have files imported as they appear in a folder (a Dropbox, Syncthing or NAS folder that Wahoo, Zwift or Coros
+    saves to), set <code>HEADWIND_IMPORT_DIR</code>.{% endif %}
   </p>
 
   <div id="dropZone" class="drop-zone">
@@ -144,6 +146,43 @@
   <div id="doneStats" style="font-size:0.9375rem;line-height:2;"></div>
   <a href="/dashboard" class="btn btn-primary" style="margin-top:1rem;">View Dashboard</a>
 </div>
+
+{% if folder %}
+<div class="card" id="folder">
+  <div class="card-title">Auto-import folder</div>
+  <p class="hint" style="margin:0 0 0.75rem;">
+    Any activity file that appears in <code>{{ folder.path }}</code> or a folder inside it is imported{% if riders | length <= 1 %},
+    as an upload here would be{% endif %}. Headwind looks about every minute and waits until a file has stopped changing. Each file read goes
+    into <code>imported/</code> in the folder, or <code>failed/</code> when it couldn't be imported.
+  </p>
+  {% if folder.error %}
+  <p style="font-size:0.875rem;line-height:1.6;margin:0 0 0.75rem;color:var(--danger);">{{ folder.error }}</p>
+  {% endif %}
+  {% if riders | length > 1 %}
+  <form method="POST" action="{{ url_for('import_rides.folder_athlete') }}" class="form-group" style="margin:0 0 0.75rem;">
+    <label for="folderRider">Import for</label>
+    <select id="folderRider" name="riderId" data-autosubmit style="max-width:260px;">
+      {% for r in riders %}<option value="{{ r.id }}" {% if r.id == folder.riderId %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
+  <p class="hint" style="margin:0 0 0.75rem;">
+    {% if folder.lookedAt %}Last look: {{ folder.lookedAt | fmt_when }}.{% else %}Not looked in yet.{% endif %}
+    {% if folder.imported or folder.skipped or folder.failed %}So far {{ '{:,}'.format(folder.imported) }} imported{% if folder.skipped %}, {{ '{:,}'.format(folder.skipped) }} already here{% endif %}{% if folder.failed %}, {{ '{:,}'.format(folder.failed) }} couldn't be imported{% endif %}.{% endif %}
+  </p>
+  {% if folder.files %}
+  <ul style="margin:0 0 0.75rem 1.25rem;padding:0;font-size:0.875rem;line-height:1.7;">
+    {% for f in folder.files %}
+    <li>{% if f.activityId and f.status != 'failed' %}<a href="/activities/{{ f.activityId }}" style="color:var(--accent);">{{ f.path }}</a>{% else %}{{ f.path }}{% endif %}
+      <span style="color:{{ 'var(--danger)' if f.status == 'failed' else 'var(--text-muted)' }};">&middot; {{ f.result }}</span>
+      <span class="hint">&middot; {{ f.at | fmt_when }}{% if not f.movedTo %} &middot; left where it was{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="POST" action="{{ url_for('import_rides.folder_check_now') }}" style="margin:0;">
+    <button class="btn btn-secondary btn-sm">Check now</button></form>
+</div>
+{% endif %}
 </div>
 {% if kept %}
 <div class="imp-col">
