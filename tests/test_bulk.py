@@ -92,6 +92,26 @@ def test_change_type_bike_rider_rename_and_flags(client):
     assert tuple(q(client, "SELECT flagReason, flagDismissed FROM Activity WHERE id='r4'")[0]) == (None, 1)
 
 
+def test_the_one_gear_picker_sets_a_bike_on_rides_and_kit_on_the_rest(client):
+    with client.application.app_context():
+        from services import kit
+        db = database.get_db()
+        shoes = kit.create(db, 1, 'Trail shoes')
+        db.commit()
+    bulk(client, 'gear', ['r1', 'wk1'], gear='bike:1')
+    assert [tuple(x) for x in q(client, "SELECT bikeId FROM Activity WHERE id IN ('r1','wk1') ORDER BY id")] == [(1,), (None,)]
+    with client.session_transaction() as s:
+        assert 'Set the bike on 1 activity. 1 could not be changed (only rides take a bike).' in str(s.get('_flashes'))
+    bulk(client, 'gear', ['r1', 'wk1'], gear=f'kit:{shoes}')
+    assert [tuple(x) for x in q(client, "SELECT bikeId, kitId FROM Activity WHERE id IN ('r1','wk1') ORDER BY id")] == [(1, None), (None, shoes)]
+    bulk(client, 'gear', ['r2'], gear='boat:1')                                                        # neither: nothing changes
+    bulk(client, 'gear', ['r2'], gear='')
+    assert q(client, "SELECT bikeId FROM Activity WHERE id='r2'")[0][0] is None
+    html = client.get('/activities').get_data(as_text=True)
+    assert 'name="gear"' in html and 'name="bike"' not in html and 'name="kit"' not in html
+    assert 'data-pick="r1" data-kind="ride"' in html and 'data-pick="wk1" data-kind="workout"' in html
+
+
 def test_bad_input_changes_nothing(client):
     bulk(client, 'sport', ['r1'], sport='Quidditch')
     bulk(client, 'rider', ['r1'], rider='99')
@@ -179,7 +199,7 @@ def test_the_flagged_card_is_a_list_of_its_own_to_pick_from(client):
     html = client.get('/dashboard').get_data(as_text=True)
     card = html[html.index('id="flaggedCard"'):html.index('id="ride-history"')]
     assert 'data-pick-list' in card and 'data-pick-toggle' in card
-    assert 'data-pick="run1" data-groups="speed moving" data-fixes="elapsed"' in card
+    assert 'data-pick="run1" data-groups="speed moving" data-fixes="elapsed" data-kind="workout"' in card
     assert 'data-pick="wk2" data-groups="nothing" data-fixes=""' in card
     assert 'data-pick-group="nothing">No distance and no time (1)</button>' in card
     assert 'data-bulk="elapsed" data-fix hidden' in html and html.count('id="bulkBar"') == 1

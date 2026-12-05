@@ -634,11 +634,18 @@ def bulk():
     if not ids:
         return redirect(back)
     to_int = lambda v: int(v) if (v or '').isdigit() else None
+    bike, kit = request.form.get('bike'), request.form.get('kit')
+    if action == 'gear':                                 # the bar's one Gear picker: "bike:<id>" for rides, "kit:<id>" for every other sport
+        which, _, gid = (request.form.get('gear') or '').partition(':')
+        if which not in ('bike', 'kit'):
+            flash('pick a bike or other gear', 'error')
+            return redirect(back)
+        action, bike, kit = which, (gid if which == 'bike' else bike), (gid if which == 'kit' else kit)
     db = get_db()
     try:
-        res = _bulk.apply(db, action, ids, sport=request.form.get('sport'), bike_id=to_int(request.form.get('bike')),
+        res = _bulk.apply(db, action, ids, sport=request.form.get('sport'), bike_id=to_int(bike),
                           rider_id=to_int(request.form.get('rider')), name=request.form.get('name'),
-                          commute=request.form.get('commute'), kit_id=to_int(request.form.get('kit')))
+                          commute=request.form.get('commute'), kit_id=to_int(kit))
     except ValueError as e:
         db.rollback()
         flash(str(e), 'error')
@@ -662,7 +669,7 @@ def bulk():
     msg += '.'
     others, friends = res['skipped'] - res['friends'], res['friends']
     if others:
-        msg += f" {others} could not be changed" + {'bike': ' (only rides have a bike)', 'kit': ' (rides have a bike, not shoes)',
+        msg += f" {others} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
                                                   'climb': ' (no climb from Strava to use)',
                                                   'elapsed': ' (the elapsed time does not put them right)'}.get(action, '') + '.'
     if friends:

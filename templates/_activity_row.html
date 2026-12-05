@@ -5,7 +5,7 @@
    The whole row opens the activity; it is a [data-pick] row for the Select bar (static/js/bulk.js) inside a [data-pick-list]. #}
 {% macro activity_row(a, date=true, more=[]) %}
 {%- set sport = a.sportType or a.sport %}
-<div class="act-row" data-pick="{{ a.id }}">
+<div class="act-row" data-pick="{{ a.id }}" data-kind="{{ sport | sport_kind }}">
   <span class="act-icon" title="{{ sport | sport_label }}">{{ sport | sport_icon }}</span>
   <div class="act-main">
     <div class="act-name"><a href="/activities/{{ a.id }}">{{ a.name or sport | sport_label }}</a>

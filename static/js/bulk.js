@@ -22,6 +22,7 @@
     var n = picked.size;
     bar.querySelector('.bulk-count').textContent = n + ' picked';
     bar.querySelectorAll('select, .btn').forEach(function (el) { el.disabled = n === 0; });
+    fitGear();
     bar.querySelectorAll('[data-fix]').forEach(function (b) { b.hidden = !pickedWith(b.dataset.bulk); });   // a fix only some flagged rows have
   }
 
@@ -42,25 +43,40 @@
   function loadOptions() {
     optionsLoaded = true;
     fetch('/activities/bulk/options').then(function (r) { return r.json(); }).then(function (d) {
-      var sport = bar.querySelector('[name=sport]'), bike = bar.querySelector('[name=bike]'), rider = bar.querySelector('[name=rider]'), kit = bar.querySelector('[name=kit]');
+      var sport = bar.querySelector('[name=sport]'), gear = bar.querySelector('[name=gear]'), rider = bar.querySelector('[name=rider]');
       var fam = null;
       d.sports.forEach(function (s) {                                   // one group per family of the sport tree (services/sports.TREE)
         if (!fam || fam.label !== s.family) { fam = document.createElement('optgroup'); fam.label = s.family; sport.appendChild(fam); }
         fam.appendChild(new Option(s.label, s.value));
       });
+      var many = d.riders.length > 1;
       d.riders.forEach(function (r) {
         rider.add(new Option(r.name, r.id));
-        [[bike, r.bikes], [kit, r.kit || []]].forEach(function (p) {        // one group of bikes (and of shoes and other kit) per rider
-          if (!p[1].length) return;
+        // One picker for all gear: the bikes (rides only) and the shoes and other kit (every other sport), a group of each per athlete.
+        // The value says which: "bike:<id>" or "kit:<id>"; routes/activities.bulk sends each to its own action (services/bulk.apply).
+        [['bike', 'Bikes', r.bikes], ['kit', 'Shoes and other gear', r.kit || []]].forEach(function (p) {
+          if (!p[2].length) return;
           var g = document.createElement('optgroup');
-          g.label = r.name;
-          p[1].forEach(function (b) { g.appendChild(new Option(b.name, b.id)); });
-          p[0].appendChild(g);
-          p[0].hidden = false;
+          g.label = many ? r.name + ': ' + p[1].toLowerCase() : p[1];
+          g.dataset.kind = p[0] === 'bike' ? 'ride' : 'workout';
+          p[2].forEach(function (b) { g.appendChild(new Option(b.name, p[0] + ':' + b.id)); });
+          gear.appendChild(g);
+          gear.hidden = false;
         });
       });
-      if (d.riders.length < 2) rider.hidden = true;
+      if (!many) rider.hidden = true;
+      render();
     }).catch(function () {});
+  }
+
+  // Grey out the gear groups that fit none of the picked rows: bikes with no ride picked, kit with only rides. A row with no data-kind could be either.
+  function fitGear() {
+    var kinds = {}, unknown = false;
+    rows().forEach(function (r) {
+      if (!picked.has(r.dataset.pick)) return;
+      if (r.dataset.kind) kinds[r.dataset.kind] = true; else unknown = true;
+    });
+    bar.querySelectorAll('[name=gear] optgroup').forEach(function (g) { g.disabled = !unknown && !kinds[g.dataset.kind]; });
   }
 
   function toggle(row, shift) {
@@ -153,8 +169,9 @@
     if (!sel.value || !n) return;
     var label = sel.options[sel.selectedIndex].text;
     var q = { sport: 'Change ' + plural(n) + ' to ' + label + '? Rides that become another sport lose their bike and ride segment times.',
-              bike: 'Set the bike on ' + plural(n) + ' to ' + label + '? Only rides of that bike’s athlete change.',
-              kit: 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike; only that athlete’s other activities change.',
+              gear: sel.value.indexOf('bike:') === 0
+                ? 'Set the bike on ' + plural(n) + ' to ' + label + '? Only rides of that bike’s athlete change; other sports keep their gear.'
+                : 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike; only that athlete’s other activities change.',
               rider: 'Move ' + plural(n) + ' to ' + label + '? Their bikes are cleared.',
               commute: (sel.value === '1' ? 'Mark ' + plural(n) + ' as a commute?' : 'Mark ' + plural(n) + ' as not a commute?') }[sel.name];
     if (!q || !confirm(q)) { sel.value = ''; return; }
