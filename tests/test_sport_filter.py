@@ -93,6 +93,14 @@ def test_only_shortcuts_and_old_one_sport_links(client):
     assert '/activities/swim1' in html and '/activities/r1' not in html and '· 2:00 /100 m</div>' in html
 
 
+def test_each_family_is_one_chip_with_its_only_link_in_its_menu(client):
+    html = client.get('/dashboard').get_data(as_text=True)
+    menus = re.findall(r'<details class="sport-menu".*?</details>', html, re.S)
+    assert len(menus) == 4 and all(m.count('class="sport-only') == 1 for m in menus)
+    assert 'href="/dashboard?group=run"' in menus[1]                                # the runs' "Only" is in the runs' menu
+    assert '<span class="sport-only-sep">' not in html.split('class="sport-include sport-filter"')[1].split('<select')[0]   # no row of "Only" links
+
+
 def test_data_page_follows_the_filter(client):
     html = client.get('/data').get_data(as_text=True)
     assert 'Monthly Time (hours)' in html and 'Duration Distribution' in html and 'id="speedChart"' not in html
