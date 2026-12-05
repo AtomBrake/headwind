@@ -72,8 +72,10 @@ def test_check_lists_the_wrong_sports_and_apply_moves_them(db):
     assert {p['activityId']: p['newSport'] for p in sport_fix.pending(db, 1)} == {'garmin_1': 'PoolSwim', 'garmin_2': 'MountainBikeRide', 'garmin_3': 'TrailRun',
                                                                             'garmin_4': 'VirtualRide', 'garmin_5': 'Surf'}   # a mountain bike ride gets its kind back
 
-    res = sport_fix.apply(db, 1, ['garmin_1', 'garmin_3', 'garmin_4'])               # garmin_2 and garmin_5 left as they are
-    assert res == {'changed': 3, 'failed': 0, 'kept': 2}
+    res = sport_fix.apply(db, 1, ['garmin_1', 'garmin_3', 'garmin_4'], ['garmin_2'])   # garmin_2 kept as it is, garmin_5 left for later
+    assert res == {'changed': 3, 'failed': 0, 'kept': 1}
+    assert [p['activityId'] for p in sport_fix.pending(db, 1)] == ['garmin_5']      # not picked: still on the list
+    assert sport_fix.apply(db, 1, [], ['garmin_5'])['kept'] == 1
     swim = db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE sportType='PoolSwim'").fetchone()
     assert swim and swim['calories'] == 210                                        # the watch's calories, not a walking estimate
     assert db.execute("SELECT COUNT(*) FROM Activity WHERE sportType='TrailRun'").fetchone()[0] == 1
@@ -236,3 +238,10 @@ def test_workouts_converted_before_the_origin_was_kept_are_matched_up(db):
     duplicates.tombstone(db, 'garmin_7', 1); db.commit()                       # the ride's id, remembered when it was removed
     assert origin.backfill(db) == 1
     assert db.execute('SELECT originId FROM Activity WHERE id=?', [wid]).fetchone()[0] == 'garmin_7'
+
+
+def test_the_review_list_says_what_a_change_does():
+    assert 'leaves your rides' in sport_fix.what_changes('Ride', 'Swim')
+    assert 'stays a ride' in sport_fix.what_changes('Ride', 'MountainBikeRide')
+    assert 'joins your rides' in sport_fix.what_changes('Other', 'Ride')
+    assert sport_fix.what_changes('Yoga', 'Pilates') == 'It counts as Pilates in your totals and filters instead of Yoga.'

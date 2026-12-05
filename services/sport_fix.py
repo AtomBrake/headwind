@@ -176,18 +176,32 @@ def pending(db, rider_id):
                                            FROM SportFix f WHERE f.riderId=? AND f.status='pending' ORDER BY f.newSport, f.startDateLocal DESC''', [rider_id])]
 
 
-def apply(db, rider_id, ride_ids):
-    """Change the picked rides to their proposed sport (runs, swims, ... through convert.change_sport, which keeps the derived data
-    right and remembers the old id so a re-sync can't bring it back as a ride). A recording set aside under a picked ride is the same session from another
-    device, so it is not a ride either and is thrown away with it. The ones not picked are marked 'kept' and not proposed again.
-    Commits. Returns {'changed', 'failed', 'kept'}."""
+def what_changes(old, new):
+    """What changing an activity saved as `old` to `new` does besides the name of its sport, in a few words for the review list."""
+    from services.sports import is_ride, label
+    if is_ride(old) and not is_ride(new):
+        return 'It leaves your rides and their totals, and loses its bike and its ride segment times.'
+    if is_ride(old):
+        return f'It stays a ride; a bike it was given by default becomes your default bike for {label(new)} rides, if you have one (Gear page).'
+    if is_ride(new):
+        return 'It joins your rides and their totals, and gets your default bike, if you have one.'
+    return f'It counts as {label(new)} in your totals and filters instead of {label(old)}.'
+
+
+def apply(db, rider_id, change_ids, keep_ids=()):
+    """Change the rides in `change_ids` to their proposed sport (runs, swims, ... through convert.change_sport, which keeps the derived data
+    right and remembers the old id so a re-sync can't bring it back as a ride). A recording set aside under a changed ride is the same session from
+    another device, so it is not a ride either and is thrown away with it. The ones in `keep_ids` are marked 'kept' and not proposed again; the
+    rest stay on the list for later. Commits. Returns {'changed', 'failed', 'kept'}."""
     from services import convert
-    picked = set(ride_ids)
+    change, keep = set(change_ids), set(keep_ids) - set(change_ids)
     changed = failed = kept = 0
     for p in pending(db, rider_id):
-        if p['activityId'] not in picked:
+        if p['activityId'] in keep:
             db.execute("UPDATE SportFix SET status='kept' WHERE activityId=?", [p['activityId']])
             kept += 1
+            continue
+        if p['activityId'] not in change:
             continue
         try:
             convert.change_sport(db, None, p['activityId'], p['newSport'], discard_parked=True)     # a workout saved as Other, too

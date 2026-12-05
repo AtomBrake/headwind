@@ -158,8 +158,12 @@ def test_activity_type_review_page_lists_pending_changes(client):
                    "VALUES ('good', 1, 'Pool Swimming', '2021-07-19T08:00:00', 140, 'Ride', 'Swim', 'lap_swimming')")
         db.commit()
     html = client.get('/garmin/sports').get_data(as_text=True)
-    assert 'Pool Swimming' in html and 'Garmin says lap swimming' in html and 'name="ride" value="good"' in html
-    assert client.post('/garmin/sports/apply', data={'ride': 'good'}).status_code == 302
+    assert 'Pool Swimming' in html and 'Garmin recorded <strong>lap swimming</strong>' in html and 'It leaves your rides' in html
+    assert 'name="pick:good" value="later" data-change="countPicks()" checked' in html          # nothing happens unless picked
+    client.post('/garmin/sports/apply', data={'pick:good': 'later'})
+    with client.application.app_context():
+        assert database.get_db().execute("SELECT status FROM SportFix WHERE activityId='good'").fetchone()[0] == 'pending'
+    assert client.post('/garmin/sports/apply', data={'pick:good': 'change'}).status_code == 302
     with client.application.app_context():
         db = database.get_db()
         assert db.execute("SELECT 1 FROM Activity WHERE sportType='Swim'").fetchone()

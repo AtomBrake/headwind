@@ -1302,3 +1302,20 @@ body.bulk-mode { padding-bottom: 6rem; }
 .trail-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; vertical-align: middle; margin-right: 0.3rem; }
 .race-boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
 .race-boards > .card { margin: 0; }
+
+/* Activity types (garmin_sports.html): a choice for each activity with the wrong sport */
+.fix-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.fix-all { font-size: 0.8125rem; color: var(--text-muted); font-weight: 400; display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.fix-group { margin-top: 1rem; }
+.fix-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
+                  font-size: 0.8125rem; font-weight: 600; color: var(--text-muted); padding-bottom: 0.25rem; }
+.fix-row { display: flex; align-items: center; gap: 0.75rem 1rem; flex-wrap: wrap; padding: 0.6rem 0; border-top: 1px solid var(--divider); font-size: 0.875rem; }
+.fix-what { flex: 1 1 22rem; min-width: 0; line-height: 1.45; }
+.fix-what .muted { color: var(--text-muted); }
+.fix-warn { color: var(--warning); }
+.fix-pick { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; }
+.fix-pick .seg-btn { display: inline-flex; align-items: center; position: relative; }
+.fix-pick .seg-btn input { position: absolute; opacity: 0; pointer-events: none; }
+.fix-pick .seg-btn:has(input:checked) { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.fix-pick .seg-btn:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fix-foot { margin-top: 1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }

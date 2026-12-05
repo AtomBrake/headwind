@@ -191,6 +191,8 @@ def sports_page():
     from services import sport_fix, tasks
     rider = whose.rider()
     fixes = sport_fix.pending(get_db(), rider['id']) if rider else []
+    for f in fixes:
+        f['effect'] = sport_fix.what_changes(f['oldSport'], f['newSport'])
     check = tasks.last(get_db(), sport_fix.TASK)
     # The start-up pass (sport_fix.from_seen) adds proposals after the check, from the type each had at its last sync, so the list can hold
     # more than the check's own "0 have the wrong sport" said: say so under it.
@@ -235,15 +237,18 @@ def sports_apply():
     rider = whose.rider()
     if not rider:
         return redirect(url_for('garmin.sports_page'))
-    res = sport_fix.apply(get_db(), rider['id'], request.form.getlist('ride'))
+    picks = {k[5:]: v for k, v in request.form.items() if k.startswith('pick:')}     # change | keep | later, one per listed activity
+    res = sport_fix.apply(get_db(), rider['id'], [a for a, v in picks.items() if v == 'change'], [a for a, v in picks.items() if v == 'keep'])
     after_ride_removed()                                   # the Home Assistant ride totals drop the activities that moved out
     try:
         from services.mqtt import push_later
         push_later(nutrition_only=True)
     except Exception:
         log.warning('Home Assistant nutrition update after the activity type fix failed', exc_info=True)
-    msg = f"Changed {res['changed']}." + (f" {res['failed']} could not be changed (see below)." if res['failed'] else '') + \
-          (f" Left {res['kept']} as {'it is' if res['kept'] == 1 else 'they are'}." if res['kept'] else '')
+    parts = ([f"Changed {res['changed']}."] if res['changed'] else []) + \
+            ([f"{res['failed']} could not be changed (see below)."] if res['failed'] else []) + \
+            ([f"Kept {res['kept']} as {'it is' if res['kept'] == 1 else 'they are'}: not suggested again."] if res['kept'] else [])
+    msg = ' '.join(parts) or 'Nothing picked: the list is as it was.'
     return redirect(url_for('garmin.sports_page', msg=msg))
 
 
