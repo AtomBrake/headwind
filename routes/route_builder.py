@@ -7,7 +7,6 @@ from flask import Blueprint, Response, abort, jsonify, redirect, render_template
 from database import get_db, query_db
 from services import planned_routes
 from services import whose
-from services.rider_mode import multi_rider
 
 log = logging.getLogger(__name__)
 bp = Blueprint('route_builder', __name__, url_prefix='/planner')
@@ -96,10 +95,9 @@ def _points(col):
 def list_routes():
     rows = query_db(f'''
         SELECT p.id, p.name, p.createdAt, p.source, p.sportType, p.distance, p.elevationGain, p.track IS NOT NULL AS hasTrack,
-               COALESCE({_points('p.track')}, {_points('p.waypoints')}, 0) AS count, r.name AS riderName
-        FROM PlannedRoute p LEFT JOIN Rider r ON r.id = p.riderId
+               COALESCE({_points('p.track')}, {_points('p.waypoints')}, 0) AS count
+        FROM PlannedRoute p
         ORDER BY p.createdAt DESC, p.id DESC''')
-    multi = multi_rider()
     return jsonify([{
         'id':        row['id'],
         'name':      row['name'],
@@ -110,7 +108,6 @@ def list_routes():
         'count':     row['count'],
         'distM':     row['distance'] or 0,
         'gainM':     row['elevationGain'],
-        'rider':     row['riderName'] if multi else None,
     } for row in rows])
 
 

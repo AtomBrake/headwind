@@ -580,20 +580,10 @@ def _avatar_dir():
 
 @bp.route('/athletes')
 def index():
+    """Your profile: one person per Headwind, so there's no list of athletes (old /riders links land here too)."""
     from services import whose
-    from services.rider_mode import multi_rider
-    if not multi_rider() and whose.rider_id():       # one person per instance: this page is just your profile
-        return redirect(url_for('riders.detail', rid=whose.rider_id()))
-    riders = query_db('''
-        SELECT r.*,
-               COUNT(a.id) AS activity_count,
-               SUM(a.distance) AS total_dist
-        FROM Rider r
-        LEFT JOIN Activity a ON a.riderId = r.id
-        GROUP BY r.id
-        ORDER BY r.isDefault DESC, r.name ASC
-    ''')
-    return render_template('riders.html', riders=riders)
+    rid = whose.rider_id()
+    return redirect(url_for('riders.detail', rid=rid) if rid is not None else '/setup')
 
 
 @bp.route('/athletes/<int:rid>')
@@ -660,8 +650,11 @@ def detail(rid):
     from services import gear as gear_svc
     rider_bikes = gear_svc.list_bikes(get_db(), rid)
     from services import athlete_move, friend_rides
+    friend_rider = friend_rides.is_friend_rider(get_db(), rid)
+    # A leftover: another athlete who lives here, from the mode with several athletes. Their page stays so they can be moved to a Headwind of
+    # their own or deleted, and offers nothing else that acts as them.
     return render_template('rider.html', rider=rider, totals=totals, rider_bikes=rider_bikes,
-                           friend_rider=friend_rides.is_friend_rider(get_db(), rid),
+                           friend_rider=friend_rider, leftover=not rider['isDefault'] and not friend_rider,
                            movable=not athlete_move.refused(get_db(), rid), move_job=athlete_move.status(rid),
                            recent=recent, seg_prs=seg_prs,
                            best_by_dist=best_by_dist, brackets=brackets, sport_bests=sport_bests,
@@ -809,18 +802,3 @@ def move_delete(rid):
     if athlete_move.status(rid)['state'] != 'none':
         downloads.discard(athlete_move.KIND)
     return redirect(athlete_move.page(rid))
-
-
-@bp.route('/athletes/create', methods=['POST'])
-def create():
-    from services.rider_mode import multi_rider
-    if not multi_rider():
-        abort(403)    # one person per instance; set HEADWIND_MULTI_ATHLETE=1 for the advanced multi-athlete mode
-    name = (request.form.get('name') or '').strip() or 'New athlete'
-    db = get_db()
-    db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [name])
-    db.commit()
-    new_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
-    if db.execute('SELECT 1 FROM FeedToken WHERE revokedAt IS NULL LIMIT 1').fetchone():
-        flash(f"Friends can't see {name}'s activities yet. To share them, tick {name} on a friend's code under Friends.", 'warning')
-    return redirect(url_for('riders.detail', rid=new_id))

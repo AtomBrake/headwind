@@ -20,7 +20,7 @@ Both new tokens share activities and segments, of the instance's default rider, 
 token. Tom's code passes through Alice's Headwind: she could read his feed with it, as she can now, but not before Carol answers, as it's pending
 until then. A friend on an older Headwind can't relay (its /api/connect is a 404) and the asker is told so.
 
-The instance's owner (rider_mode.owner_rider_id) asks and answers, as with challenge invitations, until each user has their own friends.
+The instance's owner (whose.owner_rider_id) asks and answers, as with challenge invitations, until each user has their own friends.
 """
 import logging
 import re

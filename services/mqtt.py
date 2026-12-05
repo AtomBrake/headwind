@@ -295,9 +295,9 @@ def _fmt_duration(secs):
 
 
 def sensor_rider():
-    """Whose figures the sensors show: the instance's owner (rider_mode.owner_rider_id), whoever is signed in. push_update,
+    """Whose figures the sensors show: the instance's owner (whose.owner_rider_id), whoever is signed in. push_update,
     push_update_nutrition and the Settings button ask once and hand it down; nothing below looks a rider up."""
-    from services.rider_mode import owner_rider_id
+    from services.whose import owner_rider_id
     return owner_rider_id()
 
 

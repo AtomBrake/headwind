@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/gear.css') }}">
 <script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>
 {% endblock %}
-{% block parent %}<a href="{{ url_for('gear.index', rider=item.rider) }}">Gear</a>{% endblock %}
+{% block parent %}<a href="{{ url_for('gear.index') }}">Gear</a>{% endblock %}
 
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
@@ -65,7 +65,7 @@
 <div class="card" id="assign" style="margin-bottom:1rem;">
   <div class="card-title">Assign {{ item.noun[1] }} to {{ item.name }}</div>
   <p class="hint" style="margin:.1rem 0 .6rem;">Pick a date range and every {{ item.noun[0] }} in it {% if not is_bike %}of the sports ticked {% endif %}goes on {{ 'this bike' if is_bike else item.name }}, so its figures include them.
-    {% if is_bike %}Or <a href="{{ url_for('gear.assign_page', rider=item.rider, bike=item.id) }}">pick individual days on the calendar</a>.{% endif %}</p>
+    {% if is_bike %}Or <a href="{{ url_for('gear.assign_page', bike=item.id) }}">pick individual days on the calendar</a>.{% endif %}</p>
   {% if assign_sports %}
   <div class="checks" style="margin-bottom:.6rem;">
     {% for key, label, on in assign_sports %}<label class="check"><input type="checkbox" name="aSport" value="{{ key }}" {{ 'checked' if on }}> {{ label | sport_icon }} {{ label }}</label>{% endfor %}
@@ -102,7 +102,7 @@
   {% endif %}
 </div>
 
-<script type="application/json" id="gearAssign">{{ {'what': item.what, 'id': item.id, 'name': item.name, 'rider': item.rider, 'today': today,
+<script type="application/json" id="gearAssign">{{ {'what': item.what, 'id': item.id, 'name': item.name, 'today': today,
   'noun': item.noun | list} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/gear_assign_range.js') }}"></script>
 {% if st.by_year %}

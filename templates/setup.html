@@ -97,20 +97,6 @@
       color: var(--text-muted);
       margin-bottom: 0.5rem;
     }
-    .owner-badge {
-      display: inline-block;
-      font-size: 0.625rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      background: var(--accent);
-      color: var(--on-accent);
-      padding: 0.15rem 0.45rem;
-      border-radius: 4px;
-      margin-left: 0.4rem;
-      vertical-align: middle;
-    }
-
     .rider-row {
       display: flex;
       gap: 0.5rem;
@@ -132,17 +118,6 @@
       outline: none;
       border-color: var(--accent);
     }
-    .btn-remove {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 1.1rem;
-      cursor: pointer;
-      padding: 0.25rem 0.4rem;
-      border-radius: 4px;
-      line-height: 1;
-    }
-    .btn-remove:hover { color: var(--danger); }
 
     .btn-add {
       background: none;
@@ -313,41 +288,8 @@
   </div>
 
   {% if step == '1' %}
-  <div class="step-label">Step 1 of 6 — Athletes</div>
+  <div class="step-label">Step 1 of 6 — You</div>
 
-  {% if multi_rider %}
-  <!-- Architecture explanation -->
-  <div class="arch-box">
-    <div class="arch-box-title">How athletes work</div>
-    <div class="arch-row">
-      <span class="arch-icon">🔑</span>
-      <span>
-        <strong>One Garmin account per instance.</strong>
-        The first athlete can connect Garmin for automatic sync — but file import (FIT, GPX, or a Strava
-        data-export zip) works for everyone, including the first athlete. Garmin is optional.
-      </span>
-    </div>
-    <div class="arch-row">
-      <span class="arch-icon">👥</span>
-      <span>
-        <strong>Additional athletes</strong> are the people you train with — training partners, family, club mates.
-        Everyone uses file import. No Garmin account needed.
-      </span>
-    </div>
-    <div class="arch-row">
-      <span class="arch-icon">📊</span>
-      <span>
-        Every athlete gets their own <strong>stats, segment PRs, achievements, and AI coaching</strong>.
-        Heatmap and segments are shared across everyone on the instance.
-      </span>
-    </div>
-    <div class="arch-row">
-      <span class="arch-icon">➕</span>
-      <span>You can add or remove athletes any time from the <strong>Athletes</strong> page.</span>
-    </div>
-  </div>
-
-  {% else %}
   <div class="arch-box">
     <div class="arch-box-title">One person per Headwind</div>
     <div class="arch-row">
@@ -366,15 +308,11 @@
     </div>
   </div>
 
-  {% endif %}
-
   <form method="POST" action="/setup" id="setupForm">
 
     <!-- Owner rider -->
     <div style="margin-bottom:1.25rem;">
-      <div class="section-label">
-        Your name {% if multi_rider %}<span class="owner-badge">Owner</span>{% endif %}
-      </div>
+      <div class="section-label">Your name</div>
       <div class="rider-row">
         <input
           type="text"
@@ -389,15 +327,6 @@
       </p>
     </div>
 
-    {% if multi_rider %}
-    <!-- Additional riders -->
-    <div class="section-label" style="margin-bottom:0.5rem;">
-      Additional athletes <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span>
-    </div>
-    <div id="extraRiders"></div>
-    <button type="button" class="btn-add" data-click="addRider()">+ Add another athlete</button>
-
-    {% endif %}
     {% if generated_login %}
     <!-- Own password in place of the generated one -->
     <div style="margin:1.25rem 0;">

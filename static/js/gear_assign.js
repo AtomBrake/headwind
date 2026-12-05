@@ -10,7 +10,6 @@
   const fromDate = (dt) => iso(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en-GB', { month: 'long' }).format(new Date(2000, i, 1)));
-  const rider = G.rider ? `&rider=${G.rider}` : '';
 
   const t = parse(G.today);
   const start = G.span.first_unassigned || G.span.last || G.today;
@@ -34,7 +33,7 @@
   // ---- calendar ----
   async function load() {
     $('monthSel').value = view.m; $('yearSel').value = view.y;
-    const r = await fetch(`/gear/api/calendar?year=${view.y}&month=${view.m}${rider}`); days = (await r.json()).days || {};
+    const r = await fetch(`/gear/api/calendar?year=${view.y}&month=${view.m}`); days = (await r.json()).days || {};
     render();
   }
   function render() {
@@ -83,7 +82,7 @@
   async function loadDayRides() {
     const box = $('dayRides'), seq = ++daySeq;
     if (!selected.size) { box.hidden = true; box.innerHTML = ''; return; }
-    const r = await fetch(`/gear/api/day-rides?dates=${[...selected].sort().join(',')}${rider}`), j = await r.json().catch(() => ({}));
+    const r = await fetch(`/gear/api/day-rides?dates=${[...selected].sort().join(',')}`), j = await r.json().catch(() => ({}));
     if (seq !== daySeq) return;
     box.hidden = false;
     if (!r.ok) { box.textContent = j.error || 'Could not list the rides on those days.'; return; }
@@ -101,7 +100,7 @@
     const sel = e.target.closest('select[data-ride]'); if (!sel) return;
     const was = sel.dataset.bike, now = sel.value;
     sel.disabled = true;
-    const r = await fetch('/gear/api/ride-bike' + (rider ? '?' + rider.slice(1) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ride: sel.dataset.ride, bike: now ? +now : null }) });
+    const r = await fetch('/gear/api/ride-bike', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ride: sel.dataset.ride, bike: now ? +now : null }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { $('result').textContent = j.error || 'Could not set that bike.'; sel.value = was; sel.disabled = false; return; }
     if (!was && now) G.span.unassigned = Math.max(0, G.span.unassigned - 1); else if (was && !now) G.span.unassigned += 1;
@@ -121,7 +120,7 @@
   function schedulePreview() { describe(); clearTimeout(previewTimer); $('apply').disabled = true; if (!hasSel()) { $('preview').textContent = 'Pick some days or a range to see what will change.'; return; } previewTimer = setTimeout(preview, 250); }
   async function preview() {
     const seq = ++previewSeq;
-    const r = await fetch('/gear/api/assign' + (rider ? '?' + rider.slice(1) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(true)) });
+    const r = await fetch('/gear/api/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(true)) });
     const j = await r.json(); if (seq !== previewSeq) return;
     if (!r.ok) { $('preview').textContent = j.error || 'Could not work that out.'; return; }
     const target = $('bikeSel').value ? nameOf[$('bikeSel').value] : 'no bike';
@@ -135,7 +134,7 @@
     const n = +$('apply').dataset.n || 0, target = $('bikeSel').value ? nameOf[$('bikeSel').value] : 'no bike';
     if (n > 50 && !confirm(`Put ${n.toLocaleString()} rides on ${target}?`)) return;
     $('apply').disabled = true;
-    const r = await fetch('/gear/api/assign' + (rider ? '?' + rider.slice(1) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(false)) });
+    const r = await fetch('/gear/api/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(false)) });
     const j = await r.json();
     if (!r.ok) { $('result').textContent = j.error || 'Something went wrong.'; return; }
     $('result').textContent = `Done: ${j.changed.toLocaleString()} ride${j.changed === 1 ? '' : 's'} updated.`;

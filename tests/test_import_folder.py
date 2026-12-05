@@ -198,15 +198,19 @@ def test_a_missing_folder_is_said_and_nothing_breaks(app, box):
     assert "Can&#39;t read the folder" in page or "Can't read the folder" in page
 
 
-def test_the_import_page_chooses_the_athlete_and_can_look_now(app, box):
+def test_the_folder_is_the_owners_and_the_page_can_look_now(app, box):
+    """No athlete to choose: the files are the owner's, even where the mode with several athletes had picked Sam (2), a leftover now."""
     c = _client(app)
+    with app.app_context():
+        database.get_db().execute('INSERT INTO ImportFolder (id, riderId) VALUES (1, 2)')
+        database.get_db().commit()
     page = c.get('/import').get_data(as_text=True)
     assert 'id="folder"' in page and str(box) in page and 'HEADWIND_IMPORT_DIR</code>.' not in page
-    assert c.post('/import/folder/athlete', data={'riderId': '2'}).status_code == 302
-    assert c.post('/import/folder/athlete', data={'riderId': '9'}).status_code == 400
+    assert 'Import for' not in page and 'name="riderId"' not in page and 'id="riderSelect"' not in page
+    assert c.post('/import/folder/athlete', data={'riderId': '2'}).status_code == 404
     (box / 'a.gpx').write_text(gpx(1), encoding='utf-8')
     _run(app, import_folder.Watcher(), quick=True, sleep=lambda s: None)
-    assert _activities(app)[0][1] == 2
+    assert _activities(app)[0][1] == 1
     assert c.post('/import/folder/check').status_code == 302
     assert import_folder.WAKE.is_set()
     import_folder.WAKE.clear()

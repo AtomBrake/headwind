@@ -108,8 +108,6 @@ def test_bulk_sets_kit_on_workouts_and_skips_rides(db):
     act(db, 'a'); act(db, 'b', 'Walk'); act(db, 'c', 'Ride')
     res = bulk.apply(db, 'kit', ['a', 'b', 'c'], kit_id=k)
     assert (res['done'], res['skipped']) == (2, 1) and (kit_of(db, 'a'), kit_of(db, 'b'), kit_of(db, 'c')) == (k, k, None)
-    bulk.apply(db, 'rider', ['a'], rider_id=2)
-    assert kit_of(db, 'a') is None                              # moved to another rider: not their shoes
 
 
 def test_a_ride_changed_to_a_run_takes_the_run_shoes_and_back_again_drops_them(db):
@@ -210,4 +208,4 @@ def test_gear_pages_and_the_activity_picker(tmp_path, monkeypatch):
     with app.app_context():
         assert kit_of(database.get_db(), 'ride1') is None
     opts = c.get('/activities/bulk/options').get_json()
-    assert opts['riders'][0]['kit'] == [{'id': kid, 'name': 'Trail shoes'}]
+    assert opts['kit'] == [{'id': kid, 'name': 'Trail shoes'}]

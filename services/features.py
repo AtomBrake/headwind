@@ -92,7 +92,7 @@ def _dump(names):
 
 
 def instance_default(db=None):
-    """The switches a new rider starts with turned off (Settings.featuresOff)."""
+    """The switches turned off for a rider with no RiderSettings row of their own (Settings.featuresOff, where they were kept before)."""
     from services import page_facts
     facts = page_facts.get() if db is None else None
     if facts is not None:
@@ -128,12 +128,6 @@ def save(db, rider_id, off):
     """Keep the rider's switches: off is the names turned off. Unknown names are dropped. Does not commit."""
     db.execute('INSERT INTO RiderSettings (riderId, featuresOff) VALUES (?, ?) '
                'ON CONFLICT(riderId) DO UPDATE SET featuresOff=excluded.featuresOff', [rider_id, _dump(off)])
-    _forget()
-
-
-def save_default(db, off):
-    """The instance default a new rider starts with. Does not commit."""
-    db.execute('UPDATE Settings SET featuresOff=? WHERE id=1', [_dump(off)])
     _forget()
 
 

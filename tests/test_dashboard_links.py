@@ -105,10 +105,11 @@ def test_tiles_rows_and_history_are_real_links(client):
     assert f'from={year}-01-01&amp;to={year}-12-31#ride-history' in html     # the year heading's List link
 
 
-def test_a_second_riders_links_keep_the_rider(client):
+def test_a_friends_riders_links_keep_the_rider(client):
     with client.application.app_context():
         db = database.get_db()
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Sam', 0)")
+        db.execute("INSERT INTO Friend (id, name, url, token, riderId) VALUES (1, 'Sam', 'https://sam.example', 't', 2)")
         db.execute("INSERT INTO Activity (id, name, riderId, startDateLocal, distance, movingTime, averageSpeed) "
                    "VALUES ('sam1', 'sam1', 2, ?, 10000, 1800, 5.5)", [date.today().isoformat() + 'T07:00:00'])
         db.commit()

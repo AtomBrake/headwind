@@ -13,8 +13,7 @@ remembers every file read (path, size, modified time), so a folder Headwind can'
 back) still has each one imported once. A Strava export zip isn't read here: it's a one-off with options to choose, on the Import page.
 
 The folder is set only in the environment, not on a page: a page that could point Headwind at any folder on the server, and have it move files
-out of it, is more than an import needs, and in Docker the folder has to be mounted anyway. The athlete it imports for is chosen on the Import
-page (ImportFolder.riderId), the default athlete until then."""
+out of it, is more than an import needs, and in Docker the folder has to be mounted anyway. Its files are the owner's."""
 import json
 import logging
 import os
@@ -42,11 +41,11 @@ def folder():
 
 
 def ensure_schema(db):
-    """ImportFolder (one row: the athlete, and how the last look went) and ImportFolderFile (each file read). Every start
+    """ImportFolder (one row: how the last look went) and ImportFolderFile (each file read). Every start
     (database._ensure_service_tables). Does not commit."""
     db.execute('''CREATE TABLE IF NOT EXISTS ImportFolder (
         id        INTEGER PRIMARY KEY CHECK (id = 1),
-        riderId   INTEGER,                      -- who the files are imported for; NULL: the default athlete
+        riderId   INTEGER,                      -- no longer read: the athlete the mode with several athletes picked
         lookedAt  TEXT,                         -- the last look at the folder (UTC)
         error     TEXT                          -- why the last look couldn't read the folder; NULL when it could
     )''')
@@ -70,17 +69,9 @@ def _now():
 
 
 def rider_id(db):
-    """The athlete the folder imports for: the one chosen on the Import page while they're still here, else the default athlete."""
-    row = db.execute('SELECT r.id FROM ImportFolder f JOIN Rider r ON r.id = f.riderId WHERE f.id = 1').fetchone()
-    if row:
-        return row[0]
-    from services.rider_mode import owner_rider_id
-    return owner_rider_id()                             # the instance's own folder: the owner's until one is chosen
-
-
-def set_rider(db, rid):
-    """Does not commit."""
-    db.execute('INSERT INTO ImportFolder (id, riderId) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET riderId = excluded.riderId', [rid])
+    """The athlete the folder imports for: the owner."""
+    from services.whose import owner_rider_id
+    return owner_rider_id()
 
 
 def _readable(name):

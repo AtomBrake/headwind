@@ -85,6 +85,18 @@ def _dir(app):
     return os.path.join(os.path.dirname(app.config['DATABASE']), 'strava_exports')
 
 
+def _keep_for_leftover(app, rider_id=2):
+    """A kept export of Sam's (2), from when he could be picked on the Import page: a leftover athlete's now, as an upgrade finds it."""
+    with app.app_context():
+        db = database.get_db()
+        os.makedirs(_dir(app), exist_ok=True)
+        tmp = os.path.join(_dir(app), 'upload.zip')
+        with open(tmp, 'wb') as f:
+            f.write(_export())
+        strava_export.keep(db, app.config['DATABASE'], rider_id, tmp, 1, False, True)
+        strava_export.note_read(db, rider_id)
+
+
 def _row(app, rider_id=1):
     with app.app_context():
         r = database.get_db().execute('SELECT * FROM StravaExport WHERE riderId=?', [rider_id]).fetchone()
@@ -134,9 +146,15 @@ def test_not_kept_when_unticked_and_other_uploads_are_never_kept(app, client):
     assert os.listdir(_dir(app)) == [] and _row(app) is None
 
 
+def test_an_upload_is_always_the_owners(app, client):
+    """The Import page's Athlete picker is gone: a form that still sends one changes nothing."""
+    _upload(client, _export(), riderId='2')
+    assert os.listdir(_dir(app)) == ['1.zip'] and _row(app, 2) is None
+
+
 def test_deleting_the_export_or_its_rider_deletes_the_file(app, client):
     _upload(client, _export())
-    _upload(client, _export(), riderId='2')
+    _keep_for_leftover(app)
     assert sorted(os.listdir(_dir(app))) == ['1.zip', '2.zip']
     client.post('/import/strava-export/1/delete')
     assert os.listdir(_dir(app)) == ['2.zip'] and _row(app) is None
@@ -200,7 +218,7 @@ def test_not_now_waits_for_a_newer_line(app, client, monkeypatch):
 
 def test_only_riders_who_imported_an_export_are_asked(app, client, monkeypatch):
     _upload(client, _files_zip(), name='rides.zip')
-    _upload(client, _export(), riderId='2')
+    _keep_for_leftover(app)
     _advise(monkeypatch, 'Photos on runs')
     with app.app_context():
         assert [a['riderId'] for a in strava_export.advice(database.get_db(), app.config['DATABASE'])] == [2]

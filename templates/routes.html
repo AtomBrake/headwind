@@ -57,7 +57,7 @@
     account › Request your archive. Routes you starred from other people aren't in it: open one on Strava, choose Export GPX, then use
     <strong>Import GPX</strong> here.</p>
   {% for k in kept %}
-  <p><button class="btn btn-secondary" data-click="importStrava({{ k.riderId }}, this)">Read the routes in {{ k.riderName ~ "'s " if multi else 'the ' }}export imported {{ k.keptAt | fmt_when }}</button></p>
+  <p><button class="btn btn-secondary" data-click="importStrava({{ k.riderId }}, this)">Read the routes in the export imported {{ k.keptAt | fmt_when }}</button></p>
   {% endfor %}
   <div class="form-group">
     <label for="stravaZip">{{ 'Or upload' if kept else 'Upload' }} your Strava export</label>
@@ -157,7 +157,6 @@
         <th class="num" data-col="dist" data-first="desc">Distance</th>
         <th class="num" data-col="climb" data-first="desc">Climb</th>
         <th data-col="from" class="wide-only">From</th>
-        {% if multi %}<th data-col="rider">Athlete</th>{% endif %}
         <th data-col="added" data-first="desc" aria-sort="descending" class="wide-only">Added</th>
         <th></th>
       </tr>
@@ -177,7 +176,6 @@
         <td class="num" data-sort="{{ r.distance or 0 }}">{{ r.distance | fmt_dist }}</td>
         <td class="num" data-sort="{{ r.elevationGain if r.elevationGain is not none else '' }}">{{ r.elevationGain | fmt_elev if r.elevationGain is not none else '—' }}</td>
         <td class="wide-only">{% if r.activityId %}<a href="{{ url_for('activities.detail', rid=r.activityId) }}">{{ source_labels.activity }}</a>{% else %}{{ source_labels.get(r.source, r.source) }}{% endif %}</td>
-        {% if multi %}<td>{{ r.riderName or '' }}</td>{% endif %}
         <td data-sort="{{ r.createdAt or '' }}" class="wide-only">{{ r.createdAt | fmt_when if r.createdAt else '' }}</td>
         <td>
           <div class="row-actions">

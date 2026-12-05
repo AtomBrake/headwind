@@ -99,9 +99,7 @@ def client(tmp_path, monkeypatch):
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Alex', 1), (2, 'Sam', 0), (3, 'Kim', 0)")
         db.execute("INSERT INTO Friend (id, name, url, riderId) VALUES (1, 'Kim', 'http://friend.invalid', 3)")
         db.commit()
-    for name in ('LOG_DIR', 'HEADWIND_MULTI_ATHLETE', 'HEADWIND_MULTI_RIDER'):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv('HEADWIND_MULTI_ATHLETE', '1')
+    monkeypatch.delenv('LOG_DIR', raising=False)
     monkeypatch.setenv('AVATAR_DIR', str(tmp_path / 'avatars'))
     monkeypatch.setattr(config.Config, 'DATABASE', path)
     monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)

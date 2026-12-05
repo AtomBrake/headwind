@@ -23,9 +23,7 @@ class _NoThread:
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    """Tom (1) is the owner, Sam (2) a friend synced here, Lee (3) another rider who lives here: two local riders, so multi-rider mode."""
-    monkeypatch.delenv('HEADWIND_MULTI_RIDER', raising=False)
-    monkeypatch.delenv('HEADWIND_MULTI_ATHLETE', raising=False)
+    """Tom (1) is the owner, Sam (2) a friend synced here, Lee (3) a leftover: another athlete who lives here, from the mode with several."""
     monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 't.db'))
     monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)
     a = app_module.create_app()
@@ -38,14 +36,6 @@ def app(tmp_path, monkeypatch):
     return a
 
 
-@pytest.fixture
-def single(monkeypatch):
-    """Single-rider mode whatever the riders say (services/rider_mode.multi_rider, and gear's copy of it)."""
-    import routes.gear  # noqa: F401  (so it can be patched)
-    monkeypatch.setattr('services.rider_mode.multi_rider', lambda: False)
-    monkeypatch.setattr('routes.gear.multi_rider', lambda: False)
-
-
 def _view(app, want, friends=False):
     with app.test_request_context():
         return whose.viewable(want, friends=friends)
@@ -53,8 +43,14 @@ def _view(app, want, friends=False):
 
 def test_in_a_request_it_is_the_owner(app):
     with app.test_request_context():
-        assert whose.rider_id() == 1
+        assert whose.rider_id() == 1 == whose.owner_rider_id()
         assert whose.rider()['name'] == 'Tom'
+
+
+def test_the_owner_is_known_outside_a_request_too(app):
+    """owner_rider_id is what the background loops ask (the Garmin account's, Home Assistant's, the import folder's rider)."""
+    with app.app_context():
+        assert whose.owner_rider_id() == 1
 
 
 def test_outside_a_request_it_raises(app):
@@ -75,18 +71,18 @@ def test_no_rider_asked_for_is_your_own(app):
     assert _view(app, 1) == (1, whose.OWN, (1,))
 
 
-def test_another_local_rider_in_multi_rider_mode(app):
-    assert _view(app, '3') == (3, whose.LOCAL, (3,))
-
-
-def test_another_local_rider_in_single_rider_mode_is_not_shown(app, single):
+@pytest.mark.parametrize('env', [{}, {'HEADWIND_MULTI_ATHLETE': '1'}, {'HEADWIND_MULTI_RIDER': '1'}])
+def test_a_leftover_is_never_shown(app, monkeypatch, env):
+    """The mode with several athletes is gone, and its old settings change nothing."""
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
     assert _view(app, '3') is None
+    assert _view(app, '3', friends=True) is None
     assert _view(app, '1') == (1, whose.OWN, (1,))
+    assert not hasattr(whose, 'LOCAL')
 
 
-def test_a_friends_rider_is_read_only_in_either_mode(app, monkeypatch):
-    assert _view(app, '2') == (2, whose.FRIEND, (2,))
-    monkeypatch.setattr('services.rider_mode.multi_rider', lambda: False)
+def test_a_friends_rider_is_read_only(app):
     assert _view(app, '2') == (2, whose.FRIEND, (2,))
 
 
@@ -101,30 +97,22 @@ def test_rider_friends_is_every_friend_together(app):
         database.get_db().execute('DELETE FROM Friend')
         database.get_db().commit()
     assert _view(app, 'friends', friends=True) is None          # none synced: the page shows your own instead
-    assert _view(app, '2', friends=True) == (2, whose.LOCAL, (2,))   # no Friend row: Sam is just another rider here now
+    assert _view(app, '2', friends=True) is None                 # no Friend row: Sam is a leftover here now, not shown
 
 
-def test_gear_is_yours_or_a_local_riders_never_a_friends(app):
-    """Riders only edit their own gear; another local rider's is the admin's case (multi-rider mode). A friend's rider has no gear here."""
+def test_gear_is_always_yours(app):
+    """Not a leftover's, and never a friend's: their gear is theirs to keep. ?rider= and a form's rider change nothing."""
     from routes import gear
-    for want, rid in (('', 1), ('3', 3), ('2', 1), ('99', 1)):
+    for want in ('', '1', '3', '2', '99'):
         with app.test_request_context(f'/gear?rider={want}'):
-            assert gear._rider_id() == rid, want
+            assert gear._rider_id() == 1, want
         with app.test_request_context('/gear/bike/save', method='POST', data={'rider': want}):
-            assert gear._rider_id() == rid, want
-    with app.test_request_context('/gear'):
-        assert [r['id'] for r in gear._pickable()] == [1, 3]
-
-
-def test_gear_in_single_rider_mode_is_always_yours(app, single):
-    from routes import gear
-    with app.test_request_context('/gear?rider=3'):
-        assert gear._rider_id() == 1 and gear._pickable() == []
+            assert gear._rider_id() == 1, want
 
 
 def test_the_dashboard_falls_back_to_your_own(app):
     from routes.dashboard import _riders
-    for want, rid in (('3', 3), ('2', 2), ('99', 1), ('abc', 1), ('friends', 1)):
+    for want, rid in (('3', 1), ('2', 2), ('99', 1), ('abc', 1), ('friends', 1)):
         with app.test_request_context(f'/dashboard?rider={want}'):
             _, active, got = _riders({'rider': want})
             assert got == rid and active['id'] == rid, want
@@ -133,8 +121,8 @@ def test_the_dashboard_falls_back_to_your_own(app):
         assert got is None and active['id'] == 'friends' and active['ids'] == [2]
 
 
-# What may still say which rider is the owner: whose itself, and the two it asks
-OWNER_LOOKUP_OK = {'services/whose.py', 'services/rider_mode.py', 'services/page_facts.py',
+# What may still say which rider is the owner: whose itself, and page_facts, which it asks
+OWNER_LOOKUP_OK = {'services/whose.py', 'services/page_facts.py',
                    'services/athlete_move.py'}     # makes the moved athlete the owner of their copy; looks nobody up
 OWNER_LOOKUP = re.compile(r'isDefault\s*=\s*1', re.IGNORECASE)
 FIRST_BY_DEFAULT = re.compile(r'isDefault\s+DESC.*LIMIT\s+1', re.IGNORECASE | re.DOTALL)     # the first rider, owner first: within one string
@@ -182,4 +170,4 @@ def test_the_guard_sees_a_lookup():
     assert FIRST_BY_DEFAULT.search("SELECT id FROM Rider ORDER BY isDefault DESC, id LIMIT 1")
     assert not FIRST_BY_DEFAULT.search("SELECT id, name FROM Rider ORDER BY isDefault DESC, name")
     assert not _looks_up_owner(os.path.join(ROOT, 'routes', 'setup.py'))                # named in a comment only
-    assert _looks_up_owner(os.path.join(ROOT, 'services', 'rider_mode.py'))             # and it does see the real thing
+    assert _looks_up_owner(os.path.join(ROOT, 'services', 'whose.py'))                  # and it does see the real thing

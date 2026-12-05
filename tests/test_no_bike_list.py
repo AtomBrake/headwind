@@ -63,8 +63,8 @@ def _gear_note(client):
 def test_the_gear_note_counts_every_sport_and_links_to_each_type(client):
     n, html = _gear_note(client)
     assert n == '4', 'two rides and an old one with no bike, and a run with no shoes'
-    assert 'href="/activities?gear=none&amp;rider=1"' in html
-    types = re.findall(r'<a href="(/activities\?gear=none&amp;rider=1&amp;skip=[^"]+)">\S+ ([\d,]+) ([^<]+)</a>', html)
+    assert 'href="/activities?gear=none"' in html
+    types = re.findall(r'<a href="(/activities\?gear=none&amp;skip=[^"]+)">\S+ ([\d,]+) ([^<]+)</a>', html)
     assert [(t[2], t[1]) for t in types] == [('Ride', '2'), ('Mountain bike ride', '1'), ('Run', '1')], 'each type, most first'
     run = next(t[0] for t in types if t[2] == 'Run').replace('&amp;', '&')
     assert _listed(client, run.split('?', 1)[1])[0] == {'run'}, "a type's link: that sport alone"
@@ -173,7 +173,7 @@ def test_retired_gear_can_still_be_picked_for_an_old_activity(client):
     assert 'Worn out (retired)</option>' in client.get('/activities/run').get_data(as_text=True)
     page = client.get('/gear/assign').get_data(as_text=True)
     assert 'Roadie (retired)</option>' in page and '"Roadie (retired)"' in page, 'and the calendar, for a day of old rides'
-    opts = client.get('/activities/bulk/options').get_json()['riders'][0]
+    opts = client.get('/activities/bulk/options').get_json()
     assert {'id': client.ids['road'], 'name': 'Roadie (retired)'} in opts['bikes'] and opts['kit'][-1]['name'] == 'Worn out (retired)'
 
     client.post('/gear/ride/old_ride/bike', data={'bike': client.ids['road']})

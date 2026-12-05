@@ -4,13 +4,10 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/gear.css') }}">{% endblock %}
 
 {% block topbar_actions %}
-  {% if riders %}
-  <form method="GET" style="display:inline;"><select name="rider" data-autosubmit>{% for r in riders %}<option value="{{ r.id }}" {{ 'selected' if r.id == rid }}>{{ r.name }}</option>{% endfor %}</select></form>
-  {% endif %}
-  {% if strava.any %}<a href="{{ url_for('gear.strava_page', rider=rid) }}" class="btn btn-secondary">Strava bikes</a>{% endif %}
-  <a href="{{ url_for('gear.assign_page', rider=rid) }}" class="btn btn-secondary">Assign rides</a>
-  <a href="{{ url_for('gear.kit_form', rider=rid) }}" class="btn btn-secondary">+ Add shoes or gear</a>
-  <a href="{{ url_for('gear.bike_form', rider=rid) }}" class="btn btn-primary">+ Add bike</a>
+  {% if strava.any %}<a href="{{ url_for('gear.strava_page') }}" class="btn btn-secondary">Strava bikes</a>{% endif %}
+  <a href="{{ url_for('gear.assign_page') }}" class="btn btn-secondary">Assign rides</a>
+  <a href="{{ url_for('gear.kit_form') }}" class="btn btn-secondary">+ Add shoes or gear</a>
+  <a href="{{ url_for('gear.bike_form') }}" class="btn btn-primary">+ Add bike</a>
 {% endblock %}
 
 {% from '_gear.html' import bike_icon, gear_card %}
@@ -30,14 +27,14 @@
 {% if strava.pending %}
 <div class="gear-note">
   <div><strong>{{ strava.pending }}</strong> bike{{ 's' if strava.pending != 1 }} from your Strava export {{ 'are' if strava.pending != 1 else 'is' }} waiting to be matched. Their rides get a bike once you say which of yours (or a new one) each is.</div>
-  <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.strava_page', rider=rid) }}">Match Strava bikes</a>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.strava_page') }}">Match Strava bikes</a>
 </div>
 {% endif %}
 
 {% if merged %}
 <div class="gear-note">
   <div><strong>{{ '{:,}'.format(merged) }}</strong> activit{{ 'y was' if merged == 1 else 'ies were' }} recorded twice on different gear: the one kept and the other recording disagree about the bike or shoes. Check which is right.</div>
-  <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.merged_page', rider=rid) }}">Check them</a>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.merged_page') }}">Check them</a>
 </div>
 {% endif %}
 
@@ -47,7 +44,7 @@
     {% for s, n, href in no_gear.types %}<a href="{{ href }}">{{ s | sport_icon }} {{ '{:,}'.format(n) }} {{ s | sport_label }}</a>{{ ',' if not loop.last }} {% endfor %}
     <div class="hint">New ones get your default bike or shoes automatically. Pick the gear for each of the older ones in the list{% if span.unassigned and bikes %}, or use the calendar to say which bike rode the rides by day{% endif %}.</div></div>
   <a class="btn btn-secondary btn-sm" href="{{ no_gear.href }}">See them</a>
-  {% if span.unassigned and bikes %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.assign_page', rider=rid) }}">Assign rides by calendar</a>{% endif %}
+  {% if span.unassigned and bikes %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.assign_page') }}">Assign rides by calendar</a>{% endif %}
 </div>
 {% endif %}
 
@@ -87,13 +84,13 @@
   <div class="empty-icon">{{ bike_icon() }}</div>
   <h3>Add your first bike</h3>
   <p>Track what is on each bike, how far every chain, tyre and cassette has gone, and get a nudge when something is due. Pick a default bike and every new ride lands on it.</p>
-  <a class="btn btn-primary" href="{{ url_for('gear.bike_form', rider=rid) }}">+ Add a bike</a>
+  <a class="btn btn-primary" href="{{ url_for('gear.bike_form') }}">+ Add a bike</a>
 </div>
 {% else %}
 <div class="bike-grid">
   {% for b in bikes %}{{ gear_card(b) }}{% endfor %}
 </div>
-{% if has_archived %}<p class="hint" style="margin-top:1rem;"><a href="{{ url_for('gear.index', rider=rid, archived=(0 if show_archived else 1)) }}">{{ 'Hide' if show_archived else 'Show' }} retired bikes</a></p>{% endif %}
+{% if has_archived %}<p class="hint" style="margin-top:1rem;"><a href="{{ url_for('gear.index', archived=(0 if show_archived else 1)) }}">{{ 'Hide' if show_archived else 'Show' }} retired bikes</a></p>{% endif %}
 {% endif %}
 
 <h3 style="margin:1.6rem 0 .7rem;">Shoes and other gear</h3>
@@ -101,21 +98,20 @@
 <div class="card" style="text-align:center;padding:1.6rem 1rem;">
   <div style="font-size:2.4rem;">👟</div>
   <p class="hint" style="max-width:520px;margin:.4rem auto 1rem;">Track how far your running shoes, walking boots, wetsuit or skis have gone, and get a nudge when shoes are due for replacing. Make a pair the default for runs, walks or hikes and every new one lands on it.</p>
-  <a class="btn btn-primary" href="{{ url_for('gear.kit_form', rider=rid) }}">+ Add shoes or gear</a>
+  <a class="btn btn-primary" href="{{ url_for('gear.kit_form') }}">+ Add shoes or gear</a>
 </div>
 {% else %}
 <div class="bike-grid">
   {% for k in kit_items %}{{ gear_card(k) }}{% endfor %}
 </div>
 {% endif %}
-{% if has_retired %}<p class="hint" style="margin-top:1rem;"><a href="{{ url_for('gear.index', rider=rid, retired=(0 if show_retired else 1)) }}">{{ 'Hide' if show_retired else 'Show' }} retired gear</a></p>{% endif %}
+{% if has_retired %}<p class="hint" style="margin-top:1rem;"><a href="{{ url_for('gear.index', retired=(0 if show_retired else 1)) }}">{{ 'Hide' if show_retired else 'Show' }} retired gear</a></p>{% endif %}
 
 {% if defaults.ride_lines or defaults.kit_lines %}
 <div class="card" id="defaults" style="margin-top:1.6rem;">
   <div class="card-title">Defaults for new activities</div>
   <p class="hint" style="margin:.1rem 0 .8rem;">Each new activity, from Garmin, a file, the phone or typed in, is put on the gear for its kind. A commute goes on the commute default whatever its sport. Ticking Commute or changing the sport later picks again, unless you chose the gear yourself.</p>
   <form method="POST" action="{{ url_for('gear.defaults_save') }}">
-    <input type="hidden" name="rider" value="{{ rid }}">
     <div class="defaults-grid">
       {% if defaults.ride_lines %}
       <div><h4>🚴 Rides</h4>
@@ -132,7 +128,6 @@
   </form>
   {% if defaults.plan %}
   <form method="POST" action="{{ url_for('gear.defaults_apply') }}" class="apply-defaults" data-confirm="Put these past activities on their default gear?">
-    <input type="hidden" name="rider" value="{{ rid }}">
     <div class="card-title" style="margin-top:1rem;">Past activities</div>
     <p class="hint" style="margin:.1rem 0 .4rem;">These defaults would give older activities different gear:</p>
     <ul class="plan">

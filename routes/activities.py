@@ -644,7 +644,7 @@ def bulk():
     db = get_db()
     try:
         res = _bulk.apply(db, action, ids, sport=request.form.get('sport'), bike_id=to_int(bike),
-                          rider_id=to_int(request.form.get('rider')), name=request.form.get('name'),
+                          name=request.form.get('name'),
                           commute=request.form.get('commute'), kit_id=to_int(kit))
     except ValueError as e:
         db.rollback()
@@ -659,7 +659,7 @@ def bulk():
             push_later(nutrition_only=True)
     except Exception:
         log.warning('Home Assistant update after a bulk edit failed', exc_info=True)
-    verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on', 'rider': 'Moved',
+    verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on',
             'rename': 'Renamed', 'dismiss': 'Cleared the flag on', 'commute': 'Marked', 'climb': "Used Strava's climb on",
             'elapsed': 'Used the elapsed time on'}[action]
     n = res['done']
@@ -681,15 +681,13 @@ def bulk():
 
 @bp.route('/bulk/options')
 def bulk_options():
-    """What the selection bar's pickers offer: this instance's riders, and each one's bikes and kit, the retired ones last (for old activities)."""
+    """What the selection bar's pickers offer: the sports, and your bikes and kit, the retired ones last (for old activities)."""
     from flask import jsonify
-    from services import bulk as _bulk, convert, gear, kit
-    db = get_db()
-    riders = [dict(r) for r in _bulk.own_riders(db)]
-    for r in riders:
-        r['bikes'] = [{'id': b['id'], 'name': b['name'] + (' (retired)' if b['archived'] else '')} for b in gear.list_bikes(db, r['id'], include_archived=True)]
-        r['kit'] = [{'id': k['id'], 'name': k['name'] + (' (retired)' if k['retiredOn'] else '')} for k in kit.list_kit(db, r['id'], include_retired=True)]
-    return jsonify({'riders': riders, 'sports': [{'value': s, 'label': lab, 'family': f['label']} for f in sports.tree() for s, lab in f['sports']]})
+    from services import gear, kit
+    db, rid = get_db(), whose.rider_id()
+    return jsonify({'bikes': [{'id': b['id'], 'name': b['name'] + (' (retired)' if b['archived'] else '')} for b in gear.list_bikes(db, rid, include_archived=True)],
+                    'kit': [{'id': k['id'], 'name': k['name'] + (' (retired)' if k['retiredOn'] else '')} for k in kit.list_kit(db, rid, include_retired=True)],
+                    'sports': [{'value': s, 'label': lab, 'family': f['label']} for f in sports.tree() for s, lab in f['sports']]})
 
 
 @bp.route('/bulk/download', methods=['POST'])

@@ -37,7 +37,7 @@ def _friends_autosync(app):
             with app.app_context():
                 from database import get_db
                 from services import features, jobs
-                from services.rider_mode import owner_rider_id
+                from services.whose import owner_rider_id
                 owner = owner_rider_id()                         # friends are the instance's until each user has their own (release G)
                 if owner is not None and not features.on('friends', owner):
                     continue                                     # Friends turned off in Settings: no sync until it's back on
@@ -151,7 +151,7 @@ def _mqtt_heartbeat(app):
                 sync_if_due(import_rider())
                 sync_weather_if_due()
                 from services.goal_model import auto_update
-                from services.rider_mode import owner_rider_id
+                from services.whose import owner_rider_id
                 auto_update(owner_rider_id())                 # the nutrition goals are the owner's until each rider has their own (release A4)
         except Exception:
             log.warning('Home Assistant / goal sweep in the heartbeat failed', exc_info=True)
@@ -178,7 +178,7 @@ def _garmin_heartbeat(app):
                     interval_hours = s['garminSyncHours'] or 0.5
                     from services import tasks
                     from services.garmin import sync_garmin, sync_garmin_activities, fetch_ride_hr, _client, health_days, device_upload
-                    from services.rider_mode import owner_rider_id
+                    from services.whose import owner_rider_id
                     rider_id = owner_rider_id()     # the one Garmin account is the owner's until each user connects their own (release A7)
                     task_id = tasks.start(get_db(), 'garmin_sync', 'Garmin sync')
                     result = []
@@ -302,7 +302,7 @@ def _garmin_history(app):
         try:
             with app.app_context():
                 from database import query_db
-                from services.rider_mode import owner_rider_id       # the Garmin account's rider: the owner's until release A7
+                from services.whose import owner_rider_id       # the Garmin account's rider: the owner's until release A7
                 s = query_db('SELECT garminEmail, garminPassword, garminHistoryFrom, garminHistoryDone, garminHistoryRetryAt, '
                              'garminWeightsDone, garminWeightsRetryAt FROM Settings WHERE id=1', one=True)
                 now = datetime.now(timezone.utc).isoformat(timespec='seconds')
@@ -689,11 +689,6 @@ def create_app():
         """feature('nutrition'): whether a switch in Settings → Features is on for the request's rider (services/features.py)."""
         from services import features
         return {'feature': features.Checker()}
-
-    @app.context_processor
-    def inject_rider_mode():
-        from services.rider_mode import multi_rider, owner_rider_id
-        return {'multi_rider': multi_rider(), 'owner_rider_id': owner_rider_id()}
 
     # Browsers ask for these at the site root whatever the page links (Safari tries both apple-touch-icon names, and a page
     # that isn't HTML has no <link> at all): answer with the files in static/ instead of a 404.

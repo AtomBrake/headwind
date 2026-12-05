@@ -32,8 +32,7 @@ def index():
     from services import strava_export
     from services import whose
     from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, sport_fix, sport_guess, tasks
-    riders = query_db('SELECT id, name FROM Rider ORDER BY isDefault DESC, name ASC')
-    return render_template('import.html', riders=riders, changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
+    return render_template('import.html', owner=whose.rider_id(), changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
                            binned=recently_deleted.listing(get_db()), bin_days=recently_deleted.DAYS,
                            garmin_changes=garmin_changes.pending(get_db()), garmin_check=tasks.last(get_db(), garmin_changes.TASK),
                            garmin_missing=garmin_changes.not_here(get_db()), garmin_deleted=garmin_changes.not_here(get_db(), deleted=True),
@@ -46,25 +45,6 @@ def index():
                            out_of_step=reimport.out_of_step(get_db()),
                            folder=import_folder.status(get_db()),
                            garmin_on=garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)))
-
-
-@bp.route('/import/folder/athlete', methods=['POST'])
-def folder_athlete():
-    """The athlete the auto-import folder (services/import_folder.py) imports for, from then on."""
-    from flask import abort, flash, redirect, url_for
-    from services import import_folder
-    db = get_db()
-    try:
-        rid = int(request.form.get('riderId') or 0)
-    except ValueError:
-        abort(400)
-    row = db.execute('SELECT name FROM Rider WHERE id=?', [rid]).fetchone()
-    if not row:
-        abort(400)
-    import_folder.set_rider(db, rid)
-    db.commit()
-    flash(f"Files in the folder are imported for {row['name']} from now on.", 'success')
-    return redirect(url_for('import_rides.index') + '#folder')
 
 
 @bp.route('/import/folder/check', methods=['POST'])
@@ -223,12 +203,7 @@ def upload():
         return jsonify(error='An import is already running')
 
     from services import strava_export, whose
-    try:
-        rider_id = int(request.form.get('riderId') or 0) or None
-    except ValueError:
-        rider_id = None
-    if rider_id is None:
-        rider_id = whose.rider_id()
+    rider_id = whose.rider_id()
 
     name_lower = f.filename.lower()
     is_single = name_lower.endswith(ACTIVITY_EXTENSIONS)

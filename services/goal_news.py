@@ -73,7 +73,7 @@ def _send(title, body, page, rider_id, kind):
 
 
 def _owner():
-    from services.rider_mode import owner_rider_id
+    from services.whose import owner_rider_id
     return owner_rider_id()
 
 

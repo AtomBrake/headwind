@@ -164,7 +164,6 @@ def index():
     last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
     from services import contacts, favourites, features, mail, notify, periods, privacy_zones, whose
     rid = whose.rider_id()
-    default_off = features.instance_default()
     email_cfg = mail.config(get_db(), row=s)
     return render_template('settings.html', s=s, openai_models=OPENAI_MODELS, zones=tz.names(), server_zone=tz.server_zone_name(),
                            claude_models=CLAUDE_MODELS, garmin_on=garmin.connected(s),
@@ -179,7 +178,6 @@ def index():
                            contacts=contacts.listing(get_db(), rid) if rid else [], max_contacts=contacts.MAX_CONTACTS,
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
                            feature_groups=features.groups(), features_set=features.stored(rid),
-                           features_default=default_off, features_default_labels=[features.BY_KEY[n].label for n in features.NAMES if n in default_off],
                            period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
                            ntfy=notify.config(s) if s else notify.config())
 
@@ -196,7 +194,7 @@ def _place_search_form(s):
 @bp.route('/features', methods=['POST'])
 def save_features():
     """Settings → Features (services/features.py): the request's rider's switches, from the boxes ticked (name=on). An upper switch's parts are
-    sent whether it's on or off, so they keep their own setting. With default=1, also what a new rider starts with."""
+    sent whether it's on or off, so they keep their own setting."""
     from services import features, whose
     rid = whose.rider_id()
     if rid is None:
@@ -204,8 +202,6 @@ def save_features():
     off = set(features.NAMES) - set(request.form.getlist('on'))
     db = get_db()
     features.save(db, rid, off)
-    if request.form.get('default') == '1':
-        features.save_default(db, off)
     db.commit()
     try:
         from services.mqtt import push_later            # Home Assistant: a switched-off feature's entities go, one switched on comes back
@@ -214,7 +210,7 @@ def save_features():
         log.warning('Home Assistant update after the feature switches changed failed', exc_info=True)
     eff = features.off(rid)
     flash('Features saved: ' + ('everything is on.' if not eff else ', '.join(features.BY_KEY[n].label for n in features.NAMES if n in eff)
-                                + ' turned off.') + (' New athletes start with these.' if request.form.get('default') == '1' else ''), 'success')
+                                + ' turned off.'), 'success')
     return redirect('/settings#features')
 
 
