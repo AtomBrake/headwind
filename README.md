@@ -725,7 +725,7 @@ To build the Docker image yourself:
 ```bash
 docker compose -f docker-compose.dev.yml up --build
 # multi-arch:
-docker buildx build --platform linux/amd64,linux/arm64 -t yourname/headwind:dev --push .
+docker buildx build --platform linux/amd64,linux/arm64 -t yourname/headwind:mybuild --push .
 ```
 
 ---
