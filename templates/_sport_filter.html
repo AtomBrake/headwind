@@ -1,8 +1,9 @@
 {# The sport filter (services/sport_filter): every sport is ticked to start with, and unticking one leaves it out of the totals, the charts and the list.
    The URL lists only the ones left out (skip=), so a sport that turns up later is shown. The boxes belong to the form named by form_id, wherever it is.
    A list opened by what it keeps (group=ride, only=Run: the "Only" links and the sidebar's favourites) keeps saying so until a box is changed.
-   The boxes are grouped by family (services/sports.TREE); a family of more than one sport has a box that ticks or unticks all of them (it isn't
-   sent: only the sports' boxes are). Commute (commute=only|no) is offered once there's a commute. #}
+   One chip a family (services/sports.TREE). Its box ticks or unticks the whole family (it isn't sent: only the sports' boxes are); its ▾ opens a
+   menu of the family's sports and its "Only" link, and what's ticked there applies when the menu closes (sport_filter.js). A family of one sport
+   is that sport's chip. Commute (commute=only|no) is offered once there's a commute. #}
 {% set many_sports = sf.sports | length > 1 %}
 {% if many_sports or sf.show_commute %}
 <div class="sport-include sport-filter">
@@ -10,20 +11,29 @@
   <span class="sport-include-label">Sports</span>
   {% if sf.keep %}<input type="hidden" form="{{ form_id }}" name="{{ sf.keep[0] }}" value="{{ sf.keep[1] }}" data-keep>{% endif %}
   {% for f in sf.tree %}
-  {% if f.sports | length > 1 %}
+  {% set only = sport_links[loop.index0] if sport_links else none %}
+  {% set total = f.sports | length %}
   {% set ticked = f.sports | rejectattr(0, 'in', sf.skip) | list | length %}
-  <span class="sport-family">
-    <label class="sport-family-box" title="Every kind of {{ f.label | lower }}"><input type="checkbox" form="{{ form_id }}" data-family="{{ f.key }}" {% if ticked %}checked{% endif %}{% if ticked and ticked < f.sports | length %} data-some{% endif %} data-change="sportFamilyTick(this)"> {{ f.icon }} {{ f.label }}</label>
-    {% for s, lab, n in f.sports %}
-    <label title="{{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport data-in="{{ f.key }}" value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportSkips(this.form, true); this.form.submit()"> {{ s | sport_icon }} {{ lab }}</label>
-    {% endfor %}
+  {% set n_all = f.sports | sum(attribute=2) %}
+  <span class="sport-family{{ ' sport-family-only' if only and only[3] }}">
+    {% if total > 1 %}
+    <label class="sport-family-box" title="Every kind of {{ f.label | lower }}: {{ n_all }} activit{{ 'y' if n_all == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-family="{{ f.key }}" {% if ticked %}checked{% endif %}{% if ticked and ticked < total %} data-some{% endif %} data-change="sportFamilyTick(this)"> {{ f.icon }} {{ f.label }}<span class="sport-family-count" data-count="{{ f.key }}"{% if ticked == total or not ticked %} hidden{% endif %}>{{ ticked }}/{{ total }}</span></label>
+    {% else %}{% set s, lab, n = f.sports[0] %}
+    <label class="sport-family-box" title="{{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportSkips(this.form, true); this.form.submit()"> {{ s | sport_icon }} {{ s | sport_label }}</label>
+    {% endif %}
+    {% if total > 1 or only %}
+    <details class="sport-menu" data-form="{{ form_id }}">
+      <summary aria-label="{{ f.label }}: the sports in it" title="{{ f.label }}: pick the sports"></summary>
+      <div class="sport-menu-list">
+        {% if total > 1 %}{% for s, lab, n in f.sports %}
+        <label title="{{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport data-in="{{ f.key }}" value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportMenuTick(this)"> {{ s | sport_icon }} {{ lab }}<span class="sport-menu-n">{{ n }}</span></label>
+        {% endfor %}{% endif %}
+        {% if only %}<a class="sport-only{{ ' active' if only[3] }}" href="{{ only[2] }}" title="Leave every other sport out">Only {{ only[0] | lower }}</a>{% endif %}
+      </div>
+    </details>
+    {% endif %}
   </span>
-  {% else %}{% for s, lab, n in f.sports %}
-  <label title="{{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportSkips(this.form, true); this.form.submit()"> {{ s | sport_icon }} {{ s | sport_label }}</label>
-  {% endfor %}{% endif %}
   {% endfor %}
-  {% if sport_links %}<span class="sport-only-sep"></span>{% endif %}
-  {% for label, icon, href, active in sport_links %}<a class="sport-only{{ ' active' if active }}" href="{{ href }}" title="Leave every other sport out">{{ icon }} Only {{ label | lower }}</a>{% endfor %}
   {% if sf.skip %}<button type="button" form="{{ form_id }}" class="sport-include-all" data-click="sportFilterAll(this.form)">Every sport</button>{% endif %}
   {% endif %}
   {% if sf.show_commute %}
