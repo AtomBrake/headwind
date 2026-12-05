@@ -12,6 +12,14 @@ set -e
 
 mkdir -p /data/avatars /app/.garmin_tokens 2>/dev/null || true   # /data/avatars is the target of /app/static/avatars
 
+# The old Windows app kept the Garmin sign-in inside its data folder, in garmin_tokens/. A data folder moved across as it was brings
+# that along: copy it to where the image looks, only while this container has no sign-in of its own. /data/garmin_tokens is left alone.
+if [ -n "$(ls -A /data/garmin_tokens 2>/dev/null)" ] && [ -z "$(ls -A /app/.garmin_tokens 2>/dev/null)" ]; then
+    if cp -Rp /data/garmin_tokens/. /app/.garmin_tokens/ 2>/dev/null; then
+        echo "Headwind: copied the Garmin sign-in from /data/garmin_tokens (the Windows app's layout) to /app/.garmin_tokens." >&2
+    fi
+fi
+
 run_as=""
 if [ "$(id -u)" = 0 ]; then
     uid=$(id -u headwind)

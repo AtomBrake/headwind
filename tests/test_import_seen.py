@@ -186,18 +186,6 @@ def test_reader_version_covers_the_code_the_parser_uses():
     assert {'services.reimport', 'routes.import_rides'} <= set(reimport.READER_MODULES)
 
 
-def test_reader_version_falls_back_to_the_release_without_source(monkeypatch):
-    monkeypatch.setattr(reimport, '_reader_version', None)
-    with_source = reimport.reader_version()
-    monkeypatch.setattr(reimport, '_reader_version', None)
-    monkeypatch.setattr(reimport.inspect, 'getsource', lambda m: (_ for _ in ()).throw(OSError('frozen')))
-    frozen = reimport.reader_version()
-    import version
-    monkeypatch.setattr(reimport, '_reader_version', None)
-    monkeypatch.setattr(version, '__version__', '9.9.9')
-    assert frozen != with_source and reimport.reader_version() != frozen     # the Windows build reads every file again on each release
-
-
 @pytest.mark.parametrize('kind', ['strava', 'files'])
 def test_an_activity_that_fails_half_way_leaves_nothing_behind(db, monkeypatch, kind):
     """The first activity is inserted, then a later step fails: what it wrote is rolled back, not committed along with the next one."""

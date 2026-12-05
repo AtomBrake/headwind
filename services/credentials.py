@@ -98,13 +98,22 @@ Login.__doc__ = ('The login in force: password_hash when it comes from .admin_lo
 MIN_PASSWORD = 10
 
 _unsaved = None      # the login file's contents when the data folder wouldn't take them: kept for the life of the process
-_generated = None    # the generated password in plain, while it's in force and this process made it (Windows tray, console)
+_generated = None    # the generated password in plain, while it's in force and this process made it (the console)
 _av = None           # (what it was worked out from, auth_version): see _av_key
 _sig_checked = None  # ((env_sig, the environment's credentials), whether they match): see _env_sig_matches
 
 
 def _env_creds():
     return f"{os.environ.get('APP_USERNAME', '')}\0{os.environ.get('APP_PASSWORD', '')}"
+
+
+def _same_env_creds(creds):
+    """creds and the ways of writing the same login: APP_USERNAME unset or blank is the username admin (_env_user), so a login saved
+    with it unset (python app.py, the old Windows app) still wins under docker-compose.yml, which sets APP_USERNAME=admin."""
+    user, pw = creds.split('\0', 1)
+    if (user.strip() or 'admin') == 'admin':
+        return list(dict.fromkeys([creds, f'\0{pw}', f'admin\0{pw}']))
+    return [creds]
 
 
 def _env_sig():
@@ -126,9 +135,9 @@ def _env_sig_matches(recorded):
     if _sig_checked and _sig_checked[0] == key:
         return _sig_checked[1]
     if '$' in recorded:
-        ok = check_password_hash(recorded, key[1])
+        ok = any(check_password_hash(recorded, c) for c in _same_env_creds(key[1]))
     else:
-        ok = hmac.compare_digest(recorded, _old_env_sig(key[1]))
+        ok = any(hmac.compare_digest(recorded, _old_env_sig(c)) for c in _same_env_creds(key[1]))
     _sig_checked = (key, ok)
     return ok
 
@@ -243,7 +252,7 @@ def check(username, password):
     return ok_u and ok_p
 
 
-def save_login(username, password, generated=False):
+def save_login(username, password):
     """Persist changed login details: blank keeps the current one. Records the environment credentials in force, so
     the saved login keeps winning until the operator changes the environment. Raises OSError if it can't be written."""
     global _unsaved, _generated, _av
@@ -254,19 +263,12 @@ def save_login(username, password, generated=False):
     else:
         pw_hash = cur.password_hash or generate_password_hash(cur.env_password)
     d = {'username': username or cur.username, 'password_hash': pw_hash, 'env_sig': _env_sig()}
-    if generated or (cur.generated and not password):
+    if cur.generated and not password:
         d['generated'] = True
     _write_private(_login_file(), json.dumps(d))
     _unsaved = None
     if password:
-        _generated = password if generated else None
-
-
-def new_password():
-    """A new random password in place of the current one, for someone at the server who has lost theirs (Windows tray)."""
-    pw = secrets.token_urlsafe(12)
-    save_login(None, pw, generated=True)
-    return pw
+        _generated = None
 
 
 def _av_key():

@@ -9,7 +9,7 @@ Design rules:
   while a bike chosen by hand stays.
 * Alerts are remembered per part/level/cycle, so each one fires once and resets when the part is checked or replaced. A bike with its warnings
   off (Bike.noWarnings) keeps its parts' wear on its page but raises no alert and stays off the due lists; a part's own notify only stops alerts.
-* Everything is plain sqlite + Pillow (no new dependencies), and no strftime('%-d'): this module must run unchanged inside the Windows .exe.
+* Everything is plain sqlite + Pillow (no new dependencies), and no strftime('%-d'): this module must run unchanged from source on Windows.
 """
 import io
 import logging

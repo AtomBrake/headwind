@@ -705,7 +705,7 @@ def create_app():
         name = 'favicon.ico' if request.path == '/favicon.ico' else 'apple-touch-icon.png'
         return send_from_directory(app.static_folder, name, max_age=86400)
 
-    # Packaged/desktop installs keep photos in the user's data folder instead of the app folder (AVATAR_DIR); serve them at
+    # With AVATAR_DIR (a test instance, the screenshots), photos live in that folder instead of the app folder; serve them at
     # the same /static/avatars/ URLs the templates already use.
     if os.environ.get('AVATAR_DIR'):
         from flask import send_from_directory

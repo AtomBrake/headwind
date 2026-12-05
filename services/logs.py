@@ -1,7 +1,6 @@
 """Logging for fault finding: one setup for the whole app, so a bug report can be traced from the logs instead of starting with "what did you click?".
 
-- Level and format from the environment: LOG_LEVEL (default INFO; DEBUG for a fault), LOG_FORMAT=json for one JSON object per line, and
-  LOG_CONSOLE_LEVEL to keep stderr quieter than the file (the Windows launcher's console).
+- Level and format from the environment: LOG_LEVEL (default INFO; DEBUG for a fault) and LOG_FORMAT=json for one JSON object per line.
 - A rotating file beside the database (logs/headwind.log, 5 MB × 5) as well as stderr, so a Pi user can send it without `docker logs`.
   LOG_DIR moves it; LOG_DIR=off turns it off.
 - Every line carries an id: the request's (also sent back as X-Request-Id and quoted on the error page) or a background job's (t<TaskLog id>,
@@ -216,7 +215,7 @@ class _SharedRotatingFileHandler(logging.handlers.RotatingFileHandler):
     def doRollover(self):
         try:
             import fcntl
-        except ImportError:                     # Windows: one process (windows_launcher.py)
+        except ImportError:                     # no fcntl (Windows, running from source: one process)
             return super().doRollover()
         with open(self.baseFilename + '.lock', 'a', encoding='utf-8') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -245,11 +244,7 @@ def setup(database=None):
         if type(h) is logging.StreamHandler:
             root.removeHandler(h)
 
-    stream = logging.StreamHandler()
-    console = (os.environ.get('LOG_CONSOLE_LEVEL') or '').strip().upper()
-    if isinstance(logging.getLevelName(console), int):
-        stream.setLevel(logging.getLevelName(console))
-    _handlers.append(stream)
+    _handlers.append(logging.StreamHandler())
     _file_path = None
     d = log_dir(database)
     if d:

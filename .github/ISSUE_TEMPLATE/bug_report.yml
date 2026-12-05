@@ -23,10 +23,11 @@ body:
     attributes:
       label: How do you run Headwind?
       options:
-        - Docker
+        - Docker on Linux
+        - Docker Desktop on Windows
+        - Docker Desktop or OrbStack on a Mac
         - Raspberry Pi
-        - Windows
-        - From source
+        - From source (development)
         - Other (say below)
     validations:
       required: true

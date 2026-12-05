@@ -4,8 +4,8 @@
     python3 scripts/github_release.py --notes <version>     # print the release notes only
 
 The notes are the version's CHANGELOG.md section. A beta is marked as a pre-release; a stable is marked Latest if it's the newest stable
-(a fix to an older one isn't). The Windows build (windows.yml) may have made the Release already, as a draft to attach its zip to: it's
-published here with the same notes. The update check reads published Releases only (routes/settings.version_check), so nobody is told
+(a fix to an older one isn't). A Release that's there already (the job run again, or a draft made by hand) is published here with the
+same notes. The update check reads published Releases only (routes/settings.version_check), so nobody is told
 about a version before its image can be pulled.
 """
 import os
