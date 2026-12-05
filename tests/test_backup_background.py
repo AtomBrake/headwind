@@ -154,13 +154,13 @@ def test_the_download_refuses_a_name_it_didnt_make(setup):
 
 def test_a_failed_run_shows_on_the_tasks_page_and_leaves_no_half_written_zip(setup, monkeypatch):
     path, app = setup
-    real = backup._files
+    real = backup.files
 
     def files(*a):
-        it = real(*a)
+        it = iter(real(*a))
         yield next(it)
         raise OSError('No space left on device')
-    monkeypatch.setattr(backup, '_files', files)
+    monkeypatch.setattr(backup, 'files', files)
     c = _client(app)
     c.post('/settings/backup/export')
     jobs.run_queued(app)

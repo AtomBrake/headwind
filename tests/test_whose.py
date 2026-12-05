@@ -134,7 +134,8 @@ def test_the_dashboard_falls_back_to_your_own(app):
 
 
 # What may still say which rider is the owner: whose itself, and the two it asks
-OWNER_LOOKUP_OK = {'services/whose.py', 'services/rider_mode.py', 'services/page_facts.py'}
+OWNER_LOOKUP_OK = {'services/whose.py', 'services/rider_mode.py', 'services/page_facts.py',
+                   'services/athlete_move.py'}     # makes the moved athlete the owner of their copy; looks nobody up
 OWNER_LOOKUP = re.compile(r'isDefault\s*=\s*1', re.IGNORECASE)
 FIRST_BY_DEFAULT = re.compile(r'isDefault\s+DESC.*LIMIT\s+1', re.IGNORECASE | re.DOTALL)     # the first rider, owner first: within one string
 # The routes that may ask for the instance's owner by name: a friend's Headwind reading the feed, where nobody here is signed in

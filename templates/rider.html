@@ -250,6 +250,44 @@
 {% include '_bulk_bar.html' %}
 {% endif %}
 
+{% if multi_rider and movable %}
+<!-- Move to their own Headwind (services/athlete_move.py) -->
+<div class="card" id="move" style="margin-top:1.5rem;">
+  <div class="card-title">Move {{ rider.name }} to their own Headwind</div>
+  <ol style="margin:0 0 1rem; padding-left:1.25rem; line-height:1.6; font-size:0.875rem;">
+    <li><strong>Make the zip</strong> below: a backup that holds {{ rider.name }} alone, as its owner, with their activities and photos, gear,
+      food, weigh-ins, goals, challenges, routes, contacts and privacy zones. Nothing changes here.</li>
+    <li><strong>Start a second Headwind</strong>, a container with its own port and data folder. On the first page of its setup wizard, under
+      <em>or restore from a backup</em>, choose <strong>Upload Backup</strong> and give it the zip.</li>
+    <li><strong>Once {{ rider.name }}'s activities are there, delete them here</strong> with <strong>Delete Athlete</strong> at the top of this
+      page.</li>
+  </ol>
+  <p class="hint" style="margin:0 0 1rem;">The zip leaves out what is this Headwind's own: friends, paired phones, feed codes, the Garmin account,
+    the import folder, live tracking links, the outside address, Home Assistant and MQTT, API keys and the mail server, and the owner's body
+    details and goals. The new Headwind asks for what it needs. To see each other's activities, link the two as friends.</p>
+  {% if move_job.state == 'running' %}
+  <p style="margin:0 0 1rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;"
+     data-poll="{{ url_for('riders.move_status', rid=rider.id) }}">Making the zip: <span id="moveProgress">{{ move_job.progress or 'starting' }}</span>…
+    You can leave this page: the zip is offered here, and at the top of whatever page you're on, when it's ready.</p>
+  {% elif move_job.state == 'ready' %}
+  <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0 0 1rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
+    <span style="flex:1 1 12rem;"><strong>The zip is ready</strong> ({{ move_job.size_text }}). It's kept here for a day, or until another move
+      is made.</span>
+    <a class="btn btn-primary" href="{{ move_job.url }}">Download</a>
+    <form method="POST" action="{{ url_for('riders.move_delete', rid=rider.id) }}" style="margin:0;"><button class="btn btn-danger-quiet">Delete it</button></form>
+  </div>
+  {% elif move_job.state == 'failed' %}
+  <p class="hint" style="margin:0 0 1rem; color:var(--danger-text);">The last try failed: {{ move_job.error }}. The
+    <a href="{{ url_for('tasks.index') }}">Tasks page</a> has its log lines.</p>
+  {% endif %}
+  {% if move_job.state != 'running' %}
+  <form method="POST" action="{{ url_for('riders.move', rid=rider.id) }}" data-busy="Starting…">
+    <button class="btn btn-secondary">Make the zip</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
 {% endblock %}
 
 {% block scripts %}
@@ -258,4 +296,5 @@
   .two-col-grid { grid-template-columns: 1fr !important; }
 }
 </style>
+<script src="{{ url_for('static', filename='js/rider.js') }}"></script>
 {% endblock %}
