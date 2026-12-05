@@ -659,7 +659,9 @@ def detail(rid):
 
     from services import gear as gear_svc
     rider_bikes = gear_svc.list_bikes(get_db(), rid)
+    from services import friend_rides
     return render_template('rider.html', rider=rider, totals=totals, rider_bikes=rider_bikes,
+                           friend_rider=friend_rides.is_friend_rider(get_db(), rid),
                            recent=recent, seg_prs=seg_prs,
                            best_by_dist=best_by_dist, brackets=brackets, sport_bests=sport_bests,
                            badges=badges)
@@ -749,43 +751,17 @@ def edit(rid):
 
 @bp.route('/athletes/<int:rid>/delete', methods=['POST'])
 def delete(rid):
+    """Delete an athlete who lives here and everything of theirs (services/athlete_data.py). Never the owner, and never a friend's athlete:
+    friend sync would bring their activities back. Removing the friend on Friends takes those."""
     db  = get_db()
     rider = db.execute('SELECT isDefault FROM Rider WHERE id=?', [rid]).fetchone()
     if not rider:
         abort(404)
-    if rider['isDefault']:
-        abort(400)  # never delete the owner
-
-    # Only this rider's efforts go; other riders' efforts on the same segments stay, and PRs are recomputed
-    from services.segments import _refresh_prs
-    seg_ids = [r[0] for r in db.execute(
-        'SELECT DISTINCT e.segmentId FROM SegmentEffort e JOIN Activity a ON a.id=e.activityId WHERE a.riderId=?', [rid])]
-    db.execute('DELETE FROM SegmentEffort WHERE activityId IN (SELECT id FROM Activity WHERE riderId=?)', [rid])
-    from services import best_efforts
-    best_efforts.delete_for(db, 'activityId IN (SELECT id FROM Activity WHERE riderId=?)', [rid])
-    db.execute('DELETE FROM ActivityMemory WHERE activityId IN '
-               '(SELECT id FROM Activity WHERE riderId=?)', [rid])
-    db.execute('DELETE FROM SportEffort WHERE activityId IN '
-               '(SELECT id FROM Activity WHERE riderId=?)', [rid])          # their run and swim best times
-    from services import photos
-    photos.delete_for(db, [r[0] for r in db.execute('SELECT id FROM Activity WHERE riderId=?', [rid])], current_app.config['DATABASE'])
-    from services import recently_deleted                                         # nothing of theirs to restore any more
-    recently_deleted.empty(db, [b['id'] for b in recently_deleted.listing(db) if b['riderId'] == rid], current_app.config['DATABASE'])
-    from services import strava_export
-    strava_export.forget(db, current_app.config['DATABASE'], rid)                 # their Strava export kept for Import again
-    strava_export.forget_read(db, rid)
-    from services import goals
-    goals.forget_rider(db, rid)
-    from services import feed_tokens
-    feed_tokens.forget_rider(db, rid)
-    db.execute('DELETE FROM PlannedRoute WHERE riderId=?', [rid])                # their routes in the planner
-    db.execute('DELETE FROM Activity WHERE riderId=?', [rid])
-    from services import features
-    features.forget_rider(db, rid)                                               # their feature switches (RiderSettings)
-    db.execute('DELETE FROM Rider WHERE id=?', [rid])
-    for sid in seg_ids:
-        _refresh_prs(db, sid)
-    db.commit()
+    from services import friend_rides
+    if rider['isDefault'] or friend_rides.is_friend_rider(db, rid):
+        abort(400)
+    from services import athlete_data
+    athlete_data.delete_athlete(db, rid, current_app.config['DATABASE'], _avatar_dir())
     return redirect(url_for('riders.index'))
 
 

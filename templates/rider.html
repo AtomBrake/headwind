@@ -6,9 +6,9 @@
 
 {% block parent %}{% if multi_rider %}<a href="{{ url_for('riders.index') }}">Athletes</a>{% endif %}{% endblock %}
 {% block topbar_actions %}
-  {% if multi_rider and not rider.isDefault %}
+  {% if multi_rider and not rider.isDefault and not friend_rider %}
   <form method="POST" action="{{ url_for('riders.delete', rid=rider.id) }}" style="display:inline;"
-        data-confirm="Delete {{ rider.name }} and all their activities and segment times? This cannot be undone.">
+        data-confirm="Delete {{ rider.name }} and everything of theirs: activities, photos, gear, food, weight, goals and challenges? This cannot be undone.">
     <button class="btn btn-danger">Delete Athlete</button>
   </form>
   {% endif %}
