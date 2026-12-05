@@ -335,6 +335,25 @@ def _storm_check(app):
         woken = storms.WAKE.wait(3600)
 
 
+def _import_folder(app):
+    """The auto-import folder (services/import_folder.py): a look every minute, or straight away after the Import page's Check now. Not started
+    when HEADWIND_IMPORT_DIR is unset."""
+    from services import import_folder
+    if not import_folder.folder():
+        return
+    log.info('Auto-import folder: watching %s', import_folder.folder())
+    watcher = import_folder.Watcher()
+    woken = import_folder.WAKE.wait(30)         # let the app start
+    while True:
+        import_folder.WAKE.clear()
+        try:
+            with app.app_context():
+                watcher.run(get_db(), quick=woken)
+        except Exception:
+            log.warning('Auto-import folder: the look failed', exc_info=True)
+        woken = import_folder.WAKE.wait(import_folder.POLL_S)
+
+
 def create_app():
     app = Flask(__name__)
     from services import trusted_proxy
@@ -751,7 +770,8 @@ def create_app():
 
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
-    idle check, the Garmin history, MQTT commands, the friends' automatic sync and the weekly named-storm check; in demo mode only its nightly reset. The worker starts them
+    idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly named-storm check and the auto-import folder; in demo
+    mode only its nightly reset. The worker starts them
     (services/worker.py), never the web server, so each runs once however many processes serve pages."""
     from services import demo as _demo
     threading.Thread(target=_track_summaries, args=(app,), daemon=True).start()
@@ -765,6 +785,7 @@ def start_loops(app):
     threading.Thread(target=__import__('services.mqtt_commands', fromlist=['run']).run, args=(app,), daemon=True).start()
     threading.Thread(target=_friends_autosync, args=(app,), daemon=True).start()
     threading.Thread(target=_storm_check,      args=(app,), daemon=True).start()
+    threading.Thread(target=_import_folder,    args=(app,), daemon=True).start()
 
 
 if __name__ == '__main__':

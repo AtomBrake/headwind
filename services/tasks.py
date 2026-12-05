@@ -301,6 +301,22 @@ def overview(db):
     except Exception:
         log.debug('Import card on the Tasks page failed', exc_info=True)
 
+    # The auto-import folder (services/import_folder.py), when HEADWIND_IMPORT_DIR sets one: a loop of the worker's looks in it every minute
+    try:
+        from services import import_folder
+        f = import_folder.status(db)
+        if f:
+            run = last(db, 'import_folder')
+            if f['error']:
+                jobs.append(_card('Auto-import folder', 'failed', f"{f['error']} Headwind keeps looking every minute.", f['lookedAt'],
+                                  {'url': '/import#folder', 'label': 'Open'}))
+            else:
+                said = f"Last time: {run['result']}." if run else 'Nothing imported from it yet.'
+                jobs.append(_card('Auto-import folder', 'done' if f['lookedAt'] else 'idle', f"Watching {f['path']}. {said}", f['lookedAt'],
+                                  {'url': '/import#folder', 'label': 'Open'}))
+    except Exception:
+        log.debug('Auto-import folder card on the Tasks page failed', exc_info=True)
+
     # Files being made to download (services/downloads.py): a backup started on Settings, the copy for troubleshooting below
     from services import downloads
     for d in downloads.jobs().values():

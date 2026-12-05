@@ -277,17 +277,10 @@ The order: the dev branch and the channels, then the first stable release.
   - [ ] How far back: the same choice as Garmin's "How much of your past health data…" (`templates/settings.html`).
   - [ ] Tests (`tests/test_apple_health_import.py`) on a small hand-made zip: a ride with a route and heart rate, an indoor strength workout, one from Headwind (skipped), a Garmin copy of an existing ride (set aside), an unknown type (Other), overlapping iPhone and Watch steps, and a night of sleep from two sources. Then try it against a real export on the local instance.
 
-- [ ] **Auto-import folder** — watch a folder (Dropbox, Syncthing or a NAS directory) and import any ride added to it. This covers Wahoo, Hammerhead, Zwift and Coros through their auto-export features, with no need for their APIs.
-  - [ ] Folder path (and the rider it imports for) set in Settings or with a `HEADWIND_IMPORT_DIR` env setting. Poll from a background thread like `_mqtt_heartbeat` rather than relying on inotify, which doesn't fire on network mounts.
-  - [ ] Accept the same files as `routes/import_rides.py` (`.fit`, `.gpx`, `.gz`, zip) and reuse `_process_single_file` / `_insert`, so `services/duplicates.py` and `services/ingest.py` `after_ride_added` still run.
-  - [ ] Wait until a file has stopped growing before reading it, so half-synced files aren't picked up.
-  - [ ] Remember files already seen (path + size + mtime) so nothing is imported twice, and move each file to `imported/` or `failed/` afterwards.
-  - [ ] Show the last scan, the import count and any errors on the Import page.
-
 - [ ] **Investigate other sources: Wahoo, Coros and the rest.** Activities arrive today from Garmin Connect (`services/garmin.py`, through the unofficial `garminconnect` login), a Strava export (`_process_strava_export` in `routes/import_rides.py`), files (`.fit`, `.gpx`, `.tcx`, zips: `_process_single_file`), the phone and Watch (`routes/api_v1.py`) and friends. Someone on a Wahoo head unit or a Coros watch (common with runners) has to export files by hand or go through Strava. Find out, for each, what a sync would take before building any:
   - [ ] For each source: is the API open, or partner-only and needing approval (an app per self-hosted instance may not be allowed); OAuth app versus a personal key; push (webhooks need an address the service can reach, which most instances don't have) versus polling; the original FIT file or only a summary; how far back history goes; and whether health data (sleep, HRV, weight) comes too.
   - [ ] Wahoo (the Cloud API: workouts and their FIT files), Coros, Polar (AccessLink), Suunto, Hammerhead Karoo, and intervals.icu, which already gathers from most of these and has a personal API key, so one integration might cover several devices.
-  - [ ] Where there's no usable API, check each one's auto-export (to Dropbox and the like) instead, which **Auto-import folder** above would pick up.
+  - [ ] Where there's no usable API, check each one's auto-export (to Dropbox and the like) instead, which the auto-import folder (`HEADWIND_IMPORT_DIR`, services/import_folder.py) picks up.
   - [ ] How a new source fits in: an id prefix of its own like `garmin_` (and a link on the ride page in `services/origin.py`), the duplicate check when the same ride also comes from Garmin or Strava (`services/duplicates.py`), and noticing edits and deletions as `services/garmin_changes.py` does for Garmin.
   - [ ] Write up what was found here and pick which to build first.
 
