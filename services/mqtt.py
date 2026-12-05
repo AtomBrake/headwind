@@ -296,8 +296,7 @@ def _fmt_duration(secs):
 
 def sensor_rider():
     """Whose figures the sensors show: the instance's owner (rider_mode.owner_rider_id), whoever is signed in. push_update,
-    push_update_nutrition and the Settings button ask once and hand it down; nothing below looks a rider up. Each user turning on a set of
-    entities of their own is planned (docs/MULTI-USER-PLAN.md, C7), and this is where the riders to publish for will come from."""
+    push_update_nutrition and the Settings button ask once and hand it down; nothing below looks a rider up."""
     from services.rider_mode import owner_rider_id
     return owner_rider_id()
 

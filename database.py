@@ -1543,7 +1543,7 @@ def _step_12(db):
 
 
 def _step_13(db):
-    """RiderSettings: each rider's own preferences (docs/MULTI-USER-PLAN.md, decision 3 and A4), one row per rider, made when one is first
+    """RiderSettings: each rider's own preferences, one row per rider, made when one is first
     saved. A rider with no row, or a NULL column, takes the instance's default from the Settings column of the same name.
     featuresOff: the features switched off (services/features.py), a JSON list of names (NULL in Settings: everything on).
     periodMode and weekStart: whether "this week" and "this month" are the past 7 and 28 days ('rolling') or calendar weeks and months

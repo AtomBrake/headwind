@@ -1,8 +1,8 @@
-"""Whose data a request is about: the one place that decides it (docs/MULTI-USER-PLAN.md, release A1). A route never picks a rider itself.
+"""Whose data a request is about: the one place that decides it. A route never picks a rider itself.
 
-rider_id() is the rider the request is about. Today that's the owner (the isDefault rider); once there are logins (release C) it's the signed-in
-user's. So a caller mustn't take it to mean "the owner": for "is this the owner?" on screen there's page_facts' ownerId, and for what really
-belongs to the instance (the feed a friend's Headwind reads, the Home Assistant sensors) there's rider_mode.owner_rider_id().
+rider_id() is the rider the request is about: the owner (the isDefault rider), since each Headwind is one person's. For "is this the owner?"
+on screen there's page_facts' ownerId, and for what really belongs to the instance (the feed a friend's Headwind reads, the Home Assistant
+sensors) there's rider_mode.owner_rider_id().
 
 viewable(want) says whether ?rider=N, or a form's rider, may be shown, and how.
 

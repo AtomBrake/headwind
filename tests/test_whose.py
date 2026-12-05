@@ -1,5 +1,5 @@
-"""services/whose.py: the one place that decides whose data a request is about (docs/MULTI-USER-PLAN.md, release A1). rider_id() is the owner
-for now and raises outside a request; viewable(want) gives today's answers for ?rider=N, a form's rider and the dashboard's ?rider=friends.
+"""services/whose.py: the one place that decides whose data a request is about. rider_id() is the owner
+and raises outside a request; viewable(want) gives today's answers for ?rider=N, a form's rider and the dashboard's ?rider=friends.
 And a guard: no owner lookup of its own creeps back into routes/ or services/. Full app, throwaway DB."""
 import io
 import os
