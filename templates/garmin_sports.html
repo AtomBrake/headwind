@@ -33,31 +33,53 @@
 </div>
 
 {% if fixes %}
-<form method="POST" action="{{ url_for('garmin.sports_apply') }}" class="card"
-      data-submit="confirmSportFixes(this)">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+<form method="POST" action="{{ url_for('garmin.sports_apply') }}" class="card" data-submit="confirmSportFixes(this)">
+  <div class="fix-head">
     <div class="card-title" style="margin:0;">{{ fixes | length }} with the wrong sport</div>
-    <label class="check" style="margin:0;">
-      <input type="checkbox" checked data-change="tickAllRides(this)"> All
-    </label>
+    <div class="fix-all">Every one:
+      <button type="button" class="btn btn-secondary btn-sm" data-click="pickAll(this, 'change')">Change</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-click="pickAll(this, 'keep')">Keep</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-click="pickAll(this, 'later')">Decide later</button>
+    </div>
   </div>
+  <p class="hint" style="margin:0.25rem 0 0;">
+    Pick for each one. <strong>Change</strong> gives it the sport Garmin recorded. <strong>Keep</strong> leaves it as it is, and it isn't suggested again.
+    <strong>Decide later</strong> leaves it on this list. Nothing happens until you press the button at the bottom.
+  </p>
   {% for sport, group in fixes | groupby('newSport') %}
-  <div style="margin-top:0.75rem; font-size:0.8125rem; font-weight:600; color:var(--text-muted);">{{ sport | sport_icon }} {{ sport | sport_label }} ({{ group | length }})</div>
-  {% for f in group %}
-  <label class="check" style="margin:0; padding:0.4rem 0; border-top:1px solid var(--divider);">
-    <input type="checkbox" name="ride" value="{{ f.activityId }}"{% if f.parked %} data-parked{% endif %} checked>
-    <span style="flex:1; min-width:0;">
-      <a href="/activities/{{ f.activityId }}" style="color:var(--text);">{{ f.startDateLocal | fmt_date }} · {{ f.name or 'Activity' }}</a>
-      <span style="color:var(--text-muted);"> · {{ f.distance | fmt_dist }} · saved as {{ f.oldSport }}, Garmin says {{ f.typeKey | replace('_', ' ') }}</span>
-      {% if f.parked %}<br><span style="color:var(--text-muted);">Another recording of this session is set aside under it and will be removed too ·
-        <a href="{{ url_for('activities.view_duplicate', rid=f.activityId) }}">view</a> ·
-        <a href="{{ url_for('activities.view_duplicate', rid=f.activityId, compare=1) }}">compare</a></span>
-      {% elif f.error %}<br><span style="color:var(--warning);">{{ f.error }}</span>{% endif %}
-    </span>
-  </label>
+  <div class="fix-group">
+    <div class="fix-group-head">
+      <span>{{ sport | sport_icon }} Garmin says {{ sport | sport_label }} ({{ group | length }})</span>
+      {% if group | length > 1 %}<span class="fix-all">These:
+        <a href="#" data-click="pickAll(this, 'change')">change</a> ·
+        <a href="#" data-click="pickAll(this, 'keep')">keep</a> ·
+        <a href="#" data-click="pickAll(this, 'later')">later</a></span>{% endif %}
+    </div>
+    {% for f in group %}
+    <div class="fix-row">
+      <div class="fix-what">
+        <a href="/activities/{{ f.activityId }}" style="color:var(--text);">{{ f.startDateLocal | fmt_date }} · {{ f.name or 'Activity' }}</a>
+        <span class="muted"> · {{ f.distance | fmt_dist }}</span>
+        <div>Saved as <strong>{{ f.oldSport | sport_label }}</strong>; Garmin recorded <strong>{{ f.typeKey | replace('_v2', '') | replace('_', ' ') }}</strong>.</div>
+        <div class="muted">Change makes it {{ sport | sport_label }}. {{ f.effect }}</div>
+        {% if f.parked %}<div class="fix-warn">Another recording of this session is set aside under it. Change removes that recording too ·
+          <a href="{{ url_for('activities.view_duplicate', rid=f.activityId) }}">view</a> ·
+          <a href="{{ url_for('activities.view_duplicate', rid=f.activityId, compare=1) }}">compare</a></div>{% endif %}
+        {% if f.error %}<div class="fix-warn">{{ f.error }}</div>{% endif %}
+      </div>
+      <div class="seg-tabs fix-pick" role="radiogroup" aria-label="{{ f.name or 'Activity' }}">
+        <label class="seg-btn"><input type="radio" name="pick:{{ f.activityId }}" value="change"{% if f.parked %} data-parked{% endif %} data-change="countPicks()">Change to {{ sport | sport_label }}</label>
+        <label class="seg-btn"><input type="radio" name="pick:{{ f.activityId }}" value="keep" data-change="countPicks()">Keep as {{ f.oldSport | sport_label }}</label>
+        <label class="seg-btn"><input type="radio" name="pick:{{ f.activityId }}" value="later" data-change="countPicks()" checked>Decide later</label>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
   {% endfor %}
-  {% endfor %}
-  <div style="margin-top:1rem;"><button class="btn btn-primary" type="submit">Apply the ticked changes</button></div>
+  <div class="fix-foot">
+    <button class="btn btn-primary" type="submit" id="fixSave" disabled>Pick what to do with each one</button>
+    <span class="hint" id="fixLater" style="margin:0;"></span>
+  </div>
 </form>
 {% endif %}
 {% endblock %}

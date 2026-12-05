@@ -159,7 +159,7 @@ def test_a_proposal_kept_or_made_stale_is_not_offered(db):
     _seen(db, '1', 'e_bike_fitness')
     _seen(db, '2', 'mountain_biking')
     sport_fix.from_seen(db)
-    sport_fix.apply(db, 1, [])                           # nothing ticked: both kept as they are
+    sport_fix.apply(db, 1, [], ['garmin_1', 'garmin_2'])     # both kept as they are
     assert sport_fix.from_seen(db) == {} and sport_fix.count(db, 1) == 0
     db.execute('DELETE FROM SportFix')
     sport_fix.from_seen(db)
