@@ -14,8 +14,8 @@ emptied when the row they name goes. FILES are the files rows name, in the folde
 It works in two directions:
   delete_athlete(db, rid, ...)  everything of one athlete goes (Delete athlete), with the clean-up the services do for themselves first.
   keep_only(db, rid)            on a copy of the database: every row that is anyone else's goes, so only that athlete's are left, with what's
-                                shared and the instance's. For moving an athlete to a Headwind of their own (TODO, step 2 of "Make each
-                                container truly one person"); it deletes rows only.
+                                shared and the instance's. For moving an athlete to a Headwind of their own (services/athlete_move.py, which
+                                resets the instance's part); it deletes rows only.
 
 Nothing turns SQLite's foreign keys on here, so the links are the only thing that says what goes with what."""
 import logging

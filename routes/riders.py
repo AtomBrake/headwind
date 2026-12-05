@@ -659,9 +659,10 @@ def detail(rid):
 
     from services import gear as gear_svc
     rider_bikes = gear_svc.list_bikes(get_db(), rid)
-    from services import friend_rides
+    from services import athlete_move, friend_rides
     return render_template('rider.html', rider=rider, totals=totals, rider_bikes=rider_bikes,
                            friend_rider=friend_rides.is_friend_rider(get_db(), rid),
+                           movable=not athlete_move.refused(get_db(), rid), move_job=athlete_move.status(rid),
                            recent=recent, seg_prs=seg_prs,
                            best_by_dist=best_by_dist, brackets=brackets, sport_bests=sport_bests,
                            badges=badges)
@@ -763,6 +764,51 @@ def delete(rid):
     from services import athlete_data
     athlete_data.delete_athlete(db, rid, current_app.config['DATABASE'], _avatar_dir())
     return redirect(url_for('riders.index'))
+
+
+@bp.route('/athletes/<int:rid>/move', methods=['POST'])
+def move(rid):
+    """Start the zip that moves an athlete who lives here to a Headwind of their own (services/athlete_move.py), in the background. Never the
+    owner, and never a friend's athlete. The athlete's page shows how it's going and offers it."""
+    from services import athlete_move
+    db = get_db()
+    no = athlete_move.refused(db, rid)
+    if no:
+        abort(no[0])
+    if not athlete_move.start(db, rid, current_app.config['DATABASE'], _avatar_dir()):
+        flash('A move is already being made: wait for it to finish, then start this one.', 'error')
+    return redirect(athlete_move.page(rid))
+
+
+@bp.route('/athletes/<int:rid>/move/status')
+def move_status(rid):
+    from flask import jsonify
+    from services import athlete_move
+    return jsonify(athlete_move.status(rid))
+
+
+@bp.route('/athletes/move/download/<name>')
+def move_download(name):
+    """The finished zip, by the name its job gave it: never a path from the request."""
+    from flask import send_file
+    from services import athlete_move, downloads
+    made = downloads.ready(athlete_move.KIND)
+    if not made:
+        flash('That zip is no longer kept: make it again.', 'error')
+        return redirect(url_for('riders.index'))
+    if name != made[1]:
+        abort(404)
+    downloads.dismiss(athlete_move.KIND)            # fetched: the pill's notice has done its job
+    return send_file(made[0], mimetype='application/zip', as_attachment=True, download_name=made[1])
+
+
+@bp.route('/athletes/<int:rid>/move/delete', methods=['POST'])
+def move_delete(rid):
+    """Delete the finished zip now, rather than in a day."""
+    from services import athlete_move, downloads
+    if athlete_move.status(rid)['state'] != 'none':
+        downloads.discard(athlete_move.KIND)
+    return redirect(athlete_move.page(rid))
 
 
 @bp.route('/athletes/create', methods=['POST'])

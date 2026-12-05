@@ -59,7 +59,7 @@ ALLOWED_WRITES = {
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
     'friends.connect_relay', 'friends.connect_answer',
-    'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'route_builder.export_saved', 'import_rides.api_upload_ride',
+    'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
     'tasks.index', 'tasks.background', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',

@@ -34,17 +34,21 @@ KIND = 'backup'                 # its job in services/downloads.py
 _FOLDERS = (('avatars', _AVATAR_RE), ('foodimg', _FOODIMG_RE), ('bikeimg', _BIKEIMG_RE), ('rideimg', _RIDEIMG_RE))
 
 
-def _files(database, avatar_dir):
-    """(path, name in the zip) of every photo a restore reads back. Only names it accepts, so nothing else lying in those folders (an
-    earlier backup among them) goes in."""
+def files(database, avatar_dir, only=None):
+    """(path, name in the zip) of every photo a restore reads back, from the folders beside `database`. Only names it accepts, so nothing
+    else lying in those folders (an earlier backup among them) goes in. only: {folder: names}, the files to take (athlete_data.files);
+    every one there is when None."""
     base = os.path.dirname(os.path.abspath(database))
+    out = []
     for folder, pattern in _FOLDERS:
         src = avatar_dir if folder == 'avatars' else os.path.join(base, folder)
         if os.path.isdir(src):
-            for name in sorted(os.listdir(src)):
+            names = os.listdir(src) if only is None else (only.get(folder) or ())
+            for name in sorted(names):
                 path = os.path.join(src, name)
                 if pattern.match(f'{folder}/{name}') and os.path.isfile(path):
-                    yield path, f'{folder}/{name}'
+                    out.append((path, f'{folder}/{name}'))
+    return out
 
 
 @downloads.maker(KIND)
@@ -52,9 +56,10 @@ def _make(args, work_dir, report):
     return build(args['database'], work_dir, args['avatars'], key=args.get('key'), report=report)
 
 
-def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None: None):
+def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None: None, photos=None):
     """Write the backup zip into work_dir and return its path: a snapshot of the database through SQLite's backup API, the photos, and
-    the secrets key when `key` (its path) is given. report(text, pct) is told how far it's got."""
+    the secrets key when `key` (its path) is given. report(text, pct) is told how far it's got. photos: (path, name in the zip) of the
+    ones to add (files(..., only=...)); every one beside the database when None."""
     report('Copying the database')
     snap = os.path.join(work_dir, 'headwind.db')
     src = sqlite3.connect(database, timeout=60)
@@ -69,7 +74,7 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
         dst.commit()
     finally:
         dst.close()
-    files = list(_files(database, avatar_dir))
+    photos = list(files(database, avatar_dir) if photos is None else photos)
     zip_path = os.path.join(work_dir, 'headwind-backup.zip')
     # Level 1: on a 1.5 GB database the default level took about 60 s and this 7 s, for a zip 13% bigger. Photos are JPEGs already:
     # stored as they are, as deflating them again only costs time.
@@ -79,10 +84,10 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
         os.remove(snap)
         if key:
             zf.write(key, SECRETS_KEY)
-        for i, (path, name) in enumerate(files, 1):
+        for i, (path, name) in enumerate(photos, 1):
             zf.write(path, name, compress_type=zipfile.ZIP_STORED if name.endswith('.jpg') else None)
-            if i % 25 == 0 or i == len(files):
-                report(f'Database copied, files {i:,} of {len(files):,}', round(i / len(files) * 100))
+            if i % 25 == 0 or i == len(photos):
+                report(f'Database copied, files {i:,} of {len(photos):,}', round(i / len(photos) * 100))
     return zip_path
 
 
