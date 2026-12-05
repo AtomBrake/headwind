@@ -1,14 +1,14 @@
 {# One activity in a list: sport icon, name, then date, distance, time, speed or pace by sport, and the climb where the sport has one.
    The one row for every list of activities (dashboard, Activities, a bike's or kit's page, a rider's page): docs/UI.md.
    {% from '_activity_row.html' import activity_row %}, then {{ activity_row(a) }}; date=false where a day heading already gives the date,
-   more=[…] for extra figures on the second line, and {% call activity_row(a) %}…{% endcall %} for controls at the end of the row.
+   more=[…] for extra figures on the second line, link=false where the activity doesn't open (a leftover athlete's page), and {% call activity_row(a) %}…{% endcall %} for controls at the end of the row.
    The whole row opens the activity; it is a [data-pick] row for the Select bar (static/js/bulk.js) inside a [data-pick-list]. #}
-{% macro activity_row(a, date=true, more=[]) %}
+{% macro activity_row(a, date=true, more=[], link=true) %}
 {%- set sport = a.sportType or a.sport %}
 <div class="act-row" data-pick="{{ a.id }}" data-kind="{{ sport | sport_kind }}">
   <span class="act-icon" title="{{ sport | sport_label }}">{{ sport | sport_icon }}</span>
   <div class="act-main">
-    <div class="act-name"><a href="/activities/{{ a.id }}">{{ a.name or sport | sport_label }}</a>
+    <div class="act-name">{% if link %}<a href="/activities/{{ a.id }}">{{ a.name or sport | sport_label }}</a>{% else %}{{ a.name or sport | sport_label }}{% endif %}
       {%- if a.aiKudos %}<span class="act-tag ai" title="The AI coach has looked at this one">AI</span>{% endif %}
       {%- if a.source == 'sensor-recovery' %}<span class="act-tag recovered">RECOVERED</span>
       {%- elif a.id.startswith('garmin_') %}<span class="act-tag garmin">GARMIN</span>

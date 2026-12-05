@@ -112,7 +112,8 @@ def check_goals(db, send=True, today=None):
     owner = _owner()
     seen = notes(db, 'goal')
     out, now, prefs = [], set(), {}
-    for g in db.execute('SELECT * FROM Goal ORDER BY id').fetchall():
+    from services import whose
+    for g in db.execute(f'SELECT * FROM Goal WHERE {whose.shown()} ORDER BY id').fetchall():      # never a leftover athlete's
         rid, ref = g['riderId'], str(g['id'])
         now.add(ref)
         p = prefs.get(rid) or prefs.setdefault(rid, periods.prefs(rid))
@@ -163,8 +164,9 @@ def check_overtakes(db, send=True, today=None):
     owner = _owner()
     seen = notes(db, 'ahead')
     out, now = [], set()
-    for c in db.execute(f"""SELECT * FROM Challenge WHERE joined=1 AND dismissed=0 AND metric IN ({','.join('?' * len(TOTALS))})""",
-                        TOTALS).fetchall():
+    from services import whose
+    for c in db.execute(f"""SELECT * FROM Challenge WHERE joined=1 AND dismissed=0 AND metric IN ({','.join('?' * len(TOTALS))})
+                            AND {whose.shown()}""", TOTALS).fetchall():         # never a leftover athlete's
         if not under_way(c, today):
             continue
         ref = str(c['id'])

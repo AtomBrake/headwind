@@ -8,7 +8,7 @@ and the rest are worked out again when it is restored (duplicates.rebuild_derive
 
 After DAYS, purge() cuts each one down to the bare tombstone and deletes its photo files then."""
 import logging
-from services import streams
+from services import streams, whose
 
 log = logging.getLogger(__name__)
 DAYS = 30
@@ -27,7 +27,7 @@ def put(db, row):
 
 def listing(db):
     """What's in the bin, most recently deleted first: id, riderId, riderName, deletedAt, and the date, name, sport and distance it had. Only these
-    are read out of rowJson, not its streams. One that is live again (imported from a file since) isn't listed."""
+    are read out of rowJson, not its streams. One that is live again (imported from a file since) isn't listed, nor a leftover athlete's."""
     from services import duplicates
     duplicates.ensure_schema(db)
     return [dict(r) for r in db.execute(f"""
@@ -35,7 +35,8 @@ def listing(db):
                json_extract(d.rowJson, '$.startDateLocal') AS startDateLocal, json_extract(d.rowJson, '$.name') AS name,
                json_extract(d.rowJson, '$.sportType') AS sportType, json_extract(d.rowJson, '$.distance') AS distance
         FROM ActivityDuplicate d LEFT JOIN Rider r ON r.id = d.riderId
-        WHERE d.{_BINNED} AND d.id NOT IN (SELECT id FROM Activity) ORDER BY d.parkedAt DESC, d.id""")]
+        WHERE d.{_BINNED} AND d.id NOT IN (SELECT id FROM Activity) AND {whose.shown('d.riderId', or_none=True)}
+        ORDER BY d.parkedAt DESC, d.id""")]
 
 
 def restore(db, act_id):

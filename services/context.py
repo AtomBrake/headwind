@@ -1,6 +1,9 @@
 from database import query_db
 from routes.riders import _compute_badges
-from services import units
+from services import units, whose
+
+# An effort on an activity the coach may read: the owner's or a friend's, never a leftover athlete's (services/whose.shown)
+_SHOWN = f'activityId IN (SELECT id FROM Activity WHERE {whose.shown()})'
 
 # Everything the coach reads is in the rider's own units (services/units), so it never has to convert. Its history comes from Activity, in metres
 # and m/s like everything else; only ActivityMemory, written below for the AI page, is still in miles, mph and feet.
@@ -107,10 +110,10 @@ def _build_segment_context(activity_id):
         dist_m   = eff['distanceM'] or 0
 
         # Full leaderboard for this segment
-        board = query_db('''
+        board = query_db(f'''
             SELECT elapsedSecs, activityDate
             FROM SegmentEffort
-            WHERE segmentId = ?
+            WHERE segmentId = ? AND {_SHOWN}
             ORDER BY elapsedSecs ASC
         ''', [seg_id])
 
@@ -124,10 +127,10 @@ def _build_segment_context(activity_id):
         is_pr      = gap_to_pr == 0
 
         # Last 5 efforts on this segment (chronological, excluding today)
-        recent = query_db('''
+        recent = query_db(f'''
             SELECT elapsedSecs, activityDate
             FROM SegmentEffort
-            WHERE segmentId = ? AND activityId != ?
+            WHERE segmentId = ? AND activityId != ? AND {_SHOWN}
             ORDER BY activityDate DESC LIMIT 5
         ''', [seg_id, activity_id])
 
@@ -167,11 +170,11 @@ def _build_segment_context(activity_id):
 
     # Broader 6-month segment trends — all segments the rider uses regularly
     six_months_ago = query_db("SELECT date('now', '-180 days') as d", one=True)['d']
-    regular_segs = query_db('''
+    regular_segs = query_db(f'''
         SELECT s.id, s.name, COUNT(*) as cnt
         FROM SegmentEffort e
         JOIN Segment s ON s.id = e.segmentId
-        WHERE e.activityDate >= ?
+        WHERE e.activityDate >= ? AND e.{_SHOWN}
         GROUP BY s.id
         HAVING cnt >= 3
         ORDER BY cnt DESC
@@ -181,10 +184,10 @@ def _build_segment_context(activity_id):
         lines.append('')
         lines.append('Regular segment trends (last 6 months, segments with 3+ efforts):')
         for seg in regular_segs:
-            monthly = query_db('''
+            monthly = query_db(f'''
                 SELECT strftime('%Y-%m', activityDate) as ym, AVG(elapsedSecs) as avg_secs
                 FROM SegmentEffort
-                WHERE segmentId = ? AND activityDate >= ?
+                WHERE segmentId = ? AND activityDate >= ? AND {_SHOWN}
                 GROUP BY ym ORDER BY ym
             ''', [seg['id'], six_months_ago])
 
@@ -847,21 +850,21 @@ def build_comparison_receipts(activity):
         seg_name = eff['seg_name']
         cur_secs = eff['elapsedSecs']
 
-        prev_best  = query_db('''
+        prev_best  = query_db(f'''
             SELECT elapsedSecs, activityDate FROM SegmentEffort
-            WHERE segmentId = ? AND activityId != ?
+            WHERE segmentId = ? AND activityId != ? AND {_SHOWN}
             ORDER BY elapsedSecs ASC LIMIT 1
         ''', [seg_id, ride_id], one=True)
 
-        first_eff = query_db('''
+        first_eff = query_db(f'''
             SELECT elapsedSecs, activityDate FROM SegmentEffort
-            WHERE segmentId = ? AND activityId != ?
+            WHERE segmentId = ? AND activityId != ? AND {_SHOWN}
             ORDER BY activityDate ASC LIMIT 1
         ''', [seg_id, ride_id], one=True)
 
-        recent_eff = query_db('''
+        recent_eff = query_db(f'''
             SELECT elapsedSecs, activityDate FROM SegmentEffort
-            WHERE segmentId = ? AND activityId != ?
+            WHERE segmentId = ? AND activityId != ? AND {_SHOWN}
               AND activityDate BETWEEN date(?, '-56 days') AND date(?, '-14 days')
             ORDER BY activityDate DESC LIMIT 1
         ''', [seg_id, ride_id, ride_date, ride_date], one=True)

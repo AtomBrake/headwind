@@ -4,15 +4,18 @@ from datetime import datetime
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import jobs, logs
+from services import jobs, logs, whose
 from services import streams as _streams
 from services.friend_rides import FRIEND_RIDERS_SQL
 
 bp = Blueprint('ai_page', __name__)
 log = logging.getLogger(__name__)
 
-# This instance's own activities, every sport: a friend's are coached on their instance (services/friend_rides)
-OWN_SQL = f'(riderId IS NULL OR riderId NOT IN ({FRIEND_RIDERS_SQL}))'
+# This instance's own activities, every sport: the owner's. A friend's are coached on their instance (services/friend_rides), and a leftover
+# athlete's are on no page (services/whose.shown).
+OWN_SQL = f"(riderId IS NULL OR (riderId NOT IN ({FRIEND_RIDERS_SQL}) AND {whose.shown()}))"
+# A memory of an activity of the owner's, or of one since deleted; never a leftover athlete's (m: ActivityMemory, a: its Activity)
+MEMORY_SQL = f"(a.id IS NULL OR {whose.shown('a.riderId')})"
 # Something to coach: a distance or a moving time (an empty Apple Health workout has neither)
 SOMETHING_SQL = '(COALESCE(distance, 0) > 0 OR COALESCE(movingTime, 0) > 0)'
 
@@ -20,10 +23,10 @@ SOMETHING_SQL = '(COALESCE(distance, 0) > 0 OR COALESCE(movingTime, 0) > 0)'
 def _memory_viz_data():
     """The Working Memory card: a dot for each analysed activity (size its moving time, colour its sport), each month's count, time and
     distance, the rides' average speed by month, and the latest few."""
-    rows = query_db('''
+    rows = query_db(f'''
         SELECT m.activityDate, m.activityName, m.distanceMi, m.avgSpeedMph, m.elevationFt, m.movingTime, m.aiSummary, a.sportType
         FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId
-        WHERE m.activityDate IS NOT NULL
+        WHERE m.activityDate IS NOT NULL AND {MEMORY_SQL}
         ORDER BY m.activityDate ASC
     ''')
     if not rows:
@@ -71,7 +74,7 @@ def _memory_viz_data():
                SUM(m.movingTime) as total_time,
                AVG(CASE WHEN {RIDE_SQL.replace('sportType', 'a.sportType')} AND m.avgSpeedMph > 0 THEN m.avgSpeedMph END) as avg_spd
         FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId
-        WHERE m.activityDate IS NOT NULL
+        WHERE m.activityDate IS NOT NULL AND {MEMORY_SQL}
         GROUP BY mo ORDER BY mo
     ''')
     max_time_mo = max((r['total_time'] or 0) for r in monthly_raw) or 1
@@ -96,10 +99,10 @@ def _memory_viz_data():
 
     # Recent memories
     recent = [dict(r, sport_icon=sports.icon(r['sportType']), has_distance=r['sportType'] not in sports.NO_DISTANCE and (r['distanceMi'] or 0) > 0)
-              for r in query_db('''
+              for r in query_db(f'''
         SELECT m.activityDate, m.activityName, m.distanceMi, m.movingTime, m.aiSummary, a.sportType
         FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId
-        WHERE m.activityDate IS NOT NULL
+        WHERE m.activityDate IS NOT NULL AND {MEMORY_SQL}
         ORDER BY m.activityDate DESC LIMIT 6
     ''')]
 
@@ -111,7 +114,7 @@ def index():
     settings = query_db('SELECT * FROM Settings WHERE id=1', one=True)
     total    = query_db(f'SELECT COUNT(*) FROM Activity WHERE {OWN_SQL} AND {SOMETHING_SQL}', one=True)[0]
     analysed = query_db(f"SELECT COUNT(*) FROM Activity WHERE {OWN_SQL} AND {SOMETHING_SQL} AND aiKudos IS NOT NULL AND aiKudos != ''", one=True)[0]
-    memories = query_db('SELECT COUNT(*) FROM ActivityMemory', one=True)[0]
+    memories = query_db(f'SELECT COUNT(*) FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId WHERE {MEMORY_SQL}', one=True)[0]
     dots, monthly, recent, viz = _memory_viz_data()
     from services import ai, auto_analyse, favourites, whose
     rid = whose.rider_id()

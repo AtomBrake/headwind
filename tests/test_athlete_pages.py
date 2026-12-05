@@ -92,8 +92,13 @@ def test_the_old_settings_change_nothing(client, leftover, monkeypatch, env):
         monkeypatch.setenv(k, v)
     assert client.get('/athletes').headers['Location'] == '/athletes/1'
     page = client.get('/athletes/1').get_data(as_text=True)
-    assert re.search(r'</svg>\s*Profile\s*</a>', page) and 'Athletes' not in re.sub(r'<[^>]*>', ' ', page)
-    assert 'Add Athlete' not in page and 'Move to their own Headwind' not in page
+    # the menu says Profile, with a badge for the leftover; the leftover is in the profile's notice (tests/test_leftover_athletes.py) and
+    # nowhere else on it
+    assert re.search(r'</svg>\s*Profile\s*<span class="nav-badge"[^>]*>1</span>\s*</a>', page) and 'Athletes' not in re.sub(r'<[^>]*>', ' ', page)
+    notice = re.search(r'<div[^>]*id="leftovers".*?<!-- /leftovers -->', page, re.S).group(0)
+    assert 'Lee' in notice and 'Move to their own Headwind' in notice
+    page = page.replace(notice, '')
+    assert 'Add Athlete' not in page and 'Move to their own Headwind' not in page and 'Lee' not in page
     from services import diagnostics
     assert not any('MULTI' in v for v in diagnostics._ENV_VALUES)
 

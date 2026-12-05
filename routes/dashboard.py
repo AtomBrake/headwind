@@ -169,7 +169,7 @@ def _riders(args, friends=False):
     list's pages), ?rider=friends gives a stand-in for every friend synced here together, {'id': 'friends', 'name': 'Friends', 'isDefault': 0,
     'avatarPath': None, 'ids': [their rider ids]}, and no id: see _ids. Another rider who lives here is never one of them
     (services/friend_rides.friend_riders). With no friend synced it's the request's own rider, as for any rider that isn't there."""
-    all_riders = query_db('SELECT * FROM Rider ORDER BY isDefault DESC, name')
+    all_riders = query_db(f'SELECT * FROM Rider WHERE {whose.shown("id")} ORDER BY isDefault DESC, name')   # never a leftover
     view = whose.viewable(args.get('rider'), friends=friends) or whose.viewable(None)
     if not features.on('friends'):                     # Friends off: no friend's riders to pick, and ?rider= one of them is your own list
         mine = set(friend_rides.friend_riders(get_db()))

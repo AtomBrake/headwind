@@ -18,6 +18,7 @@ bp = Blueprint('saved_routes', __name__, url_prefix='/routes')
 
 GARMIN_JOB = 'garmin_courses'
 SOURCE_LABELS = {'planner': 'Drawn in the planner', 'gpx': 'GPX file', 'activity': 'Activity', 'strava': 'Strava', 'garmin': 'Garmin'}
+whose.hide_leftovers(bp, route_id='PlannedRoute')     # a leftover athlete's route: 404
 
 
 def _garmin_on():
@@ -36,11 +37,12 @@ def index():
     show = request.args.get('route', type=int)
     if show is not None:                                  # the old address of one route: its own page now
         return redirect(url_for('saved_routes.route', route_id=show))
-    rows = query_db('''
+    rows = query_db(f'''
         SELECT p.id, p.name, p.createdAt, COALESCE(p.source, 'planner') AS source, p.sourceId, p.sportType, p.distance, p.elevationGain,
                a.id AS activityId
         FROM PlannedRoute p
         LEFT JOIN Activity a ON p.source = 'activity' AND a.id = p.sourceId
+        WHERE {whose.shown('p.riderId', or_none=True)}
         ORDER BY p.createdAt DESC, p.id DESC''')
     last = jobs.last(get_db(), GARMIN_JOB)
     used = sorted({r['sportType'] for r in rows if r['sportType']}, key=lambda s: sports.label(s).lower())
@@ -54,7 +56,8 @@ def index():
 
 def _centre():
     """Where a map with nothing on it yet starts: the middle of the rider's activities, else Britain."""
-    c = query_db('SELECT AVG(startLat) AS lat, AVG(startLng) AS lng FROM Activity WHERE startLat IS NOT NULL AND startLng IS NOT NULL', one=True)
+    c = query_db(f'SELECT AVG(startLat) AS lat, AVG(startLng) AS lng FROM Activity WHERE startLat IS NOT NULL AND startLng IS NOT NULL '
+                 f'AND {whose.shown()}', one=True)
     return {'lat': (c['lat'] if c and c['lat'] else 54.0), 'lng': (c['lng'] if c and c['lng'] else -2.0)}
 
 

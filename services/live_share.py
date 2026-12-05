@@ -635,12 +635,13 @@ def listing(db, now=None):
     """The latest links, running first, for the Phones page: [{id, rider, sport, device, started, ended, state: running|finished|stopped|
     expired, working, url, route, sent}]. A link works (and can be stopped) until it's stopped or expires, an hour after a finished one;
     sweep deletes them a day after. url is None when the outside address has changed since, or the token can't be opened."""
-    from services import sports
+    from services import sports, whose
     now = time.time() if now is None else now
     base, _ = link_base()
     rows = db.execute(f'''SELECT s.*, d.name AS deviceName, r.name AS riderName, (s.revokedAt IS NULL AND s.expiresAt > {float(now)!r}) AS working
                           FROM LiveShare s
                           LEFT JOIN DeviceToken d ON d.id = s.deviceId LEFT JOIN Rider r ON r.id = s.riderId
+                          WHERE {whose.shown('s.riderId', or_none=True)}
                           ORDER BY working DESC, s.createdAt DESC LIMIT ?''', [RECENT_LIST]).fetchall()
     out = []
     for r in rows:

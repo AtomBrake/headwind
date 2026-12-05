@@ -11,13 +11,14 @@ log = logging.getLogger(__name__)
 bp = Blueprint('heatmap', __name__)
 
 # The lines drawn are worked out once per activity (services/tracks.py: simplified to within SIMPLIFY_M for the live map, SIMPLIFY_HD_M for the HD export), not from
-# every activity's streams on each request. Every sport with a track: rides, runs, walks, hikes, swims and the rest.
-_WITH_LINE = 'FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id WHERE t.line IS NOT NULL'
+# every activity's streams on each request. Every sport with a track: rides, runs, walks, hikes, swims and the rest. The owner's and friends'
+# only (whose.shown): never a leftover's, whatever ?who= says.
+_WITH_LINE = f'FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id WHERE t.line IS NOT NULL AND {whose.shown("a.riderId")}'
 
 
 def _people():
-    """Whose lines the heatmap can show: the request's own rider (whose.rider_id: the owner, today) first, then this instance's other riders,
-    then friends (their activities came in by friend sync, routes/friends.py), each but the first only once they have a line to draw."""
+    """Whose lines the heatmap can show: the request's own rider (whose.rider_id: the owner) first, then friends (their activities came in
+    by friend sync, routes/friends.py), each but the first only once they have a line to draw."""
     return query_db(f'''
         SELECT r.id, r.name, r.isDefault, f.id IS NOT NULL AS isFriend
         FROM Rider r LEFT JOIN Friend f ON f.riderId = r.id
@@ -27,7 +28,8 @@ def _people():
 
 
 def _who_sql(who):
-    """?who= as SQL on Activity a: '' (the default) the request's own rider's activities, 'all' everyone's together, or one rider's id."""
+    """?who= as SQL on Activity a: '' (the default) the request's own rider's activities, 'all' everyone's together, or one rider's id. The
+    query keeps to whose.shown as well, so an id or 'all' never brings in a leftover's."""
     if who == 'all':
         return '', []
     if who.isdigit():
@@ -105,7 +107,7 @@ def data():
 
     hd = request.args.get('hd') == '1'
     col = 't.lineHd' if hd else 't.line'
-    where = f"WHERE {col} IS NOT NULL"
+    where = f"WHERE {col} IS NOT NULL AND {whose.shown('a.riderId')}"
     params = []
     if from_date and to_date:
         where += " AND date(a.startDateLocal) BETWEEN ? AND ?"

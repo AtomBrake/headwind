@@ -182,7 +182,7 @@ def index():
     for seg in segs:
         best = db.execute(f'''
             SELECT MIN(e.elapsedSecs) as t FROM SegmentEffort e JOIN SegActivity a ON a.id = e.activityId LEFT JOIN Bike b ON b.id = a.bikeId
-            WHERE e.segmentId=? AND {keep}
+            WHERE e.segmentId=? AND {keep} AND {whose.shown('a.riderId')}
         ''', [seg['id']]).fetchone()
         if best and best['t']:
             koms = query_db(f'''
@@ -192,7 +192,7 @@ def index():
                 JOIN SegActivity a ON a.id = e.activityId
                 LEFT JOIN Bike b ON b.id = a.bikeId
                 LEFT JOIN Rider r ON r.id = a.riderId
-                WHERE e.segmentId=? AND e.elapsedSecs=? AND {keep}
+                WHERE e.segmentId=? AND e.elapsedSecs=? AND {keep} AND {whose.shown('a.riderId')}
             ''', [seg['id'], best['t']])
             if koms:
                 kom_map[seg['id']] = koms
@@ -314,7 +314,7 @@ def detail(sid):
         JOIN SegActivity a ON a.id = e.activityId
         LEFT JOIN Bike b ON b.id = a.bikeId
         LEFT JOIN Rider r ON r.id = a.riderId
-        WHERE e.segmentId = ?
+        WHERE e.segmentId = ? AND {whose.shown('a.riderId')}
         ORDER BY e.elapsedSecs ASC
     ''', [sid])
     only = _only(family, request.args.get('only'))

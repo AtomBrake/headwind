@@ -217,11 +217,13 @@ def test_not_now_waits_for_a_newer_line(app, client, monkeypatch):
 
 
 def test_only_riders_who_imported_an_export_are_asked(app, client, monkeypatch):
-    _upload(client, _files_zip(), name='rides.zip')
+    _upload(client, _files_zip(), name='rides.zip')            # files, not an export: the owner isn't asked
     _keep_for_leftover(app)
     _advise(monkeypatch, 'Photos on runs')
     with app.app_context():
-        assert [a['riderId'] for a in strava_export.advice(database.get_db(), app.config['DATABASE'])] == [2]
+        db = database.get_db()
+        assert strava_export.advice(db, app.config['DATABASE']) == []      # nor a leftover athlete, who is on no page (test_leftover_athletes)
+        assert [r[0] for r in db.execute('SELECT riderId FROM StravaExportRead')] == [2]      # what they imported is kept, until...
     client.post('/athletes/2/delete')
     with app.app_context():
         assert database.get_db().execute('SELECT COUNT(*) FROM StravaExportRead').fetchone()[0] == 0
@@ -238,4 +240,4 @@ def test_riders_who_imported_before_it_was_recorded_are_asked(app, client, monke
         db.commit()
         assert [tuple(r) for r in db.execute('SELECT riderId, advised FROM StravaExportRead ORDER BY riderId')] == [(1, 0), (2, 0)]
         _advise(monkeypatch, 'Photos on runs')
-        assert len(strava_export.advice(db, app.config['DATABASE'])) == 2
+        assert [a['riderId'] for a in strava_export.advice(db, app.config['DATABASE'])] == [1]    # not the leftover athlete (2): on no page

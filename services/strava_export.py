@@ -12,6 +12,8 @@ import logging
 import os
 import time
 
+from services import whose
+
 log = logging.getLogger(__name__)
 
 UPLOAD_PREFIX = '.upload-'
@@ -104,10 +106,11 @@ def read_again(db, rider_id, activities, segments, photos):
 def kept(db, db_path):
     """[{riderId, riderName, keptAt, sizeBytes, activities, readAt, segments, photos, stale}] for the Import page. stale: this version of Headwind
     reads exports differently from the one that last imported it. A row whose file is gone (a restored backup) or whose rider is gone is dropped,
-with its file. Commits if it drops one."""
+with its file. Commits if it drops one. A leftover athlete's (services/whose.shown) is neither listed nor dropped: it goes with them."""
     from services.reimport import reader_version
     out, gone = [], []
-    for r in db.execute('SELECT e.*, r.name AS riderName FROM StravaExport e LEFT JOIN Rider r ON r.id = e.riderId ORDER BY e.riderId').fetchall():
+    for r in db.execute(f'''SELECT e.*, r.name AS riderName FROM StravaExport e LEFT JOIN Rider r ON r.id = e.riderId
+                            WHERE r.id IS NULL OR {whose.shown('e.riderId')} ORDER BY e.riderId''').fetchall():
         if r['riderName'] is None or not os.path.isfile(path_for(db_path, r['riderId'])):
             gone.append(r['riderId'])
             continue
@@ -143,16 +146,18 @@ def dismiss(db, rider_id):
 
 
 # How many riders advice() lists (the badge on Import), with len(REIMPORT_ADVISED) twice: no file checks
-ADVISED_COUNT_SQL = 'SELECT COUNT(*) FROM StravaExportRead a JOIN Rider r ON r.id = a.riderId WHERE a.advised < ? AND a.dismissed < ?'
+ADVISED_COUNT_SQL = ('SELECT COUNT(*) FROM StravaExportRead a JOIN Rider r ON r.id = a.riderId '
+                     f"WHERE a.advised < ? AND a.dismissed < ? AND {whose.shown('a.riderId')}")
 
 
 def advice(db, db_path):
     """[{riderId, riderName, readAt, kept, reasons: [(release, reason)]}]: riders whose export was last imported before a release in
     REIMPORT_ADVISED, and who haven't put it off since. kept: the export is here to import again without uploading it."""
     n = len(REIMPORT_ADVISED)
-    rows = db.execute('''SELECT a.riderId, r.name AS riderName, a.readAt, a.advised, e.riderId IS NOT NULL AS kept
+    rows = db.execute(f'''SELECT a.riderId, r.name AS riderName, a.readAt, a.advised, e.riderId IS NOT NULL AS kept
                           FROM StravaExportRead a JOIN Rider r ON r.id = a.riderId LEFT JOIN StravaExport e ON e.riderId = a.riderId
-                          WHERE a.advised < ? AND a.dismissed < ? ORDER BY r.isDefault DESC, r.name''', [n, n]).fetchall()
+                          WHERE a.advised < ? AND a.dismissed < ? AND {whose.shown('a.riderId')} ORDER BY r.isDefault DESC, r.name''',
+                      [n, n]).fetchall()
     return [{'riderId': r['riderId'], 'riderName': r['riderName'], 'readAt': r['readAt'],
              'kept': bool(r['kept']) and os.path.isfile(path_for(db_path, r['riderId'])),
              'reasons': ([ORIGINAL_REASON] if r['advised'] == FROM_ORIGINAL else []) + REIMPORT_ADVISED[max(r['advised'], 0):]}

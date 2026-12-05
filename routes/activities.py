@@ -30,6 +30,9 @@ def _not_a_friends():
     if request.method == 'POST' and rid and friend_rides.friend_of(get_db(), rid):
         abort(403, friend_rides.REFUSED)
 
+
+whose.hide_leftovers(bp, rid='Activity')        # a leftover athlete's activity: 404, on its page and every address under it
+
 _MW_KEYS = {
     'Weather Impact™': 'impact',
     'Headwind':         'headwind',
@@ -98,7 +101,7 @@ def detail(rid):
         LEFT JOIN Rider r ON r.id = a.riderId
         WHERE a.id=?
     ''', [rid], one=True)
-    if not activity:
+    if not activity:                                  # a leftover's never gets here (_not_a_leftovers)
         abort(404)
     is_ride = sports.is_ride(activity['sportType'])
     is_workout = not is_ride                          # walks, runs, swims, ...: the same page, without what only a ride has
@@ -155,13 +158,13 @@ def detail(rid):
     coach = _coach_profile(activity['sportType'])
 
     # Other riders who rode on the same calendar day
-    co_riders = query_db('''
+    co_riders = query_db(f'''
         SELECT DISTINCT r.id, r.name, r.avatarPath
         FROM Ride a
         JOIN Rider r ON r.id = a.riderId
         WHERE date(a.startDateLocal) = date(?)
           AND a.riderId != ?
-          AND a.riderId IS NOT NULL
+          AND {whose.shown('a.riderId')}
     ''', [activity['startDateLocal'], activity['riderId'] or -1])
 
     seg_efforts = query_db('''
@@ -188,7 +191,7 @@ def detail(rid):
             WHERE e.segmentId IN ({placeholders})
               AND date(a.startDateLocal) = date(?)
               AND a.riderId != ?
-              AND a.riderId IS NOT NULL
+              AND {whose.shown('a.riderId')}
         ''', seg_ids + [activity['startDateLocal'], activity['riderId'] or -1])
         best = {}                                         # a rival's fastest lap that day on each segment
         for r in rivals:

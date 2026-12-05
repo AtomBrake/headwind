@@ -15,6 +15,53 @@
 
 {% block content %}
 
+{% if leftovers %}
+<!-- The leftover athletes, on the owner's profile only (services/whose.leftovers): the one screen that knows about several -->
+<div class="card" id="leftovers" style="margin-bottom:1.5rem; border-color:var(--accent);">
+  <div class="card-title">Other athletes still here</div>
+  <p style="margin:0 0 1rem; font-size:0.875rem; line-height:1.6;">Each Headwind is one person's now: someone else runs a Headwind of their
+    own, and the two link as friends to see each other's activities. This one still holds {{ leftovers | length }} other
+    athlete{{ 's' if leftovers | length != 1 }} from when it could hold several. Nothing of theirs was deleted, but they're on no other page.
+    <strong>Move to their own Headwind</strong> makes a zip to restore in a second Headwind (another container, with its own port and data
+    folder: choose <em>Upload Backup</em> on the first page of its setup wizard). Once their activities are there, <strong>Delete here</strong>.</p>
+  {% for l in leftovers %}
+  {% set job = l.move_job %}
+  <div id="leftover-{{ l.id }}" style="padding:0.75rem 0; border-top:1px solid var(--border);">
+    <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
+      <span style="flex:1 1 12rem;"><a href="{{ url_for('riders.detail', rid=l.id) }}"><strong>{{ l.name }}</strong></a>
+        <span class="hint">· {{ '{:,}'.format(l.activities) }} activit{{ 'y' if l.activities == 1 else 'ies' }}</span></span>
+      {% if job.state != 'running' %}
+      <form method="POST" action="{{ url_for('riders.move', rid=l.id) }}" data-busy="Starting…" style="margin:0;">
+        <input type="hidden" name="back" value="profile">
+        <button class="btn btn-secondary btn-sm">Move to their own Headwind</button>
+      </form>
+      {% endif %}
+      <form method="POST" action="{{ url_for('riders.delete', rid=l.id) }}" style="margin:0;"
+            data-confirm="Delete {{ l.name }} and everything of theirs: activities, photos, gear, food, weight, goals and challenges? This cannot be undone.">
+        <button class="btn btn-danger-quiet btn-sm">Delete here</button>
+      </form>
+    </div>
+    {% if job.state == 'running' %}
+    <p class="hint" style="margin:0.5rem 0 0;" data-poll="{{ url_for('riders.move_status', rid=l.id) }}">Making the zip:
+      <span data-progress>{{ job.progress or 'starting' }}</span>…</p>
+    {% elif job.state == 'ready' %}
+    <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0.5rem 0 0;">
+      <span class="hint" style="flex:1 1 12rem; margin:0;"><strong>The zip is ready</strong> ({{ job.size_text }}), kept for a day.</span>
+      <a class="btn btn-primary btn-sm" href="{{ job.url }}">Download</a>
+      <form method="POST" action="{{ url_for('riders.move_delete', rid=l.id) }}" style="margin:0;">
+        <input type="hidden" name="back" value="profile">
+        <button class="btn btn-danger-quiet btn-sm">Delete the zip</button>
+      </form>
+    </div>
+    {% elif job.state == 'failed' %}
+    <p class="hint" style="margin:0.5rem 0 0; color:var(--danger-text);">The last try failed: {{ job.error }}. The
+      <a href="{{ url_for('tasks.index') }}">Tasks page</a> has its log lines.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div><!-- /leftovers -->
+{% endif %}
+
 {% if leftover %}
 <div class="card" style="margin-bottom:1.5rem; border-color:var(--accent);">
   <p style="margin:0; font-size:0.875rem; line-height:1.6;">{{ rider.name }} is from when this Headwind could hold several athletes. Each
@@ -152,7 +199,7 @@
           {% if dist in best_by_dist %}
           {% set e = best_by_dist[dist] %}
           <tr>
-            <td style="font-weight:600;"><a href="/activities/{{ e.activityId }}">{{ label }}</a></td>
+            <td style="font-weight:600;">{% if leftover %}{{ label }}{% else %}<a href="/activities/{{ e.activityId }}">{{ label }}</a>{% endif %}</td>
             <td class="num" style="font-weight:600; color:var(--accent);">
               {{ e.elapsedSecs | fmt_duration }}
             </td>
@@ -167,7 +214,7 @@
         <tr><td colspan="3" style="{{ head }}">{{ heading }}</td></tr>
         {% for label, e, mps in rows %}
           <tr>
-            <td style="font-weight:600;"><a href="/activities/{{ e.activityId }}">{{ label }}</a></td>
+            <td style="font-weight:600;">{% if leftover %}{{ label }}{% else %}<a href="/activities/{{ e.activityId }}">{{ label }}</a>{% endif %}</td>
             <td class="num" style="font-weight:600; color:var(--accent);">
               {{ e.elapsedSecs | fmt_duration }}
             </td>
@@ -212,15 +259,15 @@
     </div>
     <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:0.6rem;">
       {% for b in cat.badges %}
-      {% set tag = 'a' if (b.earned and b.ride_id) else 'div' %}
+      {% set linked = b.earned and b.ride_id and not leftover %}{% set tag = 'a' if linked else 'div' %}
       <{{ tag }}
-        {% if b.earned and b.ride_id %}href="/activities/{{ b.ride_id }}"{% endif %}
+        {% if linked %}href="/activities/{{ b.ride_id }}"{% endif %}
         style="display:flex; flex-direction:column; align-items:center; gap:0.3rem; padding:0.75rem 0.4rem;
                border-radius:0.5rem; text-align:center; text-decoration:none;
                background:{% if b.earned %}var(--accent-soft){% else %}transparent{% endif %};
                border:1px solid {% if b.earned %}var(--accent-line){% else %}var(--border){% endif %};
                opacity:{% if b.earned %}1{% else %}0.35{% endif %};
-               {% if b.earned and b.ride_id %}cursor:pointer;{% endif %}
+               {% if linked %}cursor:pointer;{% endif %}
                transition:border-color 0.15s, background 0.15s;">
         <span style="font-size:1.75rem; line-height:1;">{{ b.icon }}</span>
         <span style="font-size:0.775rem; font-weight:600; color:{% if b.earned %}var(--text){% else %}var(--text-muted){% endif %}; line-height:1.2;">{{ b.name }}</span>
@@ -255,7 +302,7 @@
        title="Every activity of {{ rider.name }}'s, with the search, sport and more filters">All activities ›</a>
     <button type="button" class="btn btn-secondary pick-toggle" data-pick-toggle>Select</button>
     {% endif %}</div>
-  <div>{% for a in recent %}{{ activity_row(a) }}{% endfor %}</div>
+  <div>{% for a in recent %}{{ activity_row(a, link=not leftover) }}{% endfor %}</div>
 </div>
 {% if not leftover %}{% include '_bulk_bar.html' %}{% endif %}
 {% endif %}
@@ -277,7 +324,7 @@
     details and goals. The new Headwind asks for what it needs. To see each other's activities, link the two as friends.</p>
   {% if move_job.state == 'running' %}
   <p style="margin:0 0 1rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;"
-     data-poll="{{ url_for('riders.move_status', rid=rider.id) }}">Making the zip: <span id="moveProgress">{{ move_job.progress or 'starting' }}</span>…
+     data-poll="{{ url_for('riders.move_status', rid=rider.id) }}">Making the zip: <span data-progress>{{ move_job.progress or 'starting' }}</span>…
     You can leave this page: the zip is offered here, and at the top of whatever page you're on, when it's ready.</p>
   {% elif move_job.state == 'ready' %}
   <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0 0 1rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">

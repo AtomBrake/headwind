@@ -49,7 +49,8 @@ def map_line(row):
 
 def map_lines(db):
     """{id: line} for every saved route, for the overview map."""
-    rows = db.execute('SELECT id, track, waypoints FROM PlannedRoute').fetchall()
+    from services import whose
+    rows = db.execute(f"SELECT id, track, waypoints FROM PlannedRoute WHERE {whose.shown('riderId', or_none=True)}").fetchall()
     return {r['id']: map_line(r) for r in rows}
 
 

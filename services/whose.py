@@ -7,18 +7,56 @@ sensors) there's owner_rider_id(), the one thing here that also works outside a 
 viewable(want) says whether ?rider=N, or a form's rider, may be shown, and how.
 
 Each Headwind is one person's: another athlete who lives here is a leftover from the mode with several athletes, which
-is gone: shown nowhere but their own page, where they can be moved to a Headwind of their own or deleted.
+is gone: shown nowhere but their own page and the notice on the owner's profile, where they can be moved to a Headwind of their own or
+deleted. Every query that reads every Rider, or every athlete's rows, keeps to shown(), which also works outside a request.
 
 Only inside a request (but owner_rider_id). Background work (the Garmin loops, MQTT, the jobs) is handed its rider as an argument instead, so both raise there: a
 caller that was missed fails loudly rather than quietly working on the owner's data."""
 from collections import namedtuple
 
-from flask import has_request_context
+from flask import has_request_context, request
 
 from database import get_db, query_db
 from services import page_facts
 
 OWN, FRIEND, FRIENDS = 'own', 'friend', 'friends'
+
+# The athletes a page or list may show: the owner and friends' athletes (made by friend sync). A leftover is neither. Plain SQL, so it works
+# outside a request too (MQTT, the jobs); shown() is the way to use it.
+SHOWN_RIDERS_SQL = ('(SELECT id FROM Rider WHERE id=(SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1) '
+                    'OR id IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL))')
+
+
+def shown(column='riderId', or_none=False):
+    """'<column> IN (the owner and friends' athletes)', for a query that reads every Rider, or every athlete's activities, efforts, routes or
+    exports: 'WHERE ' + whose.shown('a.riderId'). A row with no rider (NULL) isn't shown, unless or_none (a saved route from before routes
+    had athletes is the instance's)."""
+    cond = f'{column} IN {SHOWN_RIDERS_SQL}'
+    return f'({column} IS NULL OR {cond})' if or_none else cond
+
+
+def leftovers_row(db, table, row_id):
+    """True when this row (an Activity, PlannedRoute, Bike or Kit, by id) is a leftover's."""
+    return bool(db.execute(f'SELECT 1 FROM "{table}" WHERE id=? AND riderId IS NOT NULL AND NOT {shown()}', [row_id]).fetchone())
+
+
+def hide_leftovers(bp, **tables):
+    """A blueprint's pages answer 404 for a leftover's row, as for an id that isn't there: whose.hide_leftovers(bp, rid='Activity') checks
+    the rid in each of its URLs. No list leads to one, and the athlete's own page says how to move them out."""
+    @bp.before_request
+    def _not_a_leftovers():
+        from flask import abort
+        args = request.view_args or {}
+        for arg, table in tables.items():
+            if args.get(arg) is not None and leftovers_row(get_db(), table, str(args[arg]) if table == 'Activity' else args[arg]):
+                abort(404)
+
+
+def leftovers(db):
+    """[{id, name, activities}] of the leftovers (athletes who live here but aren't the owner), by name. [] on every Headwind but one that
+    upgraded from the mode with several athletes. For the notice on the owner's profile, the pointer to it and the warning at start-up."""
+    return [dict(r) for r in db.execute(f'''SELECT r.id, r.name, (SELECT COUNT(*) FROM Activity a WHERE a.riderId = r.id) AS activities
+                                             FROM Rider r WHERE NOT {shown('r.id')} ORDER BY r.name COLLATE NOCASE, r.id''')]
 
 # id: the rider's id ('friends' for FRIENDS); how: one of the three above; ids: FRIENDS' rider ids, else (id,)
 View = namedtuple('View', 'id how ids')

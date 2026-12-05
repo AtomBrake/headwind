@@ -10,6 +10,7 @@ from services import whose
 
 log = logging.getLogger(__name__)
 bp = Blueprint('route_builder', __name__, url_prefix='/planner')
+whose.hide_leftovers(bp, route_id='PlannedRoute', rid='Activity')     # a leftover athlete's route or activity: 404
 
 _ELEV_BATCH = 100
 
@@ -78,7 +79,7 @@ def _gpx_response(name, gpx):
 def index():
     center = query_db(
         'SELECT AVG(startLat) as lat, AVG(startLng) as lng FROM Activity '
-        'WHERE startLat IS NOT NULL AND startLng IS NOT NULL',
+        f'WHERE startLat IS NOT NULL AND startLng IS NOT NULL AND {whose.shown()}',
         one=True,
     )
     default_lat = center['lat'] if center and center['lat'] else 54.0
@@ -97,6 +98,7 @@ def list_routes():
         SELECT p.id, p.name, p.createdAt, p.source, p.sportType, p.distance, p.elevationGain, p.track IS NOT NULL AS hasTrack,
                COALESCE({_points('p.track')}, {_points('p.waypoints')}, 0) AS count
         FROM PlannedRoute p
+        WHERE {whose.shown('p.riderId', or_none=True)}
         ORDER BY p.createdAt DESC, p.id DESC''')
     return jsonify([{
         'id':        row['id'],
