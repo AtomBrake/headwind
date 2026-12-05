@@ -3,9 +3,9 @@
 # (.github/workflows/docker.yml). Run it locally too:  docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke
 #
 # It checks that the container becomes healthy (the entrypoint, the database steps before Gunicorn, the HEALTHCHECK), that the
-# data folder ends up belonging to uid 1000 (the entrypoint hands over a folder made by someone else, then drops root), and that
-# signing in, the setup wizard and the dashboard work. It uses no tool from the image but Python, which every version of it has (no sh, stat
-# or rm: a later image has no shell).
+# data folder ends up belonging to uid 1000 (the entrypoint hands over a folder made by someone else, then drops root), that the image
+# has no shell or package manager, and that signing in, the setup wizard and the dashboard work. It uses no tool from the image but
+# Python, the only one it has.
 set -eu
 
 image=${1:?usage: docker_smoke.sh IMAGE}
@@ -62,9 +62,15 @@ web_uid=$(docker exec "$name" python -c 'import os; print(os.stat("/proc/1").st_
 echo "ok: the data and Gunicorn belong to uid 1000"
 
 # The libraries Python and the app's packages load at run time, which an image could leave out without the build noticing
-docker exec "$name" python -c 'import sqlite3, ssl, lzma, bz2, zoneinfo, PIL.Image, cryptography.fernet, curl_cffi, tzfpy' \
+docker exec "$name" python -c 'import sqlite3, ssl, lzma, bz2, uuid, ctypes, zoneinfo, PIL.Image, cryptography.fernet, curl_cffi, tzfpy' \
     || fail "a native module doesn't import"
 echo "ok: the native modules import"
+
+# No shell and no package manager in the image: there's nothing for `docker exec ... sh` to start
+if docker exec "$name" sh -c true >/dev/null 2>&1; then fail "docker exec sh works: the image has a shell"; fi
+docker exec "$name" python -c 'import os, shutil, sys; sys.exit(any([shutil.which("sh"), os.path.exists("/bin/sh"), shutil.which("apt-get"), shutil.which("dpkg")]))' \
+    || fail "the image has sh, apt-get or dpkg"
+echo "ok: no shell or package manager"
 
 base=http://127.0.0.1:$port
 code() { curl -s -o /dev/null -w '%{http_code}' -b "$jar" -c "$jar" "$@"; }
