@@ -81,7 +81,7 @@ RUN ["python", "-c", "import os, shutil\n\
 os.makedirs('/data/avatars', exist_ok=True)\n\
 os.makedirs('/app/.garmin_tokens', exist_ok=True)\n\
 os.makedirs('/home/headwind', mode=0o700, exist_ok=True)\n\
-shutil.rmtree('/app/static/avatars')\n\
+shutil.rmtree('/app/static/avatars', ignore_errors=True)\n\
 os.symlink('/data/avatars', '/app/static/avatars')\n\
 open('/app/.env', 'a', encoding='utf-8').close()\n\
 for path in ('/data', '/data/avatars', '/app/.garmin_tokens', '/app/.env', '/home/headwind'): os.chown(path, 1000, 1000)"]
