@@ -7,7 +7,7 @@ services:
   headwind-demo:
     image: ${DEMO_IMAGE:-ghcr.io/atombrake/headwind:beta}
     container_name: headwind-demo
-    entrypoint: ["/app/demo/docker-entrypoint.sh"]
+    entrypoint: ["python", "/app/demo/docker_entrypoint.py"]
     environment:
       - HEADWIND_DEMO=1
       - APP_USERNAME=test
