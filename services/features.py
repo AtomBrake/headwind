@@ -4,8 +4,8 @@ in Settings" note (templates/feature_off.html), its endpoints answer with a JSON
 entities are taken down. Its data is never deleted, so switching it back on brings everything back.
 
 on(name, rider_id=None) is the one check. In a request, rider_id defaults to whose.rider_id(), the rider the request is about. Background work
-(the Garmin sync, the part alerts, MQTT, the AI coach's automatic analysis) is handed its rider and passes it in: it never calls whose
-(docs/MULTI-USER-PLAN.md, A2), and on() outside a request without a rider raises, so a missed caller fails loudly.
+(the Garmin sync, the part alerts, MQTT, the AI coach's automatic analysis) is handed its rider and passes it in: it never calls whose,
+and on() outside a request without a rider raises, so a missed caller fails loudly.
 
 Where they're kept: RiderSettings.featuresOff (database step 13), a JSON list of the switches the rider has turned off. A rider with no row, or
 a NULL there, takes the instance's default, Settings.featuresOff (NULL: everything on), which is what a new rider starts with.

@@ -3,7 +3,7 @@ starts (services/live_share.py), later a safety alert when they've stopped movin
 on the web or in the app (/api/v1/contacts), so a link goes out from the server with nobody tapping anything: with the Watch alone, say.
 
 Each contact has a tick for each thing it can be sent (PURPOSES, a column apiece), so the safety alert can go to fewer people than the links.
-Contacts are a rider's own (riderId), as everything will be once there are logins (docs/MULTI-USER-PLAN.md).
+Contacts are a rider's own (riderId).
 
 What's sent goes through an outbox, ContactSend: a row per contact for each thing sent, named by `about` ('live:12' for share 12). The rows
 are made once (UNIQUE about, contactId), so asking again, from another process or a retry, sends nobody anything twice. They say what became
