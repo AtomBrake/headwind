@@ -637,6 +637,15 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-line);
 }
+/* A field that can't be changed here (read-only: set in the environment; disabled: not chosen yet) mustn't look like one to type in */
+input:is([readonly], :disabled):not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+select:disabled, textarea:is([readonly], :disabled) {
+  background: var(--inset-bg);
+  border-style: dashed;
+  color: var(--text-soft);
+  cursor: default;
+}
+input[readonly]:focus, textarea[readonly]:focus { border-color: var(--border-strong); box-shadow: none; }
 
 /* ── Tables ──────────────────────────────────────────── */
 
@@ -1114,16 +1123,29 @@ details[open] > .tree-month-summary::before { transform: rotate(90deg); }
 
 /* ── Select mode on activity lists (templates/_bulk_bar.html, static/js/bulk.js) ── */
 .bulk-bar {
-  position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 900;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; max-width: calc(100vw - 2rem);
+  /* centred by margins: left 50% with a translate left it half the viewport to grow into, so it wrapped where it had room */
+  position: fixed; left: 0; right: 0; bottom: 1rem; margin: 0 auto; width: fit-content; z-index: 900;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; max-width: calc(100vw - 2rem); box-sizing: border-box;
   padding: 0.6rem 0.8rem; background: var(--card-bg); border: 1px solid var(--accent); border-radius: 0.75rem;
   box-shadow: 0 8px 24px var(--shadow); font-size: 0.8125rem;
 }
 .bulk-bar[hidden], .bulk-bar [hidden] { display: none; }
+.bulk-bar .bulk-ids { display: contents; }      /* only hidden inputs: not a flex item, or it takes a gap's room */
 .bulk-bar select, .bulk-bar .btn { font-size: 0.8125rem; padding: 0.25rem 0.6rem; width: auto; }
 .bulk-bar .bulk-count { font-weight: 600; min-width: 5.5rem; }
 .bulk-bar .bulk-link { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0.2rem 0.3rem; font-size: 0.8125rem; }
 .bulk-bar .bulk-sep { width: 1px; align-self: stretch; background: var(--border); }
+/* Too narrow for one row, the bar wrapped wherever it ran out: a divider left dangling after Delete, Done alone on the last line. There, the count,
+   All, None and Done make the top row, a rule under them, and the changes wrap below. */
+@media (max-width: 1200px) {          /* one row takes about 1130px */
+  .bulk-bar > * { order: 3; }
+  .bulk-bar > .bulk-count, .bulk-bar > [data-bulk="all"], .bulk-bar > [data-bulk="none"] { order: 0; }
+  .bulk-bar > [data-bulk="done"] { order: 1; margin-left: auto; }
+  .bulk-bar > .bulk-sep { order: 2; flex-basis: 100%; width: auto; height: 1px; align-self: auto; }
+  .bulk-bar > .bulk-sep-done { display: none; }
+  .bulk-bar > select, .bulk-bar > .btn { flex: 1 1 auto; }      /* each wrapped row filled to the edge */
+  .bulk-bar > .btn { justify-content: center; text-align: center; }
+}
 [data-pick-list].picking [data-pick] { cursor: pointer; position: relative; padding-left: 1.9rem !important; }
 [data-pick-list].picking [data-pick]::before {
   content: ''; position: absolute; left: 0.45rem; top: 50%; width: 1rem; height: 1rem; margin-top: -0.5rem;

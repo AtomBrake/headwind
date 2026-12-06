@@ -101,6 +101,15 @@ def test_each_family_is_one_chip_with_its_only_link_in_its_menu(client):
     assert '<span class="sport-only-sep">' not in html.split('class="sport-include sport-filter"')[1].split('<select')[0]   # no row of "Only" links
 
 
+def test_a_family_of_one_sport_is_named_for_the_family(client):
+    html = client.get('/dashboard').get_data(as_text=True)
+    boxes = re.findall(r'<label class="sport-family-box" title="([^"]*)">.*?</label>', html, re.S)
+    names = [re.sub(r'<[^>]+>|\d+/\d+', '', b).split('> ')[-1].strip()
+             for b in re.findall(r'<label class="sport-family-box".*?</label>', html, re.S)]
+    assert names == ['🚴 Rides', '🏃 Runs', '🥾 Walks and hikes', '🏊 Swims'], 'as the favourites and the "Only" links say, not "Run"'
+    assert boxes[1] == 'Run: 1 activity'                                            # the sport itself is in the tooltip
+
+
 def test_data_page_follows_the_filter(client):
     html = client.get('/data').get_data(as_text=True)
     assert 'Monthly Time (hours)' in html and 'Duration Distribution' in html and 'id="speedChart"' not in html
