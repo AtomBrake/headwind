@@ -73,8 +73,8 @@ function testSetting(kind, btn) {
         status.style.color = 'var(--danger)';
       } else {
         status.textContent = kind === 'ai' ? '✓ ' + d.model + ' responded in ' + d.ms + ' ms — now press Save to keep it'
-          : '✓ ' + (d.message || 'Connected to broker — press Save to keep it');
-        status.style.color = 'var(--success)';
+          : (d.warning ? '⚠ ' : '✓ ') + (d.message || 'Connected to broker — press Save to keep it');
+        status.style.color = d.warning ? 'var(--warning-text)' : 'var(--success)';     // the MQTT prefix: another Headwind uses it
       }
     })
     .catch(() => { status.textContent = '✗ Request failed'; status.style.color = 'var(--danger)'; })

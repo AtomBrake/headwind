@@ -3,7 +3,7 @@ import hawss, build_dashboard
 (states,) = hawss.call({'type': 'get_states'})
 have = {s['entity_id'] for s in states['result']}
 build_dashboard.HAVE = have          # optional cards (e.g. the cycling outlook) are left out when their sensors do not exist
-cfg = build_dashboard.build()
+cfg = build_dashboard.build(*sys.argv[1:2])      # the MQTT prefix, if it isn't bike_tracker: python3 deploy.py headwind_sam
 blob = json.dumps(cfg)
 used = sorted(set(re.findall(r"\b(?:sensor|binary_sensor)\.[a-z0-9_]+", blob)))
 missing = [e for e in used if e not in have]

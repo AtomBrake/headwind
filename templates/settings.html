@@ -368,6 +368,32 @@
           <input type="text" name="mqttCaFile" value="{{ s.mqttCaFile if s and s.mqttCaFile else '' }}" placeholder="/data/mqtt-ca.crt">
           <p class="hint">For a broker with a self-signed certificate: the path, on this server, of the CA certificate that signed it. Blank uses the system's.</p>
         </div>
+        <div class="form-group" id="mqtt-prefix">
+          <label>Prefix</label>
+          {% if mqtt_prefix.env %}
+          <input type="text" value="{{ mqtt_prefix.env }}" readonly>
+          <p class="hint">Set by <code>HEADWIND_MQTT_PREFIX</code> in the environment: change it there.</p>
+          {% elif mqtt_prefix.stored %}
+          <input type="text" name="mqttPrefix" value="{{ mqtt_prefix.stored }}" maxlength="40" pattern="[a-z0-9_]+" autocomplete="off" spellcheck="false">
+          {% if mqtt_prefix.taken %}
+          <label class="check" style="margin-top:0.4rem;"><input type="checkbox" name="mqttPrefixTakeOver" value="1"> Take it over: the other Headwind using it is this one before it moved</label>
+          {% endif %}
+          {% else %}
+          <input type="text" value="" placeholder="{{ mqtt_prefix.planned }}" disabled>
+          {% endif %}
+          <p class="hint">
+            {% if mqtt_prefix.current %}
+            The start of this Headwind's topics and entity ids, such as <code>sensor.{{ mqtt_prefix.current }}_total_rides</code>. Notifications go to
+            <code>{{ mqtt_prefix.current }}/new_ride</code> and the water button to <code>{{ mqtt_prefix.water }}</code>. Each Headwind on a broker needs
+            its own. Change it only on purpose: the entity ids change with it, so Home Assistant drops the old entities, and dashboards, cards and
+            automations need the new ids.
+            {% else %}
+            Chosen when you save, from your first name: <code>{{ mqtt_prefix.planned }}</code>, with a short ending if another Headwind on the broker
+            uses that. It's the start of every entity id, such as <code>sensor.{{ mqtt_prefix.planned }}_total_rides</code>, and stays as it is
+            if you're renamed.
+            {% endif %}
+          </p>
+        </div>
       </div>
 
       <input type="hidden" name="aiProvider"       value="{{ s.aiProvider or 'openai' }}">

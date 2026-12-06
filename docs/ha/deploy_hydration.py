@@ -1,10 +1,12 @@
-"""Creates the hydration helpers, scripts and automations in Home Assistant (idempotent)."""
+"""Creates the hydration helpers, scripts and automations in Home Assistant (idempotent). `python3 deploy_hydration.py [prefix]`: the
+Headwind's MQTT prefix (Settings → Home Assistant), bike_tracker when none is given, sets the topic the water buttons send to."""
 import json, sys
 import requests
 import hawss
 
 PHONE = 'notify.mobile_app_pixel_10'
-TOPIC = 'headwind/cmd/water'
+PREFIX = sys.argv[1] if len(sys.argv) > 1 else 'bike_tracker'
+TOPIC = 'headwind/cmd/water' if PREFIX == 'bike_tracker' else f'{PREFIX}/cmd/water'   # services/mqtt_prefix.water_topic
 ID_TPL = '{{ now().timestamp() }}-{{ range(10000, 99999) | random }}'
 WATER, GOAL = 'sensor.headwind_nutrition_water', 'sensor.headwind_nutrition_water_goal'
 SNOOZE, LASTP = 'input_datetime.headwind_water_snooze', 'input_datetime.headwind_water_last_prompt'

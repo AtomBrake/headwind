@@ -21,6 +21,7 @@ def _statement():
                        (SELECT favouriteSports FROM Settings WHERE id=1) AS favouriteSports,
                        (SELECT tempUnit FROM Settings WHERE id=1) AS tempUnit,
                        (SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1) AS ownerId,
+                       (SELECT name FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1) AS ownerName,
                        (SELECT featuresOff FROM RiderSettings WHERE riderId=(SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1))
                            AS ownerFeaturesOff,
                        (SELECT featuresOff FROM Settings WHERE id=1) AS featuresOff,
@@ -30,7 +31,7 @@ def _statement():
 
 
 def get():
-    """The row (units, appearance, favouriteSports, tempUnit, ownerId, ownerFeaturesOff, featuresOff, startupUnseen,
+    """The row (units, appearance, favouriteSports, tempUnit, ownerId, ownerName, ownerFeaturesOff, featuresOff, startupUnseen,
     reimportAdvised, leftovers) for this request, or None."""
     if not has_request_context():
         return None

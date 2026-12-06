@@ -1,5 +1,6 @@
 """The race picker in a real browser (Chromium, through Playwright), for tests/test_race_picker_browser.py, which starts the server and runs this
-with a Python that has Playwright: python3 -I tests/browser/race_picker.py <base url> <session cookie> [<folder for screenshots>].
+with a Python that has Playwright: python3 -I tests/browser/race_picker.py <base url> <session cookie> [<folder for screenshots>]. The
+cookie is name=value: each Headwind's cookie has a name of its own (config.SESSION_COOKIE_NAME).
 
 It checks the list's search and its sorts (done by all of you, most done, recently done, nearest to: the map's centre, typed coordinates, a
 segment, a saved route and a place looked up), Show all, and dragging the tray to reorder it with a mouse at desktop width and with a finger
@@ -14,7 +15,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
-BASE, COOKIE = sys.argv[1], sys.argv[2]
+BASE = sys.argv[1]
+COOKIE_NAME, COOKIE = sys.argv[2].split('=', 1)
 SHOTS = sys.argv[3] if len(sys.argv) > 3 else None
 HOST = urlsplit(BASE).netloc
 DONE = ['Alpha hill', 'Beta lane', 'Castle climb']             # the ones somebody in the race has done
@@ -71,7 +73,7 @@ def guard(context):
         else:
             r.continue_()
     context.route('**/*', route)
-    context.add_cookies([{'name': 'session', 'value': COOKIE, 'url': BASE}])
+    context.add_cookies([{'name': COOKIE_NAME, 'value': COOKIE, 'url': BASE}])
 
 
 def open_picker(context, errors, query=''):

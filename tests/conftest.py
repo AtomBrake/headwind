@@ -41,3 +41,11 @@ def _no_friend_sync_left_running():
     friends = sys.modules.get('routes.friends')
     if friends:
         friends._syncing.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_broker_reads(monkeypatch):
+    """The MQTT prefix's reads from the broker (services/mqtt_prefix.survey: who uses a prefix) find nothing, so no test waits on a broker host
+    that isn't there. tests/test_mqtt_prefix.py puts the real one back, against a broker of its own."""
+    from services import mqtt_prefix
+    monkeypatch.setattr(mqtt_prefix, 'survey', lambda *a, **kw: mqtt_prefix.Survey(None, {}))

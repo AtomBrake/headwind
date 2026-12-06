@@ -84,6 +84,17 @@ def secret_key(env_value, db_path):
     return key
 
 
+def instance_id(key=None):
+    """8 hex characters that tell this Headwind from any other: its session cookie's name, its MQTT client ids, and the value it claims its
+    MQTT prefix with (services/mqtt_prefix.py). Worked out from the signing key (Config.SECRET_KEY unless key is given), so it's the same in
+    every process and after every restart, and different in two containers that are otherwise the same: the database path is /data/bike.db in
+    every one. A hash of the key with a label of its own, so it gives nothing of the key away and is no help in signing a cookie."""
+    if key is None:
+        from config import Config
+        key = Config.SECRET_KEY
+    return hashlib.sha256(b'headwind instance id\0' + str(key).encode()).hexdigest()[:8]
+
+
 def _login_file():
     return _path('.admin_login')
 

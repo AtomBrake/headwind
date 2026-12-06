@@ -80,6 +80,14 @@ def index():
         garmin_sync_mode = field('garminSyncMode', 'health')
         if garmin_sync_mode not in ('health', 'full'):
             garmin_sync_mode = 'health'
+        from services import mqtt as _mqtt
+        card_tls = ('mqttCaFile' in form)
+        new_conn = _mqtt.connection({
+            'mqttHost': mqtt_host, 'mqttPort': int(mqtt_port) if mqtt_port.isdigit() else int(mqtt_default), 'mqttUser': mqtt_user,
+            'mqttPassword': mqtt_password or kept_mqtt_pw,
+            'mqttTls': (1 if form.get('mqttTls') else 0) if card_tls else (current['mqttTls'] if current else 0),
+            'mqttCaFile': form['mqttCaFile'].strip() if card_tls else (current['mqttCaFile'] if current else None)})
+        prefix = _prefix_on_save(db, form, new_conn)       # asks the broker before anything is written, so no write is held while it answers
 
         db.execute('''
             INSERT INTO Settings (id, aiProvider, openaiKey, openaiModel, claudeKey, claudeModel, ollamaUrl, ollamaModel,
@@ -122,6 +130,8 @@ def index():
             db.execute('UPDATE Settings SET mqttTls=?, mqttCaFile=? WHERE id=1', [1 if form.get('mqttTls') else 0, ca_file or None])
             if form.get('mqttTls') and ca_file and not os.path.isfile(ca_file):
                 flash(f'There is no CA file at {ca_file} on this server, so the broker connection will fail until there is.', 'error')
+        if prefix.store:
+            db.execute('UPDATE Settings SET mqttPrefix=? WHERE id=1', [prefix.store])
         if form.get('appearance') in APPEARANCES:       # anything else keeps what is saved
             db.execute('UPDATE Settings SET appearance=? WHERE id=1', [form['appearance']])
         if form.get('tempUnit') in ('C', 'F'):          # services/units.TEMP_UNITS; anything else keeps what is saved
@@ -147,11 +157,22 @@ def index():
             from services import sanity
             g.units = units
             sanity.scan_all(db)
-        if periods_changed:                             # the Home Assistant sensors' week totals and names follow it
-            from services import mqtt
-            mqtt.push_later()                           # the worker's, so the page needn't wait for every sensor to be worked out
+        if prefix.store:
+            from services import mqtt_prefix
+            mqtt_prefix.forget()
+        if prefix.send:
+            try:
+                _mqtt._broker_send(prefix.send, *new_conn)
+            except Exception as e:
+                log.warning('Sending the MQTT prefix changes failed', exc_info=True)
+                flash(f'The broker could not be reached to {"move the entities" if prefix.moved else "claim the prefix"} ({e}). '
+                      f'{"Press Save again once it can be, or the old entities stay in Home Assistant." if prefix.moved else ""}', 'error')
+        if periods_changed or prefix.moved:             # the Home Assistant sensors' week totals and names follow it; a new prefix needs them all
+            _mqtt.push_later()                          # the worker's, so the page needn't wait for every sensor to be worked out
         flash('Settings saved.', 'success')
-        return redirect('/settings')
+        for note, kind in prefix.notes:
+            flash(note, kind)
+        return redirect('/settings/?prefix_taken=1#mqtt-prefix' if prefix.taken else '/settings')
 
     s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
     from services import credentials
@@ -179,7 +200,80 @@ def index():
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
                            feature_groups=features.groups(), features_set=features.stored(rid),
                            period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
+                           mqtt_prefix=_mqtt_prefix_form(s),
                            ntfy=notify.config(s) if s else notify.config())
+
+
+class _Prefix:
+    """What a Settings save does to the MQTT prefix (_prefix_on_save): store, the prefix to store (None: leave it); send, messages for the
+    broker once it's saved; notes, (text, flash category); moved, the entities move to a new prefix; taken, another Headwind holds this one's."""
+    def __init__(self, store=None, send=(), notes=(), moved=False, taken=False):
+        self.store, self.send, self.notes, self.moved, self.taken = store, list(send), list(notes), moved, taken
+
+
+def _prefix_on_save(db, form, conn):
+    """The MQTT prefix (services/mqtt_prefix.py) as Settings is saved with the broker conn ((host, port, auth, tls), or None for no broker):
+    - none stored yet and a broker: choose one, from the owner's name, and claim it;
+    - the Home Assistant card with a new one typed in: take it if the broker shows no other Headwind using it, and take the entities off the
+      old one, so Home Assistant drops them rather than keeping both;
+    - the Home Assistant card otherwise: warn when another Headwind uses this one's, and claim it back when Take it over is ticked.
+    HEADWIND_MQTT_PREFIX, when set, wins over all of it; it's stored when nothing is, so it stays if the variable goes."""
+    from services import mqtt_prefix as mp
+    if not conn:
+        return _Prefix()
+    have, env = mp.stored(db), mp.env()
+    card = 'mqttCaFile' in form                 # the Home Assistant card itself: the other cards carry the broker along, hidden
+    if env:
+        warning = None
+        if card:
+            try:
+                warning = mp.check(conn, env)
+            except ConnectionError:
+                pass
+        return _Prefix(store=env if not have else None,
+                       notes=[(warning + ' This one is HEADWIND_MQTT_PREFIX, set in the environment: change it there.', 'error')] if warning else [])
+    if not have:
+        choice = mp.choose(db, conn)
+        return _Prefix(store=choice.prefix, send=[] if choice.warning else [mp.claim_msg(choice.prefix)],    # unreachable: the publisher claims it later
+                       notes=[(choice.note, 'error' if choice.warning else 'success')])
+    if not card:
+        return _Prefix()
+    want = (form.get('mqttPrefix') or '').strip().lower()
+    if want and want != have:
+        if not mp.valid(want):
+            return _Prefix(notes=[(f'The prefix was not changed: "{want}" has something other than lowercase letters, digits and _ in it, or is '
+                                   f'longer than {mp.MAX_LEN}.', 'error')])
+        try:
+            new, old = mp.survey(conn, want), mp.survey(conn, have)
+        except ConnectionError as e:
+            return _Prefix(notes=[(f'The prefix was not changed: the broker could not be checked for another Headwind using {want} ({e}).',
+                                   'error')])
+        if mp.taken(new):
+            return _Prefix(notes=[(f'The prefix was not changed: another Headwind on this broker uses {want}. Choose another.', 'error')])
+        from services.credentials import instance_id
+        theirs = old.instance and old.instance != instance_id()     # left to the Headwind that holds it: its entities are its own
+        return _Prefix(store=want, moved=True, send=([] if theirs else mp.removals(old, have)) + [mp.claim_msg(want)],
+                       notes=[(f'The prefix is now {want}. Home Assistant drops the entities under {have} and makes them again as sensor.{want}_…, '
+                               'so dashboards, cards and automations need the new entity ids.', 'success')])
+    try:
+        warning = mp.check(conn, have)
+    except ConnectionError:
+        return _Prefix()                        # Test connection says why
+    if warning and form.get('mqttPrefixTakeOver'):
+        return _Prefix(send=[mp.claim_msg(have)], notes=[(f'This Headwind holds the prefix {have} now.', 'success')])
+    if warning:
+        return _Prefix(taken=True, notes=[(warning + ' If that one is this Headwind before it moved (a backup restored on a new server), tick '
+                                                     '"Take it over" under the prefix and save.', 'error')])
+    return _Prefix()
+
+
+def _mqtt_prefix_form(s):
+    """The prefix line on the Home Assistant card."""
+    from services import mqtt_prefix as mp
+    have, env = (s['mqttPrefix'] if s and 'mqttPrefix' in s.keys() else None), mp.env()
+    current = env or have
+    return {'env': env, 'stored': have, 'current': current, 'planned': None if current else mp.planned(get_db()),
+            'water': mp.water_topic(current) if current else None, 'taken': bool(request.args.get('prefix_taken'))}
 
 
 def _place_search_form(s):
@@ -409,8 +503,10 @@ def test_ai():
 
 @bp.route('/test-mqtt', methods=['POST'])
 def test_mqtt():
-    """Connect to the broker with the values typed into the form (saved or not) — publishes nothing."""
+    """Connect to the broker with the values typed into the form (saved or not), and read who uses the prefix this Headwind has or would have
+    (services/mqtt_prefix.py): publishes nothing."""
     import paho.mqtt.client as mqtt
+    from services import mqtt_prefix
     f = request.form
     host = (f.get('mqttHost') or '').strip()
     if not host or host == 'None':
@@ -435,9 +531,9 @@ def test_mqtt():
     result = {}
     try:
         try:
-            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id='bike-tracker-test')
+            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=mqtt_prefix.client_id('test'))
         except AttributeError:  # paho < 2
-            client = mqtt.Client(client_id='bike-tracker-test')
+            client = mqtt.Client(client_id=mqtt_prefix.client_id('test'))
         if user:
             client.username_pw_set(user, pw)
         if tls:
@@ -467,7 +563,37 @@ def test_mqtt():
         return jsonify({'error': 'Broker did not respond'}), 400
     if result['rc'] != 0:
         return jsonify({'error': 'Broker refused the login (bad username/password?)'}), 400
-    return jsonify({'ok': True})
+    message, warning = _prefix_test((host, port, {'username': user, 'password': pw} if user else None,
+                                     {'ca_certs': ca_file or None} if tls else None), f.get('mqttPrefix'))
+    return jsonify({'ok': True, 'message': message, 'warning': warning})
+
+
+def _prefix_test(conn, typed):
+    """(what Test connection says about the prefix, whether it's a warning): the one typed in when it differs from the saved one, else the one
+    in force, else the one Save would choose."""
+    from services import mqtt_prefix as mp
+    from services.credentials import instance_id
+    db = get_db()
+    have = mp.env() or mp.stored(db)
+    typed = (typed or '').strip().lower()
+    p = typed if typed and typed != have and not mp.env() else have
+    new = not have or p != have
+    if not p:
+        p = mp.from_name(mp.owner_name(db)) or None
+        if not p:
+            return 'Connected to the broker. Press Save to keep it.', False
+    try:
+        s = mp.survey(conn, p, role='test')
+    except ConnectionError as e:
+        return f'Connected, but the broker could not be read for the prefix {p} ({e}).', True
+    if new and mp.taken(s):
+        return (f'Connected. Another Headwind on this broker uses {p}, so '
+                + ('Save will add a short ending to it.' if not have else 'choose another prefix.')), True
+    if not new and s.instance and s.instance != instance_id():
+        return f'Connected. {mp.advice(p)}', True
+    if not have:
+        return f'Connected. Press Save to keep it: the Home Assistant entities will be sensor.{p}_….', False
+    return f'Connected to the broker; no other Headwind uses the prefix {p}. Press Save to keep it.', False
 
 
 RELEASES_REPO = 'AtomBrake/headwind'       # this repo's releases: each v<version> tag builds the image and its GitHub Release (.github/workflows/docker.yml)

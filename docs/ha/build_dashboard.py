@@ -2,11 +2,15 @@
 
 Look: Headwind's "dark ocean" palette on every hero/tile card (so it reads the same in light or dark HA themes),
 button-card for the bespoke cards, mini-graph-card for trends, mushroom for section titles.
+
+The ride sensors' entity ids start with the Headwind's MQTT prefix (Settings → Home Assistant): build(prefix), or
+`python3 build_dashboard.py <prefix>`; bike_tracker when none is given.
 """
 
 SC = 'sensor.etekcity_smart_fitness_scale_d0_4d_00_5f_81_c1_esf_551_robert_s_'
 N = 'sensor.headwind_nutrition_'
-B = 'sensor.bike_tracker_'
+PREFIX = 'bike_tracker'
+B = f'sensor.{PREFIX}_'
 MEALS = [('breakfast', 'Breakfast', 'mdi:coffee'), ('lunch', 'Lunch', 'mdi:food'), ('dinner', 'Dinner', 'mdi:silverware-fork-knife'),
          ('snacks', 'Snacks', 'mdi:cookie'), ('ride_fuel', 'Ride fuel', 'mdi:bike-fast'), ('recovery', 'Recovery', 'mdi:blender')]
 HEX = {'protein': '#facc15', 'carbs': '#38bdf8', 'fat': '#f87171', 'fibre': '#fb923c', 'sugar': '#f472b6', 'alcohol': '#a78bfa', 'kcal': '#fc4c02', 'water': '#60a5fa'}
@@ -920,7 +924,9 @@ return panel('Year by year', 'to ' + (A.as_of || ''), null,
     return {'title': 'Riding', 'path': 'riding', 'icon': 'mdi:bike', 'type': 'sections', 'max_columns': 3, 'sections': [s1, s3, s3b, s2, s4]}
 
 
-def build():
+def build(prefix=PREFIX):
+    global B
+    B = f'sensor.{prefix}_'
     views = [view_today(), view_body(), view_running(), view_riding()] + live_views()
     for v in views:
         v['theme'] = THEME
@@ -929,4 +935,5 @@ def build():
 
 if __name__ == '__main__':
     import json
-    print(json.dumps(build(), indent=1))
+    import sys
+    print(json.dumps(build(*sys.argv[1:2]), indent=1))

@@ -190,13 +190,13 @@ def test_an_unknown_certificate_is_refused(broker):
 
 
 def test_command_listener_subscribes_over_tls(broker):
-    client = mqtt_commands._make_client(object(), *mqtt.connection(_settings(broker)))
+    client = mqtt_commands._make_client(object(), 'headwind/cmd/water', *mqtt.connection(_settings(broker)))
     try:
         broker.wait('subscribed', 1)
     finally:
         client.loop_stop()
         client.disconnect()
-    assert broker.subscribed == [mqtt_commands.WATER_TOPIC] and broker.logins == [('ha', 's3cret')]
+    assert broker.subscribed == ['headwind/cmd/water'] and broker.logins == [('ha', 's3cret')]
 
 
 # ── Settings → MQTT ────────────────────────────────────────────────────────────────
@@ -256,7 +256,8 @@ def test_settings_card_saves_tls(client, tmp_path):
 
 def test_settings_connection_test(client, broker):
     form = {'mqttHost': '127.0.0.1', 'mqttPort': str(broker.port), 'mqttUser': 'ha', 'mqttPassword': 's3cret', 'mqttTls': '1', 'mqttCaFile': broker.ca}
-    assert client.post('/settings/test-mqtt', data=form).get_json() == {'ok': True}
+    ok = client.post('/settings/test-mqtt', data=form).get_json()
+    assert ok['ok'] is True and not ok['warning']
     r = client.post('/settings/test-mqtt', data={**form, 'mqttCaFile': ''})
     assert r.status_code == 400 and "certificate could not be verified" in r.get_json()['error']
     r = client.post('/settings/test-mqtt', data={**form, 'mqttCaFile': '/no/such/ca.crt'})

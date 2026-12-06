@@ -18,18 +18,34 @@ _fail_count = 0
 _next_retry = 0.0
 _BACKOFF_STEPS = (60, 300, 900)  # seconds
 
-# A second Headwind instance on the same broker (e.g. a partner's) must not collide with the first: HEADWIND_MQTT_PREFIX gives
-# it its own topics, unique ids, device and entity ids (`sensor.<prefix>_<uid>`). Unset = the original "bike_tracker" namespace,
-# so the first instance's HA entities are untouched. HEADWIND_MQTT_NUTRITION=0 publishes only the ride sensors.
-# Read lazily (functions, not module constants) so the env file loaded by config.py is always in effect.
-_DEFAULT_PREFIX = 'bike_tracker'
+# Each Headwind on a broker has a prefix of its own for its topics, unique ids, device and entity ids (`sensor.<prefix>_<uid>`): chosen when
+# MQTT is first saved, 'bike_tracker' on an install that had a broker before it could be chosen, or HEADWIND_MQTT_PREFIX
+# (services/mqtt_prefix.py). HEADWIND_MQTT_NUTRITION=0 publishes only the ride sensors.
+# Read lazily (functions, not module constants) so the env file loaded by config.py and a prefix changed in Settings are always in effect.
+from services import mqtt_prefix as _mqtt_prefix
+_DEFAULT_PREFIX = _mqtt_prefix.LEGACY
 _RIDE_ONLY_NUTRITION_UIDS = {'nutrition_training_weekly', 'nutrition_ride_months', 'nutrition_ride_years', 'nutrition_ride_route', 'nutrition_ride_segments', 'nutrition_run_stats', 'nutrition_run_route', 'nutrition_run_segments',        # the Riding charts live in this list
                              'nutrition_steps_today', 'nutrition_steps_goal', 'nutrition_steps_avg_7d',   # steps (phone / watch / manual)
                              'nutrition_steps_source', 'nutrition_recovery_history'}
 
 
 def _prefix():
-    return os.environ.get('HEADWIND_MQTT_PREFIX') or _DEFAULT_PREFIX
+    return _mqtt_prefix.current()
+
+
+_cache_prefix = None         # the prefix _last_state, _last_name and _taken_down were kept under
+
+
+def _follow_prefix():
+    """Forget what was published when the prefix has changed since (Settings → Home Assistant, in another process maybe): under the new one,
+    every sensor is new, so the next push sends them all."""
+    global _cache_prefix
+    p = _prefix()
+    if p != _cache_prefix:
+        _last_state.clear()
+        _last_name.clear()
+        _taken_down.clear()
+        _cache_prefix = p
 
 
 def _device():
@@ -1010,8 +1026,38 @@ def broker():
     return connection(query_db(BROKER_SQL, one=True))
 
 
+_claimed: dict = {}         # (host, port, prefix) -> when this process last looked at who holds the prefix (_claim)
+CLAIM_EVERY = 3600
+
+
+def _claim(conn):
+    """[the message that claims this Headwind's prefix on the broker] (services/mqtt_prefix), at most once an hour in each process, when no other
+    Headwind holds it; else []. A prefix another Headwind holds is left to it and logged; Settings → Home Assistant says so too, and how to
+    choose another. The sensors are published either way, as they were before there was a claim."""
+    import time
+    from services.credentials import instance_id
+    p = _prefix()
+    key = (conn[0], conn[1], p)
+    if time.time() - _claimed.get(key, 0) < CLAIM_EVERY:
+        return []
+    _claimed[key] = time.time()
+    try:
+        s = _mqtt_prefix.survey(conn, p, configs=False, role=f'claim-{os.getpid()}')
+    except Exception as e:
+        log.info('Could not read who holds the MQTT prefix %s: %s', p, e)
+        return []
+    if s.instance == instance_id():
+        return []
+    if s.instance:
+        log.warning('%s (Its instance id on %s is %s; this one is %s.)', _mqtt_prefix.advice(p), _mqtt_prefix.instance_topic(p), s.instance,
+                    instance_id())
+        return []
+    return [_mqtt_prefix.claim_msg(p)]
+
+
 def _broker_send(msgs, host, port, auth, tls=None):
-    import os
+    """Publish msgs in one connection, as this process and thread: two at once with one client id would knock each other off the broker."""
+    import threading
     import paho.mqtt.publish as mqtt_publish
     old = socket.getdefaulttimeout()
     socket.setdefaulttimeout(5)
@@ -1019,7 +1065,7 @@ def _broker_send(msgs, host, port, auth, tls=None):
     try:
         with logs.timed(f'PUBLISH {len(msgs)} message(s) to', f"{'mqtts' if tls else 'mqtt'}://{host}:{port}"):
             mqtt_publish.multiple(msgs, hostname=host, port=port, auth=auth, tls=dict(tls) if tls else None,     # a copy: paho pops from it
-                                  client_id=f'bike-tracker-{os.getpid()}')
+                                  client_id=_mqtt_prefix.client_id(f'pub-{os.getpid()}-{threading.get_ident() % 100000}'))
     finally:
         socket.setdefaulttimeout(old)
 
@@ -1160,12 +1206,14 @@ def publish(settings, stats, rid):
     conn = connection(settings)
     if not conn:
         raise ValueError("MQTT host not configured")
+    _follow_prefix()
 
     states = _state_values(stats)
     garmin_states    = _garmin_state_values(_gather_garmin())
     nutrition_states = _nutrition_state_values(_gather_nutrition(rid), rid)
     off = _switched_off(rid, [u for u, *_ in SENSORS + GARMIN_SENSORS + _nutrition_sensors()])
-    msgs   = _take_down(off, force=True)
+    _claimed.clear()                            # the Settings button looks again at who holds the prefix
+    msgs   = _claim(conn) + _take_down(off, force=True)
     _taken_down.difference_update(set(_taken_down) - off)
 
     for sensor_list, state_map in [
@@ -1211,6 +1259,7 @@ def push_update(activity=None, background=False):
         conn = broker()
         if not conn:
             return
+        _follow_prefix()
 
         rid = sensor_rider()
         stats = _gather_stats(rid)
@@ -1227,7 +1276,7 @@ def push_update(activity=None, background=False):
         changed = {uid for uid, val in all_states.items()
                    if _last_state.get(uid) != val or _last_name.get(uid, sensor_lookup[uid][0]) != sensor_lookup[uid][0]}   # or renamed (services/periods)
 
-        msgs = _take_down(off)
+        msgs = _claim(conn) + _take_down(off)
         progress, progress_done = _progress_msgs(rid)
         msgs += progress
         if changed:
@@ -1394,6 +1443,7 @@ def push_update_nutrition():
         conn = broker()
         if not conn:
             return
+        _follow_prefix()
 
         rid = sensor_rider()
         uids = [u for u, *_ in _nutrition_sensors()]
