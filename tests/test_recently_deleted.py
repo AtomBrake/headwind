@@ -11,7 +11,7 @@ from PIL import Image
 
 import database
 from routes import import_rides
-from services import duplicates, gear, garmin, kit, photos, recently_deleted, workouts
+from services import duplicates, gear, garmin, jobs, kit, photos, recently_deleted, tasks, workouts
 from services import streams as _streams
 from services import streams as stream_store
 
@@ -317,8 +317,30 @@ def test_a_bunch_is_restored_together(app_client):
     page = c.get('/import').get_data(as_text=True)
     assert 'Recently deleted (2)' in page and 'picked on an activity list' in page and 'Restore all 2' in page
     assert c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1', 'garmin_2']}).status_code == 302
+    # in the background, so a big bunch can't outlast the web server's timeout and stop part-way: queued, not done yet
     with a.app_context():
-        assert row(database.get_db(), 'garmin_1') and row(database.get_db(), 'garmin_2')
+        assert not row(database.get_db(), 'garmin_1')
+    page = c.get('/import').get_data(as_text=True)
+    assert 'Restoring: <span data-progress>starting' in page and 'Restore all 2' not in page and '>Restore</button>' not in page
+    assert c.get('/import/deleted/restoring').get_json() == {'state': 'running', 'progress': 'starting'}
+    assert 'Already restoring' in c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1']}, follow_redirects=True).get_data(as_text=True)
+    jobs.run_queued(a)
+    with a.app_context():
+        db = database.get_db()
+        assert row(db, 'garmin_1') and row(db, 'garmin_2')
+        assert tasks.last(db, recently_deleted.TASK)['result'] == 'Restored 2 activities.'
+    assert c.get('/import/deleted/restoring').get_json() == {'state': 'done'}
+    assert 'Recently deleted' not in c.get('/import').get_data(as_text=True)
+
+
+def test_restore_all_reports_how_far_it_has_got(db):
+    for i in (1, 2, 3):
+        add(db, f'garmin_{i}', day=f'2026-10-0{i}')
+        duplicates.delete_activity(db, f'garmin_{i}')
+    db.commit()
+    seen = []
+    assert recently_deleted.restore_many(db, ['garmin_1', 'nope', 'garmin_3'], on_each=seen.append) == 2
+    assert seen == [1, 2, 3] and row(db, 'garmin_1') and not row(db, 'garmin_2') and row(db, 'garmin_3')
 
 
 def test_a_backup_carries_the_bin_photos_and_all(app_client, tmp_path, backup_zip):

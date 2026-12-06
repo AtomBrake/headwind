@@ -1,7 +1,6 @@
 import json
 import os
 import logging
-import socket
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -1059,15 +1058,12 @@ def _broker_send(msgs, host, port, auth, tls=None):
     """Publish msgs in one connection, as this process and thread: two at once with one client id would knock each other off the broker."""
     import threading
     import paho.mqtt.publish as mqtt_publish
-    old = socket.getdefaulttimeout()
-    socket.setdefaulttimeout(5)
     from services import logs
-    try:
-        with logs.timed(f'PUBLISH {len(msgs)} message(s) to', f"{'mqtts' if tls else 'mqtt'}://{host}:{port}"):
-            mqtt_publish.multiple(msgs, hostname=host, port=port, auth=auth, tls=dict(tls) if tls else None,     # a copy: paho pops from it
-                                  client_id=_mqtt_prefix.client_id(f'pub-{os.getpid()}-{threading.get_ident() % 100000}'))
-    finally:
-        socket.setdefaulttimeout(old)
+    # paho's connect gives up after its own connect_timeout (5 s): no socket.setdefaulttimeout here, which is the whole process's and, set and
+    # put back by two calls at once, could be left at 5 s for every other socket in it
+    with logs.timed(f'PUBLISH {len(msgs)} message(s) to', f"{'mqtts' if tls else 'mqtt'}://{host}:{port}"):
+        mqtt_publish.multiple(msgs, hostname=host, port=port, auth=auth, tls=dict(tls) if tls else None,     # a copy: paho pops from it
+                              client_id=_mqtt_prefix.client_id(f'pub-{os.getpid()}-{threading.get_ident() % 100000}'))
 
 
 # ── Goals and challenges: entities that come and go with them ──

@@ -86,7 +86,7 @@ SAFE_READS = {
     'goals.index',
     'heatmap.data', 'heatmap.index', 'heatmap.zwift_map',
     'homeassistant.index',
-    'import_rides.index', 'import_rides.progress', 'import_rides.status',
+    'import_rides.index', 'import_rides.progress', 'import_rides.status', 'import_rides.deleted_restoring',
     'kudos.kudos_status',
     'matched.card',
     'nutrition.body_metrics', 'nutrition.day_log', 'nutrition.get_goals', 'nutrition.get_profile', 'nutrition.get_weight_settings', 'nutrition.goal_plan',

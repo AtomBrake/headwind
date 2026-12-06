@@ -159,3 +159,19 @@ document.querySelectorAll('#garmin-changes [data-when]').forEach(function (el) {
   var t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   el.textContent = '(' + (d.toDateString() === new Date().toDateString() ? 'today ' : d.getDate() + ' ' + _MONTHS[d.getMonth()] + ' ') + t + ')';
 });
+
+// Restore all under way (Recently deleted): its count goes up as it works, and the page reloads when it's done
+document.querySelectorAll('#deleted [data-poll]').forEach(function (el) {
+  var out = el.querySelector('[data-progress]');
+  (function poll() {
+    setTimeout(function () {
+      fetch(el.dataset.poll).then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (s.state !== 'running') { location.reload(); return; }
+          if (out && s.progress) out.textContent = s.progress;
+          poll();
+        })
+        .catch(poll);
+    }, 2000);
+  })();
+});
