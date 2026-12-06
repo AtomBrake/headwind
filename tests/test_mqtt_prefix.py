@@ -179,7 +179,9 @@ def test_the_environment_variable_wins(make, broker, monkeypatch):
         database.get_db().commit()
         mqtt_prefix.forget()
         assert mqtt._prefix() == 'by_hand'
-    assert 'Set by <code>HEADWIND_MQTT_PREFIX</code>' in c.get('/settings/').get_data(as_text=True)
+    html = c.get('/settings/').get_data(as_text=True)
+    assert 'Set by <code>HEADWIND_MQTT_PREFIX</code>' in html
+    assert '<label for="mqttPrefix">Prefix</label>' in html and '<input type="text" id="mqttPrefix" value="by_hand" readonly>' in html
 
 
 # ── The broker check ───────────────────────────────────────────────────────────

@@ -3,7 +3,8 @@
    A list opened by what it keeps (group=ride, only=Run: the "Only" links and the sidebar's favourites) keeps saying so until a box is changed.
    One chip a family (services/sports.TREE). Its box ticks or unticks the whole family (it isn't sent: only the sports' boxes are); its ▾ opens a
    menu of the family's sports and its "Only" link, and what's ticked there applies when the menu closes (sport_filter.js). A family of one sport
-   is that sport's chip. Commute (commute=only|no) is offered once there's a commute. #}
+   is that sport's box, still named for the family ("Runs", as the favourites and the "Only" link say), with the sport in its tooltip.
+   Commute (commute=only|no) is offered once there's a commute. #}
 {% set many_sports = sf.sports | length > 1 %}
 {% if many_sports or sf.show_commute %}
 <div class="sport-include sport-filter">
@@ -19,7 +20,7 @@
     {% if total > 1 %}
     <label class="sport-family-box" title="Every kind of {{ f.label | lower }}: {{ n_all }} activit{{ 'y' if n_all == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-family="{{ f.key }}" {% if ticked %}checked{% endif %}{% if ticked and ticked < total %} data-some{% endif %} data-change="sportFamilyTick(this)"> {{ f.icon }} {{ f.label }}<span class="sport-family-count" data-count="{{ f.key }}"{% if ticked == total or not ticked %} hidden{% endif %}>{{ ticked }}/{{ total }}</span></label>
     {% else %}{% set s, lab, n = f.sports[0] %}
-    <label class="sport-family-box" title="{{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportSkips(this.form, true); this.form.submit()"> {{ s | sport_icon }} {{ s | sport_label }}</label>
+    <label class="sport-family-box" title="{{ lab }}: {{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportSkips(this.form, true); this.form.submit()"> {{ f.icon }} {{ f.label }}</label>
     {% endif %}
     {% if total > 1 or only %}
     <details class="sport-menu" data-form="{{ form_id }}">

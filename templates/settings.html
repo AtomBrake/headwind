@@ -369,17 +369,17 @@
           <p class="hint">For a broker with a self-signed certificate: the path, on this server, of the CA certificate that signed it. Blank uses the system's.</p>
         </div>
         <div class="form-group" id="mqtt-prefix">
-          <label>Prefix</label>
+          <label for="mqttPrefix">Prefix</label>
           {% if mqtt_prefix.env %}
-          <input type="text" value="{{ mqtt_prefix.env }}" readonly>
+          <input type="text" id="mqttPrefix" value="{{ mqtt_prefix.env }}" readonly>
           <p class="hint">Set by <code>HEADWIND_MQTT_PREFIX</code> in the environment: change it there.</p>
           {% elif mqtt_prefix.stored %}
-          <input type="text" name="mqttPrefix" value="{{ mqtt_prefix.stored }}" maxlength="40" pattern="[a-z0-9_]+" autocomplete="off" spellcheck="false">
+          <input type="text" id="mqttPrefix" name="mqttPrefix" value="{{ mqtt_prefix.stored }}" maxlength="40" pattern="[a-z0-9_]+" autocomplete="off" spellcheck="false">
           {% if mqtt_prefix.taken %}
           <label class="check" style="margin-top:0.4rem;"><input type="checkbox" name="mqttPrefixTakeOver" value="1"> Take it over: the other Headwind using it is this one before it moved</label>
           {% endif %}
           {% else %}
-          <input type="text" value="" placeholder="{{ mqtt_prefix.planned }}" disabled>
+          <input type="text" id="mqttPrefix" value="" placeholder="{{ mqtt_prefix.planned }}" disabled>
           {% endif %}
           <p class="hint">
             {% if mqtt_prefix.current %}
