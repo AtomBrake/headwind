@@ -1124,10 +1124,10 @@ def delete_activity(rid):
     kind = kind_of(db, rid) or 'ride'                    # 'ride' or 'workout': which Home Assistant sensors to refresh
     if kind == 'workout':
         from services import workouts as _wk
-        n = _wk.delete(db, rid, rider['id'] if rider else -1)
+        n = _wk.delete(db, rid, rider['id'] if rider else -1, 'phone')
     else:
         row = db.execute('SELECT riderId FROM Activity WHERE id=?', [rid]).fetchone()
-        n = 1 if (row and rider and row['riderId'] == rider['id'] and duplicates.delete_activity(db, rid)) else 0
+        n = 1 if (row and rider and row['riderId'] == rider['id'] and duplicates.delete_activity(db, rid, how='phone')) else 0
         if n:
             db.execute('DELETE FROM ActivityMemory WHERE activityId=?', [rid])
     db.commit()

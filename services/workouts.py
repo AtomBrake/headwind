@@ -193,9 +193,10 @@ def forget(db, wid):
         _refresh_prs(db, sid)
 
 
-def delete(db, wid, rider_id):
+def delete(db, wid, rider_id, how='page'):
     """Delete one of this rider's workouts with everything derived from it. It goes in the bin, whole, with its photos (services/recently_deleted.py),
-    and its id is remembered, so the next sync does not bring it back. Returns True if it existed. Does not commit."""
+    and its id is remembered, so the next sync does not bring it back. how: how it was deleted (recently_deleted.HOW). Returns True if it
+    existed. Does not commit."""
     row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=? AND riderId=? AND NOT {RIDE_SQL}', [wid, rider_id]).fetchone()
     if not row:
         return False
@@ -203,7 +204,7 @@ def delete(db, wid, rider_id):
     duplicates.settle_parked(db, wid)                  # the copies set aside behind it: behind another recording of it, or in the bin with it
     forget(db, wid)
     db.execute('DELETE FROM Activity WHERE id=?', [wid])
-    recently_deleted.put(db, row)
+    recently_deleted.put(db, row, how)
     return True
 
 

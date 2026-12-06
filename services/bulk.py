@@ -5,9 +5,9 @@ MAX_IDS = 5000
 ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'dismiss', 'commute', 'climb', 'elapsed')
 
 
-def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None):
+def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list'):
     """Returns {'done': n, 'skipped': n, 'friends': n of those skipped as a friend's, 'kinds': {'ride', 'workout'} touched}. Raises ValueError
-    for a bad action or missing parameter."""
+    for a bad action or missing parameter. how: for a delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW)."""
     from services import convert, duplicates, friend_rides, gear, kit, sanity, workouts
     from services.sports import kind_of
     if action not in ACTIONS:
@@ -32,11 +32,11 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
         try:
             if action == 'delete':
                 if kind == 'ride':
-                    duplicates.delete_activity(db, act_id)
+                    duplicates.delete_activity(db, act_id, how=how)
                     db.execute('DELETE FROM ActivityMemory WHERE activityId=?', [act_id])
                 else:
                     owner = db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()['riderId']
-                    workouts.delete(db, act_id, owner)
+                    workouts.delete(db, act_id, owner, how)
             elif action == 'sport':
                 res = convert.change_sport(db, kind, act_id, sport)
                 kinds.add(res['kind'])

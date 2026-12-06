@@ -11,6 +11,12 @@
   .imp-cols:not(.has-side) { grid-template-columns:minmax(0,600px); }
   .imp-col { display:flex; flex-direction:column; gap:1.25rem; min-width:0; }
   @media (max-width:1150px) { .imp-cols { grid-template-columns:minmax(0,1fr); } .imp-cols:not(.has-side) { grid-template-columns:minmax(0,600px); } }
+  /* The bin (#deleted): a bunch deleted together, then each activity in it with what it had */
+  .bin-batch { display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); margin-top:0.75rem; padding:0.6rem 0 0.4rem; font-size:0.875rem; }
+  .bin-row { display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0 0.5rem 1rem; font-size:0.875rem; }
+  .bin-facts { color:var(--text-muted); }
+  .bin-facts > span + span::before { content:' · '; }
+  .bin-flag { display:inline-block; margin-top:0.2rem; padding:0 0.4rem; border-radius:4px; background:var(--warning-soft); color:var(--warning-text); font-size:0.8125rem; }
 </style>
 {% endblock %}
 
@@ -525,13 +531,46 @@
   <h2 class="section-head">Recently deleted ({{ binned | length }})</h2>
 <div class="card">
   <p class="hint" style="margin:0;">Deleted activities are kept for {{ bin_days }} days. Restore one and it comes back as it was, with its
-    notes, photos, gear and segment times. After that only its id is kept, so no sync brings it back.</p>
-  {% for b in binned %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
+    notes, photos, gear and segment times. After that only its id is kept, so no sync brings it back. Each bunch says when and how it was
+    deleted, and each activity what it had, to check that it was meant to go.</p>
+  {% for g in bin_batches %}
+  {% set n = g['items'] | length %}
+  <div class="bin-batch">
+    <span style="flex:1; min-width:14rem;"><strong>Deleted {{ g.deletedAt | fmt_when }}</strong>{% if g.how %} {{ g.how }}{% endif %}
+      <span style="color:var(--text-muted);"> · {{ n }} activit{{ 'ies' if n != 1 else 'y' }} · kept until {{ g.until | fmt_date }}</span></span>
+    {% if n > 1 %}
+    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='restore') }}" style="margin:0;">
+      {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
+      <button class="btn btn-secondary btn-sm">Restore all {{ n }}</button></form>
+    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='empty') }}" style="margin:0;"
+          data-confirm="Delete these {{ n }} activities now? Their notes, photos and segment times go for good. This cannot be undone.">
+      {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
+      <button class="btn btn-danger-quiet btn-sm">Delete all {{ n }} now</button></form>
+    {% endif %}
+  </div>
+  {% for b in g['items'] %}
+  {% set secs = b.movingTime or b.elapsedTime %}
+  <div class="bin-row">
     <span style="flex:1; min-width:12rem;">
-      {{ b.startDateLocal | fmt_date }} · {{ b.name or (b.sportType | sport_label) }}
-      <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.distance %} · {{ b.distance | fmt_dist }}{% endif %}{% if b.riderName and b.riderId != owner %} · {{ b.riderName }}{% endif %}</span>
-      <br><span style="color:var(--text-muted);">Deleted {{ b.deletedAt | fmt_date }}; kept until {{ b.until | fmt_date }}</span>
+      {{ b.startDateLocal | fmt_date }}{% if b.startDateLocal and b.startDateLocal | length >= 16 %}, {{ b.startDateLocal[11:16] }}{% endif %}
+      · {{ b.name or (b.sportType | sport_label) }}
+      <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.riderName and b.riderId != owner %} · {{ b.riderName }}{% endif %}</span>
+      <br><span class="bin-facts">
+        {%- if not b.distance and not secs %}<span>Nothing recorded: no distance and no time</span>{% endif -%}
+        {%- if b.distance %}<span>{{ b.distance | fmt_dist }}</span>{% endif -%}
+        {%- if secs %}<span>{{ secs | fmt_duration }}{% if b.movingTime and b.elapsedTime and b.elapsedTime - b.movingTime >= 300 %} moving, {{ b.elapsedTime | fmt_duration }} in all{% endif %}</span>{% endif -%}
+        {%- if b.climb and b.climb >= 1 and b.sportType | has_climbing %}<span>{{ b.climb | fmt_elev }} up</span>{% endif -%}
+        {%- if b.heartRate %}<span>{{ b.heartRate | round | int }} bpm</span>{% endif -%}
+        {%- if b.watts %}<span>{{ b.watts | round | int }} W</span>{% endif -%}
+        {%- if b.calories %}<span>{{ b.calories | round | int }} kcal</span>{% endif -%}
+        {%- if b.steps %}<span>{{ '{:,}'.format(b.steps | int) }} steps</span>{% endif -%}
+        {%- if b.city %}<span>from {{ b.city }}</span>{% endif -%}
+        {%- if b.distance and not b.hasRoute and not b.indoor %}<span>no GPS track</span>{% endif -%}
+        {%- if b.photos %}<span>{{ b.photos }} photo{{ 's' if b.photos != 1 }}</span>{% endif -%}
+        {%- if b.hasNotes %}<span>has notes</span>{% endif -%}
+        {%- if b.came_from %}<span>{% if b.link %}<a href="{{ b.link.url }}" target="_blank" rel="noopener" style="color:var(--accent);">{{ b.came_from }} ↗</a>{% else %}{{ b.came_from }}{% endif %}</span>{% endif -%}
+      </span>
+      {% if b.flag %}<br><span class="bin-flag">Flagged: {{ b.flag }}</span>{% endif %}
     </span>
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='restore') }}" style="margin:0;">
       <button class="btn btn-secondary btn-sm">Restore</button></form>
@@ -539,6 +578,7 @@
           data-confirm="Delete this activity now? Its notes, photos and segment times go for good. This cannot be undone.">
       <button class="btn btn-danger-quiet btn-sm">Delete now</button></form>
   </div>
+  {% endfor %}
   {% endfor %}
 </div>
 </section>

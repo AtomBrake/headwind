@@ -32,8 +32,9 @@ def index():
     from services import strava_export
     from services import whose
     from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, sport_fix, sport_guess, tasks
+    binned = recently_deleted.listing(get_db())
     return render_template('import.html', owner=whose.rider_id(), changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
-                           binned=recently_deleted.listing(get_db()), bin_days=recently_deleted.DAYS,
+                           binned=binned, bin_batches=recently_deleted.batches(binned), bin_days=recently_deleted.DAYS,
                            garmin_changes=garmin_changes.pending(get_db()), garmin_check=tasks.last(get_db(), garmin_changes.TASK),
                            garmin_missing=garmin_changes.not_here(get_db()), garmin_deleted=garmin_changes.not_here(get_db(), deleted=True),
                            garmin_full=bool(query_db("SELECT 1 FROM Settings WHERE id=1 AND garminSyncMode='full'", one=True)),
@@ -63,10 +64,26 @@ def folder_check_now():
 @bp.route('/import/deleted/<path:act_id>/<choice>', methods=['POST'])
 def deleted_resolve(act_id, choice):
     """Recently deleted (services/recently_deleted.py): 'restore' puts one back as it was; 'empty' deletes it for good now (its id stays
-    remembered, so no sync brings it back)."""
+    remembered, so no sync brings it back). act_id 'batch' does either to every id in the form's `ids` (a bunch deleted together)."""
     from flask import abort, flash, redirect, url_for
     from services import recently_deleted
     db = get_db()
+    if act_id == 'batch':
+        ids = [i for i in request.form.getlist('ids') if i][:5000]
+        if choice == 'restore':
+            n = sum(1 for i in ids if recently_deleted.restore(db, i))
+            flash(f'Restored {n} activit{"y" if n == 1 else "ies"}.', 'success')
+            try:
+                from services.mqtt import push_later
+                push_later()
+            except Exception:
+                log.warning('Home Assistant update after a restore failed', exc_info=True)
+        elif choice == 'empty':
+            recently_deleted.empty(db, ids, current_app.config['DATABASE'])
+            db.commit()
+        else:
+            abort(400)
+        return redirect(url_for('import_rides.index') + '#deleted')
     if choice == 'restore':
         kept = recently_deleted.restore(db, act_id)
         if kept:
