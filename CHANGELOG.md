@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0-beta.1] - 2026-12-06
 
 ### Added
 - **An auto-import folder.** Set `HEADWIND_IMPORT_DIR` to a folder, and any activity file that appears in it or in a folder inside it is imported, as an upload on the Import page would be: `.fit`, `.gpx` and `.tcx` files, gzipped or not, and zips of them. A Dropbox, Syncthing or NAS folder that a Wahoo, Hammerhead, Zwift or Coros exports to brings their activities in with no account to connect. Headwind looks about every minute, from its background worker, and reads a file only once it has stopped changing, so a file still syncing waits. Each one read moves into `imported/` in the folder, or `failed/` when it couldn't be imported. Where Headwind can't move files, it remembers which it has read, so none is imported twice. The **Import** page shows the folder, its last look and the latest files with what became of each, with **Check now**. The **Tasks** page shows the folder too. A Strava export zip isn't read from the folder: it's uploaded on the Import page, where its options are.
