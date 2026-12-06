@@ -1,4 +1,5 @@
-"""The friend feed offers only this instance's own riders: a synced friend's rides were shared with us, not re-shareable. Throwaway DB."""
+"""The friend feed offers the owner alone: not another athlete who lives here (a leftover), and never a synced friend's rides, which were
+shared with us, not re-shareable. Throwaway DB."""
 import json
 
 import pytest
@@ -26,7 +27,7 @@ def client(tmp_path):
         d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Sam', 0)")       # a second rider living here
         d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (3, 'Alice', 0)")     # created by syncing a friend
         d.execute("INSERT INTO Friend (name, url, token, riderId) VALUES ('Alice', 'https://alice.example', 't', 3)")
-        d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) SELECT 1, id FROM Rider')     # even ticked, Alice isn't ours to share
+        d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) SELECT 1, id FROM Rider')     # ticked before: no longer read
         for aid, rid in (('own1', 1), ('sam1', 2), ('f1_alice1', 3)):
             d.execute("INSERT INTO Activity (id, name, riderId, startDateLocal) VALUES (?, 'ride', ?, '2026-10-01T08:00:00')", [aid, rid])
             _streams.save(d, aid, '{}')
@@ -38,14 +39,15 @@ def _rides(resp):
     return [o['id'] for o in map(json.loads, resp.get_data(as_text=True).splitlines()) if o['type'] == 'ride']
 
 
-def test_rider_list_leaves_out_synced_friends(client):
+def test_rider_list_is_the_owner_alone(client):
     names = [r['name'] for r in client.get('/api/riders', headers={'X-Feed-Token': TOKEN}).get_json()]
-    assert names == ['Rob', 'Sam']
+    assert names == ['Rob']
 
 
-def test_feed_serves_own_riders(client):
+def test_feed_serves_the_owner_only(client):
     assert _rides(client.get('/api/feed', headers={'X-Feed-Token': TOKEN})) == ['own1']
-    assert _rides(client.get('/api/feed?rider=sam', headers={'X-Feed-Token': TOKEN})) == ['sam1']
+    assert _rides(client.get('/api/feed?rider=rob', headers={'X-Feed-Token': TOKEN})) == ['own1']
+    assert _rides(client.get('/api/feed?rider=sam', headers={'X-Feed-Token': TOKEN})) == []
 
 
 def test_feed_never_reshares_a_friends_rides(client):

@@ -99,8 +99,7 @@ def link(a, b, a_name, b_name, fid):
     tok = f'{a_name}-for-{b_name}'.lower()
 
     def give(d):
-        t = d.execute('INSERT INTO FeedToken (name, tokenHash) VALUES (?, ?)', [b_name, feed_tokens._hash(tok)]).lastrowid
-        d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, 1)', [t])
+        d.execute('INSERT INTO FeedToken (name, tokenHash) VALUES (?, ?)', [b_name, feed_tokens._hash(tok)])
     on(a, give)
     on(b, lambda d: d.execute('INSERT INTO Friend (id, name, url, token) VALUES (?, ?, ?, ?)', [fid, a_name, f'https://{a_name.lower()}.example', tok]))
 

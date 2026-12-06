@@ -69,14 +69,10 @@ document.getElementById('token-form').addEventListener('submit', function(e) {
     .catch(function(err) { alert('Could not create the token: ' + err.message); });
 });
 
-// What a token form shares, in words: "Rob's activities, segments and foods", or "nothing"
+// What a token form shares, in words: "your activities, segments and foods", or "nothing"
 function sharesText(form) {
   var parts = [], el = form.elements;
-  if (el.shareActivities.checked) {
-    var whose = Array.prototype.filter.call(form.querySelectorAll('input[name=rider]'), function(c) { return c.checked; })
-      .map(function(c) { return c.parentNode.textContent.trim() + "'s"; });
-    parts.push(whose.length ? whose.join(', ') + ' activities' : 'no one\'s activities');
-  }
+  if (el.shareActivities.checked) parts.push('your activities');
   if (el.shareSegments.checked) parts.push('segments');
   if (el.shareFoods.checked) parts.push('foods');
   return parts.length ? parts.slice(0, -1).join(', ') + (parts.length > 1 ? ' and ' : '') + parts[parts.length - 1] : 'nothing';

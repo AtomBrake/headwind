@@ -74,6 +74,10 @@ def _seed(db, db_path, leftover=True, friend=True):
                    "datetime('now'), 'x')")
         db.execute("INSERT INTO StravaExportRead (riderId, advised, dismissed, readAt) VALUES (2, ?, -2, datetime('now'))",
                    [strava_export.FROM_ORIGINAL])
+        # feed codes from when one could share the leftover: one shared the owner too, one only the leftover (paused by step 28)
+        db.execute("INSERT INTO FeedToken (id, name, tokenHash) VALUES (1, 'Code for both', 'h1')")
+        db.execute("INSERT INTO FeedToken (id, name, tokenHash, paused) VALUES (2, 'Code for them', 'h2', 1)")
+        db.executemany('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, ?)', [(1, OWNER), (1, LEFT), (2, LEFT)])
     db.commit()
 
 
@@ -119,13 +123,7 @@ def _notice(html):
     return m.group(0) if m else ''
 
 
-# Step 5 of "Make each container truly one person" (TODO.md) takes these out: a feed code's Whose activities still offers every athlete who
-# lives here (services/feed_tokens.own_riders). Delete this with them.
-FEED_CODE_PICKS = re.compile(r'<label class="check"><input type="checkbox" name="rider"[^>]*>[^<]*</label>')
-
-
 def _leaks(html):
-    html = FEED_CODE_PICKS.sub('', html)
     return [m for m in MARKERS if m in html]
 
 

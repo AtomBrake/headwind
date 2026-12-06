@@ -25,7 +25,6 @@ def make_app(path, rider, other, token_in, token_out, url):
         d.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
         d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, ?, 1)", [rider])
         d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES (?, ?)", [other, feed_tokens._hash(token_in)])
-        d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (1, 1)')
         d.execute("INSERT INTO Friend (id, name, url, token) VALUES (1, ?, ?, ?)", [other, url, token_out])
         d.commit()
     return app
