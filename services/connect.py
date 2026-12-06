@@ -196,9 +196,10 @@ def relay(db, token_row, payload):
         return 200, {'ok': True}
     if payload.get('action') != 'ask':
         return 400, {'error': 'Unknown action.'}
-    if not token_row['shareActivities']:
+    if not token_row['shareActivities'] or token_row['paused']:
         return 403, {'error': 'Your token here no longer shares activities, so it has no challenges.'}
-    c = db.execute('SELECT * FROM Challenge WHERE uid=? AND mine=1', [str(payload.get('uid') or '')]).fetchone()
+    from services.whose import owner_rider_id          # the owner's challenges only: a leftover athlete's are nobody's to ask about
+    c = db.execute('SELECT * FROM Challenge WHERE uid=? AND mine=1 AND riderId=?', [str(payload.get('uid') or ''), owner_rider_id()]).fetchone()
     asker = db.execute('''SELECT m.*, COALESCE(r.name, f.name) AS name FROM ChallengeMember m JOIN Friend f ON f.id = m.friendId
                           LEFT JOIN Rider r ON r.id = f.riderId WHERE m.challengeId=? AND m.tokenId=?''',
                        [c['id'], token_row['id']]).fetchone() if c else None
@@ -227,10 +228,13 @@ def _expire(db):
 
 
 def feed_lines(db, token_id):
-    """The 'connect' lines for our feed as read with one friend's token: the requests to them we're passing on, for challenges started here."""
+    """The 'connect' lines for our feed as read with one friend's token: the requests to them we're passing on, for challenges the owner
+    started here (a leftover athlete's are nobody's to pass on)."""
+    from services.whose import owner_rider_id
     out = []
-    for r in db.execute(f'''SELECT r.rid, r.name, r.shareCode, c.uid FROM ConnectRequest r JOIN Challenge c ON c.id = r.challengeId AND c.mine=1
-                            WHERE r.kind='relay' AND r.forTokenId=? AND r.createdAt >= datetime('now', '-{RELAY_DAYS} days')''', [token_id]):
+    for r in db.execute(f'''SELECT r.rid, r.name, r.shareCode, c.uid FROM ConnectRequest r
+                            JOIN Challenge c ON c.id = r.challengeId AND c.mine=1 AND c.riderId=?
+                            WHERE r.kind='relay' AND r.forTokenId=? AND r.createdAt >= datetime('now', '-{RELAY_DAYS} days')''', [owner_rider_id(), token_id]):
         if r['shareCode']:
             out.append({'type': 'connect', 'rid': r['rid'], 'uid': r['uid'], 'from': r['name'], 'code': r['shareCode']})
     return out

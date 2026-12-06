@@ -27,8 +27,7 @@ def make(path, rider, links):
         d.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
         d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, ?, 1)", [rider])
         for name, token_in, token_out in links:
-            tid = d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES (?, ?)", [name, feed_tokens._hash(token_in)]).lastrowid
-            d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, 1)', [tid])
+            d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES (?, ?)", [name, feed_tokens._hash(token_in)])
             d.execute("INSERT INTO Friend (name, url, token) VALUES (?, ?, ?)", [name, URLS[name.lower()], token_out])
         d.commit()
     return app

@@ -116,7 +116,8 @@ OWNED = {
     'Contact': _by(),
     'ContactSend': (Link('riderId'), _of('contactId', 'Contact')),
     'PrivacyZone': _by(),
-    'FeedTokenRider': _by(),                         # which athletes a feed code shares (the code itself is the instance's)
+    'FeedTokenRider': _by(),                         # which athletes a feed code shared, before codes shared the owner only (database step 28):
+                                                     # no longer read or written, kept for a downgrade; dropped with its table after 1.0.0
 }
 
 SHARED = {
@@ -360,7 +361,7 @@ def delete_athlete(db, rid, db_path, avatar_dir):
     """Delete an athlete and everything of theirs: rows in every OWNED table, REFERENCES to them emptied, their files. The services' own
     clean-up runs first (segment PRs worked out again, Recently deleted emptied, the Strava export, challenges' pending link codes), then the
     map takes the rest. Never the owner: the caller checks. Commits, then removes the files. Returns {table: rows deleted} for the map's part."""
-    from services import best_efforts, feed_tokens, features, goals, photos, recently_deleted, strava_export
+    from services import best_efforts, features, goals, photos, recently_deleted, strava_export
     from services.segments import _refresh_prs
     rid = int(rid)
     named = files(db, lambda t: mine(t, [rid]))
@@ -374,7 +375,6 @@ def delete_athlete(db, rid, db_path, avatar_dir):
     strava_export.forget(db, db_path, rid)
     strava_export.forget_read(db, rid)
     goals.forget_rider(db, rid)                      # their challenges: the race and trail parts, link requests and their pending codes
-    feed_tokens.forget_rider(db, rid)
     features.forget_rider(db, rid)
     gone = _remove(db, picked)
     for name in noted:

@@ -131,7 +131,6 @@ def feed(tmp_path, monkeypatch):
         d = database.get_db()
         d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Friend', ?)", [feed_tokens._hash(TOKEN)])
         d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Rob', 1)")
-        d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (1, 1)')
         for aid, lat0 in (('from_home', HOME[0]), ('far', HOME[0] + 0.1)):
             ll = north(30, lat0)
             d.execute("INSERT INTO Activity (id, name, riderId, startDateLocal, startLat, startLng, updatedAt) "

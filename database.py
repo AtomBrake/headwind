@@ -1827,6 +1827,27 @@ def _step_27(db):
         db.execute('ALTER TABLE Settings ADD COLUMN releaseChannel TEXT')
 
 
+def _step_28(db):
+    """FeedToken.paused: a feed code shares the owner and nobody else, so one that didn't share the owner is paused rather than widened. Until
+    now a code shared the athletes ticked for it (FeedTokenRider); one shared only a leftover athlete, or nobody. Turned into "shares the
+    owner", it would start showing the owner's activities to someone they chose not to show them to, so it reads nothing until the owner
+    says otherwise on the Friends page (services/feed_tokens.py). Every code that shared the owner carries on as it was. A database from
+    before codes chose athletes has no FeedTokenRider, and its codes shared every athlete: none is paused. FeedTokenRider is left as it is,
+    for an older Headwind after a downgrade, which ignores the column."""
+    from services import feed_tokens
+    feed_tokens.ensure_schema(db)
+    if 'paused' not in {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}:
+        db.execute('ALTER TABLE FeedToken ADD COLUMN paused INTEGER NOT NULL DEFAULT 0')
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='FeedTokenRider'").fetchone():
+        db.execute('''UPDATE FeedToken SET paused=1 WHERE revokedAt IS NULL AND id NOT IN
+                      (SELECT tokenId FROM FeedTokenRider WHERE riderId=(SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS FeedTokenRider (
+                      tokenId INTEGER NOT NULL,
+                      riderId INTEGER NOT NULL,
+                      PRIMARY KEY (tokenId, riderId)
+                  )''')                         # kept, empty on a new install, until a step after 1.0.0 drops it (TODO.md)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1896,6 +1917,7 @@ STEPS = (
     (_step_25, False),
     (_step_26, False),
     (_step_27, False),
+    (_step_28, False),
 )
 LATEST = len(STEPS)
 

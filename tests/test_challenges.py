@@ -69,7 +69,6 @@ def test_a_challenge_isnt_offered_to_a_token_that_doesnt_share_rides(pair):
 def test_a_challenge_goes_only_to_the_friends_invited(pair):
     tom, alex = pair
     sam = on(tom, lambda d: d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam', ?)", [feed_tokens._hash('for-sam')]).lastrowid)
-    on(tom, lambda d: d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, 1)', [sam]))
     assert start(tom, tokens=[]) == 'Pick at least one friend to invite.'
     assert start(tom, tokens=[sam]) is None                              # Sam only
     sync(alex)
@@ -84,8 +83,7 @@ def test_joining_a_friends_challenge_invites_nobody_else(pair):
     start(tom)
     sync(alex)
     on(alex, lambda d: challenges.set_joined(d, d.execute('SELECT id FROM Challenge').fetchone()[0], True))
-    on(alex, lambda d: d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, 1)',
-                                 [d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam', ?)", [feed_tokens._hash('for-sam')]).lastrowid]))
+    on(alex, lambda d: d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam', ?)", [feed_tokens._hash('for-sam')]))
     lines = [json.loads(x) for x in alex.test_client().get('/api/feed?manifest=1', headers={'X-Feed-Token': 'for-sam'}).get_data(as_text=True).splitlines()]
     line = next(x for x in lines if x['type'] == 'challenge')
     assert line['own'] is False and line['creator'] == 'Tom'           # Sam's instance sees Alex is in it...
@@ -145,7 +143,6 @@ def test_a_changed_challenge_reaches_the_friend(pair):
 def test_an_edit_keeps_who_has_joined_and_takes_back_the_rest(pair):
     tom, alex = pair
     sam = on(tom, lambda d: d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam', ?)", [feed_tokens._hash('for-sam')]).lastrowid)
-    on(tom, lambda d: d.execute('INSERT INTO FeedTokenRider (tokenId, riderId) VALUES (?, 1)', [sam]))
     start(tom)
     sync(alex)
     on(alex, lambda d: challenges.set_joined(d, d.execute('SELECT id FROM Challenge').fetchone()[0], True))

@@ -24,40 +24,44 @@ BATCH = 50
 MAX_IDS = 100        # rides asked for by id in one request (?ids=): a short URL, and an interrupted request loses little
 NOW_MS = "strftime('%Y-%m-%d %H:%M:%f', 'now')"     # a friend activity's createdAt, to the millisecond: a sync a second after another tells its own apart
 
-OWN_RIDERS_SQL = feed_tokens.OWN_RIDERS_SQL       # riders who live here, not friends synced to here
-
-
 def _feed_token():
     """The friend's FeedToken row (what they may read), or 403. Header only: a token in the query string would end up in proxy
-    access logs. Looked up by its hash, so there's no secret to compare in constant time."""
+    access logs. Looked up by its hash, so there's no secret to compare in constant time. A paused one (services/feed_tokens.py) is
+    returned too, so the friend's Headwind syncs quietly: each endpoint shares nothing with it."""
     row = feed_tokens.lookup(request.headers.get('X-Feed-Token', ''))
     if not row:
         abort(403)
     return row
 
 
+def _owner():
+    """The instance's owner's Rider row, or None: the only athlete a feed code shares. A friend's Headwind asking, so nobody here is signed in."""
+    oid = owner_rider_id()
+    return query_db('SELECT * FROM Rider WHERE id=?', [oid], one=True) if oid is not None else None
+
+
 @bp.route('/api/riders')
 def riders_list():
-    """Token-authenticated rider list — lets a friend's instance discover who's here."""
+    """Token-authenticated athlete list, for a friend's Headwind adding us: the owner alone, as [{id, name, isDefault}]. A list, as when an
+    instance could hold several athletes, so a friend on an older version reads it as before. Empty for a code that doesn't share activities
+    or is paused."""
     scope = _feed_token()
-    if not scope['shareActivities']:
+    owner = _owner()
+    if not scope['shareActivities'] or scope['paused'] or not owner:
         return jsonify([])
-    riders = query_db(f'SELECT r.id, r.name, r.isDefault FROM Rider r JOIN FeedTokenRider t ON t.riderId = r.id '
-                      f'WHERE t.tokenId=? AND r.{OWN_RIDERS_SQL} ORDER BY r.isDefault DESC, r.name ASC', [scope['id']])
-    return jsonify([dict(r) for r in riders])
+    return jsonify([{'id': owner['id'], 'name': owner['name'], 'isDefault': owner['isDefault']}])
 
 
 @bp.route('/api/foods-feed')
 def foods_feed():
-    """Token-authenticated NDJSON of this instance's own user-made foods (see services/shared_foods.py). A token that doesn't
-    share foods gets a complete, empty feed, so the friend's copy of our foods is cleared on their next sync."""
-    share = _feed_token()['shareFoods']
+    """Token-authenticated NDJSON of this instance's own user-made foods (see services/shared_foods.py): the owner's. A token that doesn't
+    share foods, or is paused, gets a complete, empty feed, so the friend's copy of our foods is cleared on their next sync."""
+    scope = _feed_token()
+    share = scope['shareFoods'] and not scope['paused']
     from services import shared_foods
 
     def generate():
-        # A friend's Headwind asking, so nobody here is signed in: the foods are the instance's owner's until each user has their own feed
-        # codes (release G)
-        owner = query_db('SELECT id, name FROM Rider WHERE id=?', [owner_rider_id()], one=True)
+        owner = _owner()
         yield json.dumps({'type': 'meta', 'name': owner['name'] if owner else 'Unknown'}) + '\n'
         n = 0
         for rec in (shared_foods.feed_records(owner['id'] if owner else None) if share else ()):
@@ -70,10 +74,15 @@ def foods_feed():
 
 @bp.route('/api/food-image/<ref>')
 def food_image(ref):
-    """A photo referenced by /api/foods-feed ('<sha1>.<ext>')."""
-    if not _feed_token()['shareFoods']:
+    """A photo referenced by /api/foods-feed ('<sha1>.<ext>'), and only one it lists: the owner's foods' and the corrections made here, never
+    the picture of another athlete's food who lived here (a leftover's), however its name was learnt."""
+    scope = _feed_token()
+    if not scope['shareFoods'] or scope['paused']:
         abort(403)
-    from services import food_cache
+    from services import food_cache, shared_foods
+    owner = owner_rider_id()
+    if 'local:' + ref not in {r.get('imageUrl') for r in shared_foods.feed_records(owner)}:
+        abort(404)
     food_cache.init_path()
     hit = food_cache.local_image('local:' + ref)
     if not hit:
@@ -90,9 +99,12 @@ def feed():
     older friends ignore the line. A 'connect' is a request to link from someone else in a challenge started here, passed on to this token's
     friend (services/connect.py).
     shareActivities on the token: share the activities, and the challenges (a race needs the activities).
-    Accepts ?since=YYYY-MM-DD and ?rider=<name> to filter. The token decides whether segments and rides are sent at all, and
-    its date window (inclusive) narrows the rides. A rider the token doesn't share is sent like one sharing no rides: no name, no
-    rides or challenges, and an empty manifest.
+    Accepts ?since=YYYY-MM-DD and ?rider=<name>. The feed is the owner's, the one athlete a code shares; ?rider= is what a friend's Headwind
+    sends with the name it chose from /api/riders when it could choose among several. The token decides whether segments and rides are sent
+    at all, and its date window (inclusive) narrows the rides.
+    A ?rider= naming anyone but the owner (a leftover athlete the friend followed when codes could share several, or nobody), and anything
+    read with a paused code, gets a meta line with no name and an end, and nothing else: no segments, challenges or rides, and no manifest,
+    so the friend's Headwind, whatever its version, keeps what it has, stops getting more, and logs no error.
     Since 0.7.6 a friend asks ?manifest=1 instead: the segments and a manifest, [id, updatedAt] of every ride it may have, and no rides; then
     ?ids=<id>,<id>,... for just the rides it is missing or that changed here (no segments). A friend on an older version sends neither and gets
     the rides that started after `since`, as before.
@@ -103,6 +115,7 @@ def feed():
     (services/segment_sources.forget_unsent).
     """
     scope = dict(_feed_token())
+    owner = _owner()
 
     since = request.args.get('since')
     rider_name = request.args.get('rider')
@@ -113,15 +126,15 @@ def feed():
         from database import get_db as _get_db
         db = _get_db()
 
-        if rider_name:
-            rider = db.execute(f'SELECT * FROM Rider WHERE name=? COLLATE NOCASE AND {OWN_RIDERS_SQL}', [rider_name]).fetchone()
-        else:       # the instance's owner: a friend's Headwind asking, not someone signed in here (release G gives each user their own codes)
-            rider = db.execute('SELECT * FROM Rider WHERE id=?', [owner_rider_id()]).fetchone()
-        shared = bool(rider) and feed_tokens.shares_rider(scope['id'], rider['id'])
-        zones = privacy_zones.hider(db, rider['id'] if rider else None)     # cut out of all of it (services/privacy_zones.py)
-        # No name for one not shared: the friend keeps calling them what they did, and learns nothing new
-        yield json.dumps({'type': 'meta', 'name': rider['name'] if shared else None if rider else 'Unknown'}) + '\n'
-        share_rides = scope['shareActivities'] and shared
+        rider = owner if owner and (not rider_name or rider_name.casefold() == owner['name'].casefold()) else None
+        if rider is None or scope['paused']:
+            # No name: the friend keeps calling them what they did, and learns nothing new, not even whether such an athlete lives here
+            yield json.dumps({'type': 'meta', 'name': None}) + '\n'
+            yield json.dumps({'type': 'end'}) + '\n'
+            return
+        zones = privacy_zones.hider(db, rider['id'])     # cut out of all of it (services/privacy_zones.py)
+        yield json.dumps({'type': 'meta', 'name': rider['name']}) + '\n'
+        share_rides = scope['shareActivities']
 
         if scope['shareSegments'] and ids is None:
             for s in db.execute('SELECT id, name, startLat, startLng, endLat, endLng, '
@@ -132,7 +145,7 @@ def feed():
                     continue                    # one that starts or ends in a privacy zone would say where it is
                 yield json.dumps({'type': 'segment', **dict(s), 'sport': 'run' if s['family'] == 'foot' else 'ride'}) + '\n'
 
-        owner_id = rider['id'] if rider else None
+        owner_id = rider['id']
         if share_rides and ids is None:
             from services import challenges
             for line in challenges.feed_lines(db, rider, scope['id'], zones):
@@ -156,11 +169,10 @@ def feed():
             args.extend(held_args)
 
         if manifest:
-            # No such rider (renamed?): no manifest, so the friend deletes nothing. Rides no longer shared: an empty one, so they go.
-            if owner_id:
-                rides = db.execute(f"SELECT id, COALESCE(updatedAt, createdAt, '') FROM Activity WHERE {' AND '.join(where)}", args).fetchall() \
-                    if share_rides else []
-                yield json.dumps({'type': 'manifest', 'rides': [[r[0], r[1]] for r in rides]}) + '\n'
+            # Rides no longer shared (Activities unticked): an empty manifest, so they go
+            rides = db.execute(f"SELECT id, COALESCE(updatedAt, createdAt, '') FROM Activity WHERE {' AND '.join(where)}", args).fetchall() \
+                if share_rides else []
+            yield json.dumps({'type': 'manifest', 'rides': [[r[0], r[1]] for r in rides]}) + '\n'
         elif share_rides:
             if ids is not None:
                 where.append('id IN ({})'.format(','.join('?' * len(ids)) or "''"))
@@ -278,7 +290,7 @@ def index():
     from services import external_url
     outside = external_url.describe(settings)['https'] if settings else external_url.https()
     from services import connect
-    return render_template('friends.html', friends=friends, feed_tokens=feed_tokens.tokens(), own_riders=feed_tokens.own_riders(),
+    return render_template('friends.html', friends=friends, feed_tokens=feed_tokens.tokens(),
                            sync_interval=sync_interval, syncing=syncing, share_address=outside or request.host_url.rstrip('/'), outside_address=outside,
                            link_requests=connect.waiting(get_db()))
 
@@ -376,6 +388,13 @@ def create_token():
 @bp.route('/friends/tokens/<int:tid>', methods=['POST'])
 def update_token(tid):
     feed_tokens.update(tid, request.form)
+    return redirect(url_for('friends.index') + '#feed-tokens')
+
+
+@bp.route('/friends/tokens/<int:tid>/resume', methods=['POST'])
+def resume_token(tid):
+    """A paused code (services/feed_tokens.py) shares the owner's activities, and what else it's set to, from now on: the owner said so."""
+    feed_tokens.resume(tid)
     return redirect(url_for('friends.index') + '#feed-tokens')
 
 
@@ -747,7 +766,14 @@ def _read_feed(db, pull, resp):
             t = obj.get('type')
 
             if t == 'meta':
-                pull.name = obj.get('name') or pull.friend['name']
+                # No name: the athlete we follow isn't shared with us there (any more: a leftover athlete since codes share the owner only),
+                # or their Headwind doesn't know them ('Unknown' from a version before that). Theirs keeps the name it has; and with no
+                # manifest after it, what we have of theirs stays and nothing new comes, without an error.
+                sent = obj.get('name') if isinstance(obj.get('name'), str) and obj.get('name') not in ('', 'Unknown') else None
+                if not sent and pull.rider_id:
+                    pull.name = (db.execute('SELECT name FROM Rider WHERE id=?', [pull.rider_id]).fetchone() or [None])[0] or pull.friend['name']
+                    continue
+                pull.name = sent or pull.friend['name']
                 if not pull.rider_id:
                     db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [pull.name])
                     pull.rider_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
