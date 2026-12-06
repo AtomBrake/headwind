@@ -31,6 +31,7 @@ QUICK_S = 10                # Check now: two looks this far apart, so a file sti
 DONE_DIR, FAILED_DIR = 'imported', 'failed'
 SHOWN = 10                  # files listed on the Import page
 WAKE = jobs.Wake('import_folder')       # the Import page's Check now (routes/import_rides.folder_check_now) wakes the loop in app.py
+HOLD = 'import_folder'                  # the Job row held while files are read (Watcher.run), so the Import page's import waits for them
 _PARTIAL = ('.tmp', '.part', '.partial', '.crdownload', '.download', '~')
 
 
@@ -231,23 +232,34 @@ class Watcher:
             return 0
         ready = sorted((rel for rel, sig in now.items() if self.last.get(rel) == sig), key=lambda r: (now[r][1], r))
         self.last = now
-        if jobs.active(db, 'import'):                   # one import at a time: these wait for the next look
+        ready = [rel for rel in ready if not _seen(db, rel, *now[rel])]     # read before and couldn't be moved: once is enough
+        # One import at a time, both ways: these wait for the next look while the Import page's runs, and the page's waits while these are
+        # read (HOLD, which its enqueue looks for). Taken only with files to read, so a quiet folder adds no Job row a minute.
+        held = jobs.hold(db, HOLD, also=('import',)) if ready else None
+        if ready and held is None:
             self._looked(db, None)
             return 0
         rid = rider_id(db)
         counts = {'imported': 0, 'skipped': 0, 'failed': 0}
-        for rel in ready:
-            size, mtime_ns = now[rel]
-            if _seen(db, rel, size, mtime_ns):          # read before and couldn't be moved: once is enough
-                continue
-            status, result, act_id = read_file(db, root, rel, rid)
-            moved = _move(root, rel, status)
-            db.execute('''INSERT INTO ImportFolderFile (path, size, mtimeNs, status, result, activityId, movedTo, riderId, at)
-                          VALUES (?,?,?,?,?,?,?,?,?)''', [rel, size, mtime_ns, status, result, act_id, moved, rid, _now()])
-            db.commit()
-            self.last.pop(rel, None)
-            counts[status] += 1
-            log.info('Auto-import folder: %s: %s (%s)', rel, status, result)
+        error = None
+        try:
+            for rel in ready:
+                size, mtime_ns = now[rel]
+                status, result, act_id = read_file(db, root, rel, rid)
+                moved = _move(root, rel, status)
+                db.execute('''INSERT INTO ImportFolderFile (path, size, mtimeNs, status, result, activityId, movedTo, riderId, at)
+                              VALUES (?,?,?,?,?,?,?,?,?)''', [rel, size, mtime_ns, status, result, act_id, moved, rid, _now()])
+                db.commit()
+                self.last.pop(rel, None)
+                counts[status] += 1
+                log.info('Auto-import folder: %s: %s (%s)', rel, status, result)
+        except Exception as e:
+            error = str(e) or type(e).__name__
+            raise
+        finally:
+            if held is not None:
+                db.rollback()                           # what a failed file left half-written: the Job row's finish mustn't commit it
+                jobs.finish(db, held, error)
         self._looked(db, None)
         n = sum(counts.values())
         if n:

@@ -129,8 +129,9 @@ def delete(db, photo_id, activity_id, db_path):
     return True
 
 
-def delete_for(db, activity_ids, db_path):
-    """Remove every photo on these activities (they are being deleted). Does not commit."""
+def delete_for(db, activity_ids, db_path, files=True):
+    """Remove every photo on these activities (they are being deleted). files=False: the rows only, for a caller that removes the files once
+    that's committed (athlete_data.delete_athlete), so a failure part-way leaves no row naming a file that's gone. Does not commit."""
     ids = [str(i) for i in activity_ids]
     names = []
     for i in range(0, len(ids), 500):
@@ -138,7 +139,8 @@ def delete_for(db, activity_ids, db_path):
         q = ','.join('?' * len(chunk))
         names += [r[0] for r in db.execute(f'SELECT filename FROM ActivityPhoto WHERE activityId IN ({q})', chunk)]
         db.execute(f'DELETE FROM ActivityPhoto WHERE activityId IN ({q})', chunk)
-    _remove_files(db_path, names)
+    if files:
+        _remove_files(db_path, names)
 
 
 def move(db, from_id, to_id):

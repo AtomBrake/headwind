@@ -72,7 +72,6 @@ def to_gpx(name, start_dt, latlng, altitude=None, time_offsets=None):
         f'    <name>{_esc(name)}</name>',
         '    <trkseg>',
     ]
-    n = len(latlng)
     for i, (lat, lng) in enumerate(latlng):
         if time_offsets and i < len(time_offsets):
             secs = time_offsets[i]
@@ -84,7 +83,7 @@ def to_gpx(name, start_dt, latlng, altitude=None, time_offsets=None):
         if altitude and i < len(altitude):
             lines.append(f'        <ele>{altitude[i]:.1f}</ele>')
         lines.append(f'        <time>{pt_time}</time>')
-        lines.append(f'      </trkpt>')
+        lines.append('      </trkpt>')
 
     lines += ['    </trkseg>', '  </trk>', '</gpx>']
     return '\n'.join(lines)

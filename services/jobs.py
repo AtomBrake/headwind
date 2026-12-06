@@ -90,6 +90,21 @@ def enqueue(db, kind, args=None, once=True, also=()):
     return jid
 
 
+def hold(db, kind, also=()):
+    """For work a loop of its own does (not the worker's) that a job mustn't overlap, as the auto-import folder's import and the Import page's: a
+    Job row of kind, already running, so active() sees it and enqueue(also=[kind]) waits. Taken only when no job of kind or of also is queued
+    or running, checked and taken in one transaction, so of two at once one gets it. Returns its id, for finish(), or None when one of those is
+    under way. One a restart cuts short is failed by the worker's start (stale), so none is held for good. Commits."""
+    db.commit()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        if active(db, [kind, *also]):
+            return None
+        return db.execute("INSERT INTO Job (kind, state, createdAt, startedAt) VALUES (?, 'running', ?, ?)", [kind, now(), now()]).lastrowid
+    finally:
+        db.commit()
+
+
 def get(db, job_id):
     return _row(db.execute('SELECT * FROM Job WHERE id=?', [job_id]).fetchone())
 

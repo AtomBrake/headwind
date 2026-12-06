@@ -75,10 +75,8 @@ def _make_client(app, topic, host, port, auth, tls):
     import paho.mqtt.client as mqtt
     try:
         c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=_client_id())
-        v2 = True
     except AttributeError:
         c = mqtt.Client(client_id=_client_id())
-        v2 = False
     if auth:
         c.username_pw_set(auth['username'], auth['password'])
     if tls:

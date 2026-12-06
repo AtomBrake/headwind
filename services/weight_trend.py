@@ -148,7 +148,6 @@ def compute_trend(entries, alpha=0.1, end_date=None):
 
     # Interpolate a raw weight for every day between weigh-ins (Hacker's Diet / TrendWeight method). Without this,
     # sparse weighing (one reading every few days) leaves the trend badly behind: it only moves on weigh-in days.
-    days = (last_date - first_date).days
     known = [(e[0], e[1]) for e in entries if e[0] <= last_date]
     raw_by_day = {}
     for i, (d0, w0) in enumerate(known):

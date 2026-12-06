@@ -107,7 +107,6 @@ def _build_segment_context(activity_id):
         seg_id   = eff['seg_id']
         seg_name = eff['seg_name']
         this_secs = eff['elapsedSecs']
-        dist_m   = eff['distanceM'] or 0
 
         # Full leaderboard for this segment
         board = query_db(f'''
@@ -135,7 +134,7 @@ def _build_segment_context(activity_id):
         ''', [seg_id, activity_id])
 
         if is_pr:
-            status = f'PERSONAL BEST'
+            status = 'PERSONAL BEST'
             if len(board) > 1:
                 prev_best_secs = board[1]['elapsedSecs']
                 status += (

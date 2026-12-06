@@ -245,6 +245,27 @@ def test_delete_athlete_leaves_nothing_of_theirs_and_touches_nobody_elses(client
         assert db.execute('SELECT riderId FROM Friend WHERE id=1').fetchone()[0] == FRIEND
 
 
+def test_a_delete_that_fails_part_way_leaves_every_row_and_file(client, monkeypatch):
+    """The services' clean-up takes rows only: a failure after it (here the map's part) rolls everything back, and no file has gone that a row
+    still names, the photos, the bin's and the Strava export included."""
+    _filled(client)
+    base = client.base
+
+    def boom(*a, **kw):
+        raise RuntimeError('part-way')
+    monkeypatch.setattr(athlete_data, '_remove', boom)
+    with client.application.app_context():
+        db = database.get_db()
+        before = _totals(db)
+        sam_files = _on_disk(base, _files_of(db, SAM))
+        assert {f for f, _ in sam_files} >= {'rideimg', 'strava_exports'}
+        with pytest.raises(RuntimeError):
+            athlete_data.delete_athlete(db, SAM, client.application.config['DATABASE'], os.path.join(base, 'avatars'))
+        db.rollback()
+        assert _totals(db) == before
+        assert all(os.path.isfile(os.path.join(base, f, n)) for f, n in sam_files), 'no file of Sam\'s went'
+
+
 def test_the_owner_and_a_friends_athlete_are_never_deleted(client):
     _filled(client)
     with client.application.app_context():

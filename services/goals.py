@@ -229,7 +229,7 @@ def goals(db, rider_id, today=None, p=None):
         keys = stored_keys(g)
         blocks = periods.blocks(g['period'], HISTORY[g['period']] + 1, p, today)
         now = blocks[-1]
-        first, last = now.first, now.last
+        last = now.last
         rows = _rows(db, rider_id, blocks[0].first, last)
         sums = [0] * len(blocks)
         for r in rows:

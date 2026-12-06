@@ -125,7 +125,7 @@ def make_nutrition(db, rider, end_day, rng, days=240):
     """A food diary, water, weigh-ins, steps and Garmin-style recovery days for the last `days` days, eating more on the active ones."""
     db.execute("""UPDATE Settings SET nutritionCalGoal=2300, nutritionProteinGoal=130, nutritionCarbGoal=280, nutritionFatGoal=70, nutritionWaterGoalMl=2500,
                   nutritionWeightUnit='kg', heightCm=178, sex='male', birthYear=1987, stepGoal=10000, goalWeightKg=71, goalAuto=0 WHERE id=1""")
-    mins, area_of = {}, {}
+    mins = {}
     for r in db.execute("SELECT substr(startDateLocal,1,10) d, SUM(movingTime)/60 m FROM Activity WHERE riderId=? GROUP BY 1", [rider]):
         mins[r['d']] = r['m'] or 0
     w0, w1 = 75.8, 71.9

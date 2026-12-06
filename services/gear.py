@@ -527,7 +527,7 @@ def calendar_month(db, rider_id, year, month):
     """{ 'YYYY-MM-DD': {'n': rides, 'unassigned': n, 'bikes': {bikeId: n}} } for one month (rides only)."""
     first = date(year, month, 1)
     last = (date(year + (month == 12), (month % 12) + 1, 1) - timedelta(days=1))
-    rows = db.execute(f'''SELECT substr(a.startDateLocal,1,10) d, a.bikeId b, COUNT(*) n FROM Ride a
+    rows = db.execute('''SELECT substr(a.startDateLocal,1,10) d, a.bikeId b, COUNT(*) n FROM Ride a
                           WHERE a.riderId=? AND substr(a.startDateLocal,1,10) BETWEEN ? AND ? GROUP BY d, b''', [rider_id, first.isoformat(), last.isoformat()]).fetchall()
     out = {}
     for r in rows:

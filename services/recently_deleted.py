@@ -153,10 +153,10 @@ def restore_many(db, ids, on_each=None):
     return n
 
 
-def empty(db, ids, db_path, everyone=False):
+def empty(db, ids, db_path, everyone=False, files=True):
     """Cut these bin entries down to the bare tombstone now: their photos (files too) and the copies set aside behind them go; the id stays
     remembered, so no sync brings it back. Only the ones the list shows (_SHOWN), unless everyone (purge: a leftover athlete's expire too).
-    Returns how many. Does not commit."""
+    files=False: their photos' rows only, as photos.delete_for. Returns how many. Does not commit."""
     from services import best_efforts, photos
     done = []
     which = _BINNED if everyone else f'{_BINNED} AND {_SHOWN}'
@@ -166,7 +166,7 @@ def empty(db, ids, db_path, everyone=False):
         if not db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():     # one live again (a file imported since) keeps its own
             db.execute("UPDATE ActivityDuplicate SET rowJson='{}', streams=NULL, status='discarded' WHERE primaryId=? AND status='parked' AND id<>?", [act_id, act_id])
             db.execute("UPDATE ActivityDuplicate SET primaryId='' WHERE primaryId=? AND status='kept_both'", [act_id])
-            photos.delete_for(db, [act_id], db_path)
+            photos.delete_for(db, [act_id], db_path, files=files)
             best_efforts.delete_for(db, 'activityId=?', [act_id])     # a run's from a Strava export, which workouts.forget leaves
         db.execute("UPDATE ActivityDuplicate SET rowJson='{}', streams=NULL, primaryId='' WHERE id=? AND status='deleted'", [act_id])
         done.append(act_id)

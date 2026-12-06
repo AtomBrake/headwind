@@ -188,6 +188,31 @@ def test_files_wait_while_an_import_from_the_page_runs(app, box):
     assert _run(app, w) == 1                            # unchanged since the look that waited
 
 
+def test_the_page_waits_while_the_folders_files_are_read(app, box, monkeypatch):
+    """The other way round: while the folder imports it holds a running Job row, and the Import page's upload and enqueue refuse to start. It
+    lets go when done, and a quiet folder holds nothing."""
+    (box / 'a.gpx').write_text(gpx(1), encoding='utf-8')
+    c = _client(app)
+    seen = {}
+    real = import_folder.read_file
+
+    def reading(db, root, rel, rid):
+        seen['upload'] = c.post('/import/upload', data={'zipfile': (io.BytesIO(b'x'), 'export.zip')}).get_json()
+        seen['enqueue'] = jobs.enqueue(db, 'import', {}, also=(import_folder.HOLD,))     # as the page's _queue
+        return real(db, root, rel, rid)
+    monkeypatch.setattr(import_folder, 'read_file', reading)
+    w = import_folder.Watcher()
+    assert _run(app, w) == 0
+    with app.app_context():
+        assert database.get_db().execute('SELECT COUNT(*) FROM Job').fetchone()[0] == 0     # a look with nothing to read holds nothing
+    assert _run(app, w) == 1
+    assert seen['upload'] == {'error': 'Files from the import folder are being imported: try again in a minute'}
+    assert seen['enqueue'] is None
+    with app.app_context():
+        assert [tuple(r) for r in database.get_db().execute('SELECT kind, state FROM Job')] == [(import_folder.HOLD, 'done')]
+        assert jobs.hold(database.get_db(), import_folder.HOLD, also=('import',)) is not None   # let go: the next can take it
+
+
 def test_a_missing_folder_is_said_and_nothing_breaks(app, box):
     box.rmdir()
     assert _run(app, import_folder.Watcher()) == 0

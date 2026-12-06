@@ -268,7 +268,6 @@ def detail(rid):
         if d < 0:
             elev_loss_m += -d
 
-    sport = (activity['sportType'] or '').lower()
     from services import weather as _wx
     seg_family = sports.family_of(get_db(), activity['id'])     # ride / foot, or None: no segments (an indoor ride, a swim, ...)
 

@@ -1173,7 +1173,7 @@ def sync_garmin_activities(rider_id, api=None):
         retry_from = (date.fromisoformat(first_failed) - timedelta(days=1)).isoformat()
         if newest is None or retry_from < newest:
             newest = retry_from if (since is None or retry_from > since) else since
-        yield {'msg': f'Some activities failed to download — they will be retried on the next sync'}
+        yield {'msg': 'Some activities failed to download — they will be retried on the next sync'}
 
     # Save newest date as next incremental cursor
     if newest:

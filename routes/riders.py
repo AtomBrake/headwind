@@ -73,7 +73,6 @@ def _count_badges(rid, totals):
     total_rides   = totals['rides'] or 0                # every ride, indoors too: the profile's count
     total_dist_m  = out_totals['dist'] or 0
     total_elev_m  = out_totals['elev'] or 0
-    total_elev_ft = total_elev_m * 3.28084
     everests      = total_elev_m / 8849
 
     def _nth_ride(n):
@@ -134,23 +133,13 @@ def _count_badges(rid, totals):
                 'progress': headwind_count, 'target': n}
 
     peak = query_db(f'''
-        SELECT MAX(distance) as max_dist, MAX(totalElevationGain) as max_elev,
-               MAX(averageSpeed) as max_speed, MAX(maxSpeed) as top_speed
+        SELECT MAX(maxSpeed) as top_speed
         FROM Ride WHERE riderId=? AND {outdoor}
     ''', [rid], one=True)
-    max_dist_mi   = (peak['max_dist']  or 0) / 1609.344
-    max_elev_ft   = (peak['max_elev']  or 0) * 3.28084
-    max_speed_mph = (peak['max_speed'] or 0) * 2.23694
 
     def _fts(mph):  # first ride hitting top speed threshold
         d, i = _first_ride('maxSpeed >= ?', [units.limit_speed(mph)])
         return {'earned': (peak['top_speed'] or 0) >= units.limit_speed(mph), 'earned_date': d, 'ride_id': i}
-
-    wx = query_db(f'''
-        SELECT MIN(weatherTempC) as min_temp FROM Ride
-        WHERE riderId=? AND weatherTempC IS NOT NULL AND {outdoor}
-    ''', [rid], one=True)
-    min_temp = wx['min_temp'] if wx and wx['min_temp'] is not None else 999
 
     wx_coldest = query_db(f'''
         SELECT id, startDateLocal, weatherTempC FROM Ride
