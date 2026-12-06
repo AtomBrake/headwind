@@ -20,7 +20,6 @@ import logging
 import os
 import re
 import secrets
-import socket
 import threading
 import time
 import unicodedata
@@ -138,11 +137,15 @@ def client_id(role):
 
 
 def _client(role):
+    """A client that gives up on a broker that doesn't answer in 5 s. Its own timeout, not socket.setdefaulttimeout: that's the whole process's,
+    and two calls at once could put it back out of order and leave every other socket in the process with 5 s."""
     import paho.mqtt.client as mqtt
     try:
-        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id(role))
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id(role))
     except AttributeError:                      # paho < 2
-        return mqtt.Client(client_id=client_id(role))
+        c = mqtt.Client(client_id=client_id(role))
+    c.connect_timeout = 5
+    return c
 
 
 def survey(conn, prefix, seconds=None, configs=True, role=None):
@@ -180,37 +183,32 @@ def survey(conn, prefix, seconds=None, configs=True, role=None):
                 found[msg.topic] = named
 
     c.on_connect, c.on_subscribe, c.on_message = on_connect, on_subscribe, on_message
-    old = socket.getdefaulttimeout()
-    socket.setdefaulttimeout(5)
     try:
-        try:
-            c.connect(host, port, keepalive=10)
-        except OSError as e:
-            raise ConnectionError(f'Could not reach the broker: {e}') from e
-        c.loop_start()
-        try:
-            end = time.monotonic() + 5
-            while state['rc'] is None and time.monotonic() < end:
-                time.sleep(0.02)
-            if state['rc'] is None:
-                raise ConnectionError('The broker did not respond')
-            if state['rc'] != 0:
-                raise ConnectionError('The broker refused the login (bad username/password?)')
-            end = time.monotonic() + 5
-            while not state['subscribed'] and time.monotonic() < end:
-                time.sleep(0.02)
-            start = time.monotonic()
-            while time.monotonic() - start < seconds:
-                if not configs and instance[0]:
-                    break
-                if time.monotonic() - start > _QUIET and time.monotonic() - state['last'] > _QUIET:
-                    break                       # retained messages come straight after the subscription: nothing more is coming
-                time.sleep(0.02)
-        finally:
-            c.disconnect()
-            c.loop_stop()
+        c.connect(host, port, keepalive=10)
+    except OSError as e:
+        raise ConnectionError(f'Could not reach the broker: {e}') from e
+    c.loop_start()
+    try:
+        end = time.monotonic() + 5
+        while state['rc'] is None and time.monotonic() < end:
+            time.sleep(0.02)
+        if state['rc'] is None:
+            raise ConnectionError('The broker did not respond')
+        if state['rc'] != 0:
+            raise ConnectionError('The broker refused the login (bad username/password?)')
+        end = time.monotonic() + 5
+        while not state['subscribed'] and time.monotonic() < end:
+            time.sleep(0.02)
+        start = time.monotonic()
+        while time.monotonic() - start < seconds:
+            if not configs and instance[0]:
+                break
+            if time.monotonic() - start > _QUIET and time.monotonic() - state['last'] > _QUIET:
+                break                       # retained messages come straight after the subscription: nothing more is coming
+            time.sleep(0.02)
     finally:
-        socket.setdefaulttimeout(old)
+        c.disconnect()
+        c.loop_stop()
     return Survey(instance[0], found)
 
 

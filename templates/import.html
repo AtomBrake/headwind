@@ -533,12 +533,19 @@
   <p class="hint" style="margin:0;">Deleted activities are kept for {{ bin_days }} days. Restore one and it comes back as it was, with its
     notes, photos, gear and segment times. After that only its id is kept, so no sync brings it back. Each bunch says when and how it was
     deleted, and each activity what it had, to check that it was meant to go.</p>
+  {% if bin_job %}
+  <p style="margin:0.75rem 0 0; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;"
+     data-poll="{{ url_for('import_rides.deleted_restoring') }}">Restoring: <span data-progress>{% if bin_job.progress and bin_job.progress.total %}{{ '{:,}'.format(bin_job.progress.done) }} of {{ '{:,}'.format(bin_job.progress.total) }}{% else %}starting{% endif %}</span>…
+    You can leave this page: the ones restored so far are back already, and the page shows the rest when it's done.</p>
+  {% elif bin_last and bin_last.status == 'failed' %}
+  <p class="hint" style="margin:0.75rem 0 0;">The last Restore all stopped part-way: {{ bin_last.error }}. The ones still listed weren't restored.</p>
+  {% endif %}
   {% for g in bin_batches %}
   {% set n = g['items'] | length %}
   <div class="bin-batch">
     <span style="flex:1; min-width:14rem;"><strong>Deleted {{ g.deletedAt | fmt_when }}</strong>{% if g.how %} {{ g.how }}{% endif %}
       <span style="color:var(--text-muted);"> · {{ n }} activit{{ 'ies' if n != 1 else 'y' }} · kept until {{ g.until | fmt_date }}</span></span>
-    {% if n > 1 %}
+    {% if n > 1 and not bin_job %}
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='restore') }}" style="margin:0;">
       {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
       <button class="btn btn-secondary btn-sm">Restore all {{ n }}</button></form>
@@ -572,11 +579,13 @@
       </span>
       {% if b.flag %}<br><span class="bin-flag">Flagged: {{ b.flag }}</span>{% endif %}
     </span>
+    {% if not bin_job %}
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='restore') }}" style="margin:0;">
       <button class="btn btn-secondary btn-sm">Restore</button></form>
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='empty') }}" style="margin:0;"
           data-confirm="Delete this activity now? Its notes, photos and segment times go for good. This cannot be undone.">
       <button class="btn btn-danger-quiet btn-sm">Delete now</button></form>
+    {% endif %}
   </div>
   {% endfor %}
   {% endfor %}

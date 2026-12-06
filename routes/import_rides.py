@@ -33,7 +33,9 @@ def index():
     from services import whose
     from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, sport_fix, sport_guess, tasks
     binned = recently_deleted.listing(get_db())
-    return render_template('import.html', owner=whose.rider_id(), changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
+    bin_job = jobs.active(get_db(), recently_deleted.RESTORE_JOB)
+    bin_last = tasks.last(get_db(), recently_deleted.TASK)
+    return render_template('import.html', bin_job=bin_job, bin_last=bin_last, owner=whose.rider_id(), changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
                            binned=binned, bin_batches=recently_deleted.batches(binned), bin_days=recently_deleted.DAYS,
                            garmin_changes=garmin_changes.pending(get_db()), garmin_check=tasks.last(get_db(), garmin_changes.TASK),
                            garmin_missing=garmin_changes.not_here(get_db()), garmin_deleted=garmin_changes.not_here(get_db(), deleted=True),
@@ -71,13 +73,14 @@ def deleted_resolve(act_id, choice):
     if act_id == 'batch':
         ids = [i for i in request.form.getlist('ids') if i][:5000]
         if choice == 'restore':
-            n = sum(1 for i in ids if recently_deleted.restore(db, i))
-            flash(f'Restored {n} activit{"y" if n == 1 else "ies"}.', 'success')
-            try:
-                from services.mqtt import push_later
-                push_later()
-            except Exception:
-                log.warning('Home Assistant update after a restore failed', exc_info=True)
+            # In the background (_restore_job): each restore works out segment and best times again, so a big bunch could outlast the web
+            # server's timeout and stop part-way
+            if not ids:
+                pass
+            elif jobs.enqueue(db, recently_deleted.RESTORE_JOB, {'ids': ids}):
+                flash(f'Restoring {len(ids)} activit{"y" if len(ids) == 1 else "ies"}. You can leave this page.', 'success')
+            else:
+                flash('Already restoring another bunch: try this one when that has finished.', 'error')
         elif choice == 'empty':
             recently_deleted.empty(db, ids, current_app.config['DATABASE'])
             db.commit()
@@ -103,6 +106,35 @@ def deleted_resolve(act_id, choice):
     else:
         abort(400)
     return redirect(url_for('import_rides.index') + '#deleted')
+
+
+@jobs.handler('bin_restore')
+def _restore_job(job):
+    """Restore all, for a bunch in Recently deleted (deleted_resolve). Its progress (done of total) is polled by the Import page."""
+    from services import recently_deleted, tasks
+    db = get_db()
+    ids = job['args']['ids']
+    jobs.progress(db, job['id'], done=0, total=len(ids))
+    with tasks.run(db, recently_deleted.TASK, f'Restoring {len(ids)} deleted activit{"y" if len(ids) == 1 else "ies"}') as t:
+        n = recently_deleted.restore_many(db, ids, on_each=lambda done: jobs.progress(db, job['id'], done=done))
+        t.result = f'Restored {n} activit{"y" if n == 1 else "ies"}.'
+    if n:
+        try:
+            from services.mqtt import push_later
+            push_later()                                 # the Home Assistant totals take them back now, not at the next ride
+        except Exception:
+            log.warning('Home Assistant update after a restore failed', exc_info=True)
+
+
+@bp.route('/import/deleted/restoring')
+def deleted_restoring():
+    """The Restore all under way, for the Import page to poll: {'state': 'running', 'progress': '12 of 400'}, or {'state': 'done'}."""
+    from services import recently_deleted
+    job = jobs.active(get_db(), recently_deleted.RESTORE_JOB)
+    if not job:
+        return jsonify({'state': 'done'})
+    p = job['progress'] or {}
+    return jsonify({'state': 'running', 'progress': f"{p['done']:,} of {p['total']:,}" if 'total' in p else 'starting'})
 
 
 @bp.route('/import/sports/<path:dup_id>/<choice>', methods=['POST'])

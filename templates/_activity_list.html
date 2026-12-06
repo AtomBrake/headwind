@@ -129,7 +129,7 @@
     <details class="tree-year" {% if yr.is_current %}open{% endif %}>
       <summary class="tree-year-summary">
         <span class="tree-year-label">{{ yr.year }}</span>
-        <span class="tree-meta">{{ yr.count }} activities &middot; {{ yr.dist | fmt_dist if sf.group else yr.secs | fmt_hours }} &middot; {{ yr.elev | fmt_elev }}</span>
+        <span class="tree-meta">{{ yr.count }} activit{{ 'y' if yr.count == 1 else 'ies' }} &middot; {{ yr.dist | fmt_dist if sf.group else yr.secs | fmt_hours }} &middot; {{ yr.elev | fmt_elev }}</span>
         <a class="tree-list-link" href="{{ list_url(yr.year ~ '-01-01', yr.year ~ '-12-31') }}" title="List every activity in {{ yr.year }}">List</a>
       </summary>
 
@@ -137,7 +137,7 @@
       <details class="tree-month" {% if mo.is_current %}open{% endif %}>
         <summary class="tree-month-summary">
           <span class="tree-month-label">{{ mo.name }}</span>
-          <span class="tree-meta">{{ mo.count }} activities &middot; {{ mo.dist | fmt_dist if sf.group else mo.secs | fmt_hours }}</span>
+          <span class="tree-meta">{{ mo.count }} activit{{ 'y' if mo.count == 1 else 'ies' }} &middot; {{ mo.dist | fmt_dist if sf.group else mo.secs | fmt_hours }}</span>
           <a class="tree-list-link" href="{{ list_url(mo.from, mo.to) }}" title="List every activity in {{ mo.name }} {{ yr.year }}">List</a>
         </summary>
 

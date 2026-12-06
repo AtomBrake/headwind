@@ -15,6 +15,8 @@ from services import streams, whose
 
 log = logging.getLogger(__name__)
 DAYS = 30
+RESTORE_JOB = 'bin_restore'     # Restore all: a bunch restored in the background (routes/import_rides), its progress polled by the Import page
+TASK = 'bin_restore'            # its TaskLog rows, on the Tasks page
 _BINNED = "status='deleted' AND rowJson<>'{}'"
 # How an activity was deleted (ActivityDuplicate.reason), as the list says it after "Deleted <when>"
 HOW = {'page': 'on its page',
@@ -130,6 +132,18 @@ def restore(db, act_id):
         save_ride_memory(row, row['aiKudos'])           # the coach's memory of it (commits)
     log.warning('Recently deleted: %s restored%s', act_id, f', set aside behind {kept}, the same session' if kept != act_id else '')
     return kept
+
+
+def restore_many(db, ids, on_each=None):
+    """restore() each of ids, for Restore all. Each commits, so a run cut short leaves the rest in the bin, to restore again. on_each(done) after
+    each one. Returns how many came back."""
+    n = 0
+    for i, act_id in enumerate(ids, 1):
+        if restore(db, act_id):
+            n += 1
+        if on_each:
+            on_each(i)
+    return n
 
 
 def empty(db, ids, db_path):
