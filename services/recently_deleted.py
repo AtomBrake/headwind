@@ -6,37 +6,96 @@ bare tombstone has '{}' (one purged from the bin, one deleted before the bin, a 
 ActivityPhoto under its id, and the copies set aside behind it stay parked behind it, so they come back with it. Its segment times, best times
 and the rest are worked out again when it is restored (duplicates.rebuild_derived), as they would be for any activity that arrives.
 
-After DAYS, purge() cuts each one down to the bare tombstone and deletes its photo files then."""
+After DAYS, purge() cuts each one down to the bare tombstone and deletes its photo files then.
+
+Its reason says how it was deleted (HOW), so the list can show whether one went on purpose: on its page, picked on a list, with the blips, ... One
+put in the bin before that was recorded says 'deleted by you'."""
 import logging
 from services import streams, whose
 
 log = logging.getLogger(__name__)
 DAYS = 30
 _BINNED = "status='deleted' AND rowJson<>'{}'"
+# How an activity was deleted (ActivityDuplicate.reason), as the list says it after "Deleted <when>"
+HOW = {'page': 'on its page',
+       'phone': 'in the phone app',
+       'list': 'picked on an activity list',
+       'blips': 'with Delete all blips (under 160 m, or nothing recorded)',
+       'garmin': 'here after it was deleted in Garmin'}
 
 
-def put(db, row):
-    """Put a deleted activity in the bin: `row` is its Activity row as it was, read before the delete. One the rider kept apart from another
-    recording ('kept_both') keeps that other id in primaryId, so the two are still kept apart when it is restored. Does not commit."""
+def put(db, row, how='page'):
+    """Put a deleted activity in the bin: `row` is its Activity row as it was, read before the delete; `how` one of HOW's keys. One the rider kept
+    apart from another recording ('kept_both') keeps that other id in primaryId, so the two are still kept apart when it is restored. Does not
+    commit."""
     from services import duplicates
     duplicates.ensure_schema(db)
     apart = db.execute("SELECT primaryId FROM ActivityDuplicate WHERE id=? AND status='kept_both'", [row['id']]).fetchone()
     db.execute("INSERT OR REPLACE INTO ActivityDuplicate (id, primaryId, riderId, source, reason, status, rowJson, streams) VALUES (?,?,?,?,?,?,?,?)",
-               [row['id'], apart[0] if apart else '', row['riderId'], 'deleted', 'deleted by you', 'deleted', *streams.apart(row)])
+               [row['id'], apart[0] if apart else '', row['riderId'], 'deleted', how if how in HOW else 'page', 'deleted', *streams.apart(row)])
 
 
 def listing(db):
-    """What's in the bin, most recently deleted first: id, riderId, riderName, deletedAt, and the date, name, sport and distance it had. Only these
+    """What's in the bin, most recently deleted first: id, riderId, riderName, deletedAt, until, how (HOW's words, '' when not recorded), and
+    what it had, enough to tell whether it was meant to go: start, name, sport, distance, times, climb, heart rate, power, calories, steps,
+    where it started, where it came from (source, originId, link), whether it had a GPS track (indoor: none to have) or any streams, and why it was flagged. Only these
     are read out of rowJson, not its streams. One that is live again (imported from a file since) isn't listed, nor a leftover athlete's."""
-    from services import duplicates
+    from services import duplicates, origin
+    from services.sports import is_virtual
     duplicates.ensure_schema(db)
-    return [dict(r) for r in db.execute(f"""
-        SELECT d.id, d.riderId, r.name AS riderName, d.parkedAt AS deletedAt, date(d.parkedAt, '+{DAYS} days') AS until,
+    out = []
+    for r in db.execute(f"""
+        SELECT d.id, d.riderId, r.name AS riderName, d.parkedAt AS deletedAt, date(d.parkedAt, '+{DAYS} days') AS until, d.reason,
+               d.streams IS NOT NULL AS hasStreams,
                json_extract(d.rowJson, '$.startDateLocal') AS startDateLocal, json_extract(d.rowJson, '$.name') AS name,
-               json_extract(d.rowJson, '$.sportType') AS sportType, json_extract(d.rowJson, '$.distance') AS distance
+               json_extract(d.rowJson, '$.sportType') AS sportType, json_extract(d.rowJson, '$.distance') AS distance,
+               json_extract(d.rowJson, '$.movingTime') AS movingTime, json_extract(d.rowJson, '$.elapsedTime') AS elapsedTime,
+               json_extract(d.rowJson, '$.totalElevationGain') AS climb, json_extract(d.rowJson, '$.averageHeartrate') AS heartRate,
+               json_extract(d.rowJson, '$.averageWatts') AS watts, json_extract(d.rowJson, '$.calories') AS calories,
+               json_extract(d.rowJson, '$.steps') AS steps, json_extract(d.rowJson, '$.city') AS city,
+               json_extract(d.rowJson, '$.source') AS source, json_extract(d.rowJson, '$.originId') AS originId,
+               COALESCE(json_extract(d.rowJson, '$.summaryPolyline'), '') <> '' AS hasRoute,
+               CASE WHEN COALESCE(json_extract(d.rowJson, '$.flagDismissed'), 0) THEN NULL ELSE json_extract(d.rowJson, '$.flagReason') END AS flag,
+               COALESCE(json_extract(d.rowJson, '$.notes'), '') <> '' AS hasNotes,
+               (SELECT COUNT(*) FROM ActivityPhoto p WHERE p.activityId = d.id) AS photos
         FROM ActivityDuplicate d LEFT JOIN Rider r ON r.id = d.riderId
         WHERE d.{_BINNED} AND d.id NOT IN (SELECT id FROM Activity) AND {whose.shown('d.riderId', or_none=True)}
-        ORDER BY d.parkedAt DESC, d.id""")]
+        ORDER BY d.parkedAt DESC, d.id"""):
+        b = dict(r)
+        b['how'] = HOW.get(b.pop('reason'), '')
+        b['came_from'] = came_from(b)
+        b['link'] = origin.link(b['id'], b['originId'])
+        b['indoor'] = is_virtual(b['sportType'])           # no GPS track to miss
+        out.append(b)
+    return out
+
+
+def came_from(b):
+    """Where a binned activity came from, in words: 'Garmin', 'Strava', 'Phone app', 'Typed in', 'File import' or ''."""
+    from services import origin
+    l = origin.link(b['id'], b.get('originId'))
+    if l:
+        return l['name']
+    src, aid = b.get('source') or '', str(b['id'])
+    if src in ('android', 'ios', 'phone', 'sensor-recovery'):
+        return 'Phone app'
+    if src == 'manual' or aid.startswith('man_'):
+        return 'Typed in'
+    if aid.startswith('imp_'):
+        return 'File import'
+    return ''
+
+
+def batches(binned):
+    """listing() in the bunches they were deleted in: one delete of many (a list's pick, the blips) puts them in the bin in the same second and
+    the same way. [{'deletedAt', 'until', 'how', 'items'}], most recent first."""
+    out = []
+    for b in binned:
+        if out and (out[-1]['deletedAt'], out[-1]['how']) == (b['deletedAt'], b['how']):
+            out[-1]['items'].append(b)
+        else:
+            out.append({'deletedAt': b['deletedAt'], 'until': b['until'], 'how': b['how'], 'items': [b]})
+    return out
 
 
 def restore(db, act_id):

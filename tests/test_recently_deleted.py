@@ -287,6 +287,40 @@ def test_the_import_page_lists_it_and_restores_it(app_client):
     assert 'Recently deleted' not in c.get('/import').get_data(as_text=True)
 
 
+def test_the_list_says_how_each_went_and_what_it_had(db):
+    """Enough to tell a deliberate delete from an accident: how it was deleted, in bunches, and the activity's own figures."""
+    from services import bulk
+    add(db, 'garmin_1', averageHeartrate=141.6, notes='Hilly')
+    add(db, 'garmin_2', secs=0, distance=0, movingTime=0, elapsedTime=0, flagReason='no distance and no time: nothing was recorded', streams=None)
+    add(db, 'garmin_3', secs=0, distance=0, movingTime=0, elapsedTime=0, streams=None)
+    duplicates.delete_activity(db, 'garmin_1')
+    bulk.apply(db, 'delete', ['garmin_2', 'garmin_3'], how='blips')
+    db.commit()
+    by = {b['id']: b for b in recently_deleted.listing(db)}
+    assert by['garmin_1']['how'] == recently_deleted.HOW['page'] and by['garmin_2']['how'] == recently_deleted.HOW['blips']
+    assert (by['garmin_1']['heartRate'], by['garmin_1']['hasNotes'], by['garmin_1']['came_from']) == (141.6, 1, 'Garmin')
+    assert by['garmin_1']['link']['url'].endswith('/activity/1') and by['garmin_2']['flag'].startswith('no distance')
+    db.execute("UPDATE ActivityDuplicate SET parkedAt=datetime(parkedAt, '-1 minute') WHERE id='garmin_1'")    # the one on its page went first
+    batches = recently_deleted.batches(recently_deleted.listing(db))
+    assert [sorted(b['id'] for b in g['items']) for g in batches] == [['garmin_2', 'garmin_3'], ['garmin_1']]
+    db.execute("UPDATE ActivityDuplicate SET reason='deleted by you' WHERE id='garmin_1'")       # put in the bin before the how was kept
+    assert recently_deleted.listing(db)[-1]['how'] == ''
+
+
+def test_a_bunch_is_restored_together(app_client):
+    a, c = app_client
+    with a.app_context():
+        db = database.get_db()
+        add(db, 'garmin_1')
+        add(db, 'garmin_2', day='2026-10-08')
+    assert c.post('/activities/bulk', data={'action': 'delete', 'ids': 'garmin_1,garmin_2', 'back': '/'}).status_code == 302
+    page = c.get('/import').get_data(as_text=True)
+    assert 'Recently deleted (2)' in page and 'picked on an activity list' in page and 'Restore all 2' in page
+    assert c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1', 'garmin_2']}).status_code == 302
+    with a.app_context():
+        assert row(database.get_db(), 'garmin_1') and row(database.get_db(), 'garmin_2')
+
+
 def test_a_backup_carries_the_bin_photos_and_all(app_client, tmp_path, backup_zip):
     a, c = app_client
     with a.app_context():

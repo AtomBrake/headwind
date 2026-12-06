@@ -729,7 +729,7 @@ def delete_blips():
     db = get_db()
     rider = request.form.get('rider')
     rid = int(rider) if rider and rider.isdigit() else whose.rider_id()
-    res = _bulk.apply(db, 'delete', sanity.blip_ids(db, rid))
+    res = _bulk.apply(db, 'delete', sanity.blip_ids(db, rid), how='blips')
     db.commit()
     after_ride_removed()                                # every sensor, the day's burn too: a walk's calories leave it
     return redirect(url_for('dashboard.dashboard', rider=rider) if rider and rider.isdigit() else url_for('dashboard.dashboard'))

@@ -706,11 +706,12 @@ def settle_parked(db, act_id, by_garmin=False):
     return stands
 
 
-def delete_activity(db, act_id, by_garmin=False):
+def delete_activity(db, act_id, by_garmin=False, how=None):
     """The one place a ride is deleted (web button, phone app, deleted in Garmin): derived data, the copies set aside behind it (settle_parked),
     then into the bin, whole, with its photos (services/recently_deleted.py); its id is remembered as deleted from then on. by_garmin: deleted
     because Garmin deleted it, so its photos go to the copy that now stands for the session. An activity kept apart from this one ('kept_both')
-    still points at it, so the pair stays apart if it is restored. Does not commit."""
+    still points at it, so the pair stays apart if it is restored. how: how it was deleted, for the bin's list (recently_deleted.HOW); 'garmin'
+    when by_garmin, else 'page'. Does not commit."""
     from services.segments import _refresh_prs
     from services import recently_deleted
     row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [act_id]).fetchone()
@@ -725,7 +726,7 @@ def delete_activity(db, act_id, by_garmin=False):
     db.execute('UPDATE ActivitySensor SET activityKind=NULL, activityId=NULL WHERE activityId=?', [act_id])      # the phone's sensor recording stays, waiting for another ride
     for sid in seg_ids:
         _refresh_prs(db, sid)
-    recently_deleted.put(db, row)
+    recently_deleted.put(db, row, how or ('garmin' if by_garmin else 'page'))
     return True
 
 
