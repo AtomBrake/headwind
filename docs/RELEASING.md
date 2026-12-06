@@ -72,7 +72,7 @@ one section per upgrade.
 
 1. Everything for it is merged into `dev` and pushed, and **tests.yml** has passed on `dev`'s head (the script checks).
 2. Run the `:dev` image on a test instance against a copy of real data, never the only copy: start it, sign in, open the dashboard, an
-   activity, the heatmap, Settings and the Tasks page, and run a sync. Several of the local instances can take it at once. The first start
+   activity, the heatmap, Settings and the Tasks page, and run a sync (on a copy with nothing to sync from, run a job from the Tasks page instead, such as **Check now** for named storms). Several of the local instances can take it at once. The first start
    migrates the copy; check the log for the steps it ran.
    ```bash
    docker pull ghcr.io/atombrake/headwind:dev
