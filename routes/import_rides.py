@@ -248,8 +248,9 @@ def upload():
     f = request.files.get('zipfile')
     if not f or not f.filename:
         return jsonify(error='No file selected')
-    if _active(get_db()):
-        return jsonify(error='An import is already running')
+    busy = _busy(get_db())
+    if busy:
+        return jsonify(error=busy)
 
     from services import strava_export, whose
     rider_id = whose.rider_id()
@@ -274,8 +275,9 @@ def upload():
 def import_again(rider_id):
     """Import a rider's kept Strava export again (services/strava_export.py), with the options ticked on the page. The file stays kept."""
     from services import strava_export
-    if _active(get_db()):
-        return jsonify(error='An import is already running')
+    busy = _busy(get_db())
+    if busy:
+        return jsonify(error=busy)
     path = strava_export.path_for(current_app.config['DATABASE'], rider_id)
     if not os.path.isfile(path) or not get_db().execute('SELECT 1 FROM StravaExport WHERE riderId=?', [rider_id]).fetchone():
         return jsonify(error='That export is no longer kept')
@@ -284,16 +286,27 @@ def import_again(rider_id):
 
 
 def _queue(args):
-    job = jobs.enqueue(get_db(), 'import', args)
+    from services import import_folder
+    job = jobs.enqueue(get_db(), 'import', args, also=(import_folder.HOLD,))     # nor while the import folder's files are being read
     if job is None:                                     # another got in first
         if args.get('upload'):
             _unlink(args['upload'])
-        return jsonify(error='An import is already running')
+        return jsonify(error=_busy(get_db()) or 'An import is already running')
     return jsonify(job=job)
 
 
 def _active(db):
     return jobs.active(db, 'import')
+
+
+def _busy(db):
+    """Why an import can't start now, or None: one from this page under way, or the import folder's files being read (Watcher.run)."""
+    from services import import_folder
+    if _active(db):
+        return 'An import is already running'
+    if jobs.active(db, import_folder.HOLD):
+        return 'Files from the import folder are being imported: try again in a minute'
+    return None
 
 
 def clear_uploads(db):

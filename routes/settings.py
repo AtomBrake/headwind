@@ -243,8 +243,10 @@ def _prefix_on_save(db, form, conn):
         if not mp.valid(want):
             return _Prefix(notes=[(f'The prefix was not changed: "{want}" has something other than lowercase letters, digits and _ in it, or is '
                                    f'longer than {mp.MAX_LEN}.', 'error')])
+        from concurrent.futures import ThreadPoolExecutor
         try:
-            new, old = mp.survey(conn, want), mp.survey(conn, have)
+            with ThreadPoolExecutor(2) as pool:          # side by side: a slow broker keeps the save waiting once, not twice
+                new, old = pool.map(lambda p: mp.survey(conn, p), (want, have))
         except ConnectionError as e:
             return _Prefix(notes=[(f'The prefix was not changed: the broker could not be checked for another Headwind using {want} ({e}).',
                                    'error')])

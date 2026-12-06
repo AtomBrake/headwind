@@ -122,11 +122,13 @@ with its file. Commits if it drops one. A leftover athlete's (services/whose.sho
     return out
 
 
-def forget(db, db_path, rider_id):
-    """Delete a rider's kept export and its row (Delete on the Import page, or the rider deleted). Does not commit."""
+def forget(db, db_path, rider_id, files=True):
+    """Delete a rider's kept export and its row (Delete on the Import page, or the rider deleted). files=False: the row only, the file is the
+    caller's to remove once that's committed (athlete_data.delete_athlete). Does not commit."""
     p = path_for(db_path, rider_id)
     try:
-        os.unlink(p)
+        if files:
+            os.unlink(p)
     except FileNotFoundError:
         pass
     db.execute('DELETE FROM StravaExport WHERE riderId=?', [rider_id])

@@ -360,7 +360,9 @@ def remove_files(db, names, db_path, avatar_dir):
 def delete_athlete(db, rid, db_path, avatar_dir):
     """Delete an athlete and everything of theirs: rows in every OWNED table, REFERENCES to them emptied, their files. The services' own
     clean-up runs first (segment PRs worked out again, Recently deleted emptied, the Strava export, challenges' pending link codes), then the
-    map takes the rest. Never the owner: the caller checks. Commits, then removes the files. Returns {table: rows deleted} for the map's part."""
+    map takes the rest. Never the owner: the caller checks. One transaction: the services take rows only (files=False), and the files they name,
+    gathered first (named), go once that's committed, so a failure part-way leaves everything as it was. Returns {table: rows deleted} for the
+    map's part."""
     from services import best_efforts, features, goals, photos, recently_deleted, strava_export
     from services.segments import _refresh_prs
     rid = int(rid)
@@ -370,9 +372,9 @@ def delete_athlete(db, rid, db_path, avatar_dir):
         'SELECT DISTINCT e.segmentId FROM SegmentEffort e JOIN Activity a ON a.id=e.activityId WHERE a.riderId=?', [rid])]
     act_ids = [r[0] for r in db.execute('SELECT id FROM Activity WHERE riderId=?', [rid])]
     best_efforts.delete_for(db, 'activityId IN (SELECT id FROM Activity WHERE riderId=?)', [rid])
-    photos.delete_for(db, act_ids, db_path)
-    recently_deleted.empty(db, recently_deleted.ids_of(db, rid), db_path, everyone=True)   # their photos in the bin too (a leftover's: not listed)
-    strava_export.forget(db, db_path, rid)
+    photos.delete_for(db, act_ids, db_path, files=False)
+    recently_deleted.empty(db, recently_deleted.ids_of(db, rid), db_path, everyone=True, files=False)   # the bin's (a leftover's: not listed)
+    strava_export.forget(db, db_path, rid, files=False)
     strava_export.forget_read(db, rid)
     goals.forget_rider(db, rid)                      # their challenges: the race and trail parts, link requests and their pending codes
     features.forget_rider(db, rid)

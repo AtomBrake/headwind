@@ -110,7 +110,7 @@ def _item(db, what, row, stats, full=False):
     from services import features
     upkeep = features.on('maintenance')               # off: no wear, as the parts and replace-at that give it are hidden
     if is_bike:
-        st = kit_st = None
+        kit_st = None
         odo = gear.odometer(db, row)
         wear = _bike_wear(db, iid) if upkeep else None
         defaults = gear.bike_defaults_of(db, iid)
@@ -308,7 +308,7 @@ def bike_save():
         if f.get('warnings_shown'):                     # the form had the box (Gear maintenance on); without it what was set stays
             fields['noWarnings'] = not f.get('warnings')
         if bike_id:
-            b = _bike_or_404(bike_id)
+            _bike_or_404(bike_id)
             gear.update_bike(db, bike_id, **fields)
         else:
             bike_id = gear.create_bike(db, _rider_id(), f.get('name'), f.get('kind') or 'road', f.get('brand'), f.get('model'), f.get('year'), f.get('boughtOn') or None, start, f.get('notes'))
@@ -493,7 +493,7 @@ def part_add(bike_id):
     units = _units()
     f = request.form
     try:
-        pid = gear.add_part(db, bike_id, f.get('kind'), f.get('name'), f.get('installedOn') or None, _meters_field('initial', units) or 0, _meters_field('checkEvery', units), _meters_field('replaceEvery', units),
+        gear.add_part(db, bike_id, f.get('kind'), f.get('name'), f.get('installedOn') or None, _meters_field('initial', units) or 0, _meters_field('checkEvery', units), _meters_field('replaceEvery', units),
                             f.get('checkDays') or None, f.get('replaceDays') or None, f.get('notify') == '1', f.get('cost') or None, f.get('notes'))
         db.commit()
         gear.evaluate_alerts(db)

@@ -46,7 +46,7 @@ def is_pending(act_id, db=None):
     if db is None:
         from database import get_db
         db = get_db()
-    return db.execute(f"SELECT 1 FROM Job WHERE kind=? AND state IN ('queued', 'running') AND json_extract(args, '$.ride')=?",
+    return db.execute("SELECT 1 FROM Job WHERE kind=? AND state IN ('queued', 'running') AND json_extract(args, '$.ride')=?",
                       [KIND, str(act_id)]).fetchone() is not None
 
 

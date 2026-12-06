@@ -39,6 +39,9 @@
 - **The Select bar fits a phone.** It only ever grew to half the screen's width, so it wrapped early. A divider was left at the end of a line after **Delete**, with **Done** alone below it. Up to 1200 pixels wide, the count, **All**, **None** and **Done** now make the top row, and the changes fill the rows under it.
 - **A setting that can't be changed on the page looks it.** The MQTT prefix set by `HEADWIND_MQTT_PREFIX` was read-only but drawn like a field to type in. Read-only and disabled fields now have a dashed border on a shaded ground. The prefix's label is tied to its field for screen readers.
 - **A friend's athlete can't be renamed or given a picture on their page any more.** Their next sync put their own name back. Their page also offered **Default bike for new rides** with their bikes, which would have changed yours. Now it's only on your own page.
+- **A Delete athlete that fails part-way leaves everything as it was.** Their photos, the photos of their activities in Recently deleted and their kept Strava export were deleted from disk before the database's changes were saved. If anything failed after that, the rows came back but the files didn't. Now the files go only once the rows' deletion is saved.
+- **An import from the Import page waits while files from the import folder are being imported.** The folder already waited for the page, but not the other way round, so a Strava export uploaded at that moment could import alongside them. The page now says the folder's files are being imported, so try again in a minute.
+- **Changing the MQTT prefix keeps Save waiting half as long.** The broker is asked about the old prefix and the new one at the same time, not one after the other.
 
 ## [0.7.77-beta] - 2026-12-03
 

@@ -82,7 +82,7 @@ def clean_line(obj):
 def _near(db, s, challenge_only=False):
     """The segments of s's family starting near s, wide enough for the siblings (siblings_of looks 2 x TOLERANCE_M out)."""
     w = _window(s['startLat'], s['startLng'], 2 * TOLERANCE_M)
-    return db.execute(f"""SELECT * FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ?
+    return db.execute("""SELECT * FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ?
                           AND COALESCE(challengeOnly, 0) = ?""",
                       [w[0] - w[2], w[0] + w[2], w[1] - w[3], w[1] + w[3], s['family'], int(challenge_only)]).fetchall()
 
@@ -151,7 +151,7 @@ def store(db, friend_id, obj):
         alone = not db.execute('SELECT 1 FROM SegmentSource WHERE segmentId=? AND NOT (friendId=? AND sourceSegId=?)',
                                [seg['id'], friend_id, s['id']]).fetchone()
         if moved and not ours(seg) and alone:           # theirs alone: it moves with them, and is matched again
-            db.execute(f'''UPDATE Segment SET name=COALESCE(?, name), elevationGainM=?, startLat=?, startLng=?, endLat=?, endLng=?, distanceM=?,
+            db.execute('''UPDATE Segment SET name=COALESCE(?, name), elevationGainM=?, startLat=?, startLng=?, endLat=?, endLng=?, distanceM=?,
                               polyline=?, sport=?, friendId=?, sourceSegId=?, challengeOnly=0, matchPending=1 WHERE id=?''',
                        [s['name'], s['elevationGainM'], s['startLat'], s['startLng'], s['endLat'], s['endLng'], s['distanceM'], s['polyline'],
                         s['family'], friend_id, s['id'], seg['id']])

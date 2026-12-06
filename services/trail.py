@@ -436,7 +436,7 @@ def counts(c, keys, sport, day):
 
 
 def _trail_rows(db):
-    return db.execute(f"SELECT c.*, t.line FROM Challenge c JOIN ChallengeTrail t ON t.challengeId = c.id WHERE c.metric=? AND c.dismissed=0",
+    return db.execute("SELECT c.*, t.line FROM Challenge c JOIN ChallengeTrail t ON t.challengeId = c.id WHERE c.metric=? AND c.dismissed=0",
                       [TRAIL]).fetchall()
 
 

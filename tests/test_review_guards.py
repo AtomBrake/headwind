@@ -68,7 +68,7 @@ def test_recently_deleted_leaves_a_leftovers_alone(client):
 def test_deleting_a_leftover_empties_their_recently_deleted(client, monkeypatch):
     emptied = []
     real = recently_deleted.empty
-    monkeypatch.setattr(recently_deleted, 'empty', lambda db, ids, path, everyone=False: emptied.append((ids, everyone)) or real(db, ids, path, everyone))
+    monkeypatch.setattr(recently_deleted, 'empty', lambda db, ids, path, everyone=False, files=True: emptied.append((ids, everyone)) or real(db, ids, path, everyone, files))
     assert client.post(f'/athletes/{LEFT}/delete').status_code == 302
     assert emptied == [(['left_bin'], True)]
 

@@ -1198,7 +1198,6 @@ def _progress_msgs(rid, force=False):
 def publish(settings, stats, rid):
     """Force-publish all HA sensors: stats is _gather_stats(rid), rid is sensor_rider(). Called by the manual Settings button.
     Resets the change-detection cache so the next heartbeat sees a clean baseline."""
-    global _last_state
     conn = connection(settings)
     if not conn:
         raise ValueError("MQTT host not configured")
@@ -1246,7 +1245,7 @@ def push_update(activity=None, background=False):
     """Auto-update sensors and optionally send a ride notification.
     Safe to call from any route — silently no-ops if MQTT not configured.
     Only publishes sensors whose value has changed since the last push."""
-    global _last_state, _fail_count, _next_retry
+    global _fail_count, _next_retry
     import time
     from database import query_db
     if background and time.time() < _next_retry:
@@ -1286,14 +1285,6 @@ def push_update(activity=None, background=False):
 
         if activity:
             act = dict(activity)
-
-            dist_mi   = round((act.get('distance') or 0) / 1609.344, 1)
-            secs      = int(act.get('movingTime') or 0)
-            h, r      = divmod(secs, 3600)
-            time_str  = f"{h}h {r//60:02d}m" if h else f"{r//60}m"
-            speed_mph = round((act.get('averageSpeed') or 0) * 2.23694, 1)
-            wx        = act.get('weatherSummary') or ''
-
             rider_name = 'Athlete'
             ha_device  = None
             if act.get('riderId'):
@@ -1434,7 +1425,6 @@ _register_jobs()
 
 def push_update_nutrition():
     """Publish nutrition sensors that have changed — called after every food/water log action."""
-    global _last_state
     try:
         conn = broker()
         if not conn:
