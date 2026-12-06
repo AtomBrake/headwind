@@ -1848,6 +1848,19 @@ def _step_28(db):
                   )''')                         # kept, empty on a new install, until a step after 1.0.0 drops it (TODO.md)
 
 
+def _step_29(db):
+    """Settings.mqttPrefix, the start of this Headwind's MQTT topics and Home Assistant entity ids (services/mqtt_prefix.py). Each Headwind gets one
+    of its own when MQTT is first saved, so two on one broker no longer overwrite each other's sensors. An install that already has a broker
+    keeps what it publishes under now, so its entities, dashboards and automations stay as they are: HEADWIND_MQTT_PREFIX when that's set,
+    which is then stored too and so stays after the variable is taken away, else 'bike_tracker'. Without a broker it stays empty until one is
+    saved. An older Headwind ignores the column."""
+    from services import mqtt_prefix
+    if 'mqttPrefix' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN mqttPrefix TEXT')
+    db.execute("UPDATE Settings SET mqttPrefix=? WHERE mqttPrefix IS NULL AND TRIM(COALESCE(mqttHost, '')) != ''",
+               [mqtt_prefix.env() or mqtt_prefix.LEGACY])
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1918,6 +1931,7 @@ STEPS = (
     (_step_26, False),
     (_step_27, False),
     (_step_28, False),
+    (_step_29, False),
 )
 LATEST = len(STEPS)
 

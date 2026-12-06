@@ -37,7 +37,8 @@ def _python_with_playwright():
 
 @pytest.fixture
 def server(tmp_path, monkeypatch):
-    """The app on a free local port, signed in as rider Tom with friend Sam invited: (base url, session cookie, the segments' ids by name)."""
+    """The app on a free local port, signed in as rider Tom with friend Sam invited: (base url, the session cookie as name=value, the segments'
+    ids by name)."""
     pw = _python_with_playwright()
     if not pw:
         pytest.skip('no Python with Playwright (set HEADWIND_PLAYWRIGHT_PYTHON)')
@@ -73,7 +74,7 @@ def server(tmp_path, monkeypatch):
         d.execute("INSERT INTO PlannedRoute (name, waypoints, track, riderId) VALUES ('Beta route', '[]', ?, 1)", [json.dumps(track)])
         d.commit()
         av = credentials.auth_version()
-    cookie = a.session_interface.get_signing_serializer(a).dumps({'logged_in': True, 'av': av})
+    cookie = f"{a.config['SESSION_COOKIE_NAME']}={a.session_interface.get_signing_serializer(a).dumps({'logged_in': True, 'av': av})}"
 
     echo = at(40000, 200)
 

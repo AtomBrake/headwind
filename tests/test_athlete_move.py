@@ -209,6 +209,7 @@ def test_the_zip_holds_one_athlete_and_restores_with_their_totals(client, monkey
                 assert value == want, (col, value)
         assert settings['units'] == 'metric' and settings['externalUrl'] is None and settings['heightCm'] is None
         assert settings['garminEmail'] is None and settings['garminSyncMode'] == 'health' and settings['mqttPort'] == 1883
+        assert settings_before['mqttPrefix'] and settings['mqttPrefix'] is None, 'the new Headwind chooses its own'
     finally:
         conn.close()
 

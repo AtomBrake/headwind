@@ -6,13 +6,20 @@ token are read from Headwind's own `Settings` row (`haUrl`, `haToken`) by `hawss
 | File | What it does |
 |---|---|
 | `build_dashboard.py` | Builds the whole **Headwind** dashboard (3 tabs: Today, Body, Riding) as a Lovelace config dict. **Edit this, not HA's editor** — a redeploy replaces UI edits. |
-| `deploy.py` | Validates every entity id in the config exists in HA, creates the dashboard `headwind-health` if needed, saves the config. `python3 deploy.py` |
+| `deploy.py` | Validates every entity id in the config exists in HA, creates the dashboard `headwind-health` if needed, saves the config. `python3 deploy.py`, or `python3 deploy.py <prefix>` for a Headwind whose MQTT prefix isn't `bike_tracker` |
 | `hawss.py` | Tiny HA websocket client (`hawss.call({...}, {...})`, `hawss.creds()`). Uses the `websockets` package already installed. |
-| `deploy_hydration.py` | Idempotent: helpers (`input_datetime.headwind_water_*`), scripts `script.headwind_add_water_150/250/500`, hydration prompt + button-handler automations. |
+| `deploy_hydration.py` | Idempotent: helpers (`input_datetime.headwind_water_*`), scripts `script.headwind_add_water_150/250/500`, hydration prompt + button-handler automations. `python3 deploy_hydration.py <prefix>` sends the water buttons to that Headwind's `<prefix>/cmd/water`; with none, to `headwind/cmd/water`, the `bike_tracker` one's. |
 | `deploy_protein_check.py` | The 20:00 evening protein-check automation. |
 | `shot_ha.js` | Headless-Chromium screenshots of the dashboard (`node shot_ha.js phone|desktop` → `shots/`). Needs a temporary `ha_auth.json` (`{"url":..,"token":..}`) — create it from `hawss.creds()`, run, **delete it**. Needs Playwright: `npm install playwright` in this directory, or point `NODE_PATH` at a `node_modules` that has it. |
 
 Run from this directory. Typical loop: edit `build_dashboard.py` → `python3 deploy.py` → screenshot → look.
+
+**The prefix.** The ride sensors' entity ids start `sensor.<prefix>_`, where the prefix is the one shown under **Settings → Home Assistant**.
+An install that had MQTT before the prefix could be chosen keeps `bike_tracker`, which is what `build_dashboard.py` assumes; a newer one
+has `headwind_<first name>` or similar. Give it as an argument: `python3 build_dashboard.py headwind_sam`, `python3 deploy.py headwind_sam`,
+or `build_dashboard.build('headwind_sam')`. Under a prefix other than `bike_tracker` every entity id is `sensor.<prefix>_<uid>` (the sensor's
+id in `services/mqtt.py`), not one made from its name, so the `sensor.headwind_nutrition_…` ids below don't exist there: `deploy.py` lists
+any id it can't find before saving anything.
 
 ## Gotchas learned
 - Custom cards installed in HA (HACS): mushroom, button-card, mini-graph-card, auto-entities, power-flow-card-plus … **not** apexcharts-card / card-mod.

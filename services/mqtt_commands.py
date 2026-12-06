@@ -1,6 +1,7 @@
 """Listens for commands from Home Assistant on MQTT (e.g. a notification button that says "I drank 250 ml").
 
 Topic  headwind/cmd/water   payload  {"ml": 250, "id": "<unique per press>"}
+       (<prefix>/cmd/water under any prefix but 'bike_tracker': services/mqtt_prefix.water_topic)
 
 The id makes it safe if a message is ever delivered twice (or two workers listened): each id is applied once.
 """
@@ -10,22 +11,21 @@ import threading
 import time
 
 log = logging.getLogger(__name__)
+
+
 def _client_id():
-    """Distinct per instance (own database) so two Headwinds on one broker don't kick each other off."""
-    import hashlib
-    from config import Config
-    return 'headwind-commands-' + hashlib.sha1(Config.DATABASE.encode()).hexdigest()[:8]
+    """headwind-<instance id>-cmd: one listener per Headwind, kept connected for good, so its id must be this Headwind's alone. The instance id
+    comes from the signing key (services/credentials.instance_id), not the database path, which is /data/bike.db in every container: two
+    listeners with one id would knock each other off the broker in turn. Not the publisher's or Test connection's id either."""
+    from services.mqtt_prefix import client_id
+    return client_id('cmd')
 
 
 def water_topic():
-    """'headwind/cmd/water' for the first instance; '<prefix>/cmd/water' when HEADWIND_MQTT_PREFIX is set (second instance),
-    so a water button only ever reaches the instance it belongs to."""
-    import os
-    p = os.environ.get('HEADWIND_MQTT_PREFIX')
-    return f'{p}/cmd/water' if p else 'headwind/cmd/water'
-
-
-WATER_TOPIC = water_topic()      # read once at import; config.py has loaded the env file by the time this module is imported
+    """The topic the water button sends to, for the prefix in force (services/mqtt_prefix.water_topic). Needs an app context for a stored
+    prefix."""
+    from services import mqtt_prefix
+    return mqtt_prefix.water_topic()
 
 
 def _apply_water(app, payload):
@@ -70,8 +70,8 @@ def _apply_water(app, payload):
             log.warning('Home Assistant nutrition update after logging water failed', exc_info=True)
 
 
-def _make_client(app, host, port, auth, tls):
-    """auth and tls as services/mqtt.connection gives them."""
+def _make_client(app, topic, host, port, auth, tls):
+    """Subscribed to topic (water_topic()); auth and tls as services/mqtt.connection gives them."""
     import paho.mqtt.client as mqtt
     try:
         c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=_client_id())
@@ -85,10 +85,10 @@ def _make_client(app, host, port, auth, tls):
         c.tls_set(**tls)
 
     def on_connect(client, ud, flags, rc, *a):
-        client.subscribe(WATER_TOPIC, qos=1)
+        client.subscribe(topic, qos=1)
 
     def on_message(client, ud, msg):
-        if msg.topic == WATER_TOPIC:
+        if msg.topic == topic:
             _apply_water(app, msg.payload.decode('utf-8', 'replace'))
 
     c.on_connect, c.on_message = on_connect, on_message
@@ -99,14 +99,15 @@ def _make_client(app, host, port, auth, tls):
 
 
 def run(app):
-    """Background thread: keep one subscriber connected, following changes to the MQTT settings."""
+    """Background thread: keep one subscriber connected, following changes to the MQTT settings and the prefix."""
     time.sleep(15)
     client, current = None, None
     while True:
         try:
             with app.app_context():
                 from services import mqtt
-                cfg = mqtt.broker()
+                conn = mqtt.broker()
+                cfg = (water_topic(), *conn) if conn else None
             if cfg != current:
                 if client:
                     client.loop_stop()
