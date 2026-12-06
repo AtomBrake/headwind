@@ -81,7 +81,7 @@ def food_image(ref):
         abort(403)
     from services import food_cache, shared_foods
     owner = owner_rider_id()
-    if 'local:' + ref not in {r.get('imageUrl') for r in shared_foods.feed_records(owner)}:
+    if not shared_foods.in_feed(owner, 'local:' + ref):
         abort(404)
     food_cache.init_path()
     hit = food_cache.local_image('local:' + ref)

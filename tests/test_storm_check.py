@@ -102,25 +102,25 @@ def test_seasons_run_september_to_august():
 
 def test_a_new_storm_is_added_and_its_rides_claimed(db):
     ride(db, 'gusty', '2026-10-24', 62)                         # Boelo, gusty where it was ridden: Storm
-    ride(db, 'sams', '2026-10-23', 55, rider=2)                 # Austen, another athlete's
+    ride(db, 'sams', '2026-10-23', 55, rider=2)                 # Austen, another athlete's: left alone
     ride(db, 'breezy', '2026-10-25', 45)                        # Boelo, only breezy: listed on Analytics to confirm, not claimed
     ride(db, 'mine', '2026-10-24', 70, summary='Fog, 5°C', code=45, source='manual')     # a condition the athlete picked stays
     ride(db, 'before', '2026-10-22', 80)
     assert storms.storm_on('2026-10-24', db) == []
     calls = []
-    res = storms.run_check(db, fetch=fetcher({storms.SOURCE: CENTRE}, calls), today=date(2026, 12, 4))
+    res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: CENTRE}, calls), today=date(2026, 12, 4))
     assert calls == [storms.SOURCE]                             # one request: the storm centre's page
-    assert res['added'] == [('Austen', '2026-10-23', '2026-10-23'), ('Boelo', '2026-10-24', '2026-10-25')] and res['claimed'] == 2
+    assert res['added'] == [('Austen', '2026-10-23', '2026-10-23'), ('Boelo', '2026-10-24', '2026-10-25')] and res['claimed'] == 1
     assert storms.storm_on('2026-10-24', db) == ['Boelo'] and storms.storm_on('2026-10-23') == ['Austen']     # the cache has moved on
     assert condition(db, 'gusty') == ('Storm', 'Storm Boelo, 9°C, wind 30kph', 'storm')
-    assert condition(db, 'sams')[0] == 'Storm' and condition(db, 'breezy')[0] == 'Rain' and condition(db, 'before')[0] == 'Rain'
+    assert condition(db, 'sams')[0] == 'Rain' and condition(db, 'breezy')[0] == 'Rain'     # another athlete's: the owner's rides only and condition(db, 'before')[0] == 'Rain'
     assert condition(db, 'mine') == ('Fog', 'Fog, 5°C', 'manual')
     assert {r['id']: r['confirmed'] for r in storms.storm_rides(db, 1)} == {'gusty': False, 'breezy': False, 'mine': True}
     added = db.execute("SELECT addedAt, changedAt FROM NamedStorm WHERE name='Boelo'").fetchone()
     assert added['addedAt'] and added['addedAt'] == added['changedAt']
     assert db.execute("SELECT addedAt FROM NamedStorm WHERE name='Dave'").fetchone()[0] is None
     st = storms.state(db)
-    assert st['error'] is None and st['result'] == ('Added Storm Austen (23 Oct 2026) and Storm Boelo (24–25 Oct 2026); 2 activities on their days '
+    assert st['error'] is None and st['result'] == ('Added Storm Austen (23 Oct 2026) and Storm Boelo (24–25 Oct 2026); 1 activity on their days '
                                                     'now counted as Storm.')
     t = db.execute("SELECT status, label, result FROM TaskLog WHERE task='storm_check'").fetchone()
     assert t['status'] == 'done' and t['result'] == st['result']
@@ -128,9 +128,9 @@ def test_a_new_storm_is_added_and_its_rides_claimed(db):
 
 def test_a_check_that_finds_nothing_new_changes_nothing(db):
     fetch = fetcher({storms.SOURCE: CENTRE})
-    storms.run_check(db, fetch=fetch, today=date(2026, 12, 4))
+    storms.run_check(db, 1, fetch=fetch, today=date(2026, 12, 4))
     before = [tuple(r) for r in db.execute('SELECT * FROM NamedStorm ORDER BY id')]
-    res = storms.run_check(db, fetch=fetch, today=date(2026, 12, 11))
+    res = storms.run_check(db, 1, fetch=fetch, today=date(2026, 12, 11))
     assert res == {'added': [], 'corrected': [], 'claimed': 0, 'released': 0, 'problems': []}
     assert [tuple(r) for r in db.execute('SELECT * FROM NamedStorm ORDER BY id')] == before
     assert storms.state(db)['result'] == f'No new storms: {len(before)} known, the latest Storm Boelo (24–25 Oct 2026).'
@@ -145,7 +145,7 @@ def test_a_page_that_cant_be_fetched_or_read_keeps_the_list(db, pages, says):
     ride(db, 'gusty', '2020-02-08', 62)                         # Ciara
     storms.claim_all(db, 1)
     before = [tuple(r) for r in db.execute('SELECT * FROM NamedStorm ORDER BY id')]
-    assert storms.run_check(db, fetch=fetcher(pages), today=date(2026, 12, 4)) is None
+    assert storms.run_check(db, 1, fetch=fetcher(pages), today=date(2026, 12, 4)) is None
     assert [tuple(r) for r in db.execute('SELECT * FROM NamedStorm ORDER BY id')] == before and len(before) > 80
     assert condition(db, 'gusty')[0] == 'Storm'
     st = storms.state(db)
@@ -156,7 +156,7 @@ def test_a_page_that_cant_be_fetched_or_read_keeps_the_list(db, pages, says):
 
 def test_a_row_that_cant_be_read_doesnt_stop_the_rest(db):
     odd = CENTRE.replace('<p>23 October 2026</p>', '<p>Late October</p>')
-    res = storms.run_check(db, fetch=fetcher({storms.SOURCE: odd}), today=date(2026, 12, 4))
+    res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: odd}), today=date(2026, 12, 4))
     assert [s[0] for s in res['added']] == ['Boelo'] and res['problems'] == ['the days of Austen ("Late October")']
     st = storms.state(db)
     assert st['error'] == 'Added Storm Boelo (24–25 Oct 2026). Couldn\'t read the days of Austen ("Late October").'
@@ -164,13 +164,13 @@ def test_a_row_that_cant_be_read_doesnt_stop_the_rest(db):
 
 
 def test_a_corrected_storm_moves_its_rides(db):
-    storms.run_check(db, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 12, 4))
+    storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 12, 4))
     ride(db, 'sat', '2026-10-24', 62)
     ride(db, 'mon', '2026-10-26', 64)
     storms.claim_all(db, 1)
     assert condition(db, 'sat')[0] == 'Storm' and condition(db, 'mon')[0] == 'Rain'
     moved = CENTRE.replace('<p>24-25 October 2026</p>', '<p>25-26 October 2026</p>')
-    res = storms.run_check(db, fetch=fetcher({storms.SOURCE: moved}), today=date(2026, 12, 11))
+    res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: moved}), today=date(2026, 12, 11))
     assert res['corrected'] == [('Boelo', ('2026-10-24', '2026-10-25'), ('2026-10-25', '2026-10-26'))]
     assert res['released'] == 1 and res['claimed'] == 1
     assert condition(db, 'sat')[2] is None and condition(db, 'mon')[:2] == ('Storm', 'Storm Boelo, 9°C, wind 30kph')     # sat back to the lookup
@@ -180,10 +180,10 @@ def test_a_corrected_storm_moves_its_rides(db):
 
 def test_in_september_the_season_just_ended_is_read_once_more(db):
     calls = []
-    res = storms.run_check(db, fetch=fetcher({storms.SOURCE: CENTRE, SEASON_URL: SEASON_2025_26}, calls), today=date(2026, 9, 8))
+    res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: CENTRE, SEASON_URL: SEASON_2025_26}, calls), today=date(2026, 9, 8))
     assert calls == [storms.SOURCE, SEASON_URL]
     assert res['corrected'] == [] and [s[0] for s in res['added']] == ['Austen', 'Boelo']       # the starting list agrees with the archive
-    res = storms.run_check(db, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 9, 15))  # the season's page gone: the rest still counts
+    res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 9, 15))  # the season's page gone: the rest still counts
     assert res['problems'] == ["the 2025-26 season's own page (the Met Office answered 404 for " + SEASON_URL + ')']
 
 
@@ -199,6 +199,6 @@ def test_a_new_install_has_the_starting_list_and_an_update_adds_to_it(db):
 
 def test_the_check_is_weekly(db):
     assert storms.due(db)
-    storms.run_check(db, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 12, 4))
+    storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 12, 4))
     now = datetime.now(timezone.utc)
     assert not storms.due(db, now + timedelta(days=6)) and storms.due(db, now + timedelta(days=7, minutes=1))

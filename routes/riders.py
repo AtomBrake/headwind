@@ -18,8 +18,6 @@ def old_address(rest):
     query = request.query_string.decode('utf-8', 'replace')
     return redirect('/athletes' + ('/' + rest if rest else '') + ('?' + query if query else ''), code=308)
 
-_ALLOWED = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'}
-
 
 _BADGES = OrderedDict()     # the last few results of _compute_badges, by everything they depend on (_badge_key)
 _BADGES_KEEP = 16
@@ -662,15 +660,21 @@ def detail(rid):
                            badges=badges)
 
 
+def _own_or_leftover_or_abort(rid):
+    """404 for no such athlete, 400 for a friend's: their name and picture are changed on their Headwind, and friend sync puts them back."""
+    from services import friend_rides
+    if not query_db('SELECT 1 FROM Rider WHERE id=?', [rid], one=True):
+        abort(404)
+    if friend_rides.is_friend_rider(get_db(), rid):
+        abort(400)
+
+
 @bp.route('/athletes/<int:rid>/avatar', methods=['POST'])
 def upload_avatar(rid):
     import logging
     log = logging.getLogger(__name__)
 
-    rider = query_db('SELECT * FROM Rider WHERE id=?', [rid], one=True)
-    if not rider:
-        abort(404)
-
+    _own_or_leftover_or_abort(rid)
     f = request.files.get('avatar')
     log.warning('Avatar upload rid=%s filename=%r size=%s',
                 rid, f.filename if f else None,
@@ -685,29 +689,10 @@ def upload_avatar(rid):
         log.warning('Avatar upload aborted: file is empty filename=%r mime=%r', f.filename, f.mimetype)
         return redirect(url_for('riders.detail', rid=rid))
 
-    # Detect type from magic bytes — works regardless of extension or MIME type
-    if data[:8] == b'\x89PNG\r\n\x1a\n':
-        ext = 'png'
-    elif data[:3] == b'\xff\xd8\xff':
-        ext = 'jpg'
-    elif data[:6] in (b'GIF87a', b'GIF89a'):
-        ext = 'gif'
-    elif data[:4] == b'RIFF' and data[8:12] == b'WEBP':
-        ext = 'webp'
-    elif b'<svg' in data[:256] or b'<?xml' in data[:64]:
-        ext = 'svg'
-    else:
-        # Fall back to filename extension, then MIME type
-        ext = f.filename.rsplit('.', 1)[-1].lower() if '.' in f.filename else ''
-        if ext not in _ALLOWED:
-            _mime_map = {'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png',
-                         'image/gif': 'gif', 'image/webp': 'webp'}
-            ext = _mime_map.get(f.mimetype or '', 'jpg')
-
     avatar_dir = _avatar_dir()
     os.makedirs(avatar_dir, exist_ok=True)
 
-    # Resize to max 256x256 and save as JPEG regardless of source format
+    # Whatever Pillow can read, resized to max 256x256 and saved as JPEG: the type it came as doesn't matter
     try:
         from PIL import Image
         import io
@@ -733,6 +718,7 @@ def upload_avatar(rid):
 
 @bp.route('/athletes/<int:rid>/edit', methods=['POST'])
 def edit(rid):
+    _own_or_leftover_or_abort(rid)
     name      = (request.form.get('name')     or '').strip()
     ha_device = (request.form.get('haDevice') or '').strip()
     db = get_db()

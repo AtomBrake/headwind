@@ -322,6 +322,7 @@ def _garmin_history(app):
 def _storm_check(app):
     """The named-storm list (services/storms.py) against the Met Office's: every week, or straight away from the Tasks page's Check now."""
     from services import storms
+    from services.whose import owner_rider_id
     woken = storms.WAKE.wait(180)               # let the app and the first syncs start
     while True:
         storms.WAKE.clear()
@@ -329,7 +330,7 @@ def _storm_check(app):
             with app.app_context():
                 db = get_db()
                 if woken or storms.due(db):
-                    storms.run_check(db)
+                    storms.run_check(db, owner_rider_id())     # the owner's rides: a friend's are theirs, a leftover's stay as they are
         except Exception as e:
             log.warning('Named-storm check error: %s', e)
         woken = storms.WAKE.wait(3600)

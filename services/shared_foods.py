@@ -41,6 +41,12 @@ def feed_records(rider_id):
                    'fibre100g': r['fibre100g'], 'servingG': r['servingG'], 'imageUrl': r['imageUrl'], 'updatedAt': r['createdAt']}
 
 
+def in_feed(rider_id, image_url):
+    """Whether feed_records(rider_id) lists a food with this imageUrl: one query, for each photo a friend asks for, rather than the whole feed."""
+    return query_db('SELECT 1 FROM FoodOverride WHERE imageUrl=? UNION ALL SELECT 1 FROM CustomFood WHERE riderId=? AND imageUrl=? LIMIT 1',
+                    [image_url, rider_id, image_url], one=True) is not None
+
+
 def _get(url, token, timeout=30):
     headers = {'User-Agent': 'Headwind/1.0'}
     if token:
