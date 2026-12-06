@@ -79,7 +79,7 @@ name, type, brand, model, when you bought it, any distance it had before Headwin
 * At 90%, 100% and 125% of its replace-at distance you get the same nudge as a bike part, once each, and it shows under "Needs attention" and on the dashboard.
 * **Retire** a pair when it's done: it keeps its history and the date, stops being a default and stops nudging. It can still be picked for an activity, listed last and marked retired, so an old run can be put in the shoes it was done in. Retired bikes are the same.
 * Its page is laid out like a bike's: a photo, its figures, distance by year and by sport, **Assign activities to it** by date for the sports you tick, and the recent ones with "See all". Only a bike has parts and a service log.
-* On an activity's page the **Gear** dropdown changes that activity; on the Activities page, **Select** then **Gear…** changes many. That one picker lists each athlete's bikes and their other kit: a bike goes on the picked rides, kit on the picked activities of every other sport, and a group that fits none of the picked ones is greyed out. Rides keep their bike and never take kit.
+* On an activity's page the **Gear** dropdown changes that activity; on the Activities page, **Select** then **Gear…** changes many. That one picker lists your bikes and your other kit: a bike goes on the picked rides, kit on the picked activities of every other sport, and a group that fits none of the picked ones is greyed out. Rides keep their bike and never take kit.
 
 Importing a **Strava export** makes an item for each pair of shoes your walks, runs and hikes name in it, and puts those activities on it. Pairs last worn more than a year ago come in retired.
 
