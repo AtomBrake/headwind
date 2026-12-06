@@ -346,11 +346,12 @@ def _archive(links, ended):
     return None
 
 
-def check(db, fetch=None, today=None):
+def check(db, rider_id, fetch=None, today=None):
     """Read the Met Office's list and bring NamedStorm up to date: new storms added, a storm whose days changed corrected. In September it reads
     the season that has just ended once more, from its own page, as its last storms may have been filled in after the storm centre moved on.
-    Then rides on a new storm's days are claimed (claim, which skips those with a condition the rider picked), and rides a corrected storm no
-    longer covers go back to the lookup. Returns {'added': [(name, first, last)], 'corrected': [(name, (old first, old last), (first, last))],
+    Then rider_id's rides on a new storm's days are claimed (claim, which skips those with a condition the rider picked), and theirs a corrected
+    storm no longer covers go back to the lookup. Only theirs: a friend's rides are their Headwind's to change, a leftover's stay as they are,
+    and each ride given back is a call to the weather service. rider_id None (no owner yet) updates the list alone. Returns {'added': [(name, first, last)], 'corrected': [(name, (old first, old last), (first, last))],
     'claimed': n, 'released': n, 'problems': [...]}. Raises CheckFailed, with nothing changed, when the page can't be fetched or read."""
     fetch = fetch or _fetch
     today = today or date.today()
@@ -384,15 +385,17 @@ def check(db, fetch=None, today=None):
     _cache['key'] = None                          # two checks in one second leave the key as it was: this process reads the table again
 
     released = claimed = 0
-    if corrected:                                 # rides claimed for a day the storm no longer covers
+    if corrected and rider_id is not None:        # rides claimed for a day the storm no longer covers
         storms = named(db)
-        gone = [r for r in db.execute(f"SELECT id, sportType, startLat, startLng, startDateLocal, {_streams.sql('Ride')} FROM Ride WHERE weatherSource='storm'")
+        gone = [r for r in db.execute(f"SELECT id, sportType, startLat, startLng, startDateLocal, {_streams.sql('Ride')} FROM Ride WHERE riderId=? AND weatherSource='storm'",
+                                      [rider_id])
                 if not _on(str(r['startDateLocal'])[:10], storms)]
         _give_back(db, gone)
         db.commit()
         released = len(gone)
     for _name_, first, last in added + [(c[0], *c[2]) for c in corrected]:
-        for r in db.execute("SELECT id FROM Ride WHERE weatherGustKph IS NOT NULL AND substr(startDateLocal, 1, 10) BETWEEN ? AND ?", [first, last]).fetchall():
+        for r in db.execute("SELECT id FROM Ride WHERE riderId=? AND weatherGustKph IS NOT NULL AND substr(startDateLocal, 1, 10) BETWEEN ? AND ?",
+                            [rider_id, first, last]).fetchall():
             claimed += claim(db, r['id'])
     db.commit()
     return {'added': added, 'corrected': corrected, 'claimed': claimed, 'released': released, 'problems': problems}
@@ -450,14 +453,14 @@ def due(db, now=None):
     return datetime.fromisoformat(r['checkedAt']) + (RETRY if r['error'] and not r['result'] else EVERY) <= now
 
 
-def run_check(db, fetch=None, today=None):
+def run_check(db, rider_id, fetch=None, today=None):
     """check(), logged on the Tasks page and kept in StormCheck. Never raises: a check that fails keeps the list and says why. Returns check's
     answer, or None when it failed."""
     from services import tasks
     task_id = tasks.start(db, 'storm_check', 'Named storms from the Met Office')
     res = error = None
     try:
-        res = check(db, fetch, today)
+        res = check(db, rider_id, fetch, today)
     except CheckFailed as e:
         db.rollback()
         error = f'{str(e)[:1].upper()}{str(e)[1:]}. The list of storms is kept as it was.'

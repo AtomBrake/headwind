@@ -418,7 +418,7 @@ def live_views():
 def view_today():
     eaten, rem, pct = N + 'calories_eaten', N + 'calories_remaining', N + 'calorie_progress'
     burned, net = N + 'calories_burned', N + 'calories_net'
-    hero = cols(bc([eaten, rem, pct, burned, net, N + 'calories_goal'], f"""
+    hero = cols(bc([eaten, rem, pct, burned, net, N + 'calories_goal'], rf"""
 const eaten = n('{eaten}'), rem = n('{rem}'), pct = n('{pct}'), burned = n('{burned}'), net = n('{net}');
 const goal = n('{N}calories_goal') || (rem > 0 ? eaten + rem : 0);
 const col = pct > 100 ? '#ef4444' : (pct > 85 ? '#f59e0b' : '#fc4c02');

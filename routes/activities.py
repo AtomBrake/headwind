@@ -722,17 +722,15 @@ def bulk_download():
 
 @bp.route('/flagged/delete-blips', methods=['POST'])
 def delete_blips():
-    """Delete every flagged ride shorter than the sanity limit (an accidental start-stop), and every recording with nothing in it, for one rider,
+    """Delete every flagged ride shorter than the sanity limit (an accidental start-stop), and every recording with nothing in it, of the owner's,
     each through the bulk delete (a ride's or a workout's own delete, into Recently deleted)."""
     from services import bulk as _bulk, sanity
     from services.ingest import after_ride_removed
     db = get_db()
-    rider = request.form.get('rider')
-    rid = int(rider) if rider and rider.isdigit() else whose.rider_id()
-    res = _bulk.apply(db, 'delete', sanity.blip_ids(db, rid), how='blips')
+    _bulk.apply(db, 'delete', sanity.blip_ids(db, whose.rider_id()), how='blips')     # the owner's: the only list that offers it
     db.commit()
     after_ride_removed()                                # every sensor, the day's burn too: a walk's calories leave it
-    return redirect(url_for('dashboard.dashboard', rider=rider) if rider and rider.isdigit() else url_for('dashboard.dashboard'))
+    return redirect(url_for('dashboard.dashboard'))
 
 
 @bp.route('/<rid>/sport', methods=['POST'])

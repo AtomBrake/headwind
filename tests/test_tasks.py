@@ -81,7 +81,7 @@ def test_the_named_storm_check_has_a_card_and_check_now(client):
     assert storms.WAKE.is_set()
     storms.WAKE.clear()
     with client.application.app_context():
-        storms.run_check(database.get_db(), fetch=lambda url: '<p>Down for maintenance</p>')
+        storms.run_check(database.get_db(), None, fetch=lambda url: '<p>Down for maintenance</p>')
     html = client.get('/tasks').get_data(as_text=True)
     assert "The Met Office&#39;s page has no table of storm names. The list of storms is kept as it was. The next check is within a day." in html
 

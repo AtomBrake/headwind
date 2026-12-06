@@ -18,6 +18,8 @@ DAYS = 30
 RESTORE_JOB = 'bin_restore'     # Restore all: a bunch restored in the background (routes/import_rides), its progress polled by the Import page
 TASK = 'bin_restore'            # its TaskLog rows, on the Tasks page
 _BINNED = "status='deleted' AND rowJson<>'{}'"
+# The ones the list shows, and so the only ones restore() and empty() take by id: a leftover athlete's stay out, as they do from every list
+_SHOWN = whose.shown('riderId', or_none=True)
 # How an activity was deleted (ActivityDuplicate.reason), as the list says it after "Deleted <when>"
 HOW = {'page': 'on its page',
        'phone': 'in the phone app',
@@ -72,6 +74,11 @@ def listing(db):
     return out
 
 
+def ids_of(db, rid):
+    """The ids in the bin of this athlete, the list's or not (deleting a leftover empties theirs)."""
+    return [r[0] for r in db.execute(f'SELECT id FROM ActivityDuplicate WHERE {_BINNED} AND riderId=?', [rid])]
+
+
 def came_from(b):
     """Where a binned activity came from, in words: 'Garmin', 'Strava', 'Phone app', 'Typed in', 'File import' or ''."""
     from services import origin
@@ -105,10 +112,10 @@ def restore(db, act_id):
     what's derived from it is worked out again. A bike or kit deleted since is taken off it, and it gets the default instead, as a new activity
     would. If another recording of the same session arrived while it was in the bin, the better of the two is kept and the other set aside
     (duplicates.resolve). Returns the id that now stands for it (its own, or the one it was set aside behind), or None when there is nothing to
-    restore. Commits."""
+    restore (a leftover athlete's too: see _SHOWN). Commits."""
     from services import duplicates, gear, ingest
     from services.sports import is_ride
-    d = db.execute(f'SELECT primaryId FROM ActivityDuplicate WHERE id=? AND {_BINNED}', [act_id]).fetchone()
+    d = db.execute(f'SELECT primaryId FROM ActivityDuplicate WHERE id=? AND {_BINNED} AND {_SHOWN}', [act_id]).fetchone()
     if not d or db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():
         return None
     _, row = duplicates._restore(db, act_id)
@@ -146,13 +153,15 @@ def restore_many(db, ids, on_each=None):
     return n
 
 
-def empty(db, ids, db_path):
+def empty(db, ids, db_path, everyone=False):
     """Cut these bin entries down to the bare tombstone now: their photos (files too) and the copies set aside behind them go; the id stays
-    remembered, so no sync brings it back. Returns how many. Does not commit."""
+    remembered, so no sync brings it back. Only the ones the list shows (_SHOWN), unless everyone (purge: a leftover athlete's expire too).
+    Returns how many. Does not commit."""
     from services import best_efforts, photos
     done = []
+    which = _BINNED if everyone else f'{_BINNED} AND {_SHOWN}'
     for act_id in ids:
-        if not db.execute(f'SELECT 1 FROM ActivityDuplicate WHERE id=? AND {_BINNED}', [act_id]).fetchone():
+        if not db.execute(f'SELECT 1 FROM ActivityDuplicate WHERE id=? AND {which}', [act_id]).fetchone():
             continue
         if not db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():     # one live again (a file imported since) keeps its own
             db.execute("UPDATE ActivityDuplicate SET rowJson='{}', streams=NULL, status='discarded' WHERE primaryId=? AND status='parked' AND id<>?", [act_id, act_id])
@@ -169,7 +178,7 @@ def purge(db, db_path):
     from services import duplicates
     duplicates.ensure_schema(db)
     ids = [r[0] for r in db.execute(f"SELECT id FROM ActivityDuplicate WHERE {_BINNED} AND parkedAt < datetime('now', '-{DAYS} days')")]
-    n = empty(db, ids, db_path)
+    n = empty(db, ids, db_path, everyone=True)
     db.commit()
     if n:
         log.warning('Recently deleted: %d activit%s deleted more than %d days ago emptied from the bin', n, 'y' if n == 1 else 'ies', DAYS)

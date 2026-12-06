@@ -371,7 +371,7 @@ def delete_athlete(db, rid, db_path, avatar_dir):
     act_ids = [r[0] for r in db.execute('SELECT id FROM Activity WHERE riderId=?', [rid])]
     best_efforts.delete_for(db, 'activityId IN (SELECT id FROM Activity WHERE riderId=?)', [rid])
     photos.delete_for(db, act_ids, db_path)
-    recently_deleted.empty(db, [b['id'] for b in recently_deleted.listing(db) if b['riderId'] == rid], db_path)   # their photos in the bin too
+    recently_deleted.empty(db, recently_deleted.ids_of(db, rid), db_path, everyone=True)   # their photos in the bin too (a leftover's: not listed)
     strava_export.forget(db, db_path, rid)
     strava_export.forget_read(db, rid)
     goals.forget_rider(db, rid)                      # their challenges: the race and trail parts, link requests and their pending codes
