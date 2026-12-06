@@ -33,13 +33,13 @@ Built on [lordmaa's original Headwind](https://github.com/lordmaa/headwind), and
 - [A quick tour](#a-quick-tour)
 - [Every page and feature](#every-page-and-feature)
 - [Features](#features)
-- [Install](#install) — [Docker](#docker): [Windows](#windows) · [Mac](#mac) · [Raspberry Pi](#raspberry-pi) · [Linux](#linux) · [Moving from the Windows app](#moving-from-the-windows-app) · [From source](#from-source) (development)
+- [Install](#install) — [Docker](#docker): [Windows](#windows) · [Mac](#mac) · [Raspberry Pi](#raspberry-pi) · [Linux](#linux) · [A Headwind for a second person](#a-headwind-for-a-second-person) · [Moving from the Windows app](#moving-from-the-windows-app) · [From source](#from-source) (development)
 - [First run: the setup wizard](#first-run-the-setup-wizard)
 - [Configuration](#configuration) — [Turning features off](#turning-features-off)
 - [Integrations](#integrations) — Garmin · Home Assistant / MQTT · AI coaching · Friends · Notifications
 - [Nutrition in depth](#nutrition-in-depth)
 - [Putting it on the internet safely](#putting-it-on-the-internet-safely) — [Cloudflare Tunnel (recommended)](#recommended-cloudflare-tunnel) · [other proxies](#other-reverse-proxies)
-- [Backups, updates and your data](#backups-updates-and-your-data)
+- [Backups, updates and your data](#backups-updates-and-your-data) — [Moving an athlete to a Headwind of their own](#moving-an-athlete-to-a-headwind-of-their-own)
 - [Privacy](#privacy)
 - [Security notes](#security-notes)
 - [The iPhone and Apple Watch app](#the-iphone-and-apple-watch-app)
@@ -70,7 +70,7 @@ It runs on a Raspberry Pi, a NAS, a spare PC or a VPS. Your data lives in one SQ
 |---|---|
 | **Yours** | One folder of data. Export any ride as GPX, back up everything as one zip, no lock-in. |
 | **Quiet** | No account, no analytics, no ads, and nothing sent back to the developer. |
-| **One person per instance** | Your stats, your PRs, your coaching. To track someone else, they run their own Headwind and you link them as a friend. |
+| **One person per instance** | Your stats, your PRs, your coaching, and one login. Someone else needs a Headwind of their own, a second container beside yours ([how](#a-headwind-for-a-second-person)), and you link the two as friends. |
 | **Honest** | It's a beta; this README lists what's rough. The AI coach is deliberately blunt rather than flattering. |
 
 ---
@@ -88,7 +88,7 @@ This repository began as a fork of it in October 2026, from the original's 0.5.3
 Headwind is a real, working application used daily by its maintainer. The first public release (0.1.0-beta) went through a security and reliability review (restore safety, login hardening, injection fixes, Garmin sync reliability, resource limits), and every release since is listed in the [CHANGELOG](CHANGELOG.md), with any migration it runs at the first start. It is still a beta:
 
 - **Expect rough edges.** Report them — [open an issue](../../issues).
-- **Shared admin login.** There is one login for the whole instance. It is not a multi-user system: for several people, run a Headwind each (one container per person) and link them as friends. Don't give the login to people you don't trust with your data.
+- **One login, for one person.** There is one login for the whole instance, and the instance holds one person's activities. It is not a multi-user system: a second person needs a second container of their own, with its own port and data folder ([A Headwind for a second person](#a-headwind-for-a-second-person)), and the two link as friends. Don't give your login to anyone you don't trust with your data.
 - **Back up before you upgrade** and before you import years of history.
 - **The iPhone and Apple Watch app isn't on the App Store** — build it yourself with Xcode (see [ios/README.md](ios/README.md)). It hasn't yet been tried on every device it supports.
 - **The arm64 (Raspberry Pi) image is new**, and Docker Desktop on Windows has had little testing so far.
@@ -530,8 +530,8 @@ All 78 screens below use the same made-up demo data. Open a group to browse it.
 - **Best times** — fastest 5/10/20/30/50/75/100 miles on a ride (5/10/20/40/50/100/160 km when your units are metric), 1 km to the marathon on foot, 100 m to 3.8 km in the water, with year/month filters, plus **records by sport** (longest, longest time, most climbing, fastest). Indoor rides and runs (Zwift, a turbo trainer, a treadmill) have best-time tables of their own and never count towards your outdoor ones.
 - **Trophy case** — badges for riding (counts, distance, elevation, epic rides, speed, climbing, weather, segments), running, walking and hiking, swimming, other sports and all sports together, each linking back to the activity that earned it. Indoor rides and runs count for the badges that count activities or time, not for distance, climbing, speed, weather or segments. With metric units the limits are round figures (40 km in one ride, 150 m of climbing) and count as such.
 - **Goals** — distance, climbing, time or number of activities, every week, month or year, on the Goals page and the dashboard. Each counts the sports you tick: every sport, families such as Rides, Runs or Swims, or single sports like Trail run, as many as you like; a distance goal needs sports whose distances add up (rides, or runs and walks). Your weekly goal of a number of activities is also what Home Assistant's weekly activity sensor counts. With calendar weeks and months a goal is measured against an even pace; with the past 7 and 28 days it's what you've done in them (see **This week and this month** below). Reaching one sends a notification, once a week, month or year (with the past 7 or 28 days, when it goes from short to reached), and each goal is a Home Assistant entity and a bar on the iPhone app's Today screen.
-- **This week and this month** — under **Settings → Display**, each athlete picks how they're counted: **Past 7 and 28 days** (today and the 6 or 27 days before it, so a Monday or the 1st never starts you from nothing) or **Calendar weeks and months** (the week starts on the day you choose, the month on the 1st). The dashboard's weekly bars, goals and their history, the phone app's Overview, the alcohol units and the Home Assistant sensors all follow it, and say which they mean ("Past 7 days" or "This week"). The year is the calendar year either way. The Nutrition week diary, the badge for three kinds of training in one week, the Analytics calendar and the gear calendar are calendar weeks from your chosen day whichever you pick. New installs start on the past 7 and 28 days; an existing one keeps calendar weeks from Monday until you change it.
-- **Activities that look wrong** — anything that can't be real is flagged on the dashboard and its own page, and left out of the speed and weather charts until you keep it or delete it: a ride at 2,500 mph, a walk at 20 km/h, a run faster than any record, a swim with nothing recorded, a moving time of seconds against a real distance, a heart rate below 30 or above 230 bpm, or a start date in the future from a device whose clock was wrong (every sport). The limits are loose: hard but real days pass. Where it can, the flag offers a fix: Strava's climb in place of a file's impossible one, the elapsed time when a file's broken timestamps made the moving time seconds, or the real date for one dated in the future. To deal with many at once, the dashboard's card has its own **Select**: pick rows, or every one with the same reason, then say they're right, fix them or delete them. Only your own athletes' activities are flagged for you: a friend's are theirs to fix on their own Headwind.
+- **This week and this month** — under **Settings → Display**, you pick how they're counted: **Past 7 and 28 days** (today and the 6 or 27 days before it, so a Monday or the 1st never starts you from nothing) or **Calendar weeks and months** (the week starts on the day you choose, the month on the 1st). The dashboard's weekly bars, goals and their history, the phone app's Overview, the alcohol units and the Home Assistant sensors all follow it, and say which they mean ("Past 7 days" or "This week"). The year is the calendar year either way. The Nutrition week diary, the badge for three kinds of training in one week, the Analytics calendar and the gear calendar are calendar weeks from your chosen day whichever you pick. New installs start on the past 7 and 28 days; an existing one keeps calendar weeks from Monday until you change it.
+- **Activities that look wrong** — anything that can't be real is flagged on the dashboard and its own page, and left out of the speed and weather charts until you keep it or delete it: a ride at 2,500 mph, a walk at 20 km/h, a run faster than any record, a swim with nothing recorded, a moving time of seconds against a real distance, a heart rate below 30 or above 230 bpm, or a start date in the future from a device whose clock was wrong (every sport). The limits are loose: hard but real days pass. Where it can, the flag offers a fix: Strava's climb in place of a file's impossible one, the elapsed time when a file's broken timestamps made the moving time seconds, or the real date for one dated in the future. To deal with many at once, the dashboard's card has its own **Select**: pick rows, or every one with the same reason, then say they're right, fix them or delete them. Only your own activities are flagged: a friend's are theirs to fix on their own Headwind.
 - **Recovery** — resting HR, HRV, sleep (stacked by deep, light and REM sleep and time awake, with sleep efficiency), steps, stress and body battery with 30/60/90-day charts: from Garmin, or from Apple Health through the iPhone app on days Garmin has none (Apple Health has no body battery, sleep score or stress, so a chart or Daily Log column with nothing in it is left out). Steps come from one source, chosen on the **Steps** page (Garmin, the phone, or automatic), never the highest of several: a phone counts pedalling as steps.
 - Tables sort by clicking a column heading.
 
@@ -703,6 +703,24 @@ Images are published for **amd64 and arm64** on the GitHub Container Registry as
 
 **Settings → This server → Release channel** sets which releases **Check for update** tells you about, Stable or Beta. It starts as the one your version belongs to. It doesn't change what you run: change the tag in your `docker-compose.yml` to switch.
 
+### A Headwind for a second person
+
+Each Headwind is one person's: one login, one athlete, one set of stats. For someone else in your house or club, run a second Headwind beside yours, a container of its own, and link the two as friends to see each other's activities, share segment leaderboards and race in challenges. The second one has its own data, login, Garmin account, phone and backups. Here it's for Sam, on the same machine:
+
+1. **A folder of its own, with its own name.** Compose names a project after its folder, so a second folder also called `headwind` would take over the first one's container. Fetch the same two files into it:
+
+   ```bash
+   mkdir headwind-sam && cd headwind-sam
+   curl -O https://raw.githubusercontent.com/AtomBrake/headwind/main/docker-compose.yml
+   curl -O https://raw.githubusercontent.com/AtomBrake/headwind/main/.env.example
+   ```
+
+2. **Another name, port and address.** In this folder's `docker-compose.yml`, change three lines: `container_name: headwind-sam`, the port to `"5002:5001"` (the first number is the one you open; the second stays `5001`), and `APP_URL=http://localhost:5002`. Leave `./data` and `./garmin_tokens` as they are: they're inside this folder, so its data is its own. (If you use named volumes instead, give these two names of their own.) Both on one MQTT broker? Set `HEADWIND_MQTT_PREFIX` and `HEADWIND_MQTT_NAME` on this one, so their Home Assistant entities don't collide.
+3. **Its own setup wizard.** `docker compose up -d`, read its password with `docker logs headwind-sam 2>&1 | grep -A3 "generated one"`, open **http://localhost:5002** and go through the [setup wizard](#first-run-the-setup-wizard) with Sam's name (or **Upload Backup** on its first page, to restore a zip made by [Move to their own Headwind](#moving-an-athlete-to-a-headwind-of-their-own)).
+4. **Link the two as [friends](#friends-peer-to-peer).** On each Headwind, **Friends → Create Code**, and paste it into the other's **Friends → Add a Friend**. A code carries the address it was made at, and inside a container `localhost` is that container, so make each code with the page open at the machine's network address (such as `http://192.168.1.20:5001`, and `:5002` for Sam's), or at its https outside address. Away from home, each needs an https [outside address](#putting-it-on-the-internet-safely) of its own.
+
+Upgrades, backups and settings are per Headwind: `docker compose pull && docker compose up -d` in each folder. With a [Cloudflare Tunnel](#recommended-cloudflare-tunnel), give the second Headwind its own tunnel, hostname and token in its own `.env`, change both `container_name` lines in its compose file (`headwind-sam` and `headwind-sam-cloudflared`), and point its hostname at `headwind-sam:5001`. In Docker Desktop without Compose, run the image a second time with another host port (`5002`) and two other folders.
+
 ### Moving from the original Headwind
 
 If you run the original Headwind with Docker (its image is `lordmerchant99/headwind`, or one you built from its source), back up your `./data` folder, then change the `image:` line in your `docker-compose.yml` to `ghcr.io/atombrake/headwind:beta` and run:
@@ -716,6 +734,8 @@ Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database
 **Tested:** moving from the original's 0.5.3-beta, and from 0.9.1-beta, its newest release. Its 0.8 onwards are a rewrite of their own; 0.8.0 and 0.9.0 weren't tried separately, and a release newer than 0.9.1 hasn't been tried yet, so keep the backup, and [open an issue](../../issues) if it goes wrong.
 
 **What comes across:** every activity, with its map and its recorded data (heart rate, power, cadence and so on), bikes with their parts and service log, weigh-ins, food and drink, nutrition and weight goals, coaching goals and your settings. Photos on an activity come across too. A fault you logged on an activity (a puncture, a snapped chain) goes into that activity's notes, as there's no list of faults here; one on a bike is also in its service log, as it was.
+
+**Several riders?** The original can hold several riders in one database; this Headwind is one person's. The default rider becomes its owner. The others come across with everything of theirs, nothing deleted, but on no page: a notice on your **Profile** lists them, with **Move to their own Headwind** to give each one a Headwind of their own and **Delete here** once they've moved. See [Moving an athlete to a Headwind of their own](#moving-an-athlete-to-a-headwind-of-their-own).
 
 **What looks different afterwards**, because this Headwind puts right what the original saved wrongly:
 - An imported activity starts at the local time where it began. The original showed its UTC time, an hour or more out in summer or abroad.
@@ -857,7 +877,7 @@ The phone apps can read what's off from `GET /api/v1/ping` (`features_off`), and
 | `/data/foodimg/` | Food photos fetched or uploaded. |
 | `/data/bikeimg/` | Bike, shoe and other gear photos. |
 | `/data/rideimg/` | Photos added to activities (or brought in from a Strava export). |
-| `/data/strava_exports/` | The latest Strava export imported, per athlete, kept for **Import again**. Not in backups. |
+| `/data/strava_exports/` | The latest Strava export imported, kept for **Import again**. Not in backups. |
 | `/data/logs/` | `headwind.log` and its rotated copies. |
 | `/data/.secret_key`, `/data/.admin_login` | The generated session key, and the login: username, a scrypt hash of the password, and a scrypt hash of the environment's credentials it was saved under (mode 600). |
 | `/data/prepared-downloads/` | A backup or a copy for troubleshooting while it's waiting to be downloaded (a day at most). Emptied at every start. Not in backups. |
@@ -885,7 +905,7 @@ To use an auto-import folder in Docker, mount it and name it in the environment,
 
 ### Home Assistant / MQTT
 - Enter your broker in **Settings → Home Assistant**, under **Sensors out, over MQTT**. Headwind publishes retained **auto-discovery** config, so sensors appear in Home Assistant without YAML.
-- The week sensors (`week_activities`, `week_ride_distance_mi` and the rest) count the week the way the athlete chose under **Settings → Display**, and their names say which ("Activities Past 7 Days" or "Activities This Week"). Their entity ids never change, so automations keep working when the setting does.
+- The week sensors (`week_activities`, `week_ride_distance_mi` and the rest) count the week the way you chose under **Settings → Display**, and their names say which ("Activities Past 7 Days" or "Activities This Week"). Their entity ids never change, so automations keep working when the setting does.
 - **TLS:** tick **Use TLS** so the broker's username and password don't cross the network as they are (brokers usually take TLS on port 8883, which the port changes to). A broker with a self-signed certificate needs the CA certificate that signed it: give its path on the server (with Docker, put it in the data volume, e.g. `/data/mqtt-ca.crt`); blank uses the system's. **Test connection** says when the certificate can't be verified. The publisher and the listener for Home Assistant's water button both use it.
 - Sensors cover lifetime ride totals, last-ride details, recovery metrics, calories eaten / remaining, macros, hydration and weight. State is published on events plus a periodic heartbeat.
 - **Goals and challenges:** each goal has an entity, `goal_<id>`, whose state is what's done this week, month or year. Its attributes hold the target, the percentage, whether you're ahead of an even pace, what's left and the days left. Each challenge under way that you're in has three: `challenge_<id>_place` (with every athlete's standing as an attribute), `challenge_<id>_total` (your distance, climbing, time or count, a segment race's points, or how far along a trail you are, in miles) and `challenge_<id>_leader` (a name). They appear as a goal is set or a challenge starts, and are removed when the goal is deleted, the challenge ends or you leave it, or the Goals or Challenges feature is turned off. A goal reached, a friend overtaking you and someone finishing a trail are sent on the same topic as the new-activity message, with `kind` `goal` or `challenge`, so the automation that sends that one to your phone sends these too.
@@ -907,14 +927,16 @@ To use an auto-import folder in Docker, mount it and name it in the environment,
 - The same key powers the optional food-photo estimate and screenshot import in the nutrition tracker.
 
 ### Friends (peer-to-peer)
+Each Headwind is one person's, so friends are how two people's Headwinds connect, whether across the country or in the same house ([A Headwind for a second person](#a-headwind-for-a-second-person)).
+
 1. On each instance open **Friends**, enter the other person's name, choose what they see and press **Create Code** (or, in the iPhone app, Settings → **Share with a friend**). It shows a QR code and a code starting `hwfc_`, once. Send it privately: anyone with it can read what it shares.
 2. The other person scans the QR code with the Headwind iPhone app (Settings → **Add a friend**, or the Camera app), or pastes the code into **Friends → Add a Friend**. (A friend on an older Headwind that shares several athletes is asked which to follow.)
-   The code carries your address: **Settings → Outside address** when it's https, otherwise the address your browser used. If that's a home-network address the page warns you, since a friend's server can't reach it; set the outside address first.
+   The code carries your address: **Settings → Outside address** when it's https, otherwise the address your browser used. If that's a home-network address the page warns you, since a friend's server elsewhere can't reach it; set the outside address first. (A second Headwind on your own network can reach it, at the machine's address but not at `localhost`.)
 3. Their activities and segments sync into your database; segments you both have appear on shared leaderboards, and their activities can be shown on the heatmap. Nothing inside your [privacy zones](#privacy-zones) is sent, nor a segment you've made private.
 4. To race, start a **challenge** on the **Challenges** page and invite them; it reaches them on the feed.
-5. In a friend's challenge, someone you aren't linked with is listed under **Also in it**. **Ask to link** makes a code for them and sends it through the friend who started the challenge. The code reads nothing until they say yes. They see the request on their Challenges and Friends pages, with your address. **Link** sends their code straight to your Headwind, and each adds the other as a friend sharing activities and segments, of the owner only. **No thanks** tells your Headwind, which deletes the code. You can **Withdraw** a request until it's answered. Both of you need an https outside address, and all three Headwinds need this version: a friend on an older one can't pass a request on.
+5. In a friend's challenge, someone you aren't linked with is listed under **Also in it**. **Ask to link** makes a code for them and sends it through the friend who started the challenge. The code reads nothing until they say yes. They see the request on their Challenges and Friends pages, with your address. **Link** sends their code straight to your Headwind, and each adds the other as a friend sharing activities and segments. **No thanks** tells your Headwind, which deletes the code. You can **Withdraw** a request until it's answered. Both of you need an https outside address, and all three Headwinds need this version: a friend on an older one can't pass a request on.
 
-A code shares your own activities, never anyone else's: each Headwind is one person's. On a Headwind that once held several athletes, a code that shared only another athlete (or nobody) is **paused**: it shares nothing, and the Friends page says so beside it. The friend's Headwind keeps what it already had and gets nothing new. **Share mine** makes it share your activities from then on, or revoke it. The other athlete shares again by moving to a Headwind of their own (the notice on your **Profile**) and linking with the friend from there.
+A code shares your own activities, never anyone else's: each Headwind is one person's. On a Headwind that once held several athletes, a code that shared only another athlete (or nobody) is **paused**: it shares nothing, and the Friends page says so beside it. The friend's Headwind keeps what it already had and gets nothing new. **Share mine** makes it share your activities from then on, or revoke it. The other athlete shares again by moving to a Headwind of their own (the notice on your **Profile**: [Moving an athlete to a Headwind of their own](#moving-an-athlete-to-a-headwind-of-their-own)) and linking with the friend from there.
 
 If a friend moves their Headwind to a new address or sends you a new token, press **Edit** by their name on **Friends**, then paste the new code they made you, or change the address or token. The new connection is tried before it's saved, and their activities, segments and challenges stay.
 
@@ -929,7 +951,7 @@ Headwind tells you about things through **Home Assistant**: each message goes ou
 - a friend overtaking you in a total challenge
 - someone finishing a trail challenge
 
-Headwind can also send them through [ntfy](https://ntfy.sh), which needs no Home Assistant, to the ntfy app on your phone or a browser: give a topic's address under **Settings → Connections → Notifications (ntfy)**, such as `https://ntfy.sh/` and a name that's hard to guess (anyone who knows a topic's name on ntfy.sh can read it), or a topic on an ntfy server of your own, with an access token if its topics need one (it's kept encrypted, as the other keys are). **Send a test notification** tries what you've typed before you save it. Then subscribe to the same topic in the ntfy app. One topic serves every athlete on the server. ntfy gets all of the above except the new activity, and also:
+Headwind can also send them through [ntfy](https://ntfy.sh), which needs no Home Assistant, to the ntfy app on your phone or a browser: give a topic's address under **Settings → Connections → Notifications (ntfy)**, such as `https://ntfy.sh/` and a name that's hard to guess (anyone who knows a topic's name on ntfy.sh can read it), or a topic on an ntfy server of your own, with an access token if its topics need one (it's kept encrypted, as the other keys are). **Send a test notification** tries what you've typed before you save it. Then subscribe to the same topic in the ntfy app. ntfy gets all of the above except the new activity, and also:
 
 - a new leader on a segment of a segment race
 - a backup or a copy for troubleshooting ready
@@ -1061,7 +1083,19 @@ Where a direct client can still arrive from a private address (Docker Desktop on
 - **Updating (Docker):** `docker compose pull && docker compose up -d`, which brings the newest release of the tag you run (see [the tags](#docker)); **Check for update** under **Settings → This server** says when there's one, and links to what it changes. The database is brought up to date at start-up, before the web server answers. Take a backup first on a beta. **Going back** to an older version after an upgrade needs a backup made before it (or the `bike.db.pre-<version>` copy kept before a change an older version can't read): an older Headwind won't open a database a newer one has changed.
 - **Upgrading from an older compose file that used the placeholder `changeme` login:** the placeholder is no longer accepted — a random login is generated; read it from `docker logs`.
 - **Moving to a new host:** copy `./data` and `./garmin_tokens`, or restore a backup and sign in to Garmin again.
-- **Moving an athlete to a Headwind of their own** (one left from when an instance could hold several athletes): each Headwind is one person's, so an athlete other than the owner is on no page or list, nothing of theirs deleted. Your **Profile** lists them in a notice, each with their activity count, **Move to their own Headwind** and **Delete here**. The menu's **Profile** has a badge with how many there are, the dashboard a card that leads to the notice, and the log a warning at each start. Their own page has the same two buttons. **Move to their own Headwind** makes a backup that holds that athlete alone, as its owner: their activities and photos, gear, food, weigh-ins, goals, challenges, routes, contacts and privacy zones. It's made in the background and offered on the page, as a backup is. Nothing changes on this Headwind. The zip leaves out the other athletes and what is this Headwind's own: friends, paired phones, feed codes, live tracking links, the Garmin account, the import folder, jobs and the Tasks log, the outside address, Home Assistant and MQTT, API keys, the AI, ntfy and mail servers, and the owner's body details and goals (height, sex, birth date, step and nutrition goals, holidays, coaching goals). The new Headwind asks for those again. Units, appearance, the time zone and the other preferences come across. The segments they have a time on, drew or race in one of their challenges go with them (a friend's becomes the new Headwind's own); the other athletes' segments stay behind. A kept Strava export stays behind, as in a backup. Then start a second container with its own port and data folder, choose **Upload Backup** on the first page of its setup wizard and give it the zip. Once their activities are there, **Delete here** in the notice (or **Delete Athlete** on their page) removes them, and with the last one the notice, the badge and the card go. To see each other's activities, link the two Headwinds as friends.
+
+### Moving an athlete to a Headwind of their own
+
+Earlier versions, and the [original Headwind](#moving-from-the-original-headwind), could hold several athletes in one instance. Each Headwind is one person's now: its owner (marked **Owner** on their profile), and the friends they link with. An instance that upgrades with other athletes in it deletes nothing of theirs, but they're on no page or list. Your **Profile** lists them in a notice, each with their activity count, **Move to their own Headwind** and **Delete here**. The menu's **Profile** has a badge with how many there are, the dashboard a card that leads to the notice, and the log a warning at each start. Their own page, linked from the notice, has **Make the zip** and **Delete Athlete**, which do the same.
+
+1. **Move to their own Headwind** makes a backup that holds that athlete alone, as its owner: their activities and photos, gear, food, weigh-ins, goals, challenges, routes, contacts and privacy zones. It's made in the background and offered on the page, as a backup is. Nothing changes on this Headwind.
+2. Start a second container for them, with its own port and data folder ([A Headwind for a second person](#a-headwind-for-a-second-person)), choose **Upload Backup** on the first page of its setup wizard and give it the zip.
+3. Once their activities are there, **Delete here** in the notice (or **Delete Athlete** on their page) removes them from this Headwind. With the last one, the notice, the badge and the card go.
+4. To see each other's activities, link the two Headwinds as [friends](#friends-peer-to-peer).
+
+The zip leaves out the other athletes and what is this Headwind's own: friends, paired phones, feed codes, live tracking links, the Garmin account, the import folder, jobs and the Tasks log, the outside address, Home Assistant and MQTT, API keys, the AI, ntfy and mail servers, and the owner's body details and goals (height, sex, birth date, step and nutrition goals, holidays, coaching goals). The new Headwind asks for those again. Units, appearance, the time zone and the other preferences come across. The segments they have a time on, drew or race in one of their challenges go with them (a friend's becomes the new Headwind's own); the other athletes' segments stay behind. A kept Strava export stays behind, as in a backup.
+
+Friends see the change too. Your feed codes share you alone: a code that shared only one of the other athletes is paused (see [Friends](#friends-peer-to-peer)), and a friend who followed one of them keeps what they had, but gets nothing new until that athlete links with them from their own Headwind.
 
 ---
 
@@ -1115,7 +1149,7 @@ Since then:
 - **Saved secrets are encrypted** — the AI keys, Home Assistant token, MQTT password, friends' feed tokens and the Garmin sign-in are encrypted in the database with a key kept beside it (`.secrets_key`), and never sent back to the Settings page.
 - **The Garmin password isn't kept** — only the sign-in tokens Garmin gives back.
 - **The login password is stored as a hash** (scrypt, in `.admin_login`) and never written to `.env`; new passwords need at least 10 characters. A password saved in plain text by an older version is hashed at the next start, and browsers signed in then stay signed in.
-- **Feed tokens are per friend**, each sharing only the athletes ticked for it, sent in a header only and compared in constant time; `X-Forwarded-*` headers are only believed from a trusted proxy. A token made for a link request reads nothing until the request is accepted. A friend's Headwind passes a request on only between people in a challenge it started, at most 10 at a time from one friend, and names the person asking as it knows them.
+- **Feed tokens are per friend**, each sharing only you, and only what's ticked for it, sent in a header only and compared in constant time; `X-Forwarded-*` headers are only believed from a trusted proxy. A token made for a link request reads nothing until the request is accepted. A friend's Headwind passes a request on only between people in a challenge it started, at most 10 at a time from one friend, and names the person asking as it knows them.
 - **A friend's activities can't be changed** on your instance.
 - **Phone tokens not used for 90 days** are flagged on **Phones**, with a button to revoke them.
 - **MQTT can use TLS**, with your own CA certificate for a self-signed broker.
@@ -1123,7 +1157,7 @@ Since then:
 - **The Docker image has no shell or package manager** — only Python, the app and the libraries they load, on a distroless Debian 13 base, so it gives an intruder no tools and a scanner far less to flag. The entrypoint gives up root before the app starts.
 - **Only Headwind's own script files run** — the Content-Security-Policy allows scripts from the server's own files and nothing inline, so text that slipped into a page unescaped still couldn't run as script. Pages can't be framed by other sites (`frame-ancestors 'none'`).
 
-Known limits: one shared admin login; in the advanced multi-athlete mode phone devices aren't scoped per athlete. See [Known limitations](#known-limitations-and-roadmap). To report a vulnerability, please [open a private security advisory](../../security/advisories/new) on GitHub rather than a public issue.
+Known limits: one login, for one person, with no accounts or roles. See [Known limitations](#known-limitations-and-roadmap). To report a vulnerability, please [open a private security advisory](../../security/advisories/new) on GitHub rather than a public issue.
 
 ---
 
@@ -1191,8 +1225,7 @@ docs/               Home Assistant builders, screenshots, notes
 ## Known limitations and roadmap
 
 **Known limitations**
-- One shared admin login. For several people, run a Headwind each.
-- Phone-API tokens aren't scoped per athlete (only matters in the advanced multi-athlete mode).
+- One login, for one person: there are no accounts or roles. A second person runs a [Headwind of their own](#a-headwind-for-a-second-person), and the two link as friends.
 - The arm64 image is new and lightly tested, and so is Docker Desktop on Windows.
 - Strava's live API is closed to new apps, so Strava is import-only (export zip).
 - Large imports and bulk AI analyses run in the background worker, and can still take a while on small hardware.

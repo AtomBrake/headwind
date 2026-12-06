@@ -101,7 +101,7 @@ The full list is in the [README](https://github.com/AtomBrake/headwind#environme
 ## Before you rely on it
 
 - **It's a beta.** Back up `/data` before you upgrade and before you import years of history.
-- **There's one login per instance.** It isn't a multi-user system: each person runs their own Headwind and links to the others as friends.
+- **One login, for one person.** A Headwind holds one person's activities, and it isn't a multi-user system: a second person needs a second container of their own, with another name, port and data folder, and the two link as friends. [The steps are in the README.](https://github.com/AtomBrake/headwind#a-headwind-for-a-second-person)
 - **Don't put it on the internet without HTTPS.** The README explains [how to do that safely](https://github.com/AtomBrake/headwind#putting-it-on-the-internet-safely) with a Cloudflare Tunnel or another reverse proxy.
 - **Moving from the original Headwind** (`lordmerchant99/headwind`)? Point the same `./data` folder at this image, and the database is brought up to date at the first start. [Read the steps first.](https://github.com/AtomBrake/headwind#moving-from-the-original-headwind)
 
