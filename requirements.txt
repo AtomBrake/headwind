@@ -10,5 +10,5 @@ Pillow>=10.0.0
 gunicorn>=22.0.0
 gpxpy
 qrcode
-tzfpy==2.1.2   # the time zone at a position, offline (services/tz.zone_at): an activity's local time is where it happened
+tzfpy==2.2.0   # the time zone at a position, offline (services/tz.zone_at): an activity's local time is where it happened
 tzdata; sys_platform == "win32"   # Windows has no system timezone database (zoneinfo needs this): running from source there
