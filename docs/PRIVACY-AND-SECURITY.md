@@ -1,0 +1,61 @@
+# Privacy and security
+
+[← Headwind](../README.md)
+
+## Privacy
+
+**What leaves your machine** — only to services you configure or the public APIs below:
+
+| Service | What for | What's sent |
+|---|---|---|
+| Garmin Connect | Activity/health sync | Your login (to Garmin), requests for your own data |
+| Open-Meteo | Weather, elevation | Ride start coordinates + time |
+| Met Office (`weather.metoffice.gov.uk`) | The list of named storms, checked once a week (**Tasks → Named storms**) | A request for its UK Storm Centre page |
+| Open Food Facts | Food search/barcodes | The barcode or search text |
+| Zwift's CDN (`cdn.zwift.com`) | A Zwift world's map, fetched by the server the first time it's drawn | A request for the map image |
+| Map tile hosts: Esri, OpenTopoMap, CyclOSM (OpenStreetMap France), Waymarked Trails, and Thunderforest or Ordnance Survey if you save a key | Map tiles in your browser, for the map type you pick; the heatmap's HD export fetches the screen's tiles through the server (Thunderforest's straight from your browser) | Normal tile requests (your browser's IP, or the server's for an export); your Thunderforest or OS key with theirs |
+| GitHub (`api.github.com`) | **Check for update** under Settings, only when you press it | A request for this project's release tags |
+| Your AI provider (if configured) | Coaching, photo estimates | Activity summaries / the image you submit |
+| Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values / notifications |
+| Nominatim: OpenStreetMap's, or your own, or none (**Settings → Place search**) | Finding a place name typed in a "near" box, such as the race picker's | What you typed, from the server |
+| Your ntfy topic (if configured) | Notifications | Each notification's title and text, and a link back to the page on your outside address |
+| Your mail server (if configured) | Live tracking links emailed to your contacts | The email: the link, and who it's to |
+| Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). In a challenge you started, the names of the others in it, and their link requests to each other |
+
+**Nothing else.** Headwind sends no usage data, install pings or analytics anywhere, to its developers or anyone else.
+
+### Privacy zones
+
+**Settings → Sharing → Privacy zones** keeps places such as home or work out of what you share. Click the map where the zone goes, paste its latitude and longitude, or pick one of the places your activities most often start from, then choose its size, 200 m to 1.6 km. Inside a zone nothing is sent:
+
+- to friends' Headwinds: your activities' positions, and the heart rate, power and the rest recorded there, are taken out, the start point becomes the first one outside, and a segment that starts or ends in a zone isn't shared;
+- on a live tracking link (its track, your position, and the route it follows);
+- to Home Assistant, in the latest ride's and run's tracks;
+- in the heatmap's HD image.
+
+Your own pages still show every track whole. A zone hides at least the size you chose all round the place, and more on one side, moved a random way when you make it, so the cut ends of many tracks don't draw a circle round your door. Adding, resizing or removing a zone sends the activities near it to friends again, cut the new way. The copy for troubleshooting (Tasks page) leaves your zones out, and with GPS left in, cuts them out of everything it keeps: the tracks and the readings taken inside, start points, laps, planned routes, segments that go inside, and the other copies of an activity.
+
+## Security notes
+
+The first public release, 0.1.0-beta, shipped after a dedicated review. In short:
+
+- **No default credentials** — placeholder logins are rejected; a random key and password are generated per install.
+- **Login throttling** (8 failures from one address, or 30 from all addresses together, in 5 minutes), **session revocation** when the password changes, **cross-site request blocking**, open-redirect fix.
+- **Restore** is hardened (no path-chosen uploads, archive allow-list and size limits, integrity check, atomic swap).
+- **Stored-content injection** (ride/friend/segment names, friend-supplied route shapes) is escaped or validated; avatars that aren't decodable images are rejected.
+- **Resource limits** on imports, archives and peer feeds; peer redirects restricted to the same host.
+
+Since then:
+
+- **Saved secrets are encrypted** — the AI keys, Home Assistant token, MQTT password, friends' feed tokens and the Garmin sign-in are encrypted in the database with a key kept beside it (`.secrets_key`), and never sent back to the Settings page.
+- **The Garmin password isn't kept** — only the sign-in tokens Garmin gives back.
+- **The login password is stored as a hash** (scrypt, in `.admin_login`) and never written to `.env`; new passwords need at least 10 characters. A password saved in plain text by an older version is hashed at the next start, and browsers signed in then stay signed in.
+- **Feed tokens are per friend**, each sharing only you, and only what's ticked for it, sent in a header only and compared in constant time; `X-Forwarded-*` headers are only believed from a trusted proxy. A token made for a link request reads nothing until the request is accepted. A friend's Headwind passes a request on only between people in a challenge it started, at most 10 at a time from one friend, and names the person asking as it knows them.
+- **A friend's activities can't be changed** on your instance.
+- **Phone tokens not used for 90 days** are flagged on **Phones**, with a button to revoke them.
+- **MQTT can use TLS**, with your own CA certificate for a self-signed broker.
+- **Pictures over 50 megapixels are refused** before they're decoded (activity, gear, avatar and food photos), so one upload can't take half a gigabyte of memory.
+- **The Docker image has no shell or package manager** — only Python, the app and the libraries they load, on a distroless Debian 13 base, so it gives an intruder no tools and a scanner far less to flag. The entrypoint gives up root before the app starts.
+- **Only Headwind's own script files run** — the Content-Security-Policy allows scripts from the server's own files and nothing inline, so text that slipped into a page unescaped still couldn't run as script. Pages can't be framed by other sites (`frame-ancestors 'none'`).
+
+Known limits: one login, for one person, with no accounts or roles. See [Known limitations](../README.md#known-limitations-and-roadmap). To report a vulnerability, please [open a private security advisory](https://github.com/AtomBrake/headwind/security/advisories/new) on GitHub rather than a public issue.

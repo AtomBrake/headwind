@@ -9,7 +9,7 @@ updates:
       actions:   # minor and patch releases in one PR; a new major version gets a PR of its own
         patterns: ['*']
         update-types: [minor, patch]
-  # requirements.txt and requirements-dev.txt; requirements.lock is refreshed by hand (README, Development)
+  # requirements.txt and requirements-dev.txt; requirements.lock is refreshed by hand (docs/DEVELOPMENT.md)
   - package-ecosystem: pip
     directory: /
     schedule:

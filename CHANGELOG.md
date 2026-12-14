@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **The README is short now, and the rest of the documentation is in pages of its own under `docs/`.** The README keeps what Headwind is, the beta notes, a quick tour, a quick-start install and a list of the pages: Install (`docs/INSTALL.md`), Moving to Headwind (`docs/MOVING.md`) (from the original Headwind or the Windows app, and an athlete to a Headwind of their own), Features (`docs/FEATURES.md`), Every page and feature (`docs/SCREENSHOTS.md`), Configuration (`docs/CONFIGURATION.md`), Integrations (`docs/INTEGRATIONS.md`), Putting it on the internet safely (`docs/REMOTE-ACCESS.md`), Backups, updates and your data (`docs/BACKUPS.md`), Privacy and security (`docs/PRIVACY-AND-SECURITY.md`), Troubleshooting (`docs/TROUBLESHOOTING.md`) and Development (`docs/DEVELOPMENT.md`). Nothing was taken out on the way. The issue form's **Troubleshooting** link, the Settings page's hints and the Docker Hub overview point at the new pages.
+
 ## [1.0.0-beta.1] - 2026-12-06
 
 ### Added

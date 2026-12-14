@@ -177,8 +177,8 @@ What's planned for the apps (food logging, widgets, smart-trainer control, follo
 
 - Xcode 16 or newer (the project uses folder-synchronised groups)
 - iOS 17 or newer on the phone; watchOS 10 or newer on the Watch
-- A Headwind server, 0.7.47-beta or later, reachable over **https://** (the main README's
-  [Putting it on the internet safely](../README.md#putting-it-on-the-internet-safely) has a Cloudflare Tunnel compose file
+- A Headwind server, 0.7.47-beta or later, reachable over **https://** ([Putting it on the internet safely](../docs/REMOTE-ACCESS.md)
+  has a Cloudflare Tunnel compose file
   and a Caddyfile)
 
 ## Run it

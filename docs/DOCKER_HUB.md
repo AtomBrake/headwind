@@ -96,14 +96,14 @@ You only need these if you want to change the defaults. Everything else, includi
 | `WEB_WORKERS` | `2` | Processes serving pages, at about 120 MB each. `1` suits a small machine. |
 | `LOG_LEVEL` | `INFO` | Set to `DEBUG` while you're chasing a fault. Logs go to `/data/logs`. |
 
-The full list is in the [README](https://github.com/AtomBrake/headwind#environment-variables).
+The full list is in [Configuration](https://github.com/AtomBrake/headwind/blob/main/docs/CONFIGURATION.md#environment-variables).
 
 ## Before you rely on it
 
 - **It's a beta.** Back up `/data` before you upgrade and before you import years of history.
-- **One login, for one person.** A Headwind holds one person's activities, and it isn't a multi-user system: a second person needs a second container of their own, with another name, port and data folder, and the two link as friends. [The steps are in the README.](https://github.com/AtomBrake/headwind#a-headwind-for-a-second-person)
-- **Don't put it on the internet without HTTPS.** The README explains [how to do that safely](https://github.com/AtomBrake/headwind#putting-it-on-the-internet-safely) with a Cloudflare Tunnel or another reverse proxy.
-- **Moving from the original Headwind** (`lordmerchant99/headwind`)? Point the same `./data` folder at this image, and the database is brought up to date at the first start. [Read the steps first.](https://github.com/AtomBrake/headwind#moving-from-the-original-headwind)
+- **One login, for one person.** A Headwind holds one person's activities, and it isn't a multi-user system: a second person needs a second container of their own, with another name, port and data folder, and the two link as friends. [Here are the steps.](https://github.com/AtomBrake/headwind/blob/main/docs/INSTALL.md#a-headwind-for-a-second-person)
+- **Don't put it on the internet without HTTPS.** [Putting it on the internet safely](https://github.com/AtomBrake/headwind/blob/main/docs/REMOTE-ACCESS.md) explains how, with a Cloudflare Tunnel or another reverse proxy.
+- **Moving from the original Headwind** (`lordmerchant99/headwind`)? Point the same `./data` folder at this image, and the database is brought up to date at the first start. [Read the steps first.](https://github.com/AtomBrake/headwind/blob/main/docs/MOVING.md#moving-from-the-original-headwind)
 
 ## More
 
