@@ -62,7 +62,7 @@ class TrustedProxyFix:
                 self.warn = False
                 log.warning('Believing X-Forwarded-For from %s, a private address, as TRUSTED_PROXIES is unset. If that is your '
                             'reverse proxy, set TRUSTED_PROXIES to its address or network, so a client elsewhere on that network '
-                            "can't claim a new address on each sign-in attempt (see the README's reverse proxy section).", ip)
+                            "can't claim a new address on each sign-in attempt (see Other reverse proxies in docs/REMOTE-ACCESS.md).", ip)
             return self.fixed(environ, start_response)
         return self.app(environ, start_response)
 

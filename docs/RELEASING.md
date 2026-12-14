@@ -79,7 +79,7 @@ one section per upgrade.
    docker run -d --name headwind-dev -p 5099:5001 -v <a copy of a data folder>:/data ghcr.io/atombrake/headwind:dev
    ```
 3. Run the tests as CI does: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` (not with `-p no:warnings`).
-4. The README says what this release changes (each line of `## [Unreleased]` that a user would notice), and the screenshots are current
+4. The README and the pages under `docs/` say what this release changes (each line of `## [Unreleased]` that a user would notice), and the screenshots are current
    (`scripts/screenshots.py`; look at each before committing).
 5. `## [Unreleased]` in CHANGELOG.md has every change in it.
 

@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# The exact versions and hashes in requirements.lock (pip-compile from requirements.txt: see the README to refresh it)
+# The exact versions and hashes in requirements.lock (pip-compile from requirements.txt: docs/DEVELOPMENT.md says how to refresh it)
 COPY requirements.lock .
 # pip goes once they're in: the app never runs it, and the libraries it vendors (an older urllib3, msgpack, setuptools'
 # pkg_resources) are what image scanners flag
