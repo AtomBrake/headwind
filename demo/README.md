@@ -108,3 +108,10 @@ No tunnel is needed for this. Put a stand-in for `cloudflared` in an override fi
 - **New data:** `python3 demo/publish_demo.py` (above). By hand: replace `out/pristine.db`, then `touch` `reset.flag` in the data volume (the
   worker resets within 30 s), or remove the `demo-data` volume and start again. The visitor counter lives in that volume, so removing it starts
   the count again.
+- **Changed the compose file?** Run `up -d` straight away. An updater such as Watchtower recreates a container with the running
+  container's settings, not the file's, so an entrypoint changed only in the file is lost at the next update.
+
+## Is it up?
+`.github/workflows/demo-uptime.yml` opens this repo's demo's login page twice an hour from GitHub, and fails if the page or its **Enter the demo**
+button is missing five times in four minutes. GitHub emails a failed scheduled run to whoever last changed its schedule. **Run workflow** on the
+workflow's Actions page checks it now.
