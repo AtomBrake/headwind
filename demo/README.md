@@ -112,6 +112,6 @@ No tunnel is needed for this. Put a stand-in for `cloudflared` in an override fi
   container's settings, not the file's, so an entrypoint changed only in the file is lost at the next update.
 
 ## Is it up?
-`.github/workflows/demo-uptime.yml` opens this repo's demo's login page twice an hour from GitHub, and fails if the page or its **Enter the demo**
-button is missing five times in four minutes. GitHub emails a failed scheduled run to whoever last changed its schedule. **Run workflow** on the
-workflow's Actions page checks it now.
+An outside monitor watches this repo's demo: an UptimeRobot keyword monitor on its `/login` page, looking for `Enter the demo`, which
+alerts when the page or the button is missing. UptimeRobot gets through Cloudflare's bot protection, where requests from GitHub Actions
+(cloud addresses) are answered 403 before they reach the tunnel. Watch the login page, not `/demo/health`: that answers whenever Gunicorn does.
