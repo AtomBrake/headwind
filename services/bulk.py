@@ -2,13 +2,16 @@
 so derived data stays right: deletes leave tombstones and re-pick segment PRs, a type change between a ride and a workout drops or rebuilds what only a ride has, and so on.
 Nothing here commits; the caller commits once."""
 MAX_IDS = 5000
-ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'dismiss', 'commute', 'climb', 'elapsed')
+ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'dismiss', 'commute', 'climb', 'elapsed', 'uplift')
 
 
-def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list'):
-    """Returns {'done': n, 'skipped': n, 'friends': n of those skipped as a friend's, 'kinds': {'ride', 'workout'} touched}. Raises ValueError
-    for a bad action or missing parameter. how: for a delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW)."""
-    from services import convert, duplicates, friend_rides, gear, kit, sanity, workouts
+def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list', uplift_day=None):
+    """Returns {'done': n, 'skipped': n, 'friends': n of those skipped as a friend's, 'no_lifts': n of those skipped as uplift days with no
+    climb that looks like a lift, 'kinds': {'ride', 'workout'} touched}. Raises ValueError for a bad action or missing parameter. how: for a
+    delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
+    day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one."""
+    from services import convert, duplicates, friend_rides, gear, kit, sanity, uplift, workouts
+    from services import streams as stream_store
     from services.sports import kind_of
     if action not in ACTIONS:
         raise ValueError('unknown action')
@@ -18,7 +21,9 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
         raise ValueError('type a name')
     if action == 'commute' and commute not in ('0', '1'):
         raise ValueError('pick commute or not a commute')
-    done = skipped = friends = 0
+    if action == 'uplift' and uplift_day not in ('0', '1'):
+        raise ValueError('pick uplift day or not an uplift day')
+    done = skipped = friends = no_lifts = 0
     kinds = set()
     for act_id in list(dict.fromkeys(ids))[:MAX_IDS]:
         kind = kind_of(db, act_id)
@@ -64,9 +69,23 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                 if not fix(db, act_id):
                     skipped += 1
                     continue
+            elif action == 'uplift':                        # services/uplift.py, as the activity page's "An uplift day?" does it
+                row = db.execute('SELECT sportType, uplift FROM Activity WHERE id=?', [act_id]).fetchone()
+                if not uplift.applies(row['sportType']):
+                    skipped += 1                             # rides outdoors and ski days only
+                    continue
+                if uplift_day == '0':
+                    uplift.clear(db, act_id)
+                elif row['uplift'] != 1:
+                    spans = [(c['t0'], c['t1']) for c in uplift.climbs(stream_store.load(db, act_id), row['sportType']) if c['lift']]
+                    if not spans:                            # nothing to leave out: counted so, it would only look like one
+                        skipped += 1
+                        no_lifts += 1
+                        continue
+                    uplift.apply(db, act_id, spans)
         except ValueError:                                   # e.g. a bike that belongs to another rider, a ride with a duplicate parked under it
             skipped += 1
             continue
         kinds.add(kind)
         done += 1
-    return {'done': done, 'skipped': skipped, 'friends': friends, 'kinds': kinds}
+    return {'done': done, 'skipped': skipped, 'friends': friends, 'no_lifts': no_lifts, 'kinds': kinds}
