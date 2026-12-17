@@ -708,7 +708,7 @@ def activity_detail(rid):
 
 
 def _segments_json(activity, coords):
-    """The activity page's segment table for the app (routes/activities.segment_table): `segments`, its efforts fastest first, each with its lap
+    """The activity page's segment table for the app (routes/activities.segment_table): `segments`, its efforts in the order done, each with its lap
     when the segment was done more than once, its change since the effort before (trend: dir up is faster, delta_s) and the other riders' fastest
     that day; `segment_rate`, how their speed reads (speed, pace or swim). segments is null where the web shows no table: Segments switched off,
     no map, or a sport with none (an indoor ride, a pool swim)."""

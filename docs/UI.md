@@ -58,7 +58,7 @@ On a phone the actions wrap to a second row under the title rather than widen th
 </details>
 ```
 
-A word that can go on a phone goes in `<span class="wide-only">`: `‹<span class="wide-only"> Prev</span>`.
+A word that can go on a phone goes in `<span class="wide-only">`: `‹<span class="wide-only"> Prev</span>` A table column that can go puts `wide-only` on its `<th>` and each of its `<td>`s (the activity page's segment table, Started).
 
 ## Page sections
 

@@ -95,16 +95,16 @@ def _stream_series(streams, key, transform=None):
 
 
 def segment_table(activity):
-    """The segment table of an activity's page: its efforts (fastest first) with their laps, the other riders' fastest efforts on the same
-    segments that day, and each one's change since the effort before. The web page shows it, and so does the phone app
-    (GET /api/v1/activities/<id>'s segments)."""
+    """The segment table of an activity's page: its efforts in the order done (one with no startSecs last) with their laps, the other riders'
+    fastest efforts on the same segments that day, and each one's change since the effort before. The web page shows it, and so does the phone
+    app (GET /api/v1/activities/<id>'s segments)."""
     rid = str(activity['id'])
     seg_efforts = query_db('''
         SELECT e.*, s.name AS seg_name, s.id AS seg_id, s.distanceM
         FROM SegmentEffort e
         JOIN Segment s ON s.id = e.segmentId
         WHERE e.activityId = ?
-        ORDER BY e.elapsedSecs ASC
+        ORDER BY e.startSecs IS NULL, e.startSecs, e.id
     ''', [rid])
     from services.segments import lap_numbers
     seg_laps = lap_numbers(seg_efforts)

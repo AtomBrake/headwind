@@ -474,7 +474,7 @@ struct ActivityDetail: Decodable {
     var zwiftWorld: ZwiftWorld?
     var series: Series?
     var photos: [Photo]?
-    /// Its segment efforts, fastest first, as the web page's segment table has them; nil where the web shows none (Segments switched off, no
+    /// Its segment efforts in the order done, as the web page's segment table has them; nil where the web shows none (Segments switched off, no
     /// map, a sport with no segments) and from an older server.
     var segments: [SegmentEffort]?
     /// How the efforts' speed reads: speed, pace or swim (Units.rate(metresPerSecond:style:)).

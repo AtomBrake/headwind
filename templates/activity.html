@@ -888,6 +888,9 @@
   <table class="table sortable" data-sort-name="segments" style="margin-bottom:0.5rem;">
     <thead>
       <tr>
+        {# Started: how far into the activity, as the runs table has it; the rows come in that order, and sorting on it puts it back.
+           Not on a phone (wide-only), where the segment names need the room #}
+        <th class="num wide-only" aria-sort="ascending" title="How far into the activity it started">Started</th>
         <th>Segment</th>
         <th class="num">Time</th>
         <th class="num" data-col="rate"{% if seg_rate == 'speed' %} data-first="desc"{% endif %}>{{ 'Speed' if seg_rate == 'speed' else 'Pace' }}</th>
@@ -897,6 +900,7 @@
     <tbody>
       {% for e in seg_efforts %}
       <tr>
+        <td class="num wide-only" data-sort="{{ e.startSecs if e.startSecs is not none else '' }}" style="color:var(--text-muted); font-variant-numeric:tabular-nums; vertical-align:middle;">{{ '+' ~ (e.startSecs | fmt_duration) if e.startSecs is not none else '—' }}</td>
         <td data-sort="{{ e.seg_name }}">
           {% if race_ticks.get(e.id) %}<input type="checkbox" class="race-tick" value="{{ e.seg_id }}" data-order="{{ race_ticks[e.id].n }}"
             aria-label="Race {{ e.seg_name }}" title="Tick to race it with others, then Race these" data-change="raceTicks()">{% endif %}

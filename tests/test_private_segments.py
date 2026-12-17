@@ -58,7 +58,7 @@ def test_the_picker_race_these_and_the_segment_page_leave_a_private_one_out(clie
     hill = in_app(client, add_segment)
     far = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
     in_app(client, lambda d: add_ride(d, 'loop', today, walk([(5000, 0, 5), (5000, 1600, 5), (0, 1600, 20), (0, 0, 20), (0, 1600, 9)])))
-    assert ticks(client.get('/activities/loop').get_data(as_text=True)) == [(hill, 2), (far, 1)]
+    assert ticks(client.get('/activities/loop').get_data(as_text=True)) == [(far, 1), (hill, 2)]     # the order ridden
     assert client.post(f'/segments/{hill}/private', data={'private': '1'}).status_code == 302
     assert ticks(client.get('/activities/loop').get_data(as_text=True)) == [(far, 1)]
     assert [s['id'] for s in picker(client)['segments']] == [far]
