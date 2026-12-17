@@ -1,5 +1,5 @@
 """A saved route's predicted moving time (services/route_time.py), from the athlete's recent activities of its sport with the route's own distance
-and climb, and where its page shows it (routes/saved_routes.activities, _route_activities.html). Full app, throwaway DB."""
+and climb, or typical figures scaled by how quick they are, and where its page shows it (routes/saved_routes.activities, _route_activities.html). Full app, throwaway DB."""
 from datetime import date, timedelta
 
 import pytest
@@ -75,16 +75,80 @@ def test_a_hilly_route_takes_longer_than_a_flat_one_of_the_same_length(app):
     assert not flat['longer'] and not flat['guessed'] and flat['own'] == 0
 
 
-def test_no_recent_activities_of_the_kind_gives_no_prediction(app):
+def test_no_recent_activities_and_no_typical_figures_gives_no_prediction(app):
     with app.app_context():
         db = database.get_db()
-        assert route_time.predict(db, route(db, 10000, 50, 'Run')) is None              # rides only
+        assert 'Kitesurf' not in route_time.TYPICAL                                       # the wind decides
+        assert route_time.predict(db, route(db, 10000, 0, 'Kitesurf')) is None
         for i in range(5):
-            add(db, f'old{i}', 10000, 50, route_time.WINDOW_DAYS + 10 + i, 'Run', secs=3000)     # runs, but long ago
-            add(db, f'sam{i}', 10000, 50, 10 + i, 'Run', secs=3000, rider=2)                     # someone else's
-        assert route_time.predict(db, route(db, 10000, 50, 'Run', 'again')) is None
+            add(db, f'old{i}', 10000, 0, route_time.WINDOW_DAYS + 10 + i, 'Kitesurf', secs=3000)  # kitesurfs, but long ago
+            add(db, f'sam{i}', 10000, 0, 10 + i, 'Kitesurf', secs=3000, rider=2)                   # someone else's
+        assert route_time.predict(db, route(db, 10000, 0, 'Kitesurf', 'again')) is None
         assert route_time.predict(db, route(db, 10000, 50, None)) is None                # no sport: nothing to go on
         assert route_time.predict(db, route(db, 10000, 50, 'VirtualRide')) is None
+
+
+def test_a_sport_never_done_gets_the_typical_time_and_three_of_its_own_replace_it(app):
+    with app.app_context():
+        db = database.get_db()
+        rid = route(db, 10000, 600, 'Walk')                                             # Naismith: 2 hours for 10 km, 1 for 600 m up
+        got = route_time.predict(db, rid)
+        assert (got['secs'], got['source'], got['rule'], got['fitBasis'], got['factor']) == (10800, 'typical', "Naismith's rule", None, 1.0)
+        assert (got['n'], got['noun'], got['typicalNoun'], got['climbM']) == (0, 'walks and hikes', 'walks', 600)   # rides say nothing of walks
+        for i in range(route_time.MIN_ACTS):
+            add(db, f'walk{i}', 5000 + 1000 * i, 100 * i, 3 + i, 'Walk', secs=(5000 + 1000 * i) * 0.9 + 100 * i * 5)
+        got = route_time.predict(db, rid)
+        assert (got['source'], got['n']) == ('own', route_time.MIN_ACTS) and 'factor' not in got
+        assert got['secs'] == round((10000 * 0.9 + 600 * 5) / 60) * 60
+
+
+def test_the_same_sport_a_while_ago_says_how_quick_the_athlete_is(app):
+    with app.app_context():
+        db = database.get_db()
+        flat, _ = route_time.typical('Run')                                              # 9.5 km/h
+        for i in range(4):
+            add(db, f'old-run{i}', 10000, 0, route_time.WINDOW_DAYS + 20 + 30 * i, 'Run', secs=10000 * flat / 1.25)    # a quarter quicker
+        add(db, 'older-run', 10000, 0, route_time.FITNESS_DAYS + 5, 'Run', secs=10000 * flat * 3)                     # over a year ago
+        got = route_time.predict(db, route(db, 8000, 0, 'Run'))
+    assert (got['source'], got['fitBasis'], got['fitN'], got['fitNoun']) == ('typical', 'same', 4, 'runs')
+    assert abs(got['factor'] - 1.25) < 1e-9 and abs(got['flatMps'] - 1.25 / flat) < 1e-9
+    assert got['secs'] == round(8000 * flat / 1.25 / 60) * 60
+
+
+def test_rides_say_half_of_how_quick_a_runner_is_but_nothing_of_a_walker(app):
+    with app.app_context():
+        db = database.get_db()
+        run = route_time.predict(db, route(db, 10000, 100, 'Run'))
+        walk = route_time.predict(db, route(db, 11000, 100, 'Walk'))                    # another line: the same one is the same route
+    rflat, rclimb = route_time.typical('Ride')
+    rides = sorted((d * rflat + g * rclimb) / (d * FLAT + g * CLIMB) for d, g in
+                   [(30000, 100), (50000, 900), (20000, 0), (80000, 1500), (40000, 400), (25000, 250), (60000, 300)])
+    gale = 40000 * rflat / (40000 * FLAT * 1.6)
+    cross = sorted(rides + [gale])[3:5]                                                  # the median of the 8
+    assert (run['fitBasis'], run['fitNoun'], run['fitN']) == ('cross', 'rides', 8)
+    assert abs(run['crossFactor'] - sum(cross) / 2) < 1e-9 and abs(run['factor'] - (sum(cross) / 2) ** route_time.CROSS_WEIGHT) < 1e-9
+    flat, climb = route_time.typical('Run')
+    assert run['secs'] == round((10000 * flat + 100 * climb) / run['factor'] / 60) * 60
+    assert (walk['fitBasis'], walk['factor']) == (None, 1.0)
+
+
+def test_how_quick_is_kept_within_bounds(app):
+    with app.app_context():
+        db = database.get_db()
+        flat, _ = route_time.typical('Run')
+        for i in range(3):
+            add(db, f'gps-glitch{i}', 10000, 0, route_time.WINDOW_DAYS + 5 + i, 'Run', secs=10000 * flat / 10)
+        got = route_time.predict(db, route(db, 10000, 0, 'Run'))
+    assert got['factor'] == route_time.FACTOR_RANGE[1]
+
+
+def test_a_typical_time_with_no_climb_figure_is_taken_as_flat(app):
+    with app.app_context():
+        db = database.get_db()
+        rid = route(db, 10000, 0, 'Hike')
+        db.execute('UPDATE PlannedRoute SET elevationGain=NULL WHERE id=?', [rid])
+        got = route_time.predict(db, rid)
+    assert (got['guessed'], got['secs'], got['longer']) == ('flat', 7200, False)
 
 
 def test_indoor_rides_dont_count(app):
@@ -96,7 +160,8 @@ def test_indoor_rides_dont_count(app):
             add(db, f'zwift{i}', 30000, 600, 2 + i, 'VirtualRide', secs=30000 * FLAT * 0.5)
         assert route_time.predict(db, rid) == before
         db.execute("UPDATE Activity SET sportType='VirtualRide'")
-        assert route_time.predict(db, rid) is None
+        got = route_time.predict(db, rid)
+    assert (got['source'], got['n'], got['fitBasis']) == ('typical', 0, None)                 # nothing outdoors: a typical rider's time
 
 
 def test_its_own_sport_when_there_are_enough_else_the_group(app):
@@ -143,6 +208,8 @@ def test_the_route_page_shows_the_prediction_in_a_card_of_its_own(client, app):
         rid = route(db, 40000, 800)
         none = route(db, 41000, 800, None, 'No sport')
         run = route(db, 10000, 0, 'Run')
+        kite = route(db, 12000, 0, 'Kitesurf')
+        walk = route(db, 15000, 600, 'Walk')
         db.commit()
     page = client.get(f'/routes/{rid}/activities').get_data(as_text=True)
     assert 'id="routeActivities"' in page and 'Predicted time' in page and '2h 13m' in page
@@ -151,4 +218,9 @@ def test_the_route_page_shows_the_prediction_in_a_card_of_its_own(client, app):
     page = client.get(f'/routes/{none}/activities').get_data(as_text=True)
     assert 'Predicted time' not in page and "Choose the route's sport for a predicted time." in page
     page = client.get(f'/routes/{run}/activities').get_data(as_text=True)
-    assert 'Predicted time' not in page and 'A predicted time needs at least 3 of your runs from the last 90 days.' in page
+    assert 'Predicted time' in page and 'None of your runs from the last 90 days to go on, so' in page and 'from typical figures for runs' in page
+    assert 'adjusted for your fitness: your 8 rides since' in page and 'so runs are taken as half that' in page
+    page = client.get(f'/routes/{kite}/activities').get_data(as_text=True)
+    assert 'Predicted time' not in page and 'A predicted time needs at least 3 of your kitesurfs from the last 90 days.' in page
+    page = client.get(f'/routes/{walk}/activities').get_data(as_text=True)
+    assert 'from typical figures for walks (Naismith&#39;s rule):' in page and '4h 00m' in page

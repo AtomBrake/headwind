@@ -59,8 +59,6 @@ The order: the dev branch and the channels, then the first stable release.
 
 ### Routes and maps
 
-- [ ] **A predicted time for a route with no activities of the athlete's to go on** (asked 2026-12-17). The route's page predicts a time from the athlete's own activities of its sport in the last 90 days (`services/route_time.predict`), and shows nothing when there are fewer than `MIN_ACTS` of them (a new athlete, a sport they haven't done lately, a data export that stopped). Use global averages instead: a typical flat speed or pace and a typical time for each metre climbed for each sport (Naismith's rule for walks and hikes, 5 km/h and an hour for every 600 m), as the `(flat, climb)` pair `route_time.fit` gives. The card says the time is from typical figures, not theirs. Tests: a route of a sport the athlete has never done gets the global time, and three recent activities of their own replace it.
-
 - [ ] **Send routes to Garmin** as courses. garminconnect has `import_course(path)` (a GPX, TCX or FIT file, `/course-service/course/import`), so write the route as its export does (`_track_gpx`, or `_build_gpx` for waypoints, in `routes/route_builder.py`) to a temporary file and upload it from a **Send to Garmin** button on the route's page (`templates/route.html`). Keep the returned course id on the `PlannedRoute`, so a second send replaces that course (`update_course` or delete and import) rather than adding another, and a route that came from Garmin isn't sent back as a copy.
 
 ### Data and import

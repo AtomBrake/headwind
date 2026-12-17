@@ -15,7 +15,16 @@ route was followed (route_library.find), with the route's own distance and climb
 The activities are the route's own sport's when there are at least MIN_SAME of them (a mountain bike route goes at a mountain bike's pace), else
 its group's (every pedal ride, every e-bike ride, runs and trail runs, walks and hikes). Indoor ones never count, nor an uplift day (the lift did its
 climbing), nor anything under MIN_DISTANCE_M. When the route itself was followed in the window, each of those times counts as much as the model
-does (summary's times, so the route's stop at the café is in the figure)."""
+does (summary's times, so the route's stop at the café is in the figure).
+
+With fewer than MIN_ACTS to fit, the time is from TYPICAL figures for the sport, scaled by how fit the athlete is (fitness): by how much quicker or
+slower than those figures their activities of the same sport were over FITNESS_DAYS (a sport not done lately, an export that stopped), else, for
+rides and runs, half of the way to how their rides or runs were (CROSS_WEIGHT: fitness carries over between sports only in part). Walks don't
+count as evidence of fitness for another sport (a stroll goes at a stroll's pace however fit), nor do e-bike rides (the motor evens it out).
+Checked on the same two exports, predicting each activity as if none of its sport were in the 90 days before it: typical figures alone put half
+the rides within 16% of their moving time (both athletes: one 9% quicker than typical, the other 9% slower), runs within 20% and walks within 6%;
+scaled by the same sport up to a year before, rides within 15% and 14%, runs within 11%, walks unchanged; by the other of rides and runs, half
+of the way, rides within 14% (from 16%) and runs no better (20%)."""
 import statistics
 from datetime import date, timedelta
 
@@ -29,6 +38,35 @@ MAX_ACTS = 300          # the newest this many: Theil-Sen looks at every pair
 MIN_SPREAD = 0.001      # two activities' climbs a metre must differ by this (1 m a km) for the slope between them to count
 LONGER = 1.5            # a route this many times longer than the longest of them says so: pace drops over a distance not tried lately
 _GROUP_NOUNS = {'ride': 'rides', 'ebike': 'e-bike rides', 'run': 'runs', 'walk': 'walks and hikes'}
+
+# Typical figures, for a sport with fewer than MIN_ACTS of the athlete's own to go on: (km/h on the flat, metres climbed for each hour it adds,
+# None where a track's climb is the water bobbing). A sport not here gets no time without the athlete's own: the wind (sails, kites, surfs) or a
+# lift (alpine skiing) decides the pace, or there's no route to speak of (a pool, a court, a gym).
+#   Rides: Strava's median ride is 20.9 km/h moving, hills and all (Year in Sport 2023); Cycling UK's touring rule is 20 km/h and an hour for
+#   every 600 m, an unloaded day ride 25 km/h and 750 m (Cicerone, "VAM: a Naismith's rule for cyclists"). 23 km/h and 650 m did best on two
+#   real exports, one of road rides, one mostly mountain biking. Gravel and mountain bikes are slower on the flat, not on the climbs.
+#   E-bikes: pedelecs go 2 to 4 km/h quicker than bikes in naturalistic studies (SWOV; the German Naturalistic Cycling Study), held to 25 km/h,
+#   and the motor does most of the climbing.
+#   Runs: Strava's median run is 10:15 a mile, 9.4 km/h (2024); a metre climbed costs about 8 m on the flat (Naismith, and Scarf's fell-race
+#   records), an hour for every 1,200 m at that pace. Trail runs: rougher going, and ITRA's km-effort, 100 m climbed for 1 km.
+#   Walks and hikes: Naismith's rule, 5 km/h and an hour for every 600 m (a real export's walks went 4.5 to 4.9 km/h, its hikes as Naismith).
+#   Snowshoes and skinning up: about 3 and 4 km/h, 400 m an hour up (the Swiss Alpine Club's walking figure). Paddling and swimming: touring
+#   kayak and canoe planning speeds, a recreational SUP's, a sculling boat's; open water at 2:24 a 100 m.
+TYPICAL = {
+    'Ride': (23, 650), 'GravelRide': (19, 650), 'MountainBikeRide': (15, 650),
+    'EBikeRide': (20, 1200), 'EMountainBikeRide': (15, 1000),
+    'Run': (9.5, 1200), 'TrailRun': (8, 800),
+    'Walk': (5, 600), 'Hike': (5, 600),
+    'NordicSki': (8, 600), 'BackcountrySki': (4, 400), 'Snowshoe': (3, 400),
+    'InlineSkate': (15, 500), 'Skate': (15, 500),
+    'Kayak': (5.5, None), 'Canoe': (5, None), 'StandUpPaddle': (4, None), 'Paddle': (5, None), 'Row': (8, None),
+    'Swim': (2.5, None), 'OpenWaterSwim': (2.5, None),
+}
+RULES = {'Walk': "Naismith's rule", 'Hike': "Naismith's rule"}       # what the card names, where the typical figures have a name
+FITNESS_DAYS = 365      # how far back the athlete's activities say how fit they are, for the typical figures
+FITNESS_GROUPS = ('ride', 'run')    # the groups whose pace says how fit an athlete is, for each other
+CROSS_WEIGHT = 0.5      # how far another sport's quickness counts: a 20% quicker runner rides about 10% quicker than typical
+FACTOR_RANGE = (0.5, 2.0)            # never more than twice as quick or slow as typical: a broken GPS, a mislabelled sport
 
 
 def _group(sport):
@@ -62,6 +100,42 @@ def can_predict(sport):
     return bool(s) and not sports.is_virtual(s) and s not in sports.NO_DISTANCE and s not in sports.GENERIC
 
 
+def typical(sport):
+    """(flat, climb) as fit gives them, seconds a metre on the flat and for each metre climbed, from TYPICAL; None for a sport it hasn't."""
+    t = TYPICAL.get(_own(sport))
+    if not t:
+        return None
+    return 3.6 / t[0], (3600 / t[1] if t[1] and sports.has_climbing(_own(sport)) else 0.0)
+
+
+def _quickness(r):
+    """How much quicker than typical an activity was: its typical time over its moving time (2 for twice as quick); None for a sport with none."""
+    t = typical(r['sportType'])
+    return (r['distance'] * t[0] + (r['totalElevationGain'] or 0) * t[1]) / r['movingTime'] if t else None
+
+
+def fitness(rows, sport):
+    """How quick the athlete is against TYPICAL, for a sport they haven't MIN_ACTS of lately: (factor, basis, the activities it's from, their
+    noun). From rows, their activities of the last FITNESS_DAYS. basis 'same': the median quickness of those of the sport (its group's when it
+    has fewer than MIN_SAME), at least MIN_ACTS. 'cross': for a ride or run, the median of the other's, CROSS_WEIGHT of the way. Else None, 1."""
+    group = _group(sport)
+    same = [r for r in rows if _own(r['sportType']) == sport]
+    if len(same) < MIN_SAME and group:
+        same, noun = [r for r in rows if _group(r['sportType']) == group], _GROUP_NOUNS[group]
+    else:
+        noun = _plural(sport)
+    q = [x for x in map(_quickness, same) if x]
+    if len(q) >= MIN_ACTS:
+        return min(max(statistics.median(q), FACTOR_RANGE[0]), FACTOR_RANGE[1]), 'same', same, noun
+    if group in FITNESS_GROUPS:
+        other = [r for r in rows if _group(r['sportType']) in FITNESS_GROUPS and _group(r['sportType']) != group]
+        q = [x for x in map(_quickness, other) if x]
+        if len(q) >= MIN_ACTS:
+            f = min(max(statistics.median(q), FACTOR_RANGE[0]), FACTOR_RANGE[1])
+            return f ** CROSS_WEIGHT, 'cross', other, ' and '.join(_GROUP_NOUNS[g] for g in FITNESS_GROUPS if g != group)
+    return 1.0, None, [], None
+
+
 def fit(acts):
     """(flat, climb): seconds a metre on the flat and seconds for each metre climbed, from [(distance m, moving secs, gain m)]. None for fewer than
     MIN_ACTS."""
@@ -75,12 +149,16 @@ def fit(acts):
 
 
 def predict(db, route_id, rider_id=None, followed=None, today=None):
-    """The route's predicted moving time, or None when there is none to give (no such route, no distance, a sport can_predict refuses, fewer than
-    MIN_ACTS activities of it in the window). Otherwise {secs (rounded to the minute), n (how many activities), noun ('road rides', 'runs'),
-    since (the window's first day, a date), flatMps (the speed on the flat), climbM (metres climbed for each hour it adds; None when the climb adds
-    nothing), style (sports.rate_style: speed or pace), own (how many of the route's own times are weighed in), ownSecs (their median), guessed
-    (the route has no climb figure, so it is taken as hilly as the activities are, on the median), longer (the route is LONGER times the longest
-    of them)}.
+    """The route's predicted moving time, or None when there is none to give (no such route, no distance, a sport can_predict refuses, or fewer
+    than MIN_ACTS activities of it in the window and no TYPICAL figures for it). Otherwise {secs (rounded to the minute), source ('own': fitted
+    to the athlete's activities, 'typical': TYPICAL scaled by fitness), n (how many activities it's fitted to, or with 'typical', the fewer than MIN_ACTS there were), noun ('road rides', 'runs': what
+    they are, or would be), since (the window's first day, a date), flatMps (the speed on the flat), climbM (metres climbed for each hour it adds;
+    None when the climb adds nothing), style (sports.rate_style: speed or pace), own (how many of the route's own times are weighed in), ownSecs
+    (their median), guessed (the route has no climb figure, so it is taken as hilly as the activities are, on the median; 'flat' when there are
+    none to go by), longer (the route is LONGER times the longest of them)}. With source 'typical', also typicalNoun ('road rides', the sport's),
+    rule ("Naismith's rule", or None), factor (how much quicker than typical it takes the athlete to be), fitBasis ('same', 'cross' or None, as
+    fitness), fitN, fitNoun, fitSince (what the factor is from), and crossFactor (with 'cross', the other sport's own quickness, before
+    CROSS_WEIGHT).
     rider_id: whose activities, when the route has no rider of its own. followed: route_library.summary's activities, when it has them, for the
     route's own times. today: for tests."""
     route = db.execute('SELECT riderId, sportType, distance, elevationGain FROM PlannedRoute WHERE id=?', [route_id]).fetchone()
@@ -91,36 +169,52 @@ def predict(db, route_id, rider_id=None, followed=None, today=None):
     rider = route['riderId'] if route['riderId'] is not None else rider_id
     today = today or date.today()
     since = today - timedelta(days=WINDOW_DAYS)
-    rows = db.execute(f'''SELECT sportType, distance, movingTime, totalElevationGain FROM Activity
+    fit_since = today - timedelta(days=FITNESS_DAYS)
+    rows = db.execute(f'''SELECT sportType, distance, movingTime, totalElevationGain, startDateLocal FROM Activity
                           WHERE riderId IS ? AND startDateLocal >= ? AND startDateLocal < ? AND distance >= ? AND movingTime > 0
                             AND COALESCE(uplift, 0) != 1 AND NOT {sports.virtual_sql()}
-                          ORDER BY startDateLocal DESC''', [rider, since.isoformat(), (today + timedelta(days=1)).isoformat(),
+                          ORDER BY startDateLocal DESC''', [rider, fit_since.isoformat(), (today + timedelta(days=1)).isoformat(),
                                                             MIN_DISTANCE_M]).fetchall()
-    same = [r for r in rows if _own(r['sportType']) == sport]
+    recent = [r for r in rows if str(r['startDateLocal']) >= since.isoformat()]
+    same = [r for r in recent if _own(r['sportType']) == sport]
     if len(same) >= MIN_SAME or group is None:
         acts, noun = same, _plural(sport)
     else:
-        acts, noun = [r for r in rows if _group(r['sportType']) == group], _GROUP_NOUNS[group]
+        acts, noun = [r for r in recent if _group(r['sportType']) == group], _GROUP_NOUNS[group]
     acts = acts[:MAX_ACTS]
     climbs = sports.has_climbing(sport)                   # on the water a track's "climb" is the GPS bobbing
     model = fit([(r['distance'], r['movingTime'], r['totalElevationGain'] if climbs else 0) for r in acts])
-    if not model:
-        return None
-    flat, climb = model
+    extra = {}
+    if model:
+        flat, climb = model
+        like = acts                                       # what the route's climb is guessed from, and its length is set against
+    else:
+        t = typical(sport)
+        if not t:
+            return None
+        factor, basis, fit_acts, fit_noun = fitness(rows, sport)
+        flat, climb = t[0] / factor, t[1] / factor
+        like = fit_acts if basis == 'same' else []
+        extra = {'typicalNoun': _plural(sport), 'rule': RULES.get(sport), 'factor': factor, 'fitBasis': basis, 'fitN': len(fit_acts),
+                 'fitNoun': fit_noun, 'fitSince': fit_since,
+                 'crossFactor': factor ** (1 / CROSS_WEIGHT) if basis == 'cross' else None}
     dist = route['distance']
     gain = route['elevationGain'] if climbs else 0
     guessed = gain is None
     if guessed:
-        gain = dist * statistics.median((r['totalElevationGain'] or 0) / r['distance'] for r in acts)
+        gain = dist * statistics.median((r['totalElevationGain'] or 0) / r['distance'] for r in like) if like else 0
+        guessed = guessed if like else 'flat'
     secs = dist * flat + gain * climb
 
+    kinds = {_own(r['sportType']) for r in acts} if model else {sport}
     own = [a['movingTime'] for a in (followed or []) if not a['part'] and a['movingTime'] and str(a['startDateLocal'])[:10] >= since.isoformat()
-           and _own(a['sportType']) in {_own(r['sportType']) for r in acts}]
+           and _own(a['sportType']) in kinds]
     own_secs = statistics.median(own) if own else None
     if own:
         secs = (secs + own_secs * len(own)) / (1 + len(own))
     return {
         'secs': max(60, round(secs / 60) * 60),
+        'source': 'own' if model else 'typical',
         'n': len(acts),
         'noun': noun,
         'since': since,
@@ -130,5 +224,6 @@ def predict(db, route_id, rider_id=None, followed=None, today=None):
         'own': len(own),
         'ownSecs': own_secs,
         'guessed': guessed,
-        'longer': dist >= LONGER * max(r['distance'] for r in acts),
+        'longer': bool(like) and dist >= LONGER * max(r['distance'] for r in like),
+        **extra,
     }
