@@ -40,10 +40,12 @@
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
     <div class="more-menu-list">
       {% if mine %}
-      <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}"
-            data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport.">
-        <input type="hidden" name="sport" value="{{ 'ride' if family == 'foot' else 'foot' }}">
-        <button type="submit" title="Strava's export doesn't say which sport a segment is for, so an import can guess wrong">Make it {{ 'a ride' if family == 'foot' else 'an on-foot' }} segment</button>
+      <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" class="seg-sport"
+            data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport."
+            title="Strava's export doesn't say which sport a segment is for, so an import can guess wrong">
+        <label>Another sport
+          <select name="sport">{% for f, icon, label in families %}<option value="{{ f }}">{{ icon }} {{ label }}</option>{% endfor %}</select></label>
+        <button type="submit">Change the sport</button>
       </form>
       {% endif %}
       <form method="POST" action="{{ url_for('segments.delete', sid=seg.id) }}"
@@ -66,6 +68,9 @@
                              background:var(--card-bg); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 12px var(--shadow); }
   .seg-rename input { width:16rem; max-width:60vw; }
   .seg-split { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-top:0.6rem; }
+  .more-menu-list .seg-sport { display:flex; flex-direction:column; align-items:stretch; gap:0.4rem; padding:0.5rem 0.9rem; font-size:0.875rem; }
+  .more-menu-list .seg-sport label { display:flex; flex-direction:column; gap:0.2rem; color:var(--text-muted); font-size:0.8rem; }
+  .more-menu-list .seg-sport button { padding:0.3rem 0.6rem; border:1px solid var(--border); border-radius:6px; text-align:center; }
   @media (max-width: 700px) { .seg-held-pill { display:none; } }     /* no room beside the name: the card under it says the same */
 </style>
 {% endblock %}
@@ -162,9 +167,9 @@
   </div>
   <div class="stat-card">
     <div class="stat-value">
-      {% if pr and pr.avgSpeedMps %}{% if on_foot %}{{ pr.avgSpeedMps | fmt_pace }}{% else %}{{ pr.avgSpeedMps | fmt_speed }}{% endif %}{% else %}—{% endif %}
+      {% if pr and pr.avgSpeedMps %}{{ pr.avgSpeedMps | fmt_rate_style(rate) }}{% else %}—{% endif %}
     </div>
-    <div class="stat-label">PR {{ 'Pace' if on_foot else 'Speed' }}</div>
+    <div class="stat-label">PR {{ 'Speed' if rate == 'speed' else 'Pace' }}</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">
@@ -174,9 +179,9 @@
   </div>
   <div class="stat-card">
     <div class="stat-value">
-      {% if stats.avgSpeedMps %}{% if on_foot %}{{ stats.avgSpeedMps | fmt_pace }}{% else %}{{ stats.avgSpeedMps | fmt_speed }}{% endif %}{% else %}—{% endif %}
+      {% if stats.avgSpeedMps %}{{ stats.avgSpeedMps | fmt_rate_style(rate) }}{% else %}—{% endif %}
     </div>
-    <div class="stat-label">Avg {{ 'Pace' if on_foot else 'Speed' }}</div>
+    <div class="stat-label">Avg {{ 'Speed' if rate == 'speed' else 'Pace' }}</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">{{ stats.total or 0 }}</div>
@@ -265,7 +270,7 @@
         <th data-first="desc">Date</th>
         <th>Activity</th>
         <th class="num">Time</th>
-        <th class="num" data-col="avg"{% if not on_foot %} data-first="desc"{% endif %}>Avg {{ 'Pace' if on_foot else 'Speed' }}</th>
+        <th class="num" data-col="avg"{% if rate == 'speed' %} data-first="desc"{% endif %}>Avg {{ 'Speed' if rate == 'speed' else 'Pace' }}</th>
         <th></th>
       </tr>
     </thead>
@@ -290,7 +295,7 @@
         <td data-sort="{{ e.activityDate }}" style="color:var(--text-muted);">{{ e.activityDate | fmt_date }}</td>
         <td data-sort="{{ e.ride_name }}">
           <a href="{{ url_for('activities.detail', rid=e.ride_id) }}" style="font-size:0.9375rem;">
-            {% if on_foot %}<span title="{{ e.sportType | sport_label }}">{{ e.sportType | sport_icon }}</span> {% elif e.cls == 'ebike' %}<span title="E-bike">⚡</span> {% endif %}{{ e.ride_name }}
+            {% if family != 'ride' %}<span title="{{ e.sportType | sport_label }}">{{ e.sportType | sport_icon }}</span> {% elif e.cls == 'ebike' %}<span title="E-bike">⚡</span> {% endif %}{{ e.ride_name }}
           </a>
           {% if laps.get(e.id) %}<span style="margin-left:0.3rem; font-size:0.75rem; color:var(--text-muted);">lap {{ laps[e.id] }}</span>{% endif %}
           {% if e.isPR %}<span style="margin-left:0.5rem; font-size:0.7rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.4rem; border-radius:4px; vertical-align:middle;"{% if e.cls == 'ebike' %} title="E-bike PR"{% elif e.cls == 'bike' %} title="Bike PR"{% endif %}>PR</span>{% endif %}
@@ -299,8 +304,8 @@
                    color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">
           {% if e.approx %}<span title="Close match: you rode this but not exactly through the start/end markers, so the time is estimated" style="color:var(--text-muted); font-weight:400;">≈</span> {% endif %}{{ e.elapsedSecs | fmt_duration }}
         </td>
-        <td class="num" data-sort="{% if e.avgSpeedMps %}{{ (1 / e.avgSpeedMps) if on_foot else e.avgSpeedMps }}{% endif %}" style="color:var(--text-muted);">
-          {% if e.avgSpeedMps %}{% if on_foot %}{{ e.avgSpeedMps | fmt_pace }}{% else %}{{ e.avgSpeedMps | fmt_speed }}{% endif %}{% else %}—{% endif %}
+        <td class="num" data-sort="{% if e.avgSpeedMps %}{{ e.avgSpeedMps if rate == 'speed' else (1 / e.avgSpeedMps) }}{% endif %}" style="color:var(--text-muted);">
+          {% if e.avgSpeedMps %}{{ e.avgSpeedMps | fmt_rate_style(rate) }}{% else %}—{% endif %}
         </td>
         <td class="num">
           <form method="POST" action="{{ url_for('segments.delete_effort', sid=seg.id, eid=e.id, only=only) }}"

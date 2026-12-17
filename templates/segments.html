@@ -59,9 +59,13 @@
   <p>
     {% if sport == 'foot' %}Open a walk, run or hike that has a map, then click <strong>Create Segment</strong>
     to mark a start and end point on your route. Walks, runs and hikes share these segments: one leaderboard, one PR.
+    {% elif sport != 'ride' %}Open one of your {{ family_sports }} that has a map, then click <strong>Create Segment</strong>
+    to mark a start and end point on your route. {{ family_sports[0] | upper }}{{ family_sports[1:] }} share these segments: one leaderboard, one PR.
+    {% if sport == 'snow' %}On a ski day counted as an uplift day, an effort partly on a lift doesn't count.{% endif %}
     {% else %}Open any ride that has a map, then click <strong>Create Segment</strong>
     to mark a start and end point on your route. Bike and e-bike rides share these segments, each with its own PRs, and the leaderboards show either or both.
-    A ride counts as an e-bike ride when Strava or Garmin says so, or when it was ridden on a bike of kind E-bike (Gear). Indoor rides, walks and runs are not matched.{% endif %}
+    A ride counts as an e-bike ride when Strava or Garmin says so, or when it was ridden on a bike of kind E-bike (Gear). Indoor rides, walks and runs are not matched.
+    Other sports with a map have segments of their own: swims, paddles, wind sports, snow and skates.{% endif %}
   </p>
 </div>
 {% else %}

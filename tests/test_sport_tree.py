@@ -72,7 +72,11 @@ def test_stat_groups_still_add_runs_and_walks_together():
 
 
 def test_the_segment_families_are_their_own():
-    assert sports.SEGMENT_FAMILIES == ('ride', 'foot') and sports.segment_family('Trail Run') == 'foot' and sports.segment_family('Alpine Ski') is None
+    assert sports.SEGMENT_FAMILIES == ('ride', 'foot', 'swim', 'paddle', 'wind', 'snow', 'skate')
+    assert sports.segment_family('Trail Run') == 'foot' and sports.segment_family('Alpine Ski') == 'snow' and sports.segment_family('Surf') is None
+    # every sport in the tree is in one family or none, and each family past ride and on foot has sports
+    fams = {sports.segment_family(s) for s in sports.SPORTS}
+    assert fams == set(sports.SEGMENT_FAMILIES) | {None}
 
 
 def test_kit_defaults_fall_back_to_a_family_that_shares_its_kit(db):
@@ -165,3 +169,11 @@ def test_step_26_renames_spellings_rederives_from_garmin_and_splits_foot(db):
     assert dict(db.execute("SELECT sport, kitId FROM KitDefault").fetchall()) == {'Paddle': 7, 'Kayak': 8, 'StandUpPaddle': 7, 'Canoe': 7}   # not Padel: a racket
     assert db.execute("SELECT COUNT(*) FROM Goal WHERE sports LIKE '%group:foot%'").fetchone()[0] == 0
     assert db.execute('PRAGMA user_version').fetchone()[0] == database.LATEST
+
+
+def test_every_segment_family_has_its_speeds_labels_and_race_class():
+    from services import segment_race, segments
+    for f in sports.SEGMENT_FAMILIES:
+        assert segments.MIN_SPEED_MPS[f] < segments.MAX_SPEED_MPS[f]
+        assert sports.SEGMENT_FAMILY_LABELS[f] and sports.SEGMENT_FAMILY_ICONS[f] and sports.SEGMENT_FAMILY_SPORTS[f] and sports.SEGMENT_FAMILY_NOUNS[f]
+        assert f in segment_race.CLASS_FAMILY.values() and segment_race.check(f if f != 'ride' else 'bike') is None

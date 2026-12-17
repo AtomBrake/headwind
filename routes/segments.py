@@ -7,7 +7,8 @@ from database import get_db, query_db
 from services import features, jobs, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
-from services.sports import CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, class_sql, ebike_sql, family_of
+from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
+                             class_sql, ebike_sql, family_of, rate_style)
 
 log = logging.getLogger(__name__)
 
@@ -197,13 +198,16 @@ def index():
             if koms:
                 kom_map[seg['id']] = koms
     counts = {r[0]: r[1] for r in db.execute("SELECT COALESCE(sport, 'ride'), COUNT(*) FROM Segment WHERE COALESCE(challengeOnly, 0) = 0 GROUP BY 1")}
-    tabs = [{'family': f, 'label': SEGMENT_FAMILY_LABELS[f], 'icon': SEGMENT_FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in SEGMENT_FAMILIES]
+    # Ride and on foot always; the other families once they have a segment (or one is asked for), so a rider who only rides sees two tabs
+    tabs = [{'family': f, 'label': SEGMENT_FAMILY_LABELS[f], 'icon': SEGMENT_FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in SEGMENT_FAMILIES
+            if f in ('ride', 'foot') or counts.get(f) or f == sport]
     only_links = _only_links('segments.index', only, sport='ride') if sport == 'ride' else []
     held = segment_sources.holders(db, [s['id'] for s in segs])          # who has each: "Yours and Sam's", "From Sam and Alex"
     # The map's Whose boxes: Mine, when any listed is ours, and each friend who sends any of them; none when everything listed is ours
     friends = sorted({f for h in held.values() for f in h['friends']}, key=lambda f: f[1].lower())
     whose_boxes = ([('me', 'Mine')] if any(h['mine'] for h in held.values()) else []) + [(f'f{i}', f'{n}’s') for i, n in friends]
     return render_template('segments.html', segments=segs, kom_map=kom_map, sport=sport, tabs=tabs, only=only, only_links=only_links,
+                           family_sports=SEGMENT_FAMILY_SPORTS[sport],
                            held=held, whose_boxes=whose_boxes if friends else [], page={'sport': sport, **_centre()})
 
 
@@ -269,7 +273,7 @@ def create():
         abort(403)                                      # made on their instance, and it comes here with their segments
     fam = family_of(db, activity_id) if activity_id else None
     if fam is None and activity_id and db.execute('SELECT 1 FROM Activity WHERE id=?', [activity_id]).fetchone():
-        abort(400)                                      # an indoor ride, a swim, ...: no segments
+        abort(400)                                      # an indoor ride, a pool swim, ...: no segments
     sport = fam or seg_sport({'sport': sport})
 
     db.execute('''
@@ -341,7 +345,7 @@ def detail(sid):
     family = seg_sport(seg)
     # Every effort says whether it was pedalled or on an e-bike (services/sports.segment_class); ?only= keeps one of the two, for the leaderboard,
     # the PR and averages above it and the trend chart alike. Each keeps its own PRs (services/segments._refresh_prs).
-    cls = f"CASE WHEN {ebike_sql()} THEN 'ebike' ELSE 'bike' END" if family == 'ride' else "'foot'"
+    cls = f"CASE WHEN {ebike_sql()} THEN 'ebike' ELSE 'bike' END" if family == 'ride' else f"'{family}'"
     efforts = query_db(f'''
         SELECT e.*, a.name AS ride_name, a.sportType, a.id AS ride_id, {cls} AS cls,
                r.id AS rider_id, r.name AS rider_name, r.avatarPath AS rider_avatar, r.isDefault AS rider_is_default
@@ -394,7 +398,8 @@ def detail(sid):
                'races': names([r['name'] for r in races]), 'raceable': features.on('challenges')} if mine else None
     return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=SEGMENT_FAMILY_LABELS[family],
-                           stats=stats, diff_label=diff_label, on_foot=(family == 'foot'), laps=lap_numbers(efforts),
+                           stats=stats, diff_label=diff_label, rate=rate_style(group=family), laps=lap_numbers(efforts),
+                           families=[(f, SEGMENT_FAMILY_ICONS[f], SEGMENT_FAMILY_LABELS[f]) for f in SEGMENT_FAMILIES if f != family],
                            only=only, only_links=_only_links('segments.detail', only, class_counts, sid=sid) if family == 'ride' else [],
                            diff_colour=diff_colour, sub_segs=sub_segs, matching=scanning(db, sid), races=races,
                            can_race=can_race, race_draft=race_draft)
@@ -413,8 +418,9 @@ def delete(sid):
 
 @bp.route('/segments/<int:sid>/sport', methods=['POST'])
 def set_sport(sid):
-    """Make one of our own segments a ride or an on-foot one (a Strava export's segments.csv doesn't say which, so an import can guess wrong):
-    its efforts go and every activity of the new family near it is matched again. A friend's segment keeps the family the friend gave it."""
+    """Give one of our own segments another family (services/sports.SEGMENT_FAMILIES): a Strava export's segments.csv doesn't say which, so an
+    import can guess wrong. Its efforts go and every activity of the new family near it is matched again. A friend's segment keeps the family the
+    friend gave it."""
     db = get_db()
     fam = request.form.get('sport')
     seg = db.execute("SELECT COALESCE(sport, 'ride') AS sport, friendId, challengeOnly FROM Segment WHERE id=?", [sid]).fetchone()

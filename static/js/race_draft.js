@@ -7,7 +7,7 @@ var RaceDraft = {
   get: function (rider) {
     try {
       var d = JSON.parse(localStorage.getItem(RaceDraft.key(rider)));
-      if (d && (d.family === 'ride' || d.family === 'foot') && Array.isArray(d.segs) && d.segs.length) return d;
+      if (d && typeof d.family === 'string' && d.family && Array.isArray(d.segs) && d.segs.length) return d;
     } catch (e) { /* none, or not ours */ }
     return null;
   },

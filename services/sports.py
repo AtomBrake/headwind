@@ -7,9 +7,11 @@ A sport is a ride when it contains "ride" or "cycl", ignoring case: Headwind's o
 Sports come in families (TREE: rides, runs, walks and hikes, swims, water, snow, gym, racket and other sports), which every sport menu,
 filter and picker shows; family() places any name in one.
 
-Segments come in two segment families, and an activity is only matched against segments of its own (segment_family): rides, e-bike rides included, and
-anything on foot. Indoor rides and runs, swims, paddles, skis and the rest have no family and no segments. On a ride segment, pedal and e-bike efforts are told
-apart by segment_class: each keeps its own PRs and badges, and the leaderboards can show either or both.
+Segments come in segment families, and an activity is only matched against segments of its own (segment_family): rides, e-bike rides included;
+anything on foot; open-water swims; paddles and rows; sails, kites and boards under a sail (wind); snow sports; and skates. Each family is sports that
+would race each other along the same line. Indoor rides and runs, pool swims, surfs, gym and court sports, golf and the rest have no family and no
+segments. On a ride segment, pedal and e-bike efforts are told apart by segment_class: each keeps its own PRs and badges, and the leaderboards can
+show either or both.
 
 Totals and charts add distances up by stat_group, which is wider: every ride (indoor and e-bike too), everything on foot, swims, and any other sport on
 its own. A swim's distance never adds to a ride's (services/sport_filter)."""
@@ -79,12 +81,24 @@ OLD_NAMES = {'AlpineSki': ('Ski',), 'BackcountrySki': ('Ski',), 'NordicSki': ('S
              'StairStepper': ('Climb', 'Other'), 'Padel': ('Paddle', 'Other'), 'Tennis': ('Other',), 'Pickleball': ('Other',),
              'Squash': ('Other',), 'Badminton': ('Other',), 'Racquetball': ('Other',), 'TableTennis': ('Other',)}
 
-SEGMENT_FAMILIES = ('ride', 'foot')                    # segment_family: which segments an activity is matched against
-SEGMENT_FAMILY_LABELS = {'ride': 'Ride', 'foot': 'On foot'}
-SEGMENT_FAMILY_ICONS = {'ride': '🚴', 'foot': '🏃'}
-CLASSES = ('bike', 'ebike', 'foot')                    # segment_class: who an effort races for a PR
-CLASS_LABELS = {'bike': 'Bike', 'ebike': 'E-bike', 'foot': 'On foot'}
-CLASS_ICONS = {'bike': '🚴', 'ebike': '⚡', 'foot': '🏃'}
+SEGMENT_FAMILIES = ('ride', 'foot', 'swim', 'paddle', 'wind', 'snow', 'skate')    # segment_family: which segments an activity is matched against
+SEGMENT_FAMILY_LABELS = {'ride': 'Ride', 'foot': 'On foot', 'swim': 'Swim', 'paddle': 'Paddle', 'wind': 'Wind', 'snow': 'Snow', 'skate': 'Skate'}
+SEGMENT_FAMILY_ICONS = {'ride': '🚴', 'foot': '🏃', 'swim': '🏊', 'paddle': '🛶', 'wind': '🪁', 'snow': '⛷️', 'skate': '🛼'}
+# What each family's activities are, for a sentence: "Open a kayak, canoe, row or paddle that has a map", "Only paddling efforts count"
+SEGMENT_FAMILY_SPORTS = {'ride': 'rides and e-bike rides', 'foot': 'runs, walks and hikes', 'swim': 'open-water swims',
+                         'paddle': 'kayaks, canoes, rows and paddles', 'wind': 'kitesurfs, wingfoils, windsurfs and sails',
+                         'snow': 'ski, snowboard and snowshoe days', 'skate': 'inline skates, ice skates and skateboards'}
+SEGMENT_FAMILY_NOUNS = {'ride': 'ride', 'foot': 'on-foot', 'swim': 'swim', 'paddle': 'paddle', 'wind': 'wind', 'snow': 'snow', 'skate': 'skate'}
+# Each sport outside the ride and foot families that has segments, by its saved name (canonical, else from_type). A surf goes back and forth
+# on one break and a pool swim has no track, so neither has any; nor do the gym, court and other sports.
+_SEGMENT_SPORTS = {'OpenWaterSwim': 'swim', 'Swim': 'swim',
+                   'Kayak': 'paddle', 'Canoe': 'paddle', 'Row': 'paddle', 'StandUpPaddle': 'paddle', 'Paddle': 'paddle',
+                   'Kitesurf': 'wind', 'Wingfoil': 'wind', 'Windsurf': 'wind', 'Sail': 'wind',
+                   'AlpineSki': 'snow', 'BackcountrySki': 'snow', 'NordicSki': 'snow', 'Snowboard': 'snow', 'Snowshoe': 'snow', 'Ski': 'snow',
+                   'InlineSkate': 'skate', 'IceSkate': 'skate', 'Skate': 'skate'}
+CLASSES = ('bike', 'ebike') + SEGMENT_FAMILIES[1:]      # segment_class: who an effort races for a PR (a family's own name past rides)
+CLASS_LABELS = {'bike': 'Bike', 'ebike': 'E-bike', **{f: SEGMENT_FAMILY_LABELS[f] for f in SEGMENT_FAMILIES[1:]}}
+CLASS_ICONS = {'bike': '🚴', 'ebike': '⚡', **{f: SEGMENT_FAMILY_ICONS[f] for f in SEGMENT_FAMILIES[1:]}}
 _FOOT = {'walk', 'run', 'hike', 'trailrun', 'virtualrun'}      # Strava's "Trail Run" and "Virtual Run" squashed (_squash)
 
 
@@ -371,21 +385,23 @@ def from_type(type_key, sub=None):
 
 
 def segment_family(sport):
-    """'ride', 'foot' or None (no segments). Pedal and e-bike rides share the ride segments; an indoor ride or run has none: Zwift's London
-    and New York sit roughly on the real ones, and a treadmill has no track."""
+    """One of SEGMENT_FAMILIES, or None (no segments). Pedal and e-bike rides share the ride segments; an indoor ride, run or row has none: Zwift's
+    London and New York sit roughly on the real ones, and a treadmill has no track. A sport past rides and on foot is placed by its saved name, or
+    a device's name for it (from_type): Strava's "Alpine Ski", Garmin's resort_skiing."""
     s = _squash(sport)
     if is_virtual(sport):
         return None
     if s in _FOOT:
         return 'foot'
-    if not is_ride(sport):
-        return None
-    return 'ride'
+    if is_ride(sport):
+        return 'ride'
+    c = canonical(sport)
+    return _SEGMENT_SPORTS.get(c) or (None if c in _FAMILY_OF else _SEGMENT_SPORTS.get(from_type(sport)))
 
 
 def segment_class(sport, bike_kind=None):
-    """'bike', 'ebike', 'foot' or None (no segments). Anything ridden on an e-bike is an e-bike effort, whether the sport says so or the bike does
-    (services/gear.BIKE_KINDS 'ebike'). ebike_sql is the same test for a query."""
+    """'bike', 'ebike', the family past rides ('foot', 'snow', ...) or None (no segments). Anything ridden on an e-bike is an e-bike effort,
+    whether the sport says so or the bike does (services/gear.BIKE_KINDS 'ebike'). ebike_sql is the same test for a query."""
     fam = segment_family(sport)
     if fam != 'ride':
         return fam
@@ -399,7 +415,8 @@ def ebike_sql(sport='a.sportType', bike_kind='b.kind'):
 
 
 def class_sql(cls, sport='a.sportType', bike_kind='b.kind'):
-    """SQL that keeps one segment_class's efforts on a ride segment: 'bike' (pedal) or 'ebike'. Anything else ('foot', None: every effort) keeps all."""
+    """SQL that keeps one segment_class's efforts on a ride segment: 'bike' (pedal) or 'ebike'. Anything else ('foot', 'snow', ..., None: every
+    effort) keeps all: a segment's efforts are all of its own family."""
     if cls == 'ebike':
         return ebike_sql(sport, bike_kind)
     if cls == 'bike':

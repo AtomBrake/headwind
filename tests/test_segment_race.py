@@ -342,6 +342,25 @@ def test_a_race_on_foot(pair):
     assert c['icon'] == '🏃' and c['title'] == 'Fastest on 1 segment (on foot)' and c['sport'] == 'foot'
 
 
+def test_a_race_on_snow(pair):
+    """A family past rides and on foot races as on foot does: a ski and a snowboard race each other, a ride along the piste doesn't count, and the
+    race reaches a friend with its segment."""
+    tom, alex = pair
+    piste = on(tom, lambda d: add_segment(d, 'Red run', family='snow'))
+    on(tom, lambda d: add_ride(d, 'ski', '2026-10-05', up(9), sport='AlpineSki'))
+    on(tom, lambda d: add_ride(d, 'ride', '2026-10-05', up(6)))
+    assert start(tom, [piste], seg_class='foot') == 'A race on foot needs segments on foot.'
+    assert start(tom, [piste], seg_class='zorb') == 'Pick which sport the race is for.'
+    assert start(tom, [piste], seg_class='snow') is None
+    sync(alex, 'Tom')
+    join(alex)
+    assert on(alex, lambda d: d.execute("SELECT sport FROM Segment WHERE name='Red run'").fetchone()[0]) == 'snow'
+    on(alex, lambda d: add_ride(d, 'board', '2026-10-07', up(7), sport='Snowboard'))
+    assert race(alex)[0] == {1: [('Tom', secs(alex, 'f1_ski')), ('Alex', secs(alex, 'board'))]}
+    c = on(alex, lambda d: challenges.challenges(d, 1, today=TODAY)[0])
+    assert c['icon'] == '⛷️' and c['title'] == 'Fastest on 1 segment (snow)' and c['sport'] == 'snow'
+
+
 def test_in_a_race_of_three_the_third_gets_the_segments_from_a_joiners_line(trio):
     """Sam has the race from Tom; Sam then removes Tom, and the segment Tom's line brought goes with him. Alex's line still has the race and its
     segment's shape: Sam finds it again from that, as Alex's."""
@@ -808,6 +827,10 @@ def test_the_picker_keeps_the_order_and_the_class_of_the_segments_it_came_with(c
     assert 'value="foot" data-family="foot"' in page and 'value="foot" data-family="foot" data-hint="Runs, walks and hikes." selected' in page
     page = client.get('/challenges/new?kind=segments&segment=999').get_data(as_text=True)
     assert 'can’t be raced' in page
+    assert 'value="snow"' not in page and 'value="paddle"' not in page               # a family past ride and foot once it has segments
+    piste = in_app(client, lambda d: add_segment(d, 'Red run', family='snow', x=13000))
+    page = client.get(f'/challenges/new?kind=segments&segment={piste}').get_data(as_text=True)
+    assert 'value="snow" data-family="snow" data-hint="Ski, snowboard and snowshoe days." selected' in page and 'value="paddle"' not in page
     assert picker(client, '&'.join(f'segment={hill}' for _ in range(2)))['picks'] == [hill]
 
 
