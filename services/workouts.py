@@ -105,6 +105,8 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
                 act.get('averageSpeed'), act.get('averageHeartrate'), kcal, steps, act.get('startLat'), act.get('startLng'),
                 weather, source, kcal_raw, client_id])
     _streams.save(db, wid, act.get('streams'))
+    from services import originals
+    originals.keep(db, wid, originals.attach(act, 'gpx', data, 'recording.gpx'))     # the GPX the phone sent, when that's kept (Settings)
     if w and w.get('weatherTempC') is not None:          # the numbers too, for the activity page's weather card, not only the summary line
         from services.weather import save_weather
         save_weather(db, wid, w)

@@ -54,6 +54,7 @@ OWNED = {
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
     'ActivityPhoto': (_ACT, _BIN),
+    'ActivityOriginal': (_ACT, _BIN),                # the file it came in (services/originals.py)
     'BestEffort': (_ACT,),
     'BestEffortKm': (_ACT,),
     'SportEffort': (_ACT,),
@@ -184,6 +185,11 @@ def _photo(value):
     return [value, photos.thumb_name(value)] if photos.valid_name(value) else []
 
 
+def _original(value):
+    from services import originals
+    return [value] if originals.NAME_RE.match(value or '') else []
+
+
 def _gear(value):
     from services import gear
     return [value] if gear.valid_photo_name(value) else []
@@ -204,6 +210,7 @@ File = namedtuple('File', 'table column folder names')
 FILES = (
     File(RIDER, 'avatarPath', 'avatars', _avatar),
     File('ActivityPhoto', 'filename', 'rideimg', _photo),
+    File('ActivityOriginal', 'file', 'originals', _original),
     File('Bike', 'photo', 'bikeimg', _gear),
     File('Kit', 'photo', 'bikeimg', _gear),
     File('StravaExport', 'riderId', 'strava_exports', _export),

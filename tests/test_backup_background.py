@@ -156,8 +156,8 @@ def test_a_failed_run_shows_on_the_tasks_page_and_leaves_no_half_written_zip(set
     path, app = setup
     real = backup.files
 
-    def files(*a):
-        it = iter(real(*a))
+    def files(*a, **kw):
+        it = iter(real(*a, **kw))
         yield next(it)
         raise OSError('No space left on device')
     monkeypatch.setattr(backup, 'files', files)

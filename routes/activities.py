@@ -1,3 +1,4 @@
+import io
 import logging
 import json
 import re
@@ -321,7 +322,7 @@ def detail(rid):
     future_start = bool(activity['flagReason'] and _sanity.future_start(activity))
     from services import sport_guess as _sport_guess
     sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
-    return render_template('activity.html', friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=_photos.for_activity(get_db(), activity['id']), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
+    return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=_photos.for_activity(get_db(), activity['id']), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
@@ -539,67 +540,68 @@ def order_photos(rid):
     return ('', 204)
 
 
-def gpx_for(activity):
-    """(filename, GPX text) for an activity of any sport with a GPS track, or None. Point times are real UTC: the stored UTC start (startDate) when there is one,
-    else the local start converted (stamping the local time with a 'Z' put every summer ride an hour out, and a re-import beside its original)."""
-    from datetime import timedelta, timezone
-    from services.duplicates import instant
-    streams = {}
-    if activity['streams']:
-        try:
-            streams = json.loads(activity['streams'])
-        except Exception:
-            log.warning('Activity streams are not valid JSON', exc_info=True)
-    latlng     = (streams.get('latlng')    or {}).get('data') or []
-    altitude   = (streams.get('altitude')  or {}).get('data') or []
-    time_data  = (streams.get('time')      or {}).get('data') or []
-    if not latlng:
+def _send_text(text, name, mimetype):
+    """A file to download: send_file writes the name in both forms a browser reads (a plain one, and filename*= for a name in another alphabet)."""
+    from flask import send_file
+    return send_file(io.BytesIO(text.encode('utf-8')), mimetype=mimetype, as_attachment=True, download_name=name)
+
+
+def _original_menu(activity):
+    """What the ⋯ menu says about the activity's original file (services/originals.py): {'format': 'FIT' or None (not known before it's
+    fetched), 'where': 'kept' | 'garmin' | 'strava', 'changed': what's different here since, in words}, or None when there's none to give."""
+    from services import originals
+    db = get_db()
+    where = originals.source(db, activity)
+    if not where:
         return None
-    start_utc = activity['startDate'] if activity['startDate'] and str(activity['startDate']) != str(activity['startDateLocal']) else None
-    start_dt = (instant(start_utc + ('' if 'Z' in str(start_utc) or '+' in str(start_utc)[10:] else 'Z')) if start_utc
-                else instant(activity['startDateLocal']))
-    if start_dt is None:
-        from datetime import datetime
-        start_dt = datetime.now(timezone.utc)
-    start_dt = start_dt.astimezone(timezone.utc).replace(tzinfo=None)
+    row = originals.get(db, activity['id']) if where == 'kept' else None
+    return {'where': where, 'format': originals.LABEL.get(row['format']) if row else None,
+            'changed': originals.changes(row, activity) if row else None}
 
-    name_escaped = (activity['name'] or (sports.label(activity['sportType']) if activity['sportType'] else 'Activity')).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
-    lines = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<gpx version="1.1" creator="Headwind" xmlns="http://www.topografix.com/GPX/1/1">',
-        '  <trk>',
-        f'    <name>{name_escaped}</name>',
-        '    <trkseg>',
-    ]
-
-    for i, (lat, lng) in enumerate(latlng):
-        ele = altitude[i]  if i < len(altitude)  else None
-        t   = time_data[i] if i < len(time_data) else None
-        lines.append(f'      <trkpt lat="{lat}" lon="{lng}">')
-        if ele is not None:
-            lines.append(f'        <ele>{ele:.1f}</ele>')
-        if t is not None:
-            lines.append(f'        <time>{(start_dt + timedelta(seconds=t)).strftime("%Y-%m-%dT%H:%M:%SZ")}</time>')
-        lines.append('      </trkpt>')
-
-    lines += ['    </trkseg>', '  </trk>', '</gpx>']
-
-    safe = re.sub(r'[^\w\s-]', '', activity['name'] or 'ride').strip().replace(' ', '_')
-    filename = f"{str(activity['startDateLocal'])[:10]}_{safe}.gpx"
-
-    return filename, '\n'.join(lines)
+@bp.route('/<rid>/original')
+def export_original(rid):
+    """The file the activity came in, as it was (services/originals.fetch): kept here, else Garmin's upload, else the kept Strava export's."""
+    from flask import flash
+    from services import activity_export, friend_rides, originals
+    db = get_db()
+    a = db.execute('SELECT * FROM Activity WHERE id=?', [rid]).fetchone()
+    if not a or friend_rides.friend_of(db, rid):        # a friend's: its file is on their Headwind, not here or in this Garmin account
+        abort(404)
+    try:
+        o, _ = originals.fetch(db, a)
+    except Exception as e:
+        log.warning('Fetching the original file of %s failed', rid, exc_info=True)
+        flash(f'The original file could not be fetched: {e}', 'error')
+        return redirect(url_for('activities.detail', rid=rid))
+    if not o or not o.data:
+        flash('There is no original file for this activity.', 'error')
+        return redirect(url_for('activities.detail', rid=rid))
+    from flask import send_file
+    return send_file(io.BytesIO(o.data), mimetype=originals.MIME.get(o.fmt, 'application/octet-stream'), as_attachment=True,
+                     download_name=activity_export.filename(a, o.fmt))
 
 
 @bp.route('/<rid>/gpx')
 def export_gpx(rid):
-    from flask import Response
-    activity = query_db(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [rid], one=True)
-    out = gpx_for(activity) if activity else None
-    if not out:
+    """The activity as GPX (services/activity_export.gpx): any sport with a GPS track, a friend's too."""
+    from services import activity_export
+    a = activity_export.load(get_db(), rid)
+    text = activity_export.gpx(a) if a else None
+    if not text:
         abort(404)
-    filename, text = out
-    return Response(text, mimetype='application/gpx+xml', headers={'Content-Disposition': f'attachment; filename="{filename}"'})
+    return _send_text(text, activity_export.filename(a, 'gpx'), 'application/gpx+xml')
+
+
+@bp.route('/<rid>/tcx')
+def export_tcx(rid):
+    """The activity as TCX, with its laps: any recording, with GPS or without (an indoor ride, a treadmill run)."""
+    from services import activity_export
+    a = activity_export.load(get_db(), rid)
+    text = activity_export.tcx(a) if a else None
+    if not text:
+        abort(404)
+    return _send_text(text, activity_export.filename(a, 'tcx'), 'application/vnd.garmin.tcx+xml')
 
 
 @bp.route('/<rid>/delete', methods=['POST'])
@@ -694,29 +696,30 @@ def bulk_options():
 
 @bp.route('/bulk/download', methods=['POST'])
 def bulk_download():
-    """The picked rides that have a GPS track, as one zip of GPX files."""
-    import io
-    import zipfile
-    from flask import Response
-    ids = _bulk_ids()[:5000]
-    buf, names = io.BytesIO(), set()
-    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
-        for act_id in ids:
-            a = query_db(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [act_id], one=True)
-            out = gpx_for(a) if a else None
-            if not out:
-                continue
-            fname, text = out
-            stem, n = fname[:-4], 2
-            while fname in names:                       # two rides on one day with the same name
-                fname, n = f'{stem}_{n}.gpx', n + 1
-            names.add(fname)
-            z.writestr(fname, text)
-    if not names:
-        from flask import flash
-        flash('None of those have a GPS track to download.', 'error')
+    """The picked activities as one zip (services/activity_export.write_zip): a GPX of each one with a track, a TCX of each recorded without,
+    and activities.csv listing them all, a typed-in one (no file) included. Written to a temporary file beside the database, not held in memory."""
+    import tempfile
+    from flask import flash, send_file
+    from services import activity_export, downloads
+    ids = list(dict.fromkeys(_bulk_ids()))
+    if not ids:
         return redirect(_safe_back())
-    return Response(buf.getvalue(), mimetype='application/zip', headers={'Content-Disposition': 'attachment; filename="headwind-activities.zip"'})
+    if len(ids) > activity_export.MAX_PICKED:
+        flash(f'Download takes up to {activity_export.MAX_PICKED:,} activities at a time, and {len(ids):,} are picked. Pick fewer, or make '
+              'a zip of every activity under Backup in Settings.', 'error')
+        return redirect(_safe_back())
+    f = tempfile.TemporaryFile(dir=downloads.folder(current_app.config['DATABASE']))     # gone when closed: after it's sent, or here
+    try:
+        got = activity_export.write_zip(get_db(), ids, f)
+    except Exception:
+        f.close()
+        raise
+    if not got['files']:
+        f.close()
+        flash('None of those has a recording to download: ' + ('it was' if len(ids) == 1 else 'they were') + ' typed in.', 'error')
+        return redirect(_safe_back())
+    f.seek(0)
+    return send_file(f, mimetype='application/zip', as_attachment=True, download_name='headwind-activities.zip')
 
 
 @bp.route('/flagged/delete-blips', methods=['POST'])

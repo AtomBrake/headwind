@@ -792,6 +792,8 @@ def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed
                 parsed.get('averageHeartrate'), cal_adj, parsed.get('startLat'), parsed.get('startLng'), source, cal_raw]).rowcount
     if added:
         _streams.save(db, wid, parsed.get('streams'))
+        from services import originals
+        originals.keep(db, wid, parsed)                     # Garmin's upload, when that's kept (Settings)
     save_laps(db, wid, parsed.get('laps'))
     workouts.refresh_derived(db, wid)                     # a run gets its best times and run-segment efforts
     from services import duplicates, gear
@@ -850,6 +852,9 @@ def read_recording(api, a):
     try:
         parsed = parse_fit(file_bytes) if file_name.lower().endswith('.fit') else parse_activity_file(file_name, file_bytes)
         err = None if parsed else 'no data in the file'
+        if parsed:
+            from services import originals                  # Garmin's upload as it is, for services/originals.keep once it's saved
+            originals.attach(parsed, file_name.lower().rsplit('.', 1)[-1], file_bytes, _os.path.basename(file_name))
     except Exception as e:
         parsed, err = None, e
     return (garmin_window(parsed, a), None) if parsed else (None, ('parse', f'{file_name}: {err}'))
@@ -1006,6 +1011,8 @@ def save_activity(db, api, a, rider_id):
         ]).rowcount
         if added:                                               # not one already here (ON CONFLICT DO NOTHING)
             _streams.save(db, db_id, parsed.get('streams'))
+            from services import originals
+            originals.keep(db, db_id, parsed)                   # Garmin's upload, when that's kept (Settings)
     except Exception as e:
         return 'insert', e
     save_laps(db, db_id, parsed.get('laps'))

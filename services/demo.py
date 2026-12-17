@@ -59,7 +59,7 @@ ALLOWED_WRITES = {
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
     'friends.connect_relay', 'friends.connect_answer',
-    'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
+    'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
     'tasks.index', 'tasks.background', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
@@ -70,7 +70,7 @@ DENIED_ENDPOINTS = {
 # reads checked as safe to show anyone: pages and APIs over the demo's own made-up data. Add a new page here only after looking at what it shows.
 SAFE_READS = {
     'about.index',
-    'activities.bulk_options', 'activities.detail', 'activities.export_gpx', 'activities.photo', 'activities.view_duplicate',
+    'activities.bulk_options', 'activities.detail', 'activities.export_gpx', 'activities.export_tcx', 'activities.photo', 'activities.view_duplicate',
     'ai_page.count', 'ai_page.index',
     'api_v1.activity_detail', 'api_v1.activity_list', 'api_v1.health_summary', 'api_v1.live', 'api_v1.overview', 'api_v1.perform',
     'api_v1.goals_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.today', 'api_v1.zwift_map',

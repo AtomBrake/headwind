@@ -588,6 +588,19 @@ def sniff(data: bytes):
     return None
 
 
+class Original:
+    """A file as it came in, carried on a parsed activity (act['_original']) until it's saved, for services/originals.keep. Short when
+    printed: an act is logged and fingerprinted (services/reimport.fingerprint) as text."""
+    __slots__ = ('fmt', 'data', 'name')
+
+    def __init__(self, fmt, data, name=None):
+        import os
+        self.fmt, self.data, self.name = fmt, data, os.path.basename(name or '') or None
+
+    def __repr__(self):
+        return f'<{self.fmt} file, {len(self.data or b"")} bytes>'
+
+
 def parse_activity_file(name, data: bytes, strava_export=False):
     """Parse an activity file (data already gunzipped) by its extension: .gpx / .fit / .tcx, optionally .gz. strava_export: a file named in a
     Strava export's activities.csv, which may also be a recording from Strava's own app (.json: parse_strava_app_json) or a FIT file under
@@ -596,12 +609,14 @@ def parse_activity_file(name, data: bytes, strava_export=False):
     n = name.lower()
     if n.endswith('.gz'):
         n = n[:-3]
+    kind = None
     if n.endswith('.json'):
         act = parse_strava_app_json(data) if strava_export else None
     else:
         kind = next((k for k in ('gpx', 'fit', 'tcx') if n.endswith('.' + k)), None) or (sniff(data) if strava_export else None)
         act = {'gpx': parse_gpx, 'fit': parse_fit, 'tcx': parse_tcx}[kind](data) if kind else None
     if act:
+        act['_original'] = Original(kind or 'json', data, n)   # the file as it came, kept once it's saved (services/originals.keep)
         from services.zwift import indoor_sport
         act['sportType'] = indoor_sport(act.get('sportType'), act.get('startLat'), act.get('startLng'))
         if act.get('sportGuess'):

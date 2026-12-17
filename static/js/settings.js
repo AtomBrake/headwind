@@ -449,14 +449,15 @@ function featureGroup(box) {
 })();
 
 // ── Backup ──
-// A backup being made: the page reloads when it's ready
+// A backup, or the zip of every activity, being made: the page reloads when it's ready
 document.querySelectorAll('[data-poll]').forEach(function (el) {
   (function poll() {
     setTimeout(function () {
       fetch(el.dataset.poll).then(function (r) { return r.json(); })
         .then(function (s) {
           if (s.state !== 'running') { location.reload(); return; }
-          if (s.progress) document.getElementById('backupProgress').textContent = s.progress;
+          var shown = el.querySelector('[data-progress]');
+          if (s.progress && shown) shown.textContent = s.progress;
           poll();
         })
         .catch(poll);

@@ -181,7 +181,8 @@ def index():
     from version import __version__
     build = versions.build()
     from services import tz
-    from services import backup, downloads, garmin, tasks
+    from services import activity_export, backup, downloads, garmin, originals, tasks
+    kept_n, kept_bytes = originals.usage(get_db())           # the activities' original files, said on the Backup card
     last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
     from services import contacts, favourites, features, mail, notify, periods, privacy_zones, whose
     rid = whose.rider_id()
@@ -190,7 +191,9 @@ def index():
                            claude_models=CLAUDE_MODELS, garmin_on=garmin.connected(s),
                            current_username=current_username, min_password=credentials.MIN_PASSWORD, build=build,
                            app_version=__version__, release_channel=release_channel(s), release_channels=versions.CHANNELS,
-                           image_tags=versions.IMAGE_TAG, backup_job=downloads.status(backup.KIND),
+                           image_tags=versions.IMAGE_TAG, backup_job=downloads.status(backup.KIND), export_job=downloads.status(activity_export.KIND),
+                           originals_kept=kept_n, originals_size=downloads.size_text(kept_bytes) if kept_n else None,
+                           keep_originals=s is None or s['keepOriginals'] is None or bool(s['keepOriginals']),
                            last_backup=last_backup if last_backup and last_backup['status'] == 'done' else None,
                            address=external_url.describe(s), browser_url=request.host_url.rstrip('/'),
                            favourite_choices=favourites.grouped(get_db(), rid, favourites.parse(s['favouriteSports'] if s else None), whole=True) if rid else None,
@@ -846,7 +849,8 @@ def backup_export():
     """Start making the whole database and its photos into one zip (services/backup.build), in the background (services/downloads.py):
     on a big database it takes minutes, longer than a proxy waits. The card, and the pill on every page, offer the download when it's ready.
     `secrets` adds the key the saved keys and passwords are encrypted with (services/vault.py), so a restore on another server keeps them:
-    and so does anyone else who gets the zip. The key goes only inside the zip, so it's deleted with it."""
+    and so does anyone else who gets the zip. The key goes only inside the zip, so it's deleted with it. `originals` adds the file each
+    activity came in (services/originals.py)."""
     from services import backup, downloads
     db = _db_path()
     if not db or not Path(db).exists():
@@ -855,7 +859,7 @@ def backup_export():
     key = vault.key_path() if request.form.get('secrets') else None
     avatar_dir = _avatar_dir()
     name = f"headwind-backup{'-with-secrets' if key else ''}-{datetime.now():%Y-%m-%d}.zip"
-    started = downloads.start(backup.KIND, 'Backup', {'database': db, 'avatars': avatar_dir, 'key': key},
+    started = downloads.start(backup.KIND, 'Backup', {'database': db, 'avatars': avatar_dir, 'key': key, 'originals': bool(request.form.get('originals'))},
                               name, '/settings#backup', url_for('settings.backup_download', name=name), notify=True)
     if not started:
         flash('A backup is already being made: it will be offered here when it\'s ready.', 'error')
@@ -887,6 +891,66 @@ def backup_delete():
     from services import backup, downloads
     downloads.discard(backup.KIND)
     return redirect('/settings#backup')
+
+
+@bp.route('/originals', methods=['POST'])
+def originals_setting():
+    """Keep the file each activity came in, or not (services/originals.py). Turning it off keeps the ones already kept, until Delete them."""
+    from services import originals
+    db = get_db()
+    on = '1' in request.form.getlist('keep')            # the box ticked, after the hidden 0 that stands for it unticked
+    originals.set_enabled(db, on)
+    db.commit()
+    flash('Each new activity\'s original file is kept.' if on else 'New activities\' original files aren\'t kept now. The ones already kept stay '
+          'until you delete them.', 'success')
+    return redirect('/settings#originals')
+
+
+@bp.route('/originals/delete', methods=['POST'])
+def originals_delete():
+    from services import originals
+    n = originals.delete_all(get_db())
+    flash(f"Deleted {n:,} original file{'' if n == 1 else 's'}. The activities are as they were.", 'success')
+    return redirect('/settings#originals')
+
+
+@bp.route('/activities/export', methods=['POST'])
+def activities_export():
+    """Start a zip of every one of the owner's activities as files (services/activity_export: GPX, TCX and activities.csv), in the background
+    as the backup is, for another app or to keep: the backup goes back only into a Headwind."""
+    from services import activity_export, downloads, whose
+    name = f'headwind-activities-{datetime.now():%Y-%m-%d}.zip'
+    if not downloads.start(activity_export.KIND, 'Activities export', {'rider': whose.rider_id()}, name, '/settings#export-activities',
+                           url_for('settings.activities_export_download', name=name), notify=True):
+        flash('The activities are already being exported: the zip will be offered here when it\'s ready.', 'error')
+    return redirect('/settings#export-activities')
+
+
+@bp.route('/activities/export/status')
+def activities_export_status():
+    from services import activity_export, downloads
+    return jsonify(downloads.status(activity_export.KIND))
+
+
+@bp.route('/activities/export/download/<name>')
+def activities_export_download(name):
+    """The finished zip, by the name its job gave it: never a path from the request."""
+    from services import activity_export, downloads
+    made = downloads.ready(activity_export.KIND)
+    if not made:
+        flash('That export is no longer kept: make it again.', 'error')
+        return redirect('/settings#export-activities')
+    if name != made[1]:
+        abort(404)
+    downloads.dismiss(activity_export.KIND)
+    return send_file(made[0], mimetype='application/zip', as_attachment=True, download_name=made[1])
+
+
+@bp.route('/activities/export/delete', methods=['POST'])
+def activities_export_delete():
+    from services import activity_export, downloads
+    downloads.discard(activity_export.KIND)
+    return redirect('/settings#export-activities')
 
 
 @bp.route('/backup/import', methods=['POST'])

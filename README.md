@@ -40,7 +40,7 @@ It runs on a Raspberry Pi, a NAS, a spare PC or a VPS. Your data lives in one SQ
 
 **Design principles**
 
-- **Yours.** One folder of data. Export any activity as GPX, back up everything as one zip, no lock-in.
+- **Yours.** One folder of data. Export any activity as GPX or TCX, or all of them with a CSV of the list, back up everything as one zip, no lock-in.
 - **Quiet.** No account, no analytics, no ads, and nothing sent back to the developer.
 - **One person per instance.** Your stats, your PRs, your coaching, and one login. Someone else needs a Headwind of their own, a second container beside yours ([how](docs/INSTALL.md#a-headwind-for-a-second-person)), and you link the two as friends.
 - **Honest.** It's a beta; this README lists what's rough. The AI coach is deliberately blunt rather than flattering.
