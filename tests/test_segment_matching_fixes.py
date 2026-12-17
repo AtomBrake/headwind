@@ -1,6 +1,7 @@
 """Impossible segment times (0.7.7): loop segments that collapsed to a few metres, short segments whose ends are close, the close matcher on short
 segments and on a straighter line nearby, impossible speeds, a speed floor that drops on a climb and leaves out the stops, waits at a segment's
-ends, another way between the same ends, GPS and time streams out of step, and Strava segments given the wrong family.
+ends, another way between the same ends, GPS and time streams out of step, Strava segments given the wrong family, and a Strava segment's
+shape as the median of the passes along it.
 Throwaway DB, synthetic tracks."""
 import json
 from datetime import datetime, timedelta, timezone
@@ -338,6 +339,157 @@ def test_a_strava_segment_takes_the_family_most_activities_along_it_have(db):
                                 'Ending Latitude': at(1000, 0)[0], 'Ending Longitude': at(1000, 0)[1]}])
     assert len(out['created']) == 1
     assert db.execute('SELECT sport FROM Segment').fetchone()[0] == 'foot'
+
+
+# ── A Strava segment's shape from several passes ────────────────
+
+def ends(name='Lane', source='not-here', x1=1000):
+    return {'Segment Name': name, 'Activity ID': source, 'Starting Latitude': at(0, 0)[0], 'Starting Longitude': at(0, 0)[1],
+            'Ending Latitude': at(x1, 0)[0], 'Ending Longitude': at(x1, 0)[1]}
+
+
+def north_of(pt):
+    """Metres north of LAT0 of a [lat, lng] point."""
+    return (pt[0] - LAT0) / M_LAT
+
+
+def climbing(st, gain):
+    """The streams with an altitude stream rising steadily by `gain` metres."""
+    n = len(st['latlng']['data'])
+    return {**st, 'altitude': {'data': [100 + gain * i / (n - 1) for i in range(n)]}}
+
+
+def test_an_averaged_shape_lies_between_the_passes_and_ignores_a_detour():
+    passes = [S.shape_from_streams(walk([(-100, y), (1100, y)], speed=6), at(0, 0), at(1000, 0)) for y in (4, -3, 1)]
+    detour = S.shape_from_streams(walk([(-100, 0), (400, 0), (500, 150), (600, 0), (1100, 0)], speed=6), at(0, 0), at(1000, 0))
+    (poly, dist, _), ref = S.average_shape([detour] + passes)
+    assert ref != 0                                                       # the detour agrees with no other pass: it isn't the reference
+    assert all(-3 <= north_of(p) <= 4 for p in poly)                      # between the passes, nowhere near the detour's 150 m
+    assert all(abs(north_of(p) - 1) < 1.5 for p in poly[5:-5])            # the middle of the three, all along
+    assert 990 < dist < 1010
+
+
+def test_one_pass_wandering_off_doesnt_move_the_averaged_line():
+    straight = [walk([(-100, y), (1100, y)], speed=6) for y in (0, 1, -1)]
+    wander = walk([(-100, 0), (450, 0), (500, 15), (550, 0), (1100, 0)], speed=6)    # 15 m off for a moment: GPS under trees
+    passes = [S.shape_from_streams(st, at(0, 0), at(1000, 0)) for st in [wander] + straight]
+    (poly, _, _), _ = S.average_shape(passes, ref=0)                      # even when it's the reference
+    assert max(abs(north_of(p)) for p in poly) < 2
+
+
+def test_a_noisy_altimeter_doesnt_climb_a_descent_and_a_flat_one_doesnt_flatten_a_climb():
+    import random
+
+    def pass_with(alt):
+        st = walk([(-100, 0), (1100, 0)], speed=6)
+        st['altitude'] = {'data': [alt(j, len(st['latlng']['data'])) for j in range(len(st['latlng']['data']))]}
+        return S.shape_from_streams(st, at(0, 0), at(1000, 0), rise=True)
+    noisy = [pass_with(lambda j, n, r=random.Random(i): 300 - 60 * j / n + r.uniform(-4, 4)) for i in range(3)]   # 2011's phones, down a hill
+    clean = pass_with(lambda j, n: 300 - 60 * j / n)
+    (_, _, gain), _ = S.average_shape(noisy + [clean], ref=0)
+    assert min(p[2] for p in noisy) > 60 and gain == 0                    # the clean track's: it climbs nothing on the way down
+    up = [pass_with(lambda j, n: 100 + 60 * j / n) for _ in range(2)]
+    flat = pass_with(lambda j, n: 100)
+    (_, _, gain), _ = S.average_shape([flat] + up, ref=0)
+    assert 45 < gain < 55                                                 # the rise of most of them, not the flat one's 0
+
+
+def test_a_stub_through_two_close_end_zones_isnt_averaged_in():
+    full = [S.shape_from_streams(walk([(-100, y), (160, y)], speed=6), at(0, 0), at(60, 0), rise=True) for y in (0, 2, -2)]
+    stubs = [([at(30 - n / 2, 0), at(30 + n / 2, 0)], float(n), 0.0, None) for n in (4, 8, 14)]   # 50 m end zones overlap at 60 m
+    (poly, dist, _), ref = S.average_shape(stubs + full)
+    assert ref >= 3 and 50 < dist < 65                                     # a fix every 6 m: cut within a step of each end
+
+
+def test_a_strava_segment_is_the_median_of_the_passes_here(db):
+    add(db, 'r1', climbing(walk([(-100, 0), (450, 0), (500, 18), (550, 0), (1100, 0)], speed=6), 30), day='2026-09-05')   # the newest wanders
+    for i, (y, gain) in enumerate(((3, 28), (-3, 26), (1, 40)), 2):
+        add(db, f'r{i}', climbing(walk([(-100, y), (1100, y)], speed=6), gain), day=f'2026-09-0{5 - i}')
+    out = S.import_strava(db, [ends()])
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [out['created'][0]]).fetchone()
+    poly = json.loads(seg['polyline'])
+    assert max(abs(north_of(p)) for p in poly) < 3.5                      # r1's 18 m wander is not in it
+    assert 990 < seg['distanceM'] < 1010
+    assert 23 <= seg['elevationGainM'] <= 25.5                            # the median rise of 30, 28, 26 and 40 over 1200 m, cut to 1000 m
+
+
+def test_a_detour_newest_is_not_a_strava_segments_line(db):
+    add(db, 'detour', walk([(-100, 0), (400, 0), (500, 150), (600, 0), (1100, 0)], speed=6), day='2026-09-09')
+    add(db, 'a', walk([(-100, 2), (1100, 2)], speed=6), day='2026-09-01')
+    add(db, 'b', walk([(-100, -2), (1100, -2)], speed=6), day='2026-09-02')
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [S.import_strava(db, [ends()])['created'][0]]).fetchone()
+    assert seg['sourceActivityId'] in ('a', 'b')
+    assert max(abs(north_of(p)) for p in json.loads(seg['polyline'])) < 3
+    assert seg['distanceM'] < 1010
+
+
+def test_the_line_a_strava_segment_was_made_on_wins(db):
+    add(db, 'mine', walk([(-100, 0), (300, 0), (350, 40), (650, 40), (700, 0), (1100, 0)], speed=6), day='2026-08-01')   # the path 40 m north
+    for i in range(3):                                                    # the road, ridden more often since
+        add(db, f'road{i}', walk([(-100, 0), (1100, 0)], speed=6), day=f'2026-09-0{i + 1}')
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [S.import_strava(db, [ends(source='mine')])['created'][0]]).fetchone()
+    assert seg['sourceActivityId'] == 'mine'
+    assert max(north_of(p) for p in json.loads(seg['polyline'])) > 35     # its path, not the road
+
+
+LEFT = [(-100, 0), (100, 0), (150, 14), (850, 14), (900, 0), (1100, 0)]       # two lines down a hill, 14 m apart, from one start to one finish
+RIGHT = [(-100, 0), (1100, 0)]
+
+
+def test_passes_down_a_line_beside_it_dont_move_a_strava_segment_onto_that_line(db):
+    add(db, 'mine', walk(LEFT, speed=6), day='2026-08-01')                 # the left line
+    for i in range(4):                                                    # the right line, 14 m off, ridden more often since; one has GPS drift
+        add(db, f'right{i}', walk([(-100, 0), (100, 0), (150, 0 + (3 if i == 0 else 0)), (850, 0), (900, 0), (1100, 0)], speed=6),
+            day=f'2026-09-0{i + 1}')
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [S.import_strava(db, [ends(source='mine')])['created'][0]]).fetchone()
+    poly = json.loads(seg['polyline'])
+    assert all(abs(north_of(p) - 14) < 2 for p in poly if 200 < (p[1] - LNG0) / M_LNG < 800)    # on the left line all the way
+
+
+def test_with_no_creator_the_line_most_passes_take_is_the_segment(db):
+    for i in range(3):
+        add(db, f'left{i}', walk([(-100, 0), (100, 0), (150, 14), (850, 14), (900, 0), (1100, 0)], speed=6), day=f'2026-08-0{i + 1}')
+    for i in range(2):                                                    # the newest two took the other line
+        add(db, f'right{i}', walk([(-100, 0), (1100, 0)], speed=6), day=f'2026-09-0{i + 1}')
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [S.import_strava(db, [ends()])['created'][0]]).fetchone()
+    assert seg['sourceActivityId'].startswith('left')
+    poly = json.loads(seg['polyline'])
+    assert all(abs(north_of(p) - 14) < 2 for p in poly if 200 < (p[1] - LNG0) / M_LNG < 800)
+
+
+def test_two_strava_segments_with_the_same_ends_down_different_lines_are_both_imported(db):
+    for i in range(3):
+        add(db, f'left{i}', walk(LEFT, speed=6), day=f'2026-08-0{i + 1}')
+        add(db, f'right{i}', walk(RIGHT, speed=6), day=f'2026-09-0{i + 1}')
+    out = S.import_strava(db, [ends('Left line', 'left0'), ends('Right line', 'right0')])
+    assert len(out['created']) == 2 and out['existing'] == 0
+    for name, y in (('Left line', 14), ('Right line', 0)):
+        poly = json.loads(db.execute('SELECT polyline FROM Segment WHERE name=?', [name]).fetchone()[0])
+        assert all(abs(north_of(p) - y) < 2 for p in poly if 200 < (p[1] - LNG0) / M_LNG < 800)
+    S.scan_all_activities(db)
+    took = {r[0]: r[1] for r in db.execute("SELECT e.activityId, s.name FROM SegmentEffort e JOIN Segment s ON s.id = e.segmentId")}
+    assert took == {**{f'left{i}': 'Left line' for i in range(3)}, **{f'right{i}': 'Right line' for i in range(3)}}
+
+
+def test_importing_an_export_again_reads_one_track_a_row(db, monkeypatch):
+    for i in range(4):
+        add(db, f'r{i}', walk([(-100, i), (1100, i)], speed=6), day=f'2026-09-0{i + 1}')
+    rows = [ends('Lane', 'r0')]
+    assert len(S.import_strava(db, rows)['created']) == 1
+    calls = []
+    real = S.shape_from_streams
+    monkeypatch.setattr(S, 'shape_from_streams', lambda *a, **k: calls.append(1) or real(*a, **k))
+    assert S.import_strava(db, rows) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0}
+    assert len(calls) == 1
+
+
+def test_only_passes_of_the_made_on_activitys_family_are_averaged(db):
+    add(db, 'run', walk([(-100, 0), (1100, 0)], speed=3), 'Run', '2026-08-01')
+    for i in range(3):
+        add(db, f'ride{i}', walk([(-100, 15), (1100, 15)], speed=7), day=f'2026-09-0{i + 1}')     # one line with it, 15 m off
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [S.import_strava(db, [ends(source='run')])['created'][0]]).fetchone()
+    assert seg['sport'] == 'foot'
+    assert max(abs(north_of(p)) for p in json.loads(seg['polyline'])) < 1
 
 
 def test_a_ride_segment_at_the_same_ends_does_not_stop_a_foot_one(db):
