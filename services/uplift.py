@@ -12,7 +12,8 @@ efforts, and its page shows it as runs instead.
   none of it here. The figures from before are kept in Activity.upliftRaw.
 - refresh(db, act_id, fresh): after something wrote new figures over an uplift day's (an import accepted, a repair), those become the recorded
   ones and the day is worked out again.
-- runs(streams, spans): the day as runs, for the page.
+- runs(streams, spans, efforts): the day as runs, for the page: which line each took is found as segment efforts are (services/segments),
+  and a run that rode a segment is named after it.
 - lift_mask(times, spans) for anything that has to skip the lift stretches (services/segments.match_activity).
 - note(db, act_id) / fill(db): whether suggest() offers each ride and ski day, kept in UpliftGuess so the activity lists can find the days that
   might be uplift days (services/activity_filters: uplift=maybe) without reading every track."""
@@ -38,7 +39,8 @@ SUGGEST_MIN_LIFTS = 2
 SUGGEST_MIN_GAIN_M = 300
 SUGGEST_SHARE = 0.4         # of the day's climbing, so a ride with two odd altitude jumps among real climbs isn't offered
 RUN_MIN_DROP_M = 30         # a run is a descent of at least this between two lifts
-SAME_TRAIL_M = 150          # two runs that start and end within this of each other are the same line
+SAME_LINE_SHARE = 0.8       # a run is down another's line when that line is at least this share of its length (_same_line)
+SEGMENT_SHARE = 0.5         # a run is a segment's trail when the segment is at least this share of it (_segment_of)
 GUESS_VERSION = 1           # how UpliftGuess rows are made: bump it when climbs() or suggest() change, and every guess is made again
 _GUESS_BATCH = 50           # activities read at a time while filling: streams are large
 COLUMNS = ('distance', 'movingTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed', 'calories', 'caloriesRaw')
@@ -372,11 +374,14 @@ def refresh(db, act_id, fresh=None):
     _write(db, act_id, _figures(raw, shares(stream_store.load(db, act_id), spans)), upliftRaw=json.dumps(raw))
 
 
-def runs(streams, spans):
-    """The day between its lifts: {'runs': [{n, t, secs (moving), drop_m, dist_m, mps, top_mps, trail, best}], 'lift_secs' (on the lifts, from
-    the bottom of each to its top), 'ride_secs' (moving off them), 'drop_m', 'lifts'}. A run is the stretch between two lifts (or before the
-    first, after the last) that drops RUN_MIN_DROP_M or more. Runs that start and end in the same places are the same trail ('A', 'B', ...);
-    `best` marks the fastest of a trail ridden more than once. None without a track or lifts."""
+def runs(streams, spans, efforts=()):
+    """The day between its lifts: {'runs': [{n, t, secs (moving), drop_m, dist_m, mps, top_mps, i0, i1, trail, segment, best}], 'lift_secs'
+    (on the lifts, from the bottom of each to its top), 'ride_secs' (moving off them), 'drop_m', 'lifts'}. A run is the stretch between two
+    lifts (or before the first, after the last) that drops RUN_MIN_DROP_M or more; i0 and i1 are its first and last points in the streams,
+    without the standing about at the top and the bottom (what a segment made from it would cover). `trail` and `segment` say which line it
+    took (_trails): a segment's name, or a letter shared with the runs down the same line; `best` marks the fastest of a line ridden more than
+    once. `efforts`: the activity's segment efforts ({segmentId, name, distanceM, startSecs, elapsedSecs}), for the names. None without a
+    track or lifts."""
     t = _data(streams, 'time')
     alt = _smooth(_data(streams, 'altitude')[:len(t)])
     if len(t) < 10 or len(alt) < len(t) or not spans:
@@ -409,45 +414,116 @@ def runs(streams, spans):
         dist = sum(tr.step[i] for i in mv)
         if len(vel) >= len(t):
             top = max((v for v in vel[lo:hi + 1] if v is not None), default=None)
+        i0, i1 = (mv[0] - 1, mv[-1]) if mv else (lo, hi)
         out.append({'n': len(out) + 1, 't': t[lo] - t[0], 'secs': secs, 'drop_m': round(drop), 'dist_m': round(dist),
-                    'mps': dist / secs if secs else None, 'top_mps': top, 'trail': None, 'best': False,
-                    '_ends': (ll[lo], ll[hi]) if ll and ll[lo] and ll[hi] else None})
+                    'mps': dist / secs if secs else None, 'top_mps': top, 'i0': i0, 'i1': i1, 'trail': None, 'segment': None,
+                    'best': False, '_window': (t[lo], t[hi])})
     if not out:
         return None
-    _trails(out)
+    _trails(out, ll, t, efforts)
     lift_secs = sum(b - a for a, b in spans)
     return {'runs': out, 'lift_secs': lift_secs, 'ride_secs': sum(r['secs'] for r in out), 'drop_m': sum(r['drop_m'] for r in out),
             'lifts': len(spans)}
 
 
-def _trails(out):
-    groups = []
-    for r in out:
-        ends = r.pop('_ends')
-        if not ends:
+def _run_track(ll, t, r):
+    """Run r's points with a place and a time: (latlng, time), as services/segments reads a track."""
+    pts = [(p, s) for p, s in zip(ll[r['i0']:r['i1'] + 1], t[r['i0']:r['i1'] + 1])
+           if isinstance(p, (list, tuple)) and len(p) >= 2 and None not in (p[0], p[1], s)]
+    return [p for p, _ in pts], [s for _, s in pts]
+
+
+def _run_line(n, pts):
+    """A run as services/segments matches a track against a segment: its ends, length and shape. None for one too short to have a line."""
+    from services import segments
+    shape = segments.clean_polyline([list(p[:2]) for p in pts]) if len(pts) >= 10 else None
+    if not shape:
+        return None
+    return {'id': n, 'startLat': shape[0][0], 'startLng': shape[0][1], 'endLat': shape[-1][0], 'endLng': shape[-1][1], 'sport': 'ride',
+            'distanceM': sum(segments._fast_m(a[0], a[1], b[0], b[1]) for a, b in zip(pts, pts[1:])), 'elevationGainM': None,
+            'polyline': json.dumps(shape)}
+
+
+def _same_line(track, own, line, pool):
+    """Did a run (its _run_track and _run_line) go down this line, another run's, as a ride goes along a segment: services/segments' exact
+    matcher, else its close one (each run starts and stops where the lifts put it, never quite where the other did), with the other lines
+    between the same ends as its siblings. The line must also be most of the run (SAME_LINE_SHARE of its length), so a run that only shared a
+    stretch of it isn't on it."""
+    from services import segments
+    if line['distanceM'] < SAME_LINE_SHARE * own['distanceM']:
+        return False
+    streams = {'latlng': {'data': track[0]}, 'time': {'data': track[1]}}
+    sib = segments.siblings_of(line, pool)
+    return bool(segments.match_segment_efforts(streams, line, sib) or segments.match_segment_close_efforts(streams, line, sib))
+
+
+def _segment_of(r, efforts):
+    """The segment run r rode, when one of its efforts lies in the run and is at least SEGMENT_SHARE of it (the longest such): the run is
+    then that trail. None for none."""
+    a, b = r.pop('_window')
+    best = None
+    for e in efforts or ():
+        s, secs = e['startSecs'], e['elapsedSecs']
+        if s is None or not secs or not e['distanceM'] or e['distanceM'] < SEGMENT_SHARE * (r['dist_m'] or 0):
             continue
-        for g in groups:
-            if _hav(g[0][0], ends[0]) <= SAME_TRAIL_M and _hav(g[0][1], ends[1]) <= SAME_TRAIL_M:
-                g[1].append(r)
-                break
+        inside = min(b, s + secs) - max(a, s)            # an estimated time (a close match) can run on a little past the run's end
+        if inside >= 0.9 * secs and (best is None or e['distanceM'] > best['distanceM']):
+            best = e
+    return best
+
+
+def _trails(out, ll, t, efforts=()):
+    """Which line each run took. Runs are grouped as services/segments matches rides to a segment (_same_line): each run against the first
+    run of each line so far, so two trails off one lift to one bottom station stay apart, and runs down the same one with a different wait
+    at the top or ride to the queue are one. A run that rode a segment (_segment_of) takes its name, and so do the others down its line;
+    runs on one segment are one line, whatever they did before and after it. A line ridden more than once without a segment gets a letter.
+    The fastest run of a line is its `best`: by the segment's time where it has one, else by moving time."""
+    lines = []                                          # [(first run's line, [runs])]
+    for r in out:
+        r['_own'] = _segment_of(r, efforts)
+        track = _run_track(ll, t, r) if ll else ([], [])
+        line = _run_line(r['n'], track[0])
+        hit = None
+        if line:
+            pool = [ln for ln, _ in lines if ln]
+            hit = next((g for g in lines if g[0] and _same_line(track, line, g[0], pool)), None)
+        if hit:
+            hit[1].append(r)
         else:
-            groups.append((ends, [r]))
+            lines.append((line, [r]))                   # a run with no track to compare is a line of its own
+    groups = {}
+    for k, (_, rs) in enumerate(lines):
+        own = [r['_own'] for r in rs if r['_own']]
+        common = max(own, key=lambda e: sum(1 for x in own if x['segmentId'] == e['segmentId'])) if own else None
+        for r in rs:
+            seg = r['_own'] or common
+            groups.setdefault(('segment', seg['segmentId']) if seg else ('line', k), []).append((r, seg))
     letter = 0
-    for _, rs in groups:
+    for key, rs in sorted(groups.items(), key=lambda kv: kv[1][0][0]['n']):
+        if key[0] == 'segment':
+            for r, seg in rs:
+                r['trail'], r['segment'] = seg['name'], seg['segmentId']
+        elif len(rs) > 1:
+            name = chr(ord('A') + letter) if letter < 26 else str(letter + 1)
+            letter += 1
+            for r, _ in rs:
+                r['trail'] = name
         if len(rs) < 2:
             continue
-        name = chr(ord('A') + letter) if letter < 26 else str(letter + 1)
-        letter += 1
-        for r in rs:
-            r['trail'] = name
-        best = min((r for r in rs if r['secs']), key=lambda r: r['secs'], default=None)
-        if best:
-            best['best'] = True
+        if key[0] == 'segment':                         # the segment's own times, where the run has one
+            timed = [(r['_own']['elapsedSecs'], r) for r, _ in rs if r['_own'] and r['_own']['segmentId'] == key[1]]
+        else:
+            timed = [(r['secs'], r) for r, _ in rs if r['secs']]
+        if timed:
+            min(timed, key=lambda x: x[0])[1]['best'] = True
+    for r in out:
+        r.pop('_own', None)
 
 
 def page(db, activity, streams):
     """What the activity page's uplift card needs, or None for a sport it isn't for or a track it can't read: {'state' (None never said, 1, 0),
-    'suggest', 'climbs' (each with `ticked`: counted as a lift now), 'runs' (runs() for an uplift day), 'raw' (the recorded figures, on one)}."""
+    'suggest', 'climbs' (each with `ticked`: counted as a lift now), 'runs' (runs() for an uplift day, its runs named after the segments
+    they rode), 'raw' (the recorded figures, on one)}."""
     if not applies(activity['sportType']) or not streams:
         return None
     found = climbs(streams, activity['sportType'])
@@ -458,7 +534,18 @@ def page(db, activity, streams):
     if not found and state != 1:
         return None
     return {'state': state, 'suggest': state is None and suggest(found, activity['sportType']), 'climbs': found,
-            'runs': runs(streams, spans) if state == 1 else None, 'raw': _raw(activity) if state == 1 else None}
+            'runs': runs(streams, spans, efforts(db, activity['id'])) if state == 1 else None, 'raw': _raw(activity) if state == 1 else None}
+
+
+def efforts(db, act_id):
+    """An activity's segment efforts, as runs() names its runs after them: [{segmentId, name, distanceM, startSecs, elapsedSecs}]."""
+    import sqlite3
+    try:
+        return [dict(segmentId=r[0], name=r[1], distanceM=r[2], startSecs=r[3], elapsedSecs=r[4]) for r in db.execute(
+            'SELECT e.segmentId, s.name, s.distanceM, e.startSecs, e.elapsedSecs FROM SegmentEffort e JOIN Segment s ON s.id = e.segmentId '
+            'WHERE e.activityId = ? ORDER BY e.startSecs', [act_id])]
+    except sqlite3.OperationalError:                   # a bare test database with no segment tables
+        return []
 
 
 # ---------- which activities might be uplift days, for the activity lists ----------

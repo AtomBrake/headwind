@@ -30,6 +30,7 @@
 
 {% if up.state == 1 %}
 {% set ru = up.runs %}{% set tops = ru and ru.runs | selectattr('top_mps') | list %}
+{% set make_seg = seg_family and time_raw and feature('segments') and not friend %}{# a run's own points in the segment tool under the map: only when the track's points are the time stream's #}
 <div class="card" style="margin-bottom:1.5rem; overflow-x:auto;" id="upliftCard">
   <div class="card-title">Uplift day
     <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">the lifts are left out of the moving time, distance, climb, speed, calories and segment times above</span></div>
@@ -45,23 +46,27 @@
     <thead><tr>
       <th aria-sort="ascending">Run</th><th>Started</th><th>Trail</th><th class="num" data-first="desc">Vertical</th><th class="num" data-first="desc">Distance</th>
       <th class="num">Time</th><th class="num" data-first="desc">Avg</th>{% if tops %}<th class="num" data-first="desc">Top</th>{% endif %}
+      {% if make_seg %}<th aria-label="Make a segment"></th>{% endif %}
     </tr></thead>
     <tbody>
     {% for r in ru.runs %}
     <tr>
       <td>{{ r.n }}</td>
       <td data-sort="{{ r.t }}">+{{ r.t | fmt_duration }}</td>
-      <td data-sort="{{ r.trail or '' }}">{% if r.trail %}{{ r.trail }}{% if r.best %} <span title="The fastest run of this line today">★ best</span>{% endif %}{% else %}<span style="color:var(--text-muted);">once</span>{% endif %}</td>
+      <td data-sort="{{ r.trail or '' }}">{% if r.segment %}<a href="{{ url_for('segments.detail', sid=r.segment) }}">{{ r.trail }}</a>{% elif r.trail %}{{ r.trail }}{% else %}<span style="color:var(--text-muted);">once</span>{% endif %}{% if r.best %} <span title="The fastest run of this line today{{ ', on the segment' if r.segment }}">★ best</span>{% endif %}</td>
       <td class="num" data-sort="{{ r.drop_m }}">{{ r.drop_m | fmt_elev }}</td>
       <td class="num" data-sort="{{ r.dist_m or '' }}">{{ r.dist_m | fmt_dist(2) if r.dist_m else '—' }}</td>
       <td class="num" data-sort="{{ r.secs }}">{{ r.secs | fmt_duration }}</td>
       <td class="num" data-sort="{{ r.mps or '' }}">{{ r.mps | fmt_speed if r.mps else '—' }}</td>
       {% if tops %}<td class="num" data-sort="{{ r.top_mps or '' }}">{{ r.top_mps | fmt_speed if r.top_mps else '—' }}</td>{% endif %}
+      {% if make_seg %}<td>{% if not r.segment and r.i1 > r.i0 %}<button type="button" class="btn btn-secondary btn-sm" data-click="segmentFromRun({{ r.i0 }}, {{ r.i1 }})"
+          title="Make a segment of this run, to time it on other days and name it here" aria-label="Make a segment of run {{ r.n }}">+ Segment</button>{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  <div class="hint" style="margin:.4rem 0 1rem;">Runs that start and end in the same places share a trail letter. Time is moving time.</div>
+  <div class="hint" style="margin:.4rem 0 1rem;">Runs down the same line share a trail letter, found as segment times are; a run that rode a segment
+    takes its name{% if make_seg %}, and <b>+ Segment</b> makes one of a run{% endif %}. Time is moving time{{ ', and the best on a segment is by its time' if ru.runs | selectattr('segment') | list }}.</div>
   {% else %}
   <div class="hint" style="margin-bottom:1rem;">No lifts are ticked, so the figures above are as recorded.</div>
   {% endif %}

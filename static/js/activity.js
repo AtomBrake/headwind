@@ -324,6 +324,21 @@ function enterSegmentMode() {
   document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+// "+ Segment" on an uplift day's run (templates/_uplift.html): the segment tool with its markers on the run's first and last points, to move
+// if need be and name.
+function segmentFromRun(i0, i1) {
+  var coords = window._rideCoords || [];
+  if (!coords.length) return;
+  if (!_segState.active) enterSegmentMode();
+  else document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('segSliders').style.display = 'block';
+  document.getElementById('segForm').style.display = 'none';
+  document.getElementById('segEndSlider').value = Math.min(i1, coords.length - 1);
+  document.getElementById('segStartSlider').value = Math.max(0, Math.min(i0, i1));
+  updateSegmentFromSliders('start');
+  if (_segState.segLine) window._rideMap.fitBounds(_segState.segLine.getBounds(), { padding: [30, 30] });
+}
+
 function adjustSegStart(delta) {
   var slider = document.getElementById('segStartSlider');
   var newVal = parseInt(slider.value) + delta;

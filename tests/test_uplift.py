@@ -173,6 +173,29 @@ def test_the_runs_between_the_lifts_share_a_trail_and_the_fastest_is_best():
     assert ru['drop_m'] == pytest.approx(900, abs=30)
 
 
+BOW = [('run', -150, 210, -750, 150, 150, None), ('run', -150, 210, -750, -150, 150, None)]   # off the same lift to the same bottom, 150 m east
+
+
+def test_two_trails_off_one_lift_to_one_bottom_are_two_lines():
+    s = build([QUEUE, LIFT, RUN, QUEUE, LIFT, *BOW, QUEUE, LIFT, RUN])
+    spans = [(c['t0'], c['t1']) for c in uplift.climbs(s, 'Ride') if c['lift']]
+    ru = uplift.runs(s, spans)
+    assert [r['trail'] for r in ru['runs']] == ['A', None, 'A']               # the same ends, as all three have, aren't enough
+    assert all(r['i0'] < r['i1'] and s['time']['data'][r['i1']] - s['time']['data'][r['i0']] <= r['secs'] + 2 for r in ru['runs'])
+
+
+def test_a_run_that_rode_a_segment_takes_its_name_and_so_do_the_others_down_its_line():
+    s = build([QUEUE, LIFT, RUN, QUEUE, LIFT, RUN, QUEUE, LIFT, *BOW])
+    spans = [(c['t0'], c['t1']) for c in uplift.climbs(s, 'Ride') if c['lift']]
+    second = uplift.runs(s, spans)['runs'][1]
+    t = s['time']['data']
+    efforts = [{'segmentId': 7, 'name': 'Dyna-Mo', 'distanceM': 1400.0, 'startSecs': t[second['i0']] + 10, 'elapsedSecs': 380},
+               {'segmentId': 8, 'name': 'Jump line', 'distanceM': 300.0, 'startSecs': t[second['i0']] + 20, 'elapsedSecs': 80}]
+    ru = uplift.runs(s, spans, efforts)
+    assert [(r['trail'], r['segment']) for r in ru['runs']] == [('Dyna-Mo', 7), ('Dyna-Mo', 7), (None, None)]   # not after a short one in it
+    assert [r['best'] for r in ru['runs']] == [False, True, False]            # by the segment's time, the one run that has one
+
+
 def test_a_segment_on_the_lift_line_isnt_timed_on_an_uplift_day(app):
     from services import segments
     with app.app_context():
@@ -255,6 +278,52 @@ def test_the_athlete_picks_the_lifts(client, app):
 def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
     page = client.get('/activities/trail').get_data(as_text=True)
     assert 'An uplift day?' not in page and 'A bike park or uplift day?' in page
+
+
+def test_the_runs_offer_a_segment_and_one_made_names_them(client, app):
+    client.post('/activities/park/uplift', data={'action': 'yes'})
+    page = client.get('/activities/park').get_data(as_text=True)
+    assert page.count('data-click="segmentFromRun(') == 3
+    from services import segments
+    with app.app_context():
+        db = database.get_db()
+        s = _streams.load(db, 'park')
+        first = uplift.runs(s, uplift.spans_of(db, 'park'))['runs'][0]
+        line = s['latlng']['data'][first['i0']:first['i1'] + 1]
+        db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, polyline, sport) VALUES (?,?,?,?,?,?,?,?)',
+                   ['Back down', *line[0], *line[-1], 1500.0, json.dumps(line), 'ride'])
+        sid = db.execute('SELECT last_insert_rowid()').fetchone()[0]
+        segments.rescan_activity(db, 'park')
+        db.commit()
+    page = client.get('/activities/park').get_data(as_text=True)
+    assert page.count(f'href="/segments/{sid}">Back down</a>') == 3 and 'segmentFromRun(' not in page
+
+
+def test_many_are_counted_as_uplift_days_from_a_list_and_back(client, app):
+    r = client.post('/activities/bulk', data={'action': 'uplift', 'uplift': '1', 'id': ['park', 'trail'], 'back': '/activities'})
+    assert r.status_code == 302
+    with client.session_transaction() as sess:
+        said = dict(sess['_flashes'])['success']
+    assert said.startswith('Marked 1 activity as uplift days.') and "1 had no climb that looks like a lift's" in said
+    with app.app_context():
+        db = database.get_db()
+        park = _row(db, 'park')
+        assert park['uplift'] == 1 and len(json.loads(park['upliftSpans'])) == 3 and park['distance'] < json.loads(park['upliftRaw'])['distance']
+        assert _row(db, 'trail')['uplift'] is None
+        db.execute("UPDATE Activity SET upliftSpans='[[0, 1]]' WHERE id='park'")       # the athlete's own lifts: counting it again keeps them
+        db.commit()
+    client.post('/activities/bulk', data={'action': 'uplift', 'uplift': '1', 'id': ['park']})
+    with app.app_context():
+        assert json.loads(_row(database.get_db(), 'park')['upliftSpans']) == [[0, 1]]
+    client.post('/activities/bulk', data={'action': 'uplift', 'uplift': '0', 'id': ['park', 'trail']})
+    with app.app_context():
+        db = database.get_db()
+        assert _row(db, 'park')['uplift'] == 0 and _row(db, 'park')['upliftRaw'] is None and _row(db, 'trail')['uplift'] == 0
+
+
+def test_the_list_bar_offers_it(client):
+    page = client.get('/activities').get_data(as_text=True)
+    assert '<select name="uplift"' in page
 
 
 # ---------- finding them on the activity lists ----------

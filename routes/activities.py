@@ -682,7 +682,7 @@ def bulk():
     try:
         res = _bulk.apply(db, action, ids, sport=request.form.get('sport'), bike_id=to_int(bike),
                           name=request.form.get('name'),
-                          commute=request.form.get('commute'), kit_id=to_int(kit))
+                          commute=request.form.get('commute'), kit_id=to_int(kit), uplift_day=request.form.get('uplift'))
     except ValueError as e:
         db.rollback()
         flash(str(e), 'error')
@@ -698,17 +698,23 @@ def bulk():
         log.warning('Home Assistant update after a bulk edit failed', exc_info=True)
     verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on',
             'rename': 'Renamed', 'dismiss': 'Cleared the flag on', 'commute': 'Marked', 'climb': "Used Strava's climb on",
-            'elapsed': 'Used the elapsed time on'}[action]
+            'elapsed': 'Used the elapsed time on', 'uplift': 'Marked'}[action]
     n = res['done']
     msg = f"{verb} {n} activit{'y' if n == 1 else 'ies'}"
     if action == 'commute':
         msg += ' as a commute' if request.form.get('commute') == '1' else ' as not a commute'
+    if action == 'uplift':
+        msg += ' as uplift days' if request.form.get('uplift') == '1' else ' as not uplift days'
     msg += '.'
-    others, friends = res['skipped'] - res['friends'], res['friends']
+    others, friends, no_lifts = res['skipped'] - res['friends'] - res['no_lifts'], res['friends'], res['no_lifts']
     if others:
         msg += f" {others} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
                                                   'climb': ' (no climb from Strava to use)',
-                                                  'elapsed': ' (the elapsed time does not put them right)'}.get(action, '') + '.'
+                                                  'elapsed': ' (the elapsed time does not put them right)',
+                                                  'uplift': ' (only rides outdoors and ski days can be uplift days)'}.get(action, '') + '.'
+    if no_lifts:
+        msg += (f" {no_lifts} had no climb that looks like a lift's: open {'it' if no_lifts == 1 else 'them'} to tick the climbs a lift or van "
+                "did.")
     if friends:
         whose = "is a friend's activity" if friends == 1 else "are friends' activities"
         msg += f' {friends} {whose}, changed only on their instance.'

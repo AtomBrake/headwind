@@ -167,7 +167,10 @@
               gear: sel.value.indexOf('bike:') === 0
                 ? 'Set the bike on ' + plural(n) + ' to ' + label + '? Other sports keep their gear.'
                 : 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike.',
-              commute: (sel.value === '1' ? 'Mark ' + plural(n) + ' as a commute?' : 'Mark ' + plural(n) + ' as not a commute?') }[sel.name];
+              commute: (sel.value === '1' ? 'Mark ' + plural(n) + ' as a commute?' : 'Mark ' + plural(n) + ' as not a commute?'),
+              uplift: sel.value === '1'
+                ? 'Count ' + plural(n) + ' as uplift days? The climbs that look like a lift or van did them are left out of their moving time, distance, climb, speed and calories. Other sports, and rides with no such climb, stay as they are.'
+                : 'Mark ' + plural(n) + ' as not uplift days? Their figures go back to as recorded.' }[sel.name];
     if (!q || !confirm(q)) { sel.value = ''; return; }
     bar.querySelectorAll('select').forEach(function (o) { if (o !== sel) o.value = ''; });
     submit(sel.name);
