@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0-beta.2] - 2026-12-17
 
 ### Added
 - **The weight trend in the iPhone app.** Tap the **Weight** card on the Today screen for the trend the web's **Weight** page draws: a chart for a week, a month, 3 or 6 months, a year or all time, with the smoothed trend as a line and each weigh-in as a dot joined to it (green under the trend, orange over), the goal weight and the stone or 5 kg lines when they're in view, and the trend now, the change over the period, the change a week and how far there is to the goal. Touch the chart to read a day. Under it are the period's weigh-ins, with where each came from and the change since the one before. It follows **Settings → Features → Weight**, and the Today screen's Weight card now shows with Nutrition switched off too. The phone API has `GET /api/v1/weight` for it (api 5); an app paired with an older server shows the card without the link.
