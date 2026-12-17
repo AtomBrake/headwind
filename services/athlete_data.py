@@ -53,7 +53,6 @@ OWNED = {
     'ActivityDuplicate': _by(),                      # copies set aside, Recently deleted and the tombstones that keep a deleted id from coming back
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
-    'ActivityMemory': (_ACT,),
     'ActivityPhoto': (_ACT, _BIN),
     'BestEffort': (_ACT,),
     'BestEffortKm': (_ACT,),

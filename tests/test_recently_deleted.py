@@ -98,7 +98,6 @@ def test_a_ride_comes_back_as_it_was(db):
     assert row(db, 'garmin_1') == before                        # every column: notes, bike, commute, the AI's analysis
     assert efforts(db, 'garmin_1') == eff
     assert [p['caption'] for p in photos.for_activity(db, 'garmin_1')] == ['Top of the hill'] and len(files(db)) == 2
-    assert db.execute("SELECT aiSummary FROM ActivityMemory WHERE activityId='garmin_1'").fetchone()[0] == 'Strong ride.'
     assert binned(db) == [] and not duplicates.is_deleted(db, 'garmin_1')
     assert not db.execute("SELECT 1 FROM ActivityDuplicate WHERE id='garmin_1'").fetchone()
 

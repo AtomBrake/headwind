@@ -14,27 +14,26 @@ log = logging.getLogger(__name__)
 # This instance's own activities, every sport: the owner's. A friend's are coached on their instance (services/friend_rides), and a leftover
 # athlete's are on no page (services/whose.shown).
 OWN_SQL = f"(riderId IS NULL OR (riderId NOT IN ({FRIEND_RIDERS_SQL}) AND {whose.shown()}))"
-# A memory of an activity of the owner's, or of one since deleted; never a leftover athlete's (m: ActivityMemory, a: its Activity)
-MEMORY_SQL = f"(a.id IS NULL OR {whose.shown('a.riderId')})"
 # Something to coach: a distance or a moving time (an empty Apple Health workout has neither)
 SOMETHING_SQL = '(COALESCE(distance, 0) > 0 OR COALESCE(movingTime, 0) > 0)'
+# Analysed: the coach's analysis is kept on the activity (services/ai.analyse_ride)
+ANALYSED_SQL = "(aiKudos IS NOT NULL AND aiKudos != '')"
 
 
 def _memory_viz_data():
-    """The Working Memory card: a dot for each analysed activity (size its moving time, colour its sport), each month's count, time and
-    distance, the rides' average speed by month, and the latest few."""
+    """The Working Memory card, from this instance's own analysed activities: a dot for each (size its moving time, colour its sport), each
+    month's count, time and distance, the rides' average speed by month, and the latest few."""
     rows = query_db(f'''
-        SELECT m.activityDate, m.activityName, m.distanceMi, m.avgSpeedMph, m.elevationFt, m.movingTime, m.aiSummary, a.sportType
-        FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId
-        WHERE m.activityDate IS NOT NULL AND {MEMORY_SQL}
-        ORDER BY m.activityDate ASC
+        SELECT substr(startDateLocal, 1, 10) AS activityDate, name AS activityName, distance, averageSpeed, movingTime, aiKudos, sportType
+        FROM Activity
+        WHERE startDateLocal IS NOT NULL AND {OWN_SQL} AND {SOMETHING_SQL} AND {ANALYSED_SQL}
+        ORDER BY startDateLocal ASC
     ''')
     if not rows:
         return [], [], [], []
 
     from services import sports, units
     from services.sport_filter import GROUP_COLOURS, OTHER_COLOURS
-    mi, mph = units.MI, units.MPH_PER_MPS                  # ActivityMemory is stored in miles and mph; shown in the rider's units
 
     # Date range for timeline positioning
     dates = [datetime.strptime(r['activityDate'], '%Y-%m-%d').date() for r in rows]
@@ -51,7 +50,7 @@ def _memory_viz_data():
     for i, r in enumerate(rows):
         g = sports.stat_group(r['sportType'])
         style = sports.rate_style(group=g) if r['sportType'] not in sports.NO_DISTANCE else None
-        dist = units.dist(float(r['distanceMi'] or 0) * mi)
+        dist = units.dist(float(r['distance'] or 0))
         dots.append({
             'x': round(((dates[i] - min_d).days / span) * 100, 2),
             'size': round(3 + ((r['movingTime'] or 0) / max_time) * 7, 1),       # 3–10 px radius
@@ -61,31 +60,28 @@ def _memory_viz_data():
             'date': r['activityDate'],
             'figs': ' · '.join(x for x in (
                 f'{dist:.1f} {units.spec()["dist"]}' if style and dist else None,
-                units.fmt_rate(float(r['avgSpeedMph'] or 0) / mph, style) if style and r['avgSpeedMph'] else None,
+                units.fmt_rate(float(r['averageSpeed']), style) if style and r['averageSpeed'] else None,
                 f"{int(r['movingTime'] or 0) // 60} min") if x),
         })
 
     # Monthly breakdown: every sport's count, time and distance; the average speed is the rides' only, as a run's or a swim's would skew it
-    from services.sports import RIDE_SQL
-    monthly_raw = query_db(f'''
-        SELECT strftime('%Y-%m', m.activityDate) as mo,
-               COUNT(*) as cnt,
-               SUM(m.distanceMi) as total_dist,
-               SUM(m.movingTime) as total_time,
-               AVG(CASE WHEN {RIDE_SQL.replace('sportType', 'a.sportType')} AND m.avgSpeedMph > 0 THEN m.avgSpeedMph END) as avg_spd
-        FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId
-        WHERE m.activityDate IS NOT NULL AND {MEMORY_SQL}
-        GROUP BY mo ORDER BY mo
-    ''')
-    max_time_mo = max((r['total_time'] or 0) for r in monthly_raw) or 1
+    months = {}
+    for r in rows:
+        m = months.setdefault(r['activityDate'][:7], {'cnt': 0, 'dist': 0.0, 'time': 0, 'speeds': []})
+        m['cnt'] += 1
+        m['dist'] += float(r['distance'] or 0)
+        m['time'] += r['movingTime'] or 0
+        if sports.is_ride(r['sportType']) and (r['averageSpeed'] or 0) > 0:
+            m['speeds'].append(float(r['averageSpeed']))
+    max_time_mo = max(m['time'] for m in months.values()) or 1
     monthly = [{
-        'label':      datetime.strptime(r['mo'], '%Y-%m').strftime('%b %Y'),
-        'cnt':        r['cnt'],
-        'total_dist': round(units.dist((r['total_dist'] or 0) * mi), 1),
-        'hours':      round((r['total_time'] or 0) / 3600, 1),
-        'avg_spd':    round(units.speed(r['avg_spd'] / mph), 1) if r['avg_spd'] else None,
-        'bar_pct':    round(((r['total_time'] or 0) / max_time_mo) * 100),
-    } for r in monthly_raw]
+        'label':      datetime.strptime(mo, '%Y-%m').strftime('%b %Y'),
+        'cnt':        m['cnt'],
+        'total_dist': round(units.dist(m['dist']), 1),
+        'hours':      round(m['time'] / 3600, 1),
+        'avg_spd':    round(units.speed(sum(m['speeds']) / len(m['speeds'])), 1) if m['speeds'] else None,
+        'bar_pct':    round((m['time'] / max_time_mo) * 100),
+    } for mo, m in sorted(months.items())]
 
     # Ride speed sparkline: the months with rides in them
     spd = [m for m in monthly if m['avg_spd'] is not None]
@@ -97,14 +93,9 @@ def _memory_viz_data():
             m['spark_y'] = round((1 - (m['avg_spd'] - lo) / rng) * 40 + 5, 1)
     sparkline = spd if len(spd) > 1 else []
 
-    # Recent memories
-    recent = [dict(r, sport_icon=sports.icon(r['sportType']), has_distance=r['sportType'] not in sports.NO_DISTANCE and (r['distanceMi'] or 0) > 0)
-              for r in query_db(f'''
-        SELECT m.activityDate, m.activityName, m.distanceMi, m.movingTime, m.aiSummary, a.sportType
-        FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId
-        WHERE m.activityDate IS NOT NULL AND {MEMORY_SQL}
-        ORDER BY m.activityDate DESC LIMIT 6
-    ''')]
+    # The latest analyses
+    recent = [dict(r, sport_icon=sports.icon(r['sportType']), has_distance=r['sportType'] not in sports.NO_DISTANCE and (r['distance'] or 0) > 0)
+              for r in reversed(rows[-6:])]
 
     return dots, monthly, recent, {'legend': legend, 'sparkline': sparkline}
 
@@ -113,8 +104,7 @@ def _memory_viz_data():
 def index():
     settings = query_db('SELECT * FROM Settings WHERE id=1', one=True)
     total    = query_db(f'SELECT COUNT(*) FROM Activity WHERE {OWN_SQL} AND {SOMETHING_SQL}', one=True)[0]
-    analysed = query_db(f"SELECT COUNT(*) FROM Activity WHERE {OWN_SQL} AND {SOMETHING_SQL} AND aiKudos IS NOT NULL AND aiKudos != ''", one=True)[0]
-    memories = query_db(f'SELECT COUNT(*) FROM ActivityMemory m LEFT JOIN Activity a ON a.id = m.activityId WHERE {MEMORY_SQL}', one=True)[0]
+    analysed = query_db(f'SELECT COUNT(*) FROM Activity WHERE {OWN_SQL} AND {SOMETHING_SQL} AND {ANALYSED_SQL}', one=True)[0]
     dots, monthly, recent, viz = _memory_viz_data()
     from services import ai, auto_analyse, favourites, whose
     rid = whose.rider_id()
@@ -124,7 +114,7 @@ def index():
     from services.context import PROGRESS_CHOICES, progress_setting
     progress, progress_from = progress_setting(settings['coachProgressFrom'] if settings else None)
     return render_template('ai.html', settings=settings, progress_choices=PROGRESS_CHOICES, progress=progress, progress_from=progress_from,
-                           total=total, analysed=analysed, memories=memories,
+                           total=total, analysed=analysed,
                            dots=dots, monthly=monthly, recent=recent, viz=viz,
                            sport_choices=sport_choices, auto_sports=auto_sports,
                            ai_ready=ai_ready, missing_key=None if ai_ready else ai.missing_key_message('to analyse new activities automatically'),

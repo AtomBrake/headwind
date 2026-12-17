@@ -18,11 +18,6 @@
       <div class="stat-value">{{ total - analysed }}</div>
       <div class="stat-label">Without analysis</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-value">{{ memories }}</div>
-      <div class="stat-label">Memories</div>
-      <div class="stat-sub">past analyses</div>
-    </div>
   </div>
 
   {% if dots %}
@@ -85,11 +80,11 @@
           <div style="display:grid; grid-template-columns:auto 1fr; gap:0.75rem; align-items:start; padding:0.6rem 0.75rem; background:var(--inset-bg); border-radius:6px;">
             <div style="text-align:right; min-width:72px;">
               <div style="font-size:0.75rem; font-weight:600; color:var(--text); white-space:nowrap;">{{ r.activityDate | fmt_date }}</div>
-              <div style="font-size:0.7rem; color:var(--text-muted);">{% if r.has_distance %}{{ ((r.distanceMi or 0) * 1609.344) | fmt_dist }}{% else %}{{ (r.movingTime or 0) // 60 }} min{% endif %}</div>
+              <div style="font-size:0.7rem; color:var(--text-muted);">{% if r.has_distance %}{{ (r.distance or 0) | fmt_dist }}{% else %}{{ (r.movingTime or 0) // 60 }} min{% endif %}</div>
             </div>
             <div>
               <div style="font-size:0.8125rem; font-weight:500; color:var(--text); margin-bottom:0.2rem;">{{ r.sport_icon }} {{ r.activityName }}</div>
-              <div style="font-size:0.75rem; color:var(--text-muted); line-height:1.4;">{{ (r.aiSummary or '')[:160] }}…</div>
+              <div style="font-size:0.75rem; color:var(--text-muted); line-height:1.4;">{{ (r.aiKudos or '')[:160] }}…</div>
             </div>
           </div>
           {% endfor %}

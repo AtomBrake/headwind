@@ -162,7 +162,7 @@ def test_the_activity_page_offers_the_coach_for_a_run(app):
 
 def test_a_run_s_history_is_every_earlier_run_analysed_or_not(app, monkeypatch):
     with app.app_context():
-        assert database.get_db().execute('SELECT COUNT(*) FROM ActivityMemory').fetchone()[0] == 0     # nothing has been analysed
+        assert database.get_db().execute("SELECT COUNT(*) FROM Activity WHERE COALESCE(aiKudos, '') != ''").fetchone()[0] == 0     # nothing has been analysed
     _add(app, ('run_old', 'Easy run', 'Run', 1, _day(20), 8000, 2880, 2.778, 120, None))
     _, user = _prompt(app, 'run_now', monkeypatch)
     history = _history(user)

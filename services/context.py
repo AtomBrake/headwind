@@ -6,66 +6,10 @@ from services import units, whose
 _SHOWN = f'activityId IN (SELECT id FROM Activity WHERE {whose.shown()})'
 
 # Everything the coach reads is in the rider's own units (services/units), so it never has to convert. Its history comes from Activity, in metres
-# and m/s like everything else; only ActivityMemory, written below for the AI page, is still in miles, mph and feet.
+# and m/s like everything else.
 
 def _mins(secs):
     return f'{int(secs or 0) // 60} min'
-
-
-def _tags(dist_mi, elev_ft, avg_power, avg_hr, ride=True):
-    tags = []
-    if ride:                # the distance and climbing marks are a ride's: a 10-mile run is a long one
-        if dist_mi >= 30:       tags.append('long_ride')
-        elif dist_mi <= 10:     tags.append('short_ride')
-        if elev_ft >= 3000:     tags.append('big_climb')
-        elif elev_ft >= 1500:   tags.append('hilly')
-        if avg_power and avg_power >= 210: tags.append('hard_power')
-    if avg_hr and avg_hr >= 160:       tags.append('high_hr')
-    return ','.join(tags)
-
-
-def save_ride_memory(activity, ai_summary):
-    """The activity's figures and its analysis in ActivityMemory, any sport: the AI page's Working Memory card (routes/ai_page.py). The coach's
-    history doesn't read it: that comes from Activity (_history_sql), analysed or not."""
-    from database import get_db
-    from services.sports import is_ride
-
-    dist_mi  = float(activity['distance'] or 0) / 1609.344
-    elev_ft  = float(activity['totalElevationGain'] or 0) * 3.28084
-    spd_mph  = float(activity['averageSpeed'] or 0) * 2.23694
-    power    = float(activity['averageWatts'] or 0) or None
-    norm_pw  = float(activity['weightedAvgWatts'] or 0) or None
-    hr       = float(activity['averageHeartrate'] or 0) or None
-    cals     = float(activity['calories'] or 0) or None
-
-    tags = _tags(dist_mi, elev_ft, power, hr, ride=is_ride(activity['sportType']))
-
-    db = get_db()
-    db.execute('''
-        INSERT INTO ActivityMemory
-            (activityId, activityDate, activityName, distanceMi, movingTime, elevationFt,
-             avgSpeedMph, avgPower, normPower, avgHR, calories, aiSummary, tags, updatedAt)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
-        ON CONFLICT(activityId) DO UPDATE SET
-            aiSummary=excluded.aiSummary,
-            tags=excluded.tags,
-            updatedAt=datetime('now')
-    ''', [
-        str(activity['id']),
-        str(activity['startDateLocal'])[:10],
-        activity['name'],
-        round(dist_mi, 2),
-        activity['movingTime'],
-        round(elev_ft),
-        round(spd_mph, 2),
-        round(power) if power else None,
-        round(norm_pw) if norm_pw else None,
-        round(hr, 1) if hr else None,
-        round(cals) if cals else None,
-        ai_summary,
-        tags,
-    ])
-    db.commit()
 
 
 def _fmt_dur(secs):

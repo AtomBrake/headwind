@@ -60,9 +60,8 @@ def _seed(db, db_path, leftover=True, friend=True):
         db.execute("INSERT INTO CustomFood (riderId, name, calories) VALUES (2, 'Wombat Stew', 300)")
         db.execute("INSERT INTO WeightLog (riderId, logDate, weightKg) VALUES (2, ?, 71)", [DAY])
         db.execute("INSERT INTO Goal (riderId, metric, period, sport, target) VALUES (2, 'distance', 'week', 'Ride', 100)")
-        # what the AI coach remembers of one of their activities, and one of theirs in Recently deleted
-        db.execute("INSERT INTO ActivityMemory (activityId, activityDate, activityName, distanceMi, movingTime, aiSummary) "
-                   "VALUES ('left1', ?, 'Quokka Crossing', 12.4, 3600, 'A steady Quokka ride')", [DAY])
+        # the AI coach's analysis of one of their activities, and one of theirs in Recently deleted
+        db.execute("UPDATE Activity SET aiKudos='A steady Quokka ride' WHERE id='left1'")
         duplicates.ensure_schema(db)
         db.execute("INSERT INTO ActivityDuplicate (id, primaryId, riderId, status, rowJson, parkedAt) VALUES ('left_bin', 'left_bin', 2, 'deleted', "
                    "?, datetime('now'))", [json.dumps({'name': 'Quokka Binned', 'sportType': 'Ride', 'startDateLocal': f'{DAY}T07:00:00'})])

@@ -676,7 +676,7 @@ def ensure_weather(db, activity):
 
 def analyse_ride(db, activity, personality_key=None):
     """Everything 'analyse this activity' does, for the activity page's button, the AI page's batch and the analysis of new activities
-    (services/auto_analyse.py), for every sport: weather if it has none, the analysis, stored on the activity and in its ActivityMemory. Returns the text;
+    (services/auto_analyse.py), for every sport: weather if it has none, the analysis, stored on the activity. Returns the text;
     raises when there is no provider or it fails. Commits."""
     activity = ensure_weather(db, activity)
     text = generate_analysis(activity, personality_key=personality_key)
@@ -685,8 +685,6 @@ def analyse_ride(db, activity, personality_key=None):
         [text, activity['id']],
     )
     db.commit()
-    from services.context import save_ride_memory
-    save_ride_memory(activity, text)
     return text
 
 

@@ -546,7 +546,6 @@ def _drop_derived(db, act_id):
     db.execute('DELETE FROM SegmentEffort WHERE activityId=?', [act_id])
     from services import best_efforts
     best_efforts.delete_for(db, 'activityId=?', [act_id])
-    db.execute('DELETE FROM ActivityMemory WHERE activityId=?', [act_id])
     db.execute('DELETE FROM SportEffort WHERE activityId=?', [act_id])
     return seg_ids
 

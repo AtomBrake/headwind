@@ -80,8 +80,7 @@ def recheck_away_starts(db):
 _WEATHER = ('weatherTempC', 'weatherWindKph', 'weatherGustKph', 'weatherWindDir', 'weatherHumidity', 'weatherRainMm', 'weatherCode', 'weatherSummary',
             'weatherWindRel')
 _DATED = (('BestEffort', 'activityId', 'activityDate'), ('BestEffortKm', 'activityId', 'activityDate'), ('SegmentEffort', 'activityId', 'activityDate'),
-          ('SportEffort', 'activityId', 'activityDate'),
-          ('ActivityMemory', 'activityId', 'activityDate'))
+          ('SportEffort', 'activityId', 'activityDate'))
 
 
 def _utc_str(dt):
@@ -89,7 +88,7 @@ def _utc_str(dt):
 
 
 def move_local(db, act_id, old_local, new_local, new_utc=None):
-    """Give an activity a new local start (and UTC start, when given). The day kept with its best times, segment times and memory follows it,
+    """Give an activity a new local start (and UTC start, when given). The day kept with its best times and segment times follows it,
     and its weather goes: Open-Meteo is asked for the hour at the place (timezone=auto), so it was looked up for the wrong hour. The weather
     service fills it in again (services/weather.backfill_missing); a condition the rider picked, or a named storm's, stays. Does not commit."""
     if new_utc:

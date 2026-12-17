@@ -259,7 +259,8 @@ def test_one_process_migrates_at_a_time(tmp_path):
 
 
 def test_step_10_renames_ride_tables_and_columns_and_keeps_every_row(tmp_path):
-    """RideMemory, RideSensor and the rideId columns of the tables that hold every sport take activity names, with their rows."""
+    """RideMemory, RideSensor and the rideId columns of the tables that hold every sport take activity names, with their rows (ActivityMemory
+    itself is dropped later, test_the_activity_memory_step_drops_the_table_and_keeps_the_analyses)."""
     old = tmp_path / 'rides.db'
     _from_sql(old, 'schema_step_1.sql', 1)
     conn = sqlite3.connect(old)
@@ -278,8 +279,7 @@ def test_step_10_renames_ride_tables_and_columns_and_keeps_every_row(tmp_path):
     conn = sqlite3.connect(old)
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        assert not {'RideMemory', 'RideSensor'} & tables
-        assert conn.execute('SELECT activityId, activityDate, activityName, aiSummary FROM ActivityMemory').fetchall() == [('a1', '2026-11-01', 'Box Hill', 'Strong.')]
+        assert not {'RideMemory', 'RideSensor', 'ActivityMemory'} & tables          # ActivityMemory, renamed here, goes in a later step
         assert conn.execute('SELECT activityKind, activityId FROM ActivitySensor').fetchall() == [('activity', 'a1')]
         assert conn.execute('SELECT shareActivities FROM FeedToken').fetchall() == [(0,)]
         assert conn.execute('SELECT activityId, activityName FROM ImportChange').fetchall() == [('a1', 'Box Hill')]
@@ -436,3 +436,30 @@ def test_the_trail_step_makes_a_challenges_dates_optional_and_keeps_every_row(tm
     finally:
         conn.close()
     assert list(tmp_path.glob('old.db.pre-*'))                                  # a copy kept first: an older Headwind can't take one
+
+
+def test_the_activity_memory_step_drops_the_table_and_keeps_the_analyses(tmp_path, fresh):
+    """ActivityMemory, the last table in miles, goes; the analysis it copied stays on the activity, and a copy of the database is kept first,
+    as an older Headwind writes the table when it analyses an activity."""
+    import shutil
+    old = tmp_path / 'old.db'
+    shutil.copy(fresh, old)
+    step = next(i for i, (fn, _) in enumerate(database.STEPS, 1) if fn.__name__ == '_step_30')
+    conn = sqlite3.connect(old)
+    conn.execute("""CREATE TABLE ActivityMemory (id INTEGER PRIMARY KEY AUTOINCREMENT, activityId TEXT UNIQUE NOT NULL, activityDate TEXT,
+                    activityName TEXT, distanceMi REAL, movingTime INTEGER, aiSummary TEXT)""")
+    conn.execute("INSERT INTO Activity (id, name, startDateLocal, distance, aiKudos) VALUES ('a1', 'Box Hill', '2026-11-01 09:00:00', 40000, 'Strong.')")
+    conn.execute("INSERT INTO ActivityMemory (activityId, activityDate, activityName, distanceMi, aiSummary) "
+                 "VALUES ('a1', '2026-11-01', 'Box Hill', 24.85, 'Strong.'), ('gone', '2026-10-01', 'Deleted since', 10, 'Easy.')")
+    conn.execute(f'PRAGMA user_version = {step - 1}')
+    conn.commit()
+    conn.close()
+    _migrate(old)
+    assert _missing(old, fresh) == [] and _schema(old)[2] == database.LATEST
+    conn = sqlite3.connect(old)
+    try:
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='ActivityMemory'").fetchone()
+        assert conn.execute('SELECT aiKudos FROM Activity').fetchall() == [('Strong.',)]
+    finally:
+        conn.close()
+    assert list(tmp_path.glob('old.db.pre-*'))

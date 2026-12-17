@@ -44,8 +44,7 @@ def client(tmp_path, monkeypatch):
         db.execute("INSERT INTO Segment (id, name, startLat, startLng, endLat, endLng, distanceM, elevationGainM, sourceActivityId) VALUES (1, 'Hill', 51.5, -2.6, 51.51, -2.6, 1200, 60, 'r1')")
         db.execute("INSERT INTO SegmentEffort (segmentId, activityId, activityDate, elapsedSecs, avgSpeedMps, isPR) VALUES (1, 'r1', ?, 200, 6.0, 1)", [today.isoformat()])
         db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs, avgSpeedMps) VALUES ('r1', ?, 5, 1200, 6.7)", [today.isoformat()])
-        db.execute("INSERT INTO ActivityMemory (activityId, activityDate, activityName, distanceMi, movingTime, elevationFt, avgSpeedMph) VALUES ('r2', ?, 'Morning ride', 12.4, 2843, 984, 15.7)",
-                   [(today - timedelta(days=9)).isoformat()])        # the AI page's Working Memory card, stored in miles, shown in km
+        db.execute("UPDATE Activity SET aiKudos='A steady ride.' WHERE id='r2'")        # on the AI page's Working Memory card, in km
         db.execute("INSERT INTO Activity (id, riderId, sportType, startDateLocal, distance, movingTime, totalElevationGain, source) VALUES ('wk_1', 1, 'Run', ?, 5000, 1500, 40, 'android')",
                    [today.isoformat() + 'T07:00:00'])
         db.commit()

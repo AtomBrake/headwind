@@ -1861,6 +1861,13 @@ def _step_29(db):
                [mqtt_prefix.env() or mqtt_prefix.LEGACY])
 
 
+def _step_30(db):
+    """ActivityMemory goes, the last table kept in miles, mph and feet. It held a copy of each analysed activity's figures and of its analysis,
+    which the activity keeps itself (Activity.aiKudos), and only the AI page's Working Memory card read it; that is built from Activity now
+    (routes/ai_page.py). A row of an activity since deleted goes with it, as the analysis it copied went with the activity."""
+    db.execute('DROP TABLE IF EXISTS ActivityMemory')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1932,6 +1939,7 @@ STEPS = (
     (_step_27, False),
     (_step_28, False),
     (_step_29, False),
+    (_step_30, True),        # an older Headwind writes ActivityMemory when it analyses an activity
 )
 LATEST = len(STEPS)
 
