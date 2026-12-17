@@ -1875,6 +1875,16 @@ def _step_31(db):
         db.execute('ALTER TABLE Settings ADD COLUMN keepOriginals INTEGER')
 
 
+def _step_32(db):
+    """Uplift days (services/uplift.py): Activity.uplift (1 an uplift day, 0 the athlete said it isn't, NULL never said), upliftSpans (its lift
+    stretches, JSON [[t0, t1], ...] in seconds of its time stream) and upliftRaw (its figures as recorded, JSON, put back when it stops being
+    one). An older Headwind ignores them, and shows an uplift day's figures without the lifts."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Activity)').fetchall()}
+    for col, kind in (('uplift', 'INTEGER'), ('upliftSpans', 'TEXT'), ('upliftRaw', 'TEXT')):
+        if col not in have:
+            db.execute(f'ALTER TABLE Activity ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1948,6 +1958,7 @@ STEPS = (
     (_step_29, False),
     (_step_30, True),        # an older Headwind writes ActivityMemory when it analyses an activity
     (_step_31, False),
+    (_step_32, False),
 )
 LATEST = len(STEPS)
 

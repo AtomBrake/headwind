@@ -788,12 +788,18 @@ def match_activity(db, activity, segments, track=None, pool=None):
             box = None                                  # a bad point somewhere: no box, so nothing is skipped and the matchers decide as before
         cells = tracks.cells_of(ll) if box and len(segments) > 1 else None   # for one segment, the box alone is cheaper than the cells
     times = None
+    from services import uplift
+    lifts = uplift.spans_of(db, activity['id'])         # an uplift day: an effort partly on a lift or in the van isn't the athlete's
+    lift_times = _track(streams)[1] if lifts else None
     for seg in segments:
         if not can_reach(box, cells, seg_reach(seg)):
             continue
         sib = pool.get(seg['id'], ()) if isinstance(pool, dict) else siblings_of(seg, pool if pool is not None else segments)
         exact = match_segment_efforts(streams, seg, sib)
         close = match_segment_close_efforts(streams, seg, sib, skip=[(f[1], f[2]) for f in exact])   # not perfectly on it, but clearly rode it
+        if lifts:
+            exact = [f for f in exact if not uplift.overlaps(lift_times, f[1], f[2], lifts)]
+            close = [f for f in close if not uplift.overlaps(lift_times, f[2], f[3], lifts)]
         laps = sorted([(f[0], f[1], 0) for f in exact] + [(f[0], f[2], 1) for f in close], key=lambda f: f[1])
         if not laps:
             continue

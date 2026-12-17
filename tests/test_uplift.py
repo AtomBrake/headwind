@@ -1,0 +1,257 @@
+"""Uplift days (services/uplift.py): which climbs a lift or van did and which were ridden, what counting a day as one does to its figures and
+segment efforts and how it is undone, a re-import of its file, and the activity page's card. Full app, throwaway DB, made-up 1 Hz tracks."""
+import json
+import math
+
+import pytest
+
+import app as app_module
+import config
+import database
+from services import credentials, reimport, uplift
+from services import streams as _streams
+
+LAT0, LNG0 = 50.0, -3.0
+M_LAT = 1 / 111320.0
+M_LNG = 1 / (111320.0 * math.cos(math.radians(LAT0)))
+
+
+class _NoThread:
+    def __init__(self, *a, **kw): pass
+    def start(self): pass
+
+
+def build(legs):
+    """Streams from legs, each (kind, metres up (down if negative), seconds, metres north, metres east, heart rate, cadence or None): one point a
+    second, moving in a straight line. 'wait' stands still."""
+    t, ll, alt, hr, cad, dist = [0], [[LAT0, LNG0]], [100.0], [90], [0], [0.0]
+    y = x = 0.0
+    for kind, up, secs, north, east, beat, turn in legs:
+        for k in range(1, secs + 1):
+            f = 1 / secs
+            y += north * f
+            x += east * f
+            step = math.hypot(north * f, east * f)
+            t.append(t[-1] + 1)
+            ll.append([LAT0 + y * M_LAT, LNG0 + x * M_LNG])
+            alt.append(alt[-1] + up * f)
+            hr.append(beat)
+            cad.append(turn or 0)
+            dist.append(dist[-1] + step)
+    out = {'time': {'data': t}, 'latlng': {'data': ll}, 'altitude': {'data': alt}, 'heartrate': {'data': hr}, 'distance': {'data': dist}}
+    if any(cad):
+        out['cadence'] = {'data': cad}
+    return out
+
+
+LIFT = ('lift', 300, 360, 1500, 0, 85, None)            # a van up the road: 300 m in 6 minutes (3,000 m an hour), heart rate resting
+QUEUE = ('wait', 0, 300, 0, 0, 80, None)
+RUN = ('run', -300, 420, -1500, 0, 150, None)            # back down the same way
+PEDAL_UP = ('climb', 300, 1500, 3000, 0, 160, None)      # 300 m in 25 minutes (720 m an hour), heart rate up
+RISE = ('climb', 25, 60, 200, 0, 160, None)              # a short climb mid-trail
+DIP = ('run', -25, 40, 200, 0, 150, None)
+
+UPLIFT_DAY = [QUEUE, LIFT, RUN, QUEUE, LIFT, RUN, QUEUE, LIFT, RUN]
+TRAIL_RIDE = [PEDAL_UP, RISE, DIP, RISE, DIP, ('run', -300, 600, -3000, 0, 150, None)]
+
+
+def add(db, aid, legs, sport='MountainBikeRide', calories=1000.0):
+    s = build(legs)
+    d = s['distance']['data']
+    moving = sum(1 for i in range(1, len(d)) if d[i] - d[i - 1] > 0.3)
+    db.execute("INSERT INTO Activity (id, name, sportType, startDateLocal, distance, movingTime, elapsedTime, averageSpeed, maxSpeed, "
+               "totalElevationGain, calories, caloriesRaw, riderId) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)",
+               [aid, aid, sport, '2026-08-01T10:00:00', d[-1], moving, s['time']['data'][-1], d[-1] / moving, 12.0,
+                900.0 if aid != 'trail' else 350.0, calories, calories])
+    _streams.save(db, aid, s)
+    return s
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 't.db'))
+    monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)
+    a = app_module.create_app()
+    with a.app_context():
+        db = database.get_db()
+        db.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
+        db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Tom', 1)")
+        add(db, 'park', UPLIFT_DAY)
+        add(db, 'trail', TRAIL_RIDE)
+        db.commit()
+    return a
+
+
+@pytest.fixture
+def client(app):
+    with app.app_context():
+        av = credentials.auth_version()
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s['logged_in'] = True
+        s['av'] = av
+    return c
+
+
+# ---------- which climbs were lifts ----------
+
+def test_the_van_climbs_are_lifts_and_the_day_is_offered():
+    found = uplift.climbs(build(UPLIFT_DAY), 'MountainBikeRide')
+    assert [c['lift'] for c in found] == [True, True, True]
+    assert all(c['why'] in ('fast', 'power', 'resting') for c in found)
+    assert uplift.suggest(found, 'MountainBikeRide')
+
+
+def test_a_pedalled_climb_is_ridden_and_a_short_one_mid_trail_isnt_looked_at():
+    found = uplift.climbs(build(TRAIL_RIDE), 'MountainBikeRide')
+    assert len(found) == 1 and not found[0]['lift']                 # the 25 m rises aren't climbs to ask about
+    assert not uplift.suggest(found, 'MountainBikeRide')
+
+
+def test_pedalling_says_ridden_however_fast_an_e_bike_went_up():
+    fast_pedal = ('climb', 300, 700, 2500, 0, 100, 75)              # 1,540 m an hour, but the cranks turned all the way
+    found = uplift.climbs(build([fast_pedal, RUN, fast_pedal, RUN]), 'EBikeRide')
+    assert found and not any(c['lift'] for c in found)
+
+
+def test_one_lift_is_enough_to_offer_a_ski_day_but_not_a_ride():
+    found = uplift.climbs(build([QUEUE, LIFT, RUN]), 'AlpineSki')
+    assert uplift.suggest(found, 'AlpineSki')
+    assert not uplift.suggest(found, 'MountainBikeRide')
+
+
+def test_only_outdoor_rides_and_downhill_snow_sports():
+    assert uplift.applies('Ride') and uplift.applies('EBikeRide') and uplift.applies('AlpineSki') and uplift.applies('Snowboard')
+    assert not uplift.applies('VirtualRide') and not uplift.applies('Run') and not uplift.applies('NordicSki')
+
+
+# ---------- counting a day as an uplift day ----------
+
+def _row(db, aid):
+    return db.execute('SELECT * FROM Activity WHERE id=?', [aid]).fetchone()
+
+
+def test_counting_it_leaves_the_lifts_out_and_saying_no_puts_the_figures_back(app):
+    with app.app_context():
+        db = database.get_db()
+        before = dict(_row(db, 'park'))
+        spans = [(c['t0'], c['t1']) for c in uplift.climbs(_streams.load(db, 'park'), 'MountainBikeRide') if c['lift']]
+        uplift.apply(db, 'park', spans)
+        r = _row(db, 'park')
+        assert r['uplift'] == 1 and json.loads(r['upliftSpans']) == [list(s) for s in spans]
+        assert r['movingTime'] == pytest.approx(3 * 420, abs=10)       # the runs alone: the lift rides were moving too, the queues weren't
+        assert r['distance'] == pytest.approx(before['distance'] / 2, rel=0.02)
+        assert r['totalElevationGain'] < 20                           # the day's climbing was all lifts
+        assert r['averageSpeed'] == pytest.approx(r['distance'] / r['movingTime'], rel=0.001)
+        assert r['calories'] < before['calories'] and r['caloriesRaw'] == r['calories']
+        assert r['elapsedTime'] == before['elapsedTime']
+        assert json.loads(r['upliftRaw'])['movingTime'] == before['movingTime']
+        uplift.apply(db, 'park', spans)                                # again: still from the recorded figures, not twice off
+        assert _row(db, 'park')['movingTime'] == r['movingTime']
+        uplift.clear(db, 'park')
+        r = _row(db, 'park')
+        assert r['uplift'] == 0 and r['upliftRaw'] is None
+        assert {c: r[c] for c in uplift.COLUMNS} == {c: before[c] for c in uplift.COLUMNS}
+
+
+def test_unticking_every_lift_leaves_the_figures_as_recorded(app):
+    with app.app_context():
+        db = database.get_db()
+        before = dict(_row(db, 'park'))
+        uplift.apply(db, 'park', [])
+        r = _row(db, 'park')
+        assert r['uplift'] == 1 and {c: r[c] for c in uplift.COLUMNS} == {c: before[c] for c in uplift.COLUMNS}
+
+
+def test_the_runs_between_the_lifts_share_a_trail_and_the_fastest_is_best():
+    s = build([QUEUE, LIFT, RUN, QUEUE, LIFT, ('run', -300, 360, -1500, 0, 150, None), QUEUE, LIFT, RUN])
+    spans = [(c['t0'], c['t1']) for c in uplift.climbs(s, 'Ride') if c['lift']]
+    ru = uplift.runs(s, spans)
+    assert len(ru['runs']) == 3 and ru['lifts'] == 3
+    assert {r['trail'] for r in ru['runs']} == {'A'}
+    assert [r['best'] for r in ru['runs']] == [False, True, False]
+    assert ru['drop_m'] == pytest.approx(900, abs=30)
+
+
+def test_a_segment_on_the_lift_line_isnt_timed_on_an_uplift_day(app):
+    from services import segments
+    with app.app_context():
+        db = database.get_db()
+        ll = _streams.load(db, 'park')['latlng']['data']
+        up = ll[400:600]                                               # part of the first lift: a road the van took, and riders race up
+        db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, polyline, sport) VALUES (?,?,?,?,?,?,?,?)',
+                   ['Van road', *up[0], *up[-1], 830.0, json.dumps(up), 'ride'])
+        segments.rescan_activity(db, 'park')
+        assert db.execute("SELECT COUNT(*) FROM SegmentEffort WHERE activityId='park'").fetchone()[0] == 3
+        spans = [(c['t0'], c['t1']) for c in uplift.climbs(_streams.load(db, 'park'), 'Ride') if c['lift']]
+        uplift.apply(db, 'park', spans)
+        assert db.execute("SELECT COUNT(*) FROM SegmentEffort WHERE activityId='park'").fetchone()[0] == 0
+        uplift.clear(db, 'park')
+        assert db.execute("SELECT COUNT(*) FROM SegmentEffort WHERE activityId='park'").fetchone()[0] == 3
+
+
+def test_a_reimport_compares_the_file_with_the_figures_as_recorded(app):
+    with app.app_context():
+        db = database.get_db()
+        before = dict(_row(db, 'park'))
+        spans = [(c['t0'], c['t1']) for c in uplift.climbs(_streams.load(db, 'park'), 'Ride') if c['lift']]
+        uplift.apply(db, 'park', spans)
+        saved = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', ['park']).fetchone()
+        assert reimport.differences(saved, {c: before[c] for c in ('distance', 'movingTime', 'elapsedTime', 'totalElevationGain')}) == []
+
+
+def test_new_figures_written_over_an_uplift_day_are_its_recorded_ones(app):
+    with app.app_context():
+        db = database.get_db()
+        spans = [(c['t0'], c['t1']) for c in uplift.climbs(_streams.load(db, 'park'), 'Ride') if c['lift']]
+        uplift.apply(db, 'park', spans)
+        was = _row(db, 'park')['movingTime']
+        db.execute("UPDATE Activity SET movingTime=movingTime*2 WHERE id='park'")       # a repair's figure: as recorded, lifts and all
+        recorded = json.loads(_row(db, 'park')['upliftRaw'])['movingTime'] * 2
+        db.execute("UPDATE Activity SET movingTime=? WHERE id='park'", [recorded])
+        uplift.refresh(db, 'park', ['movingTime'])
+        r = _row(db, 'park')
+        assert json.loads(r['upliftRaw'])['movingTime'] == recorded
+        assert r['movingTime'] == pytest.approx(was * 2, abs=2)
+
+
+def test_changing_it_to_a_walk_puts_the_figures_back_first(app):
+    from services import convert
+    with app.app_context():
+        db = database.get_db()
+        before = dict(_row(db, 'park'))
+        uplift.apply(db, 'park', [(c['t0'], c['t1']) for c in uplift.climbs(_streams.load(db, 'park'), 'Ride') if c['lift']])
+        convert.change_sport(db, None, 'park', 'Walk')
+        r = _row(db, 'park')
+        assert r['uplift'] is None and r['movingTime'] == before['movingTime'] and r['distance'] == before['distance']
+
+
+# ---------- the activity page ----------
+
+def test_the_page_offers_it_then_shows_the_runs_and_the_lifts(client, app):
+    page = client.get('/activities/park').get_data(as_text=True)
+    assert 'An uplift day?' in page and 'Count it as an uplift day' in page
+    r = client.post('/activities/park/uplift', data={'action': 'yes'})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/activities/park#upliftCard')
+    page = client.get('/activities/park').get_data(as_text=True)
+    assert 'Uplift day' in page and 'upliftRuns' in page and 'Not an uplift day' in page
+    with app.app_context():
+        assert _row(database.get_db(), 'park')['uplift'] == 1
+    client.post('/activities/park/uplift', data={'action': 'no'})
+    page = client.get('/activities/park').get_data(as_text=True)
+    assert 'An uplift day?' not in page and 'A bike park or uplift day?' in page     # not offered again, but still there to tick
+
+
+def test_the_athlete_picks_the_lifts(client, app):
+    with app.app_context():
+        found = uplift.climbs(_streams.load(database.get_db(), 'park'), 'Ride')
+    first = found[0]
+    client.post('/activities/park/uplift', data={'action': 'save', 'lift': [f"{first['t0']}-{first['t1']}"]})
+    with app.app_context():
+        r = _row(database.get_db(), 'park')
+        assert json.loads(r['upliftSpans']) == [[first['t0'], first['t1']]]
+
+
+def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
+    page = client.get('/activities/trail').get_data(as_text=True)
+    assert 'An uplift day?' not in page and 'A bike park or uplift day?' in page

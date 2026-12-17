@@ -59,7 +59,12 @@ def reapply_all(pct=None, include_unrecorded=False):
                    "AND COALESCE(source,'')<>'manual'")
         db.execute("UPDATE GarminDaily SET totalCaloriesRaw=totalCalories WHERE totalCaloriesRaw IS NULL AND totalCalories IS NOT NULL")
         db.execute("UPDATE GarminDaily SET activeCaloriesRaw=activeCalories WHERE activeCaloriesRaw IS NULL AND activeCalories IS NOT NULL")
+        db.execute("UPDATE Activity SET upliftRaw=json_set(upliftRaw, '$.caloriesRaw', json_extract(upliftRaw, '$.calories')) WHERE upliftRaw IS NOT NULL "
+                   "AND json_extract(upliftRaw, '$.caloriesRaw') IS NULL AND json_extract(upliftRaw, '$.calories') IS NOT NULL AND caloriesRaw IS NOT NULL")
     out['Activity'] = db.execute('UPDATE Activity SET calories=ROUND(caloriesRaw*?,1) WHERE caloriesRaw IS NOT NULL', [f]).rowcount
+    # an uplift day's recorded figures (services/uplift.py), put back when it stops being one, follow the setting too
+    db.execute("UPDATE Activity SET upliftRaw=json_set(upliftRaw, '$.calories', ROUND(json_extract(upliftRaw, '$.caloriesRaw')*?,1)) "
+               "WHERE upliftRaw IS NOT NULL AND json_extract(upliftRaw, '$.caloriesRaw') IS NOT NULL", [f])
     out['GarminDaily'] = db.execute('UPDATE GarminDaily SET totalCalories=CAST(ROUND(totalCaloriesRaw*?) AS INTEGER) WHERE totalCaloriesRaw IS NOT NULL', [f]).rowcount
     db.execute('UPDATE GarminDaily SET activeCalories=CAST(ROUND(activeCaloriesRaw*?) AS INTEGER) WHERE activeCaloriesRaw IS NOT NULL', [f])
     db.commit()
