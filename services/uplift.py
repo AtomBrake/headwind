@@ -578,6 +578,17 @@ def maybe_sql(alias='a'):
             f'AND g.sport IS {alias}.sportType)')
 
 
+def pending(db, rider_id=None):
+    """How many of the rider's activities (everyone's with None) might be uplift days and haven't been answered: the dashboard's "Uplift days to
+    check". Only the guesses made so far count (fill: the start-up pass and imports make them)."""
+    import sqlite3
+    try:
+        return db.execute(f'SELECT COUNT(*) FROM Activity a WHERE {maybe_sql("a")}' + (' AND a.riderId = ?' if rider_id is not None else ''),
+                          [rider_id] if rider_id is not None else []).fetchone()[0]
+    except sqlite3.OperationalError:                   # a bare database with no UpliftGuess table yet
+        return 0
+
+
 _GUESS_INSERT = 'INSERT OR REPLACE INTO UpliftGuess (activityId, sport, suggest, version) VALUES (?,?,?,?)'
 
 
