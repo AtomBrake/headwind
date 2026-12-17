@@ -210,7 +210,7 @@ private struct StatsGrid: View {
     }
 }
 
-/// The web page's segment table: each effort fastest first, its lap when done more than once, PR, its speed or pace, and its change since the
+/// The web page's segment table: each effort in the order done, its lap when done more than once, PR, its speed or pace, and its change since the
 /// effort before; under it the other riders' fastest that day. A row pushes the segment's screen (SegmentView), so Back comes back here; from a
 /// server before GET /api/v1/segments/<id> it opens the segment's web page instead.
 private struct SegmentsList: View {

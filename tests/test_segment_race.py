@@ -908,12 +908,12 @@ def test_race_these_ticks_an_activitys_segments_in_the_order_ridden(client):
     today = date.today().isoformat()
     hill = in_app(client, add_segment)
     far = in_app(client, lambda d: add_segment(d, 'Far hill', x=5000))
-    # Far hill first and slowly, then Hill quickly and twice: the table, by time, has Hill first, and the race goes Far hill, Hill
+    # Far hill first and slowly, then Hill quickly and twice: the table and the race both go Far hill, Hill, the order ridden
     in_app(client, lambda d: add_ride(d, 'loop', today, walk([(5000, 0, 5), (5000, 1600, 5), (0, 1600, 20), (0, 0, 20), (0, 1600, 9),
                                                                (300, 1600, 20), (300, 0, 20), (0, 0, 20), (0, 1600, 8)])))
     assert in_app(client, lambda d: d.execute('SELECT COUNT(*) FROM SegmentEffort WHERE activityId=?', ['loop']).fetchone()[0]) == 3
     page = client.get('/activities/loop').get_data(as_text=True)
-    assert ticks(page) == [(hill, 2), (far, 1)]                   # one tick for Hill's two laps, on the first
+    assert ticks(page) == [(far, 1), (hill, 2)]                   # one tick for Hill's two laps, on the first
     assert 'id="raceThese"' in page and 'data-url="/challenges/new?kind=segments&amp;segClass=bike"' in page
     assert 'Tick segments to start a race' in page and '/static/js/activity.js' in page
     # what raceThese() builds from them, which the picker takes in that order
