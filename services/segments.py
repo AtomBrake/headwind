@@ -1165,12 +1165,13 @@ IMPORT_TOL_M = 50       # a Strava segment's ends sit on the track it was drawn 
 LOOP_GAP_M = 20         # a segment whose ends are closer than this is a loop: it ends where it started, after going round
 
 
-def shape_from_streams(streams, start, end, tol_m=IMPORT_TOL_M):
+def shape_from_streams(streams, start, end, tol_m=IMPORT_TOL_M, rise=False):
     """(polyline, distance_m, elevation_gain_m) of the stretch of a track from near `start` to near `end` after it, or None if the track doesn't
     go from one to the other. Of every pass by the start, the one that comes closest to both ends is taken (a Strava segment's ends are points
     of the track it was drawn on, so another pass that only skirts them is a different line); of passes as close as that, the shortest, so a
     loop that passes the start twice gives the segment, not the loop. A loop segment (ends within LOOP_GAP_M) starts inside its own end zone,
-    so its end is looked for only once the track has left that zone: otherwise it is the next point, and the segment a few metres long."""
+    so its end is looked for only once the track has left that zone: otherwise it is the next point, and the segment a few metres long.
+    rise: a fourth item, the altitude at its end less that at its start (None without altitudes), for average_shape."""
     s = _parsed(streams)
     ll = (s.get('latlng') or {}).get('data') or []
     alt = (s.get('altitude') or {}).get('data') or []
@@ -1224,37 +1225,172 @@ def shape_from_streams(streams, start, end, tol_m=IMPORT_TOL_M):
         if last is not None and e > last:
             gain += e - last
         last = e
-    return shape, round(length, 1), (round(gain, 1) if last is not None else None)
+    out = shape, round(length, 1), (round(gain, 1) if last is not None else None)
+    if rise:
+        known = [e for e in els[si:ei + 1] if e is not None]
+        out += (round(known[-1] - known[0], 1) if known else None,)
+    return out
 
 
 def _tracks_through(db, start, end, limit=40):
-    """Ids of activities whose track box holds both points, newest first: the ones worth reading to find a segment's shape."""
+    """Ids of activities that go by both points, newest first: the ones worth reading to find a segment's shape. Their track box holds both,
+    give or take IMPORT_TOL_M (shape_from_streams takes a pass that near: a track just to one side of a straight segment's ends), and their
+    simplified line (ActivityTrack.lineHd, within tracks.SIMPLIFY_HD_M of the track) comes that near both, so a track that only crosses the
+    box isn't read (its streams are most of a megabyte)."""
     tracks.fill(db)
-    lo_lat, hi_lat = min(start[0], end[0]), max(start[0], end[0])
-    lo_lng, hi_lng = min(start[1], end[1]), max(start[1], end[1])
-    return [r[0] for r in db.execute(
-        'SELECT t.activityId FROM ActivityTrack t JOIN Activity a ON a.id = t.activityId '
-        'WHERE t.minLat <= ? AND t.maxLat >= ? AND t.minLng <= ? AND t.maxLng >= ? ORDER BY a.startDateLocal DESC LIMIT ?',
-        [lo_lat, hi_lat, lo_lng, hi_lng, limit])]
+    pad_lat = IMPORT_TOL_M / _M_PER_DEG
+    pad_lng = pad_lat / max(0.01, cos(radians(max(abs(start[0]), abs(end[0])))))
+    lo_lat, hi_lat = min(start[0], end[0]) + pad_lat, max(start[0], end[0]) - pad_lat
+    lo_lng, hi_lng = min(start[1], end[1]) + pad_lng, max(start[1], end[1]) - pad_lng
+    near = IMPORT_TOL_M + tracks.SIMPLIFY_HD_M
+    out = []
+    for aid, line in db.execute(
+            'SELECT t.activityId, t.lineHd FROM ActivityTrack t JOIN Activity a ON a.id = t.activityId '
+            'WHERE t.minLat <= ? AND t.maxLat >= ? AND t.minLng <= ? AND t.maxLng >= ? ORDER BY a.startDateLocal DESC',
+            [lo_lat, hi_lat, lo_lng, hi_lng]):
+        pts = clean_polyline(line, max_points=10 ** 6) if line else None
+        if pts and (_off_line(start[0], start[1], pts) > near or _off_line(end[0], end[1], pts) > near):
+            continue                                    # no line (an old row): read it, as before
+        out.append(aid)
+        if len(out) >= limit:
+            break
+    return out
 
 
-def _segment_here(db, start, end, fam=None, tol_m=TOLERANCE_M):
-    """True if a segment with both ends within tol_m of these is already saved (of this family, when given: a ride segment and a foot one can
-    start and end in the same places)."""
+AVERAGE_PASSES = 9      # an imported segment's shape is the median of up to this many passes of it (the one it was made on and the newest)
+AVERAGE_STEP_M = 5      # ... taken at stations this far apart along the reference pass (further on a long segment: at most 400 of them)
+AVERAGE_LENGTH_TOL = 0.15   # a pass is averaged in only when its length is within this share of the reference's (on a short segment whose
+                            # ends are closer than 2 x IMPORT_TOL_M, a track can go from one end zone to the other in a few metres) ...
+AVERAGE_OFF_M = 8           # ... and half of it is within this of the reference. GPS wander strays from a line for a stretch, while another
+                            # line beside it (a trail centre's left and right lines, a path beside a road) runs a steady distance off; in two
+                            # real exports, passes of one line ran a median 0.5-8 m from each other, and a line beside it 11-30 m off, often
+                            # never far enough for long enough for _shape_gap to call it another line
+
+
+def _station_points(shape, step):
+    """Points every `step` metres along a shape, its two ends included."""
+    out, need = [shape[0]], step                       # need: metres still to go to the next station
+    for a, b in zip(shape, shape[1:]):
+        d, pos = _fast_m(a[0], a[1], b[0], b[1]), 0.0
+        while need <= d - pos:
+            pos += need
+            out.append([a[0] + (b[0] - a[0]) * pos / d, a[1] + (b[1] - a[1]) * pos / d])
+            need = step
+        need -= d - pos
+    if _fast_m(out[-1][0], out[-1][1], shape[-1][0], shape[-1][1]) > step / 4:
+        out.append(shape[-1])
+    else:
+        out[-1] = shape[-1]
+    return out
+
+
+def _foot_of(lat, lng, shape, k):
+    """The nearest point to (lat, lng) on the shape's line shape[k] - shape[k + 1]."""
+    kx, ky = cos(radians(lat)), 1.0
+    a, b = shape[k], shape[k + 1]
+    ax, ay, bx, by = (a[1] - lng) * kx, (a[0] - lat) * ky, (b[1] - lng) * kx, (b[0] - lat) * ky
+    dx, dy = bx - ax, by - ay
+    L = dx * dx + dy * dy
+    t = 0.0 if L == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / L))
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+
+
+def _typical_off(a, b):
+    """How far shape a typically runs from shape b: the median, by distance along a, of its distance from b."""
+    offs = sorted((off, step) for step, off in _offsets(a, 0, len(a) - 1, b))
+    half, run = sum(step for _, step in offs) / 2, 0.0
+    for off, step in offs:
+        run += step
+        if run >= half:
+            return off
+    return 0.0
+
+
+def _one_line(a, len_a, b, len_b):
+    """Are shapes a and b (lists of [lat, lng], len_* their lengths in metres) one line, as far as GPS can tell? Their lengths within
+    AVERAGE_LENGTH_TOL, no long stretch apart (_shape_gap), and a running a median of no more than AVERAGE_OFF_M from b: a line beside it, the
+    other way down the same hill from the same start, isn't."""
+    return (abs(len_a - len_b) <= AVERAGE_LENGTH_TOL * max(len_a, len_b) and _shape_gap(a, b) is not None
+            and _typical_off(a, b) <= AVERAGE_OFF_M)
+
+
+def _median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def average_shape(passes, ref=None):
+    """(polyline, distance_m, elevation_gain_m) of a segment from several passes along it (each as shape_from_streams gives it with rise),
+    so that one pass's GPS wander, a detour or the drift of a pause isn't the segment's line. The reference pass is `ref` (an index: the
+    activity the segment was made on, whose line Strava drew it from), else the one most others agree with (on a tie, the first). A pass agrees
+    when it is one line with the other (_shape_gap: no stretch further than SHAPE_APART_M apart) and its length within AVERAGE_LENGTH_TOL of
+    it, and it runs a median of no more than AVERAGE_OFF_M from it; one that doesn't, a detour, another line beside it or the other way round,
+    is left out. At each station along the reference, every pass left gives its nearest point, and the shape is their median, point by point,
+    its length the shape's own. Altitude noise only ever adds climb (on a real export,
+    2011's phone tracks climb 35-45 m down a hill a newer one climbs 6 m on, and a median of those is still noise), so the climb is the least
+    of theirs, though no less than the median of their rises from start to end (a track whose altimeter read flat). With only the reference
+    left, it is that pass as it was. Returns (shape, the reference's index)."""
+    shapes = [p[0] for p in passes]
+
+    def agrees(i, j):
+        return _one_line(shapes[i], passes[i][1], shapes[j], passes[j][1])
+    if ref is None:
+        agree = [[False] * len(passes) for _ in passes]
+        for i in range(len(passes)):
+            for j in range(i + 1, len(passes)):
+                agree[i][j] = agree[j][i] = agrees(i, j)
+        ref = max(range(len(passes)), key=lambda i: (sum(agree[i]), -i))
+        kept = [i for i in range(len(passes)) if i == ref or agree[ref][i]]
+    else:
+        kept = [i for i in range(len(passes)) if i == ref or agrees(i, ref)]
+    if len(kept) < 2:
+        return passes[ref][:3], ref
+    stations = _station_points(shapes[ref], max(AVERAGE_STEP_M, passes[ref][1] / 400))
+    columns = []
+    for i in kept:                                      # each pass runs along the reference: look near where it was last, then all of it
+        other, n, k, col = shapes[i], len(shapes[i]) - 1, 0, []
+        for lat, lng in stations:
+            d, k2 = _nearest_part(lat, lng, other, max(0, k - 3), min(n, k + 12))
+            if d > ROUTE_NEAR_M:
+                d, k2 = _nearest_part(lat, lng, other, 0, n)
+            k = k2
+            col.append(_foot_of(lat, lng, other, k))
+        columns.append(col)
+    line = [[_median([c[s][0] for c in columns]), _median([c[s][1] for c in columns])] for s in range(len(stations))]
+    shape = clean_polyline([[round(la, 6), round(ln, 6)] for la, ln in line], max_points=400)
+    if not shape:
+        return passes[ref][:3], ref
+    gains = [passes[i][2] for i in kept if passes[i][2] is not None]
+    rises = [passes[i][3] for i in kept if len(passes[i]) > 3 and passes[i][3] is not None]
+    gain = max(min(gains), _median(rises) if rises else 0.0) if gains else None
+    return (shape, round(_path_length_m(shape), 1), None if gain is None else round(gain, 1)), ref
+
+
+def _segment_here(db, start, end, fam, shape=None, tol_m=TOLERANCE_M):
+    """True if a segment of this family (a ride segment and a foot one can start and end in the same places) with both ends within tol_m of
+    these is already saved, and, given a shape (polyline, distance_m), on the same line (_one_line): two Strava segments down a hill from the
+    same start to the same finish by different lines are two segments. One saved with no line, or no length, is taken to be the same."""
     sw, ew = _window(start[0], start[1], tol_m), _window(end[0], end[1], tol_m)
-    for r in db.execute("SELECT startLat, startLng, endLat, endLng FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? "
-                        "AND (? IS NULL OR COALESCE(sport, 'ride') = ?) AND COALESCE(challengeOnly, 0) = 0",
-                        [sw[0] - sw[2], sw[0] + sw[2], sw[1] - sw[3], sw[1] + sw[3], fam, fam]):
-        if _near(sw, r[0], r[1], tol_m) is not None and _near(ew, r[2], r[3], tol_m) is not None:
+    for r in db.execute("SELECT startLat, startLng, endLat, endLng, polyline, distanceM FROM Segment WHERE startLat BETWEEN ? AND ? "
+                        "AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0",
+                        [sw[0] - sw[2], sw[0] + sw[2], sw[1] - sw[3], sw[1] + sw[3], fam]):
+        if _near(sw, r[0], r[1], tol_m) is None or _near(ew, r[2], r[3], tol_m) is None:
+            continue
+        line = clean_polyline(r[4]) if shape else None
+        if not shape or not line or not r[5] or _one_line(shape[0], shape[1], line, r[5]):
             return True
     return False
 
 
 def import_strava(db, rows):
     """Make a segment for each row of a Strava export's segments.csv (Segment Name, Activity ID, Starting/Ending Latitude/Longitude) that isn't
-    here yet. Its shape, length and climb come from the activity it was made on, or, when that isn't here (or the row names none), from another
-    activity that rode it. The csv doesn't say whether it's a ride or a foot segment: the activity it was made on does, and without that, the
-    family most of the activities along it here have (not just the newest one's: a lane last walked can be a ride segment). A row with no position, one already saved (both ends within TOLERANCE_M), or one no activity here rode, is skipped.
+    here yet. The csv doesn't say whether it's a ride or a foot segment: the activity it was made on does, and without that (it isn't here, or
+    the row names none), the family most of the activities along it here have (not just the newest one's: a lane last walked can be a ride
+    segment). Its shape, length and climb are the average (average_shape) of up to AVERAGE_PASSES passes of that family: the one it was made
+    on, when it's here, whose line the others must follow, and the newest. A row with no position, one already saved (a segment of its family
+    with both ends within TOLERANCE_M on the same line, _segment_here), or one no activity here went along, is skipped. When the activity it
+    was made on is here, its own pass settles whether it's saved already, so importing an export again reads one track a row.
     Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n}. Matches nothing yet (scan_all_activities with the new ids does) and
     does not commit."""
     out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0}
@@ -1264,12 +1400,8 @@ def import_strava(db, rows):
         if not start or not end:
             out['invalid'] += 1
             continue
-        if _segment_here(db, start, end):                  # quick: nothing saved here of either family is the common case on a second import
-            if all(_segment_here(db, start, end, f) for f in SEGMENT_FAMILIES):
-                out['existing'] += 1
-                continue
         source = str(row.get('Activity ID') or '').strip()
-        tried, found, along = set(), None, []               # along: (activity, family, shape) of each activity here that rode it, newest first
+        tried, mine, along, saved = set(), None, [], False   # along: (activity, family, shape) of each activity here along it, newest first
         for aid in ([source] if source else []) + _tracks_through(db, start, end):
             if aid in tried:
                 continue
@@ -1277,25 +1409,39 @@ def import_strava(db, rows):
             fam = family_of(db, aid)
             if fam is None:                                 # not here, or an indoor ride / swim: no segments
                 continue
+            if mine and fam != mine[1]:                     # the one it was made on is here: only its family's passes count
+                continue
             r = db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', [aid]).fetchone()
-            shape = shape_from_streams(r[0], start, end) if r and r[0] else None
-            if shape:
-                if aid == source:                           # the activity it was made on: its family, its shape
-                    found = (aid, fam, shape)
+            shape = shape_from_streams(r[0], start, end, rise=True) if r and r[0] else None
+            if not shape:
+                continue
+            if aid == source:                               # the activity it was made on: its family, and its line
+                if _segment_here(db, start, end, fam, shape):
+                    saved = True                            # saved already (a second import): no need to read the others
                     break
+                mine = (aid, fam, shape)
+            else:
                 along.append((aid, fam, shape))
-        if not found and along:
+            if mine and len(along) >= AVERAGE_PASSES - 1:
+                break
+        if saved:
+            out['existing'] += 1
+            continue
+        if mine:
+            fam, passes = mine[1], [mine] + [a for a in along if a[1] == mine[1]][:AVERAGE_PASSES - 1]
+        elif along:
             counts = {f: sum(1 for a in along if a[1] == f) for f in {a[1] for a in along}}
             top = max(counts.values())
             fam = next(a[1] for a in along if counts[a[1]] == top)          # the commonest; on a tie, the newest one's
-            found = next(a for a in along if a[1] == fam)
-        if not found:
+            passes = [a for a in along if a[1] == fam][:AVERAGE_PASSES]
+        else:
             out['unridden'] += 1
             continue
-        aid, fam, (poly, dist, gain) = found
-        if _segment_here(db, start, end, fam):
+        (poly, dist, gain), ref = average_shape([p[2] for p in passes], 0 if mine else None)
+        if _segment_here(db, start, end, fam, (poly, dist)):
             out['existing'] += 1
             continue
+        aid = passes[ref][0]                                # the pass its line follows: where a lost shape is cut again (recover_polyline)
         name = (row.get('Segment Name') or '').strip()[:200] or 'Strava segment'
         from services.segment_sources import starts_private
         db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport, '
