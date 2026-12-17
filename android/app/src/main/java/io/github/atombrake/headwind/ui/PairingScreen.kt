@@ -1,0 +1,197 @@
+package io.github.atombrake.headwind.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import io.github.atombrake.headwind.R
+import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.PairLink
+import kotlinx.coroutines.launch
+
+/** Pairing with a server, by the Phones page's QR code or its details typed in (ios/Headwind/Pairing/PairingView.swift). */
+@Composable
+fun PairingScreen() {
+    val session = LocalSession.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val serverField = rememberTextFieldState()
+    val tokenField = rememberTextFieldState()
+    val server = serverField.text.toString()
+    val token = tokenField.text.toString()
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun run(action: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            error = null
+            try { action() } catch (e: AppError) { error = e.message } finally { busy = false }
+        }
+    }
+
+    fun pair(link: String) = run { session.pair(link) }
+
+    fun pairManually() {
+        // The token field also takes the whole headwind://pair link, shown as text under the QR code on the Phones page.
+        if (token.trim().lowercase().startsWith("headwind://")) return pair(token)
+        run { session.pair(PairLink.make(server, token)) }
+    }
+
+    fun scan() {
+        // Google's code scanner runs in Play services with its own camera screen, so the app needs no camera permission
+        // (as the iPhone's VisionKit scanner needs none of its own).
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { code -> code.rawValue?.let(::pair) }
+            .addOnFailureListener { e -> error = "Couldn't open the scanner: ${e.message}. Enter the details instead." }
+    }
+
+    // A headwind://pair link opened from outside while unpaired: one that can't be read says why here; one that can waits for the
+    // dialog below, so a link from a web page or a message can't pair the phone with its server unseen.
+    val pending = session.pendingLink
+    val offeredHost = pending?.let { runCatching { PairLink.parse(it).host }.getOrNull() }
+    LaunchedEffect(pending) {
+        if (pending != null && offeredHost == null) {
+            error = runCatching { PairLink.parse(pending) }.exceptionOrNull()?.message
+            session.pendingLink = null
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(painterResource(R.drawable.logo), contentDescription = null, Modifier.size(96.dp).clip(RoundedCornerShape(22.dp)))
+        Text("Pair with your Headwind", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            buildAnnotatedString {
+                append("On your Headwind server, open ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Phones") }
+                append(", give this phone a name and create a pairing. Then scan the QR code it shows.")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+
+        if (session.wasRevoked) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                Text(
+                    "The server stopped accepting this phone's token, so it was unpaired. Create a new pairing to continue.",
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+
+        Button(onClick = ::scan, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("scan")) {
+            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+            Text("  Scan QR code")
+        }
+        Text(
+            "You can also point the phone's camera at the code; it will offer to open Headwind.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedButton(onClick = { manual = !manual }, modifier = Modifier.fillMaxWidth()) {
+            Text("Enter details manually")
+            Icon(if (manual) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
+        }
+        AnimatedVisibility(manual) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    state = serverField, lineLimits = TextFieldLineLimits.SingleLine,
+                    placeholder = { Text("https://bike.example.com") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().testTag("server"),
+                )
+                OutlinedTextField(
+                    state = tokenField, lineLimits = TextFieldLineLimits.SingleLine,
+                    placeholder = { Text("Token (hw_…) or pairing link") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().testTag("token"),
+                )
+                Button(onClick = ::pairManually, enabled = !busy && token.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("pair")) {
+                    Text("Pair")
+                }
+            }
+        }
+
+        if (busy) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Checking the server…")
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+
+    if (pending != null && offeredHost != null) {
+        AlertDialog(
+            onDismissRequest = { session.pendingLink = null },
+            title = { Text("Pair with $offeredHost?") },
+            text = {
+                Text("Recordings from this phone will go to $offeredHost. Only pair with a Headwind server you know.")
+            },
+            confirmButton = {
+                TextButton(onClick = { session.pendingLink = null; pair(pending) }) { Text("Pair") }
+            },
+            dismissButton = { TextButton(onClick = { session.pendingLink = null }) { Text("Cancel") } },
+        )
+    }
+}

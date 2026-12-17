@@ -1,0 +1,78 @@
+# Headwind for Android
+
+A native Android app for a Headwind server, in Kotlin with Jetpack Compose. It's the counterpart of the iPhone and Apple Watch app in
+[`ios/`](../ios/README.md), on the same phone API (`routes/api_v1.py`) and pairing (`routes/phones.py`), and it's meant to do everything
+that app does. A Wear OS app will follow for the Apple Watch's part.
+
+**It's early work and not released.** It pairs and lists your activities; the rest is still to be ported. Nothing goes out as an APK until
+the app's new name, and with it its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
+
+## Compared with the iPhone app
+
+| Feature | iPhone | Android |
+|---|---|---|
+| Pairing by QR code, by a `headwind://pair` link, or by typing the address and token | ✓ | ✓ |
+| Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
+| An activity's page: map, stats, charts, photos, delete | ✓ | |
+| Today: calories, macros, water, steps, goals, challenges, weight, food diary | ✓ | |
+| Weight trend | ✓ | |
+| Overview: week, month, year and all time per sport group, 12-week chart, recovery | ✓ | |
+| Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |
+| Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
+| Live tracking link, contacts it's emailed to | ✓ | |
+| Friends: make a code, add a friend from one | ✓ | |
+| Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
+| Settings: server, athlete, units, unpair | ✓ | ✓ |
+| Moving to the server's new address | ✓ | |
+| Watch (Apple Watch, Wear OS) | ✓ | |
+
+When a feature is added to either app, add it to the other in the same change, or as a TODO entry beside it, and update this table.
+
+## Building
+
+- **Android Studio** (`brew install --cask android-studio`), run once so its setup wizard installs the SDK and accepts the licences. Then in
+  **SDK Manager**, install **Android SDK Platform 37.2** (Compose needs 37.1 or later to compile against) and **Android SDK Command-line Tools**.
+- **Java:** use the JDK inside Android Studio. A newer system JDK may be too new for Gradle:
+  `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`
+- `local.properties` (not committed) points at the SDK: `sdk.dir=/Users/<you>/Library/Android/sdk`. Android Studio writes it when it opens
+  the project.
+
+From `android/`:
+
+```sh
+./gradlew :app:testDebugUnitTest      # unit tests (they read the iPhone app's fixtures in ios/HeadwindTests/Fixtures too)
+./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+A debug build's ID ends in `.debug`, so it installs beside a release build rather than over it.
+
+## Trying it against a server on your computer
+
+Pairing wants `https://`. A debug build also takes plain `http://localhost`, which reaches your computer through `adb reverse`, on the
+emulator or a phone plugged in by USB:
+
+```sh
+adb reverse tcp:5002 tcp:5002         # the device's localhost:5002 is now the computer's
+```
+
+Then pair with `http://localhost:5002` and a token from the server's **Phones** page. That page only makes a pairing once the server has an
+https **Outside address** (Settings). For a development server without one, make a token from a Flask shell instead:
+`device_auth.create('Android emulator')` in `services/device_auth.py`, inside an app context with the server's `DATABASE`.
+
+To open a pairing link the way the camera would:
+
+```sh
+adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%2F%2Flocalhost%3A5002&t=hw_…'"
+```
+
+## How it's put together
+
+- `core/`: no Compose here apart from the Session's state. `ApiClient` (OkHttp, the Bearer token, JSON keys turned to camelCase as the
+  iPhone's decoder does), `Session` (pairing, `/ping`, a revoked token sends you back to pairing), `PairLink` (the same checks and messages as
+  `ios/Shared/Pairing.swift`), `Units`, `Sport`, and `Models` (the API's replies, named as in `ios/Headwind/Core/Models.swift`).
+- `PairingStore` keeps the token encrypted with a key in the Android Keystore, which never leaves the phone, as the iPhone keeps it in the
+  Keychain. It's left out of backups.
+- `ui/`: one file per screen, each a port of its SwiftUI view, with the same wording.
+- The QR scanner is Google's code scanner (Play services), which needs no camera permission of the app's own. A phone without Play services
+  can still pair by typing the details in.
