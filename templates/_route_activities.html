@@ -1,11 +1,34 @@
 {# A route page's "Done before" card (routes/saved_routes.activities, services/route_library.summary), fetched after the page and put in place
-   of #routeActivities. The chart's points are in data-series; route.js draws them. #}
+   of #routeActivities, with the route's predicted time (services/route_time.predict, p): a tile in the card when something has followed the
+   route, else a card of its own above it. The chart's points are in data-series; route.js draws them. #}
 {% from '_activity_row.html' import activity_row %}
-<div class="card" style="margin-top:1rem;" id="routeActivities">
+{% macro basis(p, lead='From') -%}
+  {{ lead }} your {{ p.n }} {{ p.noun }} since {{ p.since | fmt_date }}: {{ p.flatMps | fmt_rate_style(p.style) }} on the flat
+  {%- if p.climbM %}, and an hour more for every {{ p.climbM | fmt_elev }} of climbing{% endif %}.
+  {%- if p.guessed %} The route's climb isn't known, so it's taken to be as hilly as they were.{% endif %}
+  {%- if p.own %} Weighed with your {{ 'time' if p.own == 1 else p.own ~ ' times' }} on this route since then
+    ({{ p.ownSecs | int | fmt_duration }}{{ '' if p.own == 1 else ' in the middle' }}).{% endif %}
+  {%- if p.longer %} The route is longer than any of them, so it may well take longer.{% endif %}
+{%- endmacro %}
+{% macro none_why() -%}
+  {%- if not sport %}Choose the route's sport for a predicted time.
+  {%- elif can_predict %}A predicted time needs at least {{ min_acts }} of your {{ noun }} from the last {{ window }} days.{% endif %}
+{%- endmacro %}
+<div id="routeActivities">
+{% if p and not m %}
+<div class="card" style="margin-top:1rem;" id="routePrediction">
+  <div class="card-title">Predicted time</div>
+  <div class="metric-row-sub">
+    <div class="metric-tile-sub"><span class="m-value">{{ p.secs | fmt_hours }}</span><span class="m-label">moving time</span></div>
+  </div>
+  <p class="hint" style="margin:0;">{{ basis(p) }}</p>
+</div>
+{% endif %}
+<div class="card" style="margin-top:1rem;">
   <div class="card-title">Done before</div>
   {% if not m %}
   <p class="hint">No activity of yours has followed this route yet (the same start, finish and roads, either way round) or taken in all of it
-    as part of a longer one.</p>
+    as part of a longer one.{% if not p and none_why() %} {{ none_why() }}{% endif %}</p>
   {% else %}
   <div class="hint" style="margin-bottom:0.75rem;">{{ m.total }} time{{ '' if m.total == 1 else 's' }} since {{ m.first | fmt_date }}{% if m.parts %},
     {{ m.parts }} of them as part of a longer one{% endif %}. Followed means the same start, finish and roads, either way round.
@@ -21,12 +44,18 @@
       <span class="m-value">{{ m.median | int | fmt_duration }}</span><span class="m-label">typical, last {{ m.recent }}</span></div>
     {% endif %}
     {% endif %}
+    {% if p %}
+    <div class="metric-tile-sub" id="routePrediction">
+      <span class="m-value">{{ p.secs | fmt_hours }}</span><span class="m-label">predicted now</span></div>
+    {% endif %}
     {% if m.parts %}
     <div class="metric-tile-sub"><span class="m-value">{{ m.parts }}</span><span class="m-label">as part of a longer one</span></div>
     {% endif %}
     <div class="metric-tile-sub"><span class="m-value"><a href="/activities/{{ m.last.id }}">{{ m.last.startDateLocal | fmt_date }}</a></span>
       <span class="m-label">last time</span></div>
   </div>
+  {% if p %}<p class="hint" style="margin:0 0 0.75rem;">{{ basis(p, 'Predicted from') }}</p>
+  {% elif none_why() %}<p class="hint" style="margin:0 0 0.75rem;">{{ none_why() }}</p>{% endif %}
   {% if m.series | length > 1 %}
   <div style="height:200px; position:relative; margin-bottom:0.75rem;">
     <canvas id="routeChart" data-series='{{ m.series | tojson }}'></canvas>
@@ -35,4 +64,5 @@
   <div>{% for a in m.activities %}{{ activity_row(a, more=['the other way round' if a.reversed else None,
                                                           'as part of a longer one' if a.part else None]) }}{% endfor %}</div>
   {% endif %}
+</div>
 </div>

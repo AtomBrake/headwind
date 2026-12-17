@@ -10,7 +10,7 @@ import zipfile
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
-from services import jobs, planned_routes, route_library, sports
+from services import jobs, planned_routes, route_library, route_time, sports
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -103,11 +103,17 @@ def route(route_id):
 
 @bp.route('/<int:route_id>/activities')
 def activities(route_id):
-    """The route page's "Done before" card (services/route_library.summary), as HTML to put in place: a short note when nothing has followed it."""
+    """The route page's "Done before" card (services/route_library.summary), as HTML to put in place: a short note when nothing has followed it.
+    With the route's predicted time (services/route_time.predict) in it, or in a card of its own above it when nothing has."""
     db = get_db()
-    if not db.execute('SELECT 1 FROM PlannedRoute WHERE id=?', [route_id]).fetchone():
+    row = db.execute('SELECT sportType FROM PlannedRoute WHERE id=?', [route_id]).fetchone()
+    if not row:
         abort(404)
-    return render_template('_route_activities.html', m=route_library.summary(db, route_id, whose.rider_id()))
+    rider = whose.rider_id()
+    m = route_library.summary(db, route_id, rider)
+    p = route_time.predict(db, route_id, rider, followed=m['activities'] if m else None)
+    return render_template('_route_activities.html', m=m, p=p, sport=row['sportType'], can_predict=route_time.can_predict(row['sportType']),
+                           window=route_time.WINDOW_DAYS, min_acts=route_time.MIN_ACTS, noun=route_time.noun(row['sportType']))
 
 
 @bp.route('/<int:route_id>/segments')
