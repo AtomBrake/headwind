@@ -22,6 +22,7 @@ MAKE_AT_MOST = 200       # find: track summaries made while the page waits, at m
 MAP_TOL_M = 15          # how far the overview's line may stray from the route: few points on long straight roads
 RECENT = matched.RECENT
 _lines = {}             # route id -> (the track's text length, its overview line): a route's points don't change once saved
+_done = {}              # (database, route id) -> (what its answer depends on, done's answer for it)
 
 
 def _points(row):
@@ -166,6 +167,44 @@ def find(db, route_id, rider_id=None):
                 d.update(reversed=False, part=True)
                 out.append(d)
     out.sort(key=lambda d: str(d['startDateLocal']), reverse=True)
+    return out
+
+
+def _database(db):
+    row = db.execute('PRAGMA database_list').fetchone()
+    return row[2] if row else None
+
+
+def done(db, rider_id=None, ids=None):
+    """{route id: {n, last, lastId}} for every route shown (whose.shown), or those of them in ids: how many activities followed it (find: the
+    route alone either way round, or as part of a longer one) and the newest one's day (YYYY-MM-DD) and id; n 0 and last and lastId None for one
+    never done. For the Routes page's Done column. find takes 5-20 ms a route on a real database, so each answer is kept in memory until an
+    activity changes (services/data_version.py) or the route's points, sport, distance or rider do."""
+    from services import data_version, whose
+    version = data_version.current(db)
+    where = whose.shown('riderId', or_none=True)
+    args = []
+    if ids is not None:
+        ids = [int(i) for i in ids]
+        if not ids:
+            return {}
+        where += f" AND id IN ({','.join('?' * len(ids))})"
+        args = ids
+    rows = db.execute(f'''SELECT id, riderId, sportType, distance, length(COALESCE(track, waypoints, '')) AS size
+                          FROM PlannedRoute WHERE {where}''', args).fetchall()
+    base = _database(db)
+    out = {}
+    for r in rows:
+        key = (version, r['riderId'] if r['riderId'] is not None else rider_id, r['sportType'], r['distance'], r['size'])
+        hit = _done.get((base, r['id']))
+        if version is not None and hit and hit[0] == key:
+            out[r['id']] = hit[1]
+            continue
+        acts = find(db, r['id'], rider_id)
+        got = {'n': len(acts), 'last': str(acts[0]['startDateLocal'])[:10] if acts else None, 'lastId': acts[0]['id'] if acts else None}
+        if version is not None:
+            _done[(base, r['id'])] = (key, got)
+        out[r['id']] = got
     return out
 
 

@@ -67,6 +67,24 @@ def lines():
     return jsonify(lines=route_library.map_lines(get_db()))
 
 
+@bp.route('/done')
+def done():
+    """{done: {id: {n, last, lastId, when}}}: how many times each route was followed and when last (route_library.done; when is last as the page
+    shows a day), for the Routes page's Done column, which fills it after the page. ?id= (repeatable) for only those routes."""
+    from datetime import date
+    from services.dates import day_month_year
+
+    def when(day):
+        try:
+            return day_month_year(date.fromisoformat(day)) if day else None
+        except ValueError:
+            return day
+
+    ids = request.args.getlist('id', type=int) if 'id' in request.args else None
+    got = route_library.done(get_db(), whose.rider_id(), ids)
+    return jsonify(done={i: dict(d, when=when(d['last'])) for i, d in got.items()})
+
+
 @bp.route('/<int:route_id>')
 def route(route_id):
     """One route's page: its map and profile (the points come from /planner/routes/<id>), name, sport, GPX and delete, and the activities that
