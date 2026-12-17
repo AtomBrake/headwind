@@ -145,7 +145,9 @@ function handleEvent(d) {
       (d.commutes ? `<br><span style="color:var(--text-muted)">${d.commutes} activit${d.commutes === 1 ? 'y' : 'ies'} ticked as a commute</span>` : '') +
       (d.segments_created !== undefined ? `<br><a href="/segments" style="color:var(--accent)">${d.segments_created} segment${d.segments_created === 1 ? '' : 's'} created</a>` +
         (d.segments_existing ? `<span style="color:var(--text-muted)">, ${d.segments_existing} already here</span>` : '') +
-        (d.segments_unridden ? `<span style="color:var(--text-muted)">, ${d.segments_unridden} skipped (no ride here goes along them)</span>` : '') : '') +
+        (d.segments_unridden ? `<span style="color:var(--text-muted)">, ${d.segments_unridden} skipped (no ride here goes along them)</span>` : '') +
+        (d.segments_to_choose ? `<br><a href="/import#segment-choice" data-click="location.reload()" style="color:var(--accent)">${d.segments_to_choose} ` +
+          `${d.segments_to_choose === 1 ? 'was' : 'were'} done on foot and by bike: choose which segment${d.segments_to_choose === 1 ? '' : 's'} to make</a>` : '') : '') +
       (d.routes_created !== undefined ? `<br><a href="/routes/" style="color:var(--accent)">${d.routes_created} route${d.routes_created === 1 ? '' : 's'} added to Routes</a>` +
         (d.routes_existing ? `<span style="color:var(--text-muted)">, ${d.routes_existing} already there</span>` : '') +
         (d.routes_unread ? `<span style="color:var(--danger)">, ${d.routes_unread} could not be read</span>` : '') : '');
@@ -175,3 +177,30 @@ document.querySelectorAll('#deleted [data-poll]').forEach(function (el) {
     }, 2000);
   })();
 });
+
+// Strava segments done on foot and by bike (#segment-choice): each family's line on a small map, drawn when it scrolls into view
+(function () {
+  var data = document.getElementById('segChoiceData');
+  if (!data || typeof L === 'undefined') return;
+  data = JSON.parse(data.textContent);
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function draw(el) {
+    var lines = data.lines[el.dataset.segChoice] || [];
+    var map = L.map(el, { scrollWheelZoom: false, zoomControl: false });
+    map.attributionControl.setPrefix(false);
+    HWMap.attach(map, { page: 'segment-choice', base: 'satlabel' });
+    var bounds = null;
+    for (var i = lines.length - 1; i >= 0; i--) {   // the first, the commonest family's, drawn last: on top
+      if (!lines[i] || !lines[i].length) continue;
+      var pl = L.polyline(lines[i], { color: cssVar(data.colours[i % data.colours.length]), weight: 3, opacity: 0.9 }).addTo(map);
+      bounds = bounds ? bounds.extend(pl.getBounds()) : pl.getBounds();
+    }
+    if (bounds) map.fitBounds(bounds, { padding: [12, 12] });
+  }
+  var maps = document.querySelectorAll('[data-seg-choice]');
+  if (!('IntersectionObserver' in window)) { maps.forEach(draw); return; }
+  var seen = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { seen.unobserve(e.target); draw(e.target); } });
+  }, { rootMargin: '200px' });
+  maps.forEach(function (el) { seen.observe(el); });
+})();
