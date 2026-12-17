@@ -249,6 +249,8 @@ def use_elapsed_time(db, act_id):
     raw.setdefault('fileMoving', r['movingTime'])
     db.execute("UPDATE Activity SET movingTime=?, averageSpeed=?, rawData=?, updatedAt=datetime('now') WHERE id=?",
                [secs, round(float(r['distance']) / secs, 4), json.dumps(raw), act_id])
+    from services import uplift
+    uplift.refresh(db, act_id, ('movingTime', 'averageSpeed'))     # an uplift day: this is its recorded moving time, worked out again without the lifts
     flag(db, act_id)
     return True
 

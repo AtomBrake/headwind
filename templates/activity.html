@@ -404,6 +404,8 @@
 
 </div>
 
+{% if uplift %}{% include '_uplift.html' %}{% endif %}{# a bike park or ski day: its lifts left out, and its runs (services/uplift.py) #}
+
 <!-- Weather -->
 {% if (activity.weatherSummary or not is_workout) and not is_virtual %}{# a virtual ride had no weather: its track is in a Zwift world #}
 <div class="card" style="margin-bottom:1.5rem; padding:1rem 1.25rem;" id="weatherCard">
@@ -803,7 +805,7 @@
 </div>
 {% endif %}
 
-{% if detail.ski %}{% set ski = detail.ski %}
+{% if detail.ski and not (uplift and uplift.state == 1) %}{% set ski = detail.ski %}{# an uplift day shows its runs between the lifts instead #}
 <div class="card" style="margin-top:1rem; overflow-x:auto;" id="skiCard">
   <div class="card-title">Runs <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">each descent of 30 m or more, read off the altitude; time is moving time</span></div>
   <table class="table table-compact sortable" data-sort-name="runs">

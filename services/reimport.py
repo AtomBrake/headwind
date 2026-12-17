@@ -145,8 +145,10 @@ def _seconds_apart(a, b):
 
 def differences(saved, act):
     """[{label, old, new}] where the import has something different to offer (a value the file doesn't have is not a difference)."""
-    from services import units
+    from services import units, uplift
     out = []
+    if 'uplift' in saved.keys() and saved['uplift'] == 1:      # an uplift day: the file is compared with the figures as recorded, not without the lifts
+        saved = {**dict(saved), **uplift.recorded(saved)}
 
     def num(col, label, tol_abs, tol_rel, fmt):
         new, old = act.get(col), saved[col]
@@ -306,7 +308,8 @@ def resolve(db, ride_id, choice):
     db.execute(f"UPDATE Activity SET {''.join(f'{k}=?, ' for k in row_sets)}updatedAt=datetime('now') WHERE id=?", [*row_sets.values(), ride_id])
     if 'streams' in sets:
         stream_store.save(db, ride_id, sets['streams'])
-    from services import duplicates, sanity
+    from services import duplicates, sanity, uplift
+    uplift.refresh(db, ride_id, row_sets.keys())                     # an uplift day's new figures are its recorded ones
     sanity.flag(db, ride_id)                                         # a dismissed flag stays dismissed
     duplicates.rebuild_derived(db, ride_id)                          # best efforts, segment efforts, PRs
     if sets.keys() & {'distance', 'movingTime', 'elapsedTime', 'startDate', 'startDateLocal', 'streams'}:

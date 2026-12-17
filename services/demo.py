@@ -50,6 +50,7 @@ ALLOWED_WRITES = {
     'gear.set_default', 'gear.log_delete', 'gear.part_edit', 'gear.ride_bike',
     # activities: label things, change type, add one by hand (deleting stays disabled)
     'activities.save_notes', 'activities.set_commute', 'activities.scan_segments', 'activities.change_sport', 'activities.resolve_duplicate',
+    'activities.set_uplift',
     'dashboard.activities_new',
     'route_builder.save_route', 'route_builder.delete_route', 'route_builder.from_activity',
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
