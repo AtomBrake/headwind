@@ -71,8 +71,6 @@ The order: the dev branch and the channels, then the first stable release.
   - [ ] Show it in the **Done before** card, or a card of its own when nothing has followed the route, with what it's based on ("from your 23 rides since August, 14.2 mph on the flat and 410 m an hour climbing"). Later the same figure can give the live page's estimated finish (**The route being followed**, under Friends).
   - [ ] Tests: a flat route and a hilly one of the same length get different times; no recent activities of the kind gives no prediction; an indoor ride doesn't count.
 
-- [ ] **A "Done" column on the Routes page.** How many times each route has been followed and when last (`route_library.find` for each), so the table can sort on routes never done or not done for a while. About 5-20 ms a route on a real database (59 routes): too slow to work out for every row as the page loads, so fill the column after it, from an endpoint that answers for all of them, or keep the counts and refresh them when activities or routes change.
-
 - [ ] **Send routes to Garmin** as courses. garminconnect has `import_course(path)` (a GPX, TCX or FIT file, `/course-service/course/import`), so write the route as its export does (`_track_gpx`, or `_build_gpx` for waypoints, in `routes/route_builder.py`) to a temporary file and upload it from a **Send to Garmin** button on the route's page (`templates/route.html`). Keep the returned course id on the `PlannedRoute`, so a second send replaces that course (`update_course` or delete and import) rather than adding another, and a route that came from Garmin isn't sent back as a copy.
 
 ### Data and import

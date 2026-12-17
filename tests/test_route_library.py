@@ -117,6 +117,33 @@ def test_a_route_nobody_has_done_has_no_summary(app):
         assert route_library.summary(db, add_route(db, DETOUR, 'Ride', start=(0, 5000))) is None
 
 
+# ---------- the Routes page's Done column ----------
+
+def test_done_counts_each_route_and_keeps_the_answer_until_an_activity_changes(app, monkeypatch):
+    with app.app_context():
+        db = database.get_db()
+        ride, run = add_route(db, COMMUTE, 'Ride'), add_route(db, COMMUTE, 'Run', start=(0, 1), name='Run')
+        never = add_route(db, DETOUR, 'Ride', start=(0, 5000), name='Nowhere')
+        db.commit()
+        got = route_library.done(db)
+        assert got[ride] == {'n': 7, 'last': '2026-10-11', 'lastId': 'long'}                     # find's activities, newest first
+        assert got[run] == {'n': 1, 'last': '2026-10-07', 'lastId': 'run'}
+        assert got[never] == {'n': 0, 'last': None, 'lastId': None}
+        assert set(route_library.done(db, ids=[run])) == {run}
+
+        calls = []
+        real = route_library.find
+        monkeypatch.setattr(route_library, 'find', lambda *a, **kw: calls.append(a[1]) or real(*a, **kw))
+        assert route_library.done(db) == got and calls == []                                    # kept
+        planned_routes.set_sport(db, run, 'Ride')
+        db.commit()
+        assert route_library.done(db)[run]['n'] == 7 and calls == [run]                          # a route's sport changed: that one again
+        add(db, 'new', COMMUTE, '2026-10-20', 1400)
+        db.commit()
+        assert route_library.done(db)[ride] == {'n': 8, 'last': '2026-10-20', 'lastId': 'new'}   # an activity came in: all again
+        assert sorted(calls[1:]) == sorted([ride, run, never])
+
+
 # ---------- the segments along a route ----------
 
 def test_the_segments_along_a_route_in_order_the_same_way_round_and_of_its_family(app):
@@ -206,3 +233,12 @@ def test_the_routes_page_has_the_filters_and_the_lines(client, app):
     assert '<option value="Ride">Ride</option>' in page and '<option value="-">Not set</option>' in page
     lines = client.get('/routes/lines').get_json()['lines']
     assert set(lines) == {str(rid), str(rid + 1)}
+    assert 'data-col="done"' in page and 'data-done' in page
+    done = client.get('/routes/done').get_json()['done']
+    assert done[str(rid)] == {'n': 7, 'last': '2026-10-11', 'lastId': 'long', 'when': '11 Oct 2026'}
+    with app.app_context():
+        db = database.get_db()
+        never = add_route(db, DETOUR, 'Ride', start=(0, 5000), name='Nowhere')
+        db.commit()
+    got = client.get(f'/routes/done?id={never}').get_json()['done']
+    assert got == {str(never): {'n': 0, 'last': None, 'lastId': None, 'when': None}}

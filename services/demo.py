@@ -98,7 +98,7 @@ SAFE_READS = {
     'riders.detail', 'riders.index', 'riders.old_address',
     'roughness.data', 'roughness.index',
     'route_builder.get_route', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',
-    'saved_routes.activities', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
+    'saved_routes.activities', 'saved_routes.done', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
     'segments.detail', 'segments.index',
     'settings.index',
 }

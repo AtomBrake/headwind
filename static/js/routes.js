@@ -1,7 +1,7 @@
 // The Routes page (templates/routes.html, routes/saved_routes.py): every route drawn together on one map (/routes/lines), a click on a line
 // opening its page (route.js); the table of them, sorted (static/js/app.js) and filtered here, the map showing only the routes the filters
-// leave; the sport, deleting, and bringing routes in from GPX files, a Strava export and Garmin Connect. A route's GPX and its deletion are
-// the planner's endpoints under /planner/routes (routes/route_builder.py).
+// leave, and how often each was done (/routes/done); the sport, deleting, and bringing routes in from GPX files, a Strava export and Garmin
+// Connect. A route's GPX and its deletion are the planner's endpoints under /planner/routes (routes/route_builder.py).
 var PAGE = JSON.parse(document.getElementById('routesData').textContent);
 var FLASH_KEY = 'routesFlash';
 
@@ -231,6 +231,33 @@ function initRows() {
   table.tBodies[0].addEventListener('mouseleave', function () { if (map) light(null); });
 }
 
+// ── The Done column: how many times each route was followed and when last, worked out after the page (/routes/done). Sorting on it goes by
+// the day last done, a route never done as the oldest of all ──
+function fillDone(ids) {
+  var table = document.getElementById('routesTable');
+  if (!table) return;
+  var url = '/routes/done' + (ids ? '?' + ids.map(function (id) { return 'id=' + encodeURIComponent(id); }).join('&') : '');
+  fetch(url)
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      Object.keys(d.done).forEach(function (id) {
+        var tr = row(id), td = tr && tr.querySelector('td[data-done]'), x = d.done[id];
+        if (!td) return;
+        if (!x.n) {
+          td.innerHTML = '<span class="hint">Never</span>';
+          td.setAttribute('data-sort', '0');
+          td.title = 'Not followed by any of your activities yet';
+          return;
+        }
+        td.innerHTML = '<a href="/activities/' + encodeURIComponent(x.lastId) + '">' + esc(x.when) + '</a> <span class="hint">· ' + x.n + '×</span>';
+        td.setAttribute('data-sort', x.last);
+        td.title = 'Done ' + (x.n === 1 ? 'once' : x.n + ' times') + ', last on ' + x.when;
+      });
+      if (window.sortTable) sortTable(table);
+    })
+    .catch(function () { say('How often each route was done could not be worked out.', 'error'); });
+}
+
 // ── Sport ──
 function setSport(id, sel) {
   var before = sel.getAttribute('data-was');
@@ -241,6 +268,7 @@ function setSport(id, sel) {
       sel.setAttribute('data-was', sel.value);
       sel.closest('td').setAttribute('data-sort', sel.value ? sel.options[sel.selectedIndex].text : '');
       sel.closest('tr').setAttribute('data-sport', sel.value || '-');
+      fillDone([id]);                                  // a route of another sport is followed by other activities
     })
     .catch(function (e) { sel.value = before; say(esc(e.message), 'error'); })
     .finally(function () { sel.disabled = false; });
@@ -450,5 +478,6 @@ function followGarmin(job) {
   initRows();
   initMap();
   applyFilters(false);
+  fillDone();
   if (PAGE.garminJob) followGarmin(PAGE.garminJob);
 })();
