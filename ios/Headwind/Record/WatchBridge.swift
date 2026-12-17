@@ -18,7 +18,7 @@ final class WatchBridge: NSObject {
     /// The last Watch ride that couldn't be stored on the phone, for the Record tab to show.
     private(set) var lastError: AppError?
     /// The latest units/paired/bikes/live-share context for the Watch, kept until the session can take it.
-    @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool)?
+    @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool)?
     /// Where arriving rides are held (GPX plus a summary .json) until the RideStore takes them. Once a transfer
     /// is received the Watch deletes its copy, so this is in Application Support, not a purgeable temp directory.
     nonisolated let inbox: URL
@@ -40,9 +40,10 @@ final class WatchBridge: NSObject {
         WCSession.default.activate()
     }
 
-    /// `shareLive`: Settings' default for the live tracking link, which the Watch's start screen switch starts from.
-    func updateWatch(units: String?, paired: Bool, bikes: [Bike], shareLive: Bool) {
-        context = (units ?? "metric", paired, bikes, shareLive)
+    /// `shareLive`: Settings' default for the live tracking link, which the Watch's start screen switch starts from. `liveOn`: false with
+    /// Live tracking switched off on the server, when the Watch hides that switch.
+    func updateWatch(units: String?, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool = true) {
+        context = (units ?? "metric", paired, bikes, shareLive, liveOn)
         sendContext()
     }
 
@@ -88,7 +89,7 @@ final class WatchBridge: NSObject {
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
         try? WCSession.default.updateApplicationContext([WatchLink.unitsKey: context.units, WatchLink.pairedKey: context.paired,
                                                          WatchLink.bikesKey: context.bikes.map(\.dictionary),
-                                                         WatchLink.shareLiveKey: context.shareLive])
+                                                         WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn])
     }
 
     /// Move every held ride and session into the RideStore. One that can't be stored stays in the inbox for the next try.

@@ -42,7 +42,12 @@ final class Session {
     var serverTooOld: Bool { info.map(Self.tooOld) ?? false }
 
     nonisolated static func tooOld(_ ping: PingInfo) -> Bool { (ping.api ?? 0) < APIClient.minimumAPI }
-    var bikes: [Bike] { info?.bikes ?? [] }
+    /// The bike pickers' bikes (the phone's and the Watch's): none with Gear switched off, so neither picker shows.
+    var bikes: [Bike] { isOn(.gear) ? info?.bikes ?? [] : [] }
+
+    /// Whether a switch in the server's Settings → Features is on (PingInfo.isOn). Everything is on before the first /ping answers.
+    func isOn(_ feature: Feature) -> Bool { info?.isOn(feature) ?? true }
+    func anyOn(_ features: Feature...) -> Bool { features.contains(where: isOn) }
 
     /// Validates the link, checks the server accepts the token, and only then stores it.
     func pair(link: String) async throws(AppError) {

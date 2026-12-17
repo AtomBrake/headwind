@@ -102,7 +102,7 @@ struct StartView: View {
                     .disabled(workout.state == .starting)
                 }
 
-                if workout.sport.usesGPS {
+                if workout.sport.usesGPS, phone.liveOn {
                     Toggle("Share live location", isOn: Binding(get: { workout.sharesLive && phone.pairing != nil },
                                                                 set: { workout.shareLive = $0 }))
                         .disabled(workout.state == .starting || phone.pairing == nil)

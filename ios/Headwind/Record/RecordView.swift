@@ -130,14 +130,15 @@ private struct RecordScreen: View {
         }
     }
 
-    /// The running link (or one for a finished recording, until it expires), else the switch to start one.
+    /// The running link (or one for a finished recording, until it expires), else the switch to start one. No switch with Live tracking
+    /// switched off on the server; a link already running when it was switched off still shows, and ends by itself.
     private var liveShare: some View {
         TimelineView(.everyMinute) { context in
             VStack(spacing: 12) {
                 if let link = live.current(at: context.date), !recorder.isRecording || link.recording == recorder.recordingID?.uuidString {
                     LiveLinkCard(link: link, recorder: recorder)
                 }
-                if !live.isSharing(recorder.recordingID), recorder.recovered == nil || recorder.isRecording {
+                if session.isOn(.live), !live.isSharing(recorder.recordingID), recorder.recovered == nil || recorder.isRecording {
                     LiveShareSwitch(recorder: recorder)
                 }
             }
@@ -162,7 +163,7 @@ private struct RecordScreen: View {
     private func startRide() {
         if recorder.recovered != nil, !save(recovered: true, announce: false) { return }
         recorder.start(bike: Bike.pick(recorder.chosenBike, from: session.bikes))
-        if live.wanted, recorder.isRecording, recorder.sport.usesGPS {
+        if live.wanted, session.isOn(.live), recorder.isRecording, recorder.sport.usesGPS {
             Task { await live.start(recorder: recorder, pairing: session.pairing) }
         }
     }

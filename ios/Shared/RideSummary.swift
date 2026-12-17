@@ -104,6 +104,9 @@ enum WatchLink {
     static let bikesKey = "bikes"
     /// iPhone → Watch application context: whether a recording shares a live tracking link unless switched off (the phone's Settings).
     static let shareLiveKey = "share-live"
+    /// iPhone → Watch application context: false when Live tracking is switched off in the server's Settings → Features, so the Watch shows
+    /// no switch and starts no link. Missing (an older iPhone app) means on.
+    static let liveOnKey = "live-on"
     /// iPhone → Watch user info: the Watch's own pairing (server and token, from POST /api/v1/devices/watch), or `forgetKey` to drop it.
     static let watchServerKey = "watch-server"
     static let watchTokenKey = "watch-token"

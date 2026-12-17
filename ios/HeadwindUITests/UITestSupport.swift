@@ -35,7 +35,9 @@ extension XCTestCase {
         tokenField.typeText(token)
         app.buttons["Pair"].tap()
 
-        XCTAssertTrue(app.staticTexts["Calories"].waitForExistence(timeout: 10), "Today didn't load after pairing")
+        // Calories with Nutrition on; with it off (FeaturesOffUITests) the Today screen has no food on it
+        XCTAssertTrue(app.staticTexts["Calories"].waitForExistence(timeout: 10) || app.staticTexts["Steps"].exists,
+                      "Today didn't load after pairing")
         return app
     }
 

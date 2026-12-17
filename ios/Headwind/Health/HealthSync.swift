@@ -54,6 +54,21 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// The switches in the server's Settings → Features the figure is for: Settings shows it while one of them is on. None for workouts,
+    /// which are activities and always go up.
+    var features: [Feature] {
+        switch self {
+        case .steps: [.steps]
+        case .restingHeartRate, .hrv, .sleep: [.recovery]
+        case .weight, .bodyFat: [.weight, .nutrition]           // Nutrition's page logs weigh-ins too
+        case .activeEnergy, .restingEnergy: [.nutrition]        // the day's burn, for the calorie goals
+        case .workouts: []
+        }
+    }
+
+    /// What the server takes the daily figures for (POST /api/v1/health/days, services/features.ENDPOINTS).
+    static let dayFeatures: [Feature] = [.steps, .weight, .recovery, .nutrition]
+
     /// The type an observer query watches for new data.
     var sampleType: HKSampleType {
         switch self {
@@ -288,7 +303,10 @@ final class HealthSync {
 
     // MARK: - Daily figures
 
+    /// Nothing is sent while the server's Settings → Features has nothing on that takes the daily figures (it would refuse them), and where
+    /// it got to stays put, so they're all sent once one is back on. Workouts go up either way.
     private func syncDays(using session: Session) async throws(AppError) {
+        guard HealthMetric.dayFeatures.contains(where: session.isOn) else { return }
         let now = Date()
         let today = calendar.startOfDay(for: now)
         let first = calendar.date(byAdding: .day, value: -backfillDays, to: today) ?? today
@@ -303,8 +321,12 @@ final class HealthSync {
             throw .health(underlying: error)
         }
         for batch in stride(from: 0, to: days.count, by: Self.batchSize).map({ Array(days[$0..<min($0 + Self.batchSize, days.count)]) }) {
-            _ = try await session.call { client async throws(AppError) in
-                try await client.post("health/days", json: ["days": batch], as: Ignored.self)
+            do throws(AppError) {
+                _ = try await session.call { client async throws(AppError) in
+                    try await client.post("health/days", json: ["days": batch], as: Ignored.self)
+                }
+            } catch .serverError(status: 403, _) {
+                return          // switched off on the server since the app last asked (/ping): sent once it's back on, as above
             }
         }
         defaults.set(today, forKey: Keys.through)

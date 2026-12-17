@@ -20,7 +20,17 @@ struct PingInfo: Codable, Equatable {
     var featuresOff: [String]?
 
     /// GET /api/v1/weight is there (api 5) and Weight isn't switched off.
-    var hasWeightTrend: Bool { (api ?? 0) >= 5 && !(featuresOff ?? []).contains("weight") }
+    var hasWeightTrend: Bool { (api ?? 0) >= 5 && isOn(.weight) }
+
+    /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
+    /// Health is) as off itself, so one name is all there is to check.
+    func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
+}
+
+/// The switches in the server's Settings → Features (services/features.py) that the app has screens for. A screen whose feature is off isn't
+/// shown, as on the web; its data stays on the server, so it comes back when the switch is turned on again.
+enum Feature: String, Sendable {
+    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live
 }
 
 /// GET /api/v1/today: the home screen in one request.

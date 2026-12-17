@@ -35,36 +35,41 @@ struct SettingsView: View {
                     Text("Heart rate straps, power meters, speed and cadence sensors and smart trainers, for recording on the phone without the Watch.")
                 }
 
-                Section {
-                    Toggle("Share live location", isOn: Binding(get: { live.shareByDefault }, set: { live.shareByDefault = $0 }))
-                        .accessibilityIdentifier("settings-share-live")
-                    NavigationLink {
-                        ContactsView()
-                    } label: {
-                        Label("Contacts to email it to", systemImage: "envelope")
+                // Live tracking and Friends go with their switches in the server's Settings → Features, as on the web.
+                if session.isOn(.live) {
+                    Section {
+                        Toggle("Share live location", isOn: Binding(get: { live.shareByDefault }, set: { live.shareByDefault = $0 }))
+                            .accessibilityIdentifier("settings-share-live")
+                        NavigationLink {
+                            ContactsView()
+                        } label: {
+                            Label("Contacts to email it to", systemImage: "envelope")
+                        }
+                        .accessibilityIdentifier("settings-live-contacts")
+                    } header: {
+                        Text("Live tracking link")
+                    } footer: {
+                        Text("Each recording with GPS starts with a link, emailed by your server to the contacts you choose here and ready to send to anyone else by Messages, WhatsApp or mail. It opens in any browser, with no account, and shows where you are, your track and your figures, but not the first 300 m. Anyone with the link can see where you are, until an hour after you finish. Switch it on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Outside address on the web).")
                     }
-                    .accessibilityIdentifier("settings-live-contacts")
-                } header: {
-                    Text("Live tracking link")
-                } footer: {
-                    Text("Each recording with GPS starts with a link, emailed by your server to the contacts you choose here and ready to send to anyone else by Messages, WhatsApp or mail. It opens in any browser, with no account, and shows where you are, your track and your figures, but not the first 300 m. Anyone with the link can see where you are, until an hour after you finish. Switch it on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Outside address on the web).")
                 }
 
-                Section {
-                    NavigationLink {
-                        ShareWithFriendView()
-                    } label: {
-                        Label("Share with a friend", systemImage: "qrcode")
+                if session.isOn(.friends) {
+                    Section {
+                        NavigationLink {
+                            ShareWithFriendView()
+                        } label: {
+                            Label("Share with a friend", systemImage: "qrcode")
+                        }
+                        Button {
+                            addingFriend = true
+                        } label: {
+                            Label("Add a friend", systemImage: "person.badge.plus")
+                        }
+                    } header: {
+                        Text("Friends")
+                    } footer: {
+                        Text("Friends with a Headwind of their own see each other's activities. Make a code for each friend, choosing what they see, and scan theirs to follow them.")
                     }
-                    Button {
-                        addingFriend = true
-                    } label: {
-                        Label("Add a friend", systemImage: "person.badge.plus")
-                    }
-                } header: {
-                    Text("Friends")
-                } footer: {
-                    Text("Friends with a Headwind of their own see each other's activities. Make a code for each friend, choosing what they see, and scan theirs to follow them.")
                 }
 
                 if HealthSync.isAvailable {
@@ -113,16 +118,22 @@ struct SettingsView: View {
         }
     }
 
+    /// The figures whose switch in the server's Settings → Features is on, and workouts. One already turned on keeps being sent while it's
+    /// hidden, so its page is up to date when the switch comes back on.
+    private var healthMetrics: [HealthMetric] {
+        HealthMetric.allCases.filter { $0.features.isEmpty || $0.features.contains(where: session.isOn) }
+    }
+
     private var healthSection: some View {
         Section {
-            Toggle(isOn: Binding(get: { health.enabled.count == HealthMetric.allCases.count },
-                                 set: { on in Task { await health.set(Set(HealthMetric.allCases), on: on, using: session) } })) {
+            Toggle(isOn: Binding(get: { Set(healthMetrics).isSubset(of: health.enabled) },
+                                 set: { on in Task { await health.set(Set(healthMetrics), on: on, using: session) } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Allow all").bold()
                     Text("Everything below, asked for in one go.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            ForEach(HealthMetric.allCases) { metric in
+            ForEach(healthMetrics) { metric in
                 Toggle(isOn: Binding(get: { health.enabled.contains(metric) },
                                      set: { on in Task { await health.set([metric], on: on, using: session) } })) {
                     VStack(alignment: .leading, spacing: 2) {

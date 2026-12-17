@@ -125,6 +125,27 @@ struct DecodingTests {
         #expect(try !ping(#"{"api": 4}"#).hasWeightTrend)
     }
 
+    @Test func aSwitchedOffFeatureIsOffAndAnOlderServerHasEverythingOn() throws {
+        let ping = { (json: String) in try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)) }
+        let off = try ping(#"{"api": 5, "features_off": ["health", "live", "nutrition", "recovery", "steps", "weight"]}"#)
+        #expect(!off.isOn(.nutrition) && !off.isOn(.live) && off.isOn(.gear) && off.isOn(.friends))
+        #expect(try ping(#"{"api": 4}"#).isOn(.nutrition))
+    }
+
+    @Test func appleHealthFiguresGoWithTheirFeatures() {
+        #expect(HealthMetric.activeEnergy.features == [.nutrition])
+        #expect(HealthMetric.weight.features.contains(.nutrition) && HealthMetric.weight.features.contains(.weight))
+        #expect(HealthMetric.workouts.features.isEmpty)
+        // Every figure but workouts is one the server takes at /health/days
+        #expect(HealthMetric.allCases.allSatisfy { $0.features.allSatisfy(HealthMetric.dayFeatures.contains) })
+    }
+
+    @Test func todayIsEmptyWithNothingButFood() throws {
+        let decode = { (json: String) in try JSONDecoder.headwind.decode(Today.self, from: Data(json.utf8)) }
+        #expect(try TodayView.isEmpty(decode(#"{"date": "2026-12-17", "entries": [], "activity_goals": null, "workouts": []}"#)))
+        #expect(try !TodayView.isEmpty(decode(#"{"date": "2026-12-17", "weight": {"raw": 80.1}}"#)))
+    }
+
     @Test func decodesOverview() throws {
         let o = try JSONDecoder.headwind.decode(Overview.self, from: fixture("overview"))
         #expect(o.groups.map(\.key) == ["ride", "foot", "Strength"])
