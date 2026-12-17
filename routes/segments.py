@@ -138,6 +138,11 @@ def _difficulty(seg, all_segs):
     return label, _TIER_COLOUR[label], sub_segs
 
 
+def segment_difficulty(seg, family):
+    """_difficulty against the other segments of its family."""
+    return _difficulty(seg, query_db("SELECT * FROM Segment WHERE COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0", [family]))
+
+
 def _only(family, value):
     """The leaderboard filter on ride segments (?only=bike / ebike): pedal or e-bike efforts only. None shows every effort, and is all there is on foot."""
     return value if family == 'ride' and value in ('bike', 'ebike') else None
@@ -290,12 +295,12 @@ def create():
     return redirect(url_for('segments.detail', sid=seg_id))
 
 
-@bp.route('/segments/<int:sid>')
-def detail(sid):
-    db  = get_db()
+def load_segment(db, sid):
+    """(segment row, map data {start, end, shape}) for the segment page and the phone's (api_v1.segment_detail), or (None, None). Works out
+    and saves the climb of a segment from before it was kept, and the line of one whose stored line is bad."""
     seg = query_db('SELECT * FROM Segment WHERE id=?', [sid], one=True)
     if not seg:
-        abort(404)
+        return None, None
 
     # Auto-compute elevation gain for segments created before this field existed
     if seg['elevationGainM'] is None and seg['sourceActivityId']:
@@ -339,10 +344,12 @@ def detail(sid):
         if shape:
             db.execute('UPDATE Segment SET polyline=? WHERE id=?', [json.dumps(shape), sid])
             db.commit()
-    map_data = {'start': valid_coord(seg['startLat'], seg['startLng']),
-                'end': valid_coord(seg['endLat'], seg['endLng']), 'shape': shape}
+    return seg, {'start': valid_coord(seg['startLat'], seg['startLng']), 'end': valid_coord(seg['endLat'], seg['endLng']), 'shape': shape}
 
-    family = seg_sport(seg)
+
+def segment_efforts(seg, family, only):
+    """(efforts fastest first, {class: count}, the ?only= in force) for the segment's leaderboard: every shown athlete's (whose.shown), each
+    with its activity and athlete, and cls, bike or ebike on a ride segment, the family on any other."""
     # Every effort says whether it was pedalled or on an e-bike (services/sports.segment_class); ?only= keeps one of the two, for the leaderboard,
     # the PR and averages above it and the trend chart alike. Each keeps its own PRs (services/segments._refresh_prs).
     cls = f"CASE WHEN {ebike_sql()} THEN 'ebike' ELSE 'bike' END" if family == 'ride' else f"'{family}'"
@@ -355,13 +362,24 @@ def detail(sid):
         LEFT JOIN Rider r ON r.id = a.riderId
         WHERE e.segmentId = ? AND {whose.shown('a.riderId')}
         ORDER BY e.elapsedSecs ASC
-    ''', [sid])
-    only = _only(family, request.args.get('only'))
+    ''', [seg['id']])
+    only = _only(family, only)
     class_counts = {}
     for e in efforts:
         class_counts[e['cls']] = class_counts.get(e['cls'], 0) + 1
     if only:
         efforts = [e for e in efforts if e['cls'] == only]
+    return efforts, class_counts, only
+
+
+@bp.route('/segments/<int:sid>')
+def detail(sid):
+    db = get_db()
+    seg, map_data = load_segment(db, sid)
+    if not seg:
+        abort(404)
+    family = seg_sport(seg)
+    efforts, class_counts, only = segment_efforts(seg, family, request.args.get('only'))
 
     speeds = [e['avgSpeedMps'] for e in efforts if e['avgSpeedMps'] is not None]
     stats = {'avgSecs': sum(e['elapsedSecs'] for e in efforts) / len(efforts) if efforts else None,
@@ -378,11 +396,10 @@ def detail(sid):
         window = secs_list[max(0, i - 2):i + 1]
         trend_rolling.append(round(sum(window) / len(window)))
 
-    all_segs = query_db("SELECT * FROM Segment WHERE COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0", [family])
     # The segment races it's in (services/segment_race): one here only for a race says so, and can't be deleted while that race has it
     races = [dict(r) for r in db.execute('''SELECT DISTINCT c.id, c.name FROM ChallengeSegment cs JOIN Challenge c ON c.id = cs.challengeId
                                             WHERE cs.segmentId=? AND c.dismissed=0 ORDER BY c.endDate DESC''', [sid])]
-    diff_label, diff_colour, sub_segs = _difficulty(seg, all_segs)
+    diff_label, diff_colour, sub_segs = segment_difficulty(seg, family)
 
     can_race = features.on('challenges') and not seg['challengeOnly'] and any(p['id'] == sid for p in segment_race.pickable(db, whose.rider_id()))
     race_draft = {'rider': whose.rider_id(), 'url': url_for('challenges.new_race', kind='segments'), 'max': segment_race.MAX_SEGMENTS,

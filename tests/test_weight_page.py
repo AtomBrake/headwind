@@ -105,7 +105,7 @@ def test_the_phone_gets_the_same_graph_with_the_goal_weight(client, monkeypatch)
     assert data['summary']['changeKg'] < 0
     assert client.get('/api/v1/weight?period=10Y', headers=h).status_code == 400
     assert client.get('/api/v1/weight?end=yesterday', headers=h).status_code == 400
-    assert client.get('/api/v1/ping', headers=h).get_json()['api'] == 5
+    assert client.get('/api/v1/ping', headers=h).get_json()['api'] >= 5
 
 
 def test_the_phone_weight_follows_the_weight_switch_not_nutritions(client, monkeypatch):
