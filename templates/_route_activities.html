@@ -2,11 +2,25 @@
    of #routeActivities, with the route's predicted time (services/route_time.predict, p): a tile in the card when something has followed the
    route, else a card of its own above it. The chart's points are in data-series; route.js draws them. #}
 {% from '_activity_row.html' import activity_row %}
+{% macro quicker(f) -%}
+  {%- set d = ((f - 1) * 100) | round | int -%}
+  {{ 'as quick as typical' if d == 0 else (d | abs) ~ '% ' ~ ('quicker' if d > 0 else 'slower') ~ ' than typical' }}
+{%- endmacro %}
 {% macro basis(p, lead='From') -%}
+  {%- if p.source == 'typical' -%}
+  {{ 'None' if not p.n else 'Only ' ~ p.n }} of your {{ p.noun }} from the last {{ window }} days to go on, so
+  {{ lead | lower }} typical figures for {{ p.typicalNoun }}{% if p.rule %} ({{ p.rule }}){% endif %}
+  {%- if p.fitBasis == 'same' %}, at the pace of your {{ p.fitN }} {{ p.fitNoun }} since {{ p.fitSince | fmt_date }}, {{ quicker(p.factor) }}
+  {%- elif p.fitBasis == 'cross' %}, adjusted for your fitness: your {{ p.fitN }} {{ p.fitNoun }} since {{ p.fitSince | fmt_date }} were
+    {{ quicker(p.crossFactor) }}, so {{ p.typicalNoun }} are taken as half that, {{ quicker(p.factor) }}{% endif %}:
+  {{ p.flatMps | fmt_rate_style(p.style) }} on the flat
+  {%- else -%}
   {{ lead }} your {{ p.n }} {{ p.noun }} since {{ p.since | fmt_date }}: {{ p.flatMps | fmt_rate_style(p.style) }} on the flat
+  {%- endif %}
   {%- if p.climbM %}, and an hour more for every {{ p.climbM | fmt_elev }} of climbing{% endif %}.
-  {%- if p.guessed %} The route's climb isn't known, so it's taken to be as hilly as they were.{% endif %}
-  {%- if p.own %} Weighed with your {{ 'time' if p.own == 1 else p.own ~ ' times' }} on this route since then
+  {%- if p.guessed == 'flat' %} The route's climb isn't known, so it's taken to be flat.
+  {%- elif p.guessed %} The route's climb isn't known, so it's taken to be as hilly as they were.{% endif %}
+  {%- if p.own %} Weighed with your {{ 'time' if p.own == 1 else p.own ~ ' times' }} on this route {{ 'since then' if p.source != 'typical' else 'in the last ' ~ window ~ ' days' }}
     ({{ p.ownSecs | int | fmt_duration }}{{ '' if p.own == 1 else ' in the middle' }}).{% endif %}
   {%- if p.longer %} The route is longer than any of them, so it may well take longer.{% endif %}
 {%- endmacro %}
