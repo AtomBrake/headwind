@@ -4,7 +4,16 @@
 {% block page_title %}Import{% endblock %}
 
 {% block head %}
+{% if segment_choices %}{% include '_maps.html' %}{% endif %}
 <style>
+  /* #segment-choice: each Strava segment done on foot and by bike, its lines on a small map beside it */
+  .segc-row { display:flex; gap:0.75rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.6rem 0; font-size:0.875rem; }
+  .segc-map { width:260px; height:150px; border-radius:6px; background:var(--border); flex:none; isolation:isolate; }  /* Leaflet's panes stay under the side menu */
+  .segc-map .leaflet-control-attribution { font-size:9px; line-height:1.3; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .segc-map .leaflet-control-layers-toggle { width:28px; height:28px; background-size:18px; }
+  @media (max-width:560px) { .segc-map { width:100%; } }
+  .segc-body { flex:1; min-width:14rem; display:flex; flex-direction:column; gap:0.4rem; }
+  .segc-swatch { display:inline-block; width:0.7rem; height:0.2rem; border-radius:1px; vertical-align:middle; margin-right:0.3rem; }
   /* Importing: the upload card on the left, the kept Strava export on the right. Under it, what waits to be reviewed. */
   .imp-page { max-width:1240px; }
   .imp-cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1.25rem; align-items:start; }
@@ -32,6 +41,7 @@
   ('out-of-step', 'Left out of segments', oos_n),
   ('changes', "Differ from what's saved", changes | length),
   ('sport-guess', 'Look like runs or walks', sport_guesses | length),
+  ('segment-choice', 'Strava segments done on foot and by bike', segment_choices | length),
   ('sports', 'Recorded twice', (sport_groups | sum(attribute='rows', start=[]) | length) if sport_groups else 0),
   ('garmin-changes', 'Changed in Garmin', garmin_changes | length + garmin_missing | length),
 ] %}
@@ -343,6 +353,55 @@
     {% endfor %}
   </div>
   {% endfor %}
+</div>
+{% endif %}
+
+{% if segment_choices %}
+{% set n = segment_choices | length %}
+{% set colours = ['--accent', '--info', '--success', '--warning'] %}
+<div class="card" id="segment-choice">
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
+    <div class="card-title" style="margin:0;">{{ '{:,}'.format(n) }} Strava segment{{ 's' if n != 1 }} done on foot and by bike</div>
+    {% if n > 1 %}
+    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+      <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which='all', choice='most') }}" style="margin:0;">
+        <button class="btn btn-secondary btn-sm" title="Each one as the sport most of the activities along it are">The commonest for all {{ n }}</button></form>
+      <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which='all', choice='all') }}" style="margin:0;">
+        <button class="btn btn-secondary btn-sm">Both for all {{ n }}</button></form>
+      <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which='all', choice='none') }}" style="margin:0;"
+            data-confirm="Leave out all {{ n }}? Importing the export again won't ask about them again.">
+        <button class="btn btn-secondary btn-sm">Leave out all {{ n }}</button></form>
+    </div>
+    {% endif %}
+  </div>
+  <p class="hint" style="margin:0.5rem 0 0;">
+    Strava's <code>segments.csv</code> doesn't say whether a segment is for riding or for running, and the activity each was made on isn't here
+    to say. Activities of both kinds went along these. A ride segment times only rides, and an on-foot one only walks, runs and hikes; you can
+    have both in the same place. Nothing is made until you choose.</p>
+  {% for q in segment_choices %}
+  {% set fams = q.options | list %}
+  {% set first = q.options[fams[0]] %}
+  <div class="segc-row">
+    <div class="segc-map" data-seg-choice="{{ q.id }}" role="img" aria-label="Map of {{ q.name }}"></div>
+    <div class="segc-body">
+      <div><strong>{{ q.name }}</strong>
+        <span style="color:var(--text-muted);">{% if first.distanceM %} · {{ first.distanceM | fmt_dist }}{% endif %}{% if first.elevationGainM %} · {{ first.elevationGainM | fmt_elev }} climb{% endif %}</span></div>
+      <div style="color:var(--text-muted);">
+        {% for f in fams %}<span style="white-space:nowrap;"><span class="segc-swatch" style="background:var({{ colours[loop.index0 % 4] }});"></span>{{ q.done[loop.index0] }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+      <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+        {% for f in fams %}
+        <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which=q.id, choice=f) }}" style="margin:0;">
+          <button class="btn btn-secondary btn-sm">{{ segment_icons[f] }} {{ (segment_nouns[f] | capitalize) }} segment</button></form>
+        {% endfor %}
+        <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which=q.id, choice='all') }}" style="margin:0;">
+          <button class="btn btn-secondary btn-sm">{{ 'Both' if fams | length == 2 else 'All ' ~ (fams | length) }}</button></form>
+        <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which=q.id, choice='none') }}" style="margin:0;">
+          <button class="btn btn-secondary btn-sm">Leave it out</button></form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  <script type="application/json" id="segChoiceData">{{ dict(colours=colours, lines=segment_lines) | tojson }}</script>
 </div>
 {% endif %}
 

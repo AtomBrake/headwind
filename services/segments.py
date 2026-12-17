@@ -1397,19 +1397,27 @@ def _segment_here(db, start, end, fam, shape=None, tol_m=TOLERANCE_M):
 def import_strava(db, rows):
     """Make a segment for each row of a Strava export's segments.csv (Segment Name, Activity ID, Starting/Ending Latitude/Longitude) that isn't
     here yet. The csv doesn't say whether it's a ride or a foot segment: the activity it was made on does, and without that (it isn't here, or
-    the row names none), the family most of the activities along it here have (not just the newest one's: a lane last walked can be a ride
-    segment). Its shape, length and climb are the average (average_shape) of up to AVERAGE_PASSES passes of that family: the one it was made
-    on, when it's here, whose line the others must follow, and the newest. A row with no position, one already saved (a segment of its family
-    with both ends within TOLERANCE_M on the same line, _segment_here), or one no activity here went along, is skipped. When the activity it
-    was made on is here, its own pass settles whether it's saved already, so importing an export again reads one track a row.
-    Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n}. Matches nothing yet (scan_all_activities with the new ids does) and
-    does not commit."""
-    out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0}
+    the row names none), the family of the activities along it here. When they are all of one family, it's that one's; when they are of more
+    than one down the same line (rides and runs down the same lane: _family_options), the row waits for the athlete to choose a ride segment, a foot one, both or neither
+    (services/segment_choice.py, asked on the Import page), with the segment each family's passes make kept for it. Its shape, length and climb
+    are the average (average_shape) of up to AVERAGE_PASSES passes of that family: the one it was made on, when it's here, whose line the others
+    must follow, and the newest. A row with no position, one already saved (a segment of its family with both ends within TOLERANCE_M on the
+    same line, _segment_here), one already asked about and answered, or one no activity here went along, is skipped. When the activity it was
+    made on is here, its own pass settles whether it's saved already, so importing an export again reads one track a row.
+    Returns {'created': [ids], 'existing': n, 'unridden': n, 'invalid': n, 'asked': n}. Matches nothing yet (scan_all_activities with the new
+    ids does) and does not commit."""
+    from services import segment_choice
+    segment_choice.ensure_schema(db)
+    out = {'created': [], 'existing': 0, 'unridden': 0, 'invalid': 0, 'asked': 0}
     for row in rows:
         start = valid_coord(row.get('Starting Latitude'), row.get('Starting Longitude'))
         end = valid_coord(row.get('Ending Latitude'), row.get('Ending Longitude'))
         if not start or not end:
             out['invalid'] += 1
+            continue
+        name = (row.get('Segment Name') or '').strip()[:200] or 'Strava segment'
+        if segment_choice.answered(db, name, start, end):
+            out['existing'] += 1                            # asked about at an earlier import, and answered
             continue
         source = str(row.get('Activity ID') or '').strip()
         tried, mine, along, saved = set(), None, [], False   # along: (activity, family, shape) of each activity here along it, newest first
@@ -1441,22 +1449,54 @@ def import_strava(db, rows):
         if mine:
             fam, passes = mine[1], [mine] + [a for a in along if a[1] == mine[1]][:AVERAGE_PASSES - 1]
         elif along:
-            counts = {f: sum(1 for a in along if a[1] == f) for f in {a[1] for a in along}}
-            top = max(counts.values())
-            fam = next(a[1] for a in along if counts[a[1]] == top)          # the commonest; on a tie, the newest one's
+            counts = {}
+            for a in along:                                 # newest first: on a tie, the newest one's family comes first
+                counts[a[1]] = counts.get(a[1], 0) + 1
+            fams = sorted(counts, key=lambda f: -counts[f])
+            options = _family_options(along, fams, counts) if len(fams) > 1 else {}
+            if len(options) > 1:                            # done on foot and by bike: the athlete chooses (services/segment_choice.py)
+                if any(_segment_here(db, start, end, f, (o['polyline'], o['distanceM'])) for f, o in options.items()):
+                    out['existing'] += 1
+                else:
+                    segment_choice.ask(db, name, start, end, options)
+                    out['asked'] += 1
+                continue
+            fam = fams[0]
             passes = [a for a in along if a[1] == fam][:AVERAGE_PASSES]
         else:
             out['unridden'] += 1
             continue
         (poly, dist, gain), ref = average_shape([p[2] for p in passes], 0 if mine else None)
+        segment_choice.drop(db, name, start, end)           # asked about at an earlier import: the activity it was made on is here now
         if _segment_here(db, start, end, fam, (poly, dist)):
             out['existing'] += 1
             continue
-        aid = passes[ref][0]                                # the pass its line follows: where a lost shape is cut again (recover_polyline)
-        name = (row.get('Segment Name') or '').strip()[:200] or 'Strava segment'
-        from services.segment_sources import starts_private
-        db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport, '
-                   'private) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                   [name, start[0], start[1], end[0], end[1], dist, aid, json.dumps(poly), gain, fam, starts_private(db)])
-        out['created'].append(db.execute('SELECT last_insert_rowid()').fetchone()[0])
+        out['created'].append(make_strava_segment(db, name, start, end, fam, poly, dist, gain, passes[ref][0]))
     return out
+
+
+def _family_options(along, fams, counts):
+    """The segment each family's passes along a Strava segment make (average_shape), for services/segment_choice: {family: {n, polyline,
+    distanceM, elevationGainM, activityId}}, the commonest family (fams[0]) first. Another family's is left out unless it is the same line as
+    the commonest's, its length within AVERAGE_LENGTH_TOL and no long stretch apart (_shape_gap): a walk through both end zones of a ride
+    loop, a ski day between the ends of a road climb, a run up half a hill, isn't the segment done on foot."""
+    out = {}
+    for f in fams:
+        ps = [a for a in along if a[1] == f][:AVERAGE_PASSES]
+        (poly, dist, gain), ref = average_shape([p[2] for p in ps])
+        if out:
+            top = next(iter(out.values()))
+            if abs(dist - top['distanceM']) > AVERAGE_LENGTH_TOL * max(dist, top['distanceM']) or _shape_gap(poly, top['polyline']) is None:
+                continue
+        out[f] = {'n': counts[f], 'polyline': poly, 'distanceM': dist, 'elevationGainM': gain, 'activityId': ps[ref][0]}
+    return out
+
+
+def make_strava_segment(db, name, start, end, fam, poly, dist, gain, aid):
+    """Save a segment from a Strava export (import_strava, services/segment_choice.answer): aid is the pass its line follows, where a lost
+    shape is cut again (recover_polyline). Returns its id. Does not commit."""
+    from services.segment_sources import starts_private
+    db.execute('INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, sourceActivityId, polyline, elevationGainM, sport, '
+               'private) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+               [name, start[0], start[1], end[0], end[1], dist, aid, json.dumps(poly), gain, fam, starts_private(db)])
+    return db.execute('SELECT last_insert_rowid()').fetchone()[0]

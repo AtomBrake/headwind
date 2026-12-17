@@ -330,15 +330,15 @@ def test_importing_the_file_again_puts_its_streams_right(db):
 
 # ── Strava segment families ──────────────────────────────────────
 
-def test_a_strava_segment_takes_the_family_most_activities_along_it_have(db):
+def test_a_strava_segment_takes_the_family_of_the_activities_along_it(db):
     st = walk([(-100, 0), (1100, 0)], speed=3)
     add(db, 'run1', st, 'Run', '2026-09-01')
-    add(db, 'run2', st, 'Run', '2026-09-02')
-    add(db, 'ride1', walk([(-100, 0), (1100, 0)], speed=7), 'Ride', '2026-09-03')     # the newest
+    add(db, 'walk1', st, 'Walk', '2026-09-02')
     out = S.import_strava(db, [{'Segment Name': 'Lane', 'Activity ID': 'not-here', 'Starting Latitude': at(0, 0)[0], 'Starting Longitude': at(0, 0)[1],
                                 'Ending Latitude': at(1000, 0)[0], 'Ending Longitude': at(1000, 0)[1]}])
-    assert len(out['created']) == 1
+    assert len(out['created']) == 1 and out['asked'] == 0
     assert db.execute('SELECT sport FROM Segment').fetchone()[0] == 'foot'
+    # ridden and run, it waits for the athlete to choose: tests/test_segment_choice.py
 
 
 # ── A Strava segment's shape from several passes ────────────────
@@ -479,7 +479,7 @@ def test_importing_an_export_again_reads_one_track_a_row(db, monkeypatch):
     calls = []
     real = S.shape_from_streams
     monkeypatch.setattr(S, 'shape_from_streams', lambda *a, **k: calls.append(1) or real(*a, **k))
-    assert S.import_strava(db, rows) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0}
+    assert S.import_strava(db, rows) == {'created': [], 'existing': 1, 'unridden': 0, 'invalid': 0, 'asked': 0}
     assert len(calls) == 1
 
 

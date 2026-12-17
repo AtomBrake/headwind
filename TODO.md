@@ -77,9 +77,6 @@ The order: the dev branch and the channels, then the first stable release.
 
 - [ ] **Export all activities with the originals and photos.** Settings → Export all activities (`services/activity_export.py`) zips files rebuilt from what's saved and `activities.csv`. Offer, as boxes on its form, the kept original files (`services/originals.py`, an `originals/` folder in the zip, named as the rebuilt ones are) and the activities' photos (`rideimg/`), each listed in a CSV column.
 
-- [ ] **Strava segments done on foot and by bike: let the user choose** (asked 2026-11-23). `import_strava` (`services/segments.py`, called by `_strava_segments` in `routes/import_rides.py`) gives a segment the family of the activity it was made on, or else the commonest family among the activities along it (on a tie, the newest one's), and averages that family's passes (`average_shape`). When activities of both families went through a row and its creator activity isn't here, don't pick: ask whether to make a ride segment, a foot one, or both (`_segment_here` already allows one of each in the same place). The import streams its progress (`_event`), so collect these rows and ask after it, e.g. a list in the summary with the segment's name, map and how many rides and walks/runs went through it, then create and scan (`scan_all_activities`) what's chosen.
-  - [ ] Tests: a row ridden and run waits for the choice; choosing both makes two segments, each matched only by its own family.
-
 ### Activities and stats
 
 - [ ] **Favourite sports in the iPhone app.** The web's favourites (`services/favourites.py`, Settings → Display) reach the app as `favourite_sports` in `GET /api/v1/ping`, each `{label, icon, group}` or `{label, icon, sport}`, the arguments `GET /api/v1/activities` filters by. The Activities tab could offer them as one-tap filters beside its sport menu.

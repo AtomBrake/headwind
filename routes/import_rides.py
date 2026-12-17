@@ -31,10 +31,12 @@ def index():
     from services import reimport, strava_gear
     from services import strava_export
     from services import whose
-    from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, sport_fix, sport_guess, tasks
+    from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, segment_choice, sport_fix, sport_guess, tasks
+    from services.sports import SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_NOUNS
     binned = recently_deleted.listing(get_db())
     bin_job = jobs.active(get_db(), recently_deleted.RESTORE_JOB)
     bin_last = tasks.last(get_db(), recently_deleted.TASK)
+    choices = segment_choice.pending(get_db())
     return render_template('import.html', bin_job=bin_job, bin_last=bin_last, owner=whose.rider_id(), changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
                            binned=binned, bin_batches=recently_deleted.batches(binned), bin_days=recently_deleted.DAYS,
                            garmin_changes=garmin_changes.pending(get_db()), garmin_check=tasks.last(get_db(), garmin_changes.TASK),
@@ -42,7 +44,9 @@ def index():
                            garmin_full=bool(query_db("SELECT 1 FROM Settings WHERE id=1 AND garminSyncMode='full'", one=True)),
                            strava_pending=strava_gear.pending(get_db(), whose.rider_id()),
                            sport_groups=merged_sport.groups(merged_sport.conflicts(get_db())), sport_fixes=sport_fix.count(get_db(), whose.rider_id()),
-                           sport_guesses=sport_guess.pending(get_db()),
+                           sport_guesses=sport_guess.pending(get_db()), segment_choices=choices,
+                           segment_lines={q['id']: [o['polyline'] for o in q['options'].values()] for q in choices},
+                           segment_labels=SEGMENT_FAMILY_LABELS, segment_icons=SEGMENT_FAMILY_ICONS, segment_nouns=SEGMENT_FAMILY_NOUNS,
                            kept=strava_export.kept(get_db(), current_app.config['DATABASE']),
                            advice=strava_export.advice(get_db(), current_app.config['DATABASE']),
                            out_of_step=reimport.out_of_step(get_db()),
@@ -173,6 +177,31 @@ def sports_resolve(dup_id, choice):
     else:
         flash(f"{n:,} activit{'y' if n == 1 else 'ies'} left as {label(found[0]['sportType']) if found else 'they are'}.", 'success')
     return redirect(url_for('import_rides.index') + '#sports')
+
+
+@bp.route('/import/segment-choice/<which>/<choice>', methods=['POST'])
+def segment_choice_resolve(which, choice):
+    """A Strava segment done on foot and by bike (services/segment_choice.py): which is its SegmentChoice id, or 'all' for every one still
+    asked about; choice a family (that segment), 'all' (one of each), 'most' (the commonest family's) or 'none'. The new segments are
+    matched in the worker (routes/segments.queue_scan)."""
+    from flask import abort, flash, redirect, url_for
+    from routes.segments import queue_scan
+    from services import segment_choice
+    from services.sports import SEGMENT_FAMILIES
+    if choice not in SEGMENT_FAMILIES + ('all', 'most', 'none') or not (which == 'all' or which.isdigit()):
+        abort(400)
+    db = get_db()
+    ids = [q['id'] for q in segment_choice.pending(db)] if which == 'all' else [int(which)]
+    n, created = segment_choice.answer(db, ids, choice)
+    db.commit()
+    if created:
+        queue_scan(db, created)
+    if n:
+        k = len(created)
+        flash((f"{k:,} segment{'' if k == 1 else 's'} made" + (f' from {n:,} Strava segments' if n > 1 else '')
+               + ': the activities along ' + ('it are' if k == 1 else 'them are') + ' being matched.') if k
+              else f"{n:,} Strava segment{'' if n == 1 else 's'} left out.", 'success')
+    return redirect(url_for('import_rides.index') + '#segment-choice')
 
 
 @bp.route('/import/sport-guess/<path:act_id>/<choice>', methods=['POST'])
@@ -709,9 +738,10 @@ def _strava_segments(zf, names, db):
     db.commit()
     if res['created']:
         seg_svc.scan_all_activities(db, segment_ids=res['created'])
-    log.warning('Strava import: segments created=%d already here=%d not ridden=%d without a position=%d',
-                len(res['created']), res['existing'], res['unridden'], res['invalid'])
-    return {'segments_created': len(res['created']), 'segments_existing': res['existing'], 'segments_unridden': res['unridden']}
+    log.warning('Strava import: segments created=%d already here=%d not ridden=%d without a position=%d to choose=%d',
+                len(res['created']), res['existing'], res['unridden'], res['invalid'], res['asked'])
+    return {'segments_created': len(res['created']), 'segments_existing': res['existing'], 'segments_unridden': res['unridden'],
+            'segments_to_choose': res['asked']}
 
 
 def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True, routes=False):

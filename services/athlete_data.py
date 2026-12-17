@@ -123,6 +123,7 @@ OWNED = {
 
 SHARED = {
     'Segment': 'every athlete is timed on every segment; only their efforts are theirs',
+    'SegmentChoice': "Strava segments done on foot and by bike, waiting for a choice of which to make (shared segments), or answered",
     'FoodOverride': 'a food corrected here, for everyone',
     'FoodImage': 'the picture chosen for a food, for everyone',
     'SavedMeal': 'saved meals, for everyone',
