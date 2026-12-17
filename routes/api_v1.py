@@ -14,7 +14,8 @@
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
                             with file=GPX for one with a track, JSON for a session with no track (strength, a pool swim, an indoor ride).
                             Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has.
-  GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, DELETE deletes it
+  GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, with its segment efforts as the web
+                            page's table has them (segments), DELETE deletes it
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../sport, .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption})
@@ -700,7 +701,33 @@ def activity_detail(rid):
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _photo_list(r['id']),
+        **_segments_json(r, coords),
     })
+
+
+def _segments_json(activity, coords):
+    """The activity page's segment table for the app (routes/activities.segment_table): `segments`, its efforts fastest first, each with its lap
+    when the segment was done more than once, its change since the effort before (trend: dir up is faster, delta_s) and the other riders' fastest
+    that day; `segment_rate`, how their speed reads (speed, pace or swim). segments is null where the web shows no table: Segments switched off,
+    no map, or a sport with none (an indoor ride, a pool swim)."""
+    from routes.activities import segment_table
+    from services import sports
+    family = sports.family_of(get_db(), activity['id'])
+    if not (features.on('segments') and coords and family):
+        return {'segments': None, 'segment_rate': None}
+    t = segment_table(activity)
+
+    def trend(x):
+        return x and {'dir': x['dir'], 'delta_s': x['delta']}
+
+    return {'segment_rate': sports.rate_style(group=family), 'segments': [{
+        'id': e['id'], 'segment_id': e['seg_id'], 'name': e['seg_name'], 'distance_m': e['distanceM'] and round(e['distanceM']),
+        'elapsed_s': e['elapsedSecs'], 'avg_speed_mps': e['avgSpeedMps'] and round(e['avgSpeedMps'], 2), 'pr': bool(e['isPR']),
+        'approx': bool(e['approx']), 'lap': t['seg_laps'].get(e['id']), 'trend': trend(t['seg_trends'].get(e['id'])),
+        'rivals': [{'name': x['rider_name'], 'elapsed_s': x['elapsedSecs'], 'pr': bool(x['isPR']),
+                    'trend': trend(t['rival_trends'].get(x['rider_id'], {}).get(e['seg_id']))}
+                   for x in sorted(t['seg_rivals'].get(e['seg_id'], []), key=lambda x: x['elapsedSecs'])],
+    } for e in t['seg_efforts']]}
 
 
 def _zwift_world(sport, coords):

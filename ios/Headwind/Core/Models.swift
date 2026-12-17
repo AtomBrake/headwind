@@ -389,6 +389,43 @@ struct ActivityDetail: Decodable {
     var zwiftWorld: ZwiftWorld?
     var series: Series?
     var photos: [Photo]?
+    /// Its segment efforts, fastest first, as the web page's segment table has them; nil where the web shows none (Segments switched off, no
+    /// map, a sport with no segments) and from an older server.
+    var segments: [SegmentEffort]?
+    /// How the efforts' speed reads: speed, pace or swim (Units.rate(metresPerSecond:style:)).
+    var segmentRate: String?
+
+    struct SegmentEffort: Decodable, Identifiable {
+        var id: Int
+        var segmentId: Int
+        var name: String
+        var distanceM: Double?
+        var elapsedS: Double
+        var avgSpeedMps: Double?
+        var pr: Bool?
+        /// A close match whose time is estimated, shown with ≈.
+        var approx: Bool?
+        /// Which time round, when the segment was done more than once on this activity.
+        var lap: Int?
+        /// Against the effort before: an earlier lap, else the last time on the segment.
+        var trend: Trend?
+        /// The other riders' fastest that day, fastest first.
+        var rivals: [Rival]?
+    }
+
+    struct Trend: Decodable {
+        /// up is faster, down slower, flat the same.
+        var dir: String
+        var deltaS: Double
+    }
+
+    struct Rival: Decodable, Identifiable {
+        var name: String
+        var elapsedS: Double
+        var pr: Bool?
+        var trend: Trend?
+        var id: String { name }
+    }
 
     struct Weather: Decodable {
         var summary: String?

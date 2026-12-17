@@ -39,6 +39,11 @@ struct ActivityDetailView: View {
                         ForEach(charts(d), id: \.title) { chart in
                             Card(title: chart.title) { SeriesChart(points: chart.points, tint: chart.tint) }
                         }
+                        if let efforts = d.segments, !efforts.isEmpty {
+                            Card(title: "Segments") {
+                                SegmentsList(efforts: efforts, rate: d.segmentRate, units: session.units, server: session.pairing?.server)
+                            }
+                        }
                         if own || !(d.photos ?? []).isEmpty {
                             PhotosCard(path: path + "/photos",
                                        photos: Binding(get: { detail?.photos ?? [] }, set: { detail?.photos = $0 }), editable: own)
@@ -201,6 +206,95 @@ private struct StatsGrid: View {
         LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 14) {
             ForEach(items) { Stat(value: $0.value, caption: $0.caption) }
         }
+    }
+}
+
+/// The web page's segment table: each effort fastest first, its lap when done more than once, PR, its speed or pace, and its change since the
+/// effort before; under it the other riders' fastest that day. A row opens the segment's page on the web (the app has no segment screen).
+private struct SegmentsList: View {
+    var efforts: [ActivityDetail.SegmentEffort]
+    var rate: String?
+    var units: Units
+    var server: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(efforts.enumerated()), id: \.element.id) { i, e in
+                if i > 0 { Divider().padding(.vertical, 10) }
+                if let server {
+                    Link(destination: server.appending(path: "segments/\(e.segmentId)")) { row(e) }
+                        .buttonStyle(.plain)
+                } else {
+                    row(e)
+                }
+            }
+        }
+    }
+
+    private func row(_ e: ActivityDetail.SegmentEffort) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(e.name).font(.subheadline.weight(.medium)).lineLimit(2)
+                if let lap = e.lap { Text("lap \(lap)").font(.caption).foregroundStyle(.secondary) }
+                if e.pr == true { PRBadge() }
+                Spacer(minLength: 8)
+                Text((e.approx == true ? "≈ " : "") + Units.clock(seconds: e.elapsedS))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(e.pr == true ? Color.accentColor : .primary)
+            }
+            HStack(spacing: 8) {
+                Text(details(e)).font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                TrendLabel(trend: e.trend)
+            }
+            ForEach(Array((e.rivals ?? []).enumerated()), id: \.offset) { _, r in
+                HStack(spacing: 6) {
+                    Image(systemName: "person.fill").font(.caption2).foregroundStyle(.secondary)
+                    Text(r.name).font(.caption)
+                    if r.pr == true { PRBadge() }
+                    Spacer(minLength: 8)
+                    // As on the web: green when they were faster than this effort, red when slower
+                    Text(Units.clock(seconds: r.elapsedS))
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(r.elapsedS < e.elapsedS ? .green : r.elapsedS > e.elapsedS ? .red : .secondary)
+                    TrendLabel(trend: r.trend)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// "18.4 km/h · 1.2 km"
+    private func details(_ e: ActivityDetail.SegmentEffort) -> String {
+        [e.avgSpeedMps.flatMap { $0 > 0 ? units.rate(metresPerSecond: $0, style: rate) : nil },
+         e.distanceM.flatMap { $0 > 0 ? units.distance(metres: $0) : nil }]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// ↑ 0:10 in green when faster than the effort before, ↓ in red when slower, a dash when the same or there's none.
+private struct TrendLabel: View {
+    var trend: ActivityDetail.Trend?
+
+    var body: some View {
+        switch trend?.dir {
+        case "up": Text("↑ " + Units.clock(seconds: trend?.deltaS ?? 0)).foregroundStyle(.green).font(.caption.weight(.semibold)).monospacedDigit()
+        case "down": Text("↓ " + Units.clock(seconds: trend?.deltaS ?? 0)).foregroundStyle(.red).font(.caption.weight(.semibold)).monospacedDigit()
+        default: Text("—").foregroundStyle(.secondary).font(.caption)
+        }
+    }
+}
+
+private struct PRBadge: View {
+    var body: some View {
+        Text("PR")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }
 

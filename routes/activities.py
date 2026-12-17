@@ -94,6 +94,83 @@ def _stream_series(streams, key, transform=None):
     return dict(activity_detail.axes(streams, idx), values=values, idx=idx)
 
 
+def segment_table(activity):
+    """The segment table of an activity's page: its efforts (fastest first) with their laps, the other riders' fastest efforts on the same
+    segments that day, and each one's change since the effort before. The web page shows it, and so does the phone app
+    (GET /api/v1/activities/<id>'s segments)."""
+    rid = str(activity['id'])
+    seg_efforts = query_db('''
+        SELECT e.*, s.name AS seg_name, s.id AS seg_id, s.distanceM
+        FROM SegmentEffort e
+        JOIN Segment s ON s.id = e.segmentId
+        WHERE e.activityId = ?
+        ORDER BY e.elapsedSecs ASC
+    ''', [rid])
+    from services.segments import lap_numbers
+    seg_laps = lap_numbers(seg_efforts)
+
+    # For each segment on this ride, get other riders' efforts on the SAME DAY
+    seg_rivals = {}
+    if seg_efforts:
+        seg_ids = [e['seg_id'] for e in seg_efforts]
+        placeholders = ','.join('?' * len(seg_ids))
+        rivals = query_db(f'''
+            SELECT e.segmentId, e.elapsedSecs, e.avgSpeedMps, e.isPR,
+                   r.name AS rider_name, r.avatarPath AS rider_avatar, r.id AS rider_id
+            FROM SegmentEffort e
+            JOIN Activity a ON a.id = e.activityId
+            JOIN Rider r ON r.id = a.riderId
+            WHERE e.segmentId IN ({placeholders})
+              AND date(a.startDateLocal) = date(?)
+              AND a.riderId != ?
+              AND {whose.shown('a.riderId')}
+        ''', seg_ids + [activity['startDateLocal'], activity['riderId'] or -1])
+        best = {}                                         # a rival's fastest lap that day on each segment
+        for r in rivals:
+            k = (r['segmentId'], r['rider_id'])
+            if k not in best or r['elapsedSecs'] < best[k]['elapsedSecs']:
+                best[k] = r
+        for r in best.values():
+            seg_rivals.setdefault(r['segmentId'], []).append(r)
+
+    seg_trends = {}
+    seg_class = sports.class_of(get_db(), activity['id'])      # bike / ebike / foot: an e-bike ride is compared with the last e-bike effort, and so on
+    same_class = sports.class_sql(seg_class, 'a2.sportType', 'b2.kind')
+    for e in seg_efforts:
+        # the effort before this one: an earlier lap of this ride, else the last on an earlier activity
+        prev = query_db(f'''
+            SELECT e2.elapsedSecs FROM SegmentEffort e2
+            JOIN Activity a2 ON a2.id = e2.activityId
+            LEFT JOIN Bike b2 ON b2.id = a2.bikeId
+            WHERE e2.segmentId=? AND a2.riderId IS ? AND {same_class}
+              AND ((a2.startDateLocal < ? AND e2.activityId != ?) OR (e2.activityId = ? AND e2.startSecs < ?))
+            ORDER BY e2.activityId = ? DESC, a2.startDateLocal DESC, e2.startSecs DESC LIMIT 1
+        ''', [e['seg_id'], activity['riderId'], activity['startDateLocal'], rid, rid, e['startSecs'] if e['startSecs'] is not None else -1, rid],
+            one=True)
+        if prev:
+            delta = e['elapsedSecs'] - prev['elapsedSecs']
+            seg_trends[e['id']] = {'dir': 'up' if delta < 0 else ('down' if delta > 0 else 'flat'), 'delta': abs(delta)}
+
+    # Trends for rival riders: compare each rival's today time vs their previous effort
+    rival_trends = {}  # {rider_id: {seg_id: {dir, delta}}}
+    for seg_id, rivals_list in seg_rivals.items():
+        for rival in rivals_list:
+            prev = query_db('''
+                SELECT e2.elapsedSecs FROM SegmentEffort e2
+                JOIN Activity a2 ON a2.id = e2.activityId
+                WHERE e2.segmentId=? AND a2.riderId=? AND a2.startDateLocal < ?
+                ORDER BY a2.startDateLocal DESC LIMIT 1
+            ''', [seg_id, rival['rider_id'], activity['startDateLocal']], one=True)
+            if prev:
+                delta = rival['elapsedSecs'] - prev['elapsedSecs']
+                rival_trends.setdefault(rival['rider_id'], {})[seg_id] = {
+                    'dir': 'up' if delta < 0 else ('down' if delta > 0 else 'flat'),
+                    'delta': abs(delta),
+                }
+    return {'seg_efforts': seg_efforts, 'seg_laps': seg_laps, 'seg_rivals': seg_rivals, 'seg_trends': seg_trends,
+            'rival_trends': rival_trends, 'seg_class': seg_class}
+
+
 @bp.route('/<rid>')
 def detail(rid):
     activity = query_db(f'''
@@ -168,57 +245,9 @@ def detail(rid):
           AND {whose.shown('a.riderId')}
     ''', [activity['startDateLocal'], activity['riderId'] or -1])
 
-    seg_efforts = query_db('''
-        SELECT e.*, s.name AS seg_name, s.id AS seg_id, s.distanceM
-        FROM SegmentEffort e
-        JOIN Segment s ON s.id = e.segmentId
-        WHERE e.activityId = ?
-        ORDER BY e.elapsedSecs ASC
-    ''', [rid])
-    from services.segments import lap_numbers
-    seg_laps = lap_numbers(seg_efforts)
-
-    # For each segment on this ride, get other riders' efforts on the SAME DAY
-    seg_rivals = {}
-    if seg_efforts:
-        seg_ids = [e['seg_id'] for e in seg_efforts]
-        placeholders = ','.join('?' * len(seg_ids))
-        rivals = query_db(f'''
-            SELECT e.segmentId, e.elapsedSecs, e.avgSpeedMps, e.isPR,
-                   r.name AS rider_name, r.avatarPath AS rider_avatar, r.id AS rider_id
-            FROM SegmentEffort e
-            JOIN Activity a ON a.id = e.activityId
-            JOIN Rider r ON r.id = a.riderId
-            WHERE e.segmentId IN ({placeholders})
-              AND date(a.startDateLocal) = date(?)
-              AND a.riderId != ?
-              AND {whose.shown('a.riderId')}
-        ''', seg_ids + [activity['startDateLocal'], activity['riderId'] or -1])
-        best = {}                                         # a rival's fastest lap that day on each segment
-        for r in rivals:
-            k = (r['segmentId'], r['rider_id'])
-            if k not in best or r['elapsedSecs'] < best[k]['elapsedSecs']:
-                best[k] = r
-        for r in best.values():
-            seg_rivals.setdefault(r['segmentId'], []).append(r)
-
-    seg_trends = {}
-    seg_class = sports.class_of(get_db(), activity['id'])      # bike / ebike / foot: an e-bike ride is compared with the last e-bike effort, and so on
-    same_class = sports.class_sql(seg_class, 'a2.sportType', 'b2.kind')
-    for e in seg_efforts:
-        # the effort before this one: an earlier lap of this ride, else the last on an earlier activity
-        prev = query_db(f'''
-            SELECT e2.elapsedSecs FROM SegmentEffort e2
-            JOIN Activity a2 ON a2.id = e2.activityId
-            LEFT JOIN Bike b2 ON b2.id = a2.bikeId
-            WHERE e2.segmentId=? AND a2.riderId IS ? AND {same_class}
-              AND ((a2.startDateLocal < ? AND e2.activityId != ?) OR (e2.activityId = ? AND e2.startSecs < ?))
-            ORDER BY e2.activityId = ? DESC, a2.startDateLocal DESC, e2.startSecs DESC LIMIT 1
-        ''', [e['seg_id'], activity['riderId'], activity['startDateLocal'], rid, rid, e['startSecs'] if e['startSecs'] is not None else -1, rid],
-            one=True)
-        if prev:
-            delta = e['elapsedSecs'] - prev['elapsedSecs']
-            seg_trends[e['id']] = {'dir': 'up' if delta < 0 else ('down' if delta > 0 else 'flat'), 'delta': abs(delta)}
+    table = segment_table(activity)
+    seg_efforts, seg_laps, seg_rivals, seg_trends, rival_trends, seg_class = (table[k] for k in (
+        'seg_efforts', 'seg_laps', 'seg_rivals', 'seg_trends', 'rival_trends', 'seg_class'))
 
     # Race these (the segment table's ticks): each segment that can be raced (segment_race.pickable), numbered in the order ridden, its tick
     # on its first effort; the race picker takes them in that order
@@ -229,23 +258,6 @@ def detail(rid):
             if e['seg_id'] in ok and not any(t['seg'] == e['seg_id'] for t in race_ticks.values()):
                 race_ticks[e['id']] = {'seg': e['seg_id'], 'n': len(race_ticks) + 1}
         race_class = seg_class if seg_class in segment_race.CLASS_FAMILY else None
-
-    # Trends for rival riders: compare each rival's today time vs their previous effort
-    rival_trends = {}  # {rider_id: {seg_id: {dir, delta}}}
-    for seg_id, rivals_list in seg_rivals.items():
-        for rival in rivals_list:
-            prev = query_db('''
-                SELECT e2.elapsedSecs FROM SegmentEffort e2
-                JOIN Activity a2 ON a2.id = e2.activityId
-                WHERE e2.segmentId=? AND a2.riderId=? AND a2.startDateLocal < ?
-                ORDER BY a2.startDateLocal DESC LIMIT 1
-            ''', [seg_id, rival['rider_id'], activity['startDateLocal']], one=True)
-            if prev:
-                delta = rival['elapsedSecs'] - prev['elapsedSecs']
-                rival_trends.setdefault(rival['rider_id'], {})[seg_id] = {
-                    'dir': 'up' if delta < 0 else ('down' if delta > 0 else 'flat'),
-                    'delta': abs(delta),
-                }
 
     # Prev / Next: the rider's rides from a ride, the same sport from anything else (the run before this one)
     same = ('Ride', '1=1', []) if is_ride else ('Activity', 'sportType IS ?', [activity['sportType']])
