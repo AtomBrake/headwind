@@ -84,9 +84,6 @@
     </div>
     <div style="flex:1; min-width:180px;">
       <div style="font-size:1.5rem; font-weight:700; margin-bottom:0.25rem;">{{ rider.name }}</div>
-      {% if rider.isDefault %}
-      <span style="font-size:0.75rem; background:var(--accent); color:var(--on-accent); padding:0.15rem 0.5rem; border-radius:999px;">Owner</span>
-      {% endif %}
       {% if rider.isDefault %}<!-- the owner's: set_default acts on the owner, and a friend's bikes are theirs to choose from -->
       <form method="POST" action="{{ url_for('gear.set_default') }}" class="form-group" style="margin:.8rem 0 0;">
         <input type="hidden" name="next" value="{{ url_for('riders.detail', rid=rider.id) }}">

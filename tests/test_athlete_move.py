@@ -225,7 +225,7 @@ def test_the_zip_holds_one_athlete_and_restores_with_their_totals(client, monkey
     with empty.session_transaction() as sess:
         assert not [m for cat, m in sess.get('_flashes', []) if cat == 'error'], 'no secrets to enter again'
     page = empty.get(f'/athletes/{SAM}').get_data(as_text=True)
-    assert 'Owner' in page and 'Make the zip' not in page
+    assert 'Default bike for new rides' in page and 'Make the zip' not in page    # the owner's profile
     logs.setup()
 
 
