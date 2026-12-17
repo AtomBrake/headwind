@@ -1,5 +1,5 @@
 """The segment race ("Mates Race"): a challenge (services/challenges.py) of metric 'segments'. One or more segments (up to MAX_SEGMENTS) of one family and one class
-(services/sports.segment_class: 'bike', 'ebike' or 'foot', or 'ride' for every ride, pedalled or on an e-bike), each rider's fastest time on each between the first and the last day, and an overall
+(services/sports.segment_class: 'bike', 'ebike', 'foot', 'snow', ..., or 'ride' for every ride, pedalled or on an e-bike), each rider's fastest time on each between the first and the last day, and an overall
 standing on points by place.
 
 The segments go with the challenge as their shapes (ChallengeSegment), not as ids: our feed sends only our own segments (routes/friends.feed), so
@@ -18,16 +18,29 @@ import json
 from datetime import date
 
 from services import sports
-from services.segments import TOLERANCE_M, _path_length_m, _window, clean_polyline, same_segment, seg_sport, valid_coord
+from services.segments import TOLERANCE_M, _path_length_m, _window, clean_polyline, same_segment, seg_sport, sent_family, valid_coord
 
 MAX_SEGMENTS = 50      # not a rule of the race but the feed's: each segment's shape goes in the race's one 'challenge' line, up to ~60 KB for
                        # a 1,500-point line (segments.clean_polyline), and a line over 5 MB stops a friend's sync (limits.bounded_lines)
 POINTS = (10, 8, 6, 5, 4, 3, 2, 1)       # by place on each segment; ninth and lower score nothing
-CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'ride': 'ride', 'foot': 'foot'}   # a race's class, and the segments (and Challenge.sport) it has
-CLASS_LABELS = {'bike': sports.CLASS_LABELS['bike'], 'ebike': sports.CLASS_LABELS['ebike'], 'ride': 'All rides', 'foot': sports.CLASS_LABELS['foot']}
+# A race's class, and the segments (and Challenge.sport) it has: a bike, an e-bike or all rides on ride segments, else a family of its own.
+# A Headwind from before a class drops a race of it (check), as it has no segments of its family.
+CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'ride': 'ride', **{f: f for f in sports.SEGMENT_FAMILIES[1:]}}
+CLASS_LABELS = {'bike': sports.CLASS_LABELS['bike'], 'ebike': sports.CLASS_LABELS['ebike'], 'ride': 'All rides',
+                **{f: sports.CLASS_LABELS[f] for f in sports.SEGMENT_FAMILIES[1:]}}
 CLASS_ICONS = {**sports.CLASS_ICONS, 'ride': '🚴⚡'}
 CLASS_HINTS = {'bike': 'Pedal bikes only: an e-bike ride doesn’t count.', 'ebike': 'E-bikes only: a pedalled ride doesn’t count.',
-               'ride': 'Every ride counts, pedalled or on an e-bike.', 'foot': 'Runs, walks and hikes.'}
+               'ride': 'Every ride counts, pedalled or on an e-bike.',
+               **{f: sports.SEGMENT_FAMILY_SPORTS[f][0].upper() + sports.SEGMENT_FAMILY_SPORTS[f][1:] + '.' for f in sports.SEGMENT_FAMILIES[1:]}}
+
+
+def family_error(seg_class):
+    """What picked() says of a segment of another family than the class's."""
+    fam = CLASS_FAMILY[seg_class]
+    if fam == 'ride':
+        return 'A race on a bike needs ride segments.'
+    noun = sports.SEGMENT_FAMILY_NOUNS[fam]
+    return 'A race on foot needs segments on foot.' if fam == 'foot' else f'A {noun} race needs {noun} segments.'
 
 
 def ensure_schema(db):
@@ -61,7 +74,7 @@ def ensure_schema(db):
 
 def check(seg_class):
     """An error text for a class a race can't have, else None."""
-    return None if seg_class in CLASS_FAMILY else 'Pick a bike, an e-bike, all rides or on foot.'
+    return None if seg_class in CLASS_FAMILY else 'Pick which sport the race is for.'
 
 
 # ── Shapes ──
@@ -85,12 +98,13 @@ def clean(obj):
     dist = _num(obj.get('distanceM'))
     if dist is None and shape:
         dist = _path_length_m(shape)
-    if not s or not e or not dist or dist <= 0:
-        return None
+    fam = sent_family(obj.get('family') or obj.get('sport'))
+    if not s or not e or not dist or dist <= 0 or fam is None:
+        return None                                     # fam None: a family a newer Headwind has and this one doesn't
     src = obj.get('id')
     return {'name': str(obj.get('name') or 'Segment').strip()[:80] or 'Segment', 'startLat': s[0], 'startLng': s[1], 'endLat': e[0],
             'endLng': e[1], 'distanceM': dist, 'elevationGainM': _num(obj.get('elevationGainM')),
-            'polyline': json.dumps(shape) if shape else None, 'family': seg_sport({'sport': obj.get('family') or obj.get('sport')}),
+            'polyline': json.dumps(shape) if shape else None, 'family': fam,
             'sourceSegId': src if isinstance(src, int) and not isinstance(src, bool) else None}
 
 
@@ -377,14 +391,14 @@ def picked(db, rider_id, ids, seg_class, kept=None):
     for sid in ids:
         if kept and sid in kept:
             if kept[sid]['family'] != CLASS_FAMILY[seg_class]:
-                return ('A race on foot needs segments on foot.' if seg_class == 'foot' else 'A race on a bike needs ride segments.')
+                return family_error(seg_class)
             out.append(kept[sid])
             continue
         s = db.execute('SELECT * FROM Segment WHERE id=? AND COALESCE(challengeOnly, 0) = 0', [sid]).fetchone()
         if not s:
             return 'One of those segments has gone. Pick again.'
         if seg_sport(s) != CLASS_FAMILY[seg_class]:
-            return ('A race on foot needs segments on foot.' if seg_class == 'foot' else 'A race on a bike needs ride segments.')
+            return family_error(seg_class)
         if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
             return f'“{s["name"]}” starts or ends in one of your privacy zones, so it can’t go to friends.'
         if s['private']:

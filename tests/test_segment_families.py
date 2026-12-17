@@ -65,7 +65,10 @@ def on(db, sid):
     ('Ride', 'ebike', 'ebike'),                                     # whatever the sport says, an e-bike makes it an e-bike effort
     ('VirtualRide', None, None), ('Virtual Ride', None, None), ('VirtualRide', 'ebike', None), ('VirtualRun', None, None), ('Virtual Run', None, None),
     ('Walk', None, 'foot'), ('Run', None, 'foot'), ('Hike', None, 'foot'), ('Trail Run', None, 'foot'), ('TrailRun', None, 'foot'),
-    ('Swim', None, None), ('Paddle', None, None), ('Ski', None, None), ('Other', None, None),
+    ('Swim', None, 'swim'), ('OpenWaterSwim', None, 'swim'), ('PoolSwim', None, None), ('Paddle', None, 'paddle'), ('Kayaking', None, 'paddle'),
+    ('VirtualRow', None, None), ('Kitesurf', None, 'wind'), ('Sail', None, 'wind'), ('Surf', None, None), ('Ski', None, 'snow'),
+    ('Alpine Ski', None, 'snow'), ('resort_skiing', None, 'snow'), ('Snowshoe', None, 'snow'), ('Inline Skate', None, 'skate'),
+    ('Skateboard', None, 'skate'), ('Golf', None, None), ('Strength', None, None), ('Tennis', None, None), ('Other', None, None),
 ])
 def test_every_sport_has_one_class_or_none(sport, kind, cls):
     assert segment_class(sport, kind) == cls
@@ -272,7 +275,7 @@ def test_a_segment_takes_its_family_from_the_activity_it_was_made_on(client):
     seg_page = client.get(f"/segments/{seg['id']}").get_data(as_text=True)
     assert 'Avg Pace' in seg_page and '/mi' in seg_page
     ride_page = client.get('/activities/zwift').get_data(as_text=True)
-    assert 'Create Segment' not in ride_page and 'Segments are only for outdoor' in ride_page
+    assert 'Create Segment' not in ride_page and 'Segments are for outdoor sports with a map' in ride_page
     assert 'name="sport"      value="foot"' in client.get('/activities/walk').get_data(as_text=True)
     rider = client.get('/athletes/1').get_data(as_text=True)
     assert 'E-Bike Segments' in rider and 'Segments on Foot' in rider and 'First Steps' in rider
@@ -301,3 +304,103 @@ def test_the_ride_leaderboards_show_every_bike_or_one_kind(client):
     assert 'Climb' in lst and '1:40' in lst and f"/segments/{seg['id']}?only=ebike" in lst                         # the e-bike's best, and the link keeps the filter
     assert '2:30' in client.get('/segments?only=bike').get_data(as_text=True)
     assert 'name="sport"      value="ride"' in client.get('/activities/turbo').get_data(as_text=True)
+
+
+# ── The families past rides and on foot ──
+
+def test_each_sport_with_a_map_races_its_own_familys_segments(db):
+    snow, paddle, wind, swim, ride = (add_seg(db, f) for f in ('snow', 'paddle', 'wind', 'swim', 'ride'))
+    add(db, 'ski', 'AlpineSki', 8.0)
+    add(db, 'board', 'Snowboard', 7.0)
+    add(db, 'kayak', 'Kayak', 2.0)
+    add(db, 'canoe', 'Canoe', 1.5)
+    add(db, 'kite', 'Kitesurf', 12.0)
+    add(db, 'ows', 'OpenWaterSwim', 1.0)
+    add(db, 'pool', 'PoolSwim', 1.0)                                   # a pool swim's track (a watch's guess) races nothing
+    add(db, 'surf', 'Surf', 3.0)
+    add(db, 'ride', 'Ride', 6.0)
+    assert on(db, snow) == {'ski': 1, 'board': 0}                     # a ski and a snowboard race each other
+    assert on(db, paddle) == {'kayak': 1, 'canoe': 0}
+    assert on(db, wind) == {'kite': 1} and on(db, swim) == {'ows': 1} and on(db, ride) == {'ride': 1}
+    segments.scan_all_activities(db)                                  # the full rescan agrees
+    assert on(db, snow) == {'ski': 1, 'board': 0} and on(db, paddle) == {'kayak': 1, 'canoe': 0} and on(db, swim) == {'ows': 1}
+
+
+def test_a_family_has_its_own_speed_limits(db):
+    swim, snow = add_seg(db, 'swim'), add_seg(db, 'snow')
+    add(db, 'fast_swim', 'OpenWaterSwim', 4.0)                       # 4 m/s is no swimmer: a boat, or the GPS
+    add(db, 'race', 'AlpineSki', 35.0, secs=60)                      # 78 mph down a piste: too fast on a bike, a ski racer's
+    assert on(db, swim) == {} and on(db, snow) == {'race': 1}
+
+
+def test_a_paddles_derived_figures_find_its_paddle_segments(db):
+    paddle, foot = add_seg(db, 'paddle'), add_seg(db, 'foot')
+    add(db, 'kayak', 'Kayak', 2.0)
+    db.execute('DELETE FROM SegmentEffort'); db.commit()
+    workouts.refresh_derived(db, 'kayak'); db.commit()                # as after a merge or a restore
+    assert on(db, paddle) == {'kayak': 1} and on(db, foot) == {}
+
+
+def test_a_new_familys_badges_show_once_there_is_an_effort(db):
+    from routes.riders import _compute_badges
+    add_seg(db, 'snow')
+    names = lambda: [c['name'] for c in _compute_badges(1, {'rides': 0, 'dist': 0, 'elev': 0})]
+    assert 'Snow Segments' not in names() and 'Paddle Segments' not in names()
+    add(db, 'ski', 'AlpineSki', 8.0)
+    cats = {c['name']: {b['name']: b for b in c['badges']} for c in _compute_badges(1, {'rides': 0, 'dist': 0, 'elev': 0})}
+    snow = cats['Snow Segments']
+    assert snow['First Run']['earned'] and snow['First Run']['ride_id'] == 'ski' and snow['King of the Mountain']['earned']
+    assert snow['First Snow PR']['earned'] and not snow['Piste Regular']['earned'] and 'Paddle Segments' not in cats
+
+
+def add_act(client, aid, name, sport, speed):
+    with client.app_.app_context():
+        d = database.get_db()
+        d.execute("INSERT INTO Activity (id,name,type,sportType,startDate,startDateLocal,distance,movingTime,elapsedTime,rawData,riderId) "
+                  "VALUES (?,?,?,?,'2026-10-08T10:00:00','2026-10-08T10:00:00',?,1200,1200,'{}',1)", [aid, name, sport, sport, 1200 * speed])
+        _streams.save(d, aid, line(1200, speed))
+        d.commit()
+
+
+def test_a_segment_made_on_a_ski_day_is_a_snow_segment_with_a_tab_of_its_own(client):
+    add_act(client, 'ski', 'Bluebird day', 'AlpineSki', 8.0)
+    add_act(client, 'board', 'Board day', 'Snowboard', 6.0)
+    add_act(client, 'pool', 'Pool', 'PoolSwim', 1.0)
+    assert 'Snow' not in client.get('/segments').get_data(as_text=True).split('No segments yet')[0]     # no tab until there's one
+    d = 1 / 111_320.0
+    form = {'name': 'Red run', 'startLat': 51.5 + 100 * d, 'startLng': -0.12, 'endLat': 51.5 + 1000 * d, 'endLng': -0.12, 'distanceM': 900}
+    assert client.post('/segments/create', data=dict(form, activityId='pool')).status_code == 400            # a pool swim: no segments
+    assert client.post('/segments/create', data=dict(form, activityId='ski', sport='ride')).status_code == 302
+    from services import jobs
+    jobs.run_queued(client.app_)
+    with client.app_.app_context():
+        seg = database.get_db().execute('SELECT id, sport FROM Segment').fetchone()
+        assert seg['sport'] == 'snow'
+        assert {r[0] for r in database.get_db().execute('SELECT activityId FROM SegmentEffort')} == {'ski', 'board'}
+    page = client.get('/segments?sport=snow').get_data(as_text=True)
+    assert 'Red run' in page and '⛷️ Snow' in page and 'E-bike' not in page
+    assert '⛷️ Snow' in client.get('/segments').get_data(as_text=True)                                      # the tab, from any tab
+    seg_page = client.get(f"/segments/{seg['id']}").get_data(as_text=True)
+    assert 'Avg Speed' in seg_page and 'Bluebird day' in seg_page and 'value="ride"' in seg_page and 'value="snow"' not in seg_page
+    act = client.get('/activities/ski').get_data(as_text=True)
+    assert 'Create Segment' in act and 'Red run' in act and 'name="sport"      value="snow"' in act
+    assert client.post(f"/segments/{seg['id']}/sport", data={'sport': 'paddle'}).status_code == 302          # an import guessed wrong
+    assert client.post(f"/segments/{seg['id']}/sport", data={'sport': 'zorb'}).status_code == 400
+    jobs.run_queued(client.app_)
+    with client.app_.app_context():
+        assert database.get_db().execute('SELECT sport FROM Segment').fetchone()[0] == 'paddle'
+        assert database.get_db().execute('SELECT COUNT(*) FROM SegmentEffort').fetchone()[0] == 0           # no kayak went along it
+
+
+def test_a_swim_segment_shows_pace_per_100_m(client):
+    add_act(client, 'ows', 'Lake swim', 'OpenWaterSwim', 1.0)
+    d = 1 / 111_320.0
+    form = {'name': 'Buoy to buoy', 'startLat': 51.5 + 100 * d, 'startLng': -0.12, 'endLat': 51.5 + 600 * d, 'endLng': -0.12, 'distanceM': 500}
+    assert client.post('/segments/create', data=dict(form, activityId='ows')).status_code == 302
+    from services import jobs
+    jobs.run_queued(client.app_)
+    with client.app_.app_context():
+        sid = database.get_db().execute('SELECT id FROM Segment').fetchone()[0]
+    page = client.get(f'/segments/{sid}').get_data(as_text=True)
+    assert 'Avg Pace' in page and '1:40 /100 m' in page
+    assert '1:40 /100 m' in client.get('/activities/ows').get_data(as_text=True)

@@ -270,7 +270,7 @@ def detail(rid):
             elev_loss_m += -d
 
     from services import weather as _wx
-    seg_family = sports.family_of(get_db(), activity['id'])     # ride / foot, or None: no segments (an indoor ride, a swim, ...)
+    seg_family = sports.family_of(get_db(), activity['id'])     # ride / foot / snow / ..., or None: no segments (an indoor ride, a pool swim, ...)
 
     # Badges earned on this specific ride
     ride_badges = []
@@ -336,7 +336,7 @@ def detail(rid):
                            race_ticks=race_ticks, race_class=race_class, race_max=segment_race.MAX_SEGMENTS,
                            elev_loss_m=elev_loss_m, uplift=None if friend else _uplift.page(get_db(), activity, streams),
                            prev_ride=prev_ride, next_ride=next_ride,
-                           is_ride=is_ride, seg_family=seg_family, seg_family_label=(sports.CLASS_LABELS['ebike'] if seg_class == 'ebike' else sports.SEGMENT_FAMILY_LABELS.get(seg_family)), is_workout=is_workout,
+                           is_ride=is_ride, seg_family=seg_family, seg_rate=sports.rate_style(group=seg_family), seg_family_label=(sports.CLASS_LABELS['ebike'] if seg_class == 'ebike' else sports.SEGMENT_FAMILY_LABELS.get(seg_family)), is_workout=is_workout,
                            wx_categories=list(_wx.CATEGORIES), wx_condition=_wx.bucket(activity['weatherCode'] if not is_workout else None),
                            wx_manual=(not is_workout and activity['weatherSource'] == 'manual'), wx_storm=(not is_workout and activity['weatherSource'] == 'storm'),
                            is_virtual=sports.is_virtual(activity['sportType']), typed_in=duplicates.is_manual(activity),

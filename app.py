@@ -415,6 +415,7 @@ def create_app():
     app.template_filter('sport_kind')(lambda sport: _sports.kind(sport))                # 'ride' (takes a bike) or 'workout' (takes kit)
     app.template_filter('has_distance')(lambda sport: sport not in _sports.NO_DISTANCE)  # yoga, strength, HIIT: timed only
     app.template_filter('fmt_rate')(lambda mps, sport: _units.fmt_rate(mps, _sports.rate_style(sport)))   # speed, pace or per 100 m, by sport
+    app.template_filter('fmt_rate_style')(lambda mps, style: _units.fmt_rate(mps, style))   # ... by sports.rate_style's answer
     app.template_filter('fmt_temp')(lambda c: _units.fmt_temp(c))                   # weather: °C or °F (Settings.tempUnit)
     app.template_filter('fmt_wind')(lambda kph: _units.fmt_wind(kph))                # and the wind in mph or km/h, as the speeds are
     app.template_filter('wind_val')(lambda kph: round(_units.wind(kph)))

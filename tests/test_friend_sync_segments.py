@@ -360,6 +360,52 @@ def test_a_friend_on_an_older_version_gets_runs_too(db, tom):
     assert sorted(o['id'] for o in map(json.loads, body.splitlines()) if o['type'] == 'ride') == ['r1', 'run1']
 
 
+# ── Segment families past rides and on foot ──────────────────────
+
+def add_ski(db, aid, day='2026-10-05', speed=8.0):
+    db.execute("INSERT INTO Activity (id,name,type,sportType,startDate,startDateLocal,distance,movingTime,elapsedTime,rawData,riderId) "
+               "VALUES (?,'Ski','AlpineSki','AlpineSki',?,?,9600,1200,1200,'{}',1)", [aid, f'{day}T10:00:00', f'{day}T10:00:00'])
+    _streams.save(db, aid, line(speed=speed))
+    db.commit()
+
+
+def add_family_seg(d, family, name):
+    d.execute("INSERT INTO Segment (name,startLat,startLng,endLat,endLng,distanceM,sport) VALUES (?,?,-0.12,?,-0.12,3600,?)",
+              [name, 51.5 + 100 * D_LAT, 51.5 + 700 * D_LAT, family])
+
+
+def test_a_friends_snow_segment_and_ski_day_arrive_and_race(db, tom):
+    on_tom(tom, lambda d: [add_ski(d, 'ski1'), add_family_seg(d, 'snow', 'Red run')])
+    assert sync(db) == (1, None)
+    assert db.execute("SELECT sport FROM Segment WHERE name='Red run'").fetchone()[0] == 'snow'
+    assert efforts(db) == {'f1_ski1': 1}            # Alex's own ride along the same line never races on a snow segment
+    assert any('families=ride,foot,swim,paddle,wind,snow,skate' in p for p in REQUESTS)
+
+
+def test_a_friend_from_before_the_other_families_gets_only_ride_and_foot_segments(db, tom):
+    """It would take a snow segment for a ride one (its services/segments.seg_sport turns any family it doesn't know into a ride)."""
+    on_tom(tom, lambda d: [add_family_seg(d, 'snow', 'Red run'), add_family_seg(d, 'foot', 'Park lap'), add_family_seg(d, 'ride', 'Hill')])
+    def segs(query):
+        body = tom.test_client().get('/api/feed?manifest=1' + query, headers={'X-Feed-Token': TOKEN}).get_data(as_text=True)
+        return sorted(o['name'] for o in map(json.loads, body.splitlines()) if o['type'] == 'segment')
+    assert segs('') == ['Hill', 'Park lap']
+    assert segs('&families=ride,foot,snow') == ['Hill', 'Park lap', 'Red run']
+    assert segs('&families=ride,foot,paddle') == ['Hill', 'Park lap']
+
+
+def test_a_segment_line_of_a_family_this_version_doesnt_know_is_dropped():
+    """A newer Headwind's family is never taken for a ride."""
+    from services import segment_race, segment_sources
+    base = {'id': 3, 'name': 'Bog', 'startLat': 51.5, 'startLng': -0.12, 'endLat': 51.51, 'endLng': -0.12, 'distanceM': 1100}
+    assert segment_sources.clean_line({**base, 'family': 'snow'})['family'] == 'snow'
+    assert segment_sources.clean_line({**base, 'family': 'zorb', 'sport': 'ride'}) is None
+    assert segment_sources.clean_line({**base, 'sport': 'run'})['family'] == 'foot'           # before 0.7.3
+    assert segment_sources.clean_line({**base, 'family': 'eride'})['family'] == 'ride'        # 0.7.3
+    assert segment_sources.clean_line(base)['family'] == 'ride'
+    assert segment_race.clean({**base, 'family': 'paddle'})['family'] == 'paddle'
+    assert segment_race.clean({**base, 'family': 'zorb'}) is None
+
+
 # ── The friend's name ────────────────────────────────────────────
 
 def test_the_feed_never_renames_the_friend(db, tom):

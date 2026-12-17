@@ -316,8 +316,9 @@ def _count_badges(rid, totals):
     ]
     def _segment_badges(cls, names):
         """One class's segment badges (services/sports.CLASSES), counted over its family's segments and the rider's efforts of that class on them:
-        pedal and e-bike rides share the ride segments but each has its own efforts, PRs and badges; walks, runs and hikes share the foot ones."""
-        fam = 'foot' if cls == 'foot' else 'ride'
+        pedal and e-bike rides share the ride segments but each has its own efforts, PRs and badges; walks, runs and hikes share the foot ones,
+        and each other family (snow, paddle, ...) is a class of its own."""
+        fam = 'ride' if cls in ('bike', 'ebike') else cls
         keep, keep2 = class_sql(cls), class_sql(cls, 'a2.sportType', 'b2.kind')
         on = ("FROM SegmentEffort e JOIN Segment s ON s.id = e.segmentId AND COALESCE(s.sport, 'ride') = ? JOIN Activity a ON a.id = e.activityId "
               f"LEFT JOIN Bike b ON b.id = a.bikeId WHERE a.riderId = ? AND {keep} AND {indoor_sql(False)}")
@@ -382,6 +383,24 @@ def _count_badges(rid, totals):
                  for icon, name, secs in (('🏃', 'Jogger', 600), ('💨', 'Runner', 480), ('🚀', 'Swift', 420), ('👑', 'Flying Feet', 360))],
     })
 
+    # The other families: fewer badges and no speeds (a kite's and a snowshoe's mean nothing side by side), each shown once the rider has an effort
+    other_segs = []
+    for fam, label, verb, n in (
+            ('swim', 'Swim', 'Swim', {'counts': [('🏊', 'First Splash'), ('🔄', '10 Swim Efforts'), ('💪', '50 Swim Efforts'), ('💯', '100 Swim Efforts')],
+                                      'king': 'King of the Lake', 'repeats': [('🔁', 'Regular Dipper'), ('😤', 'Water Baby')]}),
+            ('paddle', 'Paddle', 'Paddle', {'counts': [('🛶', 'First Stroke'), ('🔄', '10 Paddle Efforts'), ('💪', '50 Paddle Efforts'), ('💯', '100 Paddle Efforts')],
+                                            'king': 'King of the River', 'repeats': [('🔁', 'Familiar Water'), ('😤', 'River Regular')]}),
+            ('wind', 'Wind', 'Sail or kite', {'counts': [('🪁', 'First Tack'), ('🔄', '10 Wind Efforts'), ('💪', '50 Wind Efforts'), ('💯', '100 Wind Efforts')],
+                                              'king': 'King of the Wind', 'repeats': [('🔁', 'Wind Chaser'), ('😤', 'Gust Hunter')]}),
+            ('snow', 'Snow', 'Ski or board', {'counts': [('⛷️', 'First Run'), ('🔄', '10 Snow Efforts'), ('💪', '50 Snow Efforts'), ('💯', '100 Snow Efforts')],
+                                              'king': 'King of the Mountain', 'repeats': [('🔁', 'Piste Regular'), ('😤', 'Powder Hound')]}),
+            ('skate', 'Skate', 'Skate', {'counts': [('🛼', 'First Glide'), ('🔄', '10 Skate Efforts'), ('💪', '50 Skate Efforts'), ('💯', '100 Skate Efforts')],
+                                         'king': 'King of the Rink', 'repeats': [('🔁', 'Regular Roller'), ('😤', 'Wheels Obsessed')]})):
+        noun = f'{label.lower()} segment'
+        badges = _segment_badges(fam, {**n, 'effort': f'{noun} effort', 'noun': noun, 'verb': verb, 'first_pr': f'First {label} PR', 'fast': []})
+        if badges[0]['progress']:
+            other_segs.append({'name': f'{label} Segments', 'badges': badges})
+
     return [
         {'name': 'Ride Count',   'badges': ride_count},
         {'name': 'Distance',     'badges': distance},
@@ -393,7 +412,7 @@ def _count_badges(rid, totals):
         {'name': 'Segments',            'badges': seg_ride},
         {'name': 'E-Bike Segments',     'badges': seg_eride},
         {'name': 'Segments on Foot',    'badges': seg_foot},
-    ] + _sport_badges(rid, _b)
+    ] + other_segs + _sport_badges(rid, _b)
 
 
 def _sport_badges(rid, _b):

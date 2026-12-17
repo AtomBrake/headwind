@@ -25,7 +25,7 @@ pages, leaderboards and PRs are the same either way.
 import json
 import sqlite3
 
-from services.segments import TOLERANCE_M, _refresh_prs, _window, clean_polyline, family, same_segment, valid_coord
+from services.segments import TOLERANCE_M, _refresh_prs, _window, clean_polyline, family, same_segment, sent_family, valid_coord
 
 SHAPE = ('startLat', 'startLng', 'endLat', 'endLng', 'distanceM', 'polyline', 'family')     # a change in any of these is a move
 FIELDS = ('name', 'elevationGainM') + SHAPE
@@ -68,15 +68,14 @@ def clean_line(obj):
     s = valid_coord(obj.get('startLat'), obj.get('startLng'))
     e = valid_coord(obj.get('endLat'), obj.get('endLng'))
     src = obj.get('id')
-    if not s or not e or not isinstance(src, int) or isinstance(src, bool):
-        return None
+    fam = sent_family(obj.get('family') or obj.get('sport'))     # 0.7.3 sent 'eride' for e-bike segments, older versions 'run' for foot
+    if not s or not e or not isinstance(src, int) or isinstance(src, bool) or fam is None:
+        return None                                     # fam None: a family a newer Headwind has and this one doesn't
     shape = clean_polyline(obj.get('polyline'))
     name = obj.get('name')
     return {'id': src, 'name': str(name)[:200] if name is not None else None, 'startLat': s[0], 'startLng': s[1], 'endLat': e[0],
             'endLng': e[1], 'distanceM': _num(obj.get('distanceM')), 'elevationGainM': _num(obj.get('elevationGainM')),
-            'polyline': json.dumps(shape) if shape else None,
-            # 0.7.3 sent 'eride' for e-bike segments, older versions 'run' for foot
-            'family': family({'family': obj.get('family') or obj.get('sport')})}
+            'polyline': json.dumps(shape) if shape else None, 'family': fam}
 
 
 def _near(db, s, challenge_only=False):

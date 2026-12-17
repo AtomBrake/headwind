@@ -888,7 +888,7 @@
       <tr>
         <th>Segment</th>
         <th class="num">Time</th>
-        <th class="num" data-col="rate"{% if seg_family != 'foot' %} data-first="desc"{% endif %}>{{ 'Pace' if seg_family == 'foot' else 'Speed' }}</th>
+        <th class="num" data-col="rate"{% if seg_rate == 'speed' %} data-first="desc"{% endif %}>{{ 'Speed' if seg_rate == 'speed' else 'Pace' }}</th>
         <th class="num" data-nosort>Trend</th>
       </tr>
     </thead>
@@ -927,8 +927,8 @@
             {% endfor %}
           </div>
         </td>
-        <td class="num" data-sort="{% if e.avgSpeedMps %}{{ (1 / e.avgSpeedMps) if seg_family == 'foot' else e.avgSpeedMps }}{% endif %}" style="color:var(--text-muted); vertical-align:middle;">
-          {% if e.avgSpeedMps %}{% if seg_family == 'foot' %}{{ e.avgSpeedMps | fmt_pace }}{% else %}{{ e.avgSpeedMps | fmt_speed }}{% endif %}{% else %}—{% endif %}
+        <td class="num" data-sort="{% if e.avgSpeedMps %}{{ e.avgSpeedMps if seg_rate == 'speed' else (1 / e.avgSpeedMps) }}{% endif %}" style="color:var(--text-muted); vertical-align:middle;">
+          {% if e.avgSpeedMps %}{{ e.avgSpeedMps | fmt_rate_style(seg_rate) }}{% else %}—{% endif %}
         </td>
         <td class="num" style="vertical-align:middle; white-space:nowrap;">
           <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
@@ -985,11 +985,11 @@
   <div class="race-these">
     <button type="button" class="btn btn-secondary btn-sm" id="raceThese" disabled data-click="raceThese()" data-max="{{ race_max }}"
             data-url="{{ url_for('challenges.new_race', kind='segments', **({'segClass': race_class} if race_class else {})) }}">🏁 Race these</button>
-    <span class="hint" id="raceTheseHint">Tick segments to start a race on them with friends, in the order {{ 'done' if seg_family == 'foot' else 'ridden' }}.</span>
+    <span class="hint" id="raceTheseHint">Tick segments to start a race on them with friends, in the order {{ 'ridden' if seg_family == 'ride' else 'done' }}.</span>
   </div>
   {% endif %}
   {% else %}
-  <p class="hint" style="margin:0 0 0.5rem;">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are only for outdoor rides, e-bike rides, walks, runs and hikes.{% endif %}</p>
+  <p class="hint" style="margin:0 0 0.5rem;">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are for outdoor sports with a map: rides, walks, runs and hikes, open-water swims, paddles, wind sports, snow sports and skates. Not indoor ones, pool swims, surfs, gym or court sports.{% endif %}</p>
   {% endif %}
 </div>
 {% endif %}

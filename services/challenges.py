@@ -55,7 +55,7 @@ CHALLENGE_SQL = '''CREATE TABLE {exists}{name} (
         creatorName  TEXT,                         -- who started it, as their feed named them
         viaFriendId  INTEGER REFERENCES Friend(id),-- whose feed brought it (NULL: started here)
         createdAt    TEXT DEFAULT (datetime('now')),
-        segClass     TEXT,                         -- a segment race's class (services/segment_race): 'bike', 'ebike', 'ride' or 'foot'; else NULL
+        segClass     TEXT,                         -- a segment race's class (services/segment_race.CLASS_FAMILY): 'bike', 'ebike', 'ride', 'foot', 'snow', ...; else NULL
         sports       TEXT                          -- a trail's sports: services/favourites.parse_set keys as JSON; NULL every sport
     )'''
 
@@ -102,7 +102,7 @@ def _check(metric, sport, seg_class=None):
     if metric == TRAIL:
         return None if sport in ('ride', 'foot', 'swim', 'all') else 'Pick the sports that count.'
     if metric == SEGMENTS:
-        return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Pick a bike, an e-bike, all rides or on foot.')
+        return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Pick which sport the race is for.')
     return check(metric, sport)
 
 

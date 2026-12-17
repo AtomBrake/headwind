@@ -211,8 +211,8 @@ def delete(db, wid, rider_id, how='page'):
 
 
 def refresh_derived(db, wid):
-    """(Re)build everything derived from one workout: best times (runs and swims) and foot-segment efforts (walks, runs and hikes). Safe to call
-    after any change. Does not commit."""
+    """(Re)build everything derived from one workout: best times (runs and swims) and segment efforts on its family's segments (on foot, snow,
+    paddle, ...: services/sports.segment_family). Safe to call after any change. Does not commit."""
     from services import sport_records
     from services.segments import scan_activity_against_segments, _refresh_prs
     from services.sports import segment_family
@@ -221,12 +221,13 @@ def refresh_derived(db, wid):
     if not w or not w['streams']:
         return
     sport_records.index(db, wid, w['startDateLocal'], w['sport'], w['streams'])
-    if segment_family(w['sport']) != 'foot':
+    fam = segment_family(w['sport'])
+    if fam is None or fam == 'ride':                    # a ride isn't a workout; an indoor run, a pool swim, a gym session: no segments
         return
     try:
-        segs = db.execute("SELECT * FROM Segment WHERE sport='foot'").fetchall()
+        segs = db.execute('SELECT * FROM Segment WHERE sport=?', [fam]).fetchall()
         if segs and scan_activity_against_segments(db, {'id': wid, 'startDateLocal': w['startDateLocal'], 'streams': w['streams'], 'sportType': w['sport']}, segs):
             for s in segs:
                 _refresh_prs(db, s['id'])
     except Exception:
-        log.warning('Segment scan of a run failed: its segment efforts are missing', exc_info=True)
+        log.warning('Segment scan of a workout failed: its segment efforts are missing', exc_info=True)

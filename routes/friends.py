@@ -112,7 +112,8 @@ def feed():
     Nothing inside the rider's privacy zones goes out (services/privacy_zones.py): not a ride's positions or the samples taken there, its start
     point, or a segment that starts or ends in one. Nor a private segment (Segment.private), for any token.
     Every segment line goes out at every sync (not for ?ids=), so a friend whose feed arrived whole drops one it no longer has
-    (services/segment_sources.forget_unsent).
+    (services/segment_sources.forget_unsent). Only the ride and on-foot ones, unless the friend lists the families it knows (?families=ride,foot,
+    swim,...): a Headwind from before there were more would take any other for a ride segment.
     """
     scope = dict(_feed_token())
     owner = _owner()
@@ -121,6 +122,7 @@ def feed():
     rider_name = request.args.get('rider')
     manifest = request.args.get('manifest') == '1'
     ids = [i for i in (request.args.get('ids') or '').split(',') if i][:MAX_IDS] if 'ids' in request.args else None
+    known = set((request.args.get('families') or '').split(',')) | {'ride', 'foot'}     # the segment families the friend's Headwind has
 
     def generate():
         from database import get_db as _get_db
@@ -143,6 +145,8 @@ def feed():
                 # `sport` is what a friend on a version before 0.7.3 reads: 'run' for anything on foot, else 'ride'. `family` is the whole answer.
                 if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
                     continue                    # one that starts or ends in a privacy zone would say where it is
+                if s['family'] not in known:
+                    continue                    # a family the friend's Headwind doesn't have
                 yield json.dumps({'type': 'segment', **dict(s), 'sport': 'run' if s['family'] == 'foot' else 'ride'}) + '\n'
 
         owner_id = rider['id']
@@ -887,7 +891,7 @@ def _do_ride_sync(friend_id):
     rider = ['rider=' + urllib.parse.quote(friend['riderName'])] if friend['riderName'] else []
     # What a friend before 0.7.6 reads (it ignores manifest=1): trimmed to the date so we don't miss rides added on the same day as last sync
     since = ['since=' + friend['lastSynced'][:10]] if friend['lastSynced'] else []
-    resp, err = _open_feed(friend, rider + since + ['manifest=1'])
+    resp, err = _open_feed(friend, rider + since + ['manifest=1', 'families=' + ','.join(sports.SEGMENT_FAMILIES)])
     if err:
         return 0, err
 

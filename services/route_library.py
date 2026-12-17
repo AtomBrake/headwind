@@ -61,7 +61,8 @@ def _family(sport):
         return None
     if sports.is_virtual(sport):
         return 'virtual'
-    return sports.segment_family(sport) or sport
+    fam = sports.segment_family(sport)
+    return fam if fam in ('ride', 'foot') else sport      # a kayak route is followed by kayaks, though canoes race its segments too
 
 
 def _fits(family, sport):
@@ -314,8 +315,8 @@ def _follows_segment(route_xy, cum, shape_xy, step):
 def segments_on(db, route_id, rider_id=None):
     """The segments (Segment) the route takes in from end to end, the same way round, in the order it reaches them: [{id, name, sport, distanceM,
     elevationGainM, at (metres along the route where it starts), shape ([[lat, lng], ...], simplified, for the map), efforts and bestSecs (the
-    rider's), prDate}]. Of the route's family (a ride's
-    segments for a ride, the ones on foot for a walk, run or hike), any family for a route with no sport. rider_id: whose efforts, when the
+    rider's), prDate}]. Of the route's segment family (a ride's
+    segments for a ride, the ones on foot for a walk, run or hike, the snow ones for a ski), any family for a route with no sport. rider_id: whose efforts, when the
     route has no rider of its own."""
     route = db.execute('SELECT id, riderId, sportType, track, waypoints FROM PlannedRoute WHERE id=?', [route_id]).fetchone()
     if not route:
@@ -334,8 +335,9 @@ def segments_on(db, route_id, rider_id=None):
                                 polyline
                          FROM Segment WHERE startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND endLat BETWEEN ? AND ?
                                         AND endLng BETWEEN ? AND ?''', [*box, *box]).fetchall()
-    if fam in ('ride', 'foot'):
-        segs = [s for s in segs if s['sport'] == fam]
+    if fam is not None:
+        seg_fam = sports.segment_family(route['sportType'])
+        segs = [s for s in segs if s['sport'] == seg_fam]     # a sport with no segments (golf, a surf) has none
     if not segs:
         return []
     lat0 = pts[0][0]

@@ -249,7 +249,7 @@ function rpDraw() {
   var view = inView ? rp.map.getBounds() : null;
   var rows = f.keep.filter(function (s) { return !view || view.intersects(s.box); });
   var note = [];
-  if (!f.family.length) note.push('No ' + (rpFamily() === 'foot' ? 'on-foot ' : 'ride ') + 'segments for this race yet: make one on an activity’s page, or follow a friend who shares theirs.');
+  if (!f.family.length) note.push('No ' + (RP.familyNouns[rpFamily()] || 'ride') + ' segments for this race yet: make one on an activity’s page, or follow a friend who shares theirs.');
   else {
     note.push(rows.length + ' of ' + f.family.length + ' segment' + (f.family.length !== 1 ? 's' : ''));
     if (view && rows.length < f.keep.length) note.push((f.keep.length - rows.length) + ' more off the map');

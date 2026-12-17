@@ -13,8 +13,11 @@ log = logging.getLogger(__name__)
 TOLERANCE_M = 30  # metres — how close to a segment endpoint counts as a hit
 CHECKPOINT_M = 60  # metres — tolerance for interior waypoints (wider to absorb GPS drift)
 CHECKPOINT_N = 4   # number of evenly-spaced interior checkpoints to sample
-MIN_SPEED_MPS = {'ride': 2.0, 'foot': 0.5}   # slower than this is a false match (4.5 mph on a bike; on foot, a steep hike's pace)
-MAX_SPEED_MPS = {'ride': 30.0, 'foot': 10.0}  # faster than this is a GPS jump, not an effort (67 mph down a mountain pass; a sprinter's top speed)
+# Slower than MIN is a false match (4.5 mph on a bike; on foot, a steep hike's pace; a swim's breaststroke; a sail or a kite in next to no wind;
+# a snowshoe or a nordic ski up a slope). Faster than MAX is a GPS jump, not an effort (67 mph down a mountain pass; a sprinter's top speed; a
+# rowing eight's; a kite's speed record; a racer down a piste; a skateboard down a hill).
+MIN_SPEED_MPS = {'ride': 2.0, 'foot': 0.5, 'swim': 0.2, 'paddle': 0.4, 'wind': 0.5, 'snow': 0.4, 'skate': 1.0}
+MAX_SPEED_MPS = {'ride': 30.0, 'foot': 10.0, 'swim': 3.0, 'paddle': 8.0, 'wind': 35.0, 'snow': 45.0, 'skate': 20.0}
 MIN_CLIMB_MPS = 200 / 3600  # on a climb the floor is this rate upward instead, when that's lower (200 m an hour; the slow climbs in a real export
                             # that missed the 2 m/s floor went up at 280-540 m an hour, pushing or crawling up 6-15%)
 MAX_GRADE = 0.25            # a segment's gain over its length is taken as no steeper than this (a broken altimeter mustn't drop the floor to nothing)
@@ -50,6 +53,14 @@ def seg_sport(seg):
     except AttributeError:
         v = seg.get('sport') or 'ride'
     return v if v in SEGMENT_FAMILIES else ('foot' if v == 'run' else 'ride')
+
+
+def sent_family(v):
+    """The family a friend's line names (its 'family', else its 'sport'), or None for one this version doesn't know: a newer Headwind's, never to
+    be taken for a ride. No family at all, 'ride' and 'eride' are rides, 'run' is on foot (seg_sport)."""
+    if v in (None, '', 'eride', 'run') or v in SEGMENT_FAMILIES:
+        return seg_sport({'sport': v})
+    return None
 
 
 def min_speed(seg):

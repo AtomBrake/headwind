@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import challenges, connect, goals, place_search, segment_race, trail, whose
+from services import challenges, connect, goals, place_search, segment_race, sports, trail, whose
 
 bp = Blueprint('challenges', __name__)
 
@@ -125,16 +125,18 @@ def _race_page(active_rider, rid, row=None):
     family = known[picks[0]]['family'] if picks else None
     seg_class = request.args.get('segClass') or (row['segClass'] if row is not None else None)
     if seg_class not in segment_race.CLASS_FAMILY or (family and segment_race.CLASS_FAMILY[seg_class] != family):
-        seg_class = 'foot' if family == 'foot' else 'bike'
+        seg_class = 'bike' if family in (None, 'ride') else family
     riders = {str(k): {**v, 'avatar': url_for('static', filename='avatars/' + v['avatar']) if v['avatar'] else None}
               for k, v in found['riders'].items()}
     page = {'segments': found['segments'], 'riders': riders, 'me': rid,
             'tokens': [{'id': t['id'], 'name': t['name'], 'rider': pairs.get(t['id'])} for t in tokens],
-            'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY,
+            'picks': picks, 'max': segment_race.MAX_SEGMENTS, 'classFamily': segment_race.CLASS_FAMILY, 'familyNouns': sports.SEGMENT_FAMILY_NOUNS,
             'routes': segment_race.route_places(db), 'lookup': place_search.describe()['on'],   # Nearest to: saved routes, and names looked up
             'draft': row is None and request.args.get('draft') == '1'}   # opened from a race being drafted (static/js/race_draft.js): the tray keeps it
     return render_template('challenge_new.html', active_rider=active_rider, rid=rid, page=page, seg_class=seg_class,
-                           seg_classes=segment_race.CLASS_LABELS, class_icons=segment_race.CLASS_ICONS, class_hints=segment_race.CLASS_HINTS,
+                           seg_classes={k: v for k, v in segment_race.CLASS_LABELS.items() if k == seg_class or segment_race.CLASS_FAMILY[k] in
+                                        {'ride', 'foot', *(s['family'] for s in found['segments'])}},     # a family past those once it has segments
+                           class_icons=segment_race.CLASS_ICONS, class_hints=segment_race.CLASS_HINTS,
                            class_family=segment_race.CLASS_FAMILY, max_segments=segment_race.MAX_SEGMENTS, tokens=tokens,
                            pick_missing=len(picks) < len(wanted), error=request.args.get('error'),
                            today=today.isoformat(), last_day=_month_on(today).isoformat(), edit=_editing(db, row),
@@ -200,7 +202,8 @@ def race(cid):
     if c['metric'] != challenges.SEGMENTS:
         return redirect(url_for('challenges.index', **({'rider': rid} if request.args.get('rider') else {})))
     new = segment_race.mark_new(db, cid, rid, c['race'])
-    page = render_template('challenge_race.html', active_rider=active_rider, rid=rid, c=c, new=new, on_foot=c['segClass'] == 'foot',
+    page = render_template('challenge_race.html', active_rider=active_rider, rid=rid, c=c, new=new,
+                           class_noun={'bike': 'bike', 'ebike': 'e-bike'}.get(c['segClass']) or sports.SEGMENT_FAMILY_NOUNS.get(c['segClass'], ''),
                            link_requests=[r for r in connect.waiting(db) if r['challengeId'] == cid], outside=_outside(),
                            error=request.args.get('error'), notice=request.args.get('notice'),
                            map_data=[{'n': s['position'], 'name': s['name'], 'start': s['start'], 'end': s['end'], 'shape': s['shape']}
