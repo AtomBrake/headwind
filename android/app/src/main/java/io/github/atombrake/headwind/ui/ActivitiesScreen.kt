@@ -1,0 +1,319 @@
+package io.github.atombrake.headwind.ui
+
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import io.github.atombrake.headwind.core.ActivityDates
+import io.github.atombrake.headwind.core.ActivityItem
+import io.github.atombrake.headwind.core.ActivityPage
+import io.github.atombrake.headwind.core.ActivityPath
+import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.Feature
+import io.github.atombrake.headwind.core.FriendList
+import io.github.atombrake.headwind.core.Sport
+import io.github.atombrake.headwind.core.Units
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val PAGE_SIZE = 30
+
+/** The sport filter's choices, as the iPhone's: a stat group or a sport, sent as ?group=. */
+private val sportFilters = listOf("" to "Every sport", "ride" to "Rides", "foot" to "On foot", "swim" to "Swims",
+    "Strength" to "Strength", "HIIT" to "HIIT", "Yoga" to "Yoga")
+
+/**
+ * Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter and search, and a
+ * Whose picker for a friend's activities or everyone's together (ios/Headwind/Activities/ActivitiesView.swift).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActivitiesScreen() {
+    val session = LocalSession.current
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
+
+    val items = remember { mutableStateListOf<ActivityItem>() }
+    var total by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<AppError?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    // The state-based text field: the value-and-callback one can drop or reorder characters typed quickly.
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
+    var group by rememberSaveable { mutableStateOf("") }
+    /** "" for your own, a friend's rider id, or "all": sent as ?rider=. Kept between launches, as the iPhone keeps it. */
+    var whose by remember { mutableStateOf(prefs.getString("activities-whose", "").orEmpty()) }
+    /** null until asked; empty when there are none, or Friends is switched off. */
+    var friends by remember { mutableStateOf<List<FriendList.Friend>?>(null) }
+
+    fun setWhose(value: String) {
+        whose = value
+        prefs.edit { putString("activities-whose", value) }
+    }
+
+    suspend fun loadFriends() {
+        if (!session.isOn(Feature.Friends)) {              // switched off on the server: your own activities only, with no Whose picker
+            friends = emptyList()
+            setWhose("")
+            return
+        }
+        val list = try { session.load<FriendList>("friends").friends } catch (_: AppError) { if (friends == null) friends = emptyList(); return }
+        friends = list
+        // A saved choice of a friend who's gone (unlinked on the web) goes back to your own.
+        if (whose.isNotEmpty() && whose != "all" && list.none { it.riderId.toString() == whose }) setWhose("")
+    }
+
+    suspend fun load(reset: Boolean) {
+        if (loading && !reset) return
+        loading = true
+        try {
+            val q = buildMap {
+                put("offset", (if (reset) 0 else items.size).toString())
+                put("limit", PAGE_SIZE.toString())
+                if (group.isNotEmpty()) put("group", group)
+                val text = search.text.toString()        // read now, not when this was composed: the paging effect below outlives it
+                if (text.isNotEmpty()) put("q", text)
+                if (whose.isNotEmpty()) put("rider", whose)
+            }
+            val page = session.load<ActivityPage>(ActivityPath.LIST, q)
+            if (reset) {
+                items.clear()
+                items.addAll(page.items)
+            } else {
+                val have = items.map { it.id }.toSet()
+                items.addAll(page.items.filter { it.id !in have })
+            }
+            total = page.total
+            error = null
+        } catch (e: AppError) {
+            error = e
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(whose, group, query) {
+        if (friends == null) loadFriends()
+        if (query.isNotEmpty()) delay(350)                  // typing: wait for a pause before asking the server
+        load(reset = true)
+    }
+
+    val listState = rememberLazyListState()
+    // The next page once the last row is in sight.
+    val nearEnd by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 1 } }
+    LaunchedEffect(listState) {
+        snapshotFlow { nearEnd }.collect { if (it && items.isNotEmpty() && items.size < total) load(reset = false) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text("Activities") },
+            actions = {
+                if (!friends.isNullOrEmpty()) {
+                    WhoseMenu(whose, friends.orEmpty(), ::setWhose)
+                }
+                SportMenu(group) { group = it }
+            },
+        )
+        OutlinedTextField(
+            state = search,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            placeholder = { Text("Name or place") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { search.clearText() }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("search"),
+        )
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    loadFriends()
+                    load(reset = true)
+                    refreshing = false
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val shownError = error
+            when {
+                shownError != null && items.isEmpty() -> Empty(Icons.Filled.WifiOff, "Couldn't reach Headwind", shownError.message) {
+                    Button(onClick = { scope.launch { load(reset = true) } }) { Text("Try again") }
+                }
+                items.isEmpty() && !loading -> {
+                    val friend = friends?.firstOrNull { it.riderId.toString() == whose }
+                    val title = when {
+                        query.isNotEmpty() -> "Nothing found"
+                        friend != null -> "Nothing synced from ${friend.name} yet"
+                        else -> "No activities yet"
+                    }
+                    Empty(sportIcon(null), title, null)
+                }
+            }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
+                items(items, key = { it.id }) { item ->
+                    ActivityRow(item, session.units, showWhose = whose == "all")
+                    HorizontalDivider(Modifier.padding(start = 58.dp))
+                }
+                if (loading && !refreshing) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhoseMenu(whose: String, friends: List<FriendList.Friend>, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(if (whose.isEmpty()) Icons.Filled.Person else Icons.Filled.Group, contentDescription = "Whose")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuChoice("Me", whose == "", Icons.Filled.Person) { onPick(""); open = false }
+            friends.forEach { f ->
+                MenuChoice(f.name, whose == f.riderId.toString(), null) { onPick(f.riderId.toString()); open = false }
+            }
+            MenuChoice("Everyone", whose == "all", Icons.Filled.Groups) { onPick("all"); open = false }
+        }
+    }
+}
+
+@Composable
+private fun SportMenu(group: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.FilterList, contentDescription = "Sport",
+                tint = if (group.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            sportFilters.forEach { (key, label) ->
+                val icon = when (key) { "" -> null; "foot" -> sportIcon("Run"); "swim" -> sportIcon("Swim"); else -> sportIcon(key) }
+                MenuChoice(label, group == key, icon) { onPick(key); open = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuChoice(label: String, selected: Boolean, icon: ImageVector?, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun ActivityRow(item: ActivityItem, units: Units, showWhose: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            sportIcon(item.sport),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(30.dp).semantics { contentDescription = item.label ?: item.sport ?: "Activity" },
+        )
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                details(item, units, showWhose).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(ActivityDates.short(item.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The row's second line: whose (under Everyone), distance, moving time, and climbing for rides and on foot. */
+internal fun details(item: ActivityItem, units: Units, showWhose: Boolean): List<String> = buildList {
+    if (showWhose && !item.isOwn) item.rider?.let(::add)
+    item.distanceM?.takeIf { it > 0 }?.let { d -> add(Sport.of(item.sport)?.let { units.distance(d, it) } ?: units.distance(d)) }
+    item.movingS?.takeIf { it > 0 }?.let { add(Units.duration(it)) }
+    if (item.group == "ride" || item.group == "foot") item.elevM?.takeIf { it > 0 }?.let { add(units.elevation(it)) }
+}
+
+@Composable
+private fun Empty(icon: ImageVector, title: String, message: String?, action: (@Composable () -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        action?.invoke()
+    }
+}

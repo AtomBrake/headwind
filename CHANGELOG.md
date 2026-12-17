@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **An Android app has been started, in `android/`.** It isn't released yet, and has no APK: its name and app ID wait on the project's new name. So far it pairs with your Headwind by the **Phones** page's QR code, a `headwind://pair` link or the address and token typed in, keeps the token sealed on the phone, and lists every activity, paged, searched and filtered by sport and by whose, with Settings to unpair. It's written in Kotlin with Jetpack Compose on the same phone API as the iPhone app, which it's to match feature for feature (the table in `android/README.md`); `android/README.md` says how to build it and try it against a server on your computer.
+
 ## [1.0.0-beta.2] - 2026-12-17
 
 ### Added

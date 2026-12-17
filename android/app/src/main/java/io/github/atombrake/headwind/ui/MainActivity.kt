@@ -1,0 +1,186 @@
+package io.github.atombrake.headwind.ui
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.atombrake.headwind.HeadwindApplication
+import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.PairLink
+import io.github.atombrake.headwind.core.Session
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val session: Session get() = (application as HeadwindApplication).session
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            HeadwindTheme {
+                CompositionLocalProvider(LocalSession provides session) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root() }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** A headwind://pair link opened from outside the app waits for the user to confirm its server, since any web page or message can open one. */
+    private fun handle(intent: Intent?) {
+        val data = intent?.data ?: return
+        // Reopened from Recents, or recreated after the process was stopped, the activity gets the link it was first opened with again.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (data.scheme.equals("headwind", ignoreCase = true)) session.offer(data.toString())
+    }
+}
+
+@Composable
+private fun Root() {
+    val session = LocalSession.current
+    val scope = rememberCoroutineScope()
+    var switching by remember { mutableStateOf(false) }
+    var switchError by remember { mutableStateOf<AppError?>(null) }
+
+    if (session.pairing != null) MainTabs() else PairingScreen()
+
+    // Paired already: a pairing link would replace the server, so ask. Unpaired, PairingScreen asks instead.
+    val link = session.pendingLink
+    if (session.pairing != null && link != null) {
+        val current = session.pairing?.host ?: "a server"
+        val new = runCatching { PairLink.parse(link).host }.getOrNull()
+        AlertDialog(
+            onDismissRequest = { session.pendingLink = null },
+            title = { Text("Pair with a different server?") },
+            text = {
+                Text(
+                    if (new == null) "This phone is paired with $current. Opening this code replaces that pairing."
+                    else "This phone is paired with $current. Opening this code pairs it with $new instead."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    session.pendingLink = null
+                    scope.launch {
+                        switching = true
+                        // The new server is checked first, so a stale or mistyped link leaves the working pairing alone.
+                        try { session.pair(link) } catch (e: AppError) { switchError = e } finally { switching = false }
+                    }
+                }) { Text("Pair", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { session.pendingLink = null }) { Text("Cancel") } },
+        )
+    }
+    switchError?.let { error ->
+        AlertDialog(
+            onDismissRequest = { switchError = null },
+            title = { Text("Couldn't pair with the new server") },
+            text = { Text("${error.message}\n\nThis phone is still paired with ${session.pairing?.host ?: "its server"}.") },
+            confirmButton = { TextButton(onClick = { switchError = null }) { Text("OK") } },
+        )
+    }
+    if (switching) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
+                Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator()
+                    Text("Checking the new server…")
+                }
+            }
+        }
+    }
+}
+
+private enum class Tab(val label: String) { Activities("Activities"), Settings("Settings") }
+
+/** The tabs built so far. The iPhone's are Today, Record, Activities, Overview and Settings; the others join as they're ported. */
+@Composable
+private fun MainTabs() {
+    val session = LocalSession.current
+    var tab by rememberSaveable { mutableStateOf(Tab.Activities) }
+    val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(Unit) {
+        // Each time the app comes to the front, so a change in the server's Settings shows without restarting the app.
+        val job = scope.launch { session.refreshInfo() }
+        onPauseOrDispose { job.cancel() }
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == Tab.Activities, onClick = { tab = Tab.Activities },
+                    icon = { Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null) }, label = { Text(Tab.Activities.label) },
+                )
+                NavigationBarItem(
+                    selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) }, label = { Text(Tab.Settings.label) },
+                )
+            }
+        },
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+    ) { padding ->
+        Column(Modifier.padding(padding)) {
+            if (session.serverTooOld) {
+                // A server from before every activity was at /api/v1/activities/<id>: the lists can't work with it.
+                Row(
+                    Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+                        .background(Color(0x40FFC107), RoundedCornerShape(10.dp)).padding(12.dp).testTag("server-too-old"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null)
+                    Text(AppError.serverTooOld.message, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            when (tab) {
+                Tab.Activities -> ActivitiesScreen()
+                Tab.Settings -> SettingsScreen()
+            }
+        }
+    }
+}

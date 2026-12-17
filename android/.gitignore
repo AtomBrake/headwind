@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# Release signing: never in the repo
+*.jks
+*.keystore
+keystore.properties

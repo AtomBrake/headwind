@@ -1,0 +1,123 @@
+package io.github.atombrake.headwind.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.serializer
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * The phone API (routes/api_v1.py): requests with a Bearer device token, JSON back. The Android side of ios/Shared/APIClient.swift.
+ */
+class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
+
+    suspend inline fun <reified T> get(path: String, query: Map<String, String> = emptyMap()): T = get(path, query, serializer<T>())
+
+    suspend fun <T> get(path: String, query: Map<String, String>, strategy: DeserializationStrategy<T>): T {
+        val (status, body) = perform(request(path, query))
+        return reply(body, status, strategy)
+    }
+
+    /** The bytes at a path, e.g. a photo (GET /api/v1/photos/<name>), which needs the token. */
+    suspend fun data(path: String): ByteArray {
+        val req = request(path).newBuilder().header("Accept", "*/*").build()
+        val (status, body) = perform(req)
+        if (status !in 200..299) throw failure(status, body)
+        return body
+    }
+
+    fun request(path: String, query: Map<String, String> = emptyMap()): Request {
+        val url = "${pairing.server}/api/v1/$path".toHttpUrlOrNull()?.newBuilder()?.apply {
+            query.forEach { (k, v) -> addQueryParameter(k, v) }
+        }?.build() ?: throw AppError.missingServer
+        return Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer ${pairing.token}")
+            .header("Accept", "application/json")
+            .build()
+    }
+
+    /** Sends a request and hands back the status and body whatever the status. */
+    suspend fun perform(request: Request): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(request).await().use { it.code to (it.body.bytes()) }
+        } catch (e: IOException) {
+            throw AppError.Network(e)
+        }
+    }
+
+    companion object {
+        /** The least /api/v1/ping `api` this app works with: 3, every activity at /api/v1/activities/<id> (Headwind 0.7.47-beta). */
+        const val MINIMUM_API = 3
+
+        val shared: OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
+
+        val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+
+        fun <T> reply(body: ByteArray, status: Int, strategy: DeserializationStrategy<T>): T {
+            if (status !in 200..299) throw failure(status, body)
+            return try {
+                json.decodeFromJsonElement(strategy, camelCased(json.parseToJsonElement(body.decodeToString())))
+            } catch (e: IllegalArgumentException) {   // SerializationException is one
+                throw AppError.UnexpectedResponse
+            }
+        }
+
+        fun failure(status: Int, body: ByteArray): AppError {
+            if (status == 401) return AppError.Unauthorised
+            val message = runCatching {
+                (json.parseToJsonElement(body.decodeToString()) as JsonObject)["error"]?.jsonPrimitive?.content
+            }.getOrNull()
+            return AppError.Server(status, message)
+        }
+
+        /**
+         * The API mixes snake_case envelope keys (water_ml) with camelCase row keys (foodName). Like iOS's convertFromSnakeCase, this turns
+         * every snake_case key into camelCase and leaves the camelCase ones alone, so one Kotlin name fits both.
+         */
+        fun camelCased(element: JsonElement): JsonElement = when (element) {
+            is JsonObject -> JsonObject(element.entries.associate { (k, v) -> camelCase(k) to camelCased(v) })
+            is JsonArray -> JsonArray(element.map(::camelCased))
+            else -> element
+        }
+
+        /** "water_ml" → "waterMl", as Swift's convertFromSnakeCase: the first word as it is, the others capitalised, and leading and
+         * trailing underscores kept. */
+        fun camelCase(key: String): String {
+            if (!key.contains('_')) return key
+            val core = key.trim('_')
+            if (core.isEmpty()) return key
+            val lead = key.takeWhile { it == '_' }
+            val trail = key.takeLastWhile { it == '_' }
+            val words = core.split('_').filter { it.isNotEmpty() }
+            val joined = words.first() + words.drop(1).joinToString("") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
+            return lead + joined + trail
+        }
+    }
+}
+
+private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
+    })
+    cont.invokeOnCancellation { cancel() }
+}
