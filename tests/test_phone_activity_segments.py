@@ -38,6 +38,16 @@ def test_the_efforts_come_with_laps_trends_and_the_others_that_day(phone):
     assert fast['rivals'] == [{'name': 'Sam', 'elapsed_s': 125, 'pr': True, 'trend': None}]
 
 
+def test_a_friends_activity_has_its_efforts_with_the_owners_that_day(phone):
+    setup(phone)
+    a = phone.get('/api/v1/activities/s1', headers=phone.H).get_json()
+    assert a['own'] is False and a['segment_rate'] == 'speed'
+    [effort] = a['segments']
+    assert (effort['name'], effort['elapsed_s'], effort['pr'], effort['lap'], effort['trend']) == ('The Hill', 125, True, None, None)
+    # the owner's fastest lap that day is the rival here, with its change since the day before
+    assert effort['rivals'] == [{'name': 'Tom', 'elapsed_s': 130, 'pr': True, 'trend': {'dir': 'up', 'delta_s': 10}}]
+
+
 def test_null_where_the_web_shows_no_table(phone):
     setup(phone)
     assert phone.get('/api/v1/activities/r0', headers=phone.H).get_json()['segments'][0]['lap'] is None    # one effort: no lap
