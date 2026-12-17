@@ -320,6 +320,8 @@ body {
 }
 .more-menu .more-menu-list a:hover, .more-menu-list button:hover { background: var(--hover-tint); }
 .more-menu-list .danger { color: var(--danger); border-top: 1px solid var(--border); }
+.more-menu-list [hidden], .card [hidden] { display: none; }
+.more-menu-list .notice { border-bottom: 1px solid var(--border); }
 
 /* what runs in the background: an import, a backup being made (templates/base.html) */
 .task-pills { display: flex; gap: 0.5rem; min-width: 0; }
