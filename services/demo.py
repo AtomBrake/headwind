@@ -78,7 +78,7 @@ SAFE_READS = {
     'challenges.index', 'challenges.race', 'challenges.new_race', 'challenges.edit',   # its POST is a write, so off like starting one
     'challenges.trail_track',       # the track of an activity on a trail challenge's map, as its own page and GPX show it
     'dashboard.activities_page', 'dashboard.dashboard', 'dashboard.history', 'dashboard.index', 'dashboard.workouts_page',
-    'data.index',
+    'data.day', 'data.index',      # data.day: one day of the heatmap, the activities the page's own calendar counts
     'friends.index', 'friends.sync_status', 'sync.sync_friends_status',
     'garmin.history_status', 'garmin.sports_page',
     'garmin_page.index',
