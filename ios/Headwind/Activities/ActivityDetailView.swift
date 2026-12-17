@@ -41,7 +41,8 @@ struct ActivityDetailView: View {
                         }
                         if let efforts = d.segments, !efforts.isEmpty {
                             Card(title: "Segments") {
-                                SegmentsList(efforts: efforts, rate: d.segmentRate, units: session.units, server: session.pairing?.server)
+                                SegmentsList(efforts: efforts, rate: d.segmentRate, units: session.units, server: session.pairing?.server,
+                                             inApp: session.info?.hasSegmentScreen == true)
                             }
                         }
                         if own || !(d.photos ?? []).isEmpty {
@@ -210,18 +211,24 @@ private struct StatsGrid: View {
 }
 
 /// The web page's segment table: each effort fastest first, its lap when done more than once, PR, its speed or pace, and its change since the
-/// effort before; under it the other riders' fastest that day. A row opens the segment's page on the web (the app has no segment screen).
+/// effort before; under it the other riders' fastest that day. A row pushes the segment's screen (SegmentView), so Back comes back here; from a
+/// server before GET /api/v1/segments/<id> it opens the segment's web page instead.
 private struct SegmentsList: View {
     var efforts: [ActivityDetail.SegmentEffort]
     var rate: String?
     var units: Units
     var server: URL?
+    var inApp: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(efforts.enumerated()), id: \.element.id) { i, e in
                 if i > 0 { Divider().padding(.vertical, 10) }
-                if let server {
+                if inApp {
+                    NavigationLink { SegmentView(id: e.segmentId, name: e.name) } label: { row(e) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("segment-row")
+                } else if let server {
                     Link(destination: server.appending(path: "segments/\(e.segmentId)")) { row(e) }
                         .buttonStyle(.plain)
                 } else {
@@ -287,7 +294,7 @@ private struct TrendLabel: View {
     }
 }
 
-private struct PRBadge: View {
+struct PRBadge: View {
     var body: some View {
         Text("PR")
             .font(.caption2.weight(.bold))

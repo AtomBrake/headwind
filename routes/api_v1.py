@@ -9,6 +9,8 @@
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
+  GET  /api/v1/segments/<id>   one segment as its web page has it: its line, numbers, difficulty and every shown athlete's efforts, fastest
+                            first, with ?only=bike|ebike on a ride segment (api 6)
   GET  /api/v1/weight      the weight trend for ?period= W, M, 3M, 6M, Y or ALL (default M), ending on ?end= (default today): the Weight
                             page's graph (routes/nutrition.weight_graph) with the goal weight (api 5)
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
@@ -68,8 +70,8 @@ def ping():
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
-    # 5: GET /weight.
-    return jsonify({'ok': True, 'api': 5,
+    # 5: GET /weight. 6: GET /segments/<id>.
+    return jsonify({'ok': True, 'api': 6,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -728,6 +730,58 @@ def _segments_json(activity, coords):
                     'trend': trend(t['rival_trends'].get(x['rider_id'], {}).get(e['seg_id']))}
                    for x in sorted(t['seg_rivals'].get(e['seg_id'], []), key=lambda x: x['elapsedSecs'])],
     } for e in t['seg_efforts']]}
+
+
+@bp.route('/segments/<int:sid>')
+def segment_detail(sid):
+    """One segment for the app's segment screen, from what its web page reads (routes/segments.detail): name, family and how its speed reads,
+    distance, climb, gradient and difficulty, its line (null when there's none to draw, as the web page says) and ends, whose it is (mine
+    false for one only a friend sends, which the app shows and leaves unchanged), and every shown athlete's efforts, fastest first, each with
+    its activity, whether it's this athlete's (own), its lap and PR. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
+    efforts, as the web's chips do, and classes counts each."""
+    from routes import segments as seg_page
+    from services import segment_sources, sports
+    from services.segments import lap_numbers, seg_sport
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    db = get_db()
+    seg, map_data = seg_page.load_segment(db, sid)
+    if not seg:
+        return jsonify({'error': 'not found'}), 404
+    family = seg_sport(seg)
+    efforts, classes, only = seg_page.segment_efforts(seg, family, request.args.get('only'))
+    laps = lap_numbers(efforts)
+    held = segment_sources.holders(db, [sid])[sid]
+    races = [r[0] for r in db.execute('''SELECT DISTINCT c.name FROM ChallengeSegment cs JOIN Challenge c ON c.id = cs.challengeId
+                                         WHERE cs.segmentId=? AND c.dismissed=0 ORDER BY c.endDate DESC''', [sid])]
+    speeds = [e['avgSpeedMps'] for e in efforts if e['avgSpeedMps'] is not None]
+    dist, gain = seg['distanceM'], seg['elevationGainM']
+
+    def point(p):
+        return p and [round(p[0], 6), round(p[1], 6)]
+
+    return jsonify({
+        'id': seg['id'], 'name': seg['name'], 'sport': family, 'sport_label': sports.SEGMENT_FAMILY_LABELS[family],
+        'rate': sports.rate_style(group=family),
+        'distance_m': dist and round(dist), 'elev_gain_m': gain and round(gain, 1),
+        'gradient_pct': round(gain / dist * 100, 1) if gain and dist else None,
+        'difficulty': seg_page.segment_difficulty(seg, family)[0],
+        'mine': segment_sources.ours(seg), 'held_label': None if seg['challengeOnly'] else held['label'],
+        'friends': [f[1] for f in held['friends']], 'private': bool(seg['private']), 'challenge_only': bool(seg['challengeOnly']),
+        'races': races, 'matching': seg_page.scanning(db, sid) is not None,
+        'start': point(map_data['start']), 'end': point(map_data['end']),
+        'line': [point(p) for p in _downsample(map_data['shape'], 700)] if map_data['shape'] else None,
+        'only': only, 'classes': classes if family == 'ride' else None,
+        'stats': {'total': len(efforts), 'avg_s': round(sum(e['elapsedSecs'] for e in efforts) / len(efforts)) if efforts else None,
+                  'avg_speed_mps': round(sum(speeds) / len(speeds), 2) if speeds else None},
+        'efforts': [{
+            'id': e['id'], 'activity_id': str(e['activityId']), 'activity_name': e['ride_name'], 'sport': e['sportType'],
+            'date': e['activityDate'], 'elapsed_s': e['elapsedSecs'], 'avg_speed_mps': e['avgSpeedMps'] and round(e['avgSpeedMps'], 2),
+            'pr': bool(e['isPR']), 'approx': bool(e['approx']), 'lap': laps.get(e['id']), 'ebike': e['cls'] == 'ebike',
+            'rider': e['rider_name'], 'own': e['rider_id'] == rider['id'],
+        } for e in efforts],
+    })
 
 
 def _zwift_world(sport, coords):

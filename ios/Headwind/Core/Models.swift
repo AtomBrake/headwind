@@ -22,6 +22,9 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/weight is there (api 5) and Weight isn't switched off.
     var hasWeightTrend: Bool { (api ?? 0) >= 5 && isOn(.weight) }
 
+    /// GET /api/v1/segments/<id> is there (api 6), for the segment screen; an older server's segment opens on the web.
+    var hasSegmentScreen: Bool { (api ?? 0) >= 6 && isOn(.segments) }
+
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
@@ -362,6 +365,78 @@ struct FriendList: Decodable, Sendable {
         var id: Int { riderId }
     }
     var friends: [Friend]
+}
+
+/// GET /api/v1/segments/<id> (api 6): one segment as its web page has it (routes/segments.detail), with every shown athlete's efforts,
+/// fastest first. A friend's (mine false) is only shown: it's changed on their Headwind.
+struct SegmentPage: Decodable {
+    var id: Int
+    var name: String
+    /// The segment's family: ride, foot, swim, paddle, wind, snow or skate.
+    var sport: String
+    var sportLabel: String?
+    /// How its speed reads: speed, pace or swim (Units.rate(metresPerSecond:style:)).
+    var rate: String?
+    var distanceM: Double?
+    var elevGainM: Double?
+    var gradientPct: Double?
+    /// The web page's rating: Easy, Moderate, Hard, Very Hard or Brutal; nil with no climb.
+    var difficulty: String?
+    /// False for one only a friend sends.
+    var mine: Bool?
+    /// "From Sam", "Yours and Sam's"; nil for one that's only yours.
+    var heldLabel: String?
+    var friends: [String]?
+    var `private`: Bool?
+    /// Here only because a race has it.
+    var challengeOnly: Bool?
+    var races: [String]?
+    /// Its efforts are being found on the activities in the background.
+    var matching: Bool?
+    var start: [Double]?
+    var end: [Double]?
+    /// [[lat, lng]]; nil when there's no line to draw, only its ends.
+    var line: [[Double]]?
+    /// The ?only= in force on a ride segment: bike, ebike or nil for every effort.
+    var only: String?
+    /// On a ride segment, how many efforts each class has: {bike: n, ebike: n}.
+    var classes: [String: Int]?
+    var stats: Stats?
+    var efforts: [Effort]
+
+    struct Stats: Decodable {
+        var total: Int
+        var avgS: Double?
+        var avgSpeedMps: Double?
+    }
+
+    struct Effort: Decodable, Identifiable {
+        var id: Int
+        var activityId: String
+        var activityName: String?
+        var sport: String?
+        var date: String?
+        var elapsedS: Double
+        var avgSpeedMps: Double?
+        var pr: Bool?
+        /// A close match whose time is estimated, shown with ≈.
+        var approx: Bool?
+        /// Which time round, when the activity did the segment more than once.
+        var lap: Int?
+        var ebike: Bool?
+        var rider: String?
+        /// This athlete's, not a friend's.
+        var own: Bool?
+    }
+
+    var isMine: Bool { mine ?? true }
+    var own: [Effort] { efforts.filter { $0.own ?? true } }
+
+    /// Each athlete's fastest, fastest first: the leaderboard.
+    var leaderboard: [Effort] {
+        var seen = Set<String>()
+        return efforts.filter { seen.insert($0.rider ?? "").inserted }
+    }
 }
 
 /// GET /api/v1/activities/<id>: one activity with its track, series and photos.

@@ -54,10 +54,13 @@ struct ActivitiesView: View {
                 }
         } detail: {
             if let selection {
-                ActivityDetailView(item: selection) { deleted in
-                    items.removeAll { $0.id == deleted }
-                    total = max(0, total - 1)
-                    self.selection = nil
+                // A stack of its own, so a segment (and an activity from its leaderboard) is pushed over the activity and Back returns to it
+                NavigationStack {
+                    ActivityDetailView(item: selection) { deleted in
+                        items.removeAll { $0.id == deleted }
+                        total = max(0, total - 1)
+                        self.selection = nil
+                    }
                 }
                 .id(selection.id)
             } else {
