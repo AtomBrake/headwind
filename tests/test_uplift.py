@@ -255,3 +255,64 @@ def test_the_athlete_picks_the_lifts(client, app):
 def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
     page = client.get('/activities/trail').get_data(as_text=True)
     assert 'An uplift day?' not in page and 'A bike park or uplift day?' in page
+
+
+# ---------- finding them on the activity lists ----------
+
+def _listed(client, query):
+    import re
+    html = client.get('/activities?' + query).get_data(as_text=True)
+    return set(re.findall(r'<a href="/activities/(\w+)">', html)), html
+
+
+def test_the_list_finds_the_days_that_might_be_uplift_days_then_the_counted_ones(client, app):
+    ids, html = _listed(client, 'uplift=maybe')                      # worked out as the list asked: no guesses were made yet
+    assert ids == {'park'} and 'Still looking' not in html
+    assert _listed(client, 'uplift=yes')[0] == set()
+    client.post('/activities/park/uplift', data={'action': 'yes'})
+    ids, html = _listed(client, 'uplift=yes')
+    assert ids == {'park'} and 'act-tag uplift' in html
+    assert _listed(client, 'uplift=maybe')[0] == set()               # answered: no longer a question
+    client.post('/activities/park/uplift', data={'action': 'no'})
+    assert _listed(client, 'uplift=maybe')[0] == set() and _listed(client, 'uplift=yes')[0] == set()
+
+
+def test_a_guess_is_made_again_when_the_track_or_the_sport_changes(app):
+    with app.app_context():
+        db = database.get_db()
+        assert uplift.fill(db) == 0 and uplift.missing(db) == 0
+        maybe = lambda: {r[0] for r in db.execute(f'SELECT a.id FROM Activity a WHERE {uplift.maybe_sql()}')}
+        assert maybe() == {'park'}
+        _streams.save(db, 'park', build(TRAIL_RIDE))                 # new streams drop the guess
+        assert db.execute("SELECT COUNT(*) FROM UpliftGuess WHERE activityId='park'").fetchone()[0] == 0
+        uplift.fill(db)
+        assert maybe() == set()
+        _streams.save(db, 'park', build([QUEUE, LIFT, RUN]))         # one lift: not a ride's uplift day, but a ski day's
+        uplift.fill(db)
+        assert maybe() == set()
+        db.execute("UPDATE Activity SET sportType='AlpineSki' WHERE id='park'")
+        assert maybe() == set() and uplift.missing(db) == 1          # worked out for another sport: doesn't count until made again
+        uplift.fill(db)
+        assert maybe() == {'park'}
+        db.execute("UPDATE Activity SET sportType='Run' WHERE id='park'")
+        assert uplift.missing(db) == 0
+        uplift.fill(db)
+        assert db.execute("SELECT COUNT(*) FROM UpliftGuess WHERE activityId='park'").fetchone()[0] == 0
+        db.execute("DELETE FROM Activity WHERE id='trail'")
+        assert db.execute("SELECT COUNT(*) FROM UpliftGuess WHERE activityId='trail'").fetchone()[0] == 0
+
+
+def test_a_list_that_cant_wait_for_every_guess_says_so(client, app, monkeypatch):
+    from routes import dashboard
+    monkeypatch.setattr(dashboard, 'UPLIFT_WAIT_S', 0)
+    ids, html = _listed(client, 'uplift=maybe')
+    assert ids == set() and 'Still looking through 2 more activities' in html
+
+
+def test_a_new_activity_is_looked_at_as_it_arrives(app):
+    from services import ingest
+    with app.app_context():
+        db = database.get_db()
+        add(db, 'park2', UPLIFT_DAY)
+        ingest.after_ride_added(db, 'park2')
+        assert db.execute("SELECT suggest FROM UpliftGuess WHERE activityId='park2'").fetchone()[0] == 1

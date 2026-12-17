@@ -50,7 +50,8 @@ def _friends_autosync(app):
 def _track_summaries(app):
     """Once after start-up: the track summaries (services/tracks.py) of activities that have none, so the heatmap and the first new segment don't
     wait for them. After an upgrade that is every activity, reading each one's streams once; after that, only what arrived without one. Then,
-    in the same thread so they never write at once, the km best efforts rides saved before there were any lack (services/best_efforts.fill_km)."""
+    in the same thread so they never write at once, the km best efforts rides saved before there were any lack (services/best_efforts.fill_km),
+    and whether each ride and ski day might be an uplift day (services/uplift.fill), for the activity lists' filter."""
     time.sleep(20)                              # let the app finish starting up
     try:
         with app.app_context():
@@ -78,6 +79,21 @@ def _track_summaries(app):
                 tasks.finish(db, task_id, f"Worked out for {n:,} ride{'' if n == 1 else 's'}: 5 to 160 km, shown when the units are metric")
     except Exception as e:
         log.warning('Best efforts in km: %s', e)
+    try:                                        # then which rides and ski days might be uplift days (services/uplift.py): every one after the
+        with app.app_context():                 # update that brought them, after that only what a list's filter hasn't already looked at
+            from database import get_db
+            from services import tasks, uplift
+            db = get_db()
+            todo = uplift.missing(db)
+            if todo:
+                task_id = tasks.start(db, 'uplift_guesses', 'Looking for uplift days')
+                tasks.progress(db, task_id, 0, todo)
+                db.commit()
+                uplift.fill(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
+                n = db.execute('SELECT COUNT(*) FROM UpliftGuess g JOIN Activity a ON a.id = g.activityId WHERE ' + uplift.maybe_sql()).fetchone()[0]
+                tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} looked at: {n:,} might be uplift days")
+    except Exception as e:
+        log.warning('Uplift guesses: %s', e)
 
 
 def _ensure_default_avatar(app):

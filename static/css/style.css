@@ -837,6 +837,7 @@ details[open] > .tree-month-summary::before { transform: rotate(90deg); }
 .act-tag { margin-left: 0.4rem; font-size: 0.65rem; font-weight: 500; letter-spacing: 0.03em; }
 .act-tag.ai { color: var(--accent); }
 .act-tag.garmin { color: var(--c-sky); }
+.act-tag.uplift { color: var(--text-muted); }
 .act-tag.import, .act-tag.recovered { color: var(--c-gold); }
 .act-meta { margin-top: 0.15rem; font-size: 0.775rem; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-dist { color: var(--text); }

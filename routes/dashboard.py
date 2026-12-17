@@ -215,7 +215,7 @@ def _activities(where, params, order='a.startDateLocal DESC', limit=None, offset
     rows = query_db(f'''
         SELECT a.id, a.name, a.sportType, a.startDateLocal, a.distance, a.movingTime,
                a.totalElevationGain, {speed_sql('a.')} AS averageSpeed, a.averageWatts, a.averageHeartrate,
-               a.city, a.country, a.aiKudos,
+               a.city, a.country, a.aiKudos, a.uplift,
                r.name AS riderName, r.avatarPath AS riderAvatar, r.isDefault AS riderIsDefault,
                r.id AS riderId
         FROM Activity a
@@ -307,6 +307,9 @@ def _gear_types(db, rid, value, sf, link):
            [(s, n, link([x for x in names if x != s]), s == only) for s, n in counts]
 
 
+UPLIFT_WAIT_S = 8      # the most the "Might be uplift days" filter spends looking at tracks no guess has been made for before the list shows
+
+
 def _activity_list(args, list_path):
     """The activity list's filters and rows, shared by the dashboard and the Activities page: (the template's values, where, params, the rider
     links' args). Name, dates, distance, gear, the sports left in (services/sport_filter), what each has, where it came from and the order
@@ -323,6 +326,10 @@ def _activity_list(args, list_path):
     sf        = SportFilter(get_db(), ids, args)     # the sports left in, for the totals, the chart and the list alike
     gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the history tree: a gear filter's list is paged by month
     af        = ActivityFilters(args)
+    uplift_left = 0
+    if af.uplift == 'maybe':                            # the guesses the start-up pass and imports haven't made yet (services/uplift.fill)
+        from services import uplift
+        uplift_left = uplift.fill(get_db(), seconds=UPLIFT_WAIT_S)
     is_filtered = any([q, date_from, date_to, min_dist, max_dist]) or af.flat
 
     whose, params = _whose_sql(ids)
@@ -367,7 +374,7 @@ def _activity_list(args, list_path):
         activities=activities,
         grouped=_open_newest(_group_activities(activities)) if not is_filtered else [],
         search_results=activities if is_filtered else [],
-        result_ids=ids, result_total=total, af=af,
+        result_ids=ids, result_total=total, af=af, uplift_left=uplift_left,
         narrowed=any([q, date_from, date_to, min_dist, max_dist]) or bool(af.on),     # not merely in another order: "change the type of all results" is offered
         page=af.page, pages=pages, prev_url=page_url(af.page - 1) if af.page > 1 else None, next_url=page_url(af.page + 1) if af.page < pages else None,
         is_filtered=is_filtered,
