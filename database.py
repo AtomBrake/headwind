@@ -909,11 +909,11 @@ def _ensure_service_tables(db):
     """The tables each service keeps for itself, made or brought up to date by its own ensure_schema (as the services also do before using them).
     Every start, after the steps: a service's new column goes in its ensure_schema, as before. Does not commit."""
     from services import (best_efforts, challenges, connect, contacts, duplicates, feed_tokens, garmin_changes, garmin_failures, gear, goal_news, goals,
-                          import_folder, jobs, kit, live_share, photos, privacy_zones, reimport, segment_sources, sport_fix, sport_guess, sport_records,
+                          import_folder, jobs, kit, live_share, originals, photos, privacy_zones, reimport, segment_sources, sport_fix, sport_guess, sport_records,
                           storms, strava_export, strava_gear, streams, tasks)
     for mod in (streams, sport_records, best_efforts, duplicates, gear, kit, strava_gear, photos, feed_tokens, tasks, garmin_failures, reimport,
                 strava_export, sport_fix, sport_guess, garmin_changes, goals, goal_news, challenges, connect, jobs, live_share, contacts, privacy_zones, segment_sources,
-                storms, import_folder):
+                storms, import_folder, originals):
         mod.ensure_schema(db)
 
 
@@ -1868,6 +1868,13 @@ def _step_30(db):
     db.execute('DROP TABLE IF EXISTS ActivityMemory')
 
 
+def _step_31(db):
+    """Settings.keepOriginals: whether the file each activity came in is kept (services/originals.py, Settings → Backup & Restore). NULL, as
+    every install starts, is on; 0 off. An older Headwind ignores it, and the ActivityOriginal table its service makes."""
+    if 'keepOriginals' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN keepOriginals INTEGER')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1940,6 +1947,7 @@ STEPS = (
     (_step_28, False),
     (_step_29, False),
     (_step_30, True),        # an older Headwind writes ActivityMemory when it analyses an activity
+    (_step_31, False),
 )
 LATEST = len(STEPS)
 

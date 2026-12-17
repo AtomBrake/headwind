@@ -48,7 +48,7 @@ KEEP_TABLES = {
 # on their activities (every *Done column outside the groups below), which must not run again.
 KEPT = (
     'id', 'units', 'tempUnit', 'appearance', 'timeZone', 'favouriteSports', 'exerciseSports', 'featuresOff', 'periodMode', 'weekStart',
-    'nutritionWeightUnit', 'nutritionWeightEmaAlpha', 'weightMilestoneLines', 'newSegmentsPrivate', 'friendSyncInterval', 'releaseChannel',
+    'nutritionWeightUnit', 'nutritionWeightEmaAlpha', 'weightMilestoneLines', 'newSegmentsPrivate', 'friendSyncInterval', 'releaseChannel', 'keepOriginals',
     'aiProvider', 'openaiModel', 'claudeModel', 'ollamaModel', 'coachPersonality', 'aiAutoAnalyse', 'aiAutoSports',
 )
 _DONE = re.compile(r'Done$')

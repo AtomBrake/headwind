@@ -35,11 +35,14 @@
     <span class="btn btn-secondary" style="opacity:0.3;cursor:default;"><span class="wide-only">Next </span>›</span>
   {% endif %}
   {% set can_route = coords_from_stream and not is_virtual and feature('routes') %}{# a route from its own points, any sport; not a game world's #}
-  {% if coords_from_stream or can_route or source_links or not friend %}
+  {% if coords_from_stream or has_time or original or can_route or source_links or not friend %}
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
     <div class="more-menu-list">
-      {% if coords_from_stream %}<a href="{{ url_for('activities.export_gpx', rid=activity.id) }}">Download GPX</a>{% endif %}{# a GPX is the track: none without one (typed in) #}
+      {% if coords_from_stream %}<a href="{{ url_for('activities.export_gpx', rid=activity.id) }}" title="The GPS track, with heart rate, cadence and power: for Strava, Komoot, Garmin Connect and most apps">Download GPX</a>{% endif %}{# a GPX is the track: none without one #}
+      {% if has_time %}<a href="{{ url_for('activities.export_tcx', rid=activity.id) }}" title="With the laps, and without GPS for an indoor activity">Download TCX</a>{% endif %}{# any recording; none for one typed in #}
+      {% if original %}<a href="{{ url_for('activities.export_original', rid=activity.id) }}"
+         title="{{ {'kept': 'The file it came in, as it was', 'garmin': 'The file it came in, fetched from Garmin', 'strava': 'The file it came in, from the Strava export Headwind kept'}[original.where] }}{% if original.changed is none %}: changes made here since aren't in it{% endif %}">Download original{% if original.format %} {{ original.format }}{% endif %}{% if original.changed %}<span style="display:block; font-size:0.75rem; color:var(--text-muted);">Changed here since: {{ original.changed | join(', ') }}</span>{% endif %}</a>{% endif %}
       {% if can_route %}
       <form method="POST" action="{{ url_for('route_builder.from_activity', rid=activity.id) }}">
         <button type="submit">Save as route</button>

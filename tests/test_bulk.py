@@ -124,7 +124,7 @@ def test_download_is_a_zip_of_gpx_files_in_utc(client):
     r = client.post('/activities/bulk/download', data={'id': ['r1', 'r2', 'wk1']})
     assert r.status_code == 200 and r.mimetype == 'application/zip'
     z = zipfile.ZipFile(io.BytesIO(r.data))
-    assert sorted(z.namelist()) == ['2026-07-01_Ride.gpx', '2026-07-02_Ride.gpx']          # the walk has no track
+    assert sorted(z.namelist()) == ['2026-07-01_Ride.gpx', '2026-07-02_Ride.gpx', 'activities.csv']     # the walk has no recording: only listed
     gpx = z.read('2026-07-01_Ride.gpx').decode()
     assert '<time>2026-07-01T07:00:00Z</time>' in gpx                                     # 08:00 BST is 07:00 UTC, not 08:00Z
 

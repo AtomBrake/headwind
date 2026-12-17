@@ -1,0 +1,174 @@
+"""An activity as GPX, TCX and a CSV row (services/activity_export.py), and the pages that offer them: the activity's ⋯ menu, the Select bar's
+Download and the zip of every activity in Settings. Files read back by Headwind's own parser keep the sport, heart rate, cadence and power."""
+import csv
+import io
+import json
+import xml.etree.ElementTree as ET
+import zipfile
+
+import pytest
+
+import app as app_module
+import config
+import database
+from services import activity_export, credentials
+from services import streams as _streams
+from services.parser import parse_gpx, parse_tcx
+
+N = 120
+TRACK = {'latlng': {'data': [[50.7 + i * 2e-4, -3.5] for i in range(N)]}, 'time': {'data': list(range(0, N * 5, 5))},
+         'altitude': {'data': [20.0 + i * 0.1 for i in range(N)]}, 'heartrate': {'data': [140 + i % 10 for i in range(N)]},
+         'cadence': {'data': [85] * N}, 'distance': {'data': [i * 22.2 for i in range(N)]}}
+INDOOR = {'time': {'data': list(range(0, 600, 5))}, 'watts': {'data': [200 + i % 20 for i in range(120)]},
+          'heartrate': {'data': [130] * 120}, 'cadence': {'data': [90] * 120}, 'distance': {'data': [i * 40.0 for i in range(120)]}}
+LAPS = json.dumps({'laps': [{'t': 0, 'secs': 300, 'dist': 2400, 'hr': 128, 'watts': 205}, {'t': 300, 'secs': 295, 'dist': 2360, 'hr': 132}]})
+
+
+class _NoThread:
+    def __init__(self, *a, **kw): pass
+    def start(self): pass
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.Config, 'DATABASE', str(tmp_path / 't.db'))
+    monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)
+    app = app_module.create_app()
+    with app.app_context():
+        db = database.get_db()
+        db.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
+        db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Tom', 1), (3, 'Sam', 0)")
+        db.execute("INSERT INTO Friend (id, name, url, token, riderId) VALUES (1, 'Sam', 'https://sam.example', 't', 3)")
+        db.execute("INSERT INTO Bike (id, riderId, name, kind) VALUES (1, 1, 'Road bike', 'road')")
+        rows = [('run1', 'Évora 10k 🏃', 'Run', 1, None, 'Felt strong & quick <3'),
+                ('vr1', 'Trainer', 'VirtualRide', 1, 1, None),
+                ('man1', None, 'Walk', 1, None, None),
+                ('fr1', "Sam's run", 'TrailRun', 3, None, None)]
+        for aid, name, sport, rider, bike, notes in rows:
+            db.execute("INSERT INTO Activity (id, name, sportType, riderId, bikeId, startDate, startDateLocal, distance, movingTime, elapsedTime, "
+                       "notes, laps) VALUES (?, ?, ?, ?, ?, '2026-07-01T07:00:00Z', '2026-07-01T08:00:00', 4800, 595, 600, ?, ?)",
+                       [aid, name, sport, rider, bike, notes, LAPS if aid == 'vr1' else None])
+        _streams.save(db, 'run1', json.dumps(TRACK))
+        _streams.save(db, 'fr1', json.dumps(TRACK))
+        _streams.save(db, 'vr1', json.dumps(INDOOR))
+        db.commit()
+        av = credentials.auth_version()
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s['logged_in'] = True
+        s['av'] = av
+    return c
+
+
+def test_a_run_exported_as_gpx_comes_back_a_run_with_its_heart_rate(client):
+    r = client.get('/activities/run1/gpx')
+    assert r.status_code == 200 and r.mimetype == 'application/gpx+xml'
+    assert "filename*=UTF-8''2026-07-01_%C3%89vora_10k.gpx" in r.headers['Content-Disposition']     # the name in its own alphabet; the emoji goes
+    text = r.get_data(as_text=True)
+    assert '<type>Run</type>' in text and '<desc>Felt strong &amp; quick &lt;3</desc>' in text
+    assert '<time>2026-07-01T07:00:00Z</time>' in text                       # the stored UTC start, not 08:00 local stamped Z
+    act = parse_gpx(r.data)
+    assert act['sportType'] == 'Run' and 'sportGuess' not in act
+    s = json.loads(act['streams'])
+    assert s['heartrate']['data'][:3] == [140, 141, 142] and s['cadence']['data'][0] == 85
+    assert act['averageHeartrate'] == pytest.approx(144.5)
+
+
+def test_every_sport_round_trips_through_gpx_type(client):
+    from services.sports import SPORTS
+    with client.application.app_context():
+        a = dict(activity_export.load(database.get_db(), 'run1'))
+    for sport in SPORTS:
+        assert parse_gpx(activity_export.gpx({**a, 'sportType': sport}).encode())['sportType'] == sport, sport
+
+
+def test_an_indoor_ride_has_no_gpx_but_a_tcx_with_its_laps_and_power(client):
+    assert client.get('/activities/vr1/gpx').status_code == 404
+    r = client.get('/activities/vr1/tcx')
+    assert r.status_code == 200
+    root = ET.fromstring(r.data)
+    ns = {'t': 'http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2', 'x': 'http://www.garmin.com/xmlschemas/ActivityExtension/v2'}
+    act = root.find('.//t:Activity', ns)
+    assert act.get('Sport') == 'Biking'
+    laps = act.findall('t:Lap', ns)
+    assert [l.get('StartTime') for l in laps] == ['2026-07-01T07:00:00Z', '2026-07-01T07:05:00Z']
+    assert [len(l.findall('.//t:Trackpoint', ns)) for l in laps] == [60, 60]
+    assert laps[0].find('t:AverageHeartRateBpm/t:Value', ns).text == '128'
+    back = parse_tcx(r.data)
+    assert back['sportType'] == 'VirtualRide' or back['sportType'] == 'Ride'          # TCX knows only Biking: Headwind's own import may ask
+    s = json.loads(back['streams'])
+    assert s['watts']['data'][:2] == [200, 201] and s['heartrate']['data'][0] == 130
+    assert back['movingTime'] == 595
+
+
+def test_a_runs_tcx_keeps_its_track_and_run_cadence(client):
+    root = ET.fromstring(client.get('/activities/run1/tcx').data)
+    ns = {'t': 'http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2', 'x': 'http://www.garmin.com/xmlschemas/ActivityExtension/v2'}
+    assert root.find('.//t:Activity', ns).get('Sport') == 'Running'
+    assert len(root.findall('.//t:Position', ns)) == N and root.find('.//x:RunCadence', ns).text == '85'
+    assert root.find('.//t:Activity/t:Notes', ns).text == 'Felt strong & quick <3'
+
+
+def test_one_typed_in_has_neither(client):
+    assert client.get('/activities/man1/gpx').status_code == 404
+    assert client.get('/activities/man1/tcx').status_code == 404
+
+
+def test_the_page_offers_what_each_has(client):
+    run = client.get('/activities/run1').get_data(as_text=True)
+    assert '/activities/run1/gpx' in run and '/activities/run1/tcx' in run          # a run, not only a ride
+    indoor = client.get('/activities/vr1').get_data(as_text=True)
+    assert '/activities/vr1/gpx' not in indoor and '/activities/vr1/tcx' in indoor
+    manual = client.get('/activities/man1').get_data(as_text=True)
+    assert '/activities/man1/gpx' not in manual and '/activities/man1/tcx' not in manual
+
+
+def test_a_friends_activity_downloads_too(client):
+    r = client.get('/activities/fr1/gpx')
+    assert r.status_code == 200 and '<type>TrailRun</type>' in r.get_data(as_text=True)
+
+
+def test_the_zip_says_what_had_no_file(client):
+    r = client.post('/activities/bulk/download', data={'id': ['run1', 'vr1', 'man1', 'fr1', 'run1']})
+    assert r.status_code == 200 and r.mimetype == 'application/zip'
+    z = zipfile.ZipFile(io.BytesIO(r.data))
+    assert sorted(z.namelist()) == ['2026-07-01_Sams_run.gpx', '2026-07-01_Trainer.tcx', '2026-07-01_Évora_10k.gpx', 'activities.csv']
+    rows = list(csv.DictReader(io.StringIO(z.read('activities.csv').decode('utf-8-sig'))))
+    assert [(r['Name'], r['File']) for r in rows] == [('Évora 10k 🏃', '2026-07-01_Évora_10k.gpx'), ('Trainer', '2026-07-01_Trainer.tcx'),
+                                                      ('Walk', ''), ("Sam's run", '2026-07-01_Sams_run.gpx')]
+    trainer = rows[1]
+    assert (trainer['Sport'], trainer['Distance (km)'], trainer['Moving time'], trainer['Gear']) == ('Indoor ride', '4.8', '0:09:55', 'Road bike')
+
+
+def test_only_typed_in_ones_say_so(client):
+    r = client.post('/activities/bulk/download', data={'id': ['man1'], 'back': '/activities'})
+    assert r.status_code == 302
+    with client.session_transaction() as s:
+        assert ('error', 'None of those has a recording to download: it was typed in.') in s['_flashes']
+
+
+def test_too_many_picked_is_refused_not_cut(client, monkeypatch):
+    monkeypatch.setattr(activity_export, 'MAX_PICKED', 2)
+    r = client.post('/activities/bulk/download', data={'id': ['run1', 'vr1', 'fr1'], 'back': '/activities'})
+    assert r.status_code == 302
+    with client.session_transaction() as s:
+        assert any('up to 2 activities at a time, and 3 are picked' in m for _, m in s['_flashes'])
+
+
+def test_every_activity_export_is_the_owners_only(client, tmp_path):
+    with client.application.app_context():
+        db = database.get_db()
+        ids = activity_export.all_ids(db, 1)
+        assert sorted(ids) == ['man1', 'run1', 'vr1']                              # not the friend's
+        got = activity_export._make({'rider': 1}, str(tmp_path), lambda *a, **k: None)
+    names = zipfile.ZipFile(got).namelist()
+    assert 'activities.csv' in names and len(names) == 3
+
+
+def test_settings_offers_the_export(client, monkeypatch):
+    started = []
+    monkeypatch.setattr('services.downloads.start', lambda *a, **k: started.append(a) or True)
+    html = client.get('/settings/').get_data(as_text=True)
+    assert 'Export all activities' in html
+    assert client.post('/settings/activities/export').status_code == 302
+    assert started[0][0] == 'activities' and started[0][2] == {'rider': 1}

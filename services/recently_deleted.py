@@ -6,7 +6,7 @@ bare tombstone has '{}' (one purged from the bin, one deleted before the bin, a 
 ActivityPhoto under its id, and the copies set aside behind it stay parked behind it, so they come back with it. Its segment times, best times
 and the rest are worked out again when it is restored (duplicates.rebuild_derived), as they would be for any activity that arrives.
 
-After DAYS, purge() cuts each one down to the bare tombstone and deletes its photo files then.
+After DAYS, purge() cuts each one down to the bare tombstone and deletes its photo files then, and its original file (services/originals.sweep).
 
 Its reason says how it was deleted (HOW), so the list can show whether one went on purpose: on its page, picked on a list, with the blips, ... One
 put in the bin before that was recorded says 'deleted by you'."""
@@ -176,6 +176,12 @@ def purge(db, db_path):
     ids = [r[0] for r in db.execute(f"SELECT id FROM ActivityDuplicate WHERE {_BINNED} AND parkedAt < datetime('now', '-{DAYS} days')")]
     n = empty(db, ids, db_path, everyone=True)
     db.commit()
+    try:
+        from services import originals
+        originals.ensure_schema(db)
+        originals.sweep(db)                             # the files of activities gone for good, this way or any other
+    except Exception:
+        log.warning('Clearing up the original files failed', exc_info=True)
     if n:
         log.warning('Recently deleted: %d activit%s deleted more than %d days ago emptied from the bin', n, 'y' if n == 1 else 'ies', DAYS)
     return n

@@ -22,6 +22,9 @@ _RIDEIMG_RE = re.compile(r'^rideimg/(act_[a-f0-9]{12}(?:_t)?\.jpg)$')    # activ
 MAX_RIDEIMGS = 100_000
 MAX_RIDEIMG_BYTES = 15 * 1024 ** 2
 MAX_FOODIMGS = 50_000
+_ORIGINAL_RE = re.compile(r'^originals/([A-Za-z0-9_-]{1,140}\.(?:fit|gpx|tcx|json)\.gz)$')    # the files activities came in (services/originals.py)
+MAX_ORIGINALS = 500_000
+MAX_ORIGINAL_BYTES = 100 * 1024 ** 2
 MAX_FOODIMG_BYTES = 10 * 1024 ** 2
 SECRETS_KEY = '.secrets_key'      # in a backup made with "include the secrets key" (services/vault.py)
 
@@ -31,16 +34,18 @@ class BackupError(Exception):
 
 
 KIND = 'backup'                 # its job in services/downloads.py
-_FOLDERS = (('avatars', _AVATAR_RE), ('foodimg', _FOODIMG_RE), ('bikeimg', _BIKEIMG_RE), ('rideimg', _RIDEIMG_RE))
+_FOLDERS = (('avatars', _AVATAR_RE), ('foodimg', _FOODIMG_RE), ('bikeimg', _BIKEIMG_RE), ('rideimg', _RIDEIMG_RE), ('originals', _ORIGINAL_RE))
 
 
-def files(database, avatar_dir, only=None):
+def files(database, avatar_dir, only=None, originals=True):
     """(path, name in the zip) of every photo a restore reads back, from the folders beside `database`. Only names it accepts, so nothing
     else lying in those folders (an earlier backup among them) goes in. only: {folder: names}, the files to take (athlete_data.files);
-    every one there is when None."""
+    every one there is when None. originals: the files activities came in too (services/originals.py), as the backup's box says."""
     base = os.path.dirname(os.path.abspath(database))
     out = []
     for folder, pattern in _FOLDERS:
+        if folder == 'originals' and not originals:
+            continue
         src = avatar_dir if folder == 'avatars' else os.path.join(base, folder)
         if os.path.isdir(src):
             names = os.listdir(src) if only is None else (only.get(folder) or ())
@@ -53,13 +58,13 @@ def files(database, avatar_dir, only=None):
 
 @downloads.maker(KIND)
 def _make(args, work_dir, report):
-    return build(args['database'], work_dir, args['avatars'], key=args.get('key'), report=report)
+    return build(args['database'], work_dir, args['avatars'], key=args.get('key'), report=report, originals=args.get('originals', True))
 
 
-def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None: None, photos=None):
+def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None: None, photos=None, originals=True):
     """Write the backup zip into work_dir and return its path: a snapshot of the database through SQLite's backup API, the photos, and
     the secrets key when `key` (its path) is given. report(text, pct) is told how far it's got. photos: (path, name in the zip) of the
-    ones to add (files(..., only=...)); every one beside the database when None."""
+    ones to add (files(..., only=...)); every one beside the database when None, the activities' original files too when originals."""
     report('Copying the database')
     snap = os.path.join(work_dir, 'headwind.db')
     src = sqlite3.connect(database, timeout=60)
@@ -74,7 +79,7 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
         dst.commit()
     finally:
         dst.close()
-    photos = list(files(database, avatar_dir) if photos is None else photos)
+    photos = list(files(database, avatar_dir, originals=originals) if photos is None else photos)
     zip_path = os.path.join(work_dir, 'headwind-backup.zip')
     # Level 1: on a 1.5 GB database the default level took about 60 s and this 7 s, for a zip 13% bigger. Photos are JPEGs already:
     # stored as they are, as deflating them again only costs time.
@@ -85,7 +90,7 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
         if key:
             zf.write(key, SECRETS_KEY)
         for i, (path, name) in enumerate(photos, 1):
-            zf.write(path, name, compress_type=zipfile.ZIP_STORED if name.endswith('.jpg') else None)
+            zf.write(path, name, compress_type=zipfile.ZIP_STORED if name.endswith(('.jpg', '.gz')) else None)
             if i % 25 == 0 or i == len(photos):
                 report(f'Database copied, files {i:,} of {len(photos):,}', round(i / len(photos) * 100))
     return zip_path
@@ -105,7 +110,7 @@ def _copy_member(zf, info, dest, limit):
 
 def stage_upload(file_storage):
     """Save an uploaded .db or backup .zip under a fresh temp dir with generated names.
-    Returns (tmp_dir, db_path, assets) where assets maps 'avatars'/'foodimg'/'bikeimg'/'rideimg' to staged dirs (None for a bare .db), and
+    Returns (tmp_dir, db_path, assets) where assets maps 'avatars'/'foodimg'/'bikeimg'/'rideimg'/'originals' to staged dirs (None for a bare .db), and
     'secrets_key' to the key's bytes when the backup includes it. Caller must shutil.rmtree(tmp_dir)."""
     tmp_dir = tempfile.mkdtemp(prefix='hw-restore-')
     try:
@@ -119,11 +124,13 @@ def stage_upload(file_storage):
         fi_dir = os.path.join(tmp_dir, 'foodimg')
         bi_dir = os.path.join(tmp_dir, 'bikeimg')
         ri_dir = os.path.join(tmp_dir, 'rideimg')
+        or_dir = os.path.join(tmp_dir, 'originals')
+        os.makedirs(or_dir)
         os.makedirs(av_dir)
         os.makedirs(fi_dir)
         os.makedirs(bi_dir)
         os.makedirs(ri_dir)
-        found_db, n_av, n_fi, n_bi, n_ri = False, 0, 0, 0, 0
+        found_db, n_av, n_fi, n_bi, n_ri, n_or = False, 0, 0, 0, 0, 0
         key = None
         with zipfile.ZipFile(upload) as zf:
             for info in zf.infolist():
@@ -150,13 +157,18 @@ def stage_upload(file_storage):
                     if n_ri > MAX_RIDEIMGS:
                         raise BackupError('too many activity photos')
                     _copy_member(zf, info, os.path.join(ri_dir, m.group(1)), MAX_RIDEIMG_BYTES)
+                elif (m := _ORIGINAL_RE.match(info.filename)):
+                    n_or += 1
+                    if n_or > MAX_ORIGINALS:
+                        raise BackupError('too many original activity files')
+                    _copy_member(zf, info, os.path.join(or_dir, m.group(1)), MAX_ORIGINAL_BYTES)
                 elif info.filename == SECRETS_KEY and info.file_size <= 1024:
                     key = zf.read(info)[:1024]
                 # anything else in the archive is ignored
         if not found_db:
             raise BackupError('Invalid backup zip — headwind.db not found inside.')
         os.remove(upload)
-        return tmp_dir, db_path, {'avatars': av_dir, 'foodimg': fi_dir, 'bikeimg': bi_dir, 'rideimg': ri_dir, 'secrets_key': key}
+        return tmp_dir, db_path, {'avatars': av_dir, 'foodimg': fi_dir, 'bikeimg': bi_dir, 'rideimg': ri_dir, 'originals': or_dir, 'secrets_key': key}
     except Exception:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
@@ -220,7 +232,8 @@ def apply(live_db, staged_db, assets, avatar_dest):
         live.close()
     for key, dest in (('avatars', avatar_dest), ('foodimg', os.path.join(os.path.dirname(os.path.abspath(live_db)), 'foodimg')),
                       ('bikeimg', os.path.join(os.path.dirname(os.path.abspath(live_db)), 'bikeimg')),
-                      ('rideimg', os.path.join(os.path.dirname(os.path.abspath(live_db)), 'rideimg'))):
+                      ('rideimg', os.path.join(os.path.dirname(os.path.abspath(live_db)), 'rideimg')),
+                      ('originals', os.path.join(os.path.dirname(os.path.abspath(live_db)), 'originals'))):
         src_dir = (assets or {}).get(key)
         if src_dir and os.path.isdir(src_dir):
             os.makedirs(dest, exist_ok=True)

@@ -887,6 +887,8 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
         if already:
             try:
                 _keep_strava_figures(db, act_id, act)
+                from services import originals          # one saved before originals were kept: its file now, and what the file said
+                originals.keep(db, act_id, act, facts=dict(act, startDateLocal=_split_start(act)[1]))
                 differs = _offer_change(db, act, 'Strava export')
                 if read_ok:
                     reimport.remember(db, seen_key, act_id, seen_fp)
@@ -1251,6 +1253,8 @@ def _insert(db, act, rider_id=None):
         _streams.save(db, act.get('id'), act.get('streams'))
         from services.garmin import save_laps
         save_laps(db, act.get('id'), act.get('laps'))
+        from services import originals
+        originals.keep(db, act.get('id'), act)          # the file it came in, when that's kept (Settings)
     if '_weather' not in act:                           # a caller that didn't ask first: asked now, inside its transaction
         _weather_first(act)
     w = act.pop('_weather')

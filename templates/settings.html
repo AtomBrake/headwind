@@ -754,7 +754,7 @@
     </p>
     {% if backup_job.state == 'running' %}
     <p style="margin:0 0 1rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('settings.backup_status') }}">Making the backup:
-      <span id="backupProgress">{{ backup_job.progress or 'starting' }}</span>… You can leave this page: the backup is offered here, and at
+      <span id="backupProgress" data-progress>{{ backup_job.progress or 'starting' }}</span>… You can leave this page: the backup is offered here, and at
       the top of whatever page you're on, when it's ready.</p>
     {% elif backup_job.state == 'ready' %}
     <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0 0 1rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
@@ -774,6 +774,14 @@
         <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.4rem;">A <code>.zip</code> of the database and photos, made
           in the background and offered to download when it's ready{% if last_backup %}. The last one, <span data-backup-when="{{ last_backup.finishedAt }}">{{ last_backup.finishedAt[:10] }}</span>,
           was {{ (last_backup.result or '').split(',')[0] }}{% endif %}.</div>
+        {% if originals_kept %}
+        <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-top:0.6rem;">
+          <input type="checkbox" name="originals" value="1" checked style="margin-top:0.2rem;">
+          <span>Include the original files ({{ originals_size }})
+            <span style="display:block; font-size:0.75rem; color:var(--text-muted);">The file each activity came in. Without them the backup is
+              smaller, and a restore keeps everything else.</span></span>
+        </label>
+        {% endif %}
         <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-top:0.6rem;">
           <input type="checkbox" name="secrets" value="1" style="margin-top:0.2rem;">
           <span>Include the secrets key
@@ -792,6 +800,53 @@
           <div style="font-size:0.75rem; color:var(--text-muted);">Replaces current data — back up first</div>
         </form>
       </div>
+    </div>
+    <div style="border-top:1px solid var(--border); margin-top:1.25rem; padding-top:1rem;" id="originals">
+      <div style="font-weight:600; margin-bottom:0.35rem;">Original files</div>
+      <p class="hint" style="margin-bottom:0.75rem;">The FIT, GPX or TCX file each activity came in (an upload, the import folder, the
+        phone, Garmin or a Strava export), kept beside the database, so its <strong>⋯</strong> menu can give it back as it was. About 60 KB an
+        activity. {% if originals_kept %}{{ '{:,}'.format(originals_kept) }} kept now, {{ originals_size }}.{% else %}None kept yet.{% endif %}
+        Without it, an activity from Garmin or a Strava export Headwind kept still has its file, fetched from there.</p>
+      <form method="POST" action="{{ url_for('settings.originals_setting') }}" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0;">
+        <label style="display:flex; gap:0.4rem; align-items:center; margin:0;">
+          <input type="hidden" name="keep" value="0">
+          <input type="checkbox" name="keep" value="1" {{ 'checked' if keep_originals }} data-autosubmit>
+          <span>Keep each new activity's original file</span>
+        </label>
+      </form>
+      {% if originals_kept and not keep_originals %}
+      <form method="POST" action="{{ url_for('settings.originals_delete') }}" style="margin:0.6rem 0 0;"
+            data-confirm="Delete the {{ '{:,}'.format(originals_kept) }} original files kept ({{ originals_size }})? The activities stay as they are; only their files go.">
+        <button class="btn btn-danger-quiet">Delete the kept files</button>
+      </form>
+      {% endif %}
+    </div>
+    <div style="border-top:1px solid var(--border); margin-top:1.25rem; padding-top:1rem;" id="export-activities">
+      <div style="font-weight:600; margin-bottom:0.35rem;">Every activity as files</div>
+      <p class="hint" style="margin-bottom:0.75rem;">A backup only goes back into a Headwind. For another app, or to keep them yourself: a
+        <code>.zip</code> of a GPX file for each activity with GPS, a TCX file for each recorded without (indoors), and
+        <code>activities.csv</code> listing them all, typed-in ones too, with the date, sport, name, distance, times, climb, gear and notes.
+        Photos aren't in it.</p>
+      {% if export_job.state == 'running' %}
+      <p style="margin:0; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('settings.activities_export_status') }}">Making the zip:
+        <span data-progress>{{ export_job.progress or 'starting' }}</span>… You can leave this page: it's offered here, and at the top of
+        whatever page you're on, when it's ready.</p>
+      {% else %}
+      {% if export_job.state == 'ready' %}
+      <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0 0 0.75rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
+        <span style="flex:1 1 12rem;"><strong>Your activities are ready</strong> ({{ export_job.size_text }}). Kept here for a day, or until
+          you make another.</span>
+        <a class="btn btn-primary" href="{{ export_job.url }}">Download</a>
+        <form method="POST" action="{{ url_for('settings.activities_export_delete') }}" style="margin:0;"><button class="btn btn-danger-quiet">Delete it</button></form>
+      </div>
+      {% elif export_job.state == 'failed' %}
+      <p class="hint" style="margin:0 0 0.75rem; color:var(--danger-text);">The last one failed: {{ export_job.error }}. The
+        <a href="{{ url_for('tasks.index') }}">Tasks page</a> has its log lines.</p>
+      {% endif %}
+      <form method="POST" action="{{ url_for('settings.activities_export') }}" style="margin:0;">
+        <button class="btn btn-secondary">Export all activities</button>
+      </form>
+      {% endif %}
     </div>
   </div>
 
