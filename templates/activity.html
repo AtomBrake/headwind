@@ -35,10 +35,11 @@
     <span class="btn btn-secondary" style="opacity:0.3;cursor:default;"><span class="wide-only">Next </span>›</span>
   {% endif %}
   {% set can_route = coords_from_stream and not is_virtual and feature('routes') %}{# a route from its own points, any sport; not a game world's #}
-  {% if coords_from_stream or has_time or original or can_route or source_links or not friend %}
+  {% if coords_from_stream or has_time or original or can_route or source_links or not friend or dups %}
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
     <div class="more-menu-list">
+      {% if dups %}<button type="button" class="notice" id="dupsShow" data-click="dupsShow()"{% if not dups_hidden %} hidden{% endif %}>Also recorded by another device…<span style="display:block; font-size:0.75rem; color:var(--text-muted);">{{ dups | map(attribute='source') | unique | join(', ') }}</span></button>{% endif %}
       {% if coords_from_stream %}<a href="{{ url_for('activities.export_gpx', rid=activity.id) }}" title="The GPS track, with heart rate, cadence and power: for Strava, Komoot, Garmin Connect and most apps">Download GPX</a>{% endif %}{# a GPX is the track: none without one #}
       {% if has_time %}<a href="{{ url_for('activities.export_tcx', rid=activity.id) }}" title="With the laps, and without GPS for an indoor activity">Download TCX</a>{% endif %}{# any recording; none for one typed in #}
       {% if original %}<a href="{{ url_for('activities.export_original', rid=activity.id) }}"
@@ -179,8 +180,15 @@
 {% endif %}
 
 {% if dups %}
-<div class="card" style="margin-bottom:1.25rem;border-color:var(--accent);">
-  <div style="font-weight:600;margin-bottom:.35rem;">This {{ 'activity' if is_workout else 'ride' }} was also recorded by another device</div>
+{# Hide puts it away on every activity (a cookie, so it's never drawn and then hidden), and the ⋯ menu brings it back on this one (dupsHide in static/js/activity.js) #}
+<div class="card" id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);"{% if dups_hidden %} hidden{% endif %}>
+  <div style="display:flex;gap:.5rem;align-items:baseline;justify-content:space-between;margin-bottom:.35rem;">
+    <div style="font-weight:600;">This {{ 'activity' if is_workout else 'ride' }} was also recorded by another device</div>
+    <div style="display:flex;gap:.5rem;align-items:baseline;flex-shrink:0;">
+      <button type="button" class="btn btn-secondary btn-sm" id="dupsAlways" data-click="dupsHide(false)"{% if not dups_hide_pref %} hidden{% endif %} title="Show this card at the top of every activity with another recording">Always show</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-click="dupsHide(true)" title="Hide this card on every activity: it's in the ⋯ menu instead">Hide</button>
+    </div>
+  </div>
   {% for d in dups %}
   <div style="margin:.5rem 0 .75rem;color:var(--text-muted);font-size:.9rem;">
     <strong style="color:var(--text);">{{ d.source }}</strong> &middot; {{ d.start | fmt_date }} &middot; {{ d.distance | fmt_dist }} &middot; {{ d.moving | fmt_duration }}{% if d.hr %} &middot; avg HR {{ d.hr | round | int }}{% endif %}{% if d.watts %} &middot; {{ d.watts | round | int }} W{% endif %}

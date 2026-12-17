@@ -23,6 +23,24 @@ function typeChanged(sel) {
   else sel.value = cur;
 }
 
+// ── Also recorded by another device ──────────────────────────────
+// Hide puts the card away on every activity, a cookie the page reads (routes/activities.detail) so it comes without it; the ⋯ menu
+// shows it again on this one, where Always show takes the cookie away.
+function dupsHide(hide) {
+  document.cookie = 'headwind_dups_hidden=' + (hide ? '1; max-age=31536000' : '; max-age=0') + '; path=/; SameSite=Lax';
+  var card = document.getElementById('dupsCard'), always = document.getElementById('dupsAlways'), menu = document.getElementById('dupsShow');
+  card.hidden = hide;
+  always.hidden = !hide;                        // for when the menu brings it back
+  if (menu) menu.hidden = !hide;
+}
+function dupsShow() {
+  var card = document.getElementById('dupsCard');
+  card.hidden = false;
+  document.getElementById('dupsShow').hidden = true;
+  document.querySelectorAll('details.more-menu[open]').forEach(function (d) { d.open = false; });
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 // ── Photos ───────────────────────────────────────────────────────
 function openPhoto(a) {
   var d = document.getElementById('photoDialog');
