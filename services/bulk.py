@@ -33,7 +33,6 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
             if action == 'delete':
                 if kind == 'ride':
                     duplicates.delete_activity(db, act_id, how=how)
-                    db.execute('DELETE FROM ActivityMemory WHERE activityId=?', [act_id])
                 else:
                     owner = db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()['riderId']
                     workouts.delete(db, act_id, owner, how)

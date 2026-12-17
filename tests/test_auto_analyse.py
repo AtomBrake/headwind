@@ -107,8 +107,6 @@ def test_a_new_upload_is_analysed_when_on(app, chat, tmp_path):
     with app.app_context():
         assert not auto_analyse.is_pending(rid)
     assert _tasks(app) == [{'status': 'done', 'error': None}]
-    with app.app_context():
-        assert database.get_db().execute('SELECT COUNT(*) FROM ActivityMemory WHERE activityId=?', [rid]).fetchone()[0] == 1
 
 
 def test_nothing_is_analysed_when_off(app, chat, tmp_path):

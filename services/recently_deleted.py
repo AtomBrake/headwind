@@ -114,7 +114,6 @@ def restore(db, act_id):
     (duplicates.resolve). Returns the id that now stands for it (its own, or the one it was set aside behind), or None when there is nothing to
     restore (a leftover athlete's too: see _SHOWN). Commits."""
     from services import duplicates, gear, ingest
-    from services.sports import is_ride
     d = db.execute(f'SELECT primaryId FROM ActivityDuplicate WHERE id=? AND {_BINNED} AND {_SHOWN}', [act_id]).fetchone()
     if not d or db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():
         return None
@@ -134,9 +133,6 @@ def restore(db, act_id):
     gear.on_ride_added(db, kept, stamp=lost)            # also attaches a phone's sensor recording, let go of when it was deleted
     ingest.after_ride_added(db, kept)
     db.commit()
-    if kept == act_id and row.get('aiKudos') and is_ride(row.get('sportType')):
-        from services.context import save_ride_memory
-        save_ride_memory(row, row['aiKudos'])           # the coach's memory of it (commits)
     log.warning('Recently deleted: %s restored%s', act_id, f', set aside behind {kept}, the same session' if kept != act_id else '')
     return kept
 

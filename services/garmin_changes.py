@@ -518,7 +518,6 @@ def resolve(db, ride_id, choice):
         from services import duplicates
         db.execute('DELETE FROM GarminChange WHERE activityId=?', [ride_id])
         duplicates.delete_activity(db, ride_id, by_garmin=True)       # only Garmin's record went: a copy set aside behind it stays
-        db.execute('DELETE FROM ActivityMemory WHERE activityId=?', [ride_id])
         return 'deleted'
     if choice not in ('garmin', 'keep'):
         raise ValueError("choose garmin or keep")

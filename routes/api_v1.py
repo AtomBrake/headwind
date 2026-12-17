@@ -1128,8 +1128,6 @@ def delete_activity(rid):
     else:
         row = db.execute('SELECT riderId FROM Activity WHERE id=?', [rid]).fetchone()
         n = 1 if (row and rider and row['riderId'] == rider['id'] and duplicates.delete_activity(db, rid, how='phone')) else 0
-        if n:
-            db.execute('DELETE FROM ActivityMemory WHERE activityId=?', [rid])
     db.commit()
     if n:
         _refresh_after_change(kind)
