@@ -45,6 +45,17 @@ days = (datetime.now(demo.LOCAL).date() - date.fromisoformat(built[0])).days + 1
 if days > 0:
     demo.rebase_dates(db, days, whole_weeks=False)
 print('moved on', days, 'days; map summaries', demo.fill_tracks(db))
+# What the server would otherwise work out in the background just after it starts (app._track_summaries), with a "Looking for ..." bar on the
+# pages being taken: the km best efforts and the uplift guesses.
+from flask import Flask
+import database
+from services import best_efforts, uplift
+app = Flask('prepare')
+app.config['DATABASE'] = db
+with app.app_context():
+    best_efforts.fill_km(database.get_db())
+    uplift.fill(database.get_db())
+    database.close_db()
 '''
 EXAMPLE_URL = 'https://headwind.example.org'     # the outside address the pages show (Phones, Friends), in place of the local one
 
@@ -408,7 +419,10 @@ def take(demo, empty, only=None):
                 if key not in contexts:
                     ctx = browser.new_context(color_scheme=scheme, locale='en-GB', timezone_id='Europe/London', **size)
                     if where != 'out':
-                        Page(ctx.new_page(), empty if where == 'empty' else demo).login()
+                        first = Page(ctx.new_page(), empty if where == 'empty' else demo)
+                        first.login()
+                        first.go('/tasks')        # seen: the start-up repairs' notice and the Tasks badge go from every page
+                        first.p.close()
                     contexts[key] = ctx
                 ctx = contexts[key]
                 page = ctx.new_page()
