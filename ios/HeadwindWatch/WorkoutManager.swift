@@ -99,8 +99,8 @@ final class WorkoutManager: NSObject {
 
     var isActive: Bool { [.starting, .recording, .paused].contains(state) }
 
-    /// The switch as it stands: the choice made on the start screen, else the phone's default.
-    var sharesLive: Bool { shareLive ?? phone.shareLiveDefault }
+    /// The switch as it stands: the choice made on the start screen, else the phone's default. Never with Live tracking off on the server.
+    var sharesLive: Bool { phone.liveOn && (shareLive ?? phone.shareLiveDefault) }
 
     /// Power averaged over the last 3 s, as head units show it: a single reading jumps about with every pedal stroke. Nil once the
     /// readings have stopped.

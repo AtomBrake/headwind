@@ -73,6 +73,7 @@ struct HeadwindApp: App {
         .onChange(of: scenePhase) { _, phase in
             // Retry anything that failed to upload while offline, and send what Apple Health has new.
             if phase == .active {
+                Task { await session.refreshInfo() }        // what's switched on in the server's Settings → Features may have changed
                 Task { await store.uploadPending(using: session) }
                 Task { await health.syncAskingFirst(using: session) }
             }
@@ -80,8 +81,9 @@ struct HeadwindApp: App {
     }
 
     private func syncWatch() {
+        // With Live tracking switched off on the server, the Watch hides its switch and starts no link (WatchBridge.updateWatch).
         watch.updateWatch(units: session.info?.units, paired: session.pairing != nil, bikes: session.bikes,
-                          shareLive: liveShare.shareByDefault)
+                          shareLive: liveShare.shareByDefault, liveOn: session.isOn(.live))
         Task { await watch.provisionWatch(using: session) }
     }
 }
@@ -218,7 +220,7 @@ struct MainTabs: View {
         Group {
             if #available(iOS 18.0, *) {
                 TabView {
-                    Tab("Today", systemImage: "fork.knife") { TodayView() }
+                    Tab("Today", systemImage: todayIcon) { TodayView() }
                     Tab("Record", systemImage: "record.circle") { RecordView() }
                     Tab("Activities", systemImage: "list.bullet.rectangle") { ActivitiesView() }
                     Tab("Overview", systemImage: "chart.bar") { OverviewView() }
@@ -228,7 +230,7 @@ struct MainTabs: View {
             } else {
                 TabView {
                     TodayView()
-                        .tabItem { Label("Today", systemImage: "fork.knife") }
+                        .tabItem { Label("Today", systemImage: todayIcon) }
                     RecordView()
                         .tabItem { Label("Record", systemImage: "record.circle") }
                     ActivitiesView()
@@ -253,10 +255,15 @@ struct MainTabs: View {
             }
         }
         .task { await session.refreshInfo() }
-        .sheet(item: Binding(get: { session.pendingFriendCode.map(FriendCode.init) }, set: { session.pendingFriendCode = $0?.id })) {
+        // A friend's code opened with Friends switched off on the server: nothing to add them to, so it's dropped.
+        .sheet(item: Binding(get: { session.isOn(.friends) ? session.pendingFriendCode.map(FriendCode.init) : nil },
+                             set: { session.pendingFriendCode = $0?.id })) {
             AddFriendView(initialCode: $0.id)
         }
     }
+
+    /// The Today screen is mostly the food diary; with Nutrition switched off on the server it's the day's activities, goals and weight.
+    private var todayIcon: String { session.isOn(.nutrition) ? "fork.knife" : "sun.max" }
 }
 
 /// A friend's code waiting to be added, as a sheet's item.

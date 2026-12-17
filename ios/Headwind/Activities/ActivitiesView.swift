@@ -109,6 +109,11 @@ struct ActivitiesView: View {
 
     /// The friends to pick from. A saved choice of a friend who's gone (unlinked on the web) goes back to your own.
     private func loadFriends() async {
+        guard session.isOn(.friends) else {                 // switched off on the server: your own activities only, with no Whose picker
+            friends = []
+            whose = ""
+            return
+        }
         do throws(AppError) {
             friends = try await session.load("friends", as: FriendList.self).friends
         } catch {

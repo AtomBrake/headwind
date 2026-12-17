@@ -20,6 +20,8 @@ final class PhoneLink: NSObject {
     private(set) var bikes: [Bike] = []
     /// The phone's Settings default for the live tracking link, which the start screen's switch starts from.
     private(set) var shareLiveDefault = false
+    /// False with Live tracking switched off in the server's Settings → Features: no switch on the start screen, and no link.
+    private(set) var liveOn = true
     /// Rides in the outbox: not yet confirmed delivered to the phone or the server.
     private(set) var waitingToSend = 0
     /// Why rides are stuck in the outbox (e.g. Headwind isn't installed on the iPhone); nil while sending normally.
@@ -325,8 +327,9 @@ final class PhoneLink: NSObject {
         }
     }
 
-    private func apply(units system: String?, paired: Bool?, bikes: [Bike]?, shareLive: Bool?) {
+    private func apply(units system: String?, paired: Bool?, bikes: [Bike]?, shareLive: Bool?, liveOn: Bool?) {
         if let shareLive { shareLiveDefault = shareLive }
+        liveOn.map { self.liveOn = $0 }
         if let system { units = Units(system: system) }
         if let paired { phonePaired = paired }
         if let bikes { self.bikes = bikes }
@@ -342,10 +345,10 @@ extension PhoneLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         let context = session.receivedApplicationContext
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
-        let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool
+        let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
         let activated = state == .activated
         Task { @MainActor in
-            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share)
+            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn)
             if activated { self.resendOutbox() }
             self.refreshCount()
         }
@@ -353,8 +356,8 @@ extension PhoneLink: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
-        let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool
-        Task { @MainActor in self.apply(units: units, paired: paired, bikes: bikes, shareLive: share) }
+        let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
+        Task { @MainActor in self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn) }
     }
 
     /// The Watch's own pairing (or word to forget it), sent once by the phone with transferUserInfo.

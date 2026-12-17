@@ -10,16 +10,28 @@ struct TodayView: View {
         NavigationStack {
             Loaded(value: today, error: error, retry: load) { today in
                 ScrollView {
+                    // Each card goes with its switch in the server's Settings → Features, as on the web. The server leaves out what's off
+                    // too (steps, goals and challenges come as null), but sends empty food totals with Nutrition off, so that one is asked.
+                    let food = session.isOn(.nutrition)
+                    let steps = today.steps.flatMap { session.isOn(.steps) ? $0 : nil }
                     CardColumns {
-                        CaloriesCard(today: today)
-                        MacrosCard(today: today)
-                        HStack(alignment: .top, spacing: 16) {
-                            Card(title: "Water") {
-                                GoalBar(label: "", value: today.waterMl, goal: today.waterGoalMl ?? today.goals?.water,
-                                        unit: " ml", tint: .cyan)
-                            }
-                            Card(title: "Steps") {
-                                GoalBar(label: "", value: today.steps?.today, goal: today.steps?.goal, tint: .green)
+                        if food {
+                            CaloriesCard(today: today)
+                            MacrosCard(today: today)
+                        }
+                        if food || steps != nil {
+                            HStack(alignment: .top, spacing: 16) {
+                                if food {
+                                    Card(title: "Water") {
+                                        GoalBar(label: "", value: today.waterMl, goal: today.waterGoalMl ?? today.goals?.water,
+                                                unit: " ml", tint: .cyan)
+                                    }
+                                }
+                                if let steps {
+                                    Card(title: "Steps") {
+                                        GoalBar(label: "", value: steps.today, goal: steps.goal, tint: .green)
+                                    }
+                                }
                             }
                         }
                         if let goals = today.activityGoals, !goals.isEmpty {
@@ -40,12 +52,21 @@ struct TodayView: View {
                         if let workouts = today.workouts, !workouts.isEmpty {
                             ActivitiesCard(workouts: workouts, units: session.units)
                         }
-                        DiaryCard(entries: today.entries ?? [])
+                        if food {
+                            DiaryCard(entries: today.entries ?? [])
+                        }
                     }
                     .padding(16)
+                    if !food && steps == nil && Self.isEmpty(today) {
+                        ContentUnavailableView("Nothing today yet", systemImage: "sun.max",
+                                               description: Text("Your activities, goals and weight show here as they come in."))
+                    }
                 }
                 .background(Color(.systemGroupedBackground))
-                .refreshable { await load() }
+                .refreshable {
+                    await session.refreshInfo()
+                    await load()
+                }
             }
             .navigationTitle(title)
         }
@@ -56,6 +77,12 @@ struct TodayView: View {
     }
 
     private var title: String { today.map { Self.title(for: $0.date) } ?? "Today" }
+
+    /// Nothing for the cards that don't hang on Nutrition or Steps: with those off the screen would be blank, so it says so instead.
+    nonisolated static func isEmpty(_ today: Today) -> Bool {
+        (today.activityGoals ?? []).isEmpty && (today.challenges ?? []).isEmpty && (today.workouts ?? []).isEmpty
+            && today.weight.map { $0.raw == nil && $0.trend == nil } ?? true
+    }
 
     /// "Today", or the day the server's date is ("Friday 16 October"). The server sends a local calendar date, so it's read as
     /// midnight here, not in UTC: read as UTC, west of Greenwich it fell on the evening before.

@@ -310,6 +310,14 @@ def test_the_apps_endpoints_refuse_and_the_mixed_ones_leave_it_out(client, phone
     assert client.get('/api/v1/perform', headers=phone).get_json()['segments'] == []
 
 
+def test_apple_health_days_are_taken_while_anything_uses_them(client, phone):
+    day = {'days': [{'date': '2026-12-01', 'metric': 'active_kcal', 'value': 500}]}
+    switch(client, 'steps', 'weight', 'recovery')       # Nutrition alone: its calorie burn comes from them
+    assert client.post('/api/v1/health/days', headers=phone, json=day).status_code == 200
+    switch(client, 'health')                            # the phone stops sending them (HealthSync.syncDays), and is refused if it does
+    assert client.post('/api/v1/health/days', headers=phone, json=day).status_code == 403
+
+
 # ── Background work ─────────────────────────────────────────────────────
 
 def test_the_garmin_health_sync_reads_only_what_is_on(app, client, monkeypatch):
