@@ -680,7 +680,7 @@ function pmFill() {
   const f = (v, dp) => Math.round(v * pmScale * 10 ** dp) / 10 ** dp;
   document.getElementById('pmKcal').value = f(pmBase.calories, 0);
   document.getElementById('pmP').value = f(pmBase.protein, 1); document.getElementById('pmC').value = f(pmBase.carbs, 1);
-  document.getElementById('pmF').value = f(pmBase.fat, 1);     document.getElementById('pmFi').value = f(pmBase.fibre, 1); document.getElementById('pmS').value = f(pmBase.sugar || 0, 1);
+  document.getElementById('pmF').value = f(pmBase.fat, 1);     document.getElementById('pmFi').value = f(pmBase.fibre, 1); document.getElementById('pmS').value = pmBase.sugar == null ? '' : f(pmBase.sugar, 1);   // no figure: blank, logged as unknown
   const lo = Math.round(pmData.calories_low * pmScale), hi = Math.round(pmData.calories_high * pmScale);
   document.getElementById('pmRange').textContent = `Plausible range ${lo}–${hi} kcal — restaurant portions and hidden oil make these guesses rough.`;
   document.getElementById('pmLog').textContent = `Log · ${Math.round(pmBase.calories * pmScale)} kcal`;
@@ -688,7 +688,7 @@ function pmFill() {
 // typing in a box updates the base, so the portion buttons scale YOUR numbers
 [['pmKcal', 'calories'], ['pmP', 'protein'], ['pmC', 'carbs'], ['pmF', 'fat'], ['pmFi', 'fibre'], ['pmS', 'sugar']].forEach(([id, k]) => {
   document.getElementById(id).addEventListener('input', e => {
-    const v = parseFloat(e.target.value); pmBase[k] = isNaN(v) ? 0 : v / pmScale;
+    const v = parseFloat(e.target.value); pmBase[k] = isNaN(v) ? (k === 'sugar' ? null : 0) : v / pmScale;
     document.getElementById('pmLog').textContent = `Log · ${Math.round(pmBase.calories * pmScale)} kcal`;
   });
 });

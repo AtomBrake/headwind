@@ -224,6 +224,39 @@ def test_meal_photo_reader_works_through_claude(monkeypatch, post):
     assert image['type'] == 'image' and image['source']['media_type'] == 'image/jpeg'
 
 
+
+def _meal(monkeypatch, items):
+    """estimate_meal on a tiny photo, with the AI replying these items."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new('RGB', (20, 20), 'red').save(buf, 'PNG')
+    sent = []
+    def chat(messages, **kw):
+        sent.append(messages[0]['content'][0]['text'])
+        return json.dumps({'name': 'Lunch', 'confidence': 'medium', 'items': items})
+    monkeypatch.setattr(food_vision, 'get_chat', lambda: chat)
+    return food_vision.estimate_meal(buf.getvalue()), sent[0]
+
+
+def test_meal_photo_asks_for_sugar_and_totals_it(monkeypatch):
+    out, prompt = _meal(monkeypatch, [
+        {'name': 'Curry', 'calories': 500, 'protein': 30, 'carbs': 20, 'fat': 30, 'fibre': 4, 'sugar': 9.5},
+        {'name': 'Mango lassi', 'calories': 200, 'protein': 6, 'carbs': 35, 'fat': 4, 'fibre': 1, 'sugar': 30}])
+    assert '"sugar": number' in prompt and 'TOTAL sugars' in prompt
+    assert [i['sugar'] for i in out['items']] == [9.5, 30] and out['totals']['sugar'] == 39.5
+
+
+def test_meal_photo_sugar_is_unknown_when_not_given(monkeypatch):
+    out, _ = _meal(monkeypatch, [{'name': 'Rice', 'calories': 300, 'protein': 6, 'carbs': 65, 'fat': 1, 'fibre': 1}])
+    assert out['items'][0]['sugar'] is None and out['totals']['sugar'] is None      # not 0: logged as unknown
+
+
+def test_meal_photo_sugar_totals_the_items_that_give_it(monkeypatch):
+    out, _ = _meal(monkeypatch, [
+        {'name': 'Rice', 'calories': 300, 'protein': 6, 'carbs': 65, 'fat': 1, 'fibre': 1},
+        {'name': 'Chutney', 'calories': 50, 'protein': 0, 'carbs': 12, 'fat': 0, 'fibre': 0, 'sugar': '11'}])
+    assert out['totals']['sugar'] == 11
+
 @pytest.fixture
 def app(tmp_path):
     app = Flask(__name__)

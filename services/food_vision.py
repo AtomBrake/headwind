@@ -241,7 +241,7 @@ MEAL_PROMPT = """You estimate the nutrition of a meal from a photo, for a UK per
 Return ONLY JSON of this shape:
 {
   "name": "short dish name the person would type, e.g. 'Chicken tikka masala with pilau rice'",
-  "items": [{"name": "component", "portion": "~150 g", "calories": number, "protein": number, "carbs": number, "fat": number, "fibre": number}],
+  "items": [{"name": "component", "portion": "~150 g", "calories": number, "protein": number, "carbs": number, "fat": number, "fibre": number, "sugar": number}],
   "confidence": "low" | "medium" | "high",
   "assumptions": "one or two short sentences: the portion size you assumed and any hidden oil, butter or sauce you allowed for",
   "calories_low": number,
@@ -253,6 +253,7 @@ Rules:
 - Estimate the amount actually on the plate. Use anything in the photo for scale (cutlery, plate, hand, packaging).
 - Restaurant and takeaway food usually carries more oil, butter and sugar than home cooking, and portions are often larger; allow for that.
 - Macros are in grams, calories in kcal, for the amount shown (not per 100 g). Be realistic; make the numbers consistent (kcal about 4 x protein + 4 x carbs + 9 x fat).
+- "sugar" is TOTAL sugars in grams (natural and added together, as a UK food label gives "of which sugars"), not added sugar alone.
 - calories_low and calories_high are a plausible range for the whole meal.
 - Always give your best estimate, even when unsure — say so through "confidence" and "assumptions". Do not refuse.
 - If the photo does not contain food, return "items": [] and "name": ""."""
@@ -282,10 +283,13 @@ def estimate_meal(image_bytes, hint=None):
             continue
         items.append({'name': str(it.get('name') or '')[:80], 'portion': str(it.get('portion') or '')[:40], 'calories': kcal,
                       'protein': _num(it.get('protein')) or 0, 'carbs': _num(it.get('carbs')) or 0,
-                      'fat': _num(it.get('fat')) or 0, 'fibre': _num(it.get('fibre')) or 0})
+                      'fat': _num(it.get('fat')) or 0, 'fibre': _num(it.get('fibre')) or 0,
+                      'sugar': _num(it.get('sugar'))})          # None when not given: unknown, not none
     if not items:
         raise ValueError("I couldn't see any food in that photo — try a closer, brighter shot.")
     totals = {k: round(sum(i[k] for i in items), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre')}
+    sugars = [i['sugar'] for i in items if i['sugar'] is not None]
+    totals['sugar'] = round(sum(sugars), 1) if sugars else None   # an item with no figure counts as none; no figure at all stays unknown
     lo, hi = _num(d.get('calories_low')), _num(d.get('calories_high'))
     if not lo or not hi or lo > hi or not (lo * 0.5 <= totals['calories'] <= hi * 1.5):
         lo, hi = round(totals['calories'] * 0.8), round(totals['calories'] * 1.25)
