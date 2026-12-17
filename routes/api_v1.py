@@ -9,6 +9,8 @@
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
+  GET  /api/v1/weight      the weight trend for ?period= W, M, 3M, 6M, Y or ALL (default M), ending on ?end= (default today): the Weight
+                            page's graph (routes/nutrition.weight_graph) with the goal weight (api 5)
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
                             with file=GPX for one with a track, JSON for a session with no track (strength, a pool swim, an indoor ride).
                             Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has.
@@ -65,7 +67,8 @@ def ping():
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
-    return jsonify({'ok': True, 'api': 4,
+    # 5: GET /weight.
+    return jsonify({'ok': True, 'api': 5,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -137,7 +140,7 @@ def today():
         'water_ml': day.get('water_ml', 0), 'water_goal_ml': goals.get('water'),
         'burned': day.get('burned'), 'burn_source': day.get('burn_source'),
         'steps': {'today': _best_steps_for(rider['id'], d, g['steps'] if g else None), 'goal': goal} if features.on('steps') else None,
-        'weight': day.get('weight'),
+        'weight': day.get('weight') if food else nu._weight_snapshot(rider['id'], d) if features.on('weight') else None,
         'weight_kg': _weight_kg(rider['id']) if features.any_on(('weight', 'nutrition')) else None,
         'calorie_adjust_pct': __import__('services.calorie_adjust', fromlist=['get_pct']).get_pct(),   # the phone applies the same % to its own live estimate
         'entries': day.get('entries', []),
@@ -194,6 +197,18 @@ def _challenge_json(c, standings=False):
     if standings:
         out['standings'] = rows
     return out
+
+
+@bp.route('/weight')
+def weight():
+    from routes import nutrition as nu
+    period = (request.args.get('period') or 'M').upper()
+    end = request.args.get('end')
+    if period not in (*nu.WEIGHT_PERIOD_DAYS, 'ALL') or end and not nu._valid_date(end):
+        return jsonify({'error': 'period is W, M, 3M, 6M, Y or ALL, and end a date (YYYY-MM-DD)'}), 400
+    out = nu.weight_graph(whose.rider_id(), period, end)
+    out['goal_weight_kg'] = nu._goal_weight_settings()['goalWeightKg']
+    return jsonify(out)
 
 
 @bp.route('/goals')

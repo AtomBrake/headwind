@@ -102,6 +102,29 @@ struct Units {
         }
     }
 
+    /// A weight in the unit it's charted in: kilograms for kg, pounds for lb and for stone (a chart's axis runs in pounds, labelled in stone).
+    static func weightValue(kg: Double, unit: String?) -> Double { unit == "kg" ? kg : kg * 2.20462 }
+
+    /// A chart axis label for weightValue's number: "84 kg", "185 lb", or "13st 3" for stone.
+    static func weightAxis(_ value: Double, unit: String?) -> String {
+        switch unit {
+        case "kg": return value.formatted(.number.precision(.fractionLength(0...1))) + " kg"
+        case "lb": return value.formatted(.number.precision(.fractionLength(0...1))) + " lb"
+        default:
+            let stone = Int((value / 14).rounded(.down))
+            let rest = ((value - Double(stone) * 14) * 10).rounded() / 10
+            return "\(stone)st " + rest.formatted(.number.precision(.fractionLength(0...1)))
+        }
+    }
+
+    /// A signed change in weight, in kilograms for kg and pounds otherwise, as the web Weight page words it: "-1.4 lb", "+0.3 kg".
+    static func weightChange(kg: Double, unit: String?) -> String {
+        let value = weightValue(kg: kg, unit: unit)
+        let text = abs(value).formatted(.number.precision(.fractionLength(1)))
+        let sign = text == "0.0" ? "" : value < 0 ? "−" : "+"
+        return sign + text + (unit == "kg" ? " kg" : " lb")
+    }
+
     static func whole(_ value: Double?) -> String {
         guard let value else { return "–" }
         return value.formatted(.number.precision(.fractionLength(0)))

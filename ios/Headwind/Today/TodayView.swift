@@ -29,7 +29,13 @@ struct TodayView: View {
                             ChallengesCard(challenges: challenges)
                         }
                         if let weight = today.weight, weight.raw != nil || weight.trend != nil {
-                            WeightCard(weight: weight)
+                            if session.info?.hasWeightTrend == true {
+                                NavigationLink { WeightView() } label: { WeightCard(weight: weight, linked: true) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("weight-card")
+                            } else {
+                                WeightCard(weight: weight)
+                            }
                         }
                         if let workouts = today.workouts, !workouts.isEmpty {
                             ActivitiesCard(workouts: workouts, units: session.units)
@@ -124,8 +130,10 @@ private struct MacrosCard: View {
     }
 }
 
+/// Today's weight and trend. `linked` when it opens WeightView: a chevron says so.
 private struct WeightCard: View {
     var weight: Today.WeightSnapshot
+    var linked = false
 
     var body: some View {
         Card(title: "Weight") {
@@ -135,8 +143,14 @@ private struct WeightCard: View {
                 if let fat = weight.bodyFat {
                     Stat(value: fat.formatted(.number.precision(.fractionLength(1))) + "%", caption: "Body fat")
                 }
+                if linked {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
+        .contentShape(Rectangle())
     }
 }
 

@@ -1917,19 +1917,23 @@ def body_metrics():
 
 @bp.route('/api/weight/graph')
 def weight_graph_data():
-    rider_id = whose.rider_id()
-    period = request.args.get('period', 'M').upper()
-    end_param = request.args.get('end')
+    return jsonify(weight_graph(whose.rider_id(), request.args.get('period', 'M'), request.args.get('end')))
+
+
+def weight_graph(rider_id, period='M', end_param=None):
+    """The Weight page's graph for a period (W, M, 3M, 6M, Y or ALL) ending on end_param (today when None): weigh-ins, the trend line, the
+    change over the period and the milestone lines. Also the phone's (GET /api/v1/weight)."""
+    period = (period or 'M').upper()
     entries = _all_weight_entries(rider_id)
     settings = _weight_settings()
     unit = settings['unit']
     diet_start = settings['dietStartDate']
 
     if not entries:
-        return jsonify({
+        return {
             'raw': [], 'trend': [], 'unit': unit, 'dietStartDate': diet_start,
             'periodStart': None, 'periodEnd': None, 'summary': None, 'milestones': [],
-        })
+        }
 
     today = date.today()
     end_date = date.fromisoformat(end_param) if end_param else today
@@ -2002,7 +2006,7 @@ def weight_graph_data():
                                                 KG_MILESTONE_STEP if metric else KG_PER_STONE), start=1)
     ]
 
-    return jsonify({
+    return {
         'raw':           raw_points,
         'trend':         trend_points,
         'unit':          unit,
@@ -2011,7 +2015,7 @@ def weight_graph_data():
         'periodEnd':     end_date.isoformat(),
         'summary':       summary,
         'milestones':    milestones,
-    })
+    }
 
 
 @bp.route('/api/weight/backfill/preview', methods=['POST'])

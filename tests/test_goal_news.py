@@ -270,7 +270,7 @@ def test_the_phone_gets_goals_and_challenges(client):
     client.post('/challenges', data={'metric': 'distance', 'sport': 'ride', 'name': 'Club miles', 'startDate': (today - timedelta(days=3)).isoformat(),
                                      'endDate': (today + timedelta(days=10)).isoformat()})
     get = _phone(client)
-    assert get('/api/v1/ping').get_json()['api'] == 4
+    assert get('/api/v1/ping').get_json()['api'] >= 4
     t = get('/api/v1/today').get_json()
     g = t['activity_goals'][0]
     assert g['title'] == '50.0 km of distance (rides) a week' and round(g['done']) == 12000 and g['done_text'] == '12.0 km' and 'history' not in g

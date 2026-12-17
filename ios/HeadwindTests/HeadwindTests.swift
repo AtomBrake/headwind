@@ -101,6 +101,30 @@ struct DecodingTests {
         #expect(today.activityGoals == nil && today.challenges == nil)
     }
 
+    @Test func decodesTheWeightTrend() throws {
+        let json = #"""
+        {"raw": [{"date": "2026-12-10", "kg": 88.5, "source": "garmin", "scale": true, "trendKg": 88.9, "changeKg": -0.5},
+                 {"date": "2026-12-16", "kg": 88.8, "source": "manual", "scale": false, "trendKg": 88.7, "changeKg": null}],
+         "trend": [{"date": "2026-12-16", "kg": 88.7}, {"date": "2026-12-17", "kg": 88.71}],
+         "unit": "kg", "dietStartDate": null, "periodStart": "2026-11-17", "periodEnd": "2026-12-17",
+         "summary": {"changeKg": -1.2, "periodDays": 30, "weeklyRateKg": -0.28}, "milestones": [{"kg": 85.0, "label": "-5kg"}],
+         "goal_weight_kg": 80}
+        """#
+        let w = try JSONDecoder.headwind.decode(WeightHistory.self, from: Data(json.utf8))
+        #expect(w.raw.count == 2 && w.raw[0].scale == true && w.raw[1].changeKg == nil)
+        #expect(w.latestTrendKg == 88.71 && w.goalWeightKg == 80 && w.summary?.changeSinceDietStartKg == nil)
+        #expect(w.milestones?.first?.label == "-5kg")
+        let day = try #require(WeightHistory.day("2026-12-17"))
+        #expect(Calendar.current.component(.day, from: day) == 17)       // midnight here, not the evening before west of Greenwich
+    }
+
+    @Test func theWeightTrendNeedsAPI5AndWeightOn() throws {
+        let ping = { (json: String) in try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)) }
+        #expect(try ping(#"{"api": 5, "features_off": []}"#).hasWeightTrend)
+        #expect(try !ping(#"{"api": 5, "features_off": ["weight"]}"#).hasWeightTrend)
+        #expect(try !ping(#"{"api": 4}"#).hasWeightTrend)
+    }
+
     @Test func decodesOverview() throws {
         let o = try JSONDecoder.headwind.decode(Overview.self, from: fixture("overview"))
         #expect(o.groups.map(\.key) == ["ride", "foot", "Strength"])
@@ -201,6 +225,15 @@ struct UnitsTests {
         #expect(Units.weight(kg: 77.9, unit: "stlb") == "12 st 3.7 lb")
         #expect(Units.weight(kg: 77.9, unit: "kg") == "77.9 kg")
         #expect(Units.weight(kg: 63.5, unit: "stlb") == "10 st 0.0 lb")   // 13.99.. lb must not print as "9 st 14.0 lb"
+    }
+
+    @Test func weightChangesAndAxisLabels() {
+        #expect(Units.weightChange(kg: -0.635, unit: "stlb") == "−1.4 lb")
+        #expect(Units.weightChange(kg: 0.3, unit: "kg") == "+0.3 kg")
+        #expect(Units.weightChange(kg: -0.01, unit: "kg") == "0.0 kg")      // no sign on a change that rounds to nothing
+        #expect(Units.weightAxis(185.5, unit: "stlb") == "13st 3.5")
+        #expect(Units.weightAxis(182, unit: "stlb") == "13st 0")
+        #expect(Units.weightAxis(84, unit: "kg") == "84 kg")
     }
 
     @Test func durations() {
