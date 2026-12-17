@@ -16,6 +16,11 @@ struct PingInfo: Codable, Equatable {
     /// The https address the server is reached on from outside (its Settings → Outside address), or nil when none is set. When it isn't the
     /// address this phone paired with, RootView offers to move there.
     var serverUrl: String?
+    /// What's turned off in the server's Settings → Features, e.g. ["nutrition"]; nil from an older server, which has everything on.
+    var featuresOff: [String]?
+
+    /// GET /api/v1/weight is there (api 5) and Weight isn't switched off.
+    var hasWeightTrend: Bool { (api ?? 0) >= 5 && !(featuresOff ?? []).contains("weight") }
 }
 
 /// GET /api/v1/today: the home screen in one request.
@@ -71,6 +76,60 @@ struct Today: Decodable {
         var trend: Double?
         var unit: String?
         var bodyFat: Double?
+    }
+}
+
+/// GET /api/v1/weight (api 5): the web Weight page's graph for a period (routes/nutrition.weight_graph). Every weight is in kilograms; `unit`
+/// is how the rider shows them (stlb, kg or lb). The trend has a point for every day from the first weigh-in to today, weigh-ins only the days
+/// that have one.
+struct WeightHistory: Decodable {
+    var raw: [WeighIn]
+    var trend: [TrendDay]
+    var unit: String?
+    var dietStartDate: String?
+    var periodStart: String?
+    var periodEnd: String?
+    var summary: Summary?
+    var milestones: [Milestone]?
+    var goalWeightKg: Double?
+
+    struct WeighIn: Decodable, Identifiable {
+        var date: String
+        var kg: Double
+        var source: String?
+        var scale: Bool?
+        var trendKg: Double?
+        /// Against the weigh-in before, even one before the period; nil for the very first.
+        var changeKg: Double?
+        var id: String { date }
+    }
+
+    struct TrendDay: Decodable, Identifiable {
+        var date: String
+        var kg: Double
+        var id: String { date }
+    }
+
+    /// The trend's change over the period, and since the diet start date when one is set.
+    struct Summary: Decodable {
+        var changeKg: Double
+        var periodDays: Int
+        var weeklyRateKg: Double
+        var changeSinceDietStartKg: Double?
+        var dietWeeklyRateKg: Double?
+    }
+
+    /// A line every stone (or 5 kg) below the diet start or the heaviest weigh-in: "-1st", "-5kg".
+    struct Milestone: Decodable {
+        var kg: Double
+        var label: String
+    }
+
+    /// The periods the server takes, as ?period=.
+    enum Period: String, CaseIterable, Identifiable {
+        case week = "W", month = "M", threeMonths = "3M", sixMonths = "6M", year = "Y", all = "ALL"
+        var id: String { rawValue }
+        var label: String { self == .all ? "All" : rawValue }
     }
 }
 

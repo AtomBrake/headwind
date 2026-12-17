@@ -6,7 +6,7 @@ import pytest
 import app as app_module
 import config
 import database
-from services import credentials
+from services import credentials, features
 
 
 class _NoThread:
@@ -87,3 +87,32 @@ def test_milestone_lines_can_be_switched_off_without_touching_the_other_settings
     ws = client.get('/nutrition/api/weight/settings').get_json()
     assert ws['milestoneLines'] is False and ws['unit'] == 'kg' and ws['dietStartDate'] == '2026-01-05'
     assert 'id="wgMilestones"' in client.get('/nutrition/weight').get_data(as_text=True)
+
+
+def _phone(client, monkeypatch):
+    monkeypatch.setattr('services.external_url.https', lambda: 'https://h.example')     # phones pair only with an https address
+    token = client.post('/phones/create', json={'name': 'iPhone', 'server_url': 'https://h.example'}).get_json()['token']
+    return {'Authorization': 'Bearer ' + token}
+
+
+def test_the_phone_gets_the_same_graph_with_the_goal_weight(client, monkeypatch):
+    client.post('/nutrition/api/weight/settings', json={'unit': 'kg', 'goalWeightKg': 80})
+    h = _phone(client, monkeypatch)
+    data = client.get('/api/v1/weight?period=3m', headers=h).get_json()
+    assert data['raw'] == client.get('/nutrition/api/weight/graph?period=3M').get_json()['raw']
+    assert len(data['raw']) == 5 and data['unit'] == 'kg' and data['goal_weight_kg'] == 80
+    assert data['trend'][-1]['date'] == date.today().isoformat()       # the trend runs on to today, past the last weigh-in
+    assert data['summary']['changeKg'] < 0
+    assert client.get('/api/v1/weight?period=10Y', headers=h).status_code == 400
+    assert client.get('/api/v1/weight?end=yesterday', headers=h).status_code == 400
+    assert client.get('/api/v1/ping', headers=h).get_json()['api'] == 5
+
+
+def test_the_phone_weight_follows_the_weight_switch_not_nutritions(client, monkeypatch):
+    h = _phone(client, monkeypatch)
+    client.post('/settings/features', data={'on': [n for n in features.NAMES if n != 'nutrition']})
+    assert client.get('/api/v1/weight', headers=h).status_code == 200
+    assert client.get('/api/v1/today', headers=h).get_json()['weight']['trend'] is not None    # the Today card, with Nutrition off
+    client.post('/settings/features', data={'on': [n for n in features.NAMES if n != 'weight']})
+    r = client.get('/api/v1/weight', headers=h)
+    assert r.status_code == 403 and r.get_json()['feature_off'] == 'weight'
