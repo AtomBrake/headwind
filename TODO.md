@@ -69,7 +69,6 @@ The order: the dev branch and the channels, then the first stable release.
 
 ### Activities and stats
 
-- [ ] **Favourite sports in the iPhone app.** The web's favourites (`services/favourites.py`, Settings → Display) reach the app as `favourite_sports` in `GET /api/v1/ping`, each `{label, icon, group}` or `{label, icon, sport}`, the arguments `GET /api/v1/activities` filters by. The Activities tab could offer them as one-tap filters beside its sport menu.
 
 ### Nutrition
 

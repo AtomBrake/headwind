@@ -1,6 +1,10 @@
 {
     "api": 3,
     "calorie_adjust_pct": 0.0,
+    "favourite_sports": [
+        {"group": "ride", "icon": "🚴", "label": "Rides"},
+        {"icon": "🏃", "label": "Run", "sport": "Run"}
+    ],
     "ok": true,
     "rider": "Tom",
     "server_time": "2026-10-17T18:46:58+01:00",
