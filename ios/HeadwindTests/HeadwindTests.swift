@@ -64,6 +64,21 @@ struct DecodingTests {
         #expect(ping.serverUrl == "https://headwind.example.com")
     }
 
+    @Test func favouriteSportsAreTheActivityListsFilters() throws {
+        let ping = try JSONDecoder.headwind.decode(PingInfo.self, from: fixture("ping"))
+        let favs = try #require(ping.favouriteSports)
+        #expect(favs.map(\.id) == ["group:ride", "sport:Run"])
+        #expect(favs.compactMap { ActivityFilter.query($0.id) } == [URLQueryItem(name: "group", value: "ride"), URLQueryItem(name: "sport", value: "Run")])
+        #expect(favs[0].title == "\u{1F6B4} Rides")
+        // Kept between launches as Session keeps the ping, with the plain coder
+        let kept = try JSONDecoder().decode(PingInfo.self, from: JSONEncoder().encode(ping))
+        #expect(kept.favouriteSports == favs)
+        // Every sport, and nothing from a malformed filter
+        #expect(ActivityFilter.query("") == nil && ActivityFilter.query("group:") == nil && ActivityFilter.query("only:Run") == nil)
+        // An older server sends none
+        #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(#"{"api": 6}"#.utf8)).favouriteSports == nil)
+    }
+
     @Test func decodesToday() throws {
         let today = try JSONDecoder.headwind.decode(Today.self, from: fixture("today"))
         #expect(today.goals?.cal == 2400)

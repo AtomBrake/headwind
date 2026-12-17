@@ -11,7 +11,8 @@ struct ActivitiesView: View {
     @State private var error: AppError?
     @State private var loading = false
     @State private var query = ""
-    @State private var group = ""
+    /// The sport filter (ActivityFilter): "" for every sport, "group:ride", "sport:Run". Set from the toolbar's Sport menu or a favourite's chip.
+    @State private var filter = ""
     @State private var selection: ActivityItem?
     /// "" for your own, a friend's rider id, or "all": sent as ?rider=.
     @AppStorage("activities-whose") private var whose = ""
@@ -40,15 +41,23 @@ struct ActivitiesView: View {
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
-                            Picker("Sport", selection: $group) {
+                            Picker("Sport", selection: $filter) {
                                 Text("Every sport").tag("")
-                                Label("Rides", systemImage: "bicycle").tag("ride")
-                                Label("On foot", systemImage: "figure.run").tag("foot")
-                                Label("Swims", systemImage: "figure.pool.swim").tag("swim")
-                                ForEach(["Strength", "HIIT", "Yoga"], id: \.self) { Label($0, systemImage: ActivitySport.systemImage($0)).tag($0) }
+                                Label("Rides", systemImage: "bicycle").tag("group:ride")
+                                Label("On foot", systemImage: "figure.run").tag("group:foot")
+                                Label("Swims", systemImage: "figure.pool.swim").tag("group:swim")
+                                ForEach(Self.menuSports, id: \.self) { Label($0, systemImage: ActivitySport.systemImage($0)).tag("group:\($0)") }
+                            }
+                            // The favourites the menu doesn't already have (Walks and hikes, Water sports, one sport), so it shows which is
+                            // chosen: a picker of their own on the same filter, under a divider, as their emoji don't line up with the symbols.
+                            let more = favourites.filter { !Self.menuFilters.contains(Self.tag($0)) }
+                            if !more.isEmpty {
+                                Section {
+                                    Picker("Favourites", selection: $filter) { ForEach(more) { Text($0.title).tag(Self.tag($0)) } }
+                                }
                             }
                         } label: {
-                            Label("Sport", systemImage: group.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                            Label("Sport", systemImage: filter.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                         }
                     }
                 }
@@ -69,7 +78,11 @@ struct ActivitiesView: View {
             }
         }
         .searchable(text: $query, prompt: "Name or place")
-        .task(id: "\(whose)|\(group)|\(query)") {
+        .onChange(of: favourites) {
+            // A favourite unpicked on the web since: back to every sport rather than a filter nothing shows as chosen
+            if !filter.isEmpty, !Self.menuFilters.contains(filter), !favourites.contains(where: { Self.tag($0) == filter }) { filter = "" }
+        }
+        .task(id: "\(whose)|\(filter)|\(query)") {
             if friends == nil { await loadFriends() }
             // Typing: wait for a pause before asking the server.
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
@@ -78,8 +91,47 @@ struct ActivitiesView: View {
         }
     }
 
+    /// The toolbar menu's own filters: a favourite that is one of them isn't listed in the menu a second time.
+    private static let menuSports = ["Strength", "HIIT", "Yoga"]
+    private static let menuFilters = Set(["group:ride", "group:foot", "group:swim"] + menuSports.map { "group:\($0)" })
+
+    /// A favourite's filter: the menu's own for a sport the menu has (Yoga, the same activities either way), so the two light up together.
+    private static func tag(_ f: FavouriteSport) -> String {
+        if let s = f.sport, menuSports.contains(s) { return "group:\(s)" }
+        return f.id
+    }
+
+    private var favourites: [FavouriteSport] { session.favouriteSports }
+
+    /// The favourite sports picked on the web, a tap each: one tap shows only that sport, a second shows every sport again.
+    private var favouritesRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(favourites) { f in
+                    let on = filter == Self.tag(f)
+                    Button { filter = on ? "" : Self.tag(f) } label: {
+                        Text(f.title)
+                            .font(.subheadline.weight(on ? .semibold : .regular))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(on ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(on ? Color.white : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(f.label)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("favourite-\(f.id)")
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowSeparator(.hidden)
+    }
+
     private var list: some View {
         List(selection: $selection) {
+            if !favourites.isEmpty { favouritesRow }
             if let error, items.isEmpty {
                 ContentUnavailableView {
                     Label("Couldn't reach Headwind", systemImage: "wifi.exclamationmark")
@@ -100,6 +152,7 @@ struct ActivitiesView: View {
             if loading { ProgressView().frame(maxWidth: .infinity) }
         }
         .refreshable {
+            await session.refreshInfo()                     // favourites picked on the web since
             await loadFriends()
             await load(reset: true)
         }
@@ -131,7 +184,7 @@ struct ActivitiesView: View {
         loading = true
         defer { loading = false }
         var q = [URLQueryItem(name: "offset", value: String(reset ? 0 : items.count)), URLQueryItem(name: "limit", value: String(Self.pageSize))]
-        if !group.isEmpty { q.append(URLQueryItem(name: "group", value: group)) }
+        if let f = ActivityFilter.query(filter) { q.append(f) }
         if !query.isEmpty { q.append(URLQueryItem(name: "q", value: query)) }
         if !whose.isEmpty { q.append(URLQueryItem(name: "rider", value: whose)) }
         do throws(AppError) {

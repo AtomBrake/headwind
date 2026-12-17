@@ -18,6 +18,9 @@ struct PingInfo: Codable, Equatable {
     var serverUrl: String?
     /// What's turned off in the server's Settings → Features, e.g. ["nutrition"]; nil from an older server, which has everything on.
     var featuresOff: [String]?
+    /// The favourite sports picked on the web (Settings → Display), in their order, as one-tap filters on the Activities tab; nil from an
+    /// older server, empty when none are picked.
+    var favouriteSports: [FavouriteSport]?
 
     /// GET /api/v1/weight is there (api 5) and Weight isn't switched off.
     var hasWeightTrend: Bool { (api ?? 0) >= 5 && isOn(.weight) }
@@ -28,6 +31,30 @@ struct PingInfo: Codable, Equatable {
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
+}
+
+/// A favourite sport (services/favourites.py): a family of sports (group, "ride", "run", "water", ...) or one sport ("Run", runs without the
+/// trail runs), which GET /api/v1/activities takes as group= or sport=. The icon is an emoji.
+struct FavouriteSport: Codable, Equatable, Hashable, Identifiable, Sendable {
+    var label: String
+    var icon: String?
+    var group: String?
+    var sport: String?
+
+    /// The Activities tab's filter for it: "group:ride" or "sport:Run" (ActivityFilter).
+    var id: String { group.map { "group:\($0)" } ?? "sport:\(sport ?? "")" }
+    /// Its emoji and name, for its chip and the Sport menu: "🚴 Rides".
+    var title: String { [icon, label].compactMap { $0 }.joined(separator: " ") }
+}
+
+/// The Activities tab's sport filter, one string so the toolbar menu and the favourites row agree on what's chosen: "" for every sport,
+/// "group:<family or stat group>" or "sport:<sport>". It becomes GET /api/v1/activities' group= or sport=.
+enum ActivityFilter {
+    static func query(_ filter: String) -> URLQueryItem? {
+        let parts = filter.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, !parts[1].isEmpty, ["group", "sport"].contains(parts[0]) else { return nil }
+        return URLQueryItem(name: parts[0], value: parts[1])
+    }
 }
 
 /// The switches in the server's Settings → Features (services/features.py) that the app has screens for. A screen whose feature is off isn't
