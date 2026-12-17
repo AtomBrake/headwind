@@ -399,6 +399,12 @@ body {
 .pick-name { color: var(--accent); font-weight: 600; font-size: 0.875rem; display: flex; align-items: center; gap: 0.35rem; margin-right: 1rem; }
 .pick-name i { width: 0.6rem; height: 0.6rem; border-radius: 50%; flex-shrink: 0; }
 .pick-sub { color: var(--text-muted); font-size: 0.75rem; }
+/* The Data page's activity heatmap (static/js/analytics.js): a day with activity can be clicked, and its box lists that day's activities */
+#calendar { position: relative; }
+.heat-day { cursor: pointer; }
+.heat-day:hover, .heat-day.picked { outline: 2px solid var(--text); outline-offset: 1px; }
+.heat-box { position: absolute; z-index: 5; width: 280px; max-width: calc(100% - 16px); max-height: 300px; overflow-y: auto; padding: 0.6rem 0.75rem;
+            background: var(--main-bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
 .charts-col {
   display: flex;
   flex-direction: column;
