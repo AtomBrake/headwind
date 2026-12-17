@@ -959,6 +959,8 @@ def _every_start(db):
     rebuilt = {t: heavy_last(db, t, cols) for t, cols in HEAVY_COLUMNS.items()}
     from services.tracks import ensure_schema as _tracks_schema
     _tracks_schema(db)
+    from services.uplift import ensure_schema as _uplift_schema
+    _uplift_schema(db)                                  # which activities might be uplift days, with triggers on Activity
     from services.trail import ensure_schema as _trail_schema
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.data_version import ensure_schema as _data_version_schema

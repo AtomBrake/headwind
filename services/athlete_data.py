@@ -60,6 +60,7 @@ OWNED = {
     'SportEffort': (_ACT,),
     'SegmentEffort': (_ACT,),
     'SportGuess': (_ACT,),
+    'UpliftGuess': (_ACT,),
     'StravaGear': (_ACT,),
     'TrailPending': (_ACT,),
     'ImportSeen': (_ACT, _BIN),
