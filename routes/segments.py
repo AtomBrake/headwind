@@ -200,8 +200,43 @@ def index():
     tabs = [{'family': f, 'label': SEGMENT_FAMILY_LABELS[f], 'icon': SEGMENT_FAMILY_ICONS[f], 'n': counts.get(f, 0)} for f in SEGMENT_FAMILIES]
     only_links = _only_links('segments.index', only, sport='ride') if sport == 'ride' else []
     held = segment_sources.holders(db, [s['id'] for s in segs])          # who has each: "Yours and Sam's", "From Sam and Alex"
+    # The map's Whose boxes: Mine, when any listed is ours, and each friend who sends any of them; none when everything listed is ours
+    friends = sorted({f for h in held.values() for f in h['friends']}, key=lambda f: f[1].lower())
+    whose_boxes = ([('me', 'Mine')] if any(h['mine'] for h in held.values()) else []) + [(f'f{i}', f'{n}’s') for i, n in friends]
     return render_template('segments.html', segments=segs, kom_map=kom_map, sport=sport, tabs=tabs, only=only, only_links=only_links,
-                           held=held)
+                           held=held, whose_boxes=whose_boxes if friends else [], page={'sport': sport, **_centre()})
+
+
+def _centre():
+    """Where the map starts before the lines arrive: the middle of the activities shown, else Britain."""
+    c = query_db(f'SELECT AVG(startLat) AS lat, AVG(startLng) AS lng FROM Activity WHERE startLat IS NOT NULL AND startLng IS NOT NULL '
+                 f'AND {whose.shown()}', one=True)
+    return {'lat': (c['lat'] if c and c['lat'] else 54.0), 'lng': (c['lng'] if c and c['lng'] else -2.0)}
+
+
+MAP_TOL_M = 4           # how far the overview's line may stray from the segment's: a short segment keeps its bends
+
+
+@bp.route('/segments/lines')
+def lines():
+    """{lines: {id: [[lat, lng], ...]}, straight: [id, ...]} for the Segments page's map: each segment of the family (?sport=, ride by default)
+    simplified to MAP_TOL_M and rounded to 5 places (about a metre). One with no shape stored is its start and finish, listed in straight, which
+    the map draws dashed."""
+    from services import tracks
+    sport = request.args.get('sport')
+    sport = 'foot' if sport == 'run' else (sport if sport in SEGMENT_FAMILIES else 'ride')
+    out, straight = {}, []
+    for s in get_db().execute("SELECT id, startLat, startLng, endLat, endLng, polyline FROM Segment "
+                              "WHERE COALESCE(sport, 'ride') = ? AND COALESCE(challengeOnly, 0) = 0", [sport]):
+        pts = clean_polyline(s['polyline']) if s['polyline'] else None
+        if not pts:
+            a, b = valid_coord(s['startLat'], s['startLng']), valid_coord(s['endLat'], s['endLng'])
+            if not (a and b):
+                continue
+            pts = [a, b]
+            straight.append(s['id'])
+        out[s['id']] = [[round(p[0], 5), round(p[1], 5)] for p in tracks.simplify(pts, MAP_TOL_M)]
+    return jsonify(lines=out, straight=straight)
 
 
 @bp.route('/segments/create', methods=['POST'])

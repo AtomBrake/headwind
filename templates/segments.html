@@ -3,6 +3,35 @@
 {% block title %}Segments{% endblock %}
 {% block page_title %}Segments{% endblock %}
 
+{% block head %}
+  {% include '_maps.html' %}
+  <style>
+    #segmentsMap { height: 420px; border-radius: 0.5rem; }
+    #segmentsMap.seg-hover { cursor: pointer; }
+    .segs-map-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; margin-top: 0.5rem; }
+    .seg-key { display: inline-block; width: 1.1rem; height: 0; border-top: 3px solid; vertical-align: middle; margin: 0 0.2rem 0 0.5rem; }
+    .seg-pick { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; }
+    .seg-pick li { padding: 0.15rem 0; }
+    .seg-pick .hint { margin-left: 0.35rem; }
+    .seg-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.75rem; padding: 0.75rem 1rem;
+                   border-bottom: 1px solid var(--border); }
+    .seg-filters > label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.8rem; color: var(--text-muted); }
+    .seg-filters input[type=search] { min-width: 14rem; }
+    .seg-filters .check { display: inline-flex; flex-direction: row; align-items: center; gap: 0.35rem; padding-bottom: 0.4rem;
+                          font-size: 0.875rem; color: var(--text); }
+    .seg-filters fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 0.75rem; align-items: flex-end; }
+    .seg-filters legend { font-size: 0.8rem; color: var(--text-muted); padding: 0; margin-bottom: 0.15rem; }
+    .seg-filters .count { margin-left: auto; padding-bottom: 0.4rem; }
+    .seg-filters [hidden] { display: none; }
+    tr.lit > td { background: var(--hover-tint); }
+    @media (max-width: 700px) {
+      #segmentsMap { height: 300px; }
+      .seg-filters .count { margin-left: 0; }
+      .seg-filters input[type=search] { min-width: 0; width: 100%; }
+    }
+  </style>
+{% endblock %}
+
 {% block topbar_actions %}
   <button class="btn btn-secondary" id="scanBtn" data-click="scanAll()">Rescan all activities</button>
 {% endblock %}
@@ -36,9 +65,36 @@
   </p>
 </div>
 {% else %}
+<script type="application/json" id="segmentsData">{{ page | tojson }}</script>
+<div class="card">
+  <div id="segmentsMap" role="region" aria-label="Map of the segments in the table"></div>
+  <div class="segs-map-foot hint">
+    <span>Every segment in the table below. Click a line to open its segment; zoom and drag the map, and the table lists the ones in view.
+      {% if whose_boxes %}<span class="seg-key" style="border-color:var(--accent);"></span>Yours
+      <span class="seg-key" style="border-color:var(--info);"></span>Only a friend’s{% endif %}</span>
+    <a href="#" data-click="fitShown(true)">Fit the map to them all</a>
+  </div>
+</div>
+
 <div class="card" style="padding:0; overflow:hidden;">
+  <div class="seg-filters">
+    <label>Find
+      <input type="search" id="fName" placeholder="Part of a name" data-input="applyFilters()"></label>
+    {% if whose_boxes %}
+    <fieldset id="fWhose">
+      <legend>Whose</legend>
+      {% for v, l in whose_boxes %}
+      <label class="check"><input type="checkbox" value="{{ v }}" checked data-change="applyFilters()"> {{ l }}</label>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+    <label class="check"><input type="checkbox" id="fView" checked data-change="applyFilters()"> Only in the map's view</label>
+    <button type="button" class="btn btn-secondary btn-sm" id="fClear" data-click="clearFilters()" hidden>Clear</button>
+    <span class="hint count" id="fCount" aria-live="polite"></span>
+  </div>
+  <p class="hint" id="fNone" style="padding:1rem;" hidden>No segments here: zoom out or move the map, or change the filters.</p>
   <div class="table-wrap">
-  <table class="table flush sortable">
+  <table class="table flush sortable" id="segmentsTable">
     <thead>
       <tr>
         <th>Segment</th>
@@ -51,12 +107,13 @@
     <tbody>
       {% for s in segments %}
       {% set koms = kom_map.get(s.id, []) %}
-      <tr>
+      {% set h = held.get(s.id) %}
+      <tr data-seg="{{ s.id }}" data-find="{{ s.name | lower }}"
+          data-whose="{{ 'me' if not h or h.mine }}{% if h %}{% for f in h.friends %} f{{ f[0] }}{% endfor %}{% endif %}">
         <td data-sort="{{ s.name }}">
           <div style="font-weight:600;">
             <a href="{{ url_for('segments.detail', sid=s.id, only=only) }}">{{ s.name }}</a>
             {% if s.private %}<span title="Private: not sent to your friends" aria-label="Private" style="font-size:0.8rem;">🔒</span>{% endif %}
-            {% set h = held.get(s.id) %}
             {% if h and h.label %}
             <span style="font-size:0.7rem; font-weight:400; background:var(--accent-soft);
                          color:var(--accent); border:1px solid var(--accent-line);

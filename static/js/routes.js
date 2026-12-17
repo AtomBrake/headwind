@@ -82,7 +82,10 @@ function fitShown(all) {
     if (near.length) ids = near;
   }
   var b = null;
-  ids.forEach(function (id) { b = b ? b.extend(layers[id].getBounds()) : L.latLngBounds(layers[id].getBounds()); });
+  ids.forEach(function (id) {
+    var lb = layers[id].getBounds();                    // a copy to extend: extending the layer's own would move the line's bounds
+    b = b ? b.extend(lb) : L.latLngBounds(lb.getSouthWest(), lb.getNorthEast());
+  });
   if (b && b.isValid()) map.fitBounds(b, { padding: [20, 20], maxZoom: 14 });
   return false;
 }
