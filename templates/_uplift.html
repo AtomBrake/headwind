@@ -82,12 +82,14 @@
   </details>
 </div>
 {% elif up.suggest %}
-<div class="card" id="upliftCard" style="margin-bottom:1.5rem; padding:.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
-  <strong>An uplift day?</strong> {{ lifts | length }} of the climbs, {{ lifts | sum(attribute='gain_m') | fmt_elev }} in all, went up at lift or van speed.
-  Counted as an uplift day, they're left out of the moving time, distance, climb, speed, calories and segment times, and the day shows as runs.
-  <div style="display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.6rem;">
-    <form method="POST" action="{{ act_url }}" style="margin:0;"><button class="btn btn-primary btn-sm" type="submit" name="action" value="yes">Count it as an uplift day</button></form>
-    <form method="POST" action="{{ act_url }}" style="margin:0;"><button class="btn btn-secondary btn-sm" type="submit" name="action" value="no">It wasn't</button></form>
+{# At the top of the page with "This ride looks wrong" (activity.html), in its style: a question waiting for an answer #}
+<div class="card" id="upliftCard" style="margin-bottom:1rem; padding:0.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
+  <div style="font-weight:600; margin-bottom:0.25rem;">{{ 'A day on the lifts?' if snow else 'This looks like an uplift day' }}</div>
+  <div class="hint">{{ lifts | length }} of the climbs, {{ lifts | sum(attribute='gain_m') | fmt_elev }} in all, went up at lift or van speed, so the figures below count them as {{ noun }}.
+    Counted as an uplift day, they're left out of the moving time, distance, climb, speed, calories and segment times, and the day shows as runs.</div>
+  <div style="margin-top:0.6rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
+    <form method="POST" action="{{ act_url }}" style="margin:0;"><button class="btn btn-secondary" type="submit" name="action" value="yes">Count it as an uplift day</button></form>
+    <form method="POST" action="{{ act_url }}" style="margin:0;"><button class="btn btn-secondary" type="submit" name="action" value="no">It wasn't, keep it as it is</button></form>
   </div>
   <details style="margin-top:.6rem;">
     <summary style="cursor:pointer;">Pick the lifts yourself</summary>

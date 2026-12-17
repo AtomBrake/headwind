@@ -88,6 +88,8 @@
 </div>
 {% endif %}
 
+{% if uplift and uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# "An uplift day?": a question to answer, so at the top with the other warnings #}
+
 {% if friend %}
 <div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">
   <strong>{{ friend.name }}'s {{ 'ride' if is_ride else 'activity' }}</strong>, synced from <a href="{{ url_for('friends.index') }}">their instance</a> on
@@ -412,7 +414,7 @@
 
 </div>
 
-{% if uplift %}{% include '_uplift.html' %}{% endif %}{# a bike park or ski day: its lifts left out, and its runs (services/uplift.py) #}
+{% if uplift and not uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# a bike park or ski day: its lifts left out, and its runs (services/uplift.py); the question is at the top #}
 
 <!-- Weather -->
 {% if (activity.weatherSummary or not is_workout) and not is_virtual %}{# a virtual ride had no weather: its track is in a Zwift world #}

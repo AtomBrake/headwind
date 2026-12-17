@@ -71,6 +71,16 @@
   {% endif %}
 </div>
 {% endif %}
+{% if uplift_days %}
+<div class="card" id="upliftCheck" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
+  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
+    <strong>Uplift days to check</strong>
+    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(uplift_days) }} activit{{ 'y' if uplift_days == 1 else 'ies' }} climbed at lift or van speed.
+      Counted as uplift days, the lifts are left out of {{ 'its' if uplift_days == 1 else 'their' }} moving time, distance, climb, speed and calories.</span>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', uplift='maybe', rider=active_rider.id if active_rider and not active_rider.isDefault else None) }}">Check {{ 'it' if uplift_days == 1 else 'them' }}</a>
+  </div>
+</div>
+{% endif %}
 {% set endpoint = 'dashboard.dashboard' %}{% include '_rider_buttons.html' %}
 
 <div class="page-greeting" style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">

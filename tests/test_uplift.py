@@ -253,16 +253,18 @@ def test_changing_it_to_a_walk_puts_the_figures_back_first(app):
 
 def test_the_page_offers_it_then_shows_the_runs_and_the_lifts(client, app):
     page = client.get('/activities/park').get_data(as_text=True)
-    assert 'An uplift day?' in page and 'Count it as an uplift day' in page
+    assert 'This looks like an uplift day' in page and 'Count it as an uplift day' in page
+    assert page.index('id="upliftCard"') < page.index('id="typeCard"')             # asked at the top, with the other warnings
     r = client.post('/activities/park/uplift', data={'action': 'yes'})
     assert r.status_code == 302 and r.headers['Location'].endswith('/activities/park#upliftCard')
     page = client.get('/activities/park').get_data(as_text=True)
     assert 'Uplift day' in page and 'upliftRuns' in page and 'Not an uplift day' in page
+    assert page.index('id="upliftCard"') > page.index('id="typeCard"')             # counted: the runs, further down
     with app.app_context():
         assert _row(database.get_db(), 'park')['uplift'] == 1
     client.post('/activities/park/uplift', data={'action': 'no'})
     page = client.get('/activities/park').get_data(as_text=True)
-    assert 'An uplift day?' not in page and 'A bike park or uplift day?' in page     # not offered again, but still there to tick
+    assert 'This looks like an uplift day' not in page and 'A bike park or uplift day?' in page     # not offered again, but still there to tick
 
 
 def test_the_athlete_picks_the_lifts(client, app):
@@ -275,9 +277,20 @@ def test_the_athlete_picks_the_lifts(client, app):
         assert json.loads(r['upliftSpans']) == [[first['t0'], first['t1']]]
 
 
+def test_the_dashboard_lists_the_ones_to_check(client, app):
+    with app.app_context():
+        assert uplift.pending(database.get_db()) == 0                   # no guesses made yet: nothing to say
+        uplift.fill(database.get_db())
+        assert uplift.pending(database.get_db(), 1) == 1 and uplift.pending(database.get_db(), 2) == 0
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert 'Uplift days to check' in page and '1 activity climbed at lift or van speed' in page and 'uplift=maybe' in page
+    client.post('/activities/park/uplift', data={'action': 'no'})
+    assert 'Uplift days to check' not in client.get('/dashboard').get_data(as_text=True)
+
+
 def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
     page = client.get('/activities/trail').get_data(as_text=True)
-    assert 'An uplift day?' not in page and 'A bike park or uplift day?' in page
+    assert 'This looks like an uplift day' not in page and 'A bike park or uplift day?' in page
 
 
 def test_the_runs_offer_a_segment_and_one_made_names_them(client, app):

@@ -5,6 +5,9 @@
 ### Added
 - **An Android app has been started, in `android/`.** It isn't released yet, and has no APK: its name and app ID wait on the project's new name. So far it pairs with your Headwind by the **Phones** page's QR code, a `headwind://pair` link or the address and token typed in, keeps the token sealed on the phone, and lists every activity, paged, searched and filtered by sport and by whose, with Settings to unpair. It's written in Kotlin with Jetpack Compose on the same phone API as the iPhone app, which it's to match feature for feature (the table in `android/README.md`); `android/README.md` says how to build it and try it against a server on your computer.
 
+### Changed
+- **An uplift day waiting to be answered is easier to spot.** The **An uplift day?** question sat halfway down the activity's page, under the charts. It's now at the top, styled like **This ride looks wrong**: **This looks like an uplift day** (or **A day on the lifts?** on a ski day), saying how many climbs went up at lift or van speed and that the figures count them until you say. The dashboard also has **Uplift days to check**, beside **Sports to check**, with how many rides and ski days haven't been answered and **Check them** for the Activities page's **Might be uplift days** list. A day counted as one, or one you've said wasn't, keeps its card where it was.
+
 ## [1.0.0-beta.2] - 2026-12-17
 
 ### Added
