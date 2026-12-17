@@ -458,6 +458,7 @@ new Chart(document.getElementById('dowChart'), {
           const ds = ymd(cd), mi = heatmap[ds] || 0;
           c.style.background = heatColor(mi);
           c.title = mi > 0 ? `${fmtDate(ds)}: ${HEAT_UNIT === 'min' ? mi + ' min' : mi.toFixed(1) + ' ' + HEAT_UNIT}` : fmtDate(ds);
+          if (mi > 0) { c.dataset.day = ds; c.className = 'heat-day'; }   // a click opens the day's box (dayBox, below)
         }
         col.appendChild(c);
       }
@@ -467,11 +468,94 @@ new Chart(document.getElementById('dowChart'), {
     inner.appendChild(monthRow);
     inner.appendChild(row);
     wrap.appendChild(inner);
+    closeDay();
     container.appendChild(wrap);
     wrap.scrollLeft = wrap.scrollWidth;                                    // open at the most recent end
+    wrap.addEventListener('scroll', closeDay, {passive: true});            // the box would otherwise float away from its square
+    grid.addEventListener('click', e => {
+      const cell = e.target.closest('.heat-day');
+      if (!cell || cell === openCell) { closeDay(); return; }
+      openDay(cell);
+    });
     const legend = document.getElementById('heatLegendNote');
     if (legend) legend.textContent = 'Each square is a day (' + (HEAT_UNIT === 'min' ? 'minutes of activity' : UNITS.distWord) + '). Scroll sideways for earlier years.';
   };
+
+  // A click on a day with activity: a box under its square listing that day's activities (GET /data/day, with the page's athlete and sport
+  // filter), each linking to its page, as a click on the map heatmap does. A click outside it, Esc, or a scroll of the calendar closes it.
+  const card = document.getElementById('calendar');
+  const box = document.createElement('div');
+  box.className = 'heat-box';
+  box.hidden = true;
+  card.appendChild(box);
+  const dayCache = {};
+  let openCell = null;
+
+  function closeDay() {
+    box.hidden = true;
+    if (openCell) openCell.classList.remove('picked');
+    openCell = null;
+  }
+
+  function place(cell) {                                                  // below the square, kept inside the card; above it if there's no room
+    const cr = card.getBoundingClientRect(), r = cell.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left - cr.left + CELL / 2 - box.offsetWidth / 2, card.clientWidth - box.offsetWidth - 8));
+    let top = r.bottom - cr.top + 6;
+    if (top + box.offsetHeight > card.clientHeight && r.top - cr.top - box.offsetHeight - 6 > 0) top = r.top - cr.top - box.offsetHeight - 6;
+    box.style.left = left + 'px';
+    box.style.top = top + 'px';
+  }
+
+  function fill(ds, data) {
+    box.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'pick-head';
+    const n = data ? data.activities.length : 0;
+    head.textContent = fmtDate(ds) + (data ? ' · ' + n + (n === 1 ? ' activity' : ' activities') : '');
+    box.appendChild(head);
+    if (!data) {
+      const wait = document.createElement('div');
+      wait.className = 'pick-sub';
+      wait.textContent = 'Loading…';
+      box.appendChild(wait);
+      return;
+    }
+    data.activities.forEach(act => {
+      const a = document.createElement('a'), name = document.createElement('span'), sub = document.createElement('span');
+      a.className = 'pick-item';
+      a.href = '/activities/' + encodeURIComponent(act.id);
+      name.className = 'pick-name';
+      name.textContent = act.name;
+      sub.className = 'pick-sub';
+      sub.textContent = act.sub;
+      a.append(name, sub);
+      box.appendChild(a);
+    });
+  }
+
+  function openDay(cell) {
+    closeDay();
+    const ds = cell.dataset.day;
+    openCell = cell;
+    cell.classList.add('picked');
+    fill(ds, dayCache[ds]);
+    box.hidden = false;
+    place(cell);
+    if (dayCache[ds]) return;
+    const q = new URLSearchParams(location.search);
+    q.set('date', ds);
+    fetch('/data/day?' + q).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(data => {
+      dayCache[ds] = data;
+      if (openCell === cell) { fill(ds, data); place(cell); }
+    }).catch(() => {
+      if (openCell !== cell) return;
+      box.lastChild.textContent = 'Couldn\'t load this day.';
+    });
+  }
+
+  document.addEventListener('click', e => { if (!box.hidden && !box.contains(e.target) && !e.target.closest('.heat-day')) closeDay(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDay(); });
+  window.addEventListener('resize', closeDay);
 
   renderHeatmap();
 })();

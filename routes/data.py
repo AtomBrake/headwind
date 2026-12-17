@@ -330,6 +330,40 @@ def index():
     )
 
 
+@bp.route('/data/day')
+def day():
+    """One day of the activity heatmap, for the box a click on its square opens: {date, activities: [{id, name, sport, sub}]}, the athlete's and the
+    sports the page shows (the same ?rider= and sport filter), in the order they started. `sub` is a line already in the athlete's units:
+    start time, distance (not for a timed-only sport), moving time and climbing (not on the water)."""
+    from datetime import date as _date
+
+    from routes.dashboard import _riders
+    from services import sports, units
+    from services.sport_filter import SportFilter
+    d = request.args.get('date', '')
+    try:
+        _date.fromisoformat(d)
+    except ValueError:
+        return jsonify({'error': 'date must be YYYY-MM-DD'}), 400
+    _, _, rid = _riders(request.args)
+    fclause, fparams = SportFilter(get_db(), rid, request.args).sql()
+    rows = query_db(f"SELECT id, name, sportType, startDateLocal, distance, movingTime, totalElevationGain FROM Activity "
+                    f"WHERE riderId=? AND {fclause} AND date(startDateLocal)=? ORDER BY startDateLocal", [rid] + fparams + [d])
+    out = []
+    for r in rows:
+        bits = [(r['startDateLocal'] or '')[11:16]]
+        if r['distance'] and r['sportType'] not in sports.NO_DISTANCE:
+            bits.append(units.fmt_dist(r['distance']))
+        if r['movingTime']:
+            h, m = divmod(round(r['movingTime'] / 60), 60)
+            bits.append(f'{h}h {m:02d}m' if h else f'{m} min')
+        if (r['totalElevationGain'] or 0) >= 1 and sports.has_climbing(r['sportType']):
+            bits.append(units.fmt_elev(r['totalElevationGain']) + ' up')
+        out.append({'id': r['id'], 'name': r['name'] or sports.label(r['sportType']), 'sport': sports.label(r['sportType']),
+                    'sub': ' · '.join(b for b in [sports.label(r['sportType'])] + bits if b)})
+    return jsonify({'date': d, 'activities': out})
+
+
 def _hms(secs):
     secs = int(secs or 0)
     h, m, sec = secs // 3600, secs % 3600 // 60, secs % 60
