@@ -58,7 +58,7 @@ ALLOWED_WRITES = {
 }
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
-    'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
+    'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.avatar', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
     'friends.connect_relay', 'friends.connect_answer',
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',

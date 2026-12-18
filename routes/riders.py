@@ -697,28 +697,19 @@ def upload_avatar(rid):
         log.warning('Avatar upload aborted: file is empty filename=%r mime=%r', f.filename, f.mimetype)
         return redirect(url_for('riders.detail', rid=rid))
 
-    avatar_dir = _avatar_dir()
-    os.makedirs(avatar_dir, exist_ok=True)
-
-    # Whatever Pillow can read, resized to max 256x256 and saved as JPEG: the type it came as doesn't matter
+    # Whatever Pillow can read, resized to max 256x256 and saved as JPEG: the type it came as doesn't matter. Named by its hash
+    # (services/friend_avatars.py), so a browser shows the new one and a friend's Headwind sees it changed.
+    db = get_db()
     try:
-        from PIL import Image
-        import io
-        img = Image.open(io.BytesIO(data)).convert('RGB')
-        img.thumbnail((256, 256), Image.LANCZOS)
-        filename = f'rider_{rid}.jpg'
-        save_path = os.path.join(avatar_dir, filename)
-        img.save(save_path, 'JPEG', quality=88)
+        from services import friend_avatars
+        filename = friend_avatars.save(db, rid, data)
     except Exception as e:
         # Never store the raw upload: an unparseable image may be active content (SVG/HTML) served same-origin
         log.warning('Avatar rejected, not a decodable image: %s', e)
         flash('That picture is too large (over 50 megapixels).' if limits.image_too_large(e) else 'That file is not a picture Headwind can read.', 'error')
         return redirect(url_for('riders.detail', rid=rid))
 
-    log.info('Avatar saved to %s', save_path)
-
-    db = get_db()
-    db.execute('UPDATE Rider SET avatarPath=? WHERE id=?', [filename, rid])
+    log.info('Avatar saved as %s', filename)
     db.commit()
     log.warning('Avatar DB updated: rid=%s avatarPath=%s', rid, filename)
     return redirect(url_for('riders.detail', rid=rid))

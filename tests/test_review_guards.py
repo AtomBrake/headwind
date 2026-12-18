@@ -3,6 +3,7 @@ Recently deleted's restore and empty leave a leftover athlete's alone (the list 
 picture here (friend sync would put theirs back); the named-storm check claims and gives back only the owner's rides; and a friend's food photo
 is checked against the feed with one query. Full app with the leftover, friend and owner of test_leftover_athletes, throwaway DB."""
 import io
+import re
 from datetime import date
 
 import pytest
@@ -95,7 +96,8 @@ def test_the_owner_and_a_leftover_still_can(client):
         assert client.post(f'/athletes/{rid}/edit', data={'name': f'New {rid}'}).status_code == 302
         up = client.post(f'/athletes/{rid}/avatar', data={'avatar': (io.BytesIO(_png()), 'a.png')}, content_type='multipart/form-data')
         assert up.status_code == 302
-        assert tuple(_q(client, 'SELECT name, avatarPath FROM Rider WHERE id=?', [rid])[0]) == (f'New {rid}', f'rider_{rid}.jpg')
+        name, path = _q(client, 'SELECT name, avatarPath FROM Rider WHERE id=?', [rid])[0]
+        assert name == f'New {rid}' and re.fullmatch(rf'rider_{rid}_[0-9a-f]{{16}}\.jpg', path)      # named by its hash (services/friend_avatars.py)
 
 
 def test_an_svg_avatar_is_refused(client):

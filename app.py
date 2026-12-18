@@ -518,7 +518,7 @@ def create_app():
     # ── Auth guard ───────────────────────────────────────────────
     _PUBLIC = {'login.login_page', 'login.logout', 'static', 'demo.counter', 'demo.health',
                'friends.feed', 'friends.riders_list', 'import_rides.api_upload_ride',
-               'friends.foods_feed', 'friends.food_image', 'avatar_files',
+               'friends.foods_feed', 'friends.food_image', 'friends.avatar', 'avatar_files',
                'friends.connect_relay', 'friends.connect_answer',     # link requests between friends' Headwinds (services/connect.py)
                'live_share.page', 'live_share.data',       # a live tracking link, for whoever the rider sent it to
                'root_icon'}                                # /favicon.ico and /apple-touch-icon*.png, asked for before any login

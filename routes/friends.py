@@ -90,6 +90,25 @@ def food_image(ref):
     return Response(hit[0], mimetype=hit[1], headers={'Cache-Control': 'public, max-age=86400'})
 
 
+@bp.route('/api/avatar')
+def avatar():
+    """The owner's profile picture, whose version the feed's meta line sends (services/friend_avatars.py), for a friend's Headwind to keep a
+    copy of. Accepts ?rider=<name> as /api/feed does; anyone but the owner, a paused code, or no picture of their own: 404."""
+    scope = _feed_token()
+    owner = _owner()
+    rider_name = request.args.get('rider')
+    if scope['paused'] or not owner or (rider_name and rider_name.casefold() != owner['name'].casefold()):
+        abort(404)
+    from services import friend_avatars
+    path = friend_avatars.shared_file(owner)
+    if not path:
+        abort(404)
+    with open(path, 'rb') as f:
+        data = f.read()
+    return Response(data, mimetype='application/octet-stream',
+                    headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 @bp.route('/api/feed')
 def feed():
     """Token-authenticated NDJSON stream — no session required.
@@ -135,7 +154,9 @@ def feed():
             yield json.dumps({'type': 'end'}) + '\n'
             return
         zones = privacy_zones.hider(db, rider['id'])     # cut out of all of it (services/privacy_zones.py)
-        yield json.dumps({'type': 'meta', 'name': rider['name']}) + '\n'
+        from services import friend_avatars
+        # 'avatar' (1.0 on): the version of their picture, for the friend's Headwind to fetch from /api/avatar when it changes; null for none
+        yield json.dumps({'type': 'meta', 'name': rider['name'], 'avatar': friend_avatars.version(rider)}) + '\n'
         share_rides = scope['shareActivities']
 
         if scope['shareSegments'] and ids is None:
@@ -637,6 +658,8 @@ def delete(fid):
         best_efforts.delete_for(db, 'activityId IN (SELECT id FROM Activity WHERE riderId=?)', [friend['riderId']])
         db.execute('DELETE FROM Activity WHERE riderId=?', [friend['riderId']])
         db.execute('DELETE FROM RiderSettings WHERE riderId=?', [friend['riderId']])    # none is made for one, but a rider's row goes with it
+        from services import friend_avatars
+        friend_avatars.clear(db, friend['riderId'])     # their picture's file
         db.execute('DELETE FROM Rider WHERE id=?', [friend['riderId']])
     # Their segments: the ones only they send go, with every effort on them, unless kept (they're ours then); one someone else sends stays
     from services import segment_sources
@@ -717,6 +740,9 @@ _SHARED_COLS = ['name', 'type', 'sportType', 'startDate', 'startDateLocal', 'dis
 _ZERO_IF_MISSING = {'distance', 'movingTime', 'elapsedTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed'}
 
 
+_UNSENT = object()       # a meta line without 'avatar': a Headwind from before 1.0, or an athlete no longer shared
+
+
 class _Pull:
     """What one friend sync has received so far."""
     def __init__(self, friend):
@@ -732,6 +758,7 @@ class _Pull:
         self.challenges = set()  # uids of the challenges the friend is in (0.7.20 on)
         self.connects = set()    # rids of the link requests the friend passes on to us (services/connect.py)
         self.complete = False    # the feed said 'end'
+        self.avatar = _UNSENT    # the version of their picture the meta line sent (services/friend_avatars.py), None for none
         self.owner = owner_rider_id()   # whose a challenge invitation is: the instance's owner until each user has their own friends (release G)
 
 
@@ -777,6 +804,8 @@ def _read_feed(db, pull, resp):
                     pull.name = (db.execute('SELECT name FROM Rider WHERE id=?', [pull.rider_id]).fetchone() or [None])[0] or pull.friend['name']
                     continue
                 pull.name = sent or pull.friend['name']
+                if 'avatar' in obj:
+                    pull.avatar = obj['avatar']
                 if not pull.rider_id:
                     db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [pull.name])
                     pull.rider_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
@@ -872,6 +901,23 @@ def _forget_ride(db, act_id):
     return seg_ids
 
 
+def _sync_avatar(db, friend, pull):
+    """Their picture, fetched from their /api/avatar when the meta line's version is not the one we have (services/friend_avatars.py)."""
+    from services import friend_avatars
+    rider = ('?rider=' + urllib.parse.quote(friend['riderName'])) if friend['riderName'] else ''
+
+    def fetch():
+        headers = {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}
+        resp = open_peer(friend['url'].rstrip('/') + '/api/avatar' + rider, headers, timeout=30)
+        try:
+            return resp.read(friend_avatars.MAX_BYTES + 1)
+        finally:
+            resp.close()
+    done = friend_avatars.update(db, pull.rider_id, pull.avatar, fetch)
+    if done in ('saved', 'cleared'):
+        log.info('Friends sync: picture of "%s" %s', pull.name, 'updated' if done == 'saved' else 'removed')
+
+
 def _chunks(items, n):
     items = list(items)
     for i in range(0, len(items), n):
@@ -899,6 +945,8 @@ def _do_ride_sync(friend_id):
     pull = _Pull(friend)
     err = _read_feed(db, pull, resp)
     gone_segs = set()
+    if pull.rider_id and pull.avatar is not _UNSENT:
+        _sync_avatar(db, friend, pull)
 
     if pull.manifest is not None and pull.complete and pull.rider_id:
         from services import challenges
