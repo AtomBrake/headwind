@@ -826,7 +826,7 @@
       <p class="hint" style="margin-bottom:0.75rem;">A backup only goes back into a Headwind. For another app, or to keep them yourself: a
         <code>.zip</code> of a GPX file for each activity with GPS, a TCX file for each recorded without (indoors), and
         <code>activities.csv</code> listing them all, typed-in ones too, with the date, sport, name, distance, times, climb, gear and notes.
-        Photos aren't in it.</p>
+        The boxes add the file each activity came in and its photos.</p>
       {% if export_job.state == 'running' %}
       <p style="margin:0; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('settings.activities_export_status') }}">Making the zip:
         <span data-progress>{{ export_job.progress or 'starting' }}</span>… You can leave this page: it's offered here, and at the top of
@@ -843,8 +843,24 @@
       <p class="hint" style="margin:0 0 0.75rem; color:var(--danger-text);">The last one failed: {{ export_job.error }}. The
         <a href="{{ url_for('tasks.index') }}">Tasks page</a> has its log lines.</p>
       {% endif %}
-      <form method="POST" action="{{ url_for('settings.activities_export') }}" style="margin:0;">
+      <form method="POST" action="{{ url_for('settings.activities_export') }}" style="margin:0; max-width:32rem;">
         <button class="btn btn-secondary">Export all activities</button>
+        {% if export_extras and export_extras.originals %}
+        <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-top:0.6rem;">
+          <input type="checkbox" name="originals" value="1" checked style="margin-top:0.2rem;">
+          <span>Include the original files ({{ '{:,}'.format(export_extras.originals[0]) }}, {{ export_extras.originals[1] }})
+            <span style="display:block; font-size:0.75rem; color:var(--text-muted);">The FIT, GPX or TCX each activity came in, as it was, in an
+              <code>originals</code> folder named as its rebuilt file is. Only those kept: see <strong>Original files</strong> above.</span></span>
+        </label>
+        {% endif %}
+        {% if export_extras and export_extras.photos %}
+        <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-top:0.6rem;">
+          <input type="checkbox" name="photos" value="1" checked style="margin-top:0.2rem;">
+          <span>Include the photos ({{ '{:,}'.format(export_extras.photos[0]) }}, {{ export_extras.photos[1] }})
+            <span style="display:block; font-size:0.75rem; color:var(--text-muted);">In a <code>photos</code> folder, named after their
+              activity, in its order.</span></span>
+        </label>
+        {% endif %}
       </form>
       {% endif %}
     </div>

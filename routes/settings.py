@@ -192,6 +192,7 @@ def index():
                            current_username=current_username, min_password=credentials.MIN_PASSWORD, build=build,
                            app_version=__version__, release_channel=release_channel(s), release_channels=versions.CHANNELS,
                            image_tags=versions.IMAGE_TAG, backup_job=downloads.status(backup.KIND), export_job=downloads.status(activity_export.KIND),
+                           export_extras=_export_extras(activity_export.extras(get_db(), rid, _db_path())) if rid else None,
                            originals_kept=kept_n, originals_size=downloads.size_text(kept_bytes) if kept_n else None,
                            keep_originals=s is None or s['keepOriginals'] is None or bool(s['keepOriginals']),
                            last_backup=last_backup if last_backup and last_backup['status'] == 'done' else None,
@@ -914,13 +915,21 @@ def originals_delete():
     return redirect('/settings#originals')
 
 
+def _export_extras(got):
+    """What the activities export's boxes add, for the card: {'originals': (how many, size in words) or None, 'photos': likewise}."""
+    from services import downloads
+    return {k: (n, downloads.size_text(b)) if n else None for k, (n, b) in got.items()}
+
+
 @bp.route('/activities/export', methods=['POST'])
 def activities_export():
     """Start a zip of every one of the owner's activities as files (services/activity_export: GPX, TCX and activities.csv), in the background
-    as the backup is, for another app or to keep: the backup goes back only into a Headwind."""
+    as the backup is, for another app or to keep: the backup goes back only into a Headwind. Its boxes add the kept original files and the
+    photos."""
     from services import activity_export, downloads, whose
     name = f'headwind-activities-{datetime.now():%Y-%m-%d}.zip'
-    if not downloads.start(activity_export.KIND, 'Activities export', {'rider': whose.rider_id()}, name, '/settings#export-activities',
+    args = {'rider': whose.rider_id(), 'originals': bool(request.form.get('originals')), 'photos': bool(request.form.get('photos'))}
+    if not downloads.start(activity_export.KIND, 'Activities export', args, name, '/settings#export-activities',
                            url_for('settings.activities_export_download', name=name), notify=True):
         flash('The activities are already being exported: the zip will be offered here when it\'s ready.', 'error')
     return redirect('/settings#export-activities')
