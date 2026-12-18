@@ -321,6 +321,7 @@ var _segState = { active: false, startIdx: 0, endIdx: null,
 function enterSegmentMode() {
   var coords = window._rideCoords || [];
   if (!coords.length) return;
+  if (_span.btn) clearSpan();
   _segState.active = true;
   _segState.startIdx = 0;
   _segState.endIdx = coords.length - 1;
@@ -356,6 +357,64 @@ function segmentFromRun(i0, i1) {
   updateSegmentFromSliders('start');
   if (_segState.segLine) window._rideMap.fitBounds(_segState.segLine.getBounds(), { padding: [30, 30] });
 }
+
+// ── A stretch of the day on the map ──────────────────────────────
+// An uplift day's lift or run (templates/_uplift.html): its time in the table is a button that draws that stretch over the track, fits the
+// map to it and shades it on the charts beside the map. Again, or another, takes it away. Only offered when the map's points are the time
+// stream's (PAGE.time), so a run's i0/i1 are the map's indices and a climb's t0/t1 are found in it.
+var _span = { line: null, btn: null };
+
+function timeToCoord(s) {                 // the first point at or after `s` seconds of the time stream
+  var t = window._rideTime || [], lo = 0, hi = t.length - 1, mid;
+  while (lo < hi) { mid = (lo + hi) >> 1; if (t[mid] < s) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+function clearSpan() {
+  if (_span.line) window._rideMap.removeLayer(_span.line);
+  if (_span.btn) { _span.btn.setAttribute('aria-pressed', 'false'); _span.btn.closest('tr').classList.remove('span-on'); }
+  _span = { line: null, btn: null };
+  _linkedCharts.forEach(function (l) { l.chart.$span = null; l.chart.update('none'); });
+}
+
+function showSpan(i0, i1, btn) {
+  var map = window._rideMap, coords = window._rideCoords || [];
+  if (!map || !coords.length) return;
+  var again = _span.btn === btn;
+  clearSpan();
+  if (again) return;
+  i0 = Math.max(0, Math.min(i0, coords.length - 1));
+  i1 = Math.max(i0, Math.min(i1, coords.length - 1));
+  var pts = coords.slice(i0, i1 + 1);
+  if (pts.length < 2) pts = [coords[i0], coords[i0]];
+  _span.line = L.featureGroup([
+    L.polyline(pts, { color: cssVar('--card-bg'), weight: 9, opacity: 0.9, interactive: false }),
+    L.polyline(pts, { color: cssVar('--c-purple'), weight: 5, opacity: 1, interactive: false }),
+    L.circleMarker(pts[0], { radius: 5, weight: 2, color: cssVar('--card-bg'), fillColor: cssVar('--c-purple'), fillOpacity: 1, interactive: false })
+  ]).addTo(map);
+  _span.btn = btn;
+  btn.setAttribute('aria-pressed', 'true');
+  btn.closest('tr').classList.add('span-on');
+  _linkedCharts.forEach(function (l) {
+    var j0 = coordToChart(l.data, i0), j1 = coordToChart(l.data, i1);
+    l.chart.$span = j0 < 0 || j1 < 0 ? null : [j0, j1];
+    l.chart.update('none');
+  });
+  map.fitBounds(_span.line.getBounds(), { padding: [40, 40], maxZoom: 16 });
+  document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function showClimb(t0, t1, btn) { showSpan(timeToCoord(t0), timeToCoord(t1), btn); }
+
+if (window.Chart) Chart.register({ id: 'span', beforeDatasetsDraw: function (chart) {     // showSpan's stretch, shaded behind the lines
+  var s = chart.$span, pts = s && chart.getDatasetMeta(0).data;
+  if (!s || !pts[s[0]] || !pts[s[1]]) return;
+  var a = chart.chartArea, x0 = pts[s[0]].x, x1 = Math.max(pts[s[1]].x, x0 + 2), ctx = chart.ctx;
+  ctx.save();
+  ctx.fillStyle = cssVar('--c-purple', 0.16);
+  ctx.fillRect(x0, a.top, x1 - x0, a.bottom - a.top);
+  ctx.restore();
+} });
 
 function adjustSegStart(delta) {
   var slider = document.getElementById('segStartSlider');

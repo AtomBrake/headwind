@@ -5,6 +5,7 @@
 {% set lifts = up.climbs | selectattr('lift') | list %}
 {% set snow = view == 'ski' %}
 {% set noun = 'skiing' if snow else 'riding' %}
+{% set on_map = coords and time_raw %}{# each lift's and run's time shows it on the map (showSpan): only when the map's points are the time stream's #}
 
 {% macro climbs_form(submit_label) %}
 <form method="POST" action="{{ act_url }}" style="margin:0;">
@@ -15,7 +16,8 @@
     <tr>
       <td><label class="check" style="margin:0;"><input type="checkbox" name="lift" value="{{ c.t0 }}-{{ c.t1 }}" {{ 'checked' if c.ticked }}
           aria-label="The climb at +{{ c.t0 | fmt_duration }} went up on a lift or in a van"></label></td>
-      <td>+{{ c.t0 | fmt_duration }}</td>
+      <td>{% if on_map %}<button type="button" class="span-pick" data-click="showClimb({{ c.t0 }}, {{ c.t1 }}, this)" aria-pressed="false"
+          title="Show this climb on the map">+{{ c.t0 | fmt_duration }}</button>{% else %}+{{ c.t0 | fmt_duration }}{% endif %}</td>
       <td class="num">{{ c.gain_m | fmt_elev }}</td>
       <td class="num">{{ c.secs | fmt_duration }}</td>
       <td class="num">{{ (c.vam | fmt_elev) ~ ' an hour' if c.vam else '—' }}</td>
@@ -24,6 +26,7 @@
     {% endfor %}
     </tbody>
   </table>
+  {% if on_map %}<div class="hint" style="margin:-.3rem 0 .6rem;">Click a climb's start to see it on the map.</div>{% endif %}
   <button class="btn btn-secondary btn-sm" type="submit" name="action" value="save">{{ submit_label }}</button>
 </form>
 {% endmacro %}
@@ -52,7 +55,8 @@
     {% for r in ru.runs %}
     <tr>
       <td>{{ r.n }}</td>
-      <td data-sort="{{ r.t }}">+{{ r.t | fmt_duration }}</td>
+      <td data-sort="{{ r.t }}">{% if on_map %}<button type="button" class="span-pick" data-click="showSpan({{ r.i0 }}, {{ r.i1 }}, this)" aria-pressed="false"
+          title="Show this run on the map">+{{ r.t | fmt_duration }}</button>{% else %}+{{ r.t | fmt_duration }}{% endif %}</td>
       <td data-sort="{{ r.trail or '' }}">{% if r.segment %}<a href="{{ url_for('segments.detail', sid=r.segment) }}">{{ r.trail }}</a>{% elif r.trail %}{{ r.trail }}{% else %}<span style="color:var(--text-muted);">once</span>{% endif %}{% if r.best %} <span title="The fastest run of this line today{{ ', on the segment' if r.segment }}">★ best</span>{% endif %}</td>
       <td class="num" data-sort="{{ r.drop_m }}">{{ r.drop_m | fmt_elev }}</td>
       <td class="num" data-sort="{{ r.dist_m or '' }}">{{ r.dist_m | fmt_dist(2) if r.dist_m else '—' }}</td>
@@ -66,7 +70,7 @@
     </tbody>
   </table>
   <div class="hint" style="margin:.4rem 0 1rem;">Runs down the same line share a trail letter, found as segment times are; a run that rode a segment
-    takes its name{% if make_seg %}, and <b>+ Segment</b> makes one of a run{% endif %}. Time is moving time{{ ', and the best on a segment is by its time' if ru.runs | selectattr('segment') | list }}.</div>
+    takes its name{% if make_seg %}, and <b>+ Segment</b> makes one of a run{% endif %}. Time is moving time{{ ', and the best on a segment is by its time' if ru.runs | selectattr('segment') | list }}.{% if on_map %} Click a run's start to see it on the map.{% endif %}</div>
   {% else %}
   <div class="hint" style="margin-bottom:1rem;">No lifts are ticked, so the figures above are as recorded.</div>
   {% endif %}
