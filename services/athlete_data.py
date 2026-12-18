@@ -116,6 +116,7 @@ OWNED = {
     'LiveReading': _by(),
     'Contact': _by(),
     'ContactSend': (Link('riderId'), _of('contactId', 'Contact')),
+    'ContactSettings': _by(),                        # how long stopped before a safety alert (services/contacts.py)
     'PrivacyZone': _by(),
     'FeedTokenRider': _by(),                         # which athletes a feed code shared, before codes shared the owner only (database step 28):
                                                      # no longer read or written, kept for a downgrade; dropped with its table after 1.0.0

@@ -55,7 +55,10 @@ minute to be kept.
   the web), each with a switch. The reply to `POST /api/v1/live/share` names them (`contacts`: `sending`, `sent` or `failed`
   with why), and the phone asks `GET /api/v1/live/share?recording=` every 3 s for up to a minute until none is left sending;
   the Record screen's link card says "Sent to Sam and Alex." When someone is getting it, Start doesn't open the share sheet:
-  **Send** is there for anyone else. `Headwind/Settings/ContactsView.swift`.
+  **Send** is there for anyone else. Each contact also has a **Safety alerts** switch (`safety_alerts`, shown when the server
+  sends it), and **Alert after stopping for** sets how long (`safety.after_min` of `safety.choices`, `PUT
+  /api/v1/contacts/safety`): the server emails them when you've stopped that long away from home with a link running, and
+  again when you move on. `Headwind/Settings/ContactsView.swift`.
 - **Live posts from the Watch:** with "Share live location" on at Start (its default comes from the phone's Settings) and a
   token of its own, a Watch recording with GPS posts `/api/v1/live` itself every 30 s with its recording's id, and idle when
   it ends: through the phone's connection when it's near, over Wi-Fi or cellular when not. With its first post it asks for

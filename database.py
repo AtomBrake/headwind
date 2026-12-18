@@ -1896,6 +1896,16 @@ def _step_33(db):
             db.execute(f'ALTER TABLE PlannedRoute ADD COLUMN {col} TEXT')
 
 
+def _step_34(db):
+    """FeedToken.shareOutNow: whether a feed code tells the friend's Headwind that the owner is out now, with the live tracking link they're
+    sharing (GET /api/out-now, services/live_share.out_now). Off on every code until the owner ticks it on the Friends page. An older
+    Headwind ignores it, and never asks."""
+    from services import feed_tokens
+    feed_tokens.ensure_schema(db)
+    if 'shareOutNow' not in {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}:
+        db.execute('ALTER TABLE FeedToken ADD COLUMN shareOutNow INTEGER NOT NULL DEFAULT 0')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1971,6 +1981,7 @@ STEPS = (
     (_step_31, False),
     (_step_32, False),
     (_step_33, False),
+    (_step_34, False),
 )
 LATEST = len(STEPS)
 

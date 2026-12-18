@@ -25,6 +25,8 @@ struct FriendTokenRequest: Encodable, Sendable {
     var rides: Bool
     var segments: Bool
     var foods: Bool
+    /// Whether their Friends page says you're out now, with your live link (an older server ignores it).
+    var out_now: Bool
     /// "YYYY-MM-DD", or nil for no limit.
     var since: String?
     var until: String?

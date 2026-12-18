@@ -59,12 +59,12 @@ ALLOWED_WRITES = {
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.avatar', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
-    'friends.connect_relay', 'friends.connect_answer',
+    'friends.connect_relay', 'friends.connect_answer', 'friends.out_now', 'friends.out_now_friends',
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
     'tasks.index', 'tasks.background', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
-    'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.backup_status', 'api_v1.contacts_list', 'api_v1.friend_list', 'api_v1.live_share',
+    'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.backup_status', 'api_v1.contacts_list', 'api_v1.contacts_safety', 'api_v1.friend_list', 'api_v1.live_share',
     'live_share.page', 'live_share.data', 'setup.wizard',
     'places.search',        # a typed place name goes to Nominatim (services/place_search.py); the page's own box says it's off here
 }

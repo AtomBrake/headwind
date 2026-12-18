@@ -79,6 +79,26 @@ struct DecodingTests {
         #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(#"{"api": 6}"#.utf8)).favouriteSports == nil)
     }
 
+    @Test func decodesContactsWithAndWithoutSafetyAlerts() throws {
+        let now = Data(#"""
+            {"contacts": [{"id": 1, "name": "Sam", "email": "sam@example.com", "live_links": true, "safety_alerts": false}],
+             "email": {"ready": true, "error": null, "settings_url": "/settings#email"},
+             "safety": {"after_min": 30, "choices": [15, 20, 30, 45, 60, 90]}}
+            """#.utf8)
+        let list = try JSONDecoder.headwind.decode(ContactList.self, from: now)
+        #expect(list.contacts[0].safetyAlerts == false && list.contacts[0].liveLinks)
+        #expect(list.safety == SafetySetting(afterMin: 30, choices: [15, 20, 30, 45, 60, 90]))
+        // A server from before safety alerts: no toggle for them, and no time to choose
+        let old = Data(#"""
+            {"contacts": [{"id": 1, "name": "Sam", "email": "sam@example.com", "live_links": true}], "email": {"ready": false}}
+            """#.utf8)
+        let before = try JSONDecoder.headwind.decode(ContactList.self, from: old)
+        #expect(before.contacts[0].safetyAlerts == nil && before.safety == nil)
+        // What the toggles send
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ContactChange(safety_alerts: true))) as? [String: Bool]
+        #expect(body == ["safety_alerts": true])
+    }
+
     @Test func decodesToday() throws {
         let today = try JSONDecoder.headwind.decode(Today.self, from: fixture("today"))
         #expect(today.goals?.cal == 2400)

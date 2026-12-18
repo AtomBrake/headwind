@@ -228,6 +228,96 @@ def feed():
     return Response(stream_with_context(generate()), mimetype='application/x-ndjson')
 
 
+@bp.route('/api/out-now')
+def out_now():
+    """Token-authenticated: whether the owner is out now, with a live tracking link running, for a friend's Friends page (services/live_share.
+    out_now): {"out": [{sport, since, url}]}, sport as the phone named it, since the link's start (epoch seconds), url the link. Only for a
+    code ticked for it (FeedToken.shareOutNow) and not paused; any other gets {"out": []}, as when the owner isn't out, so a friend can't tell
+    a code that doesn't share it from an athlete at home. Asked by Headwind 1.0 on; an older one never asks."""
+    scope = _feed_token()
+    owner = _owner()
+    out = []
+    if owner and scope['shareOutNow'] and not scope['paused']:
+        from services import live_share
+        out = live_share.out_now(get_db(), owner['id'])
+    resp = jsonify({'out': out})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+OUT_FRESH_S = 60            # a friend's answer to /api/out-now is kept this long ...
+OUT_OLD_S = 6 * 3600        # ... a 404 (a Headwind from before it) this long ...
+OUT_UNREACHABLE_S = 600     # ... and no answer at all this long, so a page left open doesn't fill the log with the same failure
+OUT_MAX = 5                 # links taken from one friend's answer
+_out_cache = {}             # friend id -> (until, url and token it was for, [what /friends/out-now shows]), in this process
+_out_lock = threading.Lock()
+
+
+def _clean_out(data, now):
+    """A friend's /api/out-now answer, as this page shows it: [{sport, icon, since, url}], each checked, since in home time ('09:12'), url an
+    https live link or None. Anything else in the answer is dropped: it's from another server."""
+    from datetime import datetime
+    from services import tz
+    out = []
+    for o in (data.get('out') if isinstance(data, dict) and isinstance(data.get('out'), list) else [])[:OUT_MAX]:
+        if not isinstance(o, dict):
+            continue
+        sport = sports.canonical(o.get('sport')) if isinstance(o.get('sport'), str) else ''
+        sport = sport[:20] if sport else ''
+        since = o.get('since')
+        since = float(since) if isinstance(since, (int, float)) and now - 2 * 86400 < since < now + 600 else None
+        url = o.get('url')
+        good = isinstance(url, str) and len(url) <= 400 and url.startswith('https://') and '/live/hwl_' in url and not any(c in url for c in ' "\'<>\\')
+        out.append({'sport': sports.label(sport) if sport else 'Activity', 'icon': sports.icon(sport) if sport else '',
+                    'since': datetime.fromtimestamp(since, tz.zone()).strftime('%H:%M') if since else None, 'url': url if good else None})
+    return out
+
+
+def _ask_out_now(friend, now):
+    """(what the page shows of a friend's answer, how long to keep it)."""
+    url = friend['url'].rstrip('/') + '/api/out-now'
+    headers = {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}
+    try:
+        resp = open_peer(url, headers, timeout=5)
+        try:
+            data = json.loads(resp.read(65536) or b'{}')
+        finally:
+            resp.close()
+    except urllib.error.HTTPError as e:
+        return [], OUT_OLD_S if e.code == 404 else OUT_UNREACHABLE_S
+    except Exception:
+        return [], OUT_UNREACHABLE_S
+    return _clean_out(data, now), OUT_FRESH_S
+
+
+@bp.route('/friends/out-now')
+def out_now_friends():
+    """Which friends are out now, for the Friends page (static/js/friends.js asks when it opens and each minute after): {friends: {id:
+    [{sport, icon, since, url}]}}, from each friend's own Headwind (/api/out-now), asked at once with a short wait, each answer kept a while
+    (OUT_FRESH_S)."""
+    from concurrent.futures import ThreadPoolExecutor
+    now = time.time()
+    friends = [dict(f) for f in query_db('SELECT id, url, token FROM Friend')]
+    result, ask = {}, []
+    with _out_lock:
+        for f in friends:
+            hit = _out_cache.get(f['id'])
+            if hit and hit[0] > now and hit[1] == (f['url'], f['token']):
+                result[f['id']] = hit[2]
+            elif f['url'] and f['token']:
+                ask.append(f)
+    if ask:
+        with ThreadPoolExecutor(max_workers=min(8, len(ask))) as pool:
+            answers = list(pool.map(lambda f: _ask_out_now(f, now), ask))
+        with _out_lock:
+            for f, (shown, keep) in zip(ask, answers):
+                _out_cache[f['id']] = (now + keep, (f['url'], f['token']), shown)
+                result[f['id']] = shown
+    resp = jsonify({'friends': {str(k): v for k, v in result.items() if v}})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
 def _connect_json():
     """A link request's JSON body (services/connect.py), or 400."""
     data = request.get_json(silent=True)

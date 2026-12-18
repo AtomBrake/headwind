@@ -1,4 +1,4 @@
-var FRIENDS = document.currentScript.dataset;      // createUrl
+var FRIENDS = document.currentScript.dataset;      // createUrl, outNowUrl
 
 function copyToken(text, btn) {
   if (navigator.clipboard) {
@@ -75,6 +75,7 @@ function sharesText(form) {
   if (el.shareActivities.checked) parts.push('your activities');
   if (el.shareSegments.checked) parts.push('segments');
   if (el.shareFoods.checked) parts.push('foods');
+  if (el.shareOutNow && el.shareOutNow.checked) parts.push('when you\'re out now, with your live link');
   return parts.length ? parts.slice(0, -1).join(', ') + (parts.length > 1 ? ' and ' : '') + parts[parts.length - 1] : 'nothing';
 }
 
@@ -180,3 +181,51 @@ function syncDone(btn, d) {
 // A sync that was already running when the page loaded
 document.querySelectorAll('button[data-syncing]').forEach(b => waitForSync(b.dataset.syncing, b));
 function copyFrom(id, btn) { copyToken(document.getElementById(id).textContent, btn); }
+
+// Friends out now, with a live tracking link running: asked of their Headwinds through ours (/friends/out-now) when the page opens and each
+// minute while it's in view. Built with textContent, as it comes from other servers.
+var FRIEND_NAMES = JSON.parse(document.getElementById('friendNames').textContent);
+
+function showOutNow(d) {
+  var box = document.getElementById('outNow');
+  box.textContent = '';
+  var ids = Object.keys((d && d.friends) || {}).filter(function(id) { return FRIEND_NAMES[id]; });
+  ids.sort(function(a, b) { return FRIEND_NAMES[a].localeCompare(FRIEND_NAMES[b]); });
+  ids.forEach(function(id) {
+    d.friends[id].forEach(function(o) {
+      var row = document.createElement('div');
+      row.className = 'flash flash-success fr-out';
+      var dot = document.createElement('span');
+      dot.className = 'fr-dot';
+      row.appendChild(dot);
+      var text = document.createElement('span');
+      var name = document.createElement('b');
+      name.textContent = FRIEND_NAMES[id];
+      text.appendChild(name);
+      text.appendChild(document.createTextNode(' is out now: ' + (o.icon ? o.icon + ' ' : '') + o.sport + (o.since ? ', since ' + o.since : '')));
+      row.appendChild(text);
+      if (o.url) {
+        var a = document.createElement('a');
+        a.href = o.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = 'Follow live';
+        row.appendChild(document.createTextNode(' · '));
+        row.appendChild(a);
+      }
+      box.appendChild(row);
+    });
+  });
+  box.hidden = !box.childNodes.length;
+}
+
+function askOutNow() {
+  if (!Object.keys(FRIEND_NAMES).length || document.hidden) return;
+  fetch(FRIENDS.outNowUrl, { headers: { 'Accept': 'application/json' } })
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(d) { if (d) showOutNow(d); })
+    .catch(function() {});
+}
+askOutNow();
+setInterval(askOutNow, 60000);
+document.addEventListener('visibilitychange', function() { if (!document.hidden) askOutNow(); });

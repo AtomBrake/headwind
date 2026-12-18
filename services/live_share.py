@@ -31,7 +31,17 @@ go, and the finish time (_finish_s): the distance and climbing still to go, at t
 climbing done allowed for, a metre climbed counting as the athlete's routeClimb metres on the flat (services/route_time.rates). Off the line, the page says so and keeps the last figures. The line is drawn only when the rider chose to
 show it (showRoute): the figures are shown either way, as they say how far away the end is but not where. A route usually starts and ends
 at home, so the line is cut around both ends (each a HIDE_START_M circle moved a random way off it, as a privacy zone is) and inside the
-rider's privacy zones, and the rider's own position and track aren't shown inside those circles either."""
+rider's privacy zones, and the rider's own position and track aren't shown inside those circles either.
+
+While a link runs, the share keeps where the rider has stayed within STOP_RADIUS_M, and since when (stopLat, stopLng, stopSince: _stopped).
+When the readings show them stopped there for as long as they chose (contacts.safety_after_min), away from home (not inside a privacy zone,
+nor within HIDE_START_M of where the track began, where the link wouldn't show them anyway), the worker emails a safety alert to the contacts
+ticked for it (safety_check, SAFETY_JOB), once for that stop (alertFor), and word that it's over to the same people when they move on, finish
+or stop sharing. Readings that stop coming never send one: a manual pause stops them, as does no signal in the hills, and the readings
+themselves have to cover the whole stop.
+
+Friends linked through the feed whose code shares it (FeedToken.shareOutNow, GET /api/out-now in routes/friends.py) are told the rider is out
+now while a link runs, with the sport, when it began and the link (out_now)."""
 import bisect
 import hashlib
 import ipaddress
@@ -62,6 +72,8 @@ OFF_AFTER = 2               # and this many readings in a row further off are of
 AHEAD_M = 2_000             # a reading is matched first within this far ahead of the last match ...
 BEHIND_M = 100              # ... and this far behind it (GPS wanders; the rider turns round)
 MOVING_MPS = 0.5            # slower than this between two points is stopped: the finish time is at the moving pace so far
+STOP_RADIUS_M = 50          # readings within this of where a stop began are still that stop (safety alerts); GPS wanders this much standing
+OUT_QUIET_S = 3600          # a running link with no reading for this long isn't shown to friends as out now (a phone that died)
 
 
 SETTINGS_PATH = '/settings#address'
@@ -136,7 +148,13 @@ def ensure_schema(db):
                       ('routeMiss', 'INTEGER NOT NULL DEFAULT 0'),   # readings in a row off the line
                       ('movedM', 'REAL NOT NULL DEFAULT 0'),         # metres of the track between points moving at MOVING_MPS or more
                       ('movedS', 'REAL NOT NULL DEFAULT 0'),         # and the seconds they took: the moving pace so far, for the finish time
-                      ('routeUp', 'REAL NOT NULL DEFAULT 0')):       # metres the line climbs over the parts of it matched so far
+                      ('routeUp', 'REAL NOT NULL DEFAULT 0'),        # metres the line climbs over the parts of it matched so far
+                      ('stopLat', 'REAL'),                  # where the rider has stayed within STOP_RADIUS_M (_stopped) ...
+                      ('stopLng', 'REAL'),
+                      ('stopSince', 'REAL'),                # ... since the reading at this time
+                      ('alertFor', 'REAL'),                 # the stopSince of the stop a safety alert went out for, until it's over
+                      ('alertN', 'INTEGER NOT NULL DEFAULT 0'),     # safety alerts sent on this share: the outbox names them by number
+                      ('alertAt', 'REAL')):                 # when the last one went
         if col not in have:
             db.execute(f'ALTER TABLE LiveShare ADD COLUMN {col} {defn}')
     db.execute('CREATE INDEX IF NOT EXISTS idx_liveshare_rider ON LiveShare(riderId, recording)')
@@ -440,10 +458,22 @@ def _add_point(db, share_id, lat, lng, ts):
     return True
 
 
+def _stopped(db, share, c, ts):
+    """Keep where and since when the rider has stayed within STOP_RADIUS_M (stopLat, stopLng, stopSince), for the safety alert: a reading
+    further off starts a new stop there. One whose own accuracy is worse than STOP_RADIUS_M says nothing either way."""
+    acc = c.get('acc')
+    if acc is not None and acc > STOP_RADIUS_M:
+        return
+    if share['stopSince'] is None or _metres(share['stopLat'], share['stopLng'], c['lat'], c['lng']) > STOP_RADIUS_M:
+        db.execute('UPDATE LiveShare SET stopLat=?, stopLng=?, stopSince=? WHERE id=?', [c['lat'], c['lng'], ts, share['id']])
+
+
 def _take(db, share, c, ts):
-    """One reading for a share: kept as its last, its position added to the track. An idle one ends the share."""
+    """One reading for a share: kept as its last, its position added to the track and to the stop it's in. An idle one ends the share."""
     if c.get('lat') is not None and c.get('lng') is not None:
         _add_point(db, share['id'], c['lat'], c['lng'], ts)
+        if c.get('state') != 'idle':
+            _stopped(db, share, c, ts)
         if share['routeLine']:
             line, was = json.loads(share['routeLine']), _route_state(share)
             _save_route_state(db, share['id'], _follow(line, was, c['lat'], c['lng']), line, was)
@@ -476,7 +506,7 @@ def stop(db, rider_id, recording=None, share_id=None, now=None):
         rows = db.execute(f'SELECT id FROM LiveShare WHERE riderId=? AND recording=? AND {_live_sql(now)}',
                           [rider_id, recording_id(recording)]).fetchall()
     for r in rows:
-        db.execute('UPDATE LiveShare SET revokedAt=?, routeLine=NULL, routeHide=NULL WHERE id=?', [now, r['id']])
+        db.execute('UPDATE LiveShare SET revokedAt=?, routeLine=NULL, routeHide=NULL, stopLat=NULL, stopLng=NULL WHERE id=?', [now, r['id']])
         db.execute('DELETE FROM LivePoint WHERE shareId=?', [r['id']])
     db.commit()
     return len(rows)
@@ -495,7 +525,8 @@ def sweep(db, now=None):
     their end, with the record of whom their link was emailed to. The worker runs this with live.go_idle. Returns how many points went. Commits when it changed anything."""
     now = time.time() if now is None else now
     ended = [r[0] for r in db.execute('SELECT id FROM LiveShare WHERE (revokedAt IS NOT NULL OR expiresAt <= ?) AND (reading IS NOT NULL OR '
-                                      'sealedToken IS NOT NULL OR routeLine IS NOT NULL OR id IN (SELECT shareId FROM LivePoint))',
+                                      'sealedToken IS NOT NULL OR routeLine IS NOT NULL OR stopLat IS NOT NULL OR '
+                                      'id IN (SELECT shareId FROM LivePoint))',
                                       [now]).fetchall()]
     old = [r[0] for r in db.execute('SELECT id FROM LiveShare WHERE COALESCE(revokedAt, expiresAt) <= ?', [now - 86400]).fetchall()]
     if not ended and not old:
@@ -504,11 +535,11 @@ def sweep(db, now=None):
     for sid in ended:
         n += db.execute('DELETE FROM LivePoint WHERE shareId=?', [sid]).rowcount
         db.execute('UPDATE LiveShare SET reading=NULL, sealedToken=NULL, startLat=NULL, startLng=NULL, routeLine=NULL, routeHide=NULL, '
-                   'routeAt=NULL, routeSeg=NULL WHERE id=?', [sid])
+                   'routeAt=NULL, routeSeg=NULL, stopLat=NULL, stopLng=NULL WHERE id=?', [sid])
     for sid in old:
         db.execute('DELETE FROM LivePoint WHERE shareId=?', [sid])
         db.execute('DELETE FROM LiveShare WHERE id=?', [sid])
-    contacts.forget(db, [about(sid) for sid in old])        # who it was sent to goes with it
+    contacts.forget(db, [about(sid) for sid in old])        # who it was sent to goes with it, and its safety alerts
     db.commit()
     return n
 
@@ -546,8 +577,7 @@ def link_message(db, share, url):
     from services import sports
     name = first_name(db, share['riderId']) or 'Someone'
     sport = share['sport'] or ''
-    words = _LABELS.get(sport) or (sports.label(sport) if sport else 'activity')
-    what = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', words).lower()       # a sport with no label of its own: 'TrailRun' -> 'trail run'
+    what = _what(share)
     rate = 'pace' if sports.rate_style(sport) in ('pace', 'swim') else 'speed'
     after = 'an hour' if AFTER_END_S == 3600 else f'{AFTER_END_S // 60} minutes'
     text = (f"{name} has started {_with_article(what)} and chose you to follow along. This link shows where {name} is now, the track so "
@@ -575,6 +605,168 @@ def _send_link(job):
         return
     subject, text, sender = link_message(db, share, link(base, token))
     contacts.deliver(db, about(sid), subject, text, sender_name=sender)
+
+
+def _what(share):
+    """The share's sport in words, for an email: 'ride', 'trail run', or 'activity' for none."""
+    from services import sports
+    sport = share['sport'] or ''
+    words = _LABELS.get(sport) or (sports.label(sport) if sport else 'activity')
+    return re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', words).lower()       # a sport with no label of its own: 'TrailRun' -> 'trail run'
+
+
+# The safety alert: stopped away from home for the time the rider chose, with a link running
+
+SAFETY_JOB = 'live_safety_send'
+
+
+def safety_about(share_id, n):
+    """The share's n-th safety alert, as the contacts' outbox names it."""
+    return f'{about(share_id)}:safety:{n}'
+
+
+def clear_about(share_id, n):
+    """And the word that it's over."""
+    return f'{about(share_id)}:clear:{n}'
+
+
+def _at_home(db, share, lat, lng):
+    """Whether a stop here is at home, or as good as: inside one of the rider's privacy zones, or within HIDE_START_M of where the track began
+    (usually home or the car; and the link page doesn't show the rider there, so an alert couldn't say where they are)."""
+    from services import privacy_zones
+    if share['startLat'] is not None and _metres(share['startLat'], share['startLng'], lat, lng) < HIDE_START_M:
+        return True
+    zones = privacy_zones.hider(db, share['riderId'])
+    return bool(zones) and zones.inside(lat, lng)
+
+
+def safety_check(db, now=None):
+    """The worker's look, with live.go_idle, at the running links' stops. A stop the readings have covered for the rider's chosen time
+    (contacts.safety_after_min), away from home (_at_home), with a contact ticked for safety alerts: one alert for it, queued for each of them
+    and sent by the worker (SAFETY_JOB). An alert whose stop is over (a reading further off than STOP_RADIUS_M, or the share ended or stopped):
+    the word that it's over, to the people the alert went to. A share that expired with no reading since the alert sends nothing more:
+    nothing is known. Returns how many emails it queued. Reads only, so takes no write lock, when there's nothing to do."""
+    now = time.time() if now is None else now
+    rows = db.execute(f'''SELECT * FROM LiveShare s WHERE alertFor IS NOT NULL OR (stopSince IS NOT NULL AND endedAt IS NULL AND {_live_sql(now)}
+                          AND readingAt - stopSince >= ? AND EXISTS (SELECT 1 FROM Contact c WHERE c.riderId = s.riderId AND c.safetyAlerts = 1))''',
+                      [min(contacts.SAFETY_CHOICES) * 60]).fetchall()
+    queued = 0
+    for s in rows:
+        if s['alertFor'] is not None:
+            if s['revokedAt'] is not None:
+                kind = 'stopped'
+            elif s['endedAt'] is not None:
+                kind = 'finished'
+            elif s['expiresAt'] <= now:
+                kind = None                 # silent for SILENT_S: nothing to say that the alert didn't
+            elif s['stopSince'] != s['alertFor']:
+                kind = 'moving'
+            else:
+                continue
+            if not db.execute('UPDATE LiveShare SET alertFor=NULL WHERE id=? AND alertFor=?', [s['id'], s['alertFor']]).rowcount:
+                continue
+            db.commit()
+            n = s['alertN']
+            if kind and contacts.queue_after(db, s['riderId'], clear_about(s['id'], n), safety_about(s['id'], n), now):
+                jobs.enqueue(db, SAFETY_JOB, {'share': s['id'], 'n': n, 'kind': kind, 'stopped': s['alertFor'], 'alerted': s['alertAt'],
+                                              'at': now}, once=False)
+                queued += 1
+            continue
+        minutes = contacts.safety_after_min(db, s['riderId'])
+        if s['readingAt'] - s['stopSince'] < minutes * 60 or _at_home(db, s, s['stopLat'], s['stopLng']):
+            continue
+        n = (s['alertN'] or 0) + 1
+        if not db.execute('UPDATE LiveShare SET alertFor=stopSince, alertN=?, alertAt=? WHERE id=? AND alertFor IS NULL AND stopSince=?',
+                          [n, now, s['id'], s['stopSince']]).rowcount:
+            continue
+        db.commit()
+        if contacts.queue(db, s['riderId'], safety_about(s['id'], n), 'safety', now):
+            jobs.enqueue(db, SAFETY_JOB, {'share': s['id'], 'n': n, 'kind': 'alert', 'stopped': s['stopSince'],
+                                          'minutes': int((s['readingAt'] - s['stopSince']) // 60), 'at': now}, once=False)
+            queued += 1
+    return queued
+
+
+def _clock_at(epoch):
+    """'10:42', at home time (services/tz.py)."""
+    from datetime import datetime
+    from services import tz
+    return datetime.fromtimestamp(epoch, tz.zone()).strftime('%H:%M') if epoch else ''
+
+
+def safety_message(db, share, args, url):
+    """(subject, text, sender name) of a safety email: the alert (args kind 'alert'), or the word that it's over ('moving', 'finished',
+    'stopped'). url: the live link, or None when it can't be given (stopped, or the outside address changed)."""
+    name = first_name(db, share['riderId']) or 'Someone'
+    what = _what(share)
+    sign = f"{name} set this up in Headwind, which sent this email, so a reply to it may not reach {name}.\n"
+    kind = args.get('kind')
+    if kind == 'alert':
+        mins = max(args.get('minutes') or 0, 1)
+        battery = (json.loads(share['reading']) if share['reading'] else {}).get('battery')
+        where = (f"This link shows where {name} stopped, and whether they've moved on since:\n\n{url}\n\n" if url else
+                 f"Headwind couldn't put the live link in this email, so it can't show you where {name} is.\n\n")
+        text = (f"{name} has been stopped for {mins} minutes, since {_clock_at(args.get('stopped'))}, away from home, during {_with_article(what)} "
+                f"{name} is sharing live. {name} chose you to hear when that happens.\n\n"
+                f"It may well be nothing: a café, a puncture, a chat. If you're worried, try to reach {name}.\n\n" + where +
+                (f"{name}'s phone battery was at {int(battery)}% at the last reading.\n\n" if battery is not None else '') +
+                f"Headwind will email you again when {name} moves on or the {what} ends.\n\n" + sign)
+        return f"{name} has stopped for {mins} minutes", text, f'{name} via Headwind'
+    alerted = _clock_at(args.get('alerted'))
+    at = _clock_at(args.get('at'))
+    if kind == 'moving':
+        text = (f"{name} is moving again, from where they stopped at {_clock_at(args.get('stopped'))}, so the safety alert sent at {alerted} "
+                f"can be set aside.\n\n" + (f"The live link still shows where {name} is:\n\n{url}\n\n" if url else '') + sign)
+        return f"{name} is moving again", text, f'{name} via Headwind'
+    if kind == 'finished':
+        text = f"{name} finished the {what} at {at}, after the safety alert sent at {alerted}, so it can be set aside.\n\n" + sign
+        return f"{name} has finished the {what}", text, f'{name} via Headwind'
+    text = (f"{name} stopped sharing the {what} live at {at}, after the safety alert sent at {alerted}: {name} did that on the phone or "
+            f"watch, so it can be set aside.\n\n" + sign)
+    return f"{name} has stopped sharing the {what}", text, f'{name} via Headwind'
+
+
+@jobs.handler(SAFETY_JOB, quick=True)
+def _send_safety(job):
+    """Email a safety alert, or the word that it's over, to the contacts waiting for it. An alert whose link was stopped before this ran
+    sends nothing: the rider has been at their phone since."""
+    from database import get_db
+    db = get_db()
+    args = job['args']
+    sid, n = args['share'], args['n']
+    what = safety_about(sid, n) if args['kind'] == 'alert' else clear_about(sid, n)
+    share = db.execute('SELECT * FROM LiveShare WHERE id=?', [sid]).fetchone()
+    working = share is not None and share['revokedAt'] is None and share['expiresAt'] > time.time()
+    if args['kind'] == 'alert' and not working:
+        contacts.fail(db, what, 'The link was stopped before the alert could be sent.')
+        return
+    if share is None:
+        contacts.fail(db, what, 'The link has gone.')
+        return
+    token = token_of(share) if working else None
+    base, _ = link_base()
+    subject, text, sender = safety_message(db, share, args, link(base, token) if base and token else None)
+    contacts.deliver(db, what, subject, text, sender_name=sender)
+
+
+def safety_sent(db, share_id, n):
+    """Who the share's n-th safety alert went to, and how: [{name, state, error}]."""
+    return contacts.report(db, safety_about(share_id, n)) if n else []
+
+
+def out_now(db, rider_id, now=None):
+    """The rider's links running now, for friends whose feed code shares it (GET /api/out-now): [{sport, since, url}], sport as the phone
+    named it, since the share's start (epoch seconds), url the link (None when it can't be opened here). A link that has ended, or has heard
+    nothing for OUT_QUIET_S, isn't one."""
+    now = time.time() if now is None else now
+    rows = db.execute(f'SELECT * FROM LiveShare WHERE riderId=? AND endedAt IS NULL AND {_live_sql(now)} AND COALESCE(readingAt, createdAt) > ? '
+                      'ORDER BY createdAt', [rider_id, now - OUT_QUIET_S]).fetchall()
+    base, _ = link_base()
+    out = []
+    for r in rows:
+        token = token_of(r)
+        out.append({'sport': r['sport'] or '', 'since': r['createdAt'], 'url': link(base, token) if base and token else None})
+    return out
 
 
 def _hidden(share, lat, lng, zones=None):
@@ -735,7 +927,7 @@ def _utc(epoch):
 
 def listing(db, now=None):
     """The latest links, running first, for the Phones page: [{id, rider, sport, device, started, ended, state: running|finished|stopped|
-    expired, working, url, route, sent}]. A link works (and can be stopped) until it's stopped or expires, an hour after a finished one;
+    expired, working, url, route, sent, alerts (safety alerts sent), alerted (when the last went), alerted_to}]. A link works (and can be stopped) until it's stopped or expires, an hour after a finished one;
     sweep deletes them a day after. url is None when the outside address has changed since, or the token can't be opened."""
     from services import sports, whose
     now = time.time() if now is None else now
@@ -761,5 +953,7 @@ def listing(db, now=None):
                     'sport': _LABELS.get(sport) or (sports.label(sport) if sport else 'Activity'), 'icon': sports.icon(sport) if sport else '',
                     'started': _utc(r['createdAt']), 'ended': _utc(r['revokedAt'] or r['endedAt']), 'until': _utc(r['expiresAt']),
                     'state': state, 'working': bool(r['working']), 'url': link(base, token) if base and token else None,
-                    'route': bool(r['routeId']), 'sent': [c['name'] for c in recipients(db, r['id']) if c['state'] == 'sent']})
+                    'route': bool(r['routeId']), 'sent': [c['name'] for c in recipients(db, r['id']) if c['state'] == 'sent'],
+                    'alerts': r['alertN'] or 0, 'alerted': _utc(r['alertAt']),
+                    'alerted_to': [c['name'] for c in safety_sent(db, r['id'], r['alertN']) if c['state'] == 'sent']})
     return out

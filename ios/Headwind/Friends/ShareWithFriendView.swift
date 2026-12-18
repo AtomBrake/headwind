@@ -10,6 +10,7 @@ struct ShareWithFriendView: View {
     @State private var rides = true
     @State private var segments = true
     @State private var foods = true
+    @State private var outNow = false
     @State private var range = ShareRange.all
     @State private var since = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
     @State private var hasUntil = false
@@ -43,10 +44,16 @@ struct ShareWithFriendView: View {
             Text("Each friend gets a code of their own, so you can change what one sees, or stop sharing with them, on your Headwind's Friends page.")
         }
 
-        Section("Shares") {
+        Section {
             Toggle("Activities", isOn: $rides)
             Toggle("Segments", isOn: $segments)
             Toggle("Foods", isOn: $foods)
+            Toggle("Out now", isOn: $outNow)
+                .accessibilityIdentifier("share-out-now")
+        } header: {
+            Text("Shares")
+        } footer: {
+            Text("Out now: while you're sharing a live tracking link, their Friends page says you're out, with the link to follow you on the map.")
         }
 
         if rides {
@@ -88,7 +95,7 @@ struct ShareWithFriendView: View {
         guard let server = session.pairing?.server else { return }
         let window = range.window(since: since, until: hasUntil ? until : nil)
         let body = FriendTokenRequest(name: name.trimmingCharacters(in: .whitespaces), rides: rides, segments: segments, foods: foods,
-                                      since: window.since, until: window.until, server_url: server.absoluteString)
+                                      out_now: outNow, since: window.since, until: window.until, server_url: server.absoluteString)
         busy = true
         error = nil
         defer { busy = false }

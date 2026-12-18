@@ -633,9 +633,10 @@ def live_share():
 
 @bp.route('/contacts', methods=['GET', 'POST'])
 def contacts_list():
-    """The rider's contacts (services/contacts.py), each emailed the live tracking link as it starts when ticked for it. GET: {contacts:
-    [{id, name, email, live_links}], email: {ready, error, settings_url}}, `email` saying whether the server can send any. POST {name, email,
-    live_links}: add one; 201 with it, or 400 {error} fit to show."""
+    """The rider's contacts (services/contacts.py), each emailed the live tracking link as it starts, and a safety alert, when ticked for
+    them. GET: {contacts: [{id, name, email, live_links, safety_alerts}], email: {ready, error, settings_url}, safety: {after_min, choices}},
+    `email` saying whether the server can send any, `safety` how long stopped before an alert and what it can be (an older server sends no
+    `safety`). POST {name, email, live_links, safety_alerts}: add one; 201 with it, or 400 {error} fit to show."""
     from services import contacts, mail
     rider = whose.rider()
     if not rider:
@@ -644,19 +645,37 @@ def contacts_list():
     if request.method == 'GET':
         ok, why = mail.ready(db)
         return jsonify({'contacts': contacts.listing(db, rider['id']),
-                        'email': {'ready': ok, 'error': why, 'settings_url': mail.SETTINGS_PATH}})
+                        'email': {'ready': ok, 'error': why, 'settings_url': mail.SETTINGS_PATH},
+                        'safety': {'after_min': contacts.safety_after_min(db, rider['id']), 'choices': list(contacts.SAFETY_CHOICES)}})
     body = request.get_json(silent=True)
     body = body if isinstance(body, dict) else {}
     try:
-        made = contacts.add(db, rider['id'], body.get('name'), body.get('email'), live_links=body.get('live_links', True) is not False)
+        made = contacts.add(db, rider['id'], body.get('name'), body.get('email'), live_links=body.get('live_links', True) is not False,
+                            safety_alerts=body.get('safety_alerts') is True)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     return jsonify(made), 201
 
 
+@bp.route('/contacts/safety', methods=['PUT'])
+def contacts_safety():
+    """PUT {after_min}: how many minutes stopped (one of contacts.SAFETY_CHOICES) before a safety alert; {after_min, choices}, or 400 {error}."""
+    from services import contacts
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        minutes = contacts.set_safety_after_min(get_db(), rider['id'], body.get('after_min'))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    return jsonify({'after_min': minutes, 'choices': list(contacts.SAFETY_CHOICES)})
+
+
 @bp.route('/contacts/<int:contact_id>', methods=['PATCH', 'DELETE'])
 def contact_one(contact_id):
-    """PATCH {name, email, live_links} (any of them): change a contact; 400 {error} fit to show. DELETE: remove it."""
+    """PATCH {name, email, live_links, safety_alerts} (any of them): change a contact; 400 {error} fit to show. DELETE: remove it."""
     from services import contacts
     rider = whose.rider()
     if not rider:
@@ -668,10 +687,10 @@ def contact_one(contact_id):
         return jsonify({'deleted': True})
     body = request.get_json(silent=True)
     body = body if isinstance(body, dict) else {}
-    links = body.get('live_links')
+    links, safety = body.get('live_links'), body.get('safety_alerts')
     try:
         made = contacts.update(db, rider['id'], contact_id, name=body.get('name'), email=body.get('email'),
-                               live_links=None if links is None else bool(links))
+                               live_links=None if links is None else bool(links), safety_alerts=None if safety is None else bool(safety))
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     if made is None:
@@ -1211,8 +1230,8 @@ def watch_token():
 
 @bp.route('/friends/tokens', methods=['POST'])
 def friend_token():
-    """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), since, until
-    ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
+    """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), out_now (false when
+    left out: whether it's told the owner is out now, with their live link), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
     the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the token once, with its share code and the headwind://friend
     link for the app to show as a QR code."""
     from routes.friends import new_token, share_url
@@ -1224,7 +1243,7 @@ def friend_token():
     if not url.startswith(('https://', 'http://')):
         url = share_url()
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
-             'sinceDate': d.get('since'), 'untilDate': d.get('until')}
+             'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True}
     return jsonify(new_token(name, scope, url)), 201
 
 
