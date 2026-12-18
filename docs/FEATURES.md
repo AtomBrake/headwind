@@ -168,7 +168,8 @@ Headwind can also email each new link itself to people you choose beforehand: ad
 - Calorie and macro goals, with an estimated daily burn that includes your activities and a fixed weekly allowance for exercise (**Typical exercise**, for the sports you tick, with a figure offered from their last 8 weeks); weekly view; "copy yesterday".
 - Hydration logging with a daily goal.
 - Weight tracking with a smoothed (EMA) trend, goal weight and projected finish, on its own **Weight** page under Health with a table of weigh-ins (Garmin weigh-ins count as scale readings). Lines at every stone or 5 kg lost can be switched off.
-- Optional **AI food-photo estimate** and **screenshot import** (e.g. from another food app) with your own key.
+- Optional **AI estimate of what you ate or drank** with your own key: from up to 4 photos sent together (the plate, the packet or label, the menu, the receipt), a description typed under **Describe** ("a pint of Guinness and a bag of salt and vinegar crisps"), or both. Drinks come with their volume, and alcohol with its strength and UK units, which count towards the week's units; water, tea, coffee and soft drinks can count towards the day's water. In the review, rename, re-weigh or remove each item, log them as one entry or each on its own, and save the result as a Go-To, in My Foods or as a saved meal for next time.
+- Optional **screenshot import** (e.g. from another food app) with your own key.
 - Installable as a PWA on a phone.
 
 ## Gear and maintenance

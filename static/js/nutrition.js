@@ -247,7 +247,7 @@ function buildMealSection(meal, entries) {
       e.fat        ? 'F'+Math.round(e.fat)+'g'       : null,
       e.sugar      ? 'S'+Math.round(e.sugar)+'g'     : null,
       e.alcoholUnits ? (Math.round(e.alcoholUnits*10)/10)+' units' : null,
-      e.source === 'photo_ai' ? '≈ AI estimate' : null,
+      e.source === 'photo_ai' || e.source === 'text_ai' ? '≈ AI estimate' : null,
     ].filter(Boolean).join(' · ');
     return `<div class="meal-entry" data-id="${e.id}">
       ${thumbHtml(e.imageUrl, e.verified, 'entry')}
@@ -612,39 +612,64 @@ document.getElementById('undoWater').addEventListener('click', async () => {
   loadDay();
 });
 
-// ── Photo of a meal → AI estimate ─────────────────────────────────────
-let pmFile = null, pmData = null, pmScale = 1, pmBase = null, pmAbort = null, pmTimer = null;
+// ── Photos of a meal, or a description of it → AI estimate ───────────
+let pmFiles = [], pmData = null, pmScale = 1, pmAbort = null, pmTimer = null;
 const PM_SCALES = [0.5, 0.75, 1, 1.25, 1.5];
+const PM_MAX_PHOTOS = parseInt(document.currentScript.dataset.maxMealPhotos, 10) || 4;     // food_vision.MAX_MEAL_PHOTOS
 
 function pmShow(step) {
-  for (const s of ['Pick', 'Ready', 'Busy', 'Review']) {
+  for (const s of ['Pick', 'Busy', 'Review']) {
     document.getElementById('pmStep' + s).style.display = s === step ? '' : 'none';
     document.getElementById('pmFoot' + s).style.display = s === step ? '' : 'none';
   }
-  document.getElementById('pmTitle').textContent = step === 'Review' ? 'Check the estimate' : 'Photo of your meal';
+  document.getElementById('pmTitle').textContent = step === 'Review' ? 'Check the estimate' : 'What did you have?';
 }
-function openPhotoMeal() {
-  pmFile = null; pmData = null; pmScale = 1;
-  ['pmError', 'pmError2'].forEach(id => document.getElementById(id).textContent = '');
+function openPhotoMeal(describe) {
+  pmFiles = []; pmData = null; pmScale = 1;
+  document.getElementById('pmError').textContent = '';
   document.getElementById('pmHint').value = '';
+  pmRenderPhotos();
   pmShow('Pick');
   document.getElementById('photoMealModal').classList.add('open');
+  if (describe === true) setTimeout(() => document.getElementById('pmHint').focus(), 120);
 }
 function pmClose() { if (pmAbort) pmAbort.abort(); clearInterval(pmTimer); document.getElementById('photoMealModal').classList.remove('open'); }
-function pmPicked(f) {
-  if (!f) return;
-  pmFile = f;
-  document.getElementById('pmPreview').src = URL.createObjectURL(f);
-  document.getElementById('pmError2').textContent = '';
-  pmShow('Ready');
+// The chosen photos as thumbnails with a remove button; the note's label says what it's for: the description, or something to add to the photos
+function pmRenderPhotos() {
+  document.getElementById('pmPhotos').innerHTML = pmFiles.map((f, i) =>
+    `<div class="pm-photo"><img src="${f.url}" alt="Photo ${i + 1}"><button type="button" aria-label="Remove photo" data-click="pmRemovePhoto(${i})">&#x2715;</button></div>`).join('');
+  const has = pmFiles.length > 0, full = pmFiles.length >= PM_MAX_PHOTOS;
+  document.getElementById('pmCamBig').style.display = has ? 'none' : '';
+  document.getElementById('pmCamSmall').style.display = has && !full ? '' : 'none';
+  document.getElementById('pmGalBtn').style.display = full ? 'none' : '';
+  document.getElementById('pmHintLabel').textContent = has ? 'Anything the AI should know? (optional)' : 'Or describe it';
+  document.getElementById('pmHint').placeholder = has ? 'e.g. large portion, half the chips left, no sauce' : 'e.g. a pint of Guinness and a bag of salt and vinegar crisps';
+  pmCanGo();
 }
-document.getElementById('pmCam').addEventListener('change', e => { pmPicked(e.target.files[0]); e.target.value = ''; });
-document.getElementById('pmGal').addEventListener('change', e => { pmPicked(e.target.files[0]); e.target.value = ''; });
+function pmCanGo() {
+  document.getElementById('pmGo').disabled = !pmFiles.length && !document.getElementById('pmHint').value.trim();
+}
+function pmRemovePhoto(i) {
+  URL.revokeObjectURL(pmFiles[i].url);
+  pmFiles.splice(i, 1);
+  pmRenderPhotos();
+}
+function pmPicked(list) {
+  const room = PM_MAX_PHOTOS - pmFiles.length;
+  for (const f of list.slice(0, room)) pmFiles.push({ file: f, url: URL.createObjectURL(f) });
+  document.getElementById('pmError').textContent = list.length > room ? `Up to ${PM_MAX_PHOTOS} photos: the first ${room} of those were added.` : '';
+  pmRenderPhotos();
+}
+document.getElementById('pmCam').addEventListener('change', e => { pmPicked([...e.target.files]); e.target.value = ''; });
+document.getElementById('pmGal').addEventListener('change', e => { pmPicked([...e.target.files]); e.target.value = ''; });
 
 async function pmEstimate() {
-  if (!pmFile) return;
+  const hint = document.getElementById('pmHint').value.trim();
+  if (!pmFiles.length && !hint) return;
   const fd = new FormData();
-  fd.append('photo', pmFile); fd.append('hint', document.getElementById('pmHint').value.trim());
+  pmFiles.forEach(f => fd.append('photo', f.file)); fd.append('hint', hint);
+  document.getElementById('pmError').textContent = '';
+  document.getElementById('pmStage').textContent = pmFiles.length ? 'Looking at your meal…' : 'Working it out…';
   pmShow('Busy');
   let w = 15; const bar = document.getElementById('pmBar'); bar.style.width = '15%';
   clearInterval(pmTimer); pmTimer = setInterval(() => { w = Math.min(92, w + 4); bar.style.width = w + '%'; }, 700);
@@ -653,70 +678,198 @@ async function pmEstimate() {
     const r = await fetch('/nutrition/api/estimate-meal', { method: 'POST', body: fd, signal: pmAbort.signal });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Estimate failed');
-    pmData = d; pmBase = { ...d.totals }; pmScale = 1;
+    pmData = d; pmData.source = pmFiles.length ? 'photo_ai' : 'text_ai'; pmScale = 1;
     pmRenderReview();
     pmShow('Review');
   } catch (e) {
     if (e.name === 'AbortError') return;
-    document.getElementById('pmError2').textContent = e.message;
-    pmShow('Ready');
+    document.getElementById('pmError').textContent = e.message;
+    pmShow('Pick');
   } finally { clearInterval(pmTimer); pmAbort = null; }
 }
 
+// The review. pmItems are the AI's items at 1× (renamed, removed or re-weighed here); the portion buttons scale everything at log time.
+// The totals are the items' sum, unless typed over (pmOverride, one entry only); changing the items drops what was typed.
+let pmItems = [], pmOverride = null, pmSplit = false;
+const PM_KEYS = ['calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar'];
+const PM_BOXES = [['pmKcal', 'calories', 0], ['pmP', 'protein', 1], ['pmC', 'carbs', 1], ['pmF', 'fat', 1], ['pmFi', 'fibre', 1], ['pmS', 'sugar', 1]];
+const pmRound = (v, dp) => v == null ? null : Math.round(v * 10 ** dp) / 10 ** dp;
+
+function pmSum(items) {
+  const t = {};
+  for (const k of PM_KEYS) t[k] = items.reduce((a, i) => a + (i[k] || 0), 0);
+  if (!items.some(i => i.sugar != null)) t.sugar = null;        // no figure at all stays unknown
+  return t;
+}
+function pmTotals() { return pmOverride || pmSum(pmItems); }
+const pmUnits = items => items.reduce((a, i) => a + (i.alcohol_units || 0), 0);
+const pmDrinkMl = items => items.reduce((a, i) => a + (i.kind === 'water' || i.kind === 'drink' ? (i.ml || 0) : 0), 0);
+// Plain water counted as water isn't logged as food too
+const pmJustWater = i => i.kind === 'water' && !(i.calories > 0);
+function pmCountWater() { return pmDrinkMl(pmItems) > 0 && document.getElementById('pmWater').checked; }
+function pmFoodItems() { return pmCountWater() ? pmItems.filter(i => !pmJustWater(i)) : pmItems; }
+
 function pmRenderReview() {
   const d = pmData;
-  document.getElementById('pmThumb').src = d.image_url ? `/nutrition/api/image?url=${encodeURIComponent(d.image_url)}` : document.getElementById('pmPreview').src;
+  pmItems = d.items.map(i => ({ ...i })); pmOverride = null; pmSplit = false;
+  const thumb = document.getElementById('pmThumb');
+  thumb.style.display = d.image_url || pmFiles.length ? '' : 'none';
+  if (thumb.style.display === '') thumb.src = d.image_url ? `/nutrition/api/image?url=${encodeURIComponent(d.image_url)}` : pmFiles[0].url;
   document.getElementById('pmName').value = d.name;
   document.getElementById('pmMeta').textContent = `AI estimate · ${d.confidence} confidence`;
   document.getElementById('pmAssume').textContent = d.assumptions || '';
   document.getElementById('pmMeal').innerHTML = mealTypeOptions(currentMealType);
+  document.getElementById('pmWater').checked = localStorage.getItem('hw.pmCountWater') !== '0';
+  document.getElementById('pmSave').value = '';
+  pmRenderItems();
+}
+function pmScaleButtons() {
   document.getElementById('pmScales').innerHTML = PM_SCALES.map(s =>
     `<button class="btn btn-secondary${s === pmScale ? ' active' : ''}" data-s="${s}" style="min-height:44px; padding:0; justify-content:center;">${s === 1 ? '1×' : s + '×'}</button>`).join('');
-  document.getElementById('pmItems').innerHTML = d.items.map(i =>
-    `<div>${escHtml(i.name)}${i.portion ? ' <span style="color:var(--text-muted)">(' + escHtml(i.portion) + ')</span>' : ''} — <b>${Math.round(i.calories * pmScale)}</b> kcal</div>`).join('');
+}
+function pmItemMeta(i) {
+  const f = v => pmRound(v * pmScale, 1), fluid = (i.kind === 'water' || i.kind === 'drink') && i.ml;
+  return [fluid && /\bml\b/i.test(i.portion) ? null : i.portion || null,          // a drink's ml shows once, below
+          i.calories > 0 ? `P ${f(i.protein)} · C ${f(i.carbs)} · F ${f(i.fat)} g` : null,
+          i.alcohol_units ? `🍺 ${pmRound(i.alcohol_units * pmScale, 1)} units (${i.abv}%)` : null,
+          fluid ? `💧 ${Math.round(i.ml * pmScale)} ml` : null].filter(Boolean).join(' · ');
+}
+function pmRenderItems() {
+  pmScaleButtons();
+  document.getElementById('pmItems').innerHTML = pmItems.map((i, n) => `<div class="pm-item">
+      <div class="pm-item-row">
+        <input type="text" value="${escHtml(i.name)}" aria-label="Item name" data-input="pmRename(${n}, this.value)">
+        <input type="number" inputmode="decimal" step="1" value="${Math.round(i.calories * pmScale)}" aria-label="kcal for ${escHtml(i.name)}" data-input="pmItemKcal(${n}, this.value)"><span class="pm-kcal">kcal</span>
+        <button type="button" aria-label="Remove ${escHtml(i.name)}" data-click="pmRemoveItem(${n})"${pmItems.length === 1 ? ' disabled style="visibility:hidden"' : ''}>&#x2715;</button>
+      </div>
+      <div class="pm-item-meta" id="pmItemMeta${n}">${escHtml(pmItemMeta(i))}</div>
+    </div>`).join('');
+  document.getElementById('pmSplitWrap').style.display = pmItems.length > 1 ? '' : 'none';
+  if (pmItems.length < 2) pmSplit = false;
+  document.getElementById('pmSplitOne').classList.toggle('active', !pmSplit);
+  document.getElementById('pmSplitEach').classList.toggle('active', pmSplit);
+  document.getElementById('pmSplitEach').textContent = `Each item separately (${pmItems.length})`;
+  pmSaveOptions();
   pmFill();
 }
+// What can be saved is what's logged: one entry as a Go-To, or in My Foods when its weight is known (they're per 100 g); separate items as a saved meal
+function pmGrams(items) { return items.length && items.every(i => i.grams) ? items.reduce((a, i) => a + i.grams, 0) : null; }
+function pmSaveOptions() {
+  const box = document.getElementById('pmSave'), was = box.value;
+  const opts = [['', "Don't save"]];
+  if (pmSplit) opts.push(['meal', 'As a saved meal (these items)']);
+  else {
+    opts.push(['goto', 'As a Go-To']);
+    if (pmGrams(pmFoodItems())) opts.push(['food', 'In My Foods (per 100 g)']);
+  }
+  box.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  box.value = opts.some(o => o[0] === was) ? was : '';
+  pmSaveChanged();
+}
+function pmSaveChanged() {
+  const how = document.getElementById('pmSave').value, named = !pmSplit || how === 'meal';
+  document.getElementById('pmName').style.display = named ? '' : 'none';
+  document.getElementById('pmCount').style.display = named ? 'none' : '';
+  document.getElementById('pmSaveNote').textContent =
+    how === 'goto' ? 'Under Go-Tos in Find a Food, with these figures, so it needn\'t go to the AI again.'
+    : how === 'food' ? 'Under My Foods, per 100 g, so you can log a different amount of it.'
+    : how === 'meal' ? 'Under Recipes in Find a Food, by the name above: one tap logs these items again.'
+    : pmSplit ? '' : (pmGrams(pmFoodItems()) ? '' : 'My Foods needs a weight, which the AI didn\'t give for everything here.');
+}
+// After logging: keep it as the athlete chose. Go-Tos and saved meals keep no units: /log finds them again from this entry's name.
+async function pmSaveForNextTime(entries) {
+  const how = document.getElementById('pmSave').value, post = (url, body) => fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  if (!how || !entries.length) return;
+  const e = entries[0];
+  if (how === 'goto') await post('/nutrition/api/favourites', { foodName: e.name, calories: e.calories, protein: e.protein, carbs: e.carbs, fat: e.fat, servingG: e.serving_g, imageUrl: e.image_url });
+  else if (how === 'food' && e.serving_g) {
+    const per = v => v == null ? null : pmRound(v * 100 / e.serving_g, 1);
+    await post('/nutrition/api/my-foods', { name: e.name, kcal_per_100g: per(e.calories), protein_per_100g: per(e.protein), carbs_per_100g: per(e.carbs),
+                                            fat_per_100g: per(e.fat), fibre_per_100g: per(e.fibre), serving_g: e.serving_g, image_url: e.image_url });
+  } else if (how === 'meal') await post('/nutrition/api/saved-meals', { name: document.getElementById('pmName').value.trim() || pmData.name,
+    items: entries.map(x => ({ foodName: x.name, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, fibre: x.fibre, sugar: x.sugar, servingG: x.serving_g })) });
+}
+function pmRename(n, v) { pmItems[n].name = v; }
+// A new kcal for an item: its macros follow in proportion (its volume and units don't: a pint is still a pint)
+function pmItemKcal(n, v) {
+  const i = pmItems[n], kcal = parseFloat(v) / pmScale;
+  if (isNaN(kcal) || kcal < 0) return;
+  if (i.calories > 0) for (const k of ['protein', 'carbs', 'fat', 'fibre', 'sugar']) if (i[k] != null) i[k] = i[k] * kcal / i.calories;
+  i.calories = kcal; pmOverride = null;
+  document.getElementById('pmItemMeta' + n).textContent = pmItemMeta(i);
+  pmFill();
+}
+function pmRemoveItem(n) { pmItems.splice(n, 1); pmOverride = null; pmRenderItems(); }
+function pmSetSplit(on) { pmSplit = on; pmOverride = null; pmRenderItems(); }
+function pmWaterChanged(on) { localStorage.setItem('hw.pmCountWater', on ? '1' : '0'); pmSaveOptions(); pmFill(); }
 function pmFill() {
-  const f = (v, dp) => Math.round(v * pmScale * 10 ** dp) / 10 ** dp;
-  document.getElementById('pmKcal').value = f(pmBase.calories, 0);
-  document.getElementById('pmP').value = f(pmBase.protein, 1); document.getElementById('pmC').value = f(pmBase.carbs, 1);
-  document.getElementById('pmF').value = f(pmBase.fat, 1);     document.getElementById('pmFi').value = f(pmBase.fibre, 1); document.getElementById('pmS').value = pmBase.sugar == null ? '' : f(pmBase.sugar, 1);   // no figure: blank, logged as unknown
+  const t = pmTotals();
+  for (const [id, k, dp] of PM_BOXES) {
+    const box = document.getElementById(id);
+    box.value = t[k] == null ? '' : pmRound(t[k] * pmScale, dp);
+    box.disabled = pmSplit;                     // each item's own figures are logged: the totals only add them up
+  }
   const lo = Math.round(pmData.calories_low * pmScale), hi = Math.round(pmData.calories_high * pmScale);
   document.getElementById('pmRange').textContent = `Plausible range ${lo}–${hi} kcal — restaurant portions and hidden oil make these guesses rough.`;
-  document.getElementById('pmLog').textContent = `Log · ${Math.round(pmBase.calories * pmScale)} kcal`;
+  const units = pmUnits(pmItems) * pmScale, ml = Math.round(pmDrinkMl(pmItems) * pmScale);
+  const u = document.getElementById('pmUnits');
+  u.style.display = units ? '' : 'none';
+  u.textContent = `🍺 ${pmRound(units, 1)} units of alcohol, towards the week's units`;
+  document.getElementById('pmWaterWrap').style.display = ml ? '' : 'none';
+  document.getElementById('pmWaterText').textContent = `Count ${ml} ml towards today's water`;
+  const food = pmFoodItems(), water = pmCountWater() ? ml : 0;
+  document.getElementById('pmCount').textContent = food.length === 1 ? '1 entry' : `${food.length} entries`;
+  const kcal = Math.round((food.length === pmItems.length ? t.calories : pmSum(food).calories) * pmScale);
+  document.getElementById('pmLog').textContent = !food.length ? `Add ${water} ml water`
+    : `Log${pmSplit && food.length > 1 ? ' ' + food.length + ' items' : ''} · ${kcal} kcal${water ? ' + ' + water + ' ml water' : ''}`;
 }
-// typing in a box updates the base, so the portion buttons scale YOUR numbers
-[['pmKcal', 'calories'], ['pmP', 'protein'], ['pmC', 'carbs'], ['pmF', 'fat'], ['pmFi', 'fibre'], ['pmS', 'sugar']].forEach(([id, k]) => {
+// typing in a total sets it for the one entry, so the portion buttons scale YOUR numbers
+PM_BOXES.forEach(([id, k]) => {
   document.getElementById(id).addEventListener('input', e => {
-    const v = parseFloat(e.target.value); pmBase[k] = isNaN(v) ? (k === 'sugar' ? null : 0) : v / pmScale;
-    document.getElementById('pmLog').textContent = `Log · ${Math.round(pmBase.calories * pmScale)} kcal`;
+    if (!pmOverride) pmOverride = { ...pmSum(pmItems) };
+    const v = parseFloat(e.target.value); pmOverride[k] = isNaN(v) ? (k === 'sugar' ? null : 0) : v / pmScale;
+    pmFill();
   });
 });
 document.getElementById('pmScales').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   pmScale = parseFloat(b.dataset.s);
-  document.querySelectorAll('#pmScales button').forEach(x => x.className = 'btn btn-secondary' + (parseFloat(x.dataset.s) === pmScale ? ' active' : ''));
-  document.getElementById('pmItems').querySelectorAll('div').forEach((row, i) => { row.querySelector('b').textContent = Math.round(pmData.items[i].calories * pmScale); });
-  pmFill();
+  pmRenderItems();
 });
+// The entries to log: one for the whole meal, or one per item, scaled by the portion
+function pmEntries() {
+  const food = pmFoodItems(), sc = pmScale, meal = document.getElementById('pmMeal').value;
+  const base = { meal_type: meal, source: pmData.source, image_url: pmData.image_url || null };
+  const row = (name, t, units, grams) => ({ ...base, name, calories: pmRound(t.calories * sc, 0), protein: pmRound(t.protein * sc, 1), carbs: pmRound(t.carbs * sc, 1),
+    fat: pmRound(t.fat * sc, 1), fibre: pmRound(t.fibre * sc, 1), sugar: t.sugar == null ? null : pmRound(t.sugar * sc, 1),
+    alcohol_units: units ? pmRound(units * sc, 2) : null, serving_g: grams ? pmRound(grams * sc, 0) : null });
+  if (!food.length) return [];
+  if (pmSplit) return food.map(i => row(i.name.trim() || 'Item', i, i.alcohol_units, i.grams));
+  const t = food.length === pmItems.length ? pmTotals() : pmSum(food);
+  return [row(document.getElementById('pmName').value.trim(), t, pmUnits(food), pmGrams(food))];
+}
 document.getElementById('pmLog').addEventListener('click', async () => {
-  const name = document.getElementById('pmName').value.trim();
-  const kcal = parseFloat(document.getElementById('pmKcal').value);
-  if (!name || isNaN(kcal)) { alert('Give it a name and calories.'); return; }
-  const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
-  await postLog({ name, calories: kcal, protein: num('pmP'), carbs: num('pmC'), fat: num('pmF'), fibre: num('pmFi'), sugar: num('pmS'),
-                  serving_g: null, quantity: 1, meal_type: document.getElementById('pmMeal').value, source: 'photo_ai', image_url: pmData.image_url });
+  const entries = pmEntries(), water = pmCountWater() ? Math.round(pmDrinkMl(pmItems) * pmScale) : 0;
+  if (entries.some(e => !e.name || e.calories == null || isNaN(e.calories))) { alert('Give it a name and calories.'); return; }
+  const btn = document.getElementById('pmLog'); btn.disabled = true;
+  try {
+    const r = await fetch('/nutrition/api/log-batch', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ date: isoDate(currentDate), items: entries, water_ml: water || null }) });
+    if (!r.ok) { alert((await r.json().catch(() => ({}))).error || 'Could not log it — try again.'); return; }
+    await pmSaveForNextTime(entries).catch(() => alert('Logged, but it couldn\'t be saved for next time.'));
+  } finally { btn.disabled = false; }
   pmClose();
   document.getElementById('findFoodModal').classList.remove('open');
+  loadDay();
 });
-document.getElementById('pmRedo').addEventListener('click', () => { document.getElementById('pmHint').focus(); pmShow('Ready'); });
+document.getElementById('pmRedo').addEventListener('click', () => { pmShow('Pick'); document.getElementById('pmHint').focus(); });
 document.getElementById('pmGo').addEventListener('click', pmEstimate);
-document.getElementById('pmBackReady').addEventListener('click', () => pmShow('Pick'));
-document.getElementById('pmBackReview').addEventListener('click', () => pmShow('Ready'));
-document.getElementById('pmAbort').addEventListener('click', () => { if (pmAbort) pmAbort.abort(); pmShow('Ready'); });
+document.getElementById('pmBackReview').addEventListener('click', () => pmShow('Pick'));
+document.getElementById('pmAbort').addEventListener('click', () => { if (pmAbort) pmAbort.abort(); pmShow('Pick'); });
 document.getElementById('pmCancel').addEventListener('click', pmClose);
 document.getElementById('pmClose').addEventListener('click', pmClose);
-document.getElementById('ffPhotoBtn').addEventListener('click', openPhotoMeal);
+document.getElementById('ffPhotoBtn').addEventListener('click', () => openPhotoMeal(false));
+document.getElementById('ffDescribeBtn').addEventListener('click', () => openPhotoMeal(true));
 
 // A nudge when the profile the smart goals need is incomplete (it lives under Settings -> Profile & goals)
 (async function() {
