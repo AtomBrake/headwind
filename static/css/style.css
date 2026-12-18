@@ -1009,6 +1009,12 @@ details[open] > .tree-month-summary::before { transform: rotate(90deg); }
 }
 
 .table-compact th, .table-compact td { padding: 0.5rem 0.65rem; font-size: 0.8125rem; }
+/* A table row's stretch of the activity, shown on the map (showSpan in static/js/activity.js): the time is the button */
+.span-pick { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
+             text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; }
+.span-pick:hover, .span-pick[aria-pressed="true"] { color: var(--c-purple); text-decoration-color: var(--c-purple); }
+.span-pick[aria-pressed="true"] { font-weight: 600; }
+tr.span-on td { background: color-mix(in srgb, var(--c-purple) 10%, transparent); }
 
 .recovery-panel-head {
   display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1rem;
