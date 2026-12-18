@@ -1,5 +1,5 @@
 // One route's page (templates/route.html, routes/saved_routes.route): the route on a map with its elevation profile, renaming, its sport,
-// deleting, the segments along it (_route_segments.html, drawn on the map too) and the "Done before" card (_route_activities.html), both
+// sending it to Garmin (routes/saved_routes.send_garmin), deleting, the segments along it (_route_segments.html, drawn on the map too) and the "Done before" card (_route_activities.html), both
 // fetched after the page. The route's points, GPX and deletion are the
 // planner's endpoints under /planner/routes (routes/route_builder.py).
 var PAGE = JSON.parse(document.getElementById('routeData').textContent);
@@ -132,6 +132,25 @@ function setSport(sel) {
     .then(function () { sel.setAttribute('data-was', sel.value); loadActivities(); })   // which activities count depends on the sport
     .catch(function (e) { sel.value = before; say(esc(e.message), 'error'); })
     .finally(function () { sel.disabled = false; });
+}
+
+// ── Send to Garmin: the route as a course on Garmin Connect; a second send replaces it ──
+function sendGarmin(btn) {
+  var label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  postJSON('/routes/' + PAGE.id + '/garmin', {})
+    .then(function (d) {
+      document.getElementById('garminLink').href = d.url;
+      document.getElementById('garminWhen').textContent = d.sentAt;
+      document.getElementById('garminFact').hidden = false;
+      btn.title = 'Replace the course on Garmin Connect with the route as it is now';
+      var open = ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener">Open it on Garmin Connect</a>.';
+      if (d.oldLeft) say('Sent to Garmin. The course it was sent as before could not be deleted, so delete that one on Garmin Connect.' + open, 'warning');
+      else say((d.replaced ? 'Sent to Garmin, replacing the course it was sent as before.' : 'Sent to Garmin as a course.') + open);
+    })
+    .catch(function (e) { say(esc(e.message), 'error'); })
+    .finally(function () { btn.disabled = false; btn.textContent = label; });
 }
 
 // ── Delete ──

@@ -1887,6 +1887,15 @@ def _step_32(db):
             db.execute(f'ALTER TABLE Activity ADD COLUMN {col} {kind}')
 
 
+def _step_33(db):
+    """Routes sent to Garmin Connect as courses (services/garmin_courses.py): PlannedRoute.garminCourseId, the course a route was last sent as,
+    which a second send replaces, and garminSentAt, when. An older Headwind ignores them."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(PlannedRoute)').fetchall()}
+    for col in ('garminCourseId', 'garminSentAt'):
+        if col not in have:
+            db.execute(f'ALTER TABLE PlannedRoute ADD COLUMN {col} TEXT')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1961,6 +1970,7 @@ STEPS = (
     (_step_30, True),        # an older Headwind writes ActivityMemory when it analyses an activity
     (_step_31, False),
     (_step_32, False),
+    (_step_33, False),
 )
 LATEST = len(STEPS)
 
