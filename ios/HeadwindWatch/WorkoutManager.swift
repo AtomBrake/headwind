@@ -51,10 +51,14 @@ final class WorkoutManager: NSObject {
     private(set) var recovered: RideJournal.Recovered?
     /// The sport for the next recording, or the one recording now. Chosen before Start, remembered for next time.
     private(set) var sport: Sport
-    /// The bike last chosen in the picker; see Bike.pick.
+    /// The bike last chosen in the picker for the chosen sport, nil until one is; see Bike.pick.
     private(set) var chosenBike: Int?
+    /// The kit last chosen for the chosen sport; see Kit.pick.
+    private(set) var chosenKit: Int?
     /// The bike the recording in progress is on.
     private(set) var bikeId: Int?
+    /// The shoes or other kit the recording in progress is in.
+    private(set) var kitId: Int?
     /// The pool's length for a pool swim, in metres.
     private(set) var poolLength: Double
     /// The start screen's "Share live location": the phone's default until changed, and back to it after each recording.
@@ -99,8 +103,10 @@ final class WorkoutManager: NSObject {
 
     init(phone: PhoneLink) {
         self.phone = phone
-        sport = choices.sport
-        chosenBike = choices.bikeId
+        let sport = choices.sport
+        self.sport = sport
+        chosenBike = choices.bike(for: sport)
+        chosenKit = choices.kit(for: sport)
         poolLength = choices.poolLength
         super.init()
         location.delegate = self
@@ -138,12 +144,21 @@ final class WorkoutManager: NSObject {
         guard !isActive, state != .saving else { return }
         self.sport = sport
         choices.sport = sport
+        chosenBike = choices.bike(for: sport)
+        chosenKit = choices.kit(for: sport)
     }
 
+    /// For the chosen sport only: an e-bike ride's bike isn't a ride's.
     func choose(bike: Int?) {
         guard !isActive, state != .saving else { return }
         chosenBike = bike
-        choices.bikeId = bike
+        choices.setBike(bike, for: sport)
+    }
+
+    func choose(kit: Int?) {
+        guard !isActive, state != .saving else { return }
+        chosenKit = kit
+        choices.setKit(kit, for: sport)
     }
 
     func choose(poolLength: Double) {
@@ -152,11 +167,14 @@ final class WorkoutManager: NSObject {
         choices.poolLength = poolLength
     }
 
-    /// The bike a ride starts on: the picker's choice if it's still the rider's, else the server's default.
-    var bikeToRide: Int? { Bike.pick(chosenBike, from: phone.bikes) }
+    /// The bike a ride starts on: the picker's choice for the sport if it's still the rider's, else the server's default for the sport.
+    var bikeToRide: Int? { Bike.pick(chosenBike, from: phone.bikes, for: sport) }
 
-    /// `bike` is the one to ride on (Bike.pick of the picker's choice); ignored on foot.
-    func start(bike: Int? = nil) async {
+    /// The kit anything else starts in, the same way.
+    var kitToWear: Int? { Kit.pick(chosenKit, from: phone.kit, for: sport) }
+
+    /// `bike` is the one to ride on (Bike.pick of the picker's choice), ignored on foot; `kit` the shoes or other kit, ignored on a ride.
+    func start(bike: Int? = nil, kit: Int? = nil) async {
         guard state == .idle || state == .finished else { return }
         error = nil
         lastSent = false
@@ -189,6 +207,7 @@ final class WorkoutManager: NSObject {
             mapTrack = MapTrack()
             course = nil
             bikeId = sport.isRide ? bike : nil
+            kitId = sport.isRide ? nil : kit
             postingLive = sharesLive && sport.usesGPS && phone.pairing != nil
             liveLink = .none
             liveRecipients = []
@@ -206,7 +225,7 @@ final class WorkoutManager: NSObject {
             lastPowerAt = nil
             activeEnergy = 0
             healthDistance = 0
-            journal.begin(start: now, sport: sport, bikeId: bikeId, id: id)
+            journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id)
             session.startActivity(with: now)
             try await builder.beginCollection(at: now)
             // The session can fail or end while collection starts, and has then already been cleaned up or finished.
@@ -363,9 +382,9 @@ final class WorkoutManager: NSObject {
         let elapsed = clock.elapsed(at: end)
         let kcal = activeEnergy > 0 ? activeEnergy : nil
         let summary = sport.usesGPS
-            ? RideSummary(start: start, tracker: tracker, elapsed: elapsed, sport: sport, bikeId: bikeId, calories: kcal)
+            ? RideSummary(start: start, tracker: tracker, elapsed: elapsed, sport: sport, bikeId: bikeId, calories: kcal, kitId: kitId)
             : .session(start: start, elapsed: elapsed, sport: sport, distance: healthDistance, averageHeartRate: averageHeartRate,
-                       calories: kcal, bikeId: bikeId)
+                       calories: kcal, bikeId: bikeId, kitId: kitId)
         do {
             try await builder.endCollection(at: end)
             if let workout = try await builder.finishWorkout(), tracker.pointCount >= 2 {

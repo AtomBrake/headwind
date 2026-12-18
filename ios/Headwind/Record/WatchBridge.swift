@@ -17,8 +17,8 @@ final class WatchBridge: NSObject {
     @ObservationIgnored var onLiveLink: ((LiveLinkMessage) -> Void)?
     /// The last Watch ride that couldn't be stored on the phone, for the Record tab to show.
     private(set) var lastError: AppError?
-    /// The latest units/paired/bikes/live-share context for the Watch, kept until the session can take it.
-    @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool)?
+    /// The latest units/paired/bikes/kit/server/live-share context for the Watch, kept until the session can take it.
+    @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool, kit: [Kit], server: URL?)?
     /// Where arriving rides are held (GPX plus a summary .json) until the RideStore takes them. Once a transfer
     /// is received the Watch deletes its copy, so this is in Application Support, not a purgeable temp directory.
     nonisolated let inbox: URL
@@ -42,8 +42,9 @@ final class WatchBridge: NSObject {
 
     /// `shareLive`: Settings' default for the live tracking link, which the Watch's start screen switch starts from. `liveOn`: false with
     /// Live tracking switched off on the server, when the Watch hides that switch.
-    func updateWatch(units: String?, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool = true) {
-        context = (units ?? "metric", paired, bikes, shareLive, liveOn)
+    /// `server` is the one the phone is paired with, which the Watch stamps on what it records (RideSummary.server).
+    func updateWatch(units: String?, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool = true, kit: [Kit] = [], server: URL? = nil) {
+        context = (units ?? "metric", paired, bikes, shareLive, liveOn, kit, server)
         sendContext()
     }
 
@@ -88,8 +89,9 @@ final class WatchBridge: NSObject {
         guard let context, WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
         var message: [String: Any] = [WatchLink.unitsKey: context.units, WatchLink.pairedKey: context.paired,
-                                      WatchLink.bikesKey: context.bikes.map(\.dictionary),
+                                      WatchLink.bikesKey: context.bikes.map(\.dictionary), WatchLink.kitKey: context.kit.map(\.dictionary),
                                       WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn]
+        if let server = context.server { message[WatchLink.serverKey] = server.absoluteString }
         if let routeChoice { message[WatchLink.routeKey] = routeChoice }
         try? WCSession.default.updateApplicationContext(message)
     }

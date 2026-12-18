@@ -7,8 +7,8 @@ with an older one is refused, and an app already paired with one says the server
 | Tab | Shows | Endpoint |
 |---|---|---|
 | Today | Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, today's other activities with their own icons | `GET /api/v1/today`, `/weight` |
-| Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
-| Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, charts, segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) and photos (add, delete, reorder, caption), and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/segments/<id>` |
+| Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike or in chosen kit; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
+| Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, the Commute switch, charts, the other times on the same route (rank, against the last few, a chart, each opening its activity), segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) and photos (add, delete, reorder, caption), and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/segments/<id>` |
 | Overview | A card per sport group for week / month / year / all time (the week and month as the server counts them: the past 7 and 28 days, or calendar ones, with their dates), a 12-week chart of one sport by distance or every sport by time, latest recovery (Garmin's or Apple Health's) | `GET /api/v1/overview` |
 | Settings | Paired server, rider, units, Bluetooth sensors (pair, forget, battery, wheel size), whether recordings share a live tracking link and the contacts the server emails it to, Apple Health (what to send, how far back), friends (make a QR code for a friend with what they may see; add a friend by scanning or pasting their code), unpair | `GET /api/v1/ping`, `/contacts`, `POST /api/v1/health/days`, `GET`/`DELETE /api/v1/health`, `POST /api/v1/friends/tokens`, `/friends/probe`, `/friends` |
 
@@ -32,11 +32,14 @@ minute to be kept.
 
 ## Recording rides
 
-- **Sport and bike:** pick Ride, E-bike ride, Run, Walk or Hike before Start, on the phone or the Watch, and for rides
-  the bike (the server's default to begin with; the last choice is remembered). Both are fixed once recording. Every
-  recording uploads to `/api/v1/activities` with its sport, a ride with its `bike_id`. On foot the live
-  stats show pace, and the Watch records the matching Apple Health workout. A ride's bike can be changed later from its
-  menu under Recordings, before or after upload.
+- **Sport, bike and kit:** pick the sport before Start, on the phone or the Watch, and for a ride the bike, for anything
+  else the shoes or other kit (`/ping`'s `kit`, api 8; Strength, HIIT and Yoga only when some kit is the default for them).
+  Each starts on the one last chosen for that sport on that device, else the server's default for the sport: the bike whose
+  `default_for` has it (an e-bike ride's, an indoor ride's), else the default bike; the kit whose `default_for` has it, the
+  server having worked out the family's shared default (a treadmill run takes the runs' shoes). All are fixed once recording.
+  Every recording uploads to `/api/v1/activities` with its sport, a ride with its `bike_id`, anything else with its `kit_id`.
+  On foot the live stats show pace, and the Watch records the matching Apple Health workout. The bike or kit can be changed
+  later from the recording's menu under Recordings, before or after upload (`/activities/<id>/bike`, `/activities/<id>/kit`).
 - **iPhone:** GPS keeps recording with the screen locked. While recording, the phone reports its position to
   `/api/v1/live` every 15 s for Home Assistant. Every post carries the recording's id
   (`recording`), given at Start and kept in the journal; the upload sends the same id as its `client_id`.
@@ -136,7 +139,10 @@ minute to be kept.
   (best efforts, segment matching, weather); a timed session as its summary. Failed uploads, e.g. when offline, retry
   when the app is next opened. The server ignores duplicates, so a retry can't create a second copy. Each recording
   uploads only to the server the phone was paired with when it was made: after pairing with another server, one still
-  waiting says so under Recordings, and its menu offers to upload it to the new server instead.
+  waiting says so under Recordings, and its menu offers to upload it to the new server instead. The Watch's too: the phone
+  tells it its server (`WatchLink.serverKey`), the Watch notes it on each recording it saves (`RideSummary.server`) and
+  uploads only those made for its own token's server itself, and the phone files a Watch recording under the server it was
+  made for, however late it arrives.
 - **Photos:** add them from the library or the camera to a recording (Photos in its menu under Recordings) before or after
   it's uploaded, or to any activity under Activities. They're redrawn as a JPEG of at most 1600 px on the phone (iPhone
   pictures are HEIC, which the server can't read), wait with the recording until it's on the server, and never hold it up.

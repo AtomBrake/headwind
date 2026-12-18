@@ -134,7 +134,7 @@ private struct RecordScreen: View {
                 RoutePickerRow(recorder: recorder)
             }
             liveShare
-            RecordControls(recorder: recorder, bikes: session.bikes, onStart: startRide) { confirmFinish = true }
+            RecordControls(recorder: recorder, bikes: session.bikes, kit: session.kit, onStart: startRide) { confirmFinish = true }
         }
     }
 
@@ -170,7 +170,8 @@ private struct RecordScreen: View {
     /// If it can't be saved, the error shows and the new ride doesn't start.
     private func startRide() {
         if recorder.recovered != nil, !save(recovered: true, announce: false) { return }
-        recorder.start(bike: Bike.pick(recorder.chosenBike, from: session.bikes))
+        recorder.start(bike: Bike.pick(recorder.chosenBike, from: session.bikes, for: recorder.sport),
+                       kit: Kit.pick(recorder.chosenKit, from: session.kit, for: recorder.sport))
         if live.wanted, session.isOn(.live), recorder.isRecording, recorder.sport.usesGPS {
             Task { await live.start(recorder: recorder, pairing: session.pairing) }
         }

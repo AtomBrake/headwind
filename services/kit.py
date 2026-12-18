@@ -189,15 +189,34 @@ def default_for(db, rider_id, sport, commute=False):
     """The item a new activity of this sport gets: the rider's one for commutes when it is one, else the sport's, and for a sport with no
     default of its own, its family's first sport's where the family shares its kit (SHARED_KIT: an indoor or trail run takes the runs', a pool
     swim the swims'). Retired items are never picked. None for none."""
-    fam = sports.family(sport)
-    first = [sport_key(sports.FAMILY_SPORTS[fam][0])] if fam in SHARED_KIT else []
-    keys = list(dict.fromkeys(([COMMUTE] if commute else []) + [sport_key(sport)] + first))
-    for key in keys:
+    for key in _default_keys(sport, commute):
         r = db.execute('SELECT d.kitId FROM KitDefault d JOIN Kit k ON k.id = d.kitId WHERE d.riderId=? AND d.sport=? AND k.retiredOn IS NULL',
                        [rider_id, key]).fetchone()
         if r:
             return r[0]
     return None
+
+
+def _default_keys(sport, commute=False):
+    """The defaults default_for looks at, in order: commutes', the sport's, then its family's first sport's where the family shares its kit."""
+    fam = sports.family(sport)
+    first = [sport_key(sports.FAMILY_SPORTS[fam][0])] if fam in SHARED_KIT else []
+    return list(dict.fromkeys(([COMMUTE] if commute else []) + [sport_key(sport)] + first))
+
+
+def picks(db, rider_id):
+    """{kit id: [sport keys]}: the sports (DEFAULT_SPORTS) whose new activities default_for gives each item, the family's shared default
+    worked out, plus COMMUTE for the commutes' item. For the phone's kit picker (routes/api_v1._kit), which starts on the sport's item."""
+    d = {r[0]: r[1] for r in db.execute('SELECT d.sport, d.kitId FROM KitDefault d JOIN Kit k ON k.id = d.kitId WHERE d.riderId=? AND k.retiredOn IS NULL',
+                                        [rider_id]).fetchall()}
+    out = {}
+    if COMMUTE in d:
+        out.setdefault(d[COMMUTE], []).append(COMMUTE)
+    for s in DEFAULT_SPORTS:
+        kid = next((d[k] for k in _default_keys(s) if k in d), None)
+        if kid:
+            out.setdefault(kid, []).append(sport_key(s))
+    return out
 
 
 def set_default_for(db, rider_id, sport, kit_id):

@@ -13,6 +13,8 @@ struct PingInfo: Codable, Equatable {
     var serverTime: String?
     /// The rider's bikes that aren't archived, for the bike picker (older servers don't send them).
     var bikes: [Bike]?
+    /// The rider's kit that isn't retired (shoes, wetsuits, ...), for the kit picker; nil from a server before api 8.
+    var kit: [Kit]?
     /// The https address the server is reached on from outside (its Settings → Outside address), or nil when none is set. When it isn't the
     /// address this phone paired with, RootView offers to move there.
     var serverUrl: String?
@@ -27,6 +29,9 @@ struct PingInfo: Codable, Equatable {
 
     /// GET /api/v1/segments/<id> is there (api 6), for the segment screen; an older server's segment opens on the web.
     var hasSegmentScreen: Bool { (api ?? 0) >= 6 && isOn(.segments) }
+
+    /// GET /api/v1/activities/<id>/matched is there (api 8), for an activity's Same route card.
+    var hasSameRoute: Bool { (api ?? 0) >= 8 }
 
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
@@ -480,6 +485,8 @@ struct ActivityDetail: Decodable {
     var date: String?
     var city: String?
     var source: String?
+    /// Ticked as a commute (POST .../commute changes it).
+    var commute: Bool?
     var distanceM: Double?
     var movingS: Double?
     var elapsedS: Double?
@@ -573,6 +580,57 @@ struct ActivityDetail: Decodable {
         var bounds: [[Double]]
         var url: String
         var credit: String?
+    }
+}
+
+/// GET /api/v1/activities/<id>/matched (api 8): the activity against the others on its route, as the web page's Same route card has it
+/// (services/matched.compare). `matched` is nil when it has no route or nobody else has been that way.
+struct SameRouteReply: Decodable {
+    var matched: SameRoute?
+}
+
+struct SameRoute: Decodable {
+    /// How many times this way, this one too.
+    var total: Int
+    /// 1 for the quickest moving time.
+    var rank: Int
+    /// The date of the first time ("2026-10-01").
+    var first: String
+    /// The middle moving time of the `recentCount` before this one, and this one's against it (below 0 is quicker); nil the first time.
+    var medianS: Double?
+    var deltaS: Double?
+    /// How many of those this one beat.
+    var wins: Int
+    var recentCount: Int
+    var best: Best
+    /// Every time, oldest first, for the chart.
+    var series: [Point]
+    /// The times before this one, newest first; the first time, the ones since.
+    var recent: [Other]
+
+    struct Best: Decodable {
+        var id: String
+        var date: String
+        var movingS: Double
+    }
+
+    struct Point: Decodable, Identifiable {
+        var id: String
+        var date: String
+        var movingS: Double
+        var speedMps: Double?
+        var current: Bool
+    }
+
+    struct Other: Decodable, Identifiable {
+        var id: String
+        var name: String?
+        var sport: String?
+        var date: String
+        var distanceM: Double?
+        var movingS: Double
+        /// How the wind blew along the way ("headwind", "tailwind", ...) when the weather was looked up.
+        var wind: String?
     }
 }
 

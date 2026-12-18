@@ -5,19 +5,26 @@ import WatchConnectivity
 
 /// Watch end of the iPhone link. Finished rides go to the phone with transferFile, which the system queues and
 /// delivers whenever the phone is reachable, even hours later, so riding without the phone is fine.
-/// The phone sends back the server's units, whether it's paired and the rider's bikes, and a token of the Watch's own.
+/// The phone sends back the server's units, whether it's paired, which server, the rider's bikes and kit, and a token of the Watch's own.
 ///
 /// With that token the Watch also uploads a ride itself, over Wi-Fi or cellular, when the phone hasn't taken it within `directGrace`
 /// (it's out of range). The upload goes through a background `URLSession`, queued at once to start when the grace period ends, so it goes
 /// with the app suspended (wrist down, another app opened) and watchOS wakes the app for the reply. Whichever gets there first, the server
 /// keeps one copy: both send the recording's id as its client_id, a ride's GPX is matched by content, and once the Watch's own upload
 /// succeeds the queued transfer is cancelled so the phone doesn't send it again; once the phone has it, the Watch's upload is cancelled.
+///
+/// Each recording keeps the server the phone was paired with when it was saved (RideSummary.server), and goes there and nowhere else: when the
+/// phone moves to another server, a recording still in the outbox isn't uploaded to the new one with the Watch's new token, and the phone
+/// files it under its own server (SavedRide.server), where Recordings offers to send it to the new one instead.
 @MainActor
 @Observable
 final class PhoneLink: NSObject {
     private(set) var units = Units(system: "metric")
     private(set) var phonePaired = true
     private(set) var bikes: [Bike] = []
+    private(set) var kit: [Kit] = []
+    /// The server the phone is paired with, stamped on each recording saved here; nil from an older iPhone app, or while it's unpaired.
+    private(set) var server: URL?
     /// The phone's Settings default for the live tracking link, which the start screen's switch starts from.
     private(set) var shareLiveDefault = false
     /// False with Live tracking switched off in the server's Settings → Features: no switch on the start screen, and no link.
@@ -88,6 +95,7 @@ final class PhoneLink: NSObject {
     /// Queue a ride's GPX for the phone (and, after the grace period, the server). The file is named by the recording's id, given at Start,
     /// so its upload's client_id is the id its live posts carried.
     func send(gpx: Data, summary: RideSummary, id: UUID = UUID()) throws(AppError) {
+        let summary = stamped(summary)
         let file = outbox.appending(path: "\(id.uuidString).gpx")
         do {
             try gpx.write(to: file, options: .atomic)
@@ -102,6 +110,7 @@ final class PhoneLink: NSObject {
 
     /// Queue a timed-only session: its file is its summary.
     func send(session summary: RideSummary, id: UUID = UUID()) throws(AppError) {
+        let summary = stamped(summary)
         let file = outbox.appending(path: "\(id.uuidString).\(WatchLink.sessionKind)")
         do {
             try JSONEncoder().encode(summary).write(to: file, options: .atomic)
@@ -110,6 +119,13 @@ final class PhoneLink: NSObject {
         }
         transfer(file, summary: summary)
         scheduleDirect(file)
+    }
+
+    /// The recording with the phone's server on it, unless it has one already.
+    private func stamped(_ summary: RideSummary) -> RideSummary {
+        var s = summary
+        if s.server == nil { s.server = server }
+        return s
     }
 
     /// A live tracking link this Watch started, or its recording's end, for the phone to offer (or show as finished). Queued and delivered
@@ -192,6 +208,8 @@ final class PhoneLink: NSObject {
         guard let pairing, FileManager.default.fileExists(atPath: file.path()) else { return }   // the phone took it meanwhile
         let isSession = file.pathExtension == WatchLink.sessionKind
         guard let summary = summary(of: file), let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else { return }
+        // Made for another server than this pairing's (the phone has moved since): the phone's copy waits for that one.
+        if let made = summary.server, !made.isSameServer(as: pairing.server) { return }
         let gpx = isSession ? nil : try? Data(contentsOf: file)
         guard isSession || gpx != nil else { return }      // a ride whose GPX can't be read isn't sent as a session: the phone's copy will do
         var request: URLRequest
@@ -276,7 +294,7 @@ final class PhoneLink: NSObject {
         guard let made = try? PairLink.make(server: server, token: token) else { return }
         keychain.save(made)
         pairing = made
-        // Uploads queued with an earlier pairing carry its token: queue them again with this one.
+        // Uploads queued with an earlier pairing carry its token: queue them again with this one, those made for this server only.
         Task {
             for task in await uploads.allTasks { task.cancel() }
             resendOutbox()
@@ -330,7 +348,10 @@ final class PhoneLink: NSObject {
         }
     }
 
-    private func apply(units system: String?, paired: Bool?, bikes: [Bike]?, shareLive: Bool?, liveOn: Bool?) {
+    private func apply(units system: String?, paired: Bool?, bikes: [Bike]?, shareLive: Bool?, liveOn: Bool?, kit: [Kit]? = nil,
+                       server: URL?? = nil) {
+        if let kit { self.kit = kit }
+        if let server { self.server = server }
         if let shareLive { shareLiveDefault = shareLive }
         liveOn.map { self.liveOn = $0 }
         if let system { units = Units(system: system) }
@@ -342,6 +363,17 @@ final class PhoneLink: NSObject {
     nonisolated private static func bikes(in context: [String: Any]) -> [Bike]? {
         (context[WatchLink.bikesKey] as? [[String: Any]])?.compactMap(Bike.init(dictionary:))
     }
+
+    /// The kit in an application context, or nil if it has none (an older iPhone app).
+    nonisolated private static func kit(in context: [String: Any]) -> [Kit]? {
+        (context[WatchLink.kitKey] as? [[String: Any]])?.compactMap(Kit.init(dictionary:))
+    }
+
+    /// The phone's server in an application context: .some(nil) while it's unpaired, nil from an older iPhone app that doesn't say.
+    nonisolated private static func server(in context: [String: Any]) -> URL?? {
+        guard context[WatchLink.kitKey] != nil else { return nil }       // sent with the kit, by an app that knows the key
+        return .some((context[WatchLink.serverKey] as? String).flatMap(URL.init(string:)))
+    }
 }
 
 extension PhoneLink: WCSessionDelegate {
@@ -349,10 +381,11 @@ extension PhoneLink: WCSessionDelegate {
         let context = session.receivedApplicationContext
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
+        let kit = Self.kit(in: context), server = Self.server(in: context)
         let activated = state == .activated
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
         Task { @MainActor in
-            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn)
+            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
             if let route { self.onRouteChoice?(route) }
             if activated { self.resendOutbox() }
             self.refreshCount()
@@ -362,9 +395,10 @@ extension PhoneLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
+        let kit = Self.kit(in: context), server = Self.server(in: context)
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
         Task { @MainActor in
-            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn)
+            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
             if let route { self.onRouteChoice?(route) }
         }
     }

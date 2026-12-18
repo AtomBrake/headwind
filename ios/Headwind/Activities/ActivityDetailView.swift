@@ -2,13 +2,15 @@ import Charts
 import MapKit
 import SwiftUI
 
-/// One activity from the server (GET /api/v1/activities/<id>): its map (a Zwift world's for a virtual ride), the numbers that suit its sport, its charts and its photos
-/// (PhotosCard, which adds, deletes, orders and captions them). A friend's is only shown: no Delete and no photo editing, as on the web.
+/// One activity from the server (GET /api/v1/activities/<id>): its map (a Zwift world's for a virtual ride), the numbers that suit its sport, the Commute
+/// switch, its charts, the other times on the same route (SameRouteCard) and its photos (PhotosCard, which adds, deletes, orders and captions them).
+/// A friend's is only shown: no Delete, no Commute switch and no photo editing, as on the web.
 struct ActivityDetailView: View {
     var item: ActivityItem
     var onDelete: (String) -> Void
     @Environment(Session.self) private var session
     @State private var detail: ActivityDetail?
+    @State private var sameRoute: SameRoute?
     @State private var error: AppError?
     @State private var actionError: AppError?
     @State private var confirmDelete = false
@@ -28,6 +30,12 @@ struct ActivityDetailView: View {
                     CardColumns {
                         Card(title: d.label ?? d.sport) {
                             StatsGrid(detail: d, units: session.units)
+                            if own {
+                                Divider()
+                                Toggle("Commute", isOn: Binding(get: { detail?.commute ?? false }, set: { on in Task { await setCommute(on) } }))
+                                    .font(.subheadline)
+                                    .accessibilityIdentifier("commute-toggle")
+                            }
                         }
                         if let w = d.weather, w.summary != nil || w.tempC != nil {
                             Card(title: "Weather") {
@@ -44,6 +52,9 @@ struct ActivityDetailView: View {
                                 SegmentsList(efforts: efforts, rate: d.segmentRate, units: session.units, server: session.pairing?.server,
                                              inApp: session.info?.hasSegmentScreen == true)
                             }
+                        }
+                        if let sameRoute {
+                            SameRouteCard(route: sameRoute) { Task { await loadSameRoute() } }
                         }
                         if own || !(d.photos ?? []).isEmpty {
                             PhotosCard(path: path + "/photos",
@@ -129,8 +140,29 @@ struct ActivityDetailView: View {
         do throws(AppError) {
             detail = try await session.load(path, as: ActivityDetail.self)
             error = nil
+            Task { await loadSameRoute() }
         } catch {
             self.error = error
+        }
+    }
+
+    /// After the activity, as the web page does: it can take a moment.
+    private func loadSameRoute() async {
+        sameRoute = await SameRouteCard.load(item.id, using: session)
+    }
+
+    /// Tick or untick Commute (POST .../commute), shown at once and put back if the server refuses. The server may then pick the bike or kit
+    /// again, as the web does for one it gave automatically.
+    private func setCommute(_ on: Bool) async {
+        let before = detail?.commute
+        detail?.commute = on
+        do throws(AppError) {
+            _ = try await session.call { client async throws(AppError) in
+                try await client.post(path + "/commute", json: ["commute": on], as: Ignored.self)
+            }
+        } catch {
+            detail?.commute = before
+            actionError = error
         }
     }
 

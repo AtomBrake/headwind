@@ -87,7 +87,7 @@ struct StartHeadwindWorkoutIntent: StartWorkoutIntent {
         guard !workout.isActive, workout.state != .saving else { return .result() }   // already recording: a second press is the next action
         if workout.state == .finished { workout.dismissSummary() }
         workout.choose(sport: workoutStyle.sport)
-        await workout.start(bike: workout.bikeToRide)
+        await workout.start(bike: workout.bikeToRide, kit: workout.kitToWear)
         return .result()
     }
 }

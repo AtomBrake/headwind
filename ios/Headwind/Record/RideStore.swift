@@ -105,7 +105,7 @@ final class RideStore {
     @discardableResult
     func addSession(summary: RideSummary, source: SavedRide.Source, id: UUID = UUID()) throws(AppError) -> SavedRide {
         if let existing = rides.first(where: { $0.id == id }) { return existing }
-        let ride = SavedRide(id: id, summary: summary, source: source, status: .pending, server: serverForNewRides())
+        let ride = SavedRide(id: id, summary: summary, source: source, status: .pending, server: summary.server ?? serverForNewRides())
         try insert(ride)
         return ride
     }
@@ -118,7 +118,7 @@ final class RideStore {
             try? FileManager.default.removeItem(at: file)
             return existing
         }
-        let ride = SavedRide(id: id, summary: summary, source: source, status: .pending, server: serverForNewRides())
+        let ride = SavedRide(id: id, summary: summary, source: source, status: .pending, server: summary.server ?? serverForNewRides())
         do {
             try FileManager.default.moveItem(at: file, to: fileURL(ride))
         } catch {
@@ -317,24 +317,36 @@ final class RideStore {
     /// first (POST /api/v1/activities/<id>/bike) and the phone's copy changes only once it agrees.
     func setBike(_ bike: Int?, for ride: SavedRide, using session: Session) async throws(AppError) {
         guard ride.summary.sport.isRide else { return }
+        try await tellServer(ride, "/bike", GearChange(key: "bike_id", id: bike), what: "bike", using: session)
+        update(ride.id) { $0.summary.bikeId = bike }
+    }
+
+    /// Put anything but a ride in other shoes or kit, as setBike does (POST /api/v1/activities/<id>/kit, api 8).
+    func setKit(_ kit: Int?, for ride: SavedRide, using session: Session) async throws(AppError) {
+        guard !ride.summary.sport.isRide else { return }
+        try await tellServer(ride, "/kit", GearChange(key: "kit_id", id: kit), what: "kit", using: session)
+        update(ride.id) { $0.summary.kitId = kit }
+    }
+
+    /// For a recording on the server, tell it of a change of bike or kit, refusing one that's on another server or still uploading; nothing for
+    /// one still waiting to go up, which takes the change with it.
+    private func tellServer(_ ride: SavedRide, _ path: String, _ body: GearChange, what: String, using session: Session) async throws(AppError) {
         switch ride.status {
         case .uploaded:
             guard ride.belongs(to: session.pairing?.server) else {
-                throw .validationError(message: "This ride is on \(ride.server?.host() ?? "another server"), not the server this phone is paired with now.")
+                throw .validationError(message: "This recording is on \(ride.server?.host() ?? "another server"), not the server this phone is paired with now.")
             }
             guard let serverId = ride.serverId else {
-                throw .validationError(message: "Headwind didn't say which ride this became. Change its bike on the ride's page.")
+                throw .validationError(message: "Headwind didn't say which activity this became. Change its \(what) on the activity's page.")
             }
             _ = try await session.call { client async throws(AppError) in
-                try await client.post(ActivityPath.of(serverId) + "/bike", json: BikeChange(bike_id: bike),
-                                      as: Ignored.self)
+                try await client.post(ActivityPath.of(serverId) + path, json: body, as: Ignored.self)
             }
         case .uploading:
-            throw .validationError(message: "This ride is uploading. Change its bike once it's on the server.")
+            throw .validationError(message: "This recording is uploading. Change its \(what) once it's on the server.")
         case .pending, .failed, .rejected:
             break
         }
-        update(ride.id) { $0.summary.bikeId = bike }
     }
 
     /// Try a refused upload again, e.g. after the server was updated to read it.
@@ -387,14 +399,20 @@ final class RideStore {
     }
 }
 
-/// Body of POST /api/v1/activities/<id>/bike; a nil bike_id is sent as null (no bike).
-private struct BikeChange: Encodable, Sendable {
-    var bike_id: Int?
+/// Body of POST /api/v1/activities/<id>/bike ({bike_id}) or .../kit ({kit_id}); a nil id is sent as null (none).
+private struct GearChange: Encodable, Sendable {
+    var key: String
+    var id: Int?
 
     func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(bike_id, forKey: .bike_id)
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(id, forKey: Key(stringValue: key))
     }
 
-    private enum CodingKeys: String, CodingKey { case bike_id }
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
 }

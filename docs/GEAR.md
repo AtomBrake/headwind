@@ -80,6 +80,7 @@ name, type, brand, model, when you bought it, any distance it had before Headwin
 * **Retire** a pair when it's done: it keeps its history and the date, stops being a default and stops nudging. It can still be picked for an activity, listed last and marked retired, so an old run can be put in the shoes it was done in. Retired bikes are the same.
 * Its page is laid out like a bike's: a photo, its figures, distance by year and by sport, **Assign activities to it** by date for the sports you tick, and the recent ones with "See all". Only a bike has parts and a service log.
 * On an activity's page the **Gear** dropdown changes that activity; on the Activities page, **Select** then **Gear…** changes many. That one picker lists your bikes and your other kit: a bike goes on the picked rides, kit on the picked activities of every other sport, and a group that fits none of the picked ones is greyed out. Rides keep their bike and never take kit.
+* In the iPhone and Apple Watch app, the Record screen has a kit picker beside the sport for anything that isn't a ride, as it has a bike picker for a ride. It starts on the sport's default (a treadmill or trail run with none of its own on the runs'), or on what you last chose for that sport on that device, and **Kit** in a recording's menu under Recordings changes it afterwards. The bike picker likewise starts on the default for that kind of ride: an e-bike ride on the e-bike rides' bike.
 
 Importing a **Strava export** makes an item for each pair of shoes your walks, runs and hikes name in it, and puts those activities on it. Pairs last worn more than a year ago come in retired.
 
@@ -88,4 +89,4 @@ Gear adds tables `Bike`, `Part`, `ServiceLog`, `PartAlert` and `BikeDefault`, a 
 Bike and kit photos live in `<data folder>/bikeimg/`: `/data/bikeimg/` in Docker. Settings > Backup includes them and Restore brings them back.
 
 ## Not in v1 (planned)
-The phone app does not have a Gear screen yet (a bike picker on ride detail is next). Components cannot yet be moved between bikes (log a replacement on the new bike instead).
+The phone app does not have a Gear screen yet, nor a bike or kit picker on an activity's screen (it has one for a recording, under Recordings). Components cannot yet be moved between bikes (log a replacement on the new bike instead).
