@@ -1,6 +1,6 @@
 """Endpoints for the phone app (Bearer device token, see services/device_auth.py).
 
-  GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes for the app's bike picker, and
+  GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes and kit for the app's pickers, and
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
                             and features_off: what's turned off in Settings → Features (services/features.py), e.g. ["nutrition"]
@@ -17,8 +17,10 @@
                             with file=GPX for one with a track, JSON for a session with no track (strength, a pool swim, an indoor ride).
                             Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has.
   GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, with its segment efforts as the web
-                            page's table has them (segments), DELETE deletes it
-  POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../sport, .../commute, .../duplicate/<dup>/<action>
+                            page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
+                            same route (services/matched.compare), as the web page's Same route card (api 8)
+  POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../kit the shoes or other kit of anything else
+                            (JSON {kit_id: id or null}, api 8); .../sport, .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption})
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
@@ -73,13 +75,15 @@ def ping():
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
-    # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>.
-    return jsonify({'ok': True, 'api': 7,
+    # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>. 8: kit in /ping, kit_id on uploads, /activities/<id>/kit and
+    # /activities/<id>/matched.
+    return jsonify({'ok': True, 'api': 8,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
                                          for d in map(favourites.describe, favourites.parse(s['favouriteSports'] if s else None))],
                     'server_time': tz.now().isoformat(timespec='seconds'), 'bikes': _bikes(r['id']) if r else [],
+                    'kit': _kit(r['id']) if r else [],
                     'server_url': external_url.https() or None,         # the outside address: an app that paired on another can offer to move
                     # what's turned off in Settings → Features for this rider, parts of an upper switch that's off included
                     # (services/features.off); no key (an older server) means everything is on
@@ -96,6 +100,28 @@ def _bikes(rider_id):
     return [{'id': b['id'], 'name': b['name'], 'kind': b['kind'], 'is_default': bool(d and b['id'] == d[0]),
              'default_for': [k for k in gear.bike_defaults_of(db, b['id']) if k != gear.ANY]}
             for b in gear.list_bikes(db, rider_id)]
+
+
+def _kit(rider_id):
+    """The rider's kit that isn't retired (shoes, wetsuits, ...: services/kit.py), for the app's kit picker beside the bike picker: id, name,
+    kind (kit.KINDS) and default_for: the sports (their keys, as 'Run', 'VirtualRun', 'Swim') whose new activities get it, the family's shared
+    default worked out (kit.picks), and 'Commute' when it is the commutes' item."""
+    from services import kit
+    db = get_db()
+    picks = kit.picks(db, rider_id)
+    return [{'id': k['id'], 'name': k['name'], 'kind': k['kind'], 'default_for': picks.get(k['id'], [])} for k in kit.list_kit(db, rider_id)]
+
+
+def _own_kit(rider_id, kit_id):
+    """kit_id as an int if it is one of the rider's items that isn't retired, else None."""
+    from services import kit
+    if isinstance(kit_id, bool):
+        return None
+    try:
+        k = kit.get(get_db(), int(kit_id))
+    except (TypeError, ValueError):
+        return None
+    return k['id'] if k and k['riderId'] == rider_id and not k['retiredOn'] else None
 
 
 def _own_bike(rider_id, bike_id):
@@ -369,7 +395,7 @@ def perform():
 
 def _upload(rider):
     """One upload from the phone through services/uploads.receive, whatever its sport: multipart with file=GPX (and sport, name, client_id,
-    source, bike_id, calories, steps), or JSON for a session with no track. Returns (result, None) or (None, an error reply)."""
+    source, bike_id, kit_id, calories, steps), or JSON for a session with no track. Returns (result, None) or (None, an error reply)."""
     from services import uploads
     f = request.files.get('file')
     if f is not None:
@@ -387,19 +413,35 @@ def _upload(rider):
         args = dict(gpx=data, filename=f.filename, sport=form.get('sport'), name=form.get('name'), client_id=form.get('client_id'),
                     source=form.get('source'), calories=kcal, steps=int(steps) if steps and steps.isdigit() else None,
                     bike_id=_own_bike(rider['id'], form.get('bike_id')) if form.get('bike_id') else None)
+        kit_id = _own_kit(rider['id'], form.get('kit_id')) if form.get('kit_id') else None
     else:
         b = request.get_json(silent=True) or {}
         start = str(b['start']) if b.get('start') else f"{b.get('date')}T{str(b.get('time') or '12:00')[:5]}:00"
         args = dict(sport=b.get('sport'), name=b.get('name'), client_id=b.get('client_id'), source=b.get('source'),
                     bike_id=_own_bike(rider['id'], b.get('bike_id')) if b.get('bike_id') is not None else None,
                     session={'start': start, **{k: b.get(k) for k in ('duration_s', 'distance_m', 'elev_m', 'calories', 'avg_hr', 'notes')}})
+        kit_id = _own_kit(rider['id'], b.get('kit_id')) if b.get('kit_id') is not None else None
     try:
         res = uploads.receive(get_db(), rider['id'], **args)
     except uploads.Refused as e:
         return None, (jsonify({'error': str(e)}), e.status)
+    if res['created'] and kit_id:
+        _put_on_kit(res['id'], kit_id)
     if res['created']:
         _after_upload(res, rider)
     return res, None
+
+
+def _put_on_kit(activity_id, kit_id):
+    """The kit chosen on the phone for a new activity, in place of the default it was given (never fatal: the default stays)."""
+    from services import kit
+    db = get_db()
+    try:
+        kit.set_activity_kit(db, activity_id, kit_id)       # refuses a ride, which has a bike
+        db.commit()
+    except ValueError as e:
+        db.rollback()
+        log.info('kit %s not put on %s: %s', kit_id, activity_id, e)
 
 
 def _after_upload(res, rider):
@@ -708,6 +750,39 @@ def activity_detail(rid):
         'photos': _photo_list(r['id']),
         **_segments_json(r, coords),
     })
+
+
+@bp.route('/activities/<rid>/matched')
+def activity_matched(rid):
+    """The activity against the others on its route, as the web page's Same route card (services/matched.compare): {matched: null} when it
+    has no route or nobody else has been that way, else {matched: {total (this one too), rank (1 the quickest moving time), first (the date of
+    the first time), median_s and delta_s (this one's moving time minus that median; below 0 is quicker) and wins, over recent_count (the
+    RECENT before it), best {id, date, moving_s}, series [{id, date, moving_s, speed_mps, current}] oldest first for the chart, and recent
+    [{id, name, sport, date, distance_m, moving_s, wind}] newest first, the times before this one, or since it when it's the first}}. A
+    friend's opens as its detail does. Asked for after the detail, as the web page does, since it can take a moment."""
+    from services import matched
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    if not query_db(f'SELECT 1 FROM Activity WHERE id=? AND (riderId=? OR riderId IN ({FRIEND_RIDERS_SQL}))', [rid, rider['id']], one=True):
+        return jsonify({'error': 'not found'}), 404
+    m = matched.compare(get_db(), rid)
+    if not m:
+        return jsonify({'matched': None})
+
+    def row(r):
+        return {'id': str(r['id']), 'name': r.get('name'), 'sport': r.get('sportType'), 'date': str(r['startDateLocal'])[:19],
+                'distance_m': round(r['distance'] or 0), 'moving_s': r['movingTime'], 'wind': r.get('weatherWindRel')}
+    b = m['best']
+    return jsonify({'matched': {
+        'total': m['total'], 'rank': m['rank'], 'first': str(m['first'])[:10],
+        'median_s': m['median'], 'delta_s': m['delta'], 'wins': m['wins'], 'recent_count': len(m['recent']),
+        'best': {'id': str(b['id']), 'date': str(b['startDateLocal'])[:10], 'moving_s': b['movingTime']},
+        'series': [{'id': str(p['id']), 'date': p['d'], 'moving_s': p['secs'], 'speed_mps': round(p['mps'], 3) if p['mps'] else None,
+                    'current': p['current']} for p in m['series']],
+        'recent': [row(r) for r in (m['recent'] or m['others'][:20])],
+    }})
 
 
 def _segments_json(activity, coords):
@@ -1032,10 +1107,12 @@ def _profile(rid):
 @bp.route('/activities', methods=['POST'])
 def post_activity():
     """Every activity from the phone, the Watch or Apple Health (services/uploads.py), idempotent per client_id. With a track, multipart:
-    file=GPX, sport (the file's own when none), name?, client_id, source (ios or android), bike_id? (a ride's), calories?, steps?. With none,
+    file=GPX, sport (the file's own when none), name?, client_id, source (ios or android), bike_id? (a ride's), kit_id? (anything else's),
+    calories?, steps?. With none,
     JSON: {sport, date 'YYYY-MM-DD', time 'HH:MM' (the server's local time) or start (ISO 8601 with its offset, as the iPhone sends it),
     duration_s, distance_m (not for Strength, HIIT or Yoga), elev_m?, calories?, avg_hr?, name?, notes?, client_id?, source? (manual, ios or
-    android), bike_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default bike.
+    android), bike_id?, kit_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default
+    bike, and a kit_id that isn't one of theirs the default kit.
     Replies {status 'created'|'exists', created, id, duplicate}, and sport_guess when the pace says another sport."""
     rider = whose.rider()
     if not rider:
@@ -1235,6 +1312,31 @@ def set_bike(rid):
     db.commit()
     _refresh_after_change('ride')
     return jsonify({'id': rid, 'bike_id': bike_id})
+
+
+@bp.route('/activities/<rid>/kit', methods=['POST'])
+def set_kit(rid):
+    """Put an activity that isn't a ride in other shoes or kit, or in none: JSON {kit_id: id or null}, as the web's activity page
+    (routes/gear.activity_kit)."""
+    from services import kit
+    rider = whose.rider()
+    db = get_db()
+    row = db.execute('SELECT riderId, sportType FROM Activity WHERE id=?', [rid]).fetchone()
+    if not rider or not row or row['riderId'] != rider['id']:
+        return jsonify({'error': 'not found'}), 404
+    if is_ride(row['sportType']):
+        return jsonify({'error': 'a ride has a bike, not kit'}), 400
+    raw = (request.get_json(silent=True) or {}).get('kit_id')
+    kit_id = None if raw is None else _own_kit(rider['id'], raw)
+    if raw is not None and kit_id is None:
+        return jsonify({'error': 'that kit is not available'}), 400
+    try:
+        kit.set_activity_kit(db, rid, kit_id)
+        db.commit()
+    except ValueError as e:
+        db.rollback()
+        return jsonify({'error': str(e)}), 400
+    return jsonify({'id': str(rid), 'kit_id': kit_id})
 
 
 @bp.route('/activities/<rid>/commute', methods=['POST'])

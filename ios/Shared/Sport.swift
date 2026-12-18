@@ -167,49 +167,107 @@ struct Bike: Codable, Equatable, Identifiable, Sendable {
     var name: String
     var kind: String?
     var isDefault: Bool?
+    /// The kinds of ride it's the default for, as the server keys them ("EBikeRide", "VirtualRide", "Commute"); nil from a server before
+    /// per-sport defaults.
+    var defaultFor: [String]?
 
     var isEbike: Bool { kind == "ebike" }
 
-    /// The bike to record on: the one last chosen if it's still in the list, else the server's default, else none.
-    static func pick(_ chosen: Int?, from bikes: [Bike]) -> Int? {
+    /// The bike to record a sport on: the one last chosen for that sport if it's still in the list, else the one the server would give the
+    /// sport (services/gear.pick_bike: the sport's own default, else the rider's default bike), else none.
+    static func pick(_ chosen: Int?, from bikes: [Bike], for sport: Sport) -> Int? {
         if let chosen, bikes.contains(where: { $0.id == chosen }) { return chosen }
-        return bikes.first { $0.isDefault == true }?.id
+        return bikes.first { ($0.defaultFor ?? []).contains(sport.gearKey) }?.id ?? bikes.first { $0.isDefault == true }?.id
     }
 
     // WatchConnectivity application context must be property-list types.
     var dictionary: [String: Any] {
         var d: [String: Any] = ["id": id, "name": name, "default": isDefault ?? false]
         if let kind { d["kind"] = kind }
+        if let defaultFor { d["defaultFor"] = defaultFor }
         return d
     }
 
-    init(id: Int, name: String, kind: String? = nil, isDefault: Bool? = nil) {
+    init(id: Int, name: String, kind: String? = nil, isDefault: Bool? = nil, defaultFor: [String]? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
         self.isDefault = isDefault
+        self.defaultFor = defaultFor
     }
 
     init?(dictionary d: [String: Any]) {
         guard let id = d["id"] as? Int, let name = d["name"] as? String else { return nil }
-        self.init(id: id, name: name, kind: d["kind"] as? String, isDefault: d["default"] as? Bool)
+        self.init(id: id, name: name, kind: d["kind"] as? String, isDefault: d["default"] as? Bool, defaultFor: d["defaultFor"] as? [String])
     }
 }
 
-/// The last sport and bike chosen on this device, so the pickers start where the user left them.
+/// Shoes, a wetsuit or other kit that isn't a bike (services/kit.py), from /ping (routes/api_v1.py _kit, api 8), for the kit picker beside the
+/// bike picker. Passed on to the Watch as bikes are.
+struct Kit: Codable, Equatable, Identifiable, Sendable {
+    var id: Int
+    var name: String
+    var kind: String?
+    /// The sports whose new activities the server gives it ("Run", "VirtualRun", "Swim", and "Commute"), its family fallback worked out.
+    var defaultFor: [String]?
+
+    /// The item to record a sport in: the one last chosen for that sport if it's still in the list, else the server's for the sport, else none.
+    static func pick(_ chosen: Int?, from kit: [Kit], for sport: Sport) -> Int? {
+        if let chosen, kit.contains(where: { $0.id == chosen }) { return chosen }
+        return kit.first { ($0.defaultFor ?? []).contains(sport.gearKey) }?.id
+    }
+
+    /// Whether the kit picker shows for a sport: never for a ride (it has a bike), always for one on foot or in the water, and for the rest
+    /// (strength, yoga) only when the rider has kit for it.
+    static func picker(for sport: Sport, kit: [Kit]) -> Bool {
+        guard !sport.isRide, !kit.isEmpty else { return false }
+        return sport.hasDistance || kit.contains { ($0.defaultFor ?? []).contains(sport.gearKey) }
+    }
+
+    var dictionary: [String: Any] {
+        var d: [String: Any] = ["id": id, "name": name]
+        if let kind { d["kind"] = kind }
+        if let defaultFor { d["defaultFor"] = defaultFor }
+        return d
+    }
+
+    init(id: Int, name: String, kind: String? = nil, defaultFor: [String]? = nil) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.defaultFor = defaultFor
+    }
+
+    init?(dictionary d: [String: Any]) {
+        guard let id = d["id"] as? Int, let name = d["name"] as? String else { return nil }
+        self.init(id: id, name: name, kind: d["kind"] as? String, defaultFor: d["defaultFor"] as? [String])
+    }
+}
+
+extension Sport {
+    /// The sport as the server keeps a default bike or kit under it (services/kit.sport_key): its server name, letters and digits only.
+    var gearKey: String { serverSport.filter { $0.isLetter || $0.isNumber } }
+}
+
+/// The last sport, and the bike or kit chosen for each sport, on this device, so the pickers start where the user left them.
 struct RecordChoices {
     var defaults: UserDefaults = .standard
-    private static let sportKey = "record-sport", bikeKey = "record-bike", lapKey = "record-pool-length"
+    private static let sportKey = "record-sport", bikeKey = "record-bike", kitKey = "record-kit", lapKey = "record-pool-length"
 
     var sport: Sport {
         get { Sport(stored: defaults.string(forKey: Self.sportKey)) }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.sportKey) }
     }
 
-    var bikeId: Int? {
-        get { defaults.object(forKey: Self.bikeKey) as? Int }
-        nonmutating set { defaults.set(newValue, forKey: Self.bikeKey) }
-    }
+    /// The bike last chosen for this sport; nil until one is (the picker then starts on the server's for the sport).
+    func bike(for sport: Sport) -> Int? { defaults.object(forKey: "\(Self.bikeKey)-\(sport.rawValue)") as? Int }
+
+    func setBike(_ id: Int?, for sport: Sport) { defaults.set(id, forKey: "\(Self.bikeKey)-\(sport.rawValue)") }
+
+    /// The kit last chosen for this sport; nil until one is.
+    func kit(for sport: Sport) -> Int? { defaults.object(forKey: "\(Self.kitKey)-\(sport.rawValue)") as? Int }
+
+    func setKit(_ id: Int?, for sport: Sport) { defaults.set(id, forKey: "\(Self.kitKey)-\(sport.rawValue)") }
 
     /// The pool's length in metres for a pool swim (the Watch counts lengths), 25 unless chosen.
     var poolLength: Double {

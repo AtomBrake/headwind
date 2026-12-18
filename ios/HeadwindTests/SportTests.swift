@@ -66,10 +66,19 @@ struct BikeTests {
     let bikes = [Bike(id: 1, name: "Roadie", kind: "road", isDefault: true), Bike(id: 2, name: "Zappy", kind: "ebike", isDefault: false)]
 
     @Test func picksTheLastChoiceThenTheDefault() {
-        #expect(Bike.pick(2, from: bikes) == 2)
-        #expect(Bike.pick(9, from: bikes) == 1)       // since deleted or archived on the server
-        #expect(Bike.pick(nil, from: bikes) == 1)
-        #expect(Bike.pick(nil, from: [Bike(id: 3, name: "Spare")]) == nil)   // no default: no bike
+        #expect(Bike.pick(2, from: bikes, for: .ride) == 2)
+        #expect(Bike.pick(9, from: bikes, for: .ride) == 1)       // since deleted or archived on the server
+        #expect(Bike.pick(nil, from: bikes, for: .ride) == 1)
+        #expect(Bike.pick(nil, from: [Bike(id: 3, name: "Spare")], for: .ride) == nil)   // no default: no bike
+    }
+
+    @Test func startsOnTheSportsOwnDefault() {
+        let bikes = [Bike(id: 1, name: "Roadie", isDefault: true), Bike(id: 2, name: "Zappy", defaultFor: ["Commute", "EBikeRide"]),
+                     Bike(id: 3, name: "Turbo", defaultFor: ["VirtualRide"])]
+        #expect(Bike.pick(nil, from: bikes, for: .ebike) == 2)
+        #expect(Bike.pick(nil, from: bikes, for: .indoorRide) == 3)
+        #expect(Bike.pick(nil, from: bikes, for: .ride) == 1)     // a plain ride: the default bike
+        #expect(Bike.pick(1, from: bikes, for: .ebike) == 1)      // what was chosen for the sport comes first
     }
 
     @Test func decodesPingAndRoundTripsToTheWatch() throws {
@@ -77,8 +86,52 @@ struct BikeTests {
         let ping = try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8))
         #expect(ping.bikes == [bikes[0]])
         #expect(Bike(dictionary: bikes[1].dictionary) == bikes[1])
+        let zappy = Bike(id: 2, name: "Zappy", kind: "ebike", isDefault: false, defaultFor: ["EBikeRide"])
+        #expect(Bike(dictionary: zappy.dictionary) == zappy)
+        let withDefaults = #"{"bikes":[{"id":2,"name":"Zappy","is_default":false,"default_for":["EBikeRide"]}]}"#
+        #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(withDefaults.utf8)).bikes?.first?.defaultFor == ["EBikeRide"])
         // An older server's ping has no bikes.
         #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(#"{"ok":true}"#.utf8)).bikes == nil)
+    }
+}
+
+struct KitTests {
+    let kit = [Kit(id: 1, name: "Road shoes", kind: "shoes", defaultFor: ["Run", "VirtualRun", "Walk"]),
+               Kit(id: 2, name: "Boots", kind: "shoes", defaultFor: ["Commute", "Hike"]), Kit(id: 3, name: "Wetsuit", kind: "wetsuit")]
+
+    @Test func startsOnTheSportsItemThenTheLastChoice() {
+        #expect(Kit.pick(nil, from: kit, for: .run) == 1)
+        #expect(Kit.pick(nil, from: kit, for: .treadmill) == 1)   // the server worked out the runs' shoes for it
+        #expect(Kit.pick(nil, from: kit, for: .hike) == 2)
+        #expect(Kit.pick(nil, from: kit, for: .openWaterSwim) == nil)
+        #expect(Kit.pick(3, from: kit, for: .openWaterSwim) == 3)
+        #expect(Kit.pick(9, from: kit, for: .run) == 1)            // since retired
+    }
+
+    @Test func thePickerShowsWhereKitIsWorn() {
+        #expect(Kit.picker(for: .run, kit: kit) && Kit.picker(for: .poolSwim, kit: kit))
+        #expect(!Kit.picker(for: .ride, kit: kit) && !Kit.picker(for: .indoorRide, kit: kit))   // a ride has a bike
+        #expect(!Kit.picker(for: .yoga, kit: kit))                                              // nothing for yoga
+        #expect(Kit.picker(for: .yoga, kit: [Kit(id: 4, name: "Mat", defaultFor: ["Yoga"])]))
+        #expect(!Kit.picker(for: .run, kit: []))
+    }
+
+    @Test func decodesPingAndRoundTripsToTheWatch() throws {
+        let json = #"{"ok":true,"kit":[{"id":1,"name":"Road shoes","kind":"shoes","default_for":["Run","VirtualRun","Walk"]}]}"#
+        #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)).kit == [kit[0]])
+        #expect(Kit(dictionary: kit[1].dictionary) == kit[1] && Kit(dictionary: kit[2].dictionary) == kit[2])
+        #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(#"{"ok":true}"#.utf8)).kit == nil)   // a server before api 8
+        #expect(Sport.openWaterSwim.gearKey == "Swim" && Sport.treadmill.gearKey == "VirtualRun")
+    }
+
+    @Test func eachSportRemembersItsOwnChoice() {
+        let choices = RecordChoices(defaults: tempDefaults())
+        choices.setBike(2, for: .ebike)
+        choices.setKit(5, for: .run)
+        #expect(choices.bike(for: .ebike) == 2 && choices.bike(for: .ride) == nil)
+        #expect(choices.kit(for: .run) == 5 && choices.kit(for: .walk) == nil)
+        choices.setKit(nil, for: .run)
+        #expect(choices.kit(for: .run) == nil)
     }
 }
 
@@ -87,8 +140,17 @@ struct SportStorageTests {
         let s = RideSummary(start: start, distance: 5_000, movingTime: 1_500, elapsedTime: 1_600, elevationGain: 30, sport: .ebike, bikeId: 2)
         #expect(RideSummary(dictionary: s.dictionary) == s)
         #expect(try JSONDecoder().decode(RideSummary.self, from: JSONEncoder().encode(s)) == s)
-        // On foot there's no bike.
+        // On foot there's no bike, and a ride no kit.
         #expect(RideSummary(start: start, distance: 1, movingTime: 1, elapsedTime: 1, elevationGain: 0, sport: .walk, bikeId: 2).bikeId == nil)
+        #expect(RideSummary(start: start, distance: 1, movingTime: 1, elapsedTime: 1, elevationGain: 0, sport: .ride, kitId: 2).kitId == nil)
+    }
+
+    @Test func summaryCarriesKitAndTheWatchsServerToThePhone() throws {
+        let s = RideSummary(start: start, distance: 5_000, movingTime: 1_500, elapsedTime: 1_600, elevationGain: 30, sport: .run, kitId: 4,
+                            server: URL(string: "https://old.example"))
+        #expect(RideSummary(dictionary: s.dictionary) == s)
+        #expect(try JSONDecoder().decode(RideSummary.self, from: JSONEncoder().encode(s)) == s)
+        #expect(RideSummary(dictionary: ["start": 1.0, "distance": 2.0])?.server == nil)      // an older Watch app's: the phone's own server
     }
 
     @Test func recordingsSavedBeforeSportsAreRides() throws {
@@ -110,6 +172,11 @@ struct SportStorageTests {
         journal.begin(start: points[0].time, sport: .ebike, bikeId: 7)
         for p in points { journal.append(p) }
         #expect(journal.load()?.bikeId == 7)
+
+        journal.begin(start: points[0].time, sport: .run, kitId: 3)
+        for p in points { journal.append(p) }
+        let run = try #require(journal.load())
+        #expect(run.kitId == 3 && RideJournal.summary(of: run).kitId == 3)
     }
 
     @Test func aJournalFromBeforeSportsIsARide() throws {
@@ -152,17 +219,22 @@ struct SportStorageTests {
         let defaults = tempDefaults()
         let recorder = PhoneRideRecorder(journal: tempJournal(), choices: RecordChoices(defaults: defaults))
         #expect(recorder.sport == .ride)
-        recorder.choose(sport: .walk)
+        recorder.choose(sport: .ebike)
         recorder.choose(bike: 4)
+        recorder.choose(sport: .walk)
+        recorder.choose(kit: 6)
+        #expect(recorder.chosenBike == nil && recorder.chosenKit == 6)
         let next = PhoneRideRecorder(journal: tempJournal(), choices: RecordChoices(defaults: defaults))
-        #expect(next.sport == .walk && next.chosenBike == 4)
+        #expect(next.sport == .walk && next.chosenKit == 6)
+        next.choose(sport: .ebike)
+        #expect(next.chosenBike == 4 && next.chosenKit == nil)
     }
 }
 
 struct UploadRoutingTests {
-    private func saved(_ sport: Sport, bike: Int? = nil) -> SavedRide {
+    private func saved(_ sport: Sport, bike: Int? = nil, kit: Int? = nil) -> SavedRide {
         SavedRide(id: UUID(), summary: RideSummary(start: start, distance: 1, movingTime: 1, elapsedTime: 1, elevationGain: 0,
-                                                   sport: sport, bikeId: bike),
+                                                   sport: sport, bikeId: bike, kitId: kit),
                   source: .phone, status: .pending)
     }
 
@@ -177,6 +249,9 @@ struct UploadRoutingTests {
         #expect(w.path == "activities" && w.fields["sport"] == "Walk" && w.fields["bike_id"] == nil)   // a walk has no bike
         #expect(w.fields["client_id"] == walk.id.uuidString)                                           // a retry finds the first upload
         #expect(w.fields["name"]?.hasSuffix("Walk") == true)
+        #expect(RideStore.destination(saved(.run, kit: 3)).fields["kit_id"] == "3")
+        #expect(RideStore.destination(saved(.ride, kit: 3)).fields["kit_id"] == nil)                  // a ride's kit is its bike
+        #expect(Uploader.sessionBody(summary: saved(.treadmill, kit: 3).summary, id: UUID(), name: "T").kit_id == 3)
     }
 
     @Test func refusedRecordingsAreNotRetried() {
@@ -355,6 +430,18 @@ struct RideServerTests {
 
         let older = SavedRide(id: UUID(), summary: ride.summary, source: .phone, status: .pending)   // from before rides kept their server
         #expect(older.belongs(to: other) && !older.belongs(to: nil))
+    }
+
+    @Test func aWatchRecordingKeepsTheServerItWasMadeFor() throws {
+        let (store, dir) = store()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        store.serverForNewRides = { [other] in other }              // the phone has moved since the Watch saved it
+        var summary = RideSummary.session(start: start, elapsed: 1200, sport: .strength)
+        summary.server = home
+        let ride = try store.addSession(summary: summary, source: .watch)
+        #expect(ride.server == home && store.waitingCount(for: other) == 0)
+        let unstamped = try store.addSession(summary: .session(start: start, elapsed: 900, sport: .yoga), source: .watch)
+        #expect(unstamped.server == other)                         // from an older Watch app: the phone's server now
     }
 
     @Test func pairingWithAnotherServerDoesntSendItsRidesThere() async throws {

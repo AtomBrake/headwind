@@ -44,6 +44,8 @@ final class Session {
     nonisolated static func tooOld(_ ping: PingInfo) -> Bool { (ping.api ?? 0) < APIClient.minimumAPI }
     /// The bike pickers' bikes (the phone's and the Watch's): none with Gear switched off, so neither picker shows.
     var bikes: [Bike] { isOn(.gear) ? info?.bikes ?? [] : [] }
+    /// The kit pickers' shoes and other kit, the same way; none from a server before api 8.
+    var kit: [Kit] { isOn(.gear) ? info?.kit ?? [] : [] }
     /// The favourite sports picked on the web, for the Activities tab's one-tap filters: none from an older server.
     var favouriteSports: [FavouriteSport] { info?.favouriteSports ?? [] }
 

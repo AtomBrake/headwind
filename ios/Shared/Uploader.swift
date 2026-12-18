@@ -21,13 +21,14 @@ struct UploadReply: Decodable, Sendable {
 /// send the same thing with the same client_id and the server keeps one copy.
 enum Uploader {
     /// A recording with a track: to POST /api/v1/activities (routes/api_v1.py post_activity) with its sport and the recording's id as
-    /// client_id, so a retry after a dropped reply finds the first upload, and a ride with the chosen bike. Timed-only sessions don't come
+    /// client_id, so a retry after a dropped reply finds the first upload, and a ride with the chosen bike, anything else with its kit (a
+    /// server before api 8 ignores kit_id and gives the default). Timed-only sessions don't come
     /// here: see `sessionBody`.
     static func destination(summary s: RideSummary, id: UUID, name: String, clientID: String? = nil) -> (path: String, fields: [String: String]) {
-        let bike = s.sport.isRide ? s.bikeId.map { ["bike_id": String($0)] } ?? [:] : [:]
+        let gear = s.sport.isRide ? s.bikeId.map { ["bike_id": String($0)] } ?? [:] : s.kitId.map { ["kit_id": String($0)] } ?? [:]
         var fields = ["sport": s.sport.serverSport, "name": name, "client_id": clientID ?? id.uuidString, "source": "ios"]
         if let kcal = s.calories, kcal > 0 { fields["calories"] = String(Int(kcal.rounded())) }
-        return ("activities", fields.merging(bike) { $1 })
+        return ("activities", fields.merging(gear) { $1 })
     }
 
     /// Body of POST /api/v1/activities for a timed-only session (services/manual_activity.create).
@@ -42,6 +43,7 @@ enum Uploader {
         var client_id: String
         var source = "ios"
         var bike_id: Int?
+        var kit_id: Int?
     }
 
     static func sessionBody(summary s: RideSummary, id: UUID, name: String, clientID: String? = nil) -> SessionBody {
@@ -50,7 +52,8 @@ enum Uploader {
         iso.timeZone = .current     // the phone's own offset: the server keeps the wall-clock time where it happened
         return SessionBody(sport: s.sport.serverSport, start: iso.string(from: s.start), duration_s: Int(s.movingTime.rounded()),
                            distance_m: s.sport.hasDistance ? s.distance : nil, calories: s.calories.map { Int($0.rounded()) },
-                           avg_hr: s.averageHeartRate, name: name, client_id: clientID ?? id.uuidString, bike_id: s.bikeId)
+                           avg_hr: s.averageHeartRate, name: name, client_id: clientID ?? id.uuidString, bike_id: s.bikeId,
+                           kit_id: s.kitId)
     }
 
     /// Send one recording: its GPX when it has a track, its summary alone otherwise (a timed-only session, or a workout from another app

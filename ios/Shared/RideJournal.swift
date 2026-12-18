@@ -6,7 +6,7 @@ import Foundation
 /// A timed-only session (strength, a pool swim) has no fixes, so its journal notes the time now and then instead, and what the Watch measured.
 /// On the phone with Bluetooth sensors, a timed session also journals a sample of their readings every second.
 ///
-/// Format: JSON Lines, one event per line: {"start":…,"sport":"Run","bike":3,"id":"<uuid>"}, {"p":{point}}, {"seg":true} (a resume after pause),
+/// Format: JSON Lines, one event per line: {"start":…,"sport":"Run","bike":3,"kit":2,"id":"<uuid>"}, {"p":{point}}, {"seg":true} (a resume after pause),
 /// {"tick":…,"active":…,"dist":…,"kcal":…,"hr":…} (a timed session's progress: the time, the active seconds so far, and the Watch's figures),
 /// {"s":{"t":…,"hr":…,"w":…,"cad":…,"v":…,"d":…}} (a timed session's sensor sample).
 struct RideJournal {
@@ -15,6 +15,7 @@ struct RideJournal {
         var start: Date
         var sport: Sport = .ride
         var bikeId: Int?
+        var kitId: Int?
         var segments: [[RidePoint]]
         /// The recording's id, given at Start: its upload's client_id and its live link's `recording`. Nil from a journal before ids.
         var id: UUID?
@@ -45,6 +46,7 @@ struct RideJournal {
         var start: Date?
         var sport: String?
         var bike: Int?
+        var kit: Int?
         var id: String?
         var p: RidePoint?
         var seg: Bool?
@@ -66,10 +68,10 @@ struct RideJournal {
 
     var exists: Bool { FileManager.default.fileExists(atPath: url.path()) }
 
-    func begin(start: Date, sport: Sport = .ride, bikeId: Int? = nil, id: UUID? = nil) {
+    func begin(start: Date, sport: Sport = .ride, bikeId: Int? = nil, kitId: Int? = nil, id: UUID? = nil) {
         try? FileManager.default.removeItem(at: url)
         FileManager.default.createFile(atPath: url.path(), contents: nil)
-        write(Event(start: start, sport: sport.rawValue, bike: bikeId, id: id?.uuidString))
+        write(Event(start: start, sport: sport.rawValue, bike: bikeId, kit: kitId, id: id?.uuidString))
     }
 
     func append(_ point: RidePoint) { write(Event(p: point)) }
@@ -103,11 +105,11 @@ struct RideJournal {
         let sport = Sport(stored: head.sport)
         if !sport.usesGPS {
             guard let start = head.start, let progress, progress.active >= RideSummary.minimumSession else { return nil }
-            return Recovered(start: start, sport: sport, bikeId: head.bike, segments: [], id: head.id.flatMap(UUID.init(uuidString:)),
+            return Recovered(start: start, sport: sport, bikeId: head.bike, kitId: head.kit, segments: [], id: head.id.flatMap(UUID.init(uuidString:)),
                              session: progress, samples: samples)
         }
         guard let first = segments.first?.first, segments.joined().count >= 2 else { return nil }
-        return Recovered(start: head.start ?? first.time, sport: sport, bikeId: head.bike, segments: segments,
+        return Recovered(start: head.start ?? first.time, sport: sport, bikeId: head.bike, kitId: head.kit, segments: segments,
                          id: head.id.flatMap(UUID.init(uuidString:)))
     }
 
@@ -117,16 +119,18 @@ struct RideJournal {
             guard r.samples.isEmpty else {
                 // The phone's sensors: their averages, and the distance as far as the last sample.
                 let track = SessionTrack(samples: r.samples)
-                var summary = RideSummary.session(start: r.start, elapsed: s.active, sport: r.sport, track: track, bikeId: r.bikeId)
+                var summary = RideSummary.session(start: r.start, elapsed: s.active, sport: r.sport, track: track, bikeId: r.bikeId,
+                                                   kitId: r.kitId)
                 summary.distance = max(summary.distance, s.distance ?? 0)
                 return summary
             }
             return .session(start: r.start, elapsed: s.active, sport: r.sport, distance: s.distance ?? 0, averageHeartRate: s.heartRate,
-                            calories: s.calories, bikeId: r.bikeId)
+                            calories: s.calories, bikeId: r.bikeId, kitId: r.kitId)
         }
         let t = RideTracker(segments: r.segments)
         let end = t.lastPoint?.time ?? r.start
-        return RideSummary(start: r.start, tracker: t, elapsed: end.timeIntervalSince(r.start), sport: r.sport, bikeId: r.bikeId)
+        return RideSummary(start: r.start, tracker: t, elapsed: end.timeIntervalSince(r.start), sport: r.sport, bikeId: r.bikeId,
+                           kitId: r.kitId)
     }
 
     private func write(_ event: Event) {

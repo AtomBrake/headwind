@@ -1,16 +1,17 @@
 import SwiftUI
 
-/// The sport and bike pickers and Start, or pause / resume / finish, depending on the recorder's state.
+/// The sport and bike (or kit) pickers and Start, or pause / resume / finish, depending on the recorder's state.
 struct RecordControls: View {
     var recorder: PhoneRideRecorder
     var bikes: [Bike]
+    var kit: [Kit] = []
     var onStart: () -> Void
     var onFinish: () -> Void
 
     var body: some View {
         switch recorder.state {
         case .idle:
-            IdleControls(recorder: recorder, bikes: bikes, onStart: onStart)
+            IdleControls(recorder: recorder, bikes: bikes, kit: kit, onStart: onStart)
         case .recording, .paused:
             HStack(spacing: 12) {
                 if recorder.state == .recording {
@@ -40,13 +41,14 @@ struct RecordControls: View {
 private struct IdleControls: View {
     var recorder: PhoneRideRecorder
     var bikes: [Bike]
+    var kit: [Kit]
     var onStart: () -> Void
     @Environment(Router.self) private var router
 
     var body: some View {
         VStack(spacing: 8) {
             if recorder.sport.usesGPS && (recorder.authorization == .denied || recorder.authorization == .restricted) {
-                SportAndBikePicker(recorder: recorder, bikes: bikes)   // a timed sport needs no location, so let one be picked
+                SportAndBikePicker(recorder: recorder, bikes: bikes, kit: kit)   // a timed sport needs no location, so let one be picked
                 Label("Location access is off. Allow it in Settings to record rides.", systemImage: "location.slash")
                     .font(.callout)
                     .padding(12)
@@ -55,7 +57,7 @@ private struct IdleControls: View {
                     Link("Open Settings", destination: settings)
                 }
             } else {
-                SportAndBikePicker(recorder: recorder, bikes: bikes)
+                SportAndBikePicker(recorder: recorder, bikes: bikes, kit: kit)
                 Button(action: onStart) {
                     Label("Start \(recorder.sport.title.lowercased())", systemImage: recorder.sport.systemImage)
                         .font(.title3.bold())
@@ -96,10 +98,12 @@ private struct IdleControls: View {
     }
 }
 
-/// Shown before Start only: once recording, the sport and bike are fixed.
+/// Shown before Start only: once recording, the sport and bike or kit are fixed. Each sport starts on the bike or kit last chosen for it, else
+/// the server's default for it (Bike.pick, Kit.pick).
 private struct SportAndBikePicker: View {
     var recorder: PhoneRideRecorder
     var bikes: [Bike]
+    var kit: [Kit]
 
     var body: some View {
         HStack(spacing: 8) {
@@ -110,9 +114,10 @@ private struct SportAndBikePicker: View {
             }
             .accessibilityIdentifier("sport-picker")
             if recorder.sport.isRide, !bikes.isEmpty {
-                Picker("Bike", selection: Binding(get: { Bike.pick(recorder.chosenBike, from: bikes) }, set: { recorder.choose(bike: $0) })) {
+                let picked = Bike.pick(recorder.chosenBike, from: bikes, for: recorder.sport)
+                Picker("Bike", selection: Binding(get: { picked }, set: { recorder.choose(bike: $0) })) {
                     // Nothing is picked only when the rider has no default bike, and the server then leaves the ride without one.
-                    if Bike.pick(recorder.chosenBike, from: bikes) == nil {
+                    if picked == nil {
                         Text("No bike").tag(Int?.none)
                     }
                     ForEach(bikes) { bike in
@@ -120,6 +125,18 @@ private struct SportAndBikePicker: View {
                     }
                 }
                 .accessibilityIdentifier("bike-picker")
+            } else if Kit.picker(for: recorder.sport, kit: kit) {
+                let picked = Kit.pick(recorder.chosenKit, from: kit, for: recorder.sport)
+                Picker("Kit", selection: Binding(get: { picked }, set: { recorder.choose(kit: $0) })) {
+                    // As with bikes: none only when the sport has no default, and the server then gives it none.
+                    if picked == nil {
+                        Text("No kit").tag(Int?.none)
+                    }
+                    ForEach(kit) { item in
+                        Text(item.name).tag(Int?.some(item.id))
+                    }
+                }
+                .accessibilityIdentifier("kit-picker")
             }
         }
         .pickerStyle(.menu)

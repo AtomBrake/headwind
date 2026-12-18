@@ -56,7 +56,7 @@ struct StartView: View {
                 }
 
                 Button {
-                    Task { await workout.start(bike: Bike.pick(workout.chosenBike, from: phone.bikes)) }
+                    Task { await workout.start(bike: workout.bikeToRide, kit: workout.kitToWear) }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: workout.sport.systemImage)
@@ -89,9 +89,8 @@ struct StartView: View {
                 }
 
                 if workout.sport.isRide, !phone.bikes.isEmpty {
-                    Picker("Bike", selection: Binding(get: { Bike.pick(workout.chosenBike, from: phone.bikes) },
-                                                      set: { workout.choose(bike: $0) })) {
-                        if Bike.pick(workout.chosenBike, from: phone.bikes) == nil {
+                    Picker("Bike", selection: Binding(get: { workout.bikeToRide }, set: { workout.choose(bike: $0) })) {
+                        if workout.bikeToRide == nil {
                             Text("No bike").tag(Int?.none)
                         }
                         ForEach(phone.bikes) { bike in
@@ -100,6 +99,18 @@ struct StartView: View {
                     }
                     .pickerStyle(.navigationLink)
                     .disabled(workout.state == .starting)
+                } else if Kit.picker(for: workout.sport, kit: phone.kit) {
+                    Picker("Kit", selection: Binding(get: { workout.kitToWear }, set: { workout.choose(kit: $0) })) {
+                        if workout.kitToWear == nil {
+                            Text("No kit").tag(Int?.none)
+                        }
+                        ForEach(phone.kit) { item in
+                            Text(item.name).tag(Int?.some(item.id))
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                    .disabled(workout.state == .starting)
+                    .accessibilityIdentifier("watch-kit-picker")
                 }
 
                 if workout.sport.usesGPS {

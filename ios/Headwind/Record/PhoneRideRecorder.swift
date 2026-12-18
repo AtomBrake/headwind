@@ -29,10 +29,14 @@ final class PhoneRideRecorder {
     private(set) var recovered: RideJournal.Recovered?
     /// The sport for the next recording, or the one recording now. Chosen before Start, remembered for next time.
     private(set) var sport: Sport
-    /// The bike last chosen in the picker (it may since have gone from the server's list: see Bike.pick).
+    /// The bike last chosen in the picker for the chosen sport, nil until one is (it may since have gone from the server's list: see Bike.pick).
     private(set) var chosenBike: Int?
+    /// The kit last chosen for the chosen sport, the same way (Kit.pick).
+    private(set) var chosenKit: Int?
     /// The bike the recording in progress is on.
     private(set) var bikeId: Int?
+    /// The shoes or other kit the recording in progress is in.
+    private(set) var kitId: Int?
     /// A timed session's sensor samples (empty without sensors).
     private(set) var session = SessionTrack()
     /// The recording's id, given at Start: the client_id its upload sends, and the `recording` of its live posts and link. Nil when idle.
@@ -70,8 +74,10 @@ final class PhoneRideRecorder {
         self.journal = journal
         self.choices = choices
         self.sensors = sensors
-        sport = choices.sport
-        chosenBike = choices.bikeId
+        let sport = choices.sport
+        self.sport = sport
+        chosenBike = choices.bike(for: sport)
+        chosenKit = choices.kit(for: sport)
         authorization = feed.manager.authorizationStatus
         recovered = journal.load()
         feed.onLocations = { [weak self] in self?.received($0) }
@@ -119,29 +125,39 @@ final class PhoneRideRecorder {
         guard state == .idle else { return }
         self.sport = sport
         choices.sport = sport
+        chosenBike = choices.bike(for: sport)
+        chosenKit = choices.kit(for: sport)
     }
 
+    /// For the chosen sport only: an e-bike ride's bike isn't a ride's.
     func choose(bike: Int?) {
         guard state == .idle else { return }
         chosenBike = bike
-        choices.bikeId = bike
+        choices.setBike(bike, for: sport)
+    }
+
+    func choose(kit: Int?) {
+        guard state == .idle else { return }
+        chosenKit = kit
+        choices.setKit(kit, for: sport)
     }
 
     /// Refuses while a recovered ride is waiting: the new ride's journal would replace the one it lives in.
-    /// `bike` is the one to ride on (Bike.pick of the picker's choice); ignored on foot.
-    func start(bike: Int? = nil) {
+    /// `bike` is the one to ride on (Bike.pick of the picker's choice), ignored on foot; `kit` the shoes or other kit (Kit.pick), ignored on a ride.
+    func start(bike: Int? = nil, kit: Int? = nil) {
         guard state == .idle, recovered == nil else { return }
         tracker = RideTracker()
         session = SessionTrack()
         sensorDistance = DistanceFollower()
         bikeId = sport.isRide ? bike : nil
+        kitId = sport.isRide ? nil : kit
         let id = UUID()
         recordingID = id
         let now = Date()
         clock.start(at: now)
         lastSample = .distantPast
         lastNote = now
-        journal.begin(start: now, sport: sport, bikeId: bikeId, id: id)
+        journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id)
         state = .recording
         sensors?.use(.recording)
         if sport.usesGPS {
@@ -210,12 +226,13 @@ final class PhoneRideRecorder {
         guard sport.usesGPS else {
             let elapsed = clock.elapsed()
             guard elapsed >= RideSummary.minimumSession else { throw .sessionTooShort }
-            let kept = try keep(nil, .session(start: start, elapsed: elapsed, sport: sport, track: session, bikeId: bikeId), id)
+            let kept = try keep(nil, .session(start: start, elapsed: elapsed, sport: sport, track: session, bikeId: bikeId,
+                                                 kitId: kitId), id)
             endRecording()
             return kept
         }
         guard tracker.pointCount >= 2 else { throw .rideTooShort }
-        let summary = RideSummary(start: start, tracker: tracker, elapsed: clock.elapsed(), sport: sport, bikeId: bikeId)
+        let summary = RideSummary(start: start, tracker: tracker, elapsed: clock.elapsed(), sport: sport, bikeId: bikeId, kitId: kitId)
         let kept = try keep(GPXWriter.gpx(segments: tracker.segments, summary: summary), summary, id)
         endRecording()
         return kept

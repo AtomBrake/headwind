@@ -61,6 +61,20 @@ struct RecordingsView: View {
                         }
                         .disabled(ride.status == .uploading || (ride.status == .uploaded && !here))
                     }
+                    if !ride.summary.sport.isRide, !session.kit.isEmpty {
+                        Menu {
+                            ForEach(session.kit) { item in
+                                Button {
+                                    change(ride, toKit: item.id)
+                                } label: {
+                                    if ride.summary.kitId == item.id { Label(item.name, systemImage: "checkmark") } else { Text(item.name) }
+                                }
+                            }
+                        } label: {
+                            Label("Kit", systemImage: "shoeprints.fill")
+                        }
+                        .disabled(ride.status == .uploading || (ride.status == .uploaded && !here))
+                    }
                     if !here, ride.status != .uploaded, ride.status != .uploading, let host = session.pairing?.server.host() {
                         Button { Task { await store.send(ride, toCurrentServerUsing: session) } } label: {
                             Label("Upload to \(host) instead", systemImage: "arrow.up.circle")
@@ -98,8 +112,8 @@ struct RecordingsView: View {
         }
     }
 
-    /// Distance, time and climbing (a timed session's time alone, with what the Watch measured), and the bike for a ride when one was
-    /// chosen (otherwise the server gives it the default).
+    /// Distance, time and climbing (a timed session's time alone, with what the Watch measured), and the bike for a ride, or the kit for
+    /// anything else, when one was chosen (otherwise the server gives it the default).
     private func details(_ ride: SavedRide) -> [String] {
         let s = ride.summary
         var parts: [String] = []
@@ -110,6 +124,9 @@ struct RecordingsView: View {
         if let id = ride.summary.bikeId, let bike = session.bikes.first(where: { $0.id == id }) {
             parts.append(bike.name)
         }
+        if let id = ride.summary.kitId, let item = session.kit.first(where: { $0.id == id }) {
+            parts.append(item.name)
+        }
         return parts
     }
 
@@ -117,6 +134,16 @@ struct RecordingsView: View {
         Task {
             do throws(AppError) {
                 try await store.setBike(bike, for: ride, using: session)
+            } catch {
+                self.error = error
+            }
+        }
+    }
+
+    private func change(_ ride: SavedRide, toKit kit: Int) {
+        Task {
+            do throws(AppError) {
+                try await store.setKit(kit, for: ride, using: session)
             } catch {
                 self.error = error
             }

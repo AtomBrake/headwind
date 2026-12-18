@@ -99,6 +99,8 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
                                             averageSpeed, averageHeartrate, calories, source, caloriesRaw, clientId, rawData) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
                    [aid, rider_id, sport, sport, name, utc, local, dist, secs, secs, gain, avg, hr, kcal, source, kcal_raw, client_id])
         dup = duplicates.resolve(db, aid)                # already recorded by a device? the recording wins over typed-in numbers
+        from services import gear
+        gear.on_ride_added(db, (dup or {}).get('kept', aid))     # the rider's default shoes or other kit for the sport, as for a ride's bike
         db.commit()
         return {'kind': 'workout', 'id': (dup or {}).get('kept', aid), 'created': (dup or {}).get('parked') != aid, 'duplicate': dup}
 
