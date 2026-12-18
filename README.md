@@ -34,7 +34,7 @@ Headwind is a single self-hosted web app that brings together the things most at
 - **Gear and maintenance** — bikes, shoes and other kit with photos, a default for each kind of activity (changeable per activity), a calendar to say which bike rode which rides, and mileage on the parts that wear out (chains, cassettes, tyres, bar tape, sealant...) with service log and "due" alerts.
 - **Nutrition and body tracking** — a fast food diary with barcode scanning, per-meal "recent foods", saved meals, hydration, weight trend and calorie goals that account for your training.
 - **Coaching and automation** — optional AI analysis of your rides, runs, swims and every other sport with your own key (or local Ollama), on demand or as each one arrives; Home Assistant sensors over MQTT; push notifications.
-- **A social layer without a central server** — link your instance to a friend's directly to share activities, segment leaderboards, the heatmap and challenges.
+- **A social layer without a central server** — link your instance to a friend's directly to share activities, profile pictures, segment leaderboards, the heatmap and challenges.
 
 It runs on a Raspberry Pi, a NAS, a spare PC or a VPS. Your data lives in one SQLite file you can copy, back up and inspect. It only talks to services you explicitly configure (plus a few public data APIs listed [below](docs/PRIVACY-AND-SECURITY.md#privacy)).
 

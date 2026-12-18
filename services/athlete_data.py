@@ -198,7 +198,8 @@ def _gear(value):
 
 
 def _avatar(value):
-    return [value] if re.match(r'^rider_\d+\.(?:jpg|png|gif|webp)$', value or '') else []
+    from services import friend_avatars
+    return [value] if friend_avatars.NAME_RE.match(value or '') else []
 
 
 def _export(value):

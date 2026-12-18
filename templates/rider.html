@@ -75,7 +75,7 @@
   <div style="display:flex; align-items:center; gap:1.5rem; flex-wrap:wrap;">
     <div style="position:relative;">
       {% if rider.avatarPath %}
-        <img src="{{ url_for('static', filename='avatars/' + rider.avatarPath) }}?v={{ rider.id }}"
+        <img src="{{ url_for('static', filename='avatars/' + rider.avatarPath) }}"
              class="rider-avatar" alt="{{ rider.name }}"
              style="width:160px;height:160px;border-radius:50%;object-fit:cover;border:2px solid var(--border);">
       {% else %}
