@@ -1,15 +1,27 @@
 import SwiftUI
 
 /// One of the rider's contacts (GET /api/v1/contacts, services/contacts.py on the server): emailed each live tracking link as it starts,
-/// when `liveLinks` is on.
+/// when `liveLinks` is on, and a safety alert when `safetyAlerts` is (nil from a server without them).
 struct Contact: Decodable, Identifiable, Sendable, Equatable {
     var id: Int
     var name: String
     var email: String
     var liveLinks: Bool
+    var safetyAlerts: Bool?
 }
 
-/// GET /api/v1/contacts reply: the contacts, and whether the server can send email at all.
+/// How long stopped, away from home with a link running, before a safety alert (GET /api/v1/contacts `safety`, PUT /api/v1/contacts/safety).
+struct SafetySetting: Decodable, Sendable, Equatable {
+    var afterMin: Int
+    var choices: [Int]
+}
+
+/// Body of PUT /api/v1/contacts/safety.
+struct SafetyChange: Encodable, Sendable {
+    var after_min: Int
+}
+
+/// GET /api/v1/contacts reply: the contacts, whether the server can send email at all, and the safety alert's time (nil from an older server).
 struct ContactList: Decodable, Sendable {
     struct Email: Decodable, Sendable {
         var ready: Bool
@@ -20,6 +32,7 @@ struct ContactList: Decodable, Sendable {
 
     var contacts: [Contact]
     var email: Email
+    var safety: SafetySetting?
 }
 
 /// Body of POST /api/v1/contacts and PATCH /api/v1/contacts/<id> (any of its fields).
@@ -27,6 +40,7 @@ struct ContactChange: Encodable, Sendable {
     var name: String?
     var email: String?
     var live_links: Bool?
+    var safety_alerts: Bool?
 }
 
 struct ContactRemoved: Decodable, Sendable {
@@ -34,7 +48,8 @@ struct ContactRemoved: Decodable, Sendable {
 }
 
 /// Settings → Contacts: the people the server emails each live tracking link to as it starts, so it gets out with nobody tapping anything,
-/// from the Watch on its own too. The same list as Settings on the web; it's kept on the server.
+/// from the Watch on its own too, and a safety alert to when you've stopped away from home for the time chosen here. The same list as
+/// Settings on the web; it's kept on the server.
 struct ContactsView: View {
     @Environment(Session.self) private var session
     @State private var list: ContactList?
@@ -61,13 +76,22 @@ struct ContactsView: View {
                         Text("No contacts yet.").foregroundStyle(.secondary)
                     }
                     ForEach(contacts) { contact in
-                        Toggle(isOn: Binding(get: { contact.liveLinks }, set: { on in Task { await set(contact, liveLinks: on) } })) {
+                        VStack(alignment: .leading, spacing: 6) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(contact.name)
                                 Text(contact.email).font(.caption).foregroundStyle(.secondary)
                             }
+                            Toggle("Live links", isOn: Binding(get: { contact.liveLinks },
+                                                               set: { on in Task { await set(contact, ContactChange(live_links: on)) } }))
+                                .font(.callout)
+                                .accessibilityIdentifier("contact-\(contact.id)")
+                            if let safety = contact.safetyAlerts {
+                                Toggle("Safety alerts", isOn: Binding(get: { safety },
+                                                                      set: { on in Task { await set(contact, ContactChange(safety_alerts: on)) } }))
+                                    .font(.callout)
+                                    .accessibilityIdentifier("contact-safety-\(contact.id)")
+                            }
                         }
-                        .accessibilityIdentifier("contact-\(contact.id)")
                     }
                     .onDelete { offsets in
                         let gone = offsets.map { contacts[$0] }
@@ -83,7 +107,20 @@ struct ContactsView: View {
                 }
                 .disabled(session.pairing == nil || list == nil)
             } footer: {
-                Text("Switched on, a contact is emailed each live tracking link as it starts, by your server: from the Watch on its own too, with nobody tapping anything. The email says it's from you, and that the link stops working an hour after you finish.")
+                Text("With Live links on, a contact is emailed each live tracking link as it starts, by your server: from the Watch on its own too, with nobody tapping anything. The email says it's from you, and that the link stops working an hour after you finish.")
+            }
+            if let safety = list?.safety {
+                Section {
+                    Picker("Alert after stopping for", selection: Binding(get: { safety.afterMin },
+                                                                          set: { m in Task { await setSafety(m) } })) {
+                        ForEach(safety.choices, id: \.self) { m in Text("\(m) min").tag(m) }
+                    }
+                    .accessibilityIdentifier("safety-after")
+                } header: {
+                    Text("Safety alerts")
+                } footer: {
+                    Text("Contacts with Safety alerts on are emailed when you've stopped moving this long with a live link running, away from home: not in a privacy zone, nor near where you started. The email has the link, and another follows when you move on or finish. Pausing, or losing signal, sends none.")
+                }
             }
             if let error {
                 Section {
@@ -116,13 +153,23 @@ struct ContactsView: View {
         }
     }
 
-    private func set(_ contact: Contact, liveLinks: Bool) async {
+    private func set(_ contact: Contact, _ change: ContactChange) async {
         guard let client else { return }
         do throws(AppError) {
-            let saved = try await client.patch("contacts/\(contact.id)", json: ContactChange(live_links: liveLinks), as: Contact.self)
+            let saved = try await client.patch("contacts/\(contact.id)", json: change, as: Contact.self)
             replace(saved)
         } catch {
             self.error = "Couldn't change \(contact.name): \(error.localizedDescription)"
+        }
+    }
+
+    private func setSafety(_ minutes: Int) async {
+        guard let client else { return }
+        do throws(AppError) {
+            list?.safety = try await client.send(client.jsonRequest("contacts/safety", method: "PUT", json: SafetyChange(after_min: minutes)),
+                                             as: SafetySetting.self)
+        } catch {
+            self.error = "Couldn't change the safety alert's time: \(error.localizedDescription)"
         }
     }
 
@@ -177,7 +224,7 @@ private struct AddContactView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } footer: {
-                    Text("They're emailed each live tracking link as it starts. Switch that off for a while in the list.")
+                    Text("They're emailed each live tracking link as it starts. Switch that off for a while in the list, where Safety alerts can be switched on.")
                 }
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.orange)

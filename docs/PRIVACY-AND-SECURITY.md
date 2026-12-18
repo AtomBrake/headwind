@@ -19,8 +19,8 @@
 | Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values / notifications |
 | Nominatim: OpenStreetMap's, or your own, or none (**Settings → Place search**) | Finding a place name typed in a "near" box, such as the race picker's | What you typed, from the server |
 | Your ntfy topic (if configured) | Notifications | Each notification's title and text, and a link back to the page on your outside address |
-| Your mail server (if configured) | Live tracking links emailed to your contacts | The email: the link, and who it's to |
-| Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). In a challenge you started, the names of the others in it, and their link requests to each other |
+| Your mail server (if configured) | Live tracking links and safety alerts emailed to your contacts | The email: the link, and who it's to; an alert also says how long you've been stopped, since when, and the phone's battery |
+| Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). To a code ticked **Out now**, while a live tracking link runs, the sport, when it started and the link itself. In a challenge you started, the names of the others in it, and their link requests to each other |
 
 **Nothing else.** Headwind sends no usage data, install pings or analytics anywhere, to its developers or anyone else.
 

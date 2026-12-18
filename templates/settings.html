@@ -635,13 +635,25 @@
   </form>
   {% endif %}
 
-  <!-- Contacts (services/contacts.py): who each live tracking link is emailed to as it starts (Live tracking's, so it goes with it) -->
+  <!-- Contacts (services/contacts.py): who each live tracking link is emailed to as it starts, and who gets a safety alert (Live tracking's,
+       so it goes with it) -->
   {% if feature('live') %}
   <div class="card" id="contacts">
     <div class="card-title">Contacts for live links</div>
     <p class="hint" style="margin:0 0 0.75rem;">People to email each live tracking link to as it starts. Headwind sends it, not your phone, so
       a link from the Apple Watch on its own, or one nobody stops to send, still reaches them. The email says it's from you, and that the
       link stops working an hour after you finish. The app's Settings has the same list.</p>
+    <p class="hint" style="margin:0 0 0.75rem;">A <b>safety alert</b> goes to the contacts ticked for it when you've stopped moving for the
+      time below with a link running, away from home: not in a privacy zone, nor near where you started. It has the link, so they can see
+      where you stopped, and a second email follows when you move on or finish. One stop sends one alert. Pausing the recording, or losing
+      signal, sends none.</p>
+    <form method="POST" action="{{ url_for('settings.save_safety_after') }}"
+          style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin:0 0 0.75rem;">
+      <label for="safetyAfter" style="margin:0;">Send a safety alert after stopping for</label>
+      <select id="safetyAfter" name="minutes" data-autosubmit style="width:auto;">
+        {% for m in safety_choices %}<option value="{{ m }}" {% if m == safety_after %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
+      </select>
+    </form>
     {% if email_problem %}<p class="hint" style="margin:0 0 0.75rem; color:var(--warning);">{{ email_problem }} Nothing is sent until then.</p>{% endif %}
     {% for c in contacts %}
     <form method="POST" action="{{ url_for('settings.save_contact', contact_id=c.id) }}"
@@ -649,6 +661,7 @@
       <input type="text" name="name" value="{{ c.name }}" maxlength="60" required aria-label="Name" style="flex:1 1 9rem; width:auto;">
       <input type="email" name="email" value="{{ c.email }}" required aria-label="Email address" style="flex:2 1 14rem; width:auto;">
       <label class="check" style="margin:0;"><input type="checkbox" name="liveLinks" value="1" {{ 'checked' if c.live_links }}> Send my live links</label>
+      <label class="check" style="margin:0;"><input type="checkbox" name="safetyAlerts" value="1" {{ 'checked' if c.safety_alerts }}> Safety alerts</label>
       <button class="btn btn-secondary btn-sm">Save</button>
       <button class="btn btn-danger-quiet btn-sm" formaction="{{ url_for('settings.delete_contact', contact_id=c.id) }}" formnovalidate>Remove</button>
     </form>
@@ -661,6 +674,7 @@
       <input type="text" name="name" maxlength="60" required placeholder="Name" aria-label="Name" style="flex:1 1 9rem; width:auto;">
       <input type="email" name="email" required placeholder="name@example.com" aria-label="Email address" style="flex:2 1 14rem; width:auto;">
       <label class="check" style="margin:0;"><input type="checkbox" name="liveLinks" value="1" checked> Send my live links</label>
+      <label class="check" style="margin:0;"><input type="checkbox" name="safetyAlerts" value="1"> Safety alerts</label>
       <button class="btn btn-primary btn-sm">Add contact</button>
     </form>
     {% endif %}
@@ -670,7 +684,7 @@
   <!-- Email (services/mail.py): the mail server the live links go to contacts through -->
   <form method="POST" action="{{ url_for('settings.save_email') }}" class="card" id="email">
     <div class="card-title">Email</div>
-    <p class="hint" style="margin:0 0 0.75rem;">The mail server Headwind sends email through: for now, live tracking links to your contacts. Your
+    <p class="hint" style="margin:0 0 0.75rem;">The mail server Headwind sends email through: for now, live tracking links and safety alerts to your contacts. Your
       email provider's SMTP settings work (for Gmail, <code>smtp.gmail.com</code> with an app password), or a relay on your own network.</p>
     <div class="form-grid">
       <div class="form-group">

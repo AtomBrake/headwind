@@ -113,8 +113,9 @@ def _ensure_default_avatar(app):
 
 def _live_idle(app):
     """A live ride whose phone has gone quiet is marked idle in Home Assistant (services/live.go_idle), and the track of a live tracking link
-    that has ended is deleted (services/live_share.sweep). Here, not in the process that took the phone's last reading, which may be any of the
-    web processes."""
+    that has ended is deleted (services/live_share.sweep). A running link's stop that has gone on long enough sends its safety alert, and one
+    that's over says so (services/live_share.safety_check). Here, not in the process that took the phone's last reading, which may be any of
+    the web processes."""
     from services import live, live_share
     while True:
         time.sleep(live.IDLE_CHECK_S)
@@ -122,6 +123,10 @@ def _live_idle(app):
             with app.app_context():
                 from database import get_db
                 live.go_idle(get_db())
+                try:
+                    live_share.safety_check(get_db())
+                except Exception:
+                    log.warning('Checking the live links for a safety alert failed', exc_info=True)
                 live_share.sweep(get_db())
         except Exception:
             log.warning('Checking for a live ride gone quiet failed', exc_info=True)
@@ -520,6 +525,7 @@ def create_app():
                'friends.feed', 'friends.riders_list', 'import_rides.api_upload_ride',
                'friends.foods_feed', 'friends.food_image', 'friends.avatar', 'avatar_files',
                'friends.connect_relay', 'friends.connect_answer',     # link requests between friends' Headwinds (services/connect.py)
+               'friends.out_now',                                     # whether we're out now, for a friend's Headwind (token-checked)
                'live_share.page', 'live_share.data',       # a live tracking link, for whoever the rider sent it to
                'root_icon'}                                # /favicon.ico and /apple-touch-icon*.png, asked for before any login
 

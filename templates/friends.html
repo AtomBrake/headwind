@@ -46,6 +46,8 @@
   .fr-who .fr-url { display:block; font-size:0.75rem; font-weight:400; }
   .fr-news { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; margin:0 0 0.6rem; font-size:0.875rem; }
   .fr-news a { color:inherit; text-decoration:underline; }
+  .fr-out { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin:0 0 0.6rem; font-size:0.875rem; }
+  .fr-out .fr-dot { width:0.55rem; height:0.55rem; border-radius:50%; background:var(--success); flex:none; }
   .fr-x { background:none; border:none; cursor:pointer; color:var(--text-muted); font-size:1.1rem; line-height:1; padding:0.2rem 0.4rem; }
   .fr-x:hover { color:var(--danger); }
   .fr-keep { display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; }
@@ -91,6 +93,8 @@
 <!-- Friends list, with what each has been doing: first, as it's what the page is opened for once friends are linked -->
 <div class="card fr-card">
   <div class="card-title">Your Friends</div>
+  <!-- Friends out now, with a live link running (filled by friends.js from /friends/out-now, each friend's own /api/out-now) -->
+  <div id="outNow" hidden></div>
   {% for f in friends if f.new %}
   <div class="flash flash-success fr-news">
     <span><b>{{ f.name }}</b>: {{ f.new.text }}, {% if f.new.n > 1 %}the latest {% endif %}<a href="{{ url_for('activities.detail', rid=f.new.newest.id) }}">{{ f.new.newest.name or (f.new.newest.sportType | sport_label) }}</a>, {{ f.new.newest.when }}{% if f.new.n > 1 %}
@@ -222,6 +226,7 @@
         <label class="check"><input type="checkbox" name="shareActivities" value="1" checked> Activities</label>
         <label class="check"><input type="checkbox" name="shareSegments" value="1" checked> Segments</label>
         <label class="check"><input type="checkbox" name="shareFoods" value="1" checked> Foods</label>
+        <label class="check" title="While you're sharing a live tracking link, their Friends page says you're out, with the link"><input type="checkbox" name="shareOutNow" value="1"> Out now</label>
       </div>
     </div>
     <label class="fr-field">Activities from <input name="sinceDate" type="date"></label>
@@ -264,6 +269,8 @@
   <p class="hint fr-note">
     Feed URL: <code>{{ share_address }}/api/feed</code> — token sent as <code>X-Feed-Token</code> header.
     Activities of every sport are shared: rides, runs, walks, swims and the rest.
+    <b>Out now</b>, off until you tick it: while you're sharing a live tracking link, that friend's Friends page says you're out, with the
+    sport, when you started and the link, so they can follow you on the map (Headwind 1.0 on; an older one shows nothing).
     Narrowing what a token shares takes those activities off your friend's instance at their next sync (from 0.7.6; an older version keeps
     what it already pulled). Revoking a token stops their syncs, and what they already pulled stays on their instance.
   </p>
@@ -279,6 +286,7 @@
       {% if t.shareActivities %}{% set _ = shared.append('Activities') %}{% endif %}
       {% if t.shareSegments %}{% set _ = shared.append('Segments') %}{% endif %}
       {% if t.shareFoods %}{% set _ = shared.append('Foods') %}{% endif %}
+      {% if t.shareOutNow %}{% set _ = shared.append('Out now') %}{% endif %}
       <tr{% if t.revokedAt %} class="revoked"{% endif %}>
         <td class="name">{{ t.name }}</td>
         <td class="muted" data-label="Shares">{% if t.paused and not t.revokedAt %}Nothing: paused{% else %}{{ shared | join(', ') if shared else 'Nothing' }}{% endif %}</td>
@@ -326,6 +334,7 @@
                 <label class="check"><input type="checkbox" name="shareActivities" value="1" {% if t.shareActivities %}checked{% endif %}> Activities</label>
                 <label class="check"><input type="checkbox" name="shareSegments" value="1" {% if t.shareSegments %}checked{% endif %}> Segments</label>
                 <label class="check"><input type="checkbox" name="shareFoods" value="1" {% if t.shareFoods %}checked{% endif %}> Foods</label>
+                <label class="check" title="While you're sharing a live tracking link, their Friends page says you're out, with the link"><input type="checkbox" name="shareOutNow" value="1" {% if t.shareOutNow %}checked{% endif %}> Out now</label>
               </div>
             </div>
             <label class="fr-field">Activities from <input type="date" name="sinceDate" value="{{ t.sinceDate or '' }}"></label>
@@ -408,5 +417,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/friends.js') }}" data-create-url="{{ url_for('friends.create_token') }}"></script>
+{% set names = {} %}{% for f in friends %}{% set _ = names.update({f.id | string: f.name}) %}{% endfor %}
+<script type="application/json" id="friendNames">{{ names | tojson }}</script>
+<script src="{{ url_for('static', filename='js/friends.js') }}" data-create-url="{{ url_for('friends.create_token') }}"
+        data-out-now-url="{{ url_for('friends.out_now_friends') }}"></script>
 {% endblock %}

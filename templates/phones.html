@@ -60,6 +60,7 @@
     <small>started {{ s.started | fmt_when }}{% if s.device %} from {{ s.device }}{% endif %}
       {% if s.state == 'finished' %}· finished {{ s.ended | fmt_when }}, works until {{ s.until | fmt_when }}{% elif s.state == 'stopped' %}· stopped {{ s.ended | fmt_when }}{% elif s.state == 'expired' %}· ended{% endif %}
       {% if s.sent %}· emailed to {{ s.sent | join(', ') }}{% endif %}
+      {% if s.alerts %}· safety alert{{ 's' if s.alerts > 1 }} sent, the last {{ s.alerted | fmt_when }}{% if s.alerted_to %} to {{ s.alerted_to | join(', ') }}{% endif %}{% endif %}
       {% if s.url %}· <a href="{{ s.url }}" target="_blank" rel="noopener">open</a>{% endif %}</small></div>
     {% if s.working %}<button class="btn btn-danger-quiet btn-sm" data-click="stopLive({{ s.id }})">Stop</button>{% endif %}</div>
   {% endfor %}

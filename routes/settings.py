@@ -201,6 +201,8 @@ def index():
                            favourites_on=favourites.parse(s['favouriteSports'] if s else None),
                            email=email_cfg, email_problem=mail.problem(email_cfg), email_ports=mail.PORTS,
                            contacts=contacts.listing(get_db(), rid) if rid else [], max_contacts=contacts.MAX_CONTACTS,
+                           safety_after=contacts.safety_after_min(get_db(), rid) if rid else contacts.SAFETY_DEFAULT_MIN,
+                           safety_choices=contacts.SAFETY_CHOICES,
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
                            feature_groups=features.groups(), features_set=features.stored(rid),
                            period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
@@ -449,11 +451,11 @@ def delete_privacy_zone(zone_id):
 
 @bp.route('/contacts', methods=['POST'])
 def add_contact():
-    """A person to email each live tracking link to as it starts (services/contacts.py)."""
+    """A person to email each live tracking link to as it starts, and a safety alert to (services/contacts.py)."""
     from services import contacts, whose
     try:
         made = contacts.add(get_db(), whose.rider_id(), request.form.get('name'), request.form.get('email'),
-                            live_links=bool(request.form.get('liveLinks')))
+                            live_links=bool(request.form.get('liveLinks')), safety_alerts=bool(request.form.get('safetyAlerts')))
         flash(f"{made['name']} added.", 'success')
     except ValueError as e:
         flash(str(e), 'error')
@@ -465,10 +467,22 @@ def save_contact(contact_id):
     from services import contacts, whose
     try:
         made = contacts.update(get_db(), whose.rider_id(), contact_id, name=request.form.get('name'), email=request.form.get('email'),
-                               live_links=bool(request.form.get('liveLinks')))
+                               live_links=bool(request.form.get('liveLinks')), safety_alerts=bool(request.form.get('safetyAlerts')))
         if made is None:
             abort(404)
         flash(f"{made['name']} saved.", 'success')
+    except ValueError as e:
+        flash(str(e), 'error')
+    return redirect('/settings#contacts')
+
+
+@bp.route('/contacts/safety', methods=['POST'])
+def save_safety_after():
+    """How long stopped, away from home with a link running, before the contacts ticked for it get a safety alert."""
+    from services import contacts, whose
+    try:
+        minutes = contacts.set_safety_after_min(get_db(), whose.rider_id(), request.form.get('minutes'))
+        flash(f'Safety alerts go after {minutes} minutes stopped.', 'success')
     except ValueError as e:
         flash(str(e), 'error')
     return redirect('/settings#contacts')
