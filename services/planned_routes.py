@@ -11,6 +11,8 @@ Strava export imported twice, a GPX file chosen twice or a route renamed since m
 import json
 import math
 
+from services import garmin_courses
+
 SOURCES = ('planner', 'gpx', 'activity', 'strava', 'garmin')
 MAX_NAME = 100
 SIMPLIFY_M = 5          # as_waypoints: how far the straight lines between waypoints may stray from the line they replace
@@ -240,8 +242,9 @@ def _garmin_id(course):
 
 def garmin_course_list(db, api, rider_id):
     """The rider's Garmin Connect courses as the Routes page lists them to choose from, newest first: [{id, name, sport, distM, gainM,
-    created, here}], here when the course was brought in before. One call to Garmin; nothing is downloaded or saved."""
+    created, here}], here when the course was brought in before or sent from here. One call to Garmin; nothing is downloaded or saved."""
     have = {r[0] for r in db.execute("SELECT sourceId FROM PlannedRoute WHERE riderId IS ? AND source='garmin'", [rider_id])}
+    have |= garmin_courses.sent_ids(db, rider_id)       # a route sent from here is that course
     out = []
     for c in _garmin_courses(api.get_courses()):
         cid = _garmin_id(c)
@@ -257,8 +260,9 @@ def garmin_course_list(db, api, rider_id):
 
 def import_garmin(db, api, rider_id, progress=None, ids=None):
     """The rider's Garmin Connect courses (garminconnect's get_courses, then each one's GPX) saved as routes, source 'garmin' with the course id
-    in sourceId: all of them, or with ids only those (the ones chosen on the Routes page). A course brought in before is skipped without
-    downloading it again, and one with the same points as a route here is kept once (save). A course deleted on Garmin stays here.
+    in sourceId: all of them, or with ids only those (the ones chosen on the Routes page). A course brought in before, or sent from here
+    (services/garmin_courses.py), is skipped without downloading it again, and one with the same points as a route here is kept once (save).
+    A course deleted on Garmin stays here.
     progress(done, total): after each course. {created, existing, unread, total}. Commits after each course, so a run that fails part way
     keeps what it got."""
     import logging
@@ -268,6 +272,7 @@ def import_garmin(db, api, rider_id, progress=None, ids=None):
         wanted = {str(i) for i in ids}
         courses = [c for c in courses if _garmin_id(c) in wanted]
     have = {r[0] for r in db.execute("SELECT sourceId FROM PlannedRoute WHERE riderId IS ? AND source='garmin'", [rider_id])}
+    have |= garmin_courses.sent_ids(db, rider_id)       # a route sent from here is that course
     out = {'created': 0, 'existing': 0, 'unread': 0, 'total': len(courses)}
     for i, c in enumerate(courses):
         cid = _garmin_id(c)

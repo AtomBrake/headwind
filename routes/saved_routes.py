@@ -1,8 +1,9 @@
 """The Routes page: every saved route (PlannedRoute, services/planned_routes.py) drawn together on one map, each line opening the route, and
 listed in a table to sort and filter, with routes brought in from GPX files, a Strava export or Garmin Connect's courses. Each route has a page
-of its own (/routes/<id>): its map and profile, renaming, its sport, and the activities that followed it (services/route_library.py). A route
-from an activity is made on the activity's page (Save as route, routes/route_builder.from_activity), which opens the route's page. Routes
-aren't edited here: the planner (routes/route_builder.py) is hidden until it works.
+of its own (/routes/<id>): its map and profile, renaming, its sport, sending it to Garmin Connect as a course (services/garmin_courses.py), and
+the activities that followed it (services/route_library.py). A route from an activity is made on the activity's page (Save as route,
+routes/route_builder.from_activity), which opens the route's page. Routes aren't edited here: the planner (routes/route_builder.py) is hidden
+until it works.
 
 The route's own data (its points, GPX export, delete) and the GPX import are the planner's endpoints under /planner/routes."""
 import logging
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 bp = Blueprint('saved_routes', __name__, url_prefix='/routes')
 
 GARMIN_JOB = 'garmin_courses'
+COURSE_URL = 'https://connect.garmin.com/modern/course/{}'
 SOURCE_LABELS = {'planner': 'Drawn in the planner', 'gpx': 'GPX file', 'activity': 'Activity', 'strava': 'Strava', 'garmin': 'Garmin'}
 whose.hide_leftovers(bp, route_id='PlannedRoute')     # a leftover athlete's route: 404
 
@@ -91,14 +93,39 @@ def route(route_id):
     followed it, fetched after the page (activities)."""
     r = query_db('''
         SELECT p.id, p.name, p.createdAt, COALESCE(p.source, 'planner') AS source, p.sourceId, p.sportType, p.distance, p.elevationGain,
-               p.riderId, a.id AS activityId, a.name AS activityName
+               p.riderId, p.garminCourseId, p.garminSentAt, a.id AS activityId, a.name AS activityName
         FROM PlannedRoute p
         LEFT JOIN Activity a ON p.source = 'activity' AND a.id = p.sourceId
         WHERE p.id = ?''', [route_id], one=True)
     if not r:
         abort(404)
-    return render_template('route.html', r=r, source_labels=SOURCE_LABELS,
+    return render_template('route.html', r=r, source_labels=SOURCE_LABELS, garmin_on=_garmin_on(), course_url=COURSE_URL,
                            sports=[(s, sports.label(s)) for s in sports.SPORTS], sport_tree=sports.tree(), page=dict(_centre(), id=route_id))
+
+
+@bp.route('/<int:route_id>/garmin', methods=['POST'])
+def send_garmin(route_id):
+    """Send to Garmin on the route's page: the route as a course on Garmin Connect, replacing the one it was sent as before
+    (services/garmin_courses.send), while the page waits. {courseId, url, sentAt, replaced, oldLeft}."""
+    from services import garmin_courses
+    from services.garmin import SignInNeeded, _client
+    if not _garmin_on():
+        return jsonify(error='Connect Garmin in Settings first'), 400
+    db = get_db()
+    row = db.execute('SELECT source FROM PlannedRoute WHERE id=?', [route_id]).fetchone()
+    if not row:
+        return jsonify(error='No such route'), 404
+    if row['source'] == 'garmin':
+        return jsonify(error='This route came from Garmin, so it is a course there already'), 400
+    try:
+        res = garmin_courses.send(db, _client(), route_id)
+    except SignInNeeded as e:
+        return jsonify(error=str(e)), 400
+    except Exception as e:
+        log.warning('Send to Garmin: route %s could not be sent (%s)', route_id, e)
+        return jsonify(error=f'Could not send it to Garmin: {e}'), 502
+    sent = db.execute('SELECT garminSentAt FROM PlannedRoute WHERE id=?', [route_id]).fetchone()[0]
+    return jsonify(**res, url=COURSE_URL.format(res['courseId']), sentAt=current_app.jinja_env.filters['fmt_when'](sent))
 
 
 @bp.route('/<int:route_id>/activities')

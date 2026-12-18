@@ -65,10 +65,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 - [ ] **Privacy zones: what's left.** Built (`services/privacy_zones.py`, Settings → Sharing → Privacy zones, `tests/test_privacy_zones.py`): cut from the friend feed, live tracking links (and the route a link follows), the Home Assistant tracks and the heatmap's HD export, and from everything the copy for troubleshooting keeps with GPS left in (`troubleshooting_copy._without_zones`, `tests/test_troubleshooting_zones.py`). Still to do:
   - [ ] Each new way a track leaves: the elevation check and **Share a route with someone who doesn't use Headwind** (both say so in their entries).
 
-### Routes and maps
-
-- [ ] **Send routes to Garmin** as courses. garminconnect has `import_course(path)` (a GPX, TCX or FIT file, `/course-service/course/import`), so write the route as its export does (`_track_gpx`, or `_build_gpx` for waypoints, in `routes/route_builder.py`) to a temporary file and upload it from a **Send to Garmin** button on the route's page (`templates/route.html`). Keep the returned course id on the `PlannedRoute`, so a second send replaces that course (`update_course` or delete and import) rather than adding another, and a route that came from Garmin isn't sent back as a copy.
-
 ### Activities and stats
 
 

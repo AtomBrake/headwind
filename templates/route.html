@@ -1,5 +1,6 @@
-{# One saved route's page (routes/saved_routes.route): its map and elevation profile, renaming, its sport, GPX and delete, and the activities
-   that followed it (_route_activities.html) and the segments along it (_route_segments.html), both fetched after the page. static/js/route.js. #}
+{# One saved route's page (routes/saved_routes.route): its map and elevation profile, renaming, its sport, GPX, Send to Garmin and delete, and
+   the activities that followed it (_route_activities.html) and the segments along it (_route_segments.html), both fetched after the page.
+   static/js/route.js. #}
 {% extends 'base.html' %}
 
 {% block title %}{{ r.name }} · Routes{% endblock %}
@@ -15,6 +16,7 @@
     .route-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin-bottom: 0.75rem; }
     .route-facts .fact { display: flex; flex-direction: column; }
     .route-facts .fact b { font-size: 1.1rem; }
+    .route-facts .fact[hidden] { display: none; }
     .route-facts select { min-width: 9rem; }
     .route-name-edit { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-bottom: 0.75rem; }
     .route-name-edit[hidden] { display: none; }
@@ -28,6 +30,10 @@
 {% block topbar_actions %}
   <button class="btn btn-secondary" data-click="startRename()">Rename</button>
   <a class="btn btn-secondary" href="{{ url_for('route_builder.export_saved', route_id=r.id) }}" title="Download as a GPX file">GPX</a>
+  {% if garmin_on and r.source != 'garmin' %}
+  <button class="btn btn-secondary" id="garminSend" data-click="sendGarmin(this)"
+          title="{{ 'Replace the course on Garmin Connect with the route as it is now' if r.garminCourseId else 'Make the route a course on Garmin Connect' }}">Send to Garmin</button>
+  {% endif %}
   <button class="btn btn-danger-quiet" data-click="deleteRoute()">Delete</button>
 {% endblock %}
 
@@ -50,7 +56,14 @@
         {% for f in sport_tree %}<optgroup label="{{ f.icon }} {{ f.label }}">{% for v, l in f.sports %}<option value="{{ v }}" {{ 'selected' if r.sportType == v }}>{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
       </select></div>
     <div class="fact"><span class="hint">From</span>
-      <b>{% if r.activityId %}<a href="{{ url_for('activities.detail', rid=r.activityId) }}">{{ r.activityName or source_labels.activity }}</a>{% else %}{{ source_labels.get(r.source, r.source) }}{% endif %}</b></div>
+      <b>{% if r.activityId %}<a href="{{ url_for('activities.detail', rid=r.activityId) }}">{{ r.activityName or source_labels.activity }}</a>
+         {%- elif r.source == 'garmin' and r.sourceId %}<a href="{{ course_url.format(r.sourceId) }}" target="_blank" rel="noopener" title="The course on Garmin Connect">{{ source_labels.garmin }}</a>
+         {%- else %}{{ source_labels.get(r.source, r.source) }}{% endif %}</b></div>
+    {% if r.source != 'garmin' %}
+    <div class="fact" id="garminFact" {{ 'hidden' if not r.garminCourseId }}><span class="hint">On Garmin</span>
+      <b><a id="garminLink" href="{{ course_url.format(r.garminCourseId) if r.garminCourseId else '#' }}" target="_blank" rel="noopener"
+            title="The course on Garmin Connect">Sent <span id="garminWhen">{{ r.garminSentAt | fmt_when if r.garminSentAt }}</span></a></b></div>
+    {% endif %}
     {% if r.createdAt %}<div class="fact"><span class="hint">Added</span><b>{{ r.createdAt | fmt_when }}</b></div>{% endif %}
   </div>
   <div id="routeMap"></div>
