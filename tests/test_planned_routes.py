@@ -252,3 +252,13 @@ def test_save_as_route_from_a_run_and_not_from_zwift(client):
 def test_the_planner_opens_a_route_asked_for(client):
     assert page_data(client.get('/planner/?route=5').get_data(as_text=True), 'plannerData')['openRoute'] == 5
     assert page_data(client.get('/planner/').get_data(as_text=True), 'plannerData')['openRoute'] is None
+
+
+def test_climbed_counts_the_climb_to_each_point_as_gain_m_does():
+    track = [[51.5 + i * 0.001, -0.1, ele] for i, ele in enumerate([10, 10, 20, None, 35, 30, 30, 50, 50])]
+    up = planned_routes.climbed(track)
+    assert len(up) == len(track) and up[0] == 0 and up == sorted(up)
+    assert up[-1] == pytest.approx(planned_routes.gain_m(track), abs=0.1)
+    assert up[3] == up[2]                                           # no height: the figure before it
+    assert planned_routes.climbed([[51.5, -0.1, None], [51.6, -0.1, 12.0]]) is None
+    assert planned_routes.climbed([[51.5, -0.1], [51.6, -0.1]]) is None

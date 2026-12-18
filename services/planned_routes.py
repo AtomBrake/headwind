@@ -39,6 +39,26 @@ def gain_m(track):
     return round(calculate_uphill_downhill(eles)[0], 1) if len(eles) > 1 else None
 
 
+def climbed(track):
+    """The metres climbed from the start to each point of a track, worked out as gain_m does (gpxpy's: each height smoothed with its
+    neighbours, 0.3, 0.4, 0.3, then the rises added up), so the last is gain_m's figure. A point with no height has the figure before it.
+    None when the track has fewer than two heights."""
+    idx = [i for i, p in enumerate(track) if len(p) > 2 and p[2] is not None]
+    if len(idx) < 2:
+        return None
+    eles = [track[i][2] for i in idx]
+    n = len(eles)
+    smooth = [eles[k - 1] * .3 + eles[k] * .4 + eles[k + 1] * .3 if 0 < k < n - 1 else eles[k] for k in range(n)]
+    out, up, k = [], 0.0, 0
+    for i in range(len(track)):
+        while k < n and idx[k] <= i:
+            if k:
+                up += max(0.0, smooth[k] - smooth[k - 1])
+            k += 1
+        out.append(round(up, 1))
+    return out
+
+
 def clean(points):
     """[[lat, lng, ele], ...] rounded (lat and lng to 6 places, about 10 cm; ele to 0.1 m), without points the same as the one before (a
     recording standing still) or out of range. points: [[lat, lng], ...] or [[lat, lng, ele], ...]."""

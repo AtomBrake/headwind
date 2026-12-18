@@ -26,11 +26,14 @@ from the share (recipients), asking again until nobody is left at "sending".
 A share can follow one of the rider's saved routes (PlannedRoute, services/planned_routes.py), named when it starts. The share keeps its own
 copy of the route's line, simplified (route_copy), so renaming, editing or deleting the route doesn't change a running link, and the copy
 goes with the points. Each reading is matched to the line near the last match, at the place nearest where the rider should be by now
-(_follow), so a loop or an out-and-back that passes the same road twice doesn't jump ahead or back; that gives the distance done and to go, and the finish time at the recent
-moving speed (_moving_speed: stops don't count). Off the line, the page says so and keeps the last figures. The line is drawn only when
-the rider chose to show it (showRoute): the figures are shown either way, as they say how far away the end is but not where. A route
-usually starts and ends at home, so the line is cut around both ends (each a HIDE_START_M circle moved a random way off it, as a privacy
-zone is) and inside the rider's privacy zones, and the rider's own position and track aren't shown inside those circles either."""
+(_follow), so a loop or an out-and-back that passes the same road twice doesn't jump ahead or back; that gives the distance done and to
+go, and the finish time (_finish_s): the distance and climbing still to go, at the pace of the last RECENT_S moving (stops don't count)
+with that stretch's own climbing allowed for, a metre climbed counting as the athlete's routeClimb metres on the flat
+(services/route_time.rates). Off the line, the page says so and keeps the last figures. The line is drawn only when the rider chose to
+show it (showRoute): the figures are shown either way, as they say how far away the end is but not where. A route usually starts and ends
+at home, so the line is cut around both ends (each a HIDE_START_M circle moved a random way off it, as a privacy zone is) and inside the
+rider's privacy zones, and the rider's own position and track aren't shown inside those circles either."""
+import bisect
 import hashlib
 import ipaddress
 import json
@@ -54,11 +57,12 @@ HIDE_START_M = 300          # nothing shown this close to where the track began
 MAX_POINTS = 20_000         # a day at THIN_S
 MAX_SENT_TRACK = 5_000      # points the phone may send with a share started mid-recording
 MAX_ROUTE_POINTS = 5_000    # a followed route's line, simplified until it has at most this many
+CLIMB_TOL_M = 2             # and its climb profile, simplified to this many metres climbed
 ON_ROUTE_M = 50             # a reading this close to the route's line is on it
 OFF_AFTER = 2               # and this many readings in a row further off are off it
 AHEAD_M = 2_000             # a reading is matched first within this far ahead of the last match ...
 BEHIND_M = 100              # ... and this far behind it (GPS wanders; the rider turns round)
-RECENT_S = 600              # the finish time is at the moving speed of the last ten minutes
+RECENT_S = 600              # the finish time is at the moving pace of the last ten minutes
 MOVING_MPS = 0.5            # slower than this between two points is stopped
 
 
@@ -125,7 +129,9 @@ def ensure_schema(db):
     have = {r[1] for r in db.execute('PRAGMA table_info(LiveShare)').fetchall()}
     for col, defn in (('routeId', 'INTEGER'),               # the saved route it follows, as it was named (PlannedRoute.id)
                       ('showRoute', 'INTEGER NOT NULL DEFAULT 0'),  # whether the page draws the route
-                      ('routeLine', 'TEXT'),                # JSON [[lat, lng, metres along], ...]: the share's own copy of the line
+                      ('routeLine', 'TEXT'),                # JSON [[lat, lng, metres along, metres climbed so far], ...]: the share's own
+                                                            # copy of the line (the climb left out when the route has no heights)
+                      ('routeClimb', 'REAL'),               # how many metres on the flat a metre climbed takes as long as, for the finish time
                       ('routeHide', 'TEXT'),                # JSON: the circles cut round its ends, as privacy zones ({lat, lng, radiusM, bearing, shift})
                       ('routeAt', 'REAL'),                  # metres along the line of the last reading on it
                       ('routeSeg', 'INTEGER'),              # and the part of the line it was on
@@ -213,39 +219,82 @@ def start(db, rider_id, recording, sport=None, device_id=None, track=None, now=N
 
 
 def route_copy(db, rider_id, route_id, rng=random):
-    """The share's copy of one of the rider's saved routes: (line, hide), line [[lat, lng, metres along], ...] simplified to at most
-    MAX_ROUTE_POINTS (planned_routes.simplify), hide the circles cut round its start and finish, as privacy zones (privacy_zones.circle):
-    HIDE_START_M moved a random way off each end, made larger by as much, so the cut doesn't draw a circle round the door. None when the
-    route isn't the rider's, is gone, or has fewer than two points."""
+    """The share's copy of one of the rider's saved routes: (line, hide, sport), line [[lat, lng, metres along, metres climbed so far],
+    ...] simplified to at most MAX_ROUTE_POINTS (planned_routes.simplify), the climb counted on every point of the route before it's
+    simplified (planned_routes.climbed) and left out when the route has no heights; sport the route's; hide the circles cut round its start
+    and finish, as privacy zones (privacy_zones.circle): HIDE_START_M moved a random way off each end, made larger by as much, so the cut
+    doesn't draw a circle round the door. None when the route isn't the rider's, is gone, or has fewer than two points."""
     from services import planned_routes, privacy_zones
     try:
         route_id = int(route_id)
     except (TypeError, ValueError):
         return None
-    r = db.execute('SELECT track, waypoints FROM PlannedRoute WHERE id=? AND riderId IS ?', [route_id, rider_id]).fetchone()
+    r = db.execute('SELECT track, waypoints, sportType FROM PlannedRoute WHERE id=? AND riderId IS ?', [route_id, rider_id]).fetchone()
     if not r:
         return None
     try:
         raw = json.loads(r['track']) if r['track'] else [[w['lat'], w['lng']] for w in json.loads(r['waypoints'] or '[]')]
     except (TypeError, ValueError, KeyError):
         return None
-    pts = [[p[0], p[1]] for p in planned_routes.clean(raw)]
+    full = planned_routes.clean(raw)
+    pts = [[p[0], p[1]] for p in full]
     if len(pts) < 2:
         return None
-    tol = planned_routes.SIMPLIFY_M
-    keep = planned_routes.simplify(pts, tol)
+    up = planned_routes.climbed(full)
+    tol, climb_tol = planned_routes.SIMPLIFY_M, CLIMB_TOL_M
+    keep = _keep(pts, up, tol, climb_tol)
     while len(keep) > MAX_ROUTE_POINTS:
-        tol *= 2
-        keep = planned_routes.simplify(pts, tol)
+        tol, climb_tol = tol * 2, climb_tol * 2
+        keep = _keep(pts, up, tol, climb_tol)
     line, along = [], 0.0
     for i in keep:
         lat, lng = pts[i]
         if line:
             along += _metres(line[-1][0], line[-1][1], lat, lng)
-        line.append([lat, lng, round(along, 1)])
+        line.append([lat, lng, round(along, 1)] + ([up[i]] if up else []))
     hide = [{'lat': p[0], 'lng': p[1], 'radiusM': HIDE_START_M, 'bearing': rng.uniform(0, 360), 'shift': rng.uniform(*privacy_zones.SHIFT)}
             for p in (pts[0], pts[-1])]
-    return line, hide
+    return line, hide, r['sportType']
+
+
+def _keep(pts, up, tol, climb_tol):
+    """The points of the route the share keeps: planned_routes.simplify's at tol metres, and with heights, the climb's own (_profile at
+    climb_tol metres), since simplifying a straight road flattens the hill on it."""
+    from services import planned_routes
+    keep = set(planned_routes.simplify(pts, tol))
+    if up:
+        along = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            along.append(along[-1] + _metres(a[0], a[1], b[0], b[1]))
+        keep.update(_profile(along, up, climb_tol))
+    return sorted(keep)
+
+
+def _profile(xs, ys, tol):
+    """Douglas-Peucker on a profile: the indexes to keep so that no point left out is more than tol from the straight line between the kept
+    points either side of it, measured up and down (metres climbed, against metres along)."""
+    keep = {0, len(xs) - 1}
+    stack = [(0, len(xs) - 1)]
+    while stack:
+        a, b = stack.pop()
+        worst, far = tol, None
+        for i in range(a + 1, b):
+            t = (xs[i] - xs[a]) / (xs[b] - xs[a]) if xs[b] > xs[a] else 0.0
+            d = abs(ys[i] - (ys[a] + t * (ys[b] - ys[a])))
+            if d > worst:
+                worst, far = d, i
+        if far is not None:
+            keep.add(far)
+            stack += [(a, far), (far, b)]
+    return keep
+
+
+def _climb_cost(db, rider_id, sport):
+    """How many metres on the flat a metre climbed takes as long as, for this athlete in this sport (route_time.rates: their own activities,
+    else typical figures scaled by how quick they are); 0 for a sport with no climbing or nothing to go on."""
+    from services import route_time
+    got = route_time.rates(db, rider_id, sport)
+    return round(got[1] / got[0], 2) if got and got[0] > 0 else 0.0
 
 
 def _attach_route(db, share_id, rider_id, route_id, rng=random, track=()):
@@ -253,11 +302,12 @@ def _attach_route(db, share_id, rider_id, route_id, rng=random, track=()):
     got = route_copy(db, rider_id, route_id, rng)
     if not got:
         return False
-    line, hide = got
-    db.execute('UPDATE LiveShare SET routeId=?, routeLine=?, routeHide=?, routeAt=NULL, routeSeg=NULL, routeMiss=0 WHERE id=?',
-               [int(route_id), json.dumps(line, separators=(',', ':')), json.dumps(hide), share_id])
+    line, hide, route_sport = got
+    share = db.execute('SELECT * FROM LiveShare WHERE id=?', [share_id]).fetchone()
+    cost = _climb_cost(db, rider_id, share['sport'] or route_sport) if len(line[0]) > 3 else None
+    db.execute('UPDATE LiveShare SET routeId=?, routeLine=?, routeHide=?, routeClimb=?, routeAt=NULL, routeSeg=NULL, routeMiss=0 WHERE id=?',
+               [int(route_id), json.dumps(line, separators=(',', ':')), json.dumps(hide), cost, share_id])
     if track:
-        share = db.execute('SELECT * FROM LiveShare WHERE id=?', [share_id]).fetchone()
         state = _route_state(share)
         for p in track:
             state = _follow(line, state, p[0], p[1])
@@ -580,9 +630,10 @@ def view(db, share, since=None, now=None):
     }
 
 
-def _moving_speed(db, share, c, until):
-    """Metres a second over the last RECENT_S of the share's track, counting only the stretches between points moving at MOVING_MPS or
-    more, so a stop at a café doesn't slow the finish time. With under a minute of that, the reading's own average. None for neither."""
+def _moving(db, share, c, until):
+    """(metres, seconds) moving over the last RECENT_S of the share's track, counting only the stretches between points moving at MOVING_MPS
+    or more, so a stop at a café doesn't slow the finish time. With under a minute of that, the reading's own distance and time. None for
+    neither."""
     rows = db.execute('SELECT ts, lat, lng FROM LivePoint WHERE shareId=? AND ts >= ? AND ts <= ? ORDER BY ts',
                       [share['id'], until - RECENT_S, until]).fetchall()
     dist = secs = 0.0
@@ -593,15 +644,48 @@ def _moving_speed(db, share, c, until):
             dist += d
             secs += dt
     if secs >= 60:
-        return dist / secs
+        return dist, secs
     d, t = c.get('distance_m'), c.get('elapsed_s')
-    return d / t if d and t and d / t >= MOVING_MPS else None
+    return (d, t) if d and t and d / t >= MOVING_MPS else None
+
+
+def _climbed_at(line, at):
+    """Metres climbed from the line's start to `at` metres along it; 0 for a line with no heights."""
+    if len(line[0]) < 4 or at <= 0:
+        return 0.0
+    i = bisect.bisect_right([p[2] for p in line], at)
+    if i >= len(line):
+        return line[-1][3]
+    a, b = line[i - 1], line[i]
+    return a[3] + (b[3] - a[3]) * (at - a[2]) / (b[2] - a[2]) if b[2] > a[2] else a[3]
+
+
+def _finish_s(db, share, c, line, at, until):
+    """Seconds still to go from `at` metres along the line: the distance left plus its climbing, each metre climbed counted as
+    routeClimb metres on the flat, at the pace of the recent moving stretch (_moving), which is taken to be the line's last metres up to
+    `at`, with its climbing counted the same way. So a route that ends uphill finishes later than its distance alone says, and the last
+    ten minutes up a hill don't make the flat run in afterwards look slow. None without a recent pace.
+
+    Checked on two real exports (2026-12-18), each hilly activity (8 m a km or more) replayed as a link following its own line, a quarter,
+    half and three quarters of the way, against the moving time left: half the rides came within 16% (546) and 20% (885), against 25% and
+    30% for the recent speed alone, e-bike rides within 16% (23%). Walks (36) and runs (12), too few to say, came out 2 to 3 points worse.
+    Still late on the whole (+16% and +23%, from +28% and +37%): the descents ahead get no credit, and ten minutes picked at random are
+    more often climbing than descending, since a climb takes longer."""
+    moving = _moving(db, share, c, until)
+    if not moving:
+        return None
+    dist, secs = moving
+    k = share['routeClimb'] or 0.0
+    left = max(0.0, line[-1][2] - at)
+    up_left = max(0.0, _climbed_at(line, line[-1][2]) - _climbed_at(line, at))
+    up_recent = max(0.0, _climbed_at(line, at) - _climbed_at(line, max(0.0, at - dist)))
+    return secs * (left + k * up_left) / (dist + k * up_recent)
 
 
 def _route_view(db, share, c, zones, with_line, now, status):
     """The route part of view(): hasRoute; routeShown; route, the line's pieces outside the hidden circles (its ends, the privacy zones),
     only when shown and with_line; route_done_m and route_left_m along it, with routeDone and routeLeft in the rider's units; offRoute; and
-    eta, the epoch time it should end at the recent moving speed, while it's going. Distance and finish time show when the line doesn't."""
+    eta, the epoch time it should end (_finish_s), while it's going. Distance and finish time show when the line doesn't."""
     from services import units
     if not share['routeLine']:
         return {'hasRoute': False}
@@ -616,9 +700,10 @@ def _route_view(db, share, c, zones, with_line, now, status):
         left = max(0.0, total - at)
         out.update(route_done_m=round(at), route_left_m=round(left), routeDone=units.fmt_dist(at), routeLeft=units.fmt_dist(left))
         if status in ('live', 'nosignal') and left > 0:
-            speed = _moving_speed(db, share, c, share['readingAt'] or now)
-            if speed:
-                out['eta'] = round((share['readingAt'] or now) + left / speed)
+            until = share['readingAt'] or now
+            secs = _finish_s(db, share, c, line, at, until)
+            if secs is not None:
+                out['eta'] = round(until + secs)
     return out
 
 

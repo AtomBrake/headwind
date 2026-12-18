@@ -632,6 +632,64 @@ def test_the_finish_time_is_at_the_recent_moving_speed(phone):
         assert _view(db, token, t + 20)['eta'] is None                         # finished
 
 
+def _hill(km_flat, km_up, rise_m, up_first=False):
+    """A route due north from HOME, a point every 100 m with its height: km_flat on the flat and km_up climbing rise_m evenly, the climb at
+    the end (or first)."""
+    n_flat, n_up = int(km_flat * 10), int(km_up * 10)
+    heights = [0.0] * n_flat + [rise_m * (i + 1) / n_up for i in range(n_up)]
+    if up_first:
+        heights = [rise_m * i / n_up for i in range(n_up)] + [rise_m] * n_flat
+    return [[HOME[0] + i * 100 / M_LAT, HOME[1], heights[i - 1] if i else 0.0] for i in range(n_flat + n_up + 1)]
+
+
+def test_a_route_that_ends_uphill_finishes_later(phone):
+    from services import route_time
+    route = _hill(4, 2, 200)                                                    # 4 km flat, then 200 m up over 2 km
+    rid = _route(phone, route)
+    path = _along([route[0][:2], route[20][:2]], step_m=60)                   # 2 km at 6 m/s on the flat
+    with phone.app_.app_context():
+        db = database.get_db()
+        t0 = time.time() - 3600
+        _, token, _ = live_share.start(db, 1, 'rec-1', sport='Ride', route=rid, now=t0)
+        share = db.execute('SELECT routeClimb, routeLine FROM LiveShare').fetchone()
+        flat, climb = route_time.typical('Ride')                                # no rides of their own: typical, 650 m an hour
+        assert share['routeClimb'] == pytest.approx(climb / flat, abs=0.01)
+        assert json.loads(share['routeLine'])[-1][3] == pytest.approx(200, abs=1)
+        t, gone = _ride(db, None, path, t0, every_s=10)
+        v = _view(db, token, t)
+        left = v['route_left_m']
+        assert left == pytest.approx(4000, abs=80)
+        speed = gone / (t - t0)                                                 # 6 m/s
+        assert v['eta'] == pytest.approx(t + (left + share['routeClimb'] * 200) / speed, abs=20)
+        assert v['eta'] > t + left / 6.0 + 1000                                 # well after the distance alone says
+
+
+def test_the_climb_just_done_doesnt_slow_the_flat_to_come(phone):
+    route = _hill(4, 2, 200, up_first=True)                                     # 200 m up over 2 km, then 4 km flat
+    rid = _route(phone, route)
+    path = _along([route[0][:2], route[20][:2]], step_m=30)                   # the climb at 3 m/s
+    with phone.app_.app_context():
+        db = database.get_db()
+        t0 = time.time() - 3600
+        _, token, _ = live_share.start(db, 1, 'rec-1', sport='Ride', route=rid, now=t0)
+        k = db.execute('SELECT routeClimb FROM LiveShare').fetchone()[0]
+        t, _ = _ride(db, None, path, t0, every_s=10)
+        v = _view(db, token, t)
+        recent = 600 * 3.0                                                      # the last ten minutes: 1.8 km, 180 m of the climb
+        expected = 600 * v['route_left_m'] / (recent + k * 180)
+        assert v['eta'] == pytest.approx(t + expected, rel=0.05)
+        assert v['eta'] < t + v['route_left_m'] / 3.0 - 600                     # sooner than the climbing pace says
+
+
+def test_a_route_with_no_heights_finishes_at_the_recent_pace(phone):
+    rid = _route(phone, [list(HOME), [HOME[0] + 0.05, HOME[1]]])
+    with phone.app_.app_context():
+        db = database.get_db()
+        live_share.start(db, 1, 'rec-1', sport='Ride', route=rid)
+        share = db.execute('SELECT routeClimb, routeLine FROM LiveShare').fetchone()
+        assert share['routeClimb'] is None and len(json.loads(share['routeLine'])[0]) == 3
+
+
 def _shown(v):
     return [p for piece in (v['route'] or []) for p in piece]
 
@@ -721,7 +779,7 @@ def test_a_long_route_is_simplified_for_the_link(phone):
     wiggly = [[HOME[0] + i * 0.0002, HOME[1] + 0.0003 * math.sin(i / 3)] for i in range(20_000)]      # 445 km of bends
     rid = _route(phone, wiggly)
     with phone.app_.app_context():
-        line, hide = live_share.route_copy(database.get_db(), 1, rid)
+        line, hide, _ = live_share.route_copy(database.get_db(), 1, rid)
     assert len(line) <= live_share.MAX_ROUTE_POINTS and line[-1][2] > 400_000 and len(hide) == 2
 
 

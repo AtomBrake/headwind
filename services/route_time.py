@@ -165,9 +165,56 @@ def predict(db, route_id, rider_id=None, followed=None, today=None):
     if not route or not route['distance'] or not can_predict(route['sportType']):
         return None
     sport = _own(route['sportType'])
+    m = _model(db, route['riderId'] if route['riderId'] is not None else rider_id, sport, today or date.today())
+    if not m:
+        return None
+    flat, climb, acts, like, since = m['flat'], m['climb'], m['acts'], m['like'], m['since']
+    dist = route['distance']
+    gain = route['elevationGain'] if m['climbs'] else 0
+    guessed = gain is None
+    if guessed:
+        gain = dist * statistics.median((r['totalElevationGain'] or 0) / r['distance'] for r in like) if like else 0
+        guessed = guessed if like else 'flat'
+    secs = dist * flat + gain * climb
+
+    kinds = {_own(r['sportType']) for r in acts} if m['own'] else {sport}
+    own = [a['movingTime'] for a in (followed or []) if not a['part'] and a['movingTime'] and str(a['startDateLocal'])[:10] >= since.isoformat()
+           and _own(a['sportType']) in kinds]
+    own_secs = statistics.median(own) if own else None
+    if own:
+        secs = (secs + own_secs * len(own)) / (1 + len(own))
+    return {
+        'secs': max(60, round(secs / 60) * 60),
+        'source': 'own' if m['own'] else 'typical',
+        'n': len(acts),
+        'noun': m['noun'],
+        'since': since,
+        'flatMps': 1 / flat,
+        'climbM': round(3600 / climb, -1) if climb else None,
+        'style': sports.rate_style(sport),
+        'own': len(own),
+        'ownSecs': own_secs,
+        'guessed': guessed,
+        'longer': bool(like) and dist >= LONGER * max(r['distance'] for r in like),
+        **m['extra'],
+    }
+
+
+def rates(db, rider_id, sport, today=None):
+    """(flat, climb) for the athlete and sport, as predict works them out: seconds a metre on the flat and for each metre climbed (climb 0 on
+    the water, or with nothing to go on). None when predict would give no time. For a live link's finish time (services/live_share.py)."""
+    sport = _own(sport)
+    if not can_predict(sport):
+        return None
+    m = _model(db, rider_id, sport, today or date.today())
+    return (m['flat'], m['climb']) if m else None
+
+
+def _model(db, rider, sport, today):
+    """predict's figures for a sport: {flat, climb, own (fitted to the athlete's activities, else TYPICAL), acts (what it's fitted to), noun,
+    since, like (the activities a route's missing climb is guessed from, and its length set against), climbs (sports.has_climbing), extra
+    (predict's typical-only keys)}. None with too few activities and no TYPICAL figures."""
     group = _group(sport)
-    rider = route['riderId'] if route['riderId'] is not None else rider_id
-    today = today or date.today()
     since = today - timedelta(days=WINDOW_DAYS)
     fit_since = today - timedelta(days=FITNESS_DAYS)
     rows = db.execute(f'''SELECT sportType, distance, movingTime, totalElevationGain, startDateLocal FROM Activity
@@ -198,32 +245,5 @@ def predict(db, route_id, rider_id=None, followed=None, today=None):
         extra = {'typicalNoun': _plural(sport), 'rule': RULES.get(sport), 'factor': factor, 'fitBasis': basis, 'fitN': len(fit_acts),
                  'fitNoun': fit_noun, 'fitSince': fit_since,
                  'crossFactor': factor ** (1 / CROSS_WEIGHT) if basis == 'cross' else None}
-    dist = route['distance']
-    gain = route['elevationGain'] if climbs else 0
-    guessed = gain is None
-    if guessed:
-        gain = dist * statistics.median((r['totalElevationGain'] or 0) / r['distance'] for r in like) if like else 0
-        guessed = guessed if like else 'flat'
-    secs = dist * flat + gain * climb
-
-    kinds = {_own(r['sportType']) for r in acts} if model else {sport}
-    own = [a['movingTime'] for a in (followed or []) if not a['part'] and a['movingTime'] and str(a['startDateLocal'])[:10] >= since.isoformat()
-           and _own(a['sportType']) in kinds]
-    own_secs = statistics.median(own) if own else None
-    if own:
-        secs = (secs + own_secs * len(own)) / (1 + len(own))
-    return {
-        'secs': max(60, round(secs / 60) * 60),
-        'source': 'own' if model else 'typical',
-        'n': len(acts),
-        'noun': noun,
-        'since': since,
-        'flatMps': 1 / flat,
-        'climbM': round(3600 / climb, -1) if climb else None,
-        'style': sports.rate_style(sport),
-        'own': len(own),
-        'ownSecs': own_secs,
-        'guessed': guessed,
-        'longer': bool(like) and dist >= LONGER * max(r['distance'] for r in like),
-        **extra,
-    }
+    return {'flat': flat, 'climb': climb, 'own': bool(model), 'acts': acts, 'noun': noun, 'since': since, 'like': like, 'climbs': climbs,
+            'extra': extra}
