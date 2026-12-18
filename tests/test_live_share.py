@@ -615,7 +615,7 @@ def test_off_the_route_it_says_so_and_keeps_the_last_figures(phone):
         assert v['offRoute'] is False and v['route_done_m'] == pytest.approx(done + 222, abs=30)
 
 
-def test_the_finish_time_is_at_the_recent_moving_speed(phone):
+def test_the_finish_time_is_at_the_moving_speed_so_far_leaving_out_stops(phone):
     rid = _route(phone, [list(HOME), [HOME[0] + 0.05, HOME[1]]])             # 5.6 km
     path = _along([list(HOME), [HOME[0] + 0.02, HOME[1]]], step_m=60)         # 60 m every 10 s: 6 m/s
     with phone.app_.app_context():
@@ -673,12 +673,26 @@ def test_the_climb_just_done_doesnt_slow_the_flat_to_come(phone):
         t0 = time.time() - 3600
         _, token, _ = live_share.start(db, 1, 'rec-1', sport='Ride', route=rid, now=t0)
         k = db.execute('SELECT routeClimb FROM LiveShare').fetchone()[0]
-        t, _ = _ride(db, None, path, t0, every_s=10)
+        t, gone = _ride(db, None, path, t0, every_s=10)
+        assert db.execute('SELECT routeUp FROM LiveShare').fetchone()[0] == pytest.approx(190, abs=2)     # route[20] is 190 m up
         v = _view(db, token, t)
-        recent = 600 * 3.0                                                      # the last ten minutes: 1.8 km, 180 m of the climb
-        expected = 600 * v['route_left_m'] / (recent + k * 180)
+        expected = (t - t0) * v['route_left_m'] / (gone + k * 190)            # 2 km and 190 m up so far
         assert v['eta'] == pytest.approx(t + expected, rel=0.05)
         assert v['eta'] < t + v['route_left_m'] / 3.0 - 600                     # sooner than the climbing pace says
+
+
+def test_a_link_started_part_way_counts_the_climb_already_done(phone):
+    route = _hill(4, 2, 200, up_first=True)
+    rid = _route(phone, route)
+    t0 = time.time() - 3600
+    path = _along([route[0][:2], route[20][:2]], step_m=30)                   # the climb at 3 m/s, recorded before the link
+    track = [[p[0], p[1], t0 + 10 * i] for i, p in enumerate(path)]
+    with phone.app_.app_context():
+        db = database.get_db()
+        live_share.start(db, 1, 'rec-1', sport='Ride', route=rid, track=track, now=track[-1][2])
+        share = db.execute('SELECT routeUp, movedM, movedS FROM LiveShare').fetchone()
+        assert share['routeUp'] == pytest.approx(190, abs=2)
+        assert share['movedM'] == pytest.approx(2000, abs=50) and share['movedS'] == pytest.approx(track[-1][2] - t0, abs=1)
 
 
 def test_a_route_with_no_heights_finishes_at_the_recent_pace(phone):

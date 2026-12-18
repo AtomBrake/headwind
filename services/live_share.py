@@ -27,9 +27,8 @@ A share can follow one of the rider's saved routes (PlannedRoute, services/plann
 copy of the route's line, simplified (route_copy), so renaming, editing or deleting the route doesn't change a running link, and the copy
 goes with the points. Each reading is matched to the line near the last match, at the place nearest where the rider should be by now
 (_follow), so a loop or an out-and-back that passes the same road twice doesn't jump ahead or back; that gives the distance done and to
-go, and the finish time (_finish_s): the distance and climbing still to go, at the pace of the last RECENT_S moving (stops don't count)
-with that stretch's own climbing allowed for, a metre climbed counting as the athlete's routeClimb metres on the flat
-(services/route_time.rates). Off the line, the page says so and keeps the last figures. The line is drawn only when the rider chose to
+go, and the finish time (_finish_s): the distance and climbing still to go, at the moving pace so far (stops don't count) with the
+climbing done allowed for, a metre climbed counting as the athlete's routeClimb metres on the flat (services/route_time.rates). Off the line, the page says so and keeps the last figures. The line is drawn only when the rider chose to
 show it (showRoute): the figures are shown either way, as they say how far away the end is but not where. A route usually starts and ends
 at home, so the line is cut around both ends (each a HIDE_START_M circle moved a random way off it, as a privacy zone is) and inside the
 rider's privacy zones, and the rider's own position and track aren't shown inside those circles either."""
@@ -62,8 +61,7 @@ ON_ROUTE_M = 50             # a reading this close to the route's line is on it
 OFF_AFTER = 2               # and this many readings in a row further off are off it
 AHEAD_M = 2_000             # a reading is matched first within this far ahead of the last match ...
 BEHIND_M = 100              # ... and this far behind it (GPS wanders; the rider turns round)
-RECENT_S = 600              # the finish time is at the moving pace of the last ten minutes
-MOVING_MPS = 0.5            # slower than this between two points is stopped
+MOVING_MPS = 0.5            # slower than this between two points is stopped: the finish time is at the moving pace so far
 
 
 SETTINGS_PATH = '/settings#address'
@@ -135,7 +133,10 @@ def ensure_schema(db):
                       ('routeHide', 'TEXT'),                # JSON: the circles cut round its ends, as privacy zones ({lat, lng, radiusM, bearing, shift})
                       ('routeAt', 'REAL'),                  # metres along the line of the last reading on it
                       ('routeSeg', 'INTEGER'),              # and the part of the line it was on
-                      ('routeMiss', 'INTEGER NOT NULL DEFAULT 0')):  # readings in a row off the line
+                      ('routeMiss', 'INTEGER NOT NULL DEFAULT 0'),   # readings in a row off the line
+                      ('movedM', 'REAL NOT NULL DEFAULT 0'),         # metres of the track between points moving at MOVING_MPS or more
+                      ('movedS', 'REAL NOT NULL DEFAULT 0'),         # and the seconds they took: the moving pace so far, for the finish time
+                      ('routeUp', 'REAL NOT NULL DEFAULT 0')):       # metres the line climbs over the parts of it matched so far
         if col not in have:
             db.execute(f'ALTER TABLE LiveShare ADD COLUMN {col} {defn}')
     db.execute('CREATE INDEX IF NOT EXISTS idx_liveshare_rider ON LiveShare(riderId, recording)')
@@ -321,10 +322,11 @@ def _attach_route(db, share_id, rider_id, route_id, rng=random, track=()):
     db.execute('UPDATE LiveShare SET routeId=?, routeLine=?, routeHide=?, routeClimb=?, routeAt=NULL, routeSeg=NULL, routeMiss=0 WHERE id=?',
                [int(route_id), json.dumps(line, separators=(',', ':')), json.dumps(hide), cost, share_id])
     if track:
-        state = _route_state(share)
+        state, first = {'at': None, 'seg': None, 'miss': 0}, None
         for p in track:
             state = _follow(line, state, p[0], p[1])
-        _save_route_state(db, share_id, state)
+            first = state['at'] if first is None else first
+        _save_route_state(db, share_id, state, line, first=first)
     return True
 
 
@@ -332,8 +334,15 @@ def _route_state(share):
     return {'at': share['routeAt'], 'seg': share['routeSeg'], 'miss': share['routeMiss'] or 0}
 
 
-def _save_route_state(db, share_id, state):
-    db.execute('UPDATE LiveShare SET routeAt=?, routeSeg=?, routeMiss=? WHERE id=?', [state['at'], state['seg'], state['miss'], share_id])
+def _save_route_state(db, share_id, state, line=None, was=None, first=None):
+    """Keep the route state, adding what the line climbs from where it was (was['at'], else `first`) to where it is now to routeUp, when it
+    moved on along it."""
+    up = 0.0
+    start = was['at'] if was and was['at'] is not None else first
+    if line and len(line[0]) > 3 and start is not None and state['at'] is not None and state['at'] > start:
+        up = max(0.0, _climbed_at(line, state['at']) - _climbed_at(line, start))
+    db.execute('UPDATE LiveShare SET routeAt=?, routeSeg=?, routeMiss=?, routeUp=routeUp+? WHERE id=?',
+               [state['at'], state['seg'], state['miss'], up, share_id])
 
 
 def _near(line, i, lat, lng):
@@ -411,7 +420,8 @@ def _clean_track(track):
 
 
 def _add_point(db, share_id, lat, lng, ts):
-    """Keep this point if the track has moved on enough since its last one. Also sets where the track began."""
+    """Keep this point if the track has moved on enough since its last one, adding the stretch to it to movedM and movedS when it was moving.
+    Also sets where the track began."""
     last = db.execute('SELECT lat, lng, ts FROM LivePoint WHERE shareId=? ORDER BY ts DESC LIMIT 1', [share_id]).fetchone()
     if last:
         if ts <= last['ts']:
@@ -421,6 +431,9 @@ def _add_point(db, share_id, lat, lng, ts):
             return False
         if db.execute('SELECT COUNT(*) FROM LivePoint WHERE shareId=?', [share_id]).fetchone()[0] >= MAX_POINTS:
             return False
+        dt = ts - last['ts']
+        if moved / dt >= MOVING_MPS:
+            db.execute('UPDATE LiveShare SET movedM=movedM+?, movedS=movedS+? WHERE id=?', [moved, dt, share_id])
     else:
         db.execute('UPDATE LiveShare SET startLat=?, startLng=? WHERE id=? AND startLat IS NULL', [lat, lng, share_id])
     db.execute('INSERT INTO LivePoint (shareId, ts, lat, lng) VALUES (?,?,?,?)', [share_id, ts, lat, lng])
@@ -432,7 +445,8 @@ def _take(db, share, c, ts):
     if c.get('lat') is not None and c.get('lng') is not None:
         _add_point(db, share['id'], c['lat'], c['lng'], ts)
         if share['routeLine']:
-            _save_route_state(db, share['id'], _follow(json.loads(share['routeLine']), _route_state(share), c['lat'], c['lng']))
+            line, was = json.loads(share['routeLine']), _route_state(share)
+            _save_route_state(db, share['id'], _follow(line, was, c['lat'], c['lng']), line, was)
     if c.get('state') == 'idle':
         db.execute('UPDATE LiveShare SET reading=?, readingAt=?, endedAt=?, expiresAt=? WHERE id=?',
                    [json.dumps(c), ts, ts, ts + AFTER_END_S, share['id']])
@@ -643,21 +657,12 @@ def view(db, share, since=None, now=None):
     }
 
 
-def _moving(db, share, c, until):
-    """(metres, seconds) moving over the last RECENT_S of the share's track, counting only the stretches between points moving at MOVING_MPS
-    or more, so a stop at a café doesn't slow the finish time. With under a minute of that, the reading's own distance and time. None for
+def _moving(share, c):
+    """(metres, seconds) moving so far: the share's track between points moving at MOVING_MPS or more (movedM, movedS, added as each point
+    is kept), so a stop at a café doesn't slow the finish time. With under a minute of that, the reading's own distance and time. None for
     neither."""
-    rows = db.execute('SELECT ts, lat, lng FROM LivePoint WHERE shareId=? AND ts >= ? AND ts <= ? ORDER BY ts',
-                      [share['id'], until - RECENT_S, until]).fetchall()
-    dist = secs = 0.0
-    for a, b in zip(rows, rows[1:]):
-        dt = b['ts'] - a['ts']
-        d = _metres(a['lat'], a['lng'], b['lat'], b['lng'])
-        if dt > 0 and d / dt >= MOVING_MPS:
-            dist += d
-            secs += dt
-    if secs >= 60:
-        return dist, secs
+    if (share['movedS'] or 0) >= 60 and share['movedM']:
+        return share['movedM'], share['movedS']
     d, t = c.get('distance_m'), c.get('elapsed_s')
     return (d, t) if d and t and d / t >= MOVING_MPS else None
 
@@ -673,26 +678,25 @@ def _climbed_at(line, at):
     return a[3] + (b[3] - a[3]) * (at - a[2]) / (b[2] - a[2]) if b[2] > a[2] else a[3]
 
 
-def _finish_s(db, share, c, line, at, until):
-    """Seconds still to go from `at` metres along the line: the distance left plus its climbing, each metre climbed counted as
-    routeClimb metres on the flat, at the pace of the recent moving stretch (_moving), which is taken to be the line's last metres up to
-    `at`, with its climbing counted the same way. So a route that ends uphill finishes later than its distance alone says, and the last
-    ten minutes up a hill don't make the flat run in afterwards look slow. None without a recent pace.
+def _finish_s(share, c, line, at):
+    """Seconds still to go from `at` metres along the line: the distance left plus its climbing, each metre climbed counted as routeClimb
+    metres on the flat, at the moving pace so far (_moving) with the climbing done (routeUp) counted the same way. So a route that ends
+    uphill finishes later than its distance alone says, and a hilly start doesn't make the flat run in look slow. None without a pace.
 
     Checked on two real exports (2026-12-18), each hilly activity (8 m a km or more) replayed as a link following its own line, a quarter,
-    half and three quarters of the way, against the moving time left: half the rides came within 16% (546) and 20% (885), against 25% and
-    30% for the recent speed alone, e-bike rides within 16% (23%). Walks (36) and runs (12), too few to say, came out 2 to 3 points worse.
-    Still late on the whole (+16% and +23%, from +28% and +37%): the descents ahead get no credit, and ten minutes picked at random are
-    more often climbing than descending, since a climb takes longer."""
-    moving = _moving(db, share, c, until)
+    half and three quarters of the way with a reading every 5 s, against the moving time left: half the rides came within 11% (3,939 checks)
+    and 13% (2,963), with the median 2% early and 5% late; e-bike rides within 11% (300), runs 7% (261), walks 9% (69, 7% at the speed
+    alone). At the last ten minutes' pace, as before, the rides were 17% and 19%, and late (median 5% and 11% over), since ten minutes picked
+    at random are more often climbing. Descents get no credit: on those exports a kilometre going down took 0.9 to 1.05 times as long as one
+    on the flat (1 km stretches against each activity's own flat ones), and crediting them made the finish times worse."""
+    moving = _moving(share, c)
     if not moving:
         return None
     dist, secs = moving
     k = share['routeClimb'] or 0.0
     left = max(0.0, line[-1][2] - at)
     up_left = max(0.0, _climbed_at(line, line[-1][2]) - _climbed_at(line, at))
-    up_recent = max(0.0, _climbed_at(line, at) - _climbed_at(line, max(0.0, at - dist)))
-    return secs * (left + k * up_left) / (dist + k * up_recent)
+    return secs * (left + k * up_left) / (dist + k * (share['routeUp'] or 0.0))
 
 
 def _route_view(db, share, c, zones, with_line, now, status):
@@ -714,7 +718,7 @@ def _route_view(db, share, c, zones, with_line, now, status):
         out.update(route_done_m=round(at), route_left_m=round(left), routeDone=units.fmt_dist(at), routeLeft=units.fmt_dist(left))
         if status in ('live', 'nosignal') and left > 0:
             until = share['readingAt'] or now
-            secs = _finish_s(db, share, c, line, at, until)
+            secs = _finish_s(share, c, line, at)
             if secs is not None:
                 out['eta'] = round(until + secs)
     return out
