@@ -52,13 +52,19 @@ struct LiveShareStart: Encodable, Sendable {
     var sport: String
     /// [[lat, lng, epoch seconds], ...]; left out when sharing starts with the recording.
     var track: [[Double]]?
+    /// The saved route being followed (GET /api/v1/routes/<id>), for the page's distance to go and finish time.
+    var route: Int?
+    /// Whether the page draws that route ("Show my route"); the distance and finish show either way.
+    var show_route: Bool?
 }
 
 extension LiveShareStart {
-    /// The request for a recording: with the track so far, thinned, when sharing starts after it (none when there's none yet).
-    static func make(recording: UUID, sport: Sport, track: [RidePoint]) -> LiveShareStart {
+    /// The request for a recording: with the track so far, thinned, when sharing starts after it (none when there's none yet), and the route
+    /// it follows, if any.
+    static func make(recording: UUID, sport: Sport, track: [RidePoint], route: Int? = nil, showRoute: Bool = false) -> LiveShareStart {
         let thinned = LiveTrack.thinned(track)
-        return LiveShareStart(recording: recording.uuidString, sport: sport.rawValue, track: thinned.isEmpty ? nil : thinned)
+        return LiveShareStart(recording: recording.uuidString, sport: sport.rawValue, track: thinned.isEmpty ? nil : thinned, route: route,
+                              show_route: route == nil ? nil : showRoute)
     }
 }
 
@@ -205,6 +211,15 @@ struct LiveShareReply: Decodable, Sendable, Equatable {
     var created: Bool?
     /// The rider's contacts the link is emailed to (none from an older server).
     var contacts: [LiveShareRecipient]? = nil
+    /// The route the link follows, and whether the page draws it; nil when none was asked for, or the server didn't take it (not the
+    /// rider's any more, or deleted).
+    var route: LiveShareRoute? = nil
+}
+
+/// The route a live link follows, as POST /api/v1/live/share answers.
+struct LiveShareRoute: Decodable, Sendable, Equatable {
+    var id: Int
+    var shown: Bool
 }
 
 /// DELETE /api/v1/live/share reply.

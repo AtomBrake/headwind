@@ -7,13 +7,13 @@ with an older one is refused, and an app already paired with one says the server
 | Tab | Shows | Endpoint |
 |---|---|---|
 | Today | Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, today's other activities with their own icons | `GET /api/v1/today`, `/weight` |
-| Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike; share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/photos`, `/live`, `/live/share` |
+| Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
 | Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, charts, segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) and photos (add, delete, reorder, caption), and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/segments/<id>` |
 | Overview | A card per sport group for week / month / year / all time (the week and month as the server counts them: the past 7 and 28 days, or calendar ones, with their dates), a 12-week chart of one sport by distance or every sport by time, latest recovery (Garmin's or Apple Health's) | `GET /api/v1/overview` |
 | Settings | Paired server, rider, units, Bluetooth sensors (pair, forget, battery, wheel size), whether recordings share a live tracking link and the contacts the server emails it to, Apple Health (what to send, how far back), friends (make a QR code for a friend with what they may see; add a friend by scanning or pasting their code), unpair | `GET /api/v1/ping`, `/contacts`, `POST /api/v1/health/days`, `GET`/`DELETE /api/v1/health`, `POST /api/v1/friends/tokens`, `/friends/probe`, `/friends` |
 
 **Apple Watch:** recording only. Start, pause and end any sport on the wrist with heart rate, calories and, where it has them, GPS,
-speed or pace, distance, climbing, power and cadence, and a map of the track so far. On Apple Watch Ultra the Action button starts and pauses it.
+speed or pace, distance, climbing, power and cadence, and a map of the track so far, with the route being followed under it. On Apple Watch Ultra the Action button starts and pauses it.
 
 ## Sports
 
@@ -94,6 +94,29 @@ minute to be kept.
   Apple Maps, so with no phone and no connection the Watch may have no tiles beyond what it has cached: the track and your position
   still draw, on MapKit's empty grid. `HeadwindWatch/MapPage.swift`; the line layer (`TrackLines`) is there for a route to be drawn
   under the track.
+- **Following a route:** **Follow a route** on the Record screen, before Start, lists the rider's saved routes for the chosen
+  sport (`GET /api/v1/routes?sport=`: the same family, or no sport), nearest start first when the phone has a fix, with each
+  one's outline, distance, climb and a search. Picking one fetches it (`GET /api/v1/routes/<id>?sport=`: its line as a live link
+  keeps it, `[lat, lng, metres along, metres climbed so far]` simplified to at most 5,000 points, the athlete's pace for the sport
+  and the predicted time) and keeps it on the phone (`RouteStore`, Application Support/Routes), so it can be followed with no
+  signal; with no signal, a copy kept from before is used. The map draws it under the track. While recording, each fix the
+  recorder keeps goes to `RouteGuide` (`Shared/Routes.swift`), whose `RouteFollower` (`Shared/RouteFollow.swift`) is the live
+  link's `_follow` in Swift: matched first from 100 m behind to 2 km ahead of the last match, at the place nearest where the
+  athlete should be by now, so loops and out-and-backs work; the finish time is `_finish_s`'s, the distance and climb left at
+  the moving pace so far (`MovingSoFar`) with the climbing done along the line (`climbedSoFar`, the share's `routeUp`) taken out,
+  or at the athlete's usual pace for the sport before there's a minute of moving. `OffRouteAlarm`: more than the Settings distance (20, 30, 50 or 100 m; 30 to start)
+  from the line for 5 s, once the route has been joined, is off; back within it is back on. Each alerts once, with **Off-route
+  alerts** on: a notification with the phone in the background (permission is asked when a route is first picked), a haptic
+  with the app open. The choice ends with the recording that followed it. The route chosen on the phone goes to the Watch
+  (`WatchBridge.sendRoute`: the id, sport and alert settings in the application context, the route itself by `transferFile`),
+  which picks it, and the sport, for its next recording unless one is under way; one picked on the Watch since stays until the
+  phone chooses again. The Watch has its own picker on the start screen (the routes kept on it, and with its own token and a
+  connection, the server's), draws the route under the track on its map page with the distance to go and the finish over it,
+  and taps and sounds (`WKInterfaceDevice.play`, `.failure` off, `.success` back on). A live link from either sends the route as
+  `route`, and **Show my route** (beside **Share live location**, off at first) as `show_route`; mid-recording on the phone,
+  switching it asks for the running share again with the new value. A reply with no `route` when one was sent means the server
+  no longer has it, and the link card says so. Not yet: turn-by-turn. `Headwind/Record/RouteViews.swift`,
+  `HeadwindWatch/WatchRoutes.swift`.
 - **Action button (Apple Watch Ultra):** Settings → Action Button → Workout → Headwind, then pick the sport under First
   Press. The press starts it (the system opens the app and it starts the workout session); a press during it pauses or
   resumes; the Action and side buttons together pause and resume too. `HeadwindWatch/WorkoutIntents.swift`.

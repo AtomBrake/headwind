@@ -59,6 +59,8 @@ final class PhoneRideRecorder {
     var postLive: ((LiveUpdate) async -> Void)?
     /// Set by the app: a recording (or a recovered one) has been saved or discarded, and its idle reading sent.
     var onRecordingEnded: ((UUID) -> Void)?
+    /// Set by the app: each fix the recording kept, for following a route (RouteGuide).
+    @ObservationIgnored var onFix: ((RidePoint, UUID, Sport) -> Void)?
 
     static let livePostInterval: TimeInterval = LiveCadence.phone
     static let sessionNoteInterval: TimeInterval = 30
@@ -277,7 +279,10 @@ final class PhoneRideRecorder {
         let r = liveSensors()
         for location in locations where location.timestamp >= (clock.startedAt ?? .distantPast) {
             let point = RidePoint(location, hr: r?.heartRate, power: r?.power, cadence: r?.cadence)
-            if tracker.add(point) { journal.append(point) }
+            if tracker.add(point) {
+                journal.append(point)
+                if let recordingID { onFix?(point, recordingID, sport) }
+            }
         }
         sendLive()
     }

@@ -35,6 +35,8 @@ final class LiveShareController {
         var fromWatch: Bool?
         /// The contacts the server emailed it to, and how it went; nil from an older server or Watch.
         var recipients: [LiveShareRecipient]?
+        /// It was started following a route the server didn't take (no longer the rider's, or deleted): the page has no distance to go.
+        var routeMissing: Bool?
     }
 
     /// A link to show in the share sheet.
@@ -61,6 +63,11 @@ final class LiveShareController {
     }
     /// The Record screen's switch before Start. Back to the default after each recording.
     var wanted: Bool
+    /// "Show my route": whether the link's page draws the route being followed. Off to begin with, and again after each recording.
+    private(set) var showRoute = false
+    /// Set by the app: the id of the route the recording follows (or will), sent with the share so the page has the distance to go and
+    /// the finish time.
+    @ObservationIgnored var followedRoute: (() -> Int?)?
     private(set) var link: Link? {
         didSet { save() }
     }
@@ -117,8 +124,12 @@ final class LiveShareController {
         let sport = recorder.sport
         let client = APIClient(pairing: pairing)
         let outcome: LiveShareOutcome
+        let route = followedRoute?()
+        var body = Self.request(recording: id, sport: sport, track: recorder.tracker.points)
+        body.route = route
+        body.show_route = route == nil ? nil : showRoute
         do throws(AppError) {
-            outcome = try await client.startLiveShare(Self.request(recording: id, sport: sport, track: recorder.tracker.points))
+            outcome = try await client.startLiveShare(body)
         } catch {
             wanted = false
             problem = Problem(message: "Couldn't start the live link: \(error.localizedDescription) The recording goes on.", settings: nil)
@@ -135,7 +146,7 @@ final class LiveShareController {
                 return
             }
             link = Link(recording: id.uuidString, url: reply.url, expiresAt: Date(timeIntervalSince1970: reply.expiresAt), ended: reply.ended,
-                        recipients: reply.contacts)
+                        recipients: reply.contacts, routeMissing: route != nil && reply.route == nil)
             recorder.sharingEvery = reply.sendEveryS ?? LiveCadence.sharing
             if !LiveRecipients.anyReached(reply.contacts) {
                 outgoing = Outgoing(url: reply.url, sport: sport)       // nobody else is getting it: the share sheet, to send it
@@ -159,6 +170,29 @@ final class LiveShareController {
         guard var l = link, l.recording == recording, l.recipients != recipients else { return }
         l.recipients = recipients
         link = l
+    }
+
+    /// "Show my route" switched: before Start it's kept for the link to come; with the link running, the server is told (asking for the
+    /// running share again with show_route changes it, and gives a share that has no route yet the one being followed).
+    func setShowRoute(_ on: Bool, recorder: PhoneRideRecorder, pairing: Pairing?) async {
+        let was = showRoute
+        showRoute = on
+        guard let id = recorder.recordingID, isSharing(id), let pairing, !busy else { return }
+        busy = true
+        defer { busy = false }
+        var body = LiveShareStart(recording: id.uuidString, sport: recorder.sport.rawValue)
+        body.route = followedRoute?()
+        body.show_route = on
+        do throws(AppError) {
+            if case .shared(let reply) = try await APIClient(pairing: pairing).startLiveShare(body), var l = link, l.recording == id.uuidString {
+                showRoute = reply.route?.shown ?? false
+                l.routeMissing = body.route != nil && reply.route == nil
+                link = l
+            }
+        } catch {
+            showRoute = was
+            problem = Problem(message: "Couldn't change the live link: \(error.localizedDescription)", settings: nil)
+        }
     }
 
     /// Stop sharing: the link ends at once for everyone who has it.
@@ -191,6 +225,7 @@ final class LiveShareController {
     func recordingEnded(_ recording: UUID) {
         ended(recording.uuidString)
         wanted = shareByDefault
+        showRoute = false
     }
 
     private func ended(_ recording: String) {

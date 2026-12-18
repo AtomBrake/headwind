@@ -255,6 +255,7 @@ ENDPOINTS = {
     'api_v1.goals_list': ('goals', 'challenges'),        # either half is null with its own switch off
     'api_v1.weight': 'weight',
     'api_v1.segment_detail': 'segments',
+    'api_v1.route_list': 'routes', 'api_v1.route_detail': 'routes',
     # Settings: the contacts a live link is emailed to
     'settings.add_contact': 'live', 'settings.save_contact': 'live', 'settings.delete_contact': 'live',
 }

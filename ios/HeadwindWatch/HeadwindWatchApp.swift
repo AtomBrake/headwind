@@ -102,13 +102,28 @@ struct StartView: View {
                     .disabled(workout.state == .starting)
                 }
 
+                if workout.sport.usesGPS {
+                    NavigationLink {
+                        WatchRoutePicker()
+                    } label: {
+                        LabeledContent("Route", value: workout.routes.store.chosen?.name ?? "None")
+                    }
+                    .disabled(workout.state == .starting)
+                    .accessibilityIdentifier("watch-route-picker")
+                }
+
                 if workout.sport.usesGPS, phone.liveOn {
                     Toggle("Share live location", isOn: Binding(get: { workout.sharesLive && phone.pairing != nil },
                                                                 set: { workout.shareLive = $0 }))
                         .disabled(workout.state == .starting || phone.pairing == nil)
                         .accessibilityIdentifier("watch-share-live")
                     if workout.sharesLive, phone.pairing != nil {
-                        Text("Your iPhone gets a link to send. Anyone with the link can see where you are.")
+                        if workout.routes.store.chosen != nil {
+                            Toggle("Show my route", isOn: Binding(get: { workout.showRoute }, set: { workout.showRoute = $0 }))
+                                .disabled(workout.state == .starting)
+                                .accessibilityIdentifier("watch-show-route")
+                        }
+                        Text("Your iPhone gets a link to send. Anyone with the link can see where you are\(workout.showRoute && workout.routes.store.chosen != nil ? ", and your route" : "").")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -243,6 +258,9 @@ private struct ControlsPage: View {
         case .none, .starting:
             Text("Making the live link…").foregroundStyle(.secondary)
         case .sent:
+            if workout.liveRouteMissing {
+                Text("The link doesn't follow your route: your server no longer has it").foregroundStyle(.orange)
+            }
             if let said = LiveRecipients.summary(workout.liveRecipients) {
                 Text(said)
                     .foregroundStyle(workout.liveRecipients.allSatisfy(\.isFailed) ? Color.orange

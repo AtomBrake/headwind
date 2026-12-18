@@ -119,4 +119,8 @@ enum WatchLink {
     static let idKey = "id"
     /// Watch → iPhone user info: a live tracking link the Watch started, or its recording's end (LiveLinkMessage.dictionary).
     static let liveLinkKey = "live-link"
+    /// iPhone → Watch application context: the route chosen on the phone and the sport to follow it on, with the off-route alert settings
+    /// ({id (0 for none), sport, alerts, off}); the route itself goes as a file of `routeKind` (FollowRoute as JSON), with its id as `idKey`.
+    static let routeKey = "route"
+    static let routeKind = "route"
 }

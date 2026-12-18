@@ -14,6 +14,9 @@ struct HeadwindApp: App {
     /// The recording's live tracking link, if it's shared.
     @State private var liveShare: LiveShareController
     @State private var lockScreen: RecordingActivityController
+    /// The routes kept on the phone, and following the chosen one through a recording.
+    @State private var routes: RouteStore
+    @State private var guide: RouteGuide
     @State private var recordRouter = Router()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -38,7 +41,15 @@ struct HeadwindApp: App {
             guard let pairing = session.pairing else { return }
             _ = try? await APIClient(pairing: pairing).post("live", json: update, as: Ignored.self)
         }
-        recorder.onRecordingEnded = { liveShare.recordingEnded($0) }
+        let routes = RouteStore()
+        let guide = RouteGuide(store: routes)
+        recorder.onFix = { point, id, sport in guide.fix(lat: point.lat, lon: point.lon, at: point.time, recording: id, sport: sport) }
+        guide.onAlarm = { event, route in RouteAlerts.alert(event, route: route, units: session.units, offBy: guide.follower?.offBy) }
+        liveShare.followedRoute = { recorder.isRecording ? guide.route?.id ?? routes.chosen?.id : routes.chosen?.id }
+        recorder.onRecordingEnded = { id in
+            liveShare.recordingEnded(id)
+            guide.end(recording: id)
+        }
         let lockScreen = RecordingActivityController()
         lockScreen.read = { (recorder, session.units, liveShare.isSharing(recorder.recordingID)) }
         _session = State(initialValue: session)
@@ -48,6 +59,8 @@ struct HeadwindApp: App {
         _watch = State(initialValue: watch)
         _health = State(initialValue: health)
         _liveShare = State(initialValue: liveShare)
+        _routes = State(initialValue: routes)
+        _guide = State(initialValue: guide)
         _lockScreen = State(initialValue: lockScreen)
     }
 
@@ -61,11 +74,18 @@ struct HeadwindApp: App {
                 .environment(watch)
                 .environment(health)
                 .environment(liveShare)
+                .environment(routes)
+                .environment(guide)
                 .environment(recordRouter)
                 .onOpenURL { session.handle(url: $0) }
                 .onChange(of: session.info, initial: true) { syncWatch() }
                 .onChange(of: session.pairing) { syncWatch() }
                 .onChange(of: liveShare.shareByDefault) { syncWatch() }
+                // The route chosen here goes to the Watch with the sport, to follow from there (WatchBridge.sendRoute)
+                .onChange(of: routes.chosen, initial: true) { sendRoute() }
+                .onChange(of: recorder.sport) { sendRoute() }
+                .onChange(of: routes.alerts) { sendRoute() }
+                .onChange(of: routes.offMetres) { sendRoute() }
                 // The recording on the Lock Screen and in the Dynamic Island (RecordingActivityController)
                 .onChange(of: recorder.state, initial: true) { lockScreen.follow() }
                 .onChange(of: liveShare.isSharing(recorder.recordingID)) { lockScreen.follow() }
@@ -78,6 +98,10 @@ struct HeadwindApp: App {
                 Task { await health.syncAskingFirst(using: session) }
             }
         }
+    }
+
+    private func sendRoute() {
+        watch.sendRoute(routes.chosen, sport: recorder.sport, alerts: routes.alerts, offMetres: routes.offMetres)
     }
 
     private func syncWatch() {

@@ -55,6 +55,32 @@ def map_lines(db):
     return {r['id']: map_line(r) for r in rows}
 
 
+OUTLINE_POINTS = 64      # outline: a route in a list, a thumbnail's worth of points
+
+
+def outline(row):
+    """A route's line for a thumbnail in a list (the phone's route picker): map_line simplified further, the tolerance doubling until it has at
+    most OUTLINE_POINTS points. [] when it has fewer than two."""
+    line, tol = map_line(row), MAP_TOL_M
+    while len(line) > OUTLINE_POINTS:
+        tol *= 2
+        line = tracks.simplify(line, tol)
+    return line
+
+
+def suits(route_sport, sport):
+    """Whether a route of route_sport is one to follow on an activity of `sport` (the phone's and the Watch's route picker): the same family as
+    find matches (any ride for a ride, runs, walks and hikes alike on foot, the sport itself otherwise, every swim one), and a route with no
+    sport suits anything done outdoors. Nothing suits an indoor sport."""
+    if sports.is_virtual(sport or 'Ride'):
+        return False
+    if not route_sport:
+        return True
+    if sports.segment_family(route_sport) == 'swim' and sports.segment_family(sport) == 'swim':
+        return True
+    return _fits(_family(route_sport), sport)
+
+
 def _family(sport):
     """What a sport matches against: 'virtual', 'ride', 'foot', or the sport itself. None for no sport (anything outdoors)."""
     if not sport:

@@ -60,7 +60,7 @@ enum ActivityFilter {
 /// The switches in the server's Settings → Features (services/features.py) that the app has screens for. A screen whose feature is off isn't
 /// shown, as on the web; its data stays on the server, so it comes back when the switch is turned on again.
 enum Feature: String, Sendable {
-    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live
+    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live, routes
 }
 
 /// GET /api/v1/today: the home screen in one request.
