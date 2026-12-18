@@ -171,4 +171,74 @@ def test_settings_offers_the_export(client, monkeypatch):
     html = client.get('/settings/').get_data(as_text=True)
     assert 'Export all activities' in html
     assert client.post('/settings/activities/export').status_code == 302
-    assert started[0][0] == 'activities' and started[0][2] == {'rider': 1}
+    assert started[0][0] == 'activities' and started[0][2] == {'rider': 1, 'originals': False, 'photos': False}
+
+
+def _add_original_and_photos(client):
+    """A kept GPX for run1 and two photos on it, as the importers and the activity page leave them."""
+    from PIL import Image
+    from services import originals, photos
+    with client.application.app_context():
+        db = database.get_db()
+        act = originals.attach({'id': 'run1'}, 'gpx', b'<gpx>the file as it came</gpx>', 'Morning_Run.gpx')
+        assert originals.keep(db, 'run1', act)
+        for colour in ('red', 'blue'):
+            buf = io.BytesIO()
+            Image.new('RGB', (40, 30), colour).save(buf, 'PNG')
+            photos.save(db, 'run1', buf.getvalue(), config.Config.DATABASE, position=photos.next_position(db, 'run1'))
+        db.commit()
+
+
+def test_the_export_adds_the_originals_and_photos_when_asked(client, tmp_path):
+    _add_original_and_photos(client)
+    with client.application.app_context():
+        got = activity_export._make({'rider': 1, 'originals': True, 'photos': True}, str(tmp_path), lambda *a, **k: None)
+    z = zipfile.ZipFile(got)
+    assert sorted(z.namelist()) == ['2026-07-01_Trainer.tcx', '2026-07-01_Évora_10k.gpx', 'activities.csv',
+                                    'originals/2026-07-01_Évora_10k.gpx', 'photos/2026-07-01_Évora_10k_1.jpg',
+                                    'photos/2026-07-01_Évora_10k_2.jpg']
+    assert z.read('originals/2026-07-01_Évora_10k.gpx') == b'<gpx>the file as it came</gpx>'
+    assert z.read('photos/2026-07-01_Évora_10k_1.jpg')[:2] == b'\xff\xd8'                   # the full-size JPEG, not a thumbnail name
+    rows = {r['Headwind id']: r for r in csv.DictReader(io.StringIO(z.read('activities.csv').decode('utf-8-sig')))}
+    assert rows['run1']['Original file'] == 'originals/2026-07-01_Évora_10k.gpx'
+    assert rows['run1']['Photos'] == 'photos/2026-07-01_Évora_10k_1.jpg; photos/2026-07-01_Évora_10k_2.jpg'
+    assert (rows['vr1']['Original file'], rows['vr1']['Photos']) == ('', '')
+    assert list(rows['run1'])[-4:] == ['File', 'Original file', 'Photos', 'Headwind id']
+
+
+def test_without_the_boxes_the_export_is_as_before(client, tmp_path):
+    _add_original_and_photos(client)
+    with client.application.app_context():
+        got = activity_export._make({'rider': 1}, str(tmp_path), lambda *a, **k: None)
+    z = zipfile.ZipFile(got)
+    assert not [n for n in z.namelist() if '/' in n]
+    header = next(csv.reader(io.StringIO(z.read('activities.csv').decode('utf-8-sig'))))
+    assert 'Original file' not in header and 'Photos' not in header
+
+
+def test_two_on_a_day_with_one_name_keep_their_files_apart(client, tmp_path):
+    with client.application.app_context():
+        db = database.get_db()
+        db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime) "
+                   "VALUES ('run2', 'Évora 10k 🏃', 'Run', 1, '2026-07-01T17:00:00Z', '2026-07-01T18:00:00', 4800, 595, 600)")
+        _streams.save(db, 'run2', json.dumps(TRACK))
+        from services import originals
+        for aid in ('run1', 'run2'):
+            assert originals.keep(db, aid, originals.attach({'id': aid}, 'fit', b'.FIT' + aid.encode()))
+        db.commit()
+        got = activity_export._make({'rider': 1, 'originals': True}, str(tmp_path), lambda *a, **k: None)
+    z = zipfile.ZipFile(got)
+    assert z.read('originals/2026-07-01_Évora_10k.fit') == b'.FITrun1' and z.read('originals/2026-07-01_Évora_10k_2.fit') == b'.FITrun2'
+    assert '2026-07-01_Évora_10k_2.gpx' in z.namelist()
+
+
+def test_settings_offers_the_boxes_and_passes_them_on(client, monkeypatch):
+    started = []
+    monkeypatch.setattr('services.downloads.start', lambda *a, **k: started.append(a) or True)
+    html = client.get('/settings/').get_data(as_text=True)
+    assert 'name="photos"' not in html                                  # nothing to add yet: no boxes
+    _add_original_and_photos(client)
+    html = client.get('/settings/').get_data(as_text=True)
+    assert 'Include the original files (1,' in html and 'Include the photos (2,' in html
+    client.post('/settings/activities/export', data={'originals': '1'})
+    assert started[0][2] == {'rider': 1, 'originals': True, 'photos': False}

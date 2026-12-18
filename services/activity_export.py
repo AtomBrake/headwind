@@ -1,7 +1,8 @@
 """An activity as a file another app can read: GPX for one with a GPS track, TCX for one recorded without (an indoor ride, a treadmill run, a
 pool swim), and a CSV of a list of them. Built from what's saved (the streams, the sport, name and notes as they are now), not the file that
-came in, which isn't kept. The activity page offers both files, the Select bar's Download a zip of the picked ones, and Settings a zip of every
-activity (KIND, made in the background through services/downloads.py).
+came in. The activity page offers both files, the Select bar's Download a zip of the picked ones, and Settings a zip of every activity (KIND,
+made in the background through services/downloads.py), which can add the file each came in where it was kept (services/originals.py) and its
+photos.
 
 GPX carries the sport in <type> (Headwind's own names, Strava's, which services/parser._map_sport reads back), the description and notes in
 <desc>, and heart rate, cadence and temperature as Garmin's TrackPointExtension, with power as <power> beside it, as Strava's own GPX has it:
@@ -11,6 +12,7 @@ import csv
 import io
 import json
 import logging
+import os
 import re
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -293,37 +295,95 @@ def csv_row(a, file_name):
             file_name or '', a['id'])
 
 
-def write_zip(db, ids, out, report=None):
+def _unique(stem, taken):
+    """stem, or stem_2, stem_3… when two on one day have the same name: each activity's files share one stem."""
+    s, k = stem, 2
+    while s in taken:
+        s, k = f'{stem}_{k}', k + 1
+    taken.add(s)
+    return s
+
+
+def _photo_files(db, act_id, d):
+    """The paths of the activity's photos (full size, not the thumbnails), in their order, of those on disk."""
+    from services import photos as _photos
+    out = []
+    for r in _photos.for_activity(db, act_id):
+        path = os.path.join(d, r['filename'])
+        if _photos.valid_name(r['filename']) and os.path.isfile(path):
+            out.append(path)
+    return out
+
+
+def write_zip(db, ids, out, report=None, originals=False, photos=False):
     """Write a zip of the activities (ids, in that order) to out (a path or a binary file): each one's best_file, and activities.csv listing
-    every one, its File column blank for one with no file (typed in). Activities are read one at a time, so a big export doesn't sit in memory.
-    Returns {'files': how many files, 'listed': rows in the CSV, 'no_file': names of those without one}."""
-    names, rows, no_file = set(), [], []
+    every one, its File column blank for one with no file (typed in). originals: each one's kept original file too (services/originals.py), in
+    originals/ under the same name as its rebuilt one, with an Original file column; photos: its photos, full size, in photos/ as
+    <name>_1.jpg, <name>_2.jpg…, with a Photos column. Activities are read one at a time, so a big export doesn't sit in memory.
+    Returns {'files': how many rebuilt files, 'listed': rows in the CSV, 'no_file': names of those without one, 'originals': how many,
+    'photos': how many}."""
+    from services import originals as _originals
+    from services import photos as _photos
+    stems, rows, no_file = set(), [], []
+    n_files = n_orig = n_photos = 0
+    photo_dir = _photos.photo_dir(_originals._db_path(db)) if photos else None
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for n, act_id in enumerate(ids, 1):
             a = load(db, act_id)
             if not a:
                 continue
             made = best_file(a)
-            fname = None
-            if made:
-                fname, text = made
-                stem, ext = fname.rsplit('.', 1)
-                k = 2
-                while fname in names:                            # two on one day with the same name
-                    fname, k = f'{stem}_{k}.{ext}', k + 1
-                names.add(fname)
-                z.writestr(fname, text)
-            else:
+            orig = _originals.get(db, a['id']) if originals else None
+            data = _originals.read(db, orig) if orig else None
+            pics = _photo_files(db, a['id'], photo_dir) if photos else []
+            fname = orig_name = None
+            pic_names = []
+            if made or data or pics:
+                stem = _unique(filename(a, 'x')[:-2], stems)
+                if made:
+                    fname = f"{stem}.{made[0].rsplit('.', 1)[1]}"
+                    z.writestr(fname, made[1])
+                    n_files += 1
+                if data:
+                    orig_name = f"{_originals.FOLDER}/{stem}.{orig['format']}"
+                    z.writestr(orig_name, data)
+                    n_orig += 1
+                for i, path in enumerate(pics, 1):
+                    name = f'photos/{stem}_{i}.jpg'
+                    z.write(path, name, compress_type=zipfile.ZIP_STORED)      # a JPEG doesn't squeeze
+                    pic_names.append(name)
+                n_photos += len(pic_names)
+            if not made:
                 no_file.append(name_of(a))
-            rows.append(csv_row(a, fname))
+            row = csv_row(a, fname)
+            extra = ((orig_name or '',) if originals else ()) + (('; '.join(pic_names),) if photos else ())
+            rows.append(row[:-1] + extra + row[-1:])
             if report and n % 50 == 0:
                 report(f'{n:,} of {len(ids):,} activities', pct=int(n * 100 / len(ids)))
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(CSV_HEADER)
+        w.writerow(CSV_HEADER[:-1] + (('Original file',) if originals else ()) + (('Photos',) if photos else ()) + CSV_HEADER[-1:])
         w.writerows(rows)
-        z.writestr(CSV_NAME, '﻿' + buf.getvalue())         # the BOM: Excel reads it as UTF-8, not as its own code page
-    return {'files': len(names), 'listed': len(rows), 'no_file': no_file}
+        z.writestr(CSV_NAME, '\ufeff' + buf.getvalue())         # the BOM: Excel reads it as UTF-8, not as its own code page
+    return {'files': n_files, 'listed': len(rows), 'no_file': no_file, 'originals': n_orig, 'photos': n_photos}
+
+
+def extras(db, rider_id, db_path):
+    """What the export's boxes would add for the athlete: {'originals': (how many kept, bytes on disk), 'photos': (how many, bytes)}."""
+    from services import photos as _photos
+    rows = db.execute("SELECT 'o', COUNT(*), COALESCE(SUM(o.stored), 0) FROM ActivityOriginal o JOIN Activity a ON a.id = o.activityId "
+                      "WHERE a.riderId=? UNION ALL SELECT 'p', p.filename, NULL FROM ActivityPhoto p JOIN Activity a ON a.id = p.activityId "
+                      "WHERE a.riderId=?", [rider_id, rider_id]).fetchall()       # one statement: the Settings page counts them
+    o = next(r[1:] for r in rows if r[0] == 'o')
+    names = [r[1] for r in rows if r[0] == 'p']
+    d = _photos.photo_dir(db_path)
+    size = 0
+    for name in names:
+        try:
+            size += os.path.getsize(os.path.join(d, name))
+        except OSError:
+            pass
+    return {'originals': (o[0], o[1]), 'photos': (len(names), size)}
 
 
 def all_ids(db, rider_id):
@@ -333,12 +393,11 @@ def all_ids(db, rider_id):
 
 @downloads.maker(KIND)
 def _make(args, work_dir, report):
-    import os
     from database import get_db
     db = get_db()
     ids = all_ids(db, args['rider'])
     path = os.path.join(work_dir, 'activities.zip')
     report(f'0 of {len(ids):,} activities', pct=0)
-    write_zip(db, ids, path, report)
+    write_zip(db, ids, path, report, originals=bool(args.get('originals')), photos=bool(args.get('photos')))
     return path
 

@@ -69,10 +69,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Send routes to Garmin** as courses. garminconnect has `import_course(path)` (a GPX, TCX or FIT file, `/course-service/course/import`), so write the route as its export does (`_track_gpx`, or `_build_gpx` for waypoints, in `routes/route_builder.py`) to a temporary file and upload it from a **Send to Garmin** button on the route's page (`templates/route.html`). Keep the returned course id on the `PlannedRoute`, so a second send replaces that course (`update_course` or delete and import) rather than adding another, and a route that came from Garmin isn't sent back as a copy.
 
-### Data and import
-
-- [ ] **Export all activities with the originals and photos.** Settings → Export all activities (`services/activity_export.py`) zips files rebuilt from what's saved and `activities.csv`. Offer, as boxes on its form, the kept original files (`services/originals.py`, an `originals/` folder in the zip, named as the rebuilt ones are) and the activities' photos (`rideimg/`), each listed in a CSV column.
-
 ### Activities and stats
 
 
