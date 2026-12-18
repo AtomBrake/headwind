@@ -268,6 +268,30 @@
     .ff-header h2 { font-size:1.15rem; font-weight:700; margin:0; }
     .ff-topbtns { display:flex; gap:0.5rem; padding:0 1.25rem 0.85rem; flex-shrink:0; }
     .ff-topbtns .btn { flex:1; justify-content:center; padding-left:0.4rem; padding-right:0.4rem; white-space:nowrap; }
+    .pm-photos { display:flex; gap:0.5rem; overflow-x:auto; padding-bottom:0.25rem; }
+    .pm-photos:empty { display:none; }
+    .pm-photo { position:relative; flex-shrink:0; }
+    .pm-photo img { height:96px; width:96px; object-fit:cover; border-radius:10px; border:1px solid var(--border); display:block; }
+    .pm-photo button { position:absolute; top:4px; right:4px; width:28px; height:28px; border-radius:50%; border:none; background:var(--overlay); color:var(--white); font-size:0.9rem; cursor:pointer; }
+    .pm-photo-btns { display:flex; gap:0.5rem; margin-top:0.6rem; }
+    .pm-photo-btns .btn { flex:1; min-height:50px; justify-content:center; cursor:pointer; }
+    .pm-items { display:flex; flex-direction:column; gap:0.4rem; margin-bottom:0.6rem; }
+    .pm-item { border:1px solid var(--border); border-radius:10px; padding:0.45rem 0.5rem; }
+    .pm-item-row { display:flex; gap:0.4rem; align-items:center; }
+    .pm-item-row input { min-height:42px; font-size:16px; box-sizing:border-box; background:var(--main-bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:0 0.5rem; }
+    .pm-item-row input[type=text] { flex:1; min-width:0; }
+    .pm-item-row input[type=number] { width:4.6rem; text-align:center; padding:0 0.2rem; }
+    .pm-item-row .pm-kcal { font-size:0.75rem; color:var(--text-muted); }
+    .pm-item-row button { width:42px; height:42px; flex-shrink:0; border:none; background:none; color:var(--text-muted); font-size:1rem; cursor:pointer; }
+    .pm-item-meta { font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem; }
+    .pm-split { display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-bottom:0.6rem; }
+    .pm-split .btn { min-height:44px; justify-content:center; padding:0 0.3rem; }
+    .pm-totals { grid-template-columns:repeat(3,1fr); }
+    .pm-totals input:disabled { opacity:0.7; }
+    .pm-drinks { display:flex; gap:0.5rem; align-items:center; font-size:0.85rem; margin-bottom:0.6rem; }
+    .pm-water { min-height:44px; cursor:pointer; }
+    .pm-water input { width:22px; height:22px; flex-shrink:0; }
+    #pmHint { width:100%; box-sizing:border-box; font-size:16px; min-height:80px; resize:vertical; }
     .ff-searchbar { display:none; gap:0.5rem; padding:0 1.25rem 0.85rem; flex-shrink:0; }
     .ff-searchbar.open { display:flex; }
     .ff-searchbar input { flex:1; }
@@ -890,9 +914,10 @@
       <h2>Find A Food</h2>
     </div>
     <div class="ff-topbtns">
-      <button class="btn btn-secondary" id="ffSearchToggle">&#x1F50D; Search Food</button>
-      <button class="btn btn-secondary" id="ffScanBtn">&#x25A6; Scan Barcode</button>
+      <button class="btn btn-secondary" id="ffSearchToggle">&#x1F50D; Search</button>
+      <button class="btn btn-secondary" id="ffScanBtn">&#x25A6; Scan</button>
       <button class="btn btn-secondary" id="ffPhotoBtn">&#x1F4F7; Photo</button>
+      <button class="btn btn-secondary" id="ffDescribeBtn">&#x270D;&#xFE0F; Describe</button>
     </div>
     <div class="ff-searchbar" id="ffSearchBar">
       <input type="text" id="ffSearchInput" placeholder="e.g. Weetabix, chicken, banana…">
@@ -916,60 +941,68 @@
 <div class="modal-backdrop" id="photoMealModal">
   <div class="modal-panel" style="max-width:none; width:100%; height:100dvh; max-height:100dvh; border-radius:0; padding:0; display:flex; flex-direction:column;">
     <div class="imp-head">
-      <h2 id="pmTitle">Photo of your meal</h2>
+      <h2 id="pmTitle">What did you have?</h2>
       <button class="btn-close" id="pmClose" aria-label="Close">&times;</button>
     </div>
 
     <div class="imp-body" id="pmStepPick">
-      <p class="imp-note" style="font-size:0.9rem;">Eating out? Snap the plate and the AI will guess the dish, calories and macros. You can correct anything before it's logged.</p>
-      <label class="imp-choose" for="pmCam"><span>&#x1F4F7; Take a photo</span><small>Best from above, in good light, whole plate in view</small></label>
+      <p class="imp-note" style="font-size:0.9rem;">Snap the plate, the glass or the packet, or just say what you had. The AI guesses the calories, macros and any alcohol, and you can correct anything before it's logged.</p>
+      <div class="pm-photos" id="pmPhotos"></div>
+      <label class="imp-choose" for="pmCam" id="pmCamBig"><span>&#x1F4F7; Take a photo</span><small>Best from above, in good light, whole plate in view. Add the packet, the menu or the receipt too: up to {{ max_meal_photos }} photos.</small></label>
       <input type="file" id="pmCam" accept="image/*" capture="environment" hidden>
-      <label class="btn btn-secondary" for="pmGal" style="width:100%; min-height:50px; justify-content:center; margin-top:0.6rem; cursor:pointer;">Choose from gallery</label>
-      <input type="file" id="pmGal" accept="image/*" hidden>
+      <div class="pm-photo-btns">
+        <label class="btn btn-secondary" for="pmCam" id="pmCamSmall" style="display:none;">&#x1F4F7; Another photo</label>
+        <label class="btn btn-secondary" for="pmGal" id="pmGalBtn">Choose from gallery</label>
+      </div>
+      <input type="file" id="pmGal" accept="image/*" multiple hidden>
+      <div class="form-group" style="margin-top:0.9rem;">
+        <label for="pmHint" id="pmHintLabel">Or describe it</label>
+        <textarea id="pmHint" rows="3" maxlength="600" data-input="pmCanGo()" placeholder="e.g. a pint of Guinness and a bag of salt and vinegar crisps"></textarea>
+      </div>
       <div class="imp-error" id="pmError"></div>
     </div>
 
-    <div class="imp-body" id="pmStepReady" style="display:none;">
-      <img id="pmPreview" style="width:100%; max-height:38vh; object-fit:cover; border-radius:14px; border:1px solid var(--border);">
-      <div class="form-group" style="margin-top:0.75rem;">
-        <label>Anything the AI should know? (optional)</label>
-        <input type="text" id="pmHint" placeholder="e.g. large portion, half the chips left, no sauce" style="font-size:16px; min-height:46px;">
-      </div>
-      <div class="imp-error" id="pmError2"></div>
-    </div>
-
     <div class="imp-body" id="pmStepBusy" style="display:none;">
-      <div class="imp-progress"><div class="imp-stage">Looking at your meal…</div>
+      <div class="imp-progress"><div class="imp-stage" id="pmStage">Looking at your meal…</div>
         <div class="imp-bar"><div id="pmBar" style="width:15%"></div></div><div class="imp-sub">Usually 5–15 seconds</div></div>
     </div>
 
     <div class="imp-body" id="pmStepReview" style="display:none;">
       <div style="display:flex; gap:0.75rem; align-items:center; margin-bottom:0.75rem;">
-        <img id="pmThumb" style="width:76px; height:76px; object-fit:cover; border-radius:12px; border:1px solid var(--border); flex-shrink:0;">
+        <img id="pmThumb" alt="" style="width:76px; height:76px; object-fit:cover; border-radius:12px; border:1px solid var(--border); flex-shrink:0;">
         <div style="flex:1; min-width:0;">
-          <input type="text" id="pmName" style="width:100%; font-size:17px; font-weight:700; min-height:46px; box-sizing:border-box;" aria-label="Dish name">
+          <input type="text" id="pmName" style="width:100%; font-size:17px; font-weight:700; min-height:46px; box-sizing:border-box;" aria-label="Name of the entry">
+          <div id="pmCount" style="display:none; font-size:17px; font-weight:700;"></div>
           <div id="pmMeta" style="font-size:0.78rem; color:var(--text-muted); margin-top:0.25rem;"></div>
         </div>
       </div>
       <div class="imp-note" id="pmAssume" style="font-size:0.8rem; margin-bottom:0.6rem;"></div>
       <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.3rem;">Portion size (scales everything)</div>
       <div id="pmScales" style="display:grid; grid-template-columns:repeat(5,1fr); gap:0.4rem; margin-bottom:0.75rem;"></div>
-      <div class="imp-macros" style="grid-template-columns:repeat(6,1fr);">
-        <div><label>kcal</label><input type="number" id="pmKcal" inputmode="decimal" step="1"></div>
-        <div><label>P g</label><input type="number" id="pmP" inputmode="decimal" step="0.1"></div>
-        <div><label>C g</label><input type="number" id="pmC" inputmode="decimal" step="0.1"></div>
-        <div><label>F g</label><input type="number" id="pmF" inputmode="decimal" step="0.1"></div>
-        <div><label>Fibre</label><input type="number" id="pmFi" inputmode="decimal" step="0.1"></div>
-        <div><label title="Total sugars">Sugar (total)</label><input type="number" id="pmS" inputmode="decimal" step="0.1" placeholder="not given"></div>
+      <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.3rem;">What the AI saw: rename or remove anything, or change its kcal (its macros follow)</div>
+      <div id="pmItems" class="pm-items"></div>
+      <div id="pmSplitWrap" class="pm-split" style="display:none;">
+        <button type="button" class="btn btn-secondary" id="pmSplitOne" data-click="pmSetSplit(false)">One entry</button>
+        <button type="button" class="btn btn-secondary" id="pmSplitEach" data-click="pmSetSplit(true)">Each item separately</button>
+      </div>
+      <div class="imp-macros pm-totals">
+        <div><label for="pmKcal">kcal</label><input type="number" id="pmKcal" inputmode="decimal" step="1"></div>
+        <div><label for="pmP">Protein g</label><input type="number" id="pmP" inputmode="decimal" step="0.1"></div>
+        <div><label for="pmC">Carbs g</label><input type="number" id="pmC" inputmode="decimal" step="0.1"></div>
+        <div><label for="pmF">Fat g</label><input type="number" id="pmF" inputmode="decimal" step="0.1"></div>
+        <div><label for="pmFi">Fibre g</label><input type="number" id="pmFi" inputmode="decimal" step="0.1"></div>
+        <div><label for="pmS" title="Total sugars">Sugar g (total)</label><input type="number" id="pmS" inputmode="decimal" step="0.1" placeholder="not given"></div>
       </div>
       <div id="pmRange" style="font-size:0.78rem; color:var(--text-muted); margin:0.4rem 0 0.75rem;"></div>
-      <details style="margin-bottom:0.75rem;"><summary style="cursor:pointer; min-height:36px; display:flex; align-items:center; font-size:0.85rem;">What the AI saw</summary><div id="pmItems" style="font-size:0.82rem; line-height:1.6;"></div></details>
-      <div class="form-group"><label>Meal</label><select id="pmMeal" style="min-height:46px; font-size:16px;"></select></div>
+      <div id="pmUnits" class="pm-drinks" style="display:none;"></div>
+      <label id="pmWaterWrap" class="pm-drinks pm-water" style="display:none;"><input type="checkbox" id="pmWater" data-change="pmWaterChanged(this.checked)"> <span id="pmWaterText"></span></label>
+      <div class="form-group"><label for="pmMeal">Meal</label><select id="pmMeal" style="min-height:46px; font-size:16px;"></select></div>
+      <div class="form-group"><label for="pmSave">Save it for next time</label><select id="pmSave" data-change="pmSaveChanged()" style="min-height:46px; font-size:16px;"></select>
+        <div id="pmSaveNote" style="font-size:0.75rem; color:var(--text-muted); margin-top:0.3rem;"></div></div>
       <button class="btn btn-secondary btn-block" id="pmRedo" style="min-height:46px;">Add a note &amp; re-estimate</button>
     </div>
 
-    <div class="imp-foot" id="pmFootPick"><button class="btn btn-secondary" id="pmCancel">Cancel</button></div>
-    <div class="imp-foot" id="pmFootReady" style="display:none;"><button class="btn btn-secondary" id="pmBackReady">Change photo</button><button class="btn btn-primary" id="pmGo">Estimate</button></div>
+    <div class="imp-foot" id="pmFootPick"><button class="btn btn-secondary" id="pmCancel">Cancel</button><button class="btn btn-primary" id="pmGo" disabled>Estimate</button></div>
     <div class="imp-foot" id="pmFootBusy" style="display:none;"><button class="btn btn-secondary" id="pmAbort">Cancel</button></div>
     <div class="imp-foot" id="pmFootReview" style="display:none;"><button class="btn btn-secondary" id="pmBackReview">Back</button><button class="btn btn-primary" id="pmLog">Log</button></div>
   </div>
@@ -1102,5 +1135,5 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/nutrition.js') }}"></script>
+<script src="{{ url_for('static', filename='js/nutrition.js') }}" data-max-meal-photos="{{ max_meal_photos }}"></script>
 {% endblock %}

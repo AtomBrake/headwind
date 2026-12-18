@@ -282,7 +282,8 @@ def steps_delete(day):
 
 @bp.route('/')
 def index():
-    return render_template('nutrition.html')
+    from services.food_vision import MAX_MEAL_PHOTOS
+    return render_template('nutrition.html', max_meal_photos=MAX_MEAL_PHOTOS)
 
 
 # ── Goals ─────────────────────────────────────────────────────────────
@@ -319,24 +320,29 @@ def save_goals():
 
 @bp.route('/api/estimate-meal', methods=['POST'])
 def estimate_meal_photo():
-    """Photo of a meal -> AI estimate (name, calories, macros, breakdown). The photo is kept locally so the logged entry can show it."""
+    """Photos of a meal or a drink (form field `photo`, up to food_vision.MAX_MEAL_PHOTOS: the plate, the label, the menu, the receipt), a
+    note (`hint`), or the note alone as a description of what was had -> AI estimate (name, calories, macros, units, drinks' ml,
+    breakdown). The first photo is kept locally so the logged entry can show it."""
     import io
     from PIL import Image
     from services import food_cache
-    from services.food_vision import estimate_meal
-    f = request.files.get('photo')
-    if not f:
-        return jsonify({'error': 'No photo received'}), 400
-    raw = f.read()
+    from services.food_vision import MAX_MEAL_PHOTOS, estimate_meal
+    photos = [raw for raw in (f.read() for f in request.files.getlist('photo')[:MAX_MEAL_PHOTOS]) if raw]
+    hint = (request.form.get('hint') or '').strip()
+    if not photos and not hint:
+        return jsonify({'error': 'Take a photo, or say what you had.'}), 400
     try:
-        result = estimate_meal(raw, request.form.get('hint'))
+        result = estimate_meal(photos, hint)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     except Exception as e:
         log.warning('AI meal estimate failed', exc_info=True)
         return jsonify({'error': f'AI request failed: {e}'}), 502
+    result['image_url'] = None
+    if not photos:
+        return jsonify(result)
     try:
-        img = Image.open(io.BytesIO(raw)).convert('RGB')
+        img = Image.open(io.BytesIO(photos[0])).convert('RGB')
         img.thumbnail((640, 640))
         buf = io.BytesIO()
         img.save(buf, 'JPEG', quality=85)
@@ -836,6 +842,18 @@ def _saved_sugar(barcode, name, grams, calories):
     return None
 
 
+def _saved_units(name, calories):
+    """Alcohol units for a drink logged again without them (a Go-To, My Foods or a saved meal keeps no units): from the last log of the same
+    name that had units, in proportion to the calories, so half a pint is half the units."""
+    if not name or not calories:
+        return None
+    prev = query_db('''
+        SELECT alcoholUnits, calories FROM FoodLog
+        WHERE alcoholUnits > 0 AND calories > 0 AND lower(foodName)=lower(?)
+        ORDER BY id DESC LIMIT 1''', [name], one=True)
+    return round(prev['alcoholUnits'] * float(calories) / prev['calories'], 2) if prev else None
+
+
 def _saved_fibre(barcode, name, grams, calories):
     """Fibre we already know for this food, so a value the user corrected/added sticks however it is added
     again (search, Recent, Go-Tos…). Order: their per-barcode correction, My Foods, an earlier log of it, the cached API value."""
@@ -929,6 +947,8 @@ def log_food():
             d['abv'] = known['abv']
     if d.get('alcohol_units') is None and d.get('abv') and d.get('serving_g'):
         d['alcohol_units'] = round(float(d['serving_g']) * float(d['abv']) / 1000, 2)       # grams of a drink ~ ml; 1 UK unit = 10 ml of pure alcohol
+    if d.get('alcohol_units') is None and d.get('abv') is None and not d.get('id'):
+        d['alcohol_units'] = _saved_units(d.get('name'), d.get('calories'))
     db = get_db()
     values = [
         d['date'], d.get('barcode'), d['name'],
@@ -973,24 +993,43 @@ def log_food():
 
 @bp.route('/api/log-batch', methods=['POST'])
 def log_food_batch():
-    """Insert several entries in one go (screenshot import) and push to HA once."""
-    d = request.get_json() or {}
+    """Insert several entries in one go and push to HA once: the screenshot import's rows, and the AI estimate's (Add food → Photo or
+    Describe), one row or one per item, with `water_ml` the drinks the athlete chose to count towards the day's water, in the same
+    transaction. An item's `source` is one of BATCH_SOURCES, else a screenshot's ('screenshot_est' when `est`)."""
+    d = request.get_json(silent=True) or {}
     items = d.get('items') or []
-    if not items:
+    if not _valid_date(d.get('date')):
+        return jsonify({'error': 'a valid date (YYYY-MM-DD) is required'}), 400
+    water = d.get('water_ml') or None             # 0: none counted
+    if not items and not water:
         return jsonify({'error': 'Nothing to log'}), 400
+    if not isinstance(items, list) or any(not isinstance(it, dict) or not str(it.get('name') or '').strip() for it in items):
+        return jsonify({'error': 'every item needs a name'}), 400
+    for it in items:
+        bad = _bad_numbers(it, ('calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'alcohol_units', 'serving_g'))
+        if bad:
+            return jsonify({'error': f'{bad} must be a number between 0 and 100000'}), 400
+    if water is not None and (_bad_numbers(d, ('water_ml',), hi=10_000) or float(water) < 1):
+        return jsonify({'error': 'water_ml must be 1-10000'}), 400
     rider_id = whose.rider_id()
     db = get_db()
     for it in items:
+        source = it.get('source') if it.get('source') in BATCH_SOURCES else 'screenshot_est' if it.get('est') else 'screenshot'
         db.execute('''
             INSERT INTO FoodLog
-                (logDate, foodName, calories, protein, carbs, fat, fibre, sugar, quantity, mealType, source, riderId)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-        ''', [d['date'], it['name'], it.get('calories'), it.get('protein'), it.get('carbs'),
-              it.get('fat'), it.get('fibre'), it.get('sugar'), it.get('meal_type') or 'uncategorised',
-              'screenshot_est' if it.get('est') else 'screenshot', rider_id])
+                (logDate, foodName, calories, protein, carbs, fat, fibre, sugar, alcoholUnits, servingG, quantity, mealType, source, imageUrl, riderId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        ''', [d['date'], str(it['name']).strip()[:200], it.get('calories'), it.get('protein'), it.get('carbs'),
+              it.get('fat'), it.get('fibre'), it.get('sugar'), it.get('alcohol_units') or None, it.get('serving_g') or None,
+              it.get('meal_type') or 'uncategorised', source, it.get('image_url') or None, rider_id])
+    if water:
+        db.execute('INSERT INTO HydrationLog (riderId, logDate, ml) VALUES (?, ?, ?)', [rider_id, d['date'], round(float(water))])
     db.commit()
     _mqtt_nutrition()
-    return jsonify({'ok': True, 'count': len(items)})
+    return jsonify({'ok': True, 'count': len(items), 'water_ml': round(float(water)) if water else 0})
+
+
+BATCH_SOURCES = ('photo_ai', 'text_ai')       # an AI estimate from photos (with or without a note), from a description alone
 
 
 # ── Recipe book (recipes imported from the source app) ────────────────
@@ -1583,11 +1622,12 @@ def log_saved_meal(meal_id):
         return jsonify({'error': 'Meal not found or empty'}), 404
     db = get_db()
     for item in items:
+        kcal = (item['calories'] * scale) if item['calories'] else None
         db.execute('''
             INSERT INTO FoodLog
                 (riderId, logDate, barcode, foodName, calories, protein, carbs, fat, fibre, sugar,
-                 servingG, quantity, mealType, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'saved_meal')
+                 servingG, quantity, mealType, source, alcoholUnits)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'saved_meal', ?)
         ''', [
             rider_id, date_str, item['barcode'], item['foodName'],
             (item['calories'] * scale) if item['calories'] else None,
@@ -1597,7 +1637,7 @@ def log_saved_meal(meal_id):
             (item['fibre']    * scale) if item['fibre']    else None,
             (item['sugar']    * scale) if item['sugar']    else None,
             (item['servingG'] * scale) if item['servingG'] else None,
-            meal_type,
+            meal_type, _saved_units(item['foodName'], kcal),
         ])
     db.commit()
     _mqtt_nutrition()

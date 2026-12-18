@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from PIL import Image
@@ -234,62 +235,121 @@ def extract_recipes(images, progress=None):
     return {'recipes': [v[1] for v in found.values()]}
 
 
-# ── Photo of a meal → estimate ───────────────────────────────────────────────
+# ── A meal from photos, a description, or both → estimate ────────────────────
 
-MEAL_PROMPT = """You estimate the nutrition of a meal from a photo, for a UK person logging what they ate (often at a restaurant, cafe or takeaway).
+MAX_MEAL_PHOTOS = 4                 # the plate, its packet or label, the menu, the receipt
+ITEM_KINDS = ('food', 'alcohol', 'water', 'drink')
 
-Return ONLY JSON of this shape:
+_MEAL_SHAPE = """Return ONLY JSON of this shape:
 {
-  "name": "short dish name the person would type, e.g. 'Chicken tikka masala with pilau rice'",
-  "items": [{"name": "component", "portion": "~150 g", "calories": number, "protein": number, "carbs": number, "fat": number, "fibre": number, "sugar": number}],
+  "name": "short name the person would type, e.g. 'Chicken tikka masala with pilau rice'",
+  "items": [{"name": "component", "kind": "food" | "alcohol" | "water" | "drink", "portion": "~150 g", "ml": number | null, "abv": number | null,
+             "calories": number, "protein": number, "carbs": number, "fat": number, "fibre": number, "sugar": number}],
   "confidence": "low" | "medium" | "high",
   "assumptions": "one or two short sentences: the portion size you assumed and any hidden oil, butter or sauce you allowed for",
   "calories_low": number,
   "calories_high": number
-}
+}"""
+
+_MEAL_RULES = """- Restaurant and takeaway food usually carries more oil, butter and sugar than home cooking, and portions are often larger; allow for that.
+- Macros are in grams, calories in kcal, for the amount eaten (not per 100 g). Be realistic; make the numbers consistent (kcal about 4 x protein + 4 x carbs + 9 x fat + 7 x grams of alcohol).
+- "sugar" is TOTAL sugars in grams (natural and added together, as a UK food label gives "of which sugars"), not added sugar alone.
+- Every drink is an item of its own, with "ml" its volume in millilitres (a UK pint is 568 ml; a can 330 or 440 ml; a small, medium or large glass of wine 125, 175 or 250 ml; a single spirit 25 ml). "kind" is "alcohol" for beer, cider, wine, spirits and cocktails, with "abv" the % alcohol by volume of the drink as served (the brand's own strength when you know it, else a typical one); "water" for plain water; "drink" for any other drink without alcohol (tea, coffee, squash, juice, milk, soft and sports drinks). "kind" is "food" for everything else, with "ml" and "abv" null.
+- calories_low and calories_high are a plausible range for the whole meal.
+- Always give your best estimate, even when unsure — say so through "confidence" and "assumptions". Do not refuse."""
+
+MEAL_PROMPT = f"""You estimate the nutrition of a meal or a drink from photos of it, for a UK person logging what they ate or drank (often at a restaurant, cafe, pub or takeaway).
+
+{_MEAL_SHAPE}
 
 Rules:
-- List each visible component as its own item (the curry, the rice, the naan, chips, dressing, a drink if visible).
-- Estimate the amount actually on the plate. Use anything in the photo for scale (cutlery, plate, hand, packaging).
-- Restaurant and takeaway food usually carries more oil, butter and sugar than home cooking, and portions are often larger; allow for that.
-- Macros are in grams, calories in kcal, for the amount shown (not per 100 g). Be realistic; make the numbers consistent (kcal about 4 x protein + 4 x carbs + 9 x fat).
-- "sugar" is TOTAL sugars in grams (natural and added together, as a UK food label gives "of which sugars"), not added sugar alone.
-- calories_low and calories_high are a plausible range for the whole meal.
-- Always give your best estimate, even when unsure — say so through "confidence" and "assumptions". Do not refuse.
-- If the photo does not contain food, return "items": [] and "name": ""."""
+- The photos all show the same meal: the plate or glass, and perhaps its packaging or label, the menu or the receipt. When a label, menu or receipt gives a figure (kcal, a weight, a volume, a strength), use it rather than a guess, and don't count a food twice because it is in two photos.
+- List each visible component as its own item (the curry, the rice, the naan, chips, dressing, a drink).
+- Estimate the amount actually on the plate or in the glass. Use anything in the photo for scale (cutlery, plate, hand, packaging).
+{_MEAL_RULES}
+- If the photos contain no food or drink, return "items": [] and "name": ""."""
+
+DESCRIBED_PROMPT = f"""You estimate the nutrition of a meal or a drink from the person's own description of it, for a UK person logging what they ate or drank (often at a restaurant, cafe, pub or takeaway).
+
+{_MEAL_SHAPE}
+
+Rules:
+- List each food and drink in the description as its own item ("a pint of Guinness and a bag of salt and vinegar crisps" is two items).
+- Take amounts from the description. Where it gives none, assume a typical UK portion of that food or drink (a standard bag of crisps, a medium glass of wine) and say so in "assumptions".
+{_MEAL_RULES}
+- If the description is not of something eaten or drunk, return "items": [] and "name": ""."""
 
 
-def estimate_meal(image_bytes, hint=None):
-    """AI estimate for one meal photo. Returns {name, items[], totals{}, confidence, assumptions, calories_low/high}.
-    Totals are summed from the items here rather than trusted from the model."""
+def _grams(portion):
+    """A portion's weight or volume ('~150 g', '568 ml'), or None: a drink's ml count as grams, as elsewhere for drinks."""
+    m = re.search(r'(\d+(?:\.\d+)?)\s*(?:g|ml)\b', portion or '', re.IGNORECASE)
+    return float(m.group(1)) if m else None
+
+
+def _meal_item(it):
+    """One item of the AI's reply, checked: None without calories. Units are worked out here (UK: 10 ml of pure alcohol each), not taken from
+    the model; a drink's volume falls back to its portion's."""
+    kcal = _num(it.get('calories'))
+    if kcal is None:
+        return None
+    kind = it.get('kind') if it.get('kind') in ITEM_KINDS else 'food'
+    portion = str(it.get('portion') or '')[:40]
+    ml = _num(it.get('ml')) if kind != 'food' else None
+    if kind != 'food' and not ml and re.search(r'\bml\b', portion, re.IGNORECASE):
+        ml = _grams(portion)
+    abv = _num(it.get('abv')) if kind == 'alcohol' else None
+    if abv is not None and not 0 < abv <= 80:
+        abv = None
+    if ml is not None and not 0 < ml <= 5000:
+        ml = None
+    return {'name': str(it.get('name') or '')[:80], 'kind': kind, 'portion': portion, 'calories': kcal,
+            'protein': _num(it.get('protein')) or 0, 'carbs': _num(it.get('carbs')) or 0,
+            'fat': _num(it.get('fat')) or 0, 'fibre': _num(it.get('fibre')) or 0,
+            'sugar': _num(it.get('sugar')),                 # None when not given: unknown, not none
+            'ml': ml, 'abv': abv, 'grams': ml if ml else _grams(portion),
+            'alcohol_units': round(ml * abv / 1000, 2) if ml and abv else None}
+
+
+def estimate_meal(images=(), hint=None):
+    """AI estimate of a meal from up to MAX_MEAL_PHOTOS photos (raw bytes; one may be passed bare) and a note, or from the note alone, which
+    is then the description of what was eaten or drunk. Returns {name, items[], totals{}, confidence, assumptions, calories_low/high}.
+    Totals are summed from the items here rather than trusted from the model; they include alcohol_units and drink_ml, the ml of the
+    drinks without alcohol (water among them) that could count towards the day's water."""
+    if isinstance(images, (bytes, bytearray)):
+        images = [images]
+    images = list(images or [])[:MAX_MEAL_PHOTOS]
+    hint = (hint or '').strip()
+    if not images and not hint:
+        raise ValueError('Take a photo, or say what you had.')
     chat = get_chat()
     if chat is None:
-        raise ValueError(missing_key_message('to estimate meals from photos'))
-    try:
-        image = _prepare(image_bytes)
-    except Exception as e:
-        raise ValueError('That picture is too large (over 50 megapixels).' if limits.image_too_large(e) else 'That file is not a readable image.')
-    text = MEAL_PROMPT + (f"\n\nThe user adds this note about the meal: {hint.strip()[:400]}" if hint and hint.strip() else '')
-    reply = chat([{'role': 'user', 'content': [{'type': 'text', 'text': text}, image]}], json=True, temperature=0.2)
+        raise ValueError(missing_key_message('to estimate meals'))
+    parts = []
+    for raw in images:
+        try:
+            parts.append(_prepare(raw))
+        except Exception as e:
+            raise ValueError('That picture is too large (over 50 megapixels).' if limits.image_too_large(e) else 'That file is not a readable image.')
+    if images:
+        text = MEAL_PROMPT + (f"\n\nThe person adds this note about the meal: {hint[:600]}" if hint else '')
+    else:
+        text = DESCRIBED_PROMPT + f"\n\nWhat they had: {hint[:600]}"
+    reply = chat([{'role': 'user', 'content': [{'type': 'text', 'text': text}, *parts]}], json=True, temperature=0.2)
     try:
         d = json.loads(reply)
     except (ValueError, TypeError):
         raise ValueError('The AI returned something unreadable — try again.')
 
-    items = []
-    for it in d.get('items') or []:
-        kcal = _num(it.get('calories'))
-        if kcal is None:
-            continue
-        items.append({'name': str(it.get('name') or '')[:80], 'portion': str(it.get('portion') or '')[:40], 'calories': kcal,
-                      'protein': _num(it.get('protein')) or 0, 'carbs': _num(it.get('carbs')) or 0,
-                      'fat': _num(it.get('fat')) or 0, 'fibre': _num(it.get('fibre')) or 0,
-                      'sugar': _num(it.get('sugar'))})          # None when not given: unknown, not none
+    items = [i for i in (_meal_item(it) for it in d.get('items') or [] if isinstance(it, dict)) if i]
     if not items:
-        raise ValueError("I couldn't see any food in that photo — try a closer, brighter shot.")
+        raise ValueError("I couldn't see any food or drink in that photo — try a closer, brighter shot." if images else
+                         "I couldn't tell what that was — say what you ate or drank, and roughly how much.")
     totals = {k: round(sum(i[k] for i in items), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre')}
     sugars = [i['sugar'] for i in items if i['sugar'] is not None]
     totals['sugar'] = round(sum(sugars), 1) if sugars else None   # an item with no figure counts as none; no figure at all stays unknown
+    units = [i['alcohol_units'] for i in items if i['alcohol_units']]
+    totals['alcohol_units'] = round(sum(units), 2) if units else None
+    totals['drink_ml'] = round(sum(i['ml'] or 0 for i in items if i['kind'] in ('water', 'drink'))) or None
     lo, hi = _num(d.get('calories_low')), _num(d.get('calories_high'))
     if not lo or not hi or lo > hi or not (lo * 0.5 <= totals['calories'] <= hi * 1.5):
         lo, hi = round(totals['calories'] * 0.8), round(totals['calories'] * 1.25)
