@@ -26,6 +26,7 @@ private struct RecordScreen: View {
     @Environment(RideStore.self) private var store
     @Environment(WatchBridge.self) private var watch
     @Environment(LiveShareController.self) private var live
+    @Environment(RouteGuide.self) private var guide
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
@@ -124,6 +125,13 @@ private struct RecordScreen: View {
             }
             if recorder.isRecording {
                 RideStatsPanel(recorder: recorder, units: session.units)
+                if guide.follower != nil {
+                    RouteProgressView(units: session.units)
+                        .padding(12)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            } else {
+                RoutePickerRow(recorder: recorder)
             }
             liveShare
             RecordControls(recorder: recorder, bikes: session.bikes, onStart: startRide) { confirmFinish = true }
@@ -191,10 +199,17 @@ private struct RecordScreen: View {
 /// The map: your position, plus the ride's track while recording (thinned on long rides so the map stays smooth).
 private struct RideMap: View {
     var recorder: PhoneRideRecorder
+    @Environment(RouteGuide.self) private var guide
+    @Environment(RouteStore.self) private var routes
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
 
     var body: some View {
         Map(position: $camera) {
+            // The route being followed (or chosen for the next recording), under the track.
+            if let followed = recorder.isRecording ? guide.route : routes.chosen {
+                MapPolyline(coordinates: followed.coordinates.map(\.location))
+                    .stroke(Color.purple.opacity(0.65), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+            }
             UserAnnotation()
             if routeCoordinates.count > 1 {
                 MapPolyline(coordinates: routeCoordinates)
@@ -204,6 +219,11 @@ private struct RideMap: View {
         .mapControls {
             MapUserLocationButton()
             MapCompass()
+        }
+        // A route chosen before Start: the map shows all of it, and where you are.
+        .onChange(of: routes.chosen?.id) { _, id in
+            guard !recorder.isRecording else { return }
+            withAnimation { camera = id == nil ? .userLocation(fallback: .automatic) : .automatic }
         }
     }
 

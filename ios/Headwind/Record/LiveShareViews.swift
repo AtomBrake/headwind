@@ -26,6 +26,9 @@ struct LiveShareSwitch: View {
                     Text("You'll get a link to send. Anyone with the link can see where you are.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if isOn.wrappedValue, session.pairing != nil {
+                    ShowRouteToggle(recorder: recorder)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -71,6 +74,15 @@ struct LiveLinkCard: View {
                  : "Anyone with the link can see where you are, until an hour after you finish.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if !link.ended, link.fromWatch != true, recorder.isRecording, link.recording == recorder.recordingID?.uuidString {
+                ShowRouteToggle(recorder: recorder)
+            }
+            if link.routeMissing == true, !link.ended {
+                Label("The link doesn't follow your route: your server no longer has it.", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("live-link-route-missing")
+            }
             if let recipients = link.recipients, let said = LiveRecipients.summary(recipients) {
                 Label(said, systemImage: recipients.contains(where: \.isFailed) ? "exclamationmark.triangle" : "envelope")
                     .font(.caption)

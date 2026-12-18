@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(HealthSync.self) private var health
     @Environment(SensorManager.self) private var sensors
     @Environment(LiveShareController.self) private var live
+    @Environment(RouteStore.self) private var routes
     @State private var confirmUnpair = false
     @State private var confirmRemoveHealth = false
     @State private var healthError: AppError?
@@ -50,6 +51,24 @@ struct SettingsView: View {
                         Text("Live tracking link")
                     } footer: {
                         Text("Each recording with GPS starts with a link, emailed by your server to the contacts you choose here and ready to send to anyone else by Messages, WhatsApp or mail. It opens in any browser, with no account, and shows where you are, your track and your figures, but not the first 300 m. Anyone with the link can see where you are, until an hour after you finish. Switch it on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Outside address on the web).")
+                    }
+                }
+
+                if session.canFollowRoutes {
+                    Section {
+                        Toggle("Off-route alerts", isOn: Binding(get: { routes.alerts }, set: { routes.alerts = $0 }))
+                            .accessibilityIdentifier("settings-route-alerts")
+                        Picker("Off route at", selection: Binding(get: { routes.offMetres }, set: { routes.offMetres = $0 })) {
+                            ForEach(OffRouteAlarm.choices, id: \.self) { m in
+                                Text(session.units.elevation(metres: m)).tag(m)
+                            }
+                        }
+                        .disabled(!routes.alerts)
+                        .accessibilityIdentifier("settings-route-off")
+                    } header: {
+                        Text("Following a route")
+                    } footer: {
+                        Text("Choose a route on the Record screen, from the routes saved on your server, and it's drawn on the map with the distance to go and when you should finish. More than this far from it for a few seconds, the Watch taps and sounds and the phone sends a notification (with the app open, it buzzes), and again when you're back on it. Your Apple Watch uses the same settings.")
                     }
                 }
 

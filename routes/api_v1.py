@@ -21,6 +21,9 @@
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../sport, .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption})
+  GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
+                            one to follow: its line as a live link keeps it, with metres along and climbed, the athlete's pace and the
+                            route's predicted time (api 7)
   GET  /api/v1/zwift/<slug>.png   a Zwift world's map, for a virtual ride's zwift_world in GET /api/v1/activities/<id>
   POST /api/v1/health/days  Apple Health's daily figures from the iPhone (JSON {days: [{date, metric, value}]}), GET /api/v1/health what's stored,
                             DELETE /api/v1/health forgets it all (services/health.py)
@@ -70,8 +73,8 @@ def ping():
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
-    # 5: GET /weight. 6: GET /segments/<id>.
-    return jsonify({'ok': True, 'api': 6,
+    # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>.
+    return jsonify({'ok': True, 'api': 7,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -782,6 +785,71 @@ def segment_detail(sid):
             'rider': e['rider_name'], 'own': e['rider_id'] == rider['id'],
         } for e in efforts],
     })
+
+
+def _pace(db, rider_id, sport):
+    """{flat_s_per_m, climb_s_per_m} for the athlete in this sport (route_time.rates: their own activities of the last 90 days, else typical
+    figures scaled by how quick they are), for the finish time before there's a recent pace of the day's own; None with nothing to go on."""
+    from services import route_time
+    got = route_time.rates(db, rider_id, sport) if sport else None
+    return {'flat_s_per_m': round(got[0], 4), 'climb_s_per_m': round(got[1], 3)} if got else None
+
+
+@bp.route('/routes')
+def route_list():
+    """The rider's saved routes (services/planned_routes.py), newest first, for the phone's and the Watch's route picker: {routes: [{id, name,
+    sport, distance_m, climb_m, created_at, outline}]}, outline a thumbnail's [[lat, lng], ...] (route_library.outline). ?sport= (a sport as
+    the app records it: Ride, Run, OpenWaterSwim) keeps only the routes for it (route_library.suits: the same family, or no sport at all)."""
+    from services import route_library
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    sport = (request.args.get('sport') or '').strip() or None
+    rows = get_db().execute('SELECT id, name, sportType, distance, elevationGain, createdAt, track, waypoints FROM PlannedRoute '
+                            'WHERE riderId = ? ORDER BY createdAt DESC, id DESC', [rider['id']]).fetchall()
+    out = []
+    for r in rows:
+        if sport and not route_library.suits(r['sportType'], sport):
+            continue
+        line = route_library.outline(r)
+        if len(line) < 2:
+            continue
+        out.append({'id': r['id'], 'name': r['name'], 'sport': r['sportType'], 'distance_m': round(r['distance'] or 0),
+                    'climb_m': round(r['elevationGain']) if r['elevationGain'] is not None else None,
+                    'created_at': r['createdAt'], 'outline': line})
+    return jsonify({'routes': out})
+
+
+@bp.route('/routes/<int:route_id>')
+def route_detail(route_id):
+    """One of the rider's routes to follow: {id, name, sport, distance_m, climb_m, created_at, line, pace, predicted_s}. line: what a live link
+    following it keeps (live_share.route_line), [[lat, lng, metres along, metres climbed so far], ...], the climb left out when the route has
+    no heights, simplified to at most 5,000 points, so the phone, the Watch and the live page agree on where along it the athlete is. pace:
+    the athlete's (_pace) for ?sport= (what they're recording), else the route's sport. predicted_s: the time the route's page predicts
+    (route_time.predict), or for another sport than the route's, its distance and climb at that pace; None when there's none. 404 for a
+    route that isn't the rider's."""
+    from services import live_share, route_time, sports
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    db = get_db()
+    got = live_share.route_line(db, rider['id'], route_id)
+    if not got:
+        return jsonify({'error': 'No such route'}), 404
+    line, route_sport = got
+    r = db.execute('SELECT name, distance, elevationGain, createdAt FROM PlannedRoute WHERE id=?', [route_id]).fetchone()
+    want = (request.args.get('sport') or '').strip() or route_sport
+    pace = _pace(db, rider['id'], want)
+    if want and route_sport and sports.canonical(want) == sports.canonical(route_sport):
+        pred = (route_time.predict(db, route_id) or {}).get('secs')
+    elif pace:
+        climb = line[-1][3] if len(line[-1]) > 3 else 0
+        pred = max(60, round((line[-1][2] * pace['flat_s_per_m'] + climb * pace['climb_s_per_m']) / 60) * 60)
+    else:
+        pred = None
+    return jsonify({'id': route_id, 'name': r['name'], 'sport': route_sport, 'distance_m': round(r['distance'] or line[-1][2]),
+                    'climb_m': round(r['elevationGain']) if r['elevationGain'] is not None else None, 'created_at': r['createdAt'],
+                    'line': line, 'pace': pace, 'predicted_s': pred})
 
 
 def _zwift_world(sport, coords):

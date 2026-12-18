@@ -219,12 +219,27 @@ def start(db, rider_id, recording, sport=None, device_id=None, track=None, now=N
 
 
 def route_copy(db, rider_id, route_id, rng=random):
-    """The share's copy of one of the rider's saved routes: (line, hide, sport), line [[lat, lng, metres along, metres climbed so far],
-    ...] simplified to at most MAX_ROUTE_POINTS (planned_routes.simplify), the climb counted on every point of the route before it's
-    simplified (planned_routes.climbed) and left out when the route has no heights; sport the route's; hide the circles cut round its start
-    and finish, as privacy zones (privacy_zones.circle): HIDE_START_M moved a random way off each end, made larger by as much, so the cut
-    doesn't draw a circle round the door. None when the route isn't the rider's, is gone, or has fewer than two points."""
-    from services import planned_routes, privacy_zones
+    """The share's copy of one of the rider's saved routes: (line, hide, sport), line as route_line gives it, sport the route's; hide the
+    circles cut round its start and finish, as privacy zones (privacy_zones.circle): HIDE_START_M moved a random way off each end, made larger
+    by as much, so the cut doesn't draw a circle round the door. None when the route isn't the rider's, is gone, or has fewer than two
+    points."""
+    from services import privacy_zones
+    got = route_line(db, rider_id, route_id)
+    if not got:
+        return None
+    line, sport = got
+    hide = [{'lat': p[0], 'lng': p[1], 'radiusM': HIDE_START_M, 'bearing': rng.uniform(0, 360), 'shift': rng.uniform(*privacy_zones.SHIFT)}
+            for p in (line[0], line[-1])]
+    return line, hide, sport
+
+
+def route_line(db, rider_id, route_id):
+    """One of the rider's saved routes as a line to follow: (line, sport), line [[lat, lng, metres along, metres climbed so far], ...]
+    simplified to at most MAX_ROUTE_POINTS (planned_routes.simplify), the climb counted on every point of the route before it's simplified
+    (planned_routes.climbed) and left out when the route has no heights; sport the route's. What a live link keeps (route_copy), and what the
+    phone and the Watch follow (GET /api/v1/routes/<id>), so the three agree on where along it the athlete is. None when the route isn't the
+    rider's, is gone, or has fewer than two points."""
+    from services import planned_routes
     try:
         route_id = int(route_id)
     except (TypeError, ValueError):
@@ -252,9 +267,7 @@ def route_copy(db, rider_id, route_id, rng=random):
         if line:
             along += _metres(line[-1][0], line[-1][1], lat, lng)
         line.append([lat, lng, round(along, 1)] + ([up[i]] if up else []))
-    hide = [{'lat': p[0], 'lng': p[1], 'radiusM': HIDE_START_M, 'bearing': rng.uniform(0, 360), 'shift': rng.uniform(*privacy_zones.SHIFT)}
-            for p in (pts[0], pts[-1])]
-    return line, hide, r['sportType']
+    return line, r['sportType']
 
 
 def _keep(pts, up, tol, climb_tol):

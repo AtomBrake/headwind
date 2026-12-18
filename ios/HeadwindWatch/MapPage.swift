@@ -34,7 +34,10 @@ struct MapPage: View {
         let track = resting ? frozen : workout.mapTrack
         ZStack {
             Map(position: $position, interactionModes: resting ? [] : [.zoom]) {
-                // Layers, bottom first. A route being followed goes in under the track.
+                // Layers, bottom first: the route being followed under the track.
+                if workout.routes.drawn.count > 1 {
+                    TrackLines(lines: [workout.routes.drawn], color: .purple.opacity(0.7), width: 6)
+                }
                 TrackLines(lines: track.lines, color: .accentColor)
                 UserAnnotation()
             }
@@ -52,6 +55,7 @@ struct MapPage: View {
             }
         }
         .overlay(alignment: .bottom) { MapFigures() }
+        .overlay(alignment: .top) { WatchRouteStatus().padding(.top, 2) }
         .onChange(of: track.latest) { follow() }
         .onChange(of: resting, initial: true) { _, rest in
             if rest {

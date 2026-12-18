@@ -28,6 +28,9 @@ final class PhoneLink: NSObject {
     private(set) var sendProblem: String?
     /// The Watch's own pairing, from the phone; nil until the phone has made one (or on an older server).
     private(set) var pairing: Pairing?
+    /// Set by WorkoutManager: the route chosen on the phone (or none), and a route the phone sent, now kept in RouteStore's folder.
+    @ObservationIgnored var onRouteChoice: ((PhoneRouteChoice) -> Void)?
+    @ObservationIgnored var onRouteFile: ((Int) -> Void)?
     /// Set when the last ride went straight to the server from the Watch.
     private(set) var lastDirect: Date?
     /// Failed attempts per outbox file, for backing off, and the files waiting out a backoff.
@@ -347,8 +350,10 @@ extension PhoneLink: WCSessionDelegate {
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
         let activated = state == .activated
+        let route = PhoneRouteChoice(context[WatchLink.routeKey])
         Task { @MainActor in
             self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn)
+            if let route { self.onRouteChoice?(route) }
             if activated { self.resendOutbox() }
             self.refreshCount()
         }
@@ -357,7 +362,23 @@ extension PhoneLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
-        Task { @MainActor in self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn) }
+        let route = PhoneRouteChoice(context[WatchLink.routeKey])
+        Task { @MainActor in
+            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn)
+            if let route { self.onRouteChoice?(route) }
+        }
+    }
+
+    /// A route the phone sent to follow: kept with the Watch's routes (RouteStore), named by its id. Moved before returning, as the system
+    /// deletes the received file then.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard file.metadata?[WatchLink.kindKey] as? String == WatchLink.routeKind, let id = file.metadata?[WatchLink.idKey] as? Int,
+              let data = try? Data(contentsOf: file.fileURL), (try? JSONDecoder().decode(FollowRoute.self, from: data))?.isUsable == true
+        else { return }
+        let dir = RouteStore.standardDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard (try? data.write(to: dir.appending(path: "route-\(id).json"), options: .atomic)) != nil else { return }
+        Task { @MainActor in self.onRouteFile?(id) }
     }
 
     /// The Watch's own pairing (or word to forget it), sent once by the phone with transferUserInfo.
@@ -453,5 +474,22 @@ private final class UploadReplies: NSObject, URLSessionDataDelegate, Sendable {
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         eventsFinished()
+    }
+}
+
+/// The route chosen on the phone, from its application context (WatchLink.routeKey): the route's id (0 for none), the sport to follow it on,
+/// and the off-route alert settings.
+struct PhoneRouteChoice: Sendable, Equatable {
+    var id: Int
+    var sport: Sport?
+    var alerts: Bool?
+    var offMetres: Double?
+
+    init?(_ value: Any?) {
+        guard let d = value as? [String: Any], let id = d["id"] as? Int else { return nil }
+        self.id = id
+        sport = (d["sport"] as? String).flatMap(Sport.init(rawValue:))
+        alerts = d["alerts"] as? Bool
+        offMetres = d["off"] as? Double
     }
 }

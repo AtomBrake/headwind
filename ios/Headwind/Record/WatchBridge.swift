@@ -87,9 +87,38 @@ final class WatchBridge: NSObject {
     private func sendContext() {
         guard let context, WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
-        try? WCSession.default.updateApplicationContext([WatchLink.unitsKey: context.units, WatchLink.pairedKey: context.paired,
-                                                         WatchLink.bikesKey: context.bikes.map(\.dictionary),
-                                                         WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn])
+        var message: [String: Any] = [WatchLink.unitsKey: context.units, WatchLink.pairedKey: context.paired,
+                                      WatchLink.bikesKey: context.bikes.map(\.dictionary),
+                                      WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn]
+        if let routeChoice { message[WatchLink.routeKey] = routeChoice }
+        try? WCSession.default.updateApplicationContext(message)
+    }
+
+    // MARK: - The route to follow
+
+    /// The route chosen on the phone, with the sport, for the Watch: {id (0: none), sport, alerts, off}.
+    @ObservationIgnored private var routeChoice: [String: Any]?
+    /// The route the Watch was last sent, and the copy (when it was fetched), so a sport changed doesn't send it again.
+    @ObservationIgnored private var routeSent: (id: Int, fetched: Date?)?
+
+    /// The route chosen on the phone goes to the Watch, which picks it with the sport for its next recording; none clears the Watch's choice
+    /// of one the phone sent. The route itself goes as a file, queued and delivered whenever the Watch is next in reach. The off-route
+    /// alert settings go with it.
+    func sendRoute(_ route: FollowRoute?, sport: Sport, alerts: Bool, offMetres: Double) {
+        routeChoice = ["id": route?.id ?? 0, "sport": sport.rawValue, "alerts": alerts, "off": offMetres]
+        sendContext()
+        guard let route, routeSent.map({ $0.id != route.id || $0.fetched != route.fetchedAt }) ?? true,
+              WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired,
+              WCSession.default.isWatchAppInstalled, let data = try? JSONEncoder().encode(route) else { return }
+        let dir = inbox.deletingLastPathComponent().appending(path: "WatchRoutes", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "route-\(route.id).json")
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return }
+        for old in WCSession.default.outstandingFileTransfers where old.file.metadata?[WatchLink.kindKey] as? String == WatchLink.routeKind {
+            old.cancel()
+        }
+        WCSession.default.transferFile(file, metadata: [WatchLink.kindKey: WatchLink.routeKind, WatchLink.idKey: route.id])
+        routeSent = (route.id, route.fetchedAt)
     }
 
     /// Move every held ride and session into the RideStore. One that can't be stored stays in the inbox for the next try.

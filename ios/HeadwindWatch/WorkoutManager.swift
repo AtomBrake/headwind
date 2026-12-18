@@ -59,6 +59,19 @@ final class WorkoutManager: NSObject {
     private(set) var poolLength: Double
     /// The start screen's "Share live location": the phone's default until changed, and back to it after each recording.
     var shareLive: Bool?
+    /// The start screen's "Show my route": whether the live link's page draws the route being followed. Off again after each recording.
+    var showRoute = false
+    /// The routes kept on the Watch, and following the chosen one through a recording (Shared/Routes.swift).
+    let routes = RouteGuide(store: RouteStore())
+    /// The live link was asked to follow a route the server didn't take (no longer the rider's, or deleted).
+    private(set) var liveRouteMissing = false
+    /// The route the phone last chose, so the same choice in its context isn't applied again over one picked here; and one it chose that
+    /// hasn't arrived yet, to pick when it does.
+    @ObservationIgnored private var phoneRoute: Int {
+        get { UserDefaults.standard.integer(forKey: "phone-route") }
+        set { UserDefaults.standard.set(newValue, forKey: "phone-route") }
+    }
+    @ObservationIgnored private var awaitedRoute: Int?
     /// The recording's id, given at Start: its upload's client_id and its live posts' `recording`.
     private(set) var recordingID: UUID?
     /// Whether this recording posts its live readings (the switch was on at Start).
@@ -95,6 +108,10 @@ final class WorkoutManager: NSObject {
         location.distanceFilter = kCLDistanceFilterNone
         location.activityType = .fitness
         recovered = journal.load()
+        // Off the route and back on it: a tap and a sound, as the Watch's own directions give.
+        routes.onAlarm = { event, _ in WKInterfaceDevice.current().play(event == .off ? .failure : .success) }
+        phone.onRouteChoice = { [weak self] in self?.phoneChose($0) }
+        phone.onRouteFile = { [weak self] in self?.phoneSentRoute($0) }
     }
 
     var isActive: Bool { [.starting, .recording, .paused].contains(state) }
@@ -175,6 +192,7 @@ final class WorkoutManager: NSObject {
             postingLive = sharesLive && sport.usesGPS && phone.pairing != nil
             liveLink = .none
             liveRecipients = []
+            liveRouteMissing = false
             liveStopProblem = nil
             lastLinkTry = .distantPast
             lastLivePost = .distantPast
@@ -280,6 +298,55 @@ final class WorkoutManager: NSObject {
         journal.clear()
     }
 
+    // MARK: - The route to follow
+
+    /// Follow this route next (nil: none), picked here.
+    func choose(route: FollowRoute?) {
+        guard !isActive, state != .saving else { return }
+        awaitedRoute = nil
+        routes.store.choose(route)
+    }
+
+    /// The phone chose a route (with the sport to follow it on), or none. Applied once per choice, and not mid-recording: a route picked on
+    /// the Watch since stays unless the phone clears its own. One not yet here is fetched, or picked when the phone's file arrives.
+    private func phoneChose(_ choice: PhoneRouteChoice) {
+        if let alerts = choice.alerts { routes.store.alerts = alerts }
+        if let off = choice.offMetres, off > 0 { routes.store.offMetres = off }
+        guard choice.id != phoneRoute, !isActive, state != .saving else { return }
+        let was = phoneRoute
+        phoneRoute = choice.id
+        guard choice.id > 0 else {
+            if routes.store.chosen?.id == was { routes.store.choose(nil) }
+            awaitedRoute = nil
+            return
+        }
+        if let sport = choice.sport { choose(sport: sport) }
+        if let kept = routes.store.stored(choice.id) {
+            routes.store.choose(kept)
+            return
+        }
+        awaitedRoute = choice.id
+        guard let pairing = phone.pairing else { return }
+        let id = choice.id, sport = sport
+        Task {
+            guard let route = try? await APIClient(pairing: pairing).route(id, for: sport), awaitedRoute == id, !isActive else { return }
+            routes.store.keep(route)
+            routes.store.choose(route)
+            awaitedRoute = nil
+        }
+    }
+
+    /// The phone's copy of a route arrived: picked if it's the one the phone chose, and refreshed if it's the one chosen.
+    private func phoneSentRoute(_ id: Int) {
+        guard let route = routes.store.stored(id) else { return }
+        if awaitedRoute == id, !isActive, state != .saving {
+            awaitedRoute = nil
+            routes.store.choose(route)
+        } else if routes.store.chosen?.id == id, !isActive {
+            routes.store.choose(route)
+        }
+    }
+
     // MARK: - Finishing
 
     /// Runs once per ride, from whichever comes first: HealthKit confirming `end()`, the system ending the
@@ -332,8 +399,10 @@ final class WorkoutManager: NSObject {
         lastSummary = summary
         session = nil
         self.routeBuilder = nil
+        if let recordingID { routes.end(recording: recordingID) }
         recordingID = nil
         shareLive = nil
+        showRoute = false
         state = .finished
     }
 
@@ -371,7 +440,8 @@ final class WorkoutManager: NSObject {
         lastLinkTry = .now
         liveLink = .starting
         let sport = sport
-        let body = LiveShareStart.make(recording: id, sport: sport, track: tracker.points)
+        let route = routes.route?.id ?? (sport.usesGPS ? routes.store.chosen?.id : nil)
+        let body = LiveShareStart.make(recording: id, sport: sport, track: tracker.points, route: route, showRoute: showRoute)
         let client = APIClient(pairing: pairing)
         Task {
             let outcome: LiveShareOutcome
@@ -392,6 +462,7 @@ final class WorkoutManager: NSObject {
                 }
                 liveLink = .sent
                 liveRecipients = reply.contacts ?? []
+                liveRouteMissing = route != nil && reply.route == nil
                 phone.send(liveLink: .started(recording: id, reply: reply, sport: sport))
                 guard !LiveRecipients.settled(liveRecipients) else { return }
                 await client.followRecipients(recording: id.uuidString) { [weak self] recipients in
@@ -515,6 +586,7 @@ final class WorkoutManager: NSObject {
             if tracker.add(point) {
                 journal.append(point)
                 mapTrack.add(point)
+                if let recordingID { routes.fix(lat: point.lat, lon: point.lon, at: point.time, recording: recordingID, sport: sport) }
                 kept.append(loc)
             }
         }

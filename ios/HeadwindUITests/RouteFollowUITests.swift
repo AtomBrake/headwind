@@ -1,0 +1,112 @@
+import CoreLocation
+import XCTest
+
+/// End-to-end: choose one of the server's routes on the Record screen, ride along its real line from simulated GPS, see the distance to go
+/// and the finish time, then leave it and see the off-route warning. Needs a server with a ride route for the athlete (TEST_RUNNER_HW_SERVER,
+/// TEST_RUNNER_HW_TOKEN), and location permission granted beforehand (xcrun simctl privacy <device> grant location <bundle id>).
+@MainActor
+final class RouteFollowUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testFollowARouteThenLeaveIt() throws {
+        let (server, token) = try liveServer()
+        let route = try firstRideRoute(server: server, token: token)
+        let device = XCUIDevice.shared
+        device.location = XCUILocation(location: fix(along: 0, of: route.line))
+
+        let app = launchPaired(server: server, token: token)
+        app.tabBars.buttons["Record"].tap()
+        XCTAssertTrue(app.staticTexts["GPS ready"].waitForExistence(timeout: 15), "No GPS fix")
+        app.buttons["sport-picker"].tap()
+        app.buttons["Ride"].tap()
+        if app.buttons["route-clear"].exists { app.buttons["route-clear"].tap() }      // a route left chosen by an earlier run
+
+        app.buttons["route-picker"].tap()
+        let row = app.buttons["route-\(route.id)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "The route isn't in the picker")
+        snapshot(app, "f1-picker")
+        row.tap()
+        allowNotifications()
+        XCTAssertTrue(app.staticTexts[route.name].waitForExistence(timeout: 10), "The chosen route isn't on the Record screen")
+        snapshot(app, "f2-chosen")
+
+        app.buttons["start-ride"].tap()
+        XCTAssertTrue(app.buttons["finish-ride"].waitForExistence(timeout: 5))
+        allowNotifications()                    // the prompt can come a moment after the sheet closes
+        // Along the route at 8 m/s, a fix a second.
+        for second in 1...50 {
+            device.location = XCUILocation(location: fix(along: Double(second) * 8, of: route.line))
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(app.otherElements["route-progress"].waitForExistence(timeout: 5) || app.staticTexts["To go"].exists,
+                      "No distance to go")
+        XCTAssertTrue(app.staticTexts["Finish"].exists, "No finish time")
+        XCTAssertFalse(app.staticTexts.matching(identifier: "route-off").firstMatch.exists)
+        snapshot(app, "f3-following")
+
+        // Off it: 150 m to the side, for a while.
+        let here = fix(along: 400, of: route.line).coordinate
+        for second in 1...12 {
+            let off = CLLocationCoordinate2D(latitude: here.latitude, longitude: here.longitude + (150 + Double(second)) / 69_000)
+            device.location = XCUILocation(location: CLLocation(coordinate: off, altitude: 20, horizontalAccuracy: 5, verticalAccuracy: 5,
+                                                                course: 90, speed: 2, timestamp: Date()))
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(app.staticTexts.matching(identifier: "route-off").firstMatch.waitForExistence(timeout: 5), "No off-route warning")
+        snapshot(app, "f4-off-route")
+
+        app.buttons["finish-ride"].tap()
+        app.buttons["Discard ride"].tap()
+        XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[route.name].exists, "The route stays chosen after the recording")
+    }
+
+    /// The system's notification prompt, when choosing a route asks for it the first time.
+    private func allowNotifications() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+    }
+
+    private struct Route: Decodable {
+        var id: Int
+        var name: String
+        var line: [[Double]]
+    }
+
+    private struct RouteList: Decodable {
+        struct Row: Decodable { var id: Int }
+        var routes: [Row]
+    }
+
+    /// The athlete's first ride route, with its line, straight from the server.
+    private func firstRideRoute(server: String, token: String) throws -> Route {
+        func get<T: Decodable>(_ path: String) throws -> T {
+            var request = URLRequest(url: try XCTUnwrap(URL(string: server + "/api/v1/" + path)))
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            var got: Data?
+            let done = expectation(description: path)
+            URLSession.shared.dataTask(with: request) { data, _, _ in
+                got = data
+                done.fulfill()
+            }.resume()
+            wait(for: [done], timeout: 20)
+            return try JSONDecoder().decode(T.self, from: try XCTUnwrap(got))
+        }
+        let list: RouteList = try get("routes?sport=Ride")
+        guard let first = list.routes.first else { throw XCTSkip("The server has no ride route for the athlete.") }
+        return try get("routes/\(first.id)?sport=Ride")
+    }
+
+    /// A fix `metres` along the route's line ([lat, lng, metres along, ...]).
+    private func fix(along metres: Double, of line: [[Double]]) -> CLLocation {
+        var i = 1
+        while i < line.count - 1, line[i][2] < metres { i += 1 }
+        let a = line[i - 1], b = line[i]
+        let t = b[2] > a[2] ? max(0, min(1, (metres - a[2]) / (b[2] - a[2]))) : 0
+        let c = CLLocationCoordinate2D(latitude: a[0] + t * (b[0] - a[0]), longitude: a[1] + t * (b[1] - a[1]))
+        return CLLocation(coordinate: c, altitude: 100, horizontalAccuracy: 5, verticalAccuracy: 5, course: -1, speed: 8, timestamp: Date())
+    }
+}
