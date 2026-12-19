@@ -120,6 +120,15 @@ def terrain_source(db):
     return row['terrainSource'] if row and row['terrainSource'] in SOURCES else SOURCES[0]
 
 
+def terrain_keep(db):
+    """Settings.terrainKeep: whether the squares stay once their activities are checked (the default) or are deleted then."""
+    try:
+        row = db.execute('SELECT terrainKeep FROM Settings WHERE id=1').fetchone()
+    except Exception:                   # before the migration
+        return True
+    return not row or row['terrainKeep'] != 0
+
+
 def fetch_elevation_m(waypoints, db=None):
     """Fetch one elevation per {lat, lng}; raises rather than disguising a failed lookup as missing terrain.
 
@@ -360,7 +369,7 @@ def _terrain_report(streams, hider, db=None):
 
     visible = [(d, p) for d, p in samples if not hider or not hider.inside(*p)]
     if len(visible) < 2:
-        raise NotComparable('The whole track is inside your privacy zones')
+        raise NotComparable(IN_ZONES)
     dem = fetch_elevation_m([{'lat': p[0], 'lng': p[1]} for _, p in visible], db=db)
     known = [(d, float(z)) for (d, _), z in zip(visible, dem) if isinstance(z, (int, float)) and math.isfinite(z)]
     if len(known) < 2:
@@ -440,9 +449,12 @@ def inspect(db, activity_id, rider_id):
     if not _eligible_sport(row['sportType']):
         raise NotComparable('Terrain checks are not available for water or virtual activities')
     streams = json.loads(row['streams'] or '{}')
-    zones = db.execute('SELECT lat, lng, radiusM, bearing, shift FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchall()
+    if terrain_source(db) == 'glo30':      # looked up on this server, so nothing of the track leaves it: the privacy zones are checked too
+        hider = None
+    else:
+        hider = privacy_zones.Hider(db.execute('SELECT lat, lng, radiusM, bearing, shift FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchall())
     try:
-        result, ground = _terrain_report(streams, privacy_zones.Hider(zones), db=db)
+        result, ground = _terrain_report(streams, hider, db=db)
     except ElevationQuotaExceeded:
         raise
     except (ElevationLookupError, NotComparable) as exc:
@@ -471,15 +483,20 @@ def _record_failure(db, activity_id, status, error):
     db.commit()
 
 
+IN_ZONES = 'The whole track is inside your privacy zones'      # NotComparable for Open-Meteo; checked again with the squares here
+
+
 def _pending_rows(db, rider_id):
+    retry_zones = 1 if terrain_source(db) == 'glo30' else 0
     candidates = db.execute(f'''SELECT a.id, a.sportType, a.startDateLocal, a.name, a.riderId
                                 FROM Activity a
                                 WHERE a.riderId=? AND (EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id AND t.minLat IS NOT NULL)
                                        OR (NOT EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id)
                                            AND {_streams.has_sql('a', 'latlng')}))
                                   AND NOT EXISTS (SELECT 1 FROM ActivityElevationCheck c
-                                                  WHERE c.activityId=a.id AND c.status!='error')
-                                ORDER BY a.startDateLocal DESC''', [rider_id]).fetchall()
+                                                  WHERE c.activityId=a.id AND c.status!='error'
+                                                    AND NOT (? AND c.status='skipped' AND c.error=?))
+                                ORDER BY a.startDateLocal DESC''', [rider_id, retry_zones, IN_ZONES]).fetchall()
     return [r for r in candidates if _eligible_sport(r['sportType'])]
 
 
@@ -501,15 +518,18 @@ def backfill_state(db, rider_id):
     local = terrain_source(db) == 'glo30'                               # no daily budget
     return {'remaining': remaining, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
             'requests_today': requests_today, 'quota_reached': not local and requests_today >= MAX_DAILY_REQUESTS, 'source': terrain_source(db),
+            'keep': terrain_keep(db), 'stopped': job['error'] if job and job['state'] == 'failed' else None,
             'failed': progress.get('failed', 0), 'running': bool(job and job['state'] in ('queued', 'running'))}
 
 
 def backfill_missing(db, rider_id, pause=0.15, on_each=None):
-    """Check all eligible activities that have not completed a check. Coordinates are sent only after Settings opt-in, with privacy zones omitted."""
+    """Check all eligible activities that have not completed a check, once the owner has opted in in Settings. From Open-Meteo, newest
+    first, sending no point inside a privacy zone; from the squares on this server, square by square (_backfill_by_square), every point."""
+    if terrain_source(db) == 'glo30':
+        return _backfill_by_square(db, rider_id, on_each)
     done = failed = 0
     for row in _pending_rows(db, rider_id):
-        opted_in = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
-        if not opted_in or not opted_in['elevationCheckOptIn']:
+        if not _opted_in(db):
             break
         try:
             inspect(db, row['id'], rider_id)
@@ -522,8 +542,122 @@ def backfill_missing(db, rider_id, pause=0.15, on_each=None):
             failed += 1
         if on_each:
             on_each(done, failed)
-        if pause and terrain_source(db) != 'glo30':                      # spacing for Open-Meteo; squares here need none
+        if pause:
             time.sleep(pause)
+    return done, failed
+
+
+def _opted_in(db):
+    row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
+    return bool(row and row['elevationCheckOptIn'])
+
+
+DOWNLOADS_EACH = 3                      # times one run may download the same square (deleted for room, then needed again) before giving up on it
+TOO_MANY_SQUARES = 'There was not enough free space on the disk for all the terrain squares this activity crosses at once'
+
+
+def _backfill_by_square(db, rider_id, on_each=None):
+    """The check from squares on this server (services/dem_tiles.py), square by square: each round checks every waiting activity whose
+    squares are all here, newest first, then downloads the square that lets the most more be checked (the busiest; an activity crossing
+    into a second square counts once both are here). Not keeping the squares (Settings.terrainKeep off), each is deleted as soon as no
+    waiting activity needs it, and all are gone when the run ends, however it ends.
+
+    A download never fills the disk (dem_tiles.check_room). Short of room and not keeping, squares not needed alongside the next one are
+    deleted, then all of them, an activity that needs one of those beside it being recorded as an error (more squares than fit at once);
+    DOWNLOADS_EACH bounds how often one run downloads a square again. When even that leaves no room, or the squares are being kept, the run stops with dem_tiles.NoRoom (the job's error), as every square
+    after would fail the same way; the activities still waiting stay waiting."""
+    from collections import Counter
+    from services import dem_tiles, tracks
+    tracks.fill(db)                                                     # the summaries squares_by_activity reads
+    keep = terrain_keep(db)
+    rows = _pending_rows(db, rider_id)
+    order = {r['id']: i for i, r in enumerate(rows)}                    # newest first
+    needs = dem_tiles.squares_by_activity(db, rider_id, list(order))
+    sea = dem_tiles.absent()
+    left = {aid: set(needs.get(aid, ())) - sea for aid in order}         # no summary: none known, so checked first, downloading its own
+    downloads = Counter()
+    done = failed = 0
+
+    def wanted():
+        return _opted_in(db) and terrain_source(db) == 'glo30'
+
+    def give_up(aids, error):
+        nonlocal failed
+        for aid in aids:
+            _record_failure(db, aid, 'error', error)
+            left.pop(aid, None)
+            failed += 1
+        if on_each and aids:
+            on_each(done, failed)
+
+    def still_needed():
+        return set().union(*left.values()) if left else set()
+
+    def fetch(key, waiting):
+        """Download key. Short of room and not keeping: delete the squares not needed alongside it; then, if it still doesn't fit, give up
+        on the activities that need it beside a square here (they can't be checked with this much room) and delete the rest. None when
+        no activity is left needing it."""
+        try:
+            return dem_tiles.download(key)
+        except dem_tiles.NoRoom:
+            if keep:
+                raise
+        partners = set().union(*(left[a] for a in waiting)) - {key}
+        dem_tiles.remove(dem_tiles.on_disk() - partners)
+        try:
+            return dem_tiles.download(key)
+        except dem_tiles.NoRoom:
+            pass
+        here = dem_tiles.on_disk()
+        give_up([a for a in waiting if (left[a] - {key}) & here], TOO_MANY_SQUARES)
+        dem_tiles.remove(here)
+        if key not in still_needed():
+            return None
+        return dem_tiles.download(key)                                  # still no room: the disk is too full for even one square
+
+    try:
+        while left and wanted():
+            here = dem_tiles.on_disk()
+            for aid in sorted((a for a, ks in left.items() if ks <= here), key=order.get):
+                if not wanted():
+                    return done, failed
+                try:
+                    inspect(db, aid, rider_id)
+                    done += 1
+                except (NotComparable, ElevationLookupError) as exc:      # inspect has recorded it
+                    log.warning('Terrain check failed for activity %s: %s', aid, exc)
+                    failed += 1
+                del left[aid]
+                if on_each:
+                    on_each(done, failed)
+            if not keep:
+                dem_tiles.remove(dem_tiles.on_disk() - still_needed())
+            if not left:
+                break
+            here = dem_tiles.on_disk()
+            touches = Counter(k for ks in left.values() for k in ks - here)
+            completes = Counter(next(iter(ks - here)) for ks in left.values() if len(ks - here) == 1)
+            key = max(touches, key=lambda k: (completes[k], touches[k], k))
+            waiting = [a for a, ks in left.items() if key in ks]
+            if downloads[key] >= DOWNLOADS_EACH:
+                give_up(waiting, TOO_MANY_SQUARES)
+                continue
+            try:
+                got = fetch(key, waiting)
+            except dem_tiles.NoRoom:
+                raise
+            except dem_tiles.TileError as exc:
+                give_up([a for a in waiting if a in left], str(exc))
+                continue
+            if got is None:
+                continue
+            downloads[key] += 1
+            if got == 'sea':
+                for ks in left.values():
+                    ks.discard(key)
+    finally:
+        if not keep:
+            dem_tiles.remove(dem_tiles.on_disk())
     return done, failed
 
 

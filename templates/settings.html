@@ -561,28 +561,40 @@
     <div class="card-title">Check climbs against the map</div>
     <p class="hint" style="margin:0 0 0.75rem;">A barometer that's drifted, or a recording with no heights at all, gives an activity the wrong climb.
       With this on, <strong>Check</strong> on the Import page looks up the height of the ground every 90 m or so along each activity and
-      lists the ones whose climb is far out. Points inside your privacy zones are never looked up. Nothing changes until you choose, and
-      you can always go back to what was recorded.</p>
+      lists the ones whose climb is far out. Nothing changes until you choose, and you can always go back to what was recorded.</p>
     <label class="check"><input type="checkbox" name="elevationCheckOptIn" value="1"
       {{ 'checked' if s and s.elevationCheckOptIn }}><span>Check climbs against the map</span></label>
     <input type="hidden" name="elevationCheckOptInShown" value="1">
     <div class="form-group" style="margin-top:0.75rem;">
       <label>Where the ground's heights come from</label>
       <label class="check"><input type="radio" name="terrainSource" value="open-meteo"{{ ' checked' if terrain.source == 'open-meteo' }}>
-        <span><strong>Open-Meteo</strong>: those points of your tracks are sent to Open-Meteo, up to 500 requests a day.</span></label>
+        <span><strong>Open-Meteo</strong>: those points of your tracks are sent to Open-Meteo, none inside your privacy zones, up to 500
+        requests a day.</span></label>
       <label class="check"><input type="radio" name="terrainSource" value="glo30"{{ ' checked' if terrain.source == 'glo30' }}>
-        <span><strong>Kept on this server</strong>: Headwind downloads the Copernicus 30 m terrain for each 1° square your activities
-        pass through (about 110 km north to south, up to 45 MB each) from Amazon's open data copy, in the background, and looks the
-        heights up here, with no daily limit.</span></label>
+        <span><strong>On this server</strong>: Headwind downloads the Copernicus 30 m terrain for each 1° square your activities
+        pass through (about 110 km north to south, up to 45 MB each) from Amazon's open data copy and looks the heights up here, with no
+        daily limit. Nothing of your tracks leaves this server, so your privacy zones are checked too.</span></label>
+    </div>
+    <div class="form-group" style="margin:0 0 0.75rem 1.5rem;">
+      <label>Once a square's activities are checked</label>
+      <label class="check"><input type="radio" name="terrainKeep" value="1"{{ ' checked' if terrain.keep }}>
+        <span><strong>Keep it</strong>: all the squares are downloaded at once, and checking a new activity in the same places needs no
+        download. A few GB for activities all over a country.</span></label>
+      <label class="check"><input type="radio" name="terrainKeep" value="0"{{ ' checked' if not terrain.keep }}>
+        <span><strong>Delete it</strong>: <strong>Check</strong> downloads a square, checks every activity in it, then deletes it, so only
+        a few are here at a time. A later check downloads again the squares its activities need.</span></label>
     </div>
     <p class="hint" style="margin:0 0 0.75rem;">Downloading a square tells Amazon that this server wants that area, so it gives away roughly
-      where you've been, though not your tracks. Once a square is here, looking up heights in it sends nothing anywhere.</p>
+      where you've been, though not your tracks. The squares with the most activities in them come first, and a download never leaves
+      the disk with less than {{ terrain.spare }} free, room for the database to grow, be compacted and be backed up.</p>
     <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
   </form>
   {% if terrain.source == 'glo30' or terrain.count %}
   <p class="hint" style="margin:0.75rem 0 0.5rem;">
     {% if terrain.count %}On this server: {{ terrain.count }} square{{ 's' if terrain.count != 1 }}, {{ terrain.size }}.
-    {% else %}No squares downloaded yet.{% endif %}
+    {% elif terrain.keep %}No squares downloaded yet.{% endif %}
+    {{ terrain.free }} free on the disk.
+    {% if terrain.short %}<span style="color:var(--danger);">That's too little for another square while keeping {{ terrain.spare }} free.</span>{% endif %}
     {% if terrain.sea %}{{ terrain.sea }} more {{ 'are' if terrain.sea != 1 else 'is' }} all sea, with no terrain to download.{% endif %}
     {% if terrain.running %}Downloading{% if terrain.progress.total %}: {{ terrain.progress.done or 0 }} of {{ terrain.progress.total }}{% endif %}.
       Reload the page to see how far it has got.
@@ -590,7 +602,7 @@
     {% elif terrain.partial %}One is half downloaded, and carries on from there.{% endif %}
   </p>
   <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-    {% if terrain.source == 'glo30' and s and s.elevationCheckOptIn and not terrain.running %}
+    {% if terrain.source == 'glo30' and terrain.keep and s and s.elevationCheckOptIn and not terrain.running %}
     <form method="POST" action="{{ url_for('settings.terrain_download') }}">
       <button class="btn btn-secondary btn-sm">Download missing squares</button></form>
     {% endif %}

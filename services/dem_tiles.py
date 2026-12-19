@@ -6,10 +6,16 @@ with no land in it has no file (the bucket answers 404), which is remembered so 
 (2,400 columns at 50°N), so the geotransform is read from each file rather than assumed.
 
 Downloading a square tells the host that this server wants that area, so it reveals the rough region of an activity; looking heights up
-in squares already here sends nothing. The squares live in <data folder>/dem/<DATASET>/, beside the database, so they survive restarts and
-container updates. A download goes to <key>.part first and resumes from there (HTTP Range, with If-Range on the ETag so a file that
-changed on the host starts again); only a complete file that parses is renamed into place, with <key>.json beside it saying where and when
-it came from. A later release of the dataset would go in a folder of its own (DATASET), never mixed with this one.
+in squares already here sends nothing, so the checks from them look up every point, inside the privacy zones too. The squares live in
+<data folder>/dem/<DATASET>/, beside the database, so they survive restarts and container updates. A download goes to <key>.part
+first and resumes from there (HTTP Range, with If-Range on the ETag so a file that changed on the host starts again); only a complete file
+that parses is renamed into place, with <key>.json beside it saying where and when it came from. A later release of the dataset would go
+in a folder of its own (DATASET), never mixed with this one.
+
+Kept or not (Settings.terrainKeep): kept, they answer later checks with no download; not kept, the check (services/elevation.py
+_backfill_by_square) deletes each square once the activities waiting for it are checked, so only a few are here at a time. Either way no
+download starts unless it leaves the disk room_needed() free (enough to compact and copy the database, at least 1 GB), so terrain never
+fills the disk the database is on.
 
 Decoding needs only the standard library: struct for the TIFF directory, zlib, and the predictor undone with itertools.accumulate and
 byte-plane slices into array('f'), about 0.14 s for each internal tile, bit-identical to tifffile."""
@@ -17,6 +23,7 @@ import json
 import logging
 import math
 import os
+import shutil
 import struct
 import sys
 import threading
@@ -39,10 +46,16 @@ DECODED_KEEP = 8                 # internal tiles kept decoded (4 MB each)
 OPEN_KEEP = 16                   # squares whose directory is kept parsed
 DENSIFY_DEG = 0.05               # a simplified line is walked at this step, so a square it only cuts across counts too
 USER_AGENT = 'Headwind (self-hosted activity app; https://github.com/AtomBrake/headwind)'
+SQUARE_MAX = 50 << 20            # room set aside for a download before its size is known: the largest squares are about 45 MB
+SPARE_MIN = 1 << 30              # never leave the disk with less free than this, whatever the database's size
 
 
 class TileError(RuntimeError):
     """A square could not be downloaded or read."""
+
+
+class NoRoom(TileError):
+    """A download would leave the disk with less free than room_needed()."""
 
 
 class TilesMissing(TileError):
@@ -89,19 +102,20 @@ _dir_override = None             # tests
 
 def folder(make=False):
     """<data folder>/dem/<DATASET>; made only to download into, so a server that never uses it has no such folder."""
-    if _dir_override:
-        path = _dir_override
-    else:
-        try:
-            from flask import current_app
-            database = current_app.config['DATABASE']
-        except (RuntimeError, KeyError):
-            from config import Config
-            database = Config.DATABASE
-        path = os.path.join(os.path.dirname(os.path.abspath(database.replace('sqlite:///', ''))), 'dem', DATASET)
+    path = _dir_override or os.path.join(os.path.dirname(_database_path()), 'dem', DATASET)
     if make:
         os.makedirs(path, exist_ok=True)
     return path
+
+
+def _database_path():
+    try:
+        from flask import current_app
+        database = current_app.config['DATABASE']
+    except (RuntimeError, KeyError):
+        from config import Config
+        database = Config.DATABASE
+    return os.path.abspath(database.replace('sqlite:///', ''))
 
 
 def _tif(key):
@@ -149,7 +163,70 @@ def status():
             size += os.path.getsize(full)
         elif name.endswith('.part'):
             partial += 1
-    return {'tiles': sorted(tiles), 'count': len(tiles), 'bytes': size, 'sea': len(_absent()), 'partial': partial, 'folder': path}
+    return {'tiles': sorted(tiles), 'count': len(tiles), 'bytes': size, 'sea': len(_absent()), 'partial': partial, 'folder': path,
+            'free': free_bytes(), 'spare': room_needed()}
+
+
+def on_disk():
+    """The squares downloaded here, by key."""
+    path = folder()
+    return {name[:-4] for name in (os.listdir(path) if os.path.isdir(path) else ()) if name.endswith('.tif')}
+
+
+def absent():
+    """The squares the host has no file for (all sea): answered here without one."""
+    return _absent()
+
+
+def remove(keys):
+    """Delete these squares (and what's recorded about their download), keeping what's known about the sea. Returns the bytes freed."""
+    freed = 0
+    with _lock:
+        for key in keys:
+            _open.pop(key, None)
+            for k in [k for k in _decoded if k[0] == key]:
+                del _decoded[k]
+            for path in (_tif(key), _tif(key)[:-4] + '.json'):
+                try:
+                    size = os.path.getsize(path)
+                    os.remove(path)
+                    freed += size
+                except OSError:
+                    pass
+    if keys:
+        log.info('Deleted %d terrain square%s once checked (%d MB)', len(keys), 's' if len(keys) != 1 else '', freed >> 20)
+    return freed
+
+
+# ── Room on the disk ───────────────────────────────────────────────
+
+def free_bytes():
+    """Free space on the disk the squares go on (the database's, unless they're somewhere else in a test)."""
+    path = folder()
+    while not os.path.isdir(path):
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    return shutil.disk_usage(path).free
+
+
+def room_needed():
+    """What a download must leave free: twice the database, so it can still be compacted (database._compact) and copied before an
+    upgrade, and never less than SPARE_MIN."""
+    try:
+        db_size = os.path.getsize(_database_path())
+    except OSError:
+        db_size = 0
+    return max(SPARE_MIN, 2 * db_size)
+
+
+def check_room(nbytes=SQUARE_MAX):
+    """Raise NoRoom unless writing nbytes would leave room_needed() free."""
+    free, spare = free_bytes(), room_needed()
+    if free - nbytes < spare:
+        raise NoRoom(f'Not enough free space on the disk for another terrain square: {free / 2**30:.1f} GB free, and Headwind always '
+                     f'leaves {spare / 2**30:.1f} GB for the database')
 
 
 def clear():
@@ -191,6 +268,8 @@ def download(key, timeout=60):
             raise TileError(f'Downloading terrain square {key} failed a moment ago; it will be tried again later')
         try:
             return _download(key, timeout)
+        except NoRoom:                                                   # not the host's fault: tried again as soon as there's room
+            raise
         except TileError:
             _failed[key] = time.monotonic()
             raise
@@ -209,6 +288,7 @@ def _download(key, timeout):
     except (OSError, ValueError, AttributeError):
         etag = None
     start = os.path.getsize(part) if os.path.exists(part) and etag else 0
+    check_room(max(SQUARE_MAX - start, 0))                              # before asking, so a square that won't fit isn't asked for
     headers = {'User-Agent': USER_AGENT}
     if start:
         headers['Range'] = f'bytes={start}-'
@@ -229,6 +309,8 @@ def _download(key, timeout):
                 total = int(r.headers.get('Content-Length') or 0) or None
             else:
                 total = int(r.headers.get('Content-Range', '/0').rsplit('/', 1)[-1] or 0) or None
+            if total and total - start > SQUARE_MAX:
+                check_room(total - start)
             etag = r.headers.get('ETag')
             with open(part_meta, 'w', encoding='utf-8') as f:
                 json.dump({'etag': etag, 'url': url}, f)
@@ -257,39 +339,44 @@ def _download(key, timeout):
     return 'downloaded'
 
 
-def needed(db, rider_id):
-    """The squares the athlete's activities still to be checked pass through (services/elevation._pending_rows), outside their privacy
-    zones, those most activities need first: from each track summary's cells (services/tracks.py, every point's 0.005° cell), else its
-    simplified line. An activity with no summary yet gets its squares when it's checked."""
-    from collections import Counter
-    from services import elevation, privacy_zones, tracks
-    ids = [r['id'] for r in elevation._pending_rows(db, rider_id)]
-    zones = db.execute('SELECT lat, lng, radiusM, bearing, shift FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchall()
-    hider = privacy_zones.Hider(zones)
-    uses = Counter()
+def squares_by_activity(db, rider_id, ids=None):
+    """{activity id: the squares it passes through}, for ids (default: the activities still to be checked, services/elevation._pending_rows):
+    from each track summary's cells (services/tracks.py, every point's 0.005° cell, which never straddles a square's edge), else its
+    simplified line. The privacy zones count too: the heights are looked up here, so none of the track leaves this server, and a square is
+    110 km across, far more than a zone. An activity with no summary has no entry; its check downloads what it needs."""
+    from services import elevation, tracks
+    if ids is None:
+        ids = [r['id'] for r in elevation._pending_rows(db, rider_id)]
+    out = {}
     for i in range(0, len(ids), 500):
         chunk = ids[i:i + 500]
-        for row in db.execute(f"SELECT cells, line FROM ActivityTrack WHERE activityId IN ({','.join('?' * len(chunk))})", chunk):
+        for row in db.execute(f"SELECT activityId, cells, line FROM ActivityTrack WHERE activityId IN ({','.join('?' * len(chunk))})", chunk):
             keys = set()
             if row['cells']:
                 for cell in set(row['cells'].split()):
                     cy, cx = cell.split(':')
-                    lat, lng = (int(cy) + 0.5) * tracks.CELL, (int(cx) + 0.5) * tracks.CELL
-                    if not hider or not hider.inside(lat, lng):
-                        keys.add(key_for(lat, lng))
+                    keys.add(key_for((int(cy) + 0.5) * tracks.CELL, (int(cx) + 0.5) * tracks.CELL))
             elif row['line']:
                 try:
-                    line = [(float(p[0]), float(p[1])) for p in json.loads(row['line'])]
+                    keys = keys_for([(float(p[0]), float(p[1])) for p in json.loads(row['line'])])
                 except (ValueError, TypeError, IndexError):
                     continue
-                keys = keys_for([p for p in line if not hider or not hider.inside(*p)])
-            uses.update(keys)
+            out[row['activityId']] = keys
+    return out
+
+
+def needed(db, rider_id):
+    """The squares the athlete's activities still to be checked pass through, those most activities need first."""
+    from collections import Counter
+    uses = Counter()
+    for keys in squares_by_activity(db, rider_id).values():
+        uses.update(keys)
     return [k for k, _ in uses.most_common()]
 
 
 def ensure(keys, on_each=None, keep_going=None):
     """Download every square of keys not here yet. on_each(done, failed, total) after each; stops when keep_going() turns false (the
-    setting turned off part-way). Returns (downloaded, failed)."""
+    setting turned off part-way) or the disk is too full for more (NoRoom, raised). Returns (downloaded, failed)."""
     gone = set(missing(keys))
     todo = [k for k in dict.fromkeys(keys) if k in gone]                # in the order given
     done = failed = 0
@@ -299,6 +386,8 @@ def ensure(keys, on_each=None, keep_going=None):
         try:
             download(key)
             done += 1
+        except NoRoom:
+            raise
         except TileError as exc:
             log.warning('%s', exc)
             failed += 1
