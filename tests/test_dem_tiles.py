@@ -615,3 +615,68 @@ def test_keeping_the_latest_squares_queues_no_background_download(app, client, c
     with app.app_context():
         assert tuple(database.get_db().execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()) == (0, 1)
 
+
+# --- New activities checked as they arrive -------------------------------------------------------------------------------------------
+
+def queued_checks(db):
+    return [json.loads(r[0]) for r in db.execute("SELECT args FROM Job WHERE kind='elevation_backfill' AND state='queued' ORDER BY id")]
+
+
+def test_a_new_activity_queues_a_check_of_the_last_days_only(db):
+    from datetime import datetime, timedelta, timezone
+    import routes.tasks  # noqa: F401  (the job's handler)
+    now = datetime.now(timezone.utc)
+    for aid, days, sport in (('new', 1, 'Ride'), ('new2', 2, 'Run'), ('old', 30, 'Ride'), ('swim', 1, 'Swim')):
+        add_ride(db, aid)
+        db.execute('UPDATE Activity SET startDate=?, startDateLocal=?, sportType=? WHERE id=?',
+                   [(now - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%SZ'), (now - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S'),
+                    sport, aid])
+    db.commit()
+
+    db.execute('UPDATE Settings SET elevationCheckOptIn=0 WHERE id=1')
+    elevation.queue_new(db, 'new')                                      # the check is off
+    assert queued_checks(db) == []
+    db.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
+    for aid in ('old', 'swim'):                                         # history, or a sport that isn't checked
+        elevation.queue_new(db, aid)
+    assert queued_checks(db) == []
+
+    elevation.queue_new(db, 'new')
+    elevation.queue_new(db, 'new2')                                     # the same sync: the queued one finds it
+    assert queued_checks(db) == [{'riderId': 1, 'newDays': elevation.NEW_DAYS}]
+    db.execute("UPDATE Job SET state='running'")                        # one running may have its list already: another goes behind it
+    elevation.queue_new(db, 'new2')
+    assert queued_checks(db) == [{'riderId': 1, 'newDays': elevation.NEW_DAYS}]
+
+    assert [r['id'] for r in elevation._pending_rows(db, 1, elevation.NEW_DAYS)] == ['new', 'new2']
+    assert {r['id'] for r in elevation._pending_rows(db, 1)} == {'new', 'new2', 'old'}
+
+
+def test_a_new_activity_is_checked_after_its_import_and_the_backlog_left_to_check(app, client, cache, tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from routes.import_rides import _process_single_file
+    put(cache, 'N51_00_W001_00')
+    monkeypatch.setattr('services.weather.fetch_weather', lambda *a, **k: None)
+    monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
+    with app.app_context():
+        d = database.get_db()
+        d.execute("UPDATE Settings SET elevationCheckOptIn=1, terrainSource='glo30', terrainKeep=2 WHERE id=1")
+        d.commit()
+    start = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=3)
+    pts = ''.join(f'<trkpt lat="{51.5 + i * 0.0005:.7f}" lon="-0.1000000"><ele>10.0</ele>'
+                  f'<time>{(start + timedelta(seconds=10 * i)).strftime("%Y-%m-%dT%H:%M:%SZ")}</time></trkpt>' for i in range(120))
+    path = tmp_path / 'ride.gpx'
+    path.write_bytes((f'<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">'
+                      f'<trk><name>Today</name><type>cycling</type><trkseg>{pts}</trkseg></trk></gpx>').encode())
+    with app.app_context():
+        list(_process_single_file(str(path), 'ride.gpx', 1))
+        d = database.get_db()
+        new = d.execute("SELECT id FROM Activity WHERE name='Today'").fetchone()['id']
+        assert jobs.active(d, 'elevation_backfill')['args'] == {'riderId': 1, 'newDays': elevation.NEW_DAYS}
+    jobs.run_queued(app)
+    with app.app_context():
+        d = database.get_db()
+        checked = dict(d.execute('SELECT activityId, status FROM ActivityElevationCheck').fetchall())
+        assert set(checked) == {new}                                    # the fixture's older run is left for the Import page's Check
+        assert checked[new] in ('checked', 'review')
+    assert dem_tiles.on_disk() == {'N51_00_W001_00'}                    # the latest activity's square: kept
