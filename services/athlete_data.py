@@ -53,6 +53,7 @@ OWNED = {
     'ActivityDuplicate': _by(),                      # copies set aside, Recently deleted and the tombstones that keep a deleted id from coming back
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
+    'ActivityElevationCheck': (_ACT,),              # terrain lookup and review for an activity (services/elevation.py)
     'ActivityPhoto': (_ACT, _BIN),
     'ActivityOriginal': (_ACT, _BIN),                # the file it came in (services/originals.py)
     'BestEffort': (_ACT,),
@@ -154,6 +155,7 @@ INSTANCE = {
     'UpdateCheck': 'the update check: its last answer, the daily switch and the version put off with Not now',
     'ImportFolder': 'the import folder (HEADWIND_IMPORT_DIR) and who its files are for',
     'ImportFolderFile': "every file the import folder has read, so one it couldn't move isn't imported twice",
+    'ElevationRequestDay': 'the per-instance daily terrain lookup request budget (services/elevation.py)',
 }
 
 # Rows of an OWNED table that no link covers are the instance's: GoalNews 'ha' notes which Home Assistant entities are published, so one
