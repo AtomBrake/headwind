@@ -1974,6 +1974,15 @@ def _step_39(db):
         db.execute('ALTER TABLE Settings ADD COLUMN terrainKeep INTEGER NOT NULL DEFAULT 1')
 
 
+def _step_40(db):
+    """A third answer to Settings.terrainKeep, 2: keep only the squares the athlete's latest terrainKeepRecent activities pass through, so a
+    new activity in the same places needs no download while the rest go once checked (services/elevation.recent_squares). An older Headwind
+    reads 2 as keeping them all."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'terrainKeepRecent' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN terrainKeepRecent INTEGER NOT NULL DEFAULT 10')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2055,6 +2064,7 @@ STEPS = (
     (_step_37, False),
     (_step_38, False),
     (_step_39, False),
+    (_step_40, False),
 )
 LATEST = len(STEPS)
 

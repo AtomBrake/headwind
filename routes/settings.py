@@ -141,15 +141,21 @@ def index():
             from services import elevation
             if form.get('terrainSource') in elevation.SOURCES:
                 db.execute('UPDATE Settings SET terrainSource=? WHERE id=1', [form['terrainSource']])
-            if form.get('terrainKeep') in ('0', '1'):
-                db.execute('UPDATE Settings SET terrainKeep=? WHERE id=1', [int(form['terrainKeep'])])
             cols = current.keys() if current else ()
-            was_kept = 'terrainKeep' not in cols or current['terrainKeep'] != 0
+            was_mode = current['terrainKeep'] if 'terrainKeep' in cols else elevation.KEEP_ALL
+            was_recent = current['terrainKeepRecent'] if 'terrainKeepRecent' in cols else elevation.KEEP_RECENT_DEFAULT
+            mode = int(form['terrainKeep']) if form.get('terrainKeep') in ('0', '1', '2') else was_mode
+            recent = was_recent
+            if mode == elevation.KEEP_RECENT and form.get('terrainKeepRecent', '').strip().isdigit():
+                recent = min(max(int(form['terrainKeepRecent']), 1), elevation.KEEP_RECENT_MAX)
+            db.execute('UPDATE Settings SET terrainKeep=?, terrainKeepRecent=? WHERE id=1', [mode, recent])
+            was_kept = was_mode not in (elevation.KEEP_NONE, elevation.KEEP_RECENT)
+            keep = mode not in (elevation.KEEP_NONE, elevation.KEEP_RECENT)
             was_on = bool(current and current['elevationCheckOptIn'] and 'terrainSource' in cols and current['terrainSource'] == 'glo30')
             now_on = bool(form.get('elevationCheckOptIn')) and form.get('terrainSource') == 'glo30'
-            keep = form['terrainKeep'] != '0' if form.get('terrainKeep') in ('0', '1') else was_kept
             fetch_squares = now_on and keep and not (was_on and was_kept)     # just turned on, or just chosen to keep them
-            drop_squares = not keep and was_kept                              # no longer kept: those here go now
+            # no longer all kept, or fewer: those here go now, but for the latest activities' when keeping those
+            drop_squares = not keep and (mode, recent) != (was_mode, was_recent)
         if 'favouritesShown' in form:                   # the Display card, the only form with it: no box ticked posts no favourite
             from services import favourites
             favourites.save(db, request.form.getlist('favourite'))
@@ -170,9 +176,10 @@ def index():
             _queue_squares(db)
         if 'elevationCheckOptInShown' in form and drop_squares:
             _drop_squares(db)
-        if 'elevationCheckOptInShown' in form and now_on and not keep and not (was_on and not was_kept):
-            flash('Check on the Import page downloads each terrain square as it needs it, and deletes it once its activities are checked.',
-                  'success')
+        if 'elevationCheckOptInShown' in form and now_on and not keep and not (was_on and (mode, recent) == (was_mode, was_recent)):
+            flash('Check on the Import page downloads each terrain square as it needs it, and deletes it once its activities are checked'
+                  + (f', keeping those your latest {recent} activit{"ies" if recent != 1 else "y"} pass through.'
+                     if mode == elevation.KEEP_RECENT else '.'), 'success')
         if current and (current['units'] or 'imperial') != units:     # the "looks wrong" reasons are stored as text: re-word them in the new units
             from flask import g
             from services import sanity
@@ -344,8 +351,10 @@ def _terrain_state(s):
     st = dem_tiles.status()
     job = jobs.last(get_db(), 'dem_tiles')
     source = s['terrainSource'] if s and 'terrainSource' in s.keys() and s['terrainSource'] in elevation.SOURCES else elevation.SOURCES[0]
-    keep = not (s and 'terrainKeep' in s.keys() and s['terrainKeep'] == 0)
-    return {'source': source, 'keep': keep, 'free': downloads.size_text(st['free']),
+    mode = s['terrainKeep'] if s and 'terrainKeep' in s.keys() and s['terrainKeep'] in (0, 1, 2) else elevation.KEEP_ALL
+    recent = s['terrainKeepRecent'] if s and 'terrainKeepRecent' in s.keys() and s['terrainKeepRecent'] else elevation.KEEP_RECENT_DEFAULT
+    return {'source': source, 'keep': mode == elevation.KEEP_ALL, 'mode': mode, 'recent': recent, 'recent_max': elevation.KEEP_RECENT_MAX,
+            'free': downloads.size_text(st['free']),
             'spare': downloads.size_text(st['spare']), 'short': st['free'] < st['spare'] + dem_tiles.SQUARE_MAX,
             'count': st['count'], 'size': downloads.size_text(st['bytes']) if st['bytes'] else None,
             'sea': st['sea'], 'partial': st['partial'], 'job': job, 'progress': (job or {}).get('progress') or {},
@@ -367,13 +376,24 @@ def _squares_busy(db):
 
 
 def _drop_squares(db):
-    """Not keeping the squares any more: delete those here, unless a job is using them (a check deletes them itself as it finishes)."""
-    from services import dem_tiles, downloads
-    st = dem_tiles.status()
-    if not st['count'] or _squares_busy(db):
+    """Not keeping all the squares any more: delete those here, but for those the latest activities pass through when keeping them
+    (elevation.recent_squares), unless a job is using them (a check deletes them itself as it finishes)."""
+    from services import dem_tiles, downloads, elevation, whose
+    if not dem_tiles.on_disk() or _squares_busy(db):
         return
-    dem_tiles.remove(dem_tiles.on_disk())
-    flash(f'Deleted the {st["count"]} terrain square{"s" if st["count"] != 1 else ""} kept here ({downloads.size_text(st["bytes"])}).', 'success')
+    rid = whose.rider_id()
+    kept = elevation.recent_squares(db, rid) if rid is not None else set()
+    gone = dem_tiles.on_disk() - kept
+    if not gone:
+        return
+    freed = dem_tiles.remove(gone)
+    n, left = len(gone), len(dem_tiles.on_disk())
+    if left:
+        recent = elevation.terrain_keep_recent(db)
+        flash(f'Deleted {n} terrain square{"s" if n != 1 else ""} ({downloads.size_text(freed)}), keeping the {left} your latest {recent} '
+              f'activit{"ies" if recent != 1 else "y"} pass through.', 'success')
+    else:
+        flash(f'Deleted the {n} terrain square{"s" if n != 1 else ""} kept here ({downloads.size_text(freed)}).', 'success')
 
 
 @bp.route('/terrain/download', methods=['POST'])

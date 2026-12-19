@@ -63,7 +63,8 @@ CLEARED = {
     'address': ("this Headwind's outside address: the new one has its own", ('externalUrl', 'webhookSubId')),
     'Home Assistant and MQTT': ('two Headwinds would publish the same entities to the same broker', (r'mqtt\w+', r'ha[A-Z]\w*')),
     'Garmin': ("this Headwind's Garmin account, its sign-in and how far its sync has got", (r'garmin\w+',)),
-    'terrain lookup': ("the opt-in belongs to this Headwind; ask again before the new one looks up terrain", (r'elevation\w*', 'terrainSource', 'terrainKeep')),
+    'terrain lookup': ("the opt-in belongs to this Headwind; ask again before the new one looks up terrain",
+                       (r'elevation\w*', 'terrainSource', r'terrainKeep\w*')),
     'keys and servers': ("API keys, the AI, notification, mail and place search servers: this Headwind's accounts", (
         'openaiKey', 'claudeKey', 'thunderforestKey', 'osMapsKey', 'ollamaUrl', 'ntfyUrl', 'ntfyToken', r'smtp\w+', 'placeSearch')),
 }
