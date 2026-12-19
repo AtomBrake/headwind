@@ -7,7 +7,12 @@ A check that finds nothing keeps nothing but its row. A flagged one keeps the te
 (then it's streams['altitude'], and the recording is in streams['altitudeRecorded'] for undo) or dismissed. Applied to the stretches only
 (elevationSource 'patched'), the altitude is the recording with those stretches replaced, and altitudeGround stays, so undoing it offers both
 again. Neither extra stream goes to
-friends (EXTRA_STREAMS, routes/friends.py feed)."""
+friends (EXTRA_STREAMS, routes/friends.py feed).
+
+A climb waiting for an answer is warned of as uplift days are: the dashboard's "Climbs to check" (review_count), the activity lists' Climb
+filter (review_sql, services/activity_filters) and a question at the top of the activity's page. Once its heights change (apply, revert),
+the activity is looked at again for an uplift day (services/uplift) and against the "looks wrong" limits (services/sanity), which both read
+them: _heights_changed."""
 import json
 import logging
 import math
@@ -467,6 +472,7 @@ def inspect(db, activity_id, rider_id):
         _streams.save(db, activity_id, streams)
     elif streams.pop('altitudeGround', None) is not None:                  # from an earlier check that flagged it
         _streams.save(db, activity_id, streams)
+    _guess_uplift(db, activity_id)
     db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
                   VALUES (?, ?, ?, NULL, datetime('now'))
                   ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=excluded.result, error=NULL, checkedAt=excluded.checkedAt''',
@@ -661,6 +667,46 @@ def _backfill_by_square(db, rider_id, on_each=None):
     return done, failed
 
 
+def review_sql(alias='a'):
+    """SQL true for an activity whose climb looks wrong against the map and hasn't been answered (fixed, or kept as recorded)."""
+    return f"EXISTS (SELECT 1 FROM ActivityElevationCheck c WHERE c.activityId = {alias}.id AND c.status = 'review')"
+
+
+def review_count(db, rider_id):
+    """How many of the rider's activities have a climb waiting for an answer: the dashboard's "Climbs to check"."""
+    import sqlite3
+    try:
+        return db.execute(f'SELECT COUNT(*) FROM Activity a WHERE a.riderId = ? AND {review_sql("a")}', [rider_id]).fetchone()[0]
+    except sqlite3.OperationalError:                   # a bare database with no ActivityElevationCheck table yet
+        return 0
+
+
+def _guess_uplift(db, activity_id):
+    """Saving an activity's streams drops its uplift guess (services/uplift UpliftGuess triggers): make it again from the streams as they are
+    now, so it stays on the dashboard's "Uplift days to check" (or comes off it) without waiting for the next start. Does not commit."""
+    import sqlite3
+    from services import uplift
+    try:
+        uplift.note(db, activity_id)
+    except sqlite3.OperationalError:                   # a bare database with no UpliftGuess table
+        pass
+
+
+def _heights_changed(db, activity_id):
+    """The heights in use are new (apply, revert), and with them the climb (Activity.totalElevationGain, written as the recorded one): the
+    activity is looked at again for an uplift day, and against the "looks wrong" limits, which both read them. An uplift day keeps the lifts
+    the athlete ticked, and its figures are worked out again from the new heights (uplift.refresh); one not yet answered is guessed again, so a
+    barometer's spike that climbed like a lift no longer offers it, and a real lift the spike hid does. Does not commit."""
+    from services import sanity, uplift
+    row = db.execute('SELECT uplift FROM Activity WHERE id=?', [activity_id]).fetchone()
+    if not row:
+        return
+    if row['uplift'] == 1:
+        uplift.refresh(db, activity_id, fresh=('totalElevationGain',))
+    _guess_uplift(db, activity_id)
+    sanity.flag(db, activity_id)
+
+
 def pending(db, rider_id):
     rows = db.execute('''SELECT c.activityId, c.status, c.result, c.error, c.checkedAt, a.name, a.sportType, a.startDateLocal,
                                 a.totalElevationGain, a.elevationSource
@@ -693,6 +739,7 @@ def dismiss(db, activity_id, rider_id):
     streams = _streams.load(db, activity_id)
     if streams.pop('altitudeGround', None) is not None:
         _streams.save(db, activity_id, streams)
+        _guess_uplift(db, activity_id)
     db.commit()
     return True
 
@@ -731,8 +778,11 @@ def apply(db, activity_id, rider_id, stretches_only=False):
         if source == 'ground':
             streams.pop('altitudeGround', None)                          # it's the altitude now; revert puts it back
         _streams.save(db, activity_id, streams)                          # a patch keeps it: undone, both choices stand again
-        db.execute("""UPDATE Activity SET elevationGainRecorded=totalElevationGain, totalElevationGain=?, elevationSource=?
-                      WHERE id=? AND riderId=?""", [climb, source, activity_id, rider_id])
+        from services import uplift
+        was = uplift.recorded(db.execute('SELECT * FROM Activity WHERE id=?', [activity_id]).fetchone())['totalElevationGain']
+        db.execute("""UPDATE Activity SET elevationGainRecorded=?, totalElevationGain=?, elevationSource=?
+                      WHERE id=? AND riderId=?""", [was, climb, source, activity_id, rider_id])     # an uplift day's as recorded, lifts and all
+        _heights_changed(db, activity_id)
     db.execute("UPDATE ActivityElevationCheck SET status='applied' WHERE activityId=?", [activity_id])
     from services import duplicates
     duplicates.rebuild_derived(db, activity_id)
@@ -756,6 +806,7 @@ def revert(db, activity_id, rider_id):
     _streams.save(db, activity_id, streams)
     db.execute("""UPDATE Activity SET totalElevationGain=elevationGainRecorded, elevationGainRecorded=NULL, elevationSource='recorded'
                   WHERE id=? AND riderId=?""", [activity_id, rider_id])
+    _heights_changed(db, activity_id)
     db.execute("UPDATE ActivityElevationCheck SET status='review' WHERE activityId=?", [activity_id])
     from services import duplicates
     duplicates.rebuild_derived(db, activity_id)

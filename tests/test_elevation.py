@@ -460,3 +460,101 @@ def test_the_activity_page_offers_to_fix_the_stretches(app, client, monkeypatch)
     assert 'Heights partly from the map' in page and '(partly from the map)' in page
     assert client.post('/activities/run1/elevation/revert').status_code == 302
     assert 'Fix that stretch' in client.get('/activities/run1').get_data(as_text=True)
+
+
+# --- Warned of as uplift days are, and looked at again for one once the heights change ----------------------------------------------------
+
+def _guess(db, activity_id):
+    row = db.execute('SELECT suggest FROM UpliftGuess WHERE activityId=?', [activity_id]).fetchone()
+    return row[0] if row else None
+
+
+def _with_ground(db, activity_id, ground, ground_gain):
+    streams = _streams.load(db, activity_id)
+    streams['altitudeGround'] = {'data': ground}
+    _streams.save(db, activity_id, streams)
+    db.execute("INSERT INTO ActivityElevationCheck (activityId, status, result) VALUES (?, 'review', ?)",
+               [activity_id, json.dumps({'ground_gain_m': ground_gain})])
+    db.commit()
+
+
+def test_spikes_that_climbed_like_lifts_stop_offering_an_uplift_day_once_fixed(db, monkeypatch):
+    from services import uplift
+    from tests.test_uplift import UPLIFT_DAY, add
+    add(db, 'spiky', UPLIFT_DAY)                          # a barometer's jumps: 300 m up in minutes, three times, where the ground is flat
+    uplift.note(db, 'spiky')
+    db.commit()
+    assert uplift.pending(db, 1) == 1
+    monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [100.0] * len(points))
+    assert elevation.inspect(db, 'spiky', 1)['status'] == 'review'
+    assert _guess(db, 'spiky') == 1                       # saving the ground's profile didn't lose the guess
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+
+    assert elevation.apply(db, 'spiky', 1)
+    assert _guess(db, 'spiky') == 0 and uplift.pending(db, 1) == 0
+    assert elevation.revert(db, 'spiky', 1)
+    assert _guess(db, 'spiky') == 1 and uplift.pending(db, 1) == 1
+    assert elevation.dismiss(db, 'spiky', 1)              # kept as recorded: still offered
+    assert _guess(db, 'spiky') == 1
+
+
+def test_an_uplift_days_figures_are_worked_out_again_from_the_new_heights(db, monkeypatch):
+    from services import uplift
+    from tests.test_uplift import UPLIFT_DAY, add
+    s = add(db, 'park', UPLIFT_DAY)                       # recorded climb 900 m, all of it on the lifts
+    spans = [(c['t0'], c['t1']) for c in uplift.climbs(s, 'MountainBikeRide') if c['lift']]
+    uplift.apply(db, 'park', spans)
+    before = dict(db.execute("SELECT * FROM Activity WHERE id='park'").fetchone())
+    ground = [v * 2 / 3 for v in s['altitude']['data']]                # the map's lifts climb 200 m, not 300
+    _with_ground(db, 'park', ground, 600)
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+
+    assert elevation.apply(db, 'park', 1)
+    r = db.execute("SELECT * FROM Activity WHERE id='park'").fetchone()
+    assert r['uplift'] == 1 and json.loads(r['upliftSpans']) == [list(x) for x in spans]      # the athlete's lifts stand
+    assert r['elevationGainRecorded'] == 900.0                          # what was recorded, lifts and all, not the figure without them
+    assert json.loads(r['upliftRaw'])['totalElevationGain'] == 600      # the map's climb is the one the lifts come off now
+    assert r['totalElevationGain'] < 20 and r['movingTime'] == before['movingTime']
+
+    assert elevation.revert(db, 'park', 1)
+    r = db.execute("SELECT * FROM Activity WHERE id='park'").fetchone()
+    assert {c: r[c] for c in uplift.COLUMNS} == {c: before[c] for c in uplift.COLUMNS}
+    assert json.loads(r['upliftRaw'])['totalElevationGain'] == 900.0
+
+
+def test_a_climb_that_looked_wrong_is_checked_again_once_fixed(db, monkeypatch):
+    add_activity(db, altitude=[100.0 + i * 200 for i in range(8)], gain=1400)
+    db.execute("UPDATE Activity SET distance=2000, movingTime=600, elapsedTime=600, averageSpeed=3.33, maxSpeed=6 WHERE id='a'")
+    from services import sanity
+    assert 'climb of' in sanity.flag(db, 'a')
+    check_row(db, 'a', ground_gain=40)
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+
+    assert elevation.apply(db, 'a', 1)
+    assert db.execute("SELECT flagReason FROM Activity WHERE id='a'").fetchone()[0] is None
+
+
+def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monkeypatch):
+    with app.app_context():
+        d = database.get_db()
+        d.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
+        d.commit()
+        assert elevation.review_count(d, 1) == 0
+        monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
+        assert elevation.review_count(d, 1) == 1
+
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert 'Climbs to check' in page and '1 activity climbs far from what the ground does' in page and 'climb=check' in page
+    page = client.get('/activities?climb=check').get_data(as_text=True)
+    assert 'Canal run' in page and "Activities whose climb is far from the ground's" in page
+    page = client.get('/activities/run1').get_data(as_text=True)
+    card = page[page.index('id="elevationCard"'):]
+    assert 'var(--warning-soft)' in card[:200]
+    assert page.index('id="elevationCard"') < page.index('id="friendCard"' if 'friendCard' in page else '<!-- Weather -->')
+
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+    client.post('/activities/run1/elevation/apply')
+    assert 'Climbs to check' not in client.get('/dashboard').get_data(as_text=True)
+    assert 'Canal run' not in client.get('/activities?climb=check').get_data(as_text=True)
+    assert 'Canal run' in client.get('/activities?climb=map').get_data(as_text=True)
