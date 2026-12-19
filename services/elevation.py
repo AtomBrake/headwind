@@ -4,14 +4,16 @@ Only route builder lookups (planner GPX export, Garmin courses) pass no db and s
 the activity checks, which can ask for thousands of points, and a big check must not leave route exports without heights.
 
 A check that finds nothing keeps nothing but its row. A flagged one keeps the terrain profile in streams['altitudeGround'] until it's applied
-(then it's streams['altitude'], and the recording is in streams['altitudeRecorded'] for undo) or dismissed. Neither extra stream goes to
+(then it's streams['altitude'], and the recording is in streams['altitudeRecorded'] for undo) or dismissed. Applied to the stretches only
+(elevationSource 'patched'), the altitude is the recording with those stretches replaced, and altitudeGround stays, so undoing it offers both
+again. Neither extra stream goes to
 friends (EXTRA_STREAMS, routes/friends.py feed)."""
 import json
 import logging
 import math
 import statistics
 import time
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timezone
 
 import requests
@@ -25,6 +27,16 @@ BATCH_SIZE = 100
 NOISE_M = 3
 MAX_DAILY_REQUESTS = 500
 MIN_TERRAIN_COVERAGE = 0.8
+
+# Stretches where the recording leaves the ground (bad_stretches): a barometer's spike, a wrong height at the start while the device settles, a
+# jump. Tuned on 1,800 real activities and a 23 km ride whose recording reached 920 m where the ground stayed under 530 m.
+LEAVE_M = 40            # recorded minus ground moves this far from its local level...
+REJOIN_M = 10           # ...and the stretch runs out to where it's back within this
+BASELINE_M = 2000       # the local level: the median offset this far either side (a barometer drifts slowly with the weather)
+MERGE_M = 300           # stretches closer together than this are one
+EXTRA_M = 50            # the recording climbs or descends at least this much more than the ground over it (as the whole check's 50 m)
+DEEP_M = 100            # mid-activity, a recording below the ground counts only this deep: the map is a surface model, which reads the
+                        # tops of trees, and averages over 30-90 m, so it misses a narrow wooded valley the road really drops into
 
 
 class ElevationLookupError(RuntimeError):
@@ -229,6 +241,84 @@ def _interpolate(x, points):
     return y0 if x1 == x0 else y0 + (y1 - y0) * (x - x0) / (x1 - x0)
 
 
+def _baseline(sample_d, offsets, trusted):
+    """The median offset within BASELINE_M either side, from the trusted samples (all of them where none nearby are)."""
+    out = []
+    for d in sample_d:
+        lo, hi = bisect_left(sample_d, d - BASELINE_M), bisect_right(sample_d, d + BASELINE_M)
+        near = [o for o, t in zip(offsets[lo:hi], trusted[lo:hi]) if t]
+        out.append(statistics.median(near or offsets[lo:hi]))
+    return out
+
+
+def bad_stretches(sample_d, recorded, ground):
+    """Where the recording leaves the ground: [{'start_m', 'end_m', 'peak_m', 'extra_m'}] on the samples (distance along, recorded and ground
+    heights at each). start_m and end_m are the trusted samples either side, where a patch meets the recording; peak_m is how far it strays
+    (above the ground when positive), extra_m how much more it climbs or descends there than the ground does.
+
+    The level it strays from is local, so a barometer's slow drift with the weather isn't a stretch: first the whole activity's median offset,
+    then the median within BASELINE_M of each sample, from the samples within 2 x REJOIN_M of the first (so a spike doesn't lift its own level)."""
+    n = len(sample_d)
+    if n < 3 or len(recorded) != n or len(ground) != n:
+        return []
+    offsets = [r - g for r, g in zip(recorded, ground)]
+    middle = statistics.median(offsets)
+    level = _baseline(sample_d, offsets, [abs(o - middle) <= 2 * REJOIN_M for o in offsets])
+    excess = [o - b for o, b in zip(offsets, level)]
+    runs, i = [], 0
+    while i < n:
+        if abs(excess[i]) < LEAVE_M:
+            i += 1
+            continue
+        a = b = i
+        while a > 0 and abs(excess[a - 1]) > REJOIN_M:
+            a -= 1
+        while b < n - 1 and abs(excess[b + 1]) > REJOIN_M:
+            b += 1
+        if runs and sample_d[a] - sample_d[runs[-1][1]] <= MERGE_M:
+            a = runs.pop()[0]
+        runs.append((a, b))
+        i = b + 1
+    out = []
+    for a, b in runs:
+        lo, hi = max(0, a - 1), min(n - 1, b + 1)
+        peak = max(excess[a:b + 1], key=abs)
+        if peak < 0 and lo < a and hi > b and -peak < DEEP_M:
+            continue                                    # mid-activity and below the ground, not deep: the map is likelier wrong
+        rg, rl = _gain_loss(recorded[lo:hi + 1])
+        gg, gl = _gain_loss(ground[lo:hi + 1])
+        extra = max(rg - gg, rl - gl)
+        if extra >= EXTRA_M:
+            out.append({'start_m': round(sample_d[lo], 1), 'end_m': round(sample_d[hi], 1), 'peak_m': round(peak, 1), 'extra_m': round(extra, 1)})
+    return out
+
+
+def patch_stretches(distances, recorded, ground, stretches):
+    """The recorded heights with each stretch replaced by the ground's, shifted to meet the recording at both ends (moving evenly from the
+    offset at one end to the other's). A stretch from the very start or to the very end has no trusted point there: it takes the other end's."""
+    out = list(recorded)
+    last = len(distances) - 1
+    for s in stretches:
+        li = min(last, bisect_left(distances, s['start_m']))
+        rj = max(li, bisect_right(distances, s['end_m']) - 1)
+        from_start, to_end = s['start_m'] <= distances[0], s['end_m'] >= distances[-1]
+        i = 0 if from_start else li + 1
+        j = last if to_end else rj - 1
+        if j < i:
+            continue
+        o1 = recorded[li] - ground[li]
+        o2 = recorded[rj] - ground[rj]
+        if from_start:
+            o1 = o2
+        if to_end:
+            o2 = o1
+        span = distances[rj] - distances[li]
+        for k in range(i, j + 1):
+            w = (distances[k] - distances[li]) / span if span > 0 else 0
+            out[k] = round(ground[k] + o1 * (1 - w) + o2 * w, 1)
+    return out
+
+
 def _terrain_report(streams, hider, db=None):
     coords = _coordinates(streams)
     if len(coords) < 2 or any(not isinstance(p, (list, tuple)) or len(p) < 2 for p in coords):
@@ -258,8 +348,9 @@ def _terrain_report(streams, hider, db=None):
                 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in recorded_raw) else None)
     terrain_at_samples = [_interpolate(d, known) for d, _ in samples]
     ground_gain, ground_loss = _gain_loss(terrain_at_samples)
-    recorded_gain = recorded_loss = None
+    recorded_gain = recorded_loss = patched_gain = patched_loss = None
     median_offset = None
+    stretches = []
     reasons = []
     if recorded is None:
         reasons.append('missing_recorded_altitude')
@@ -279,8 +370,21 @@ def _terrain_report(streams, hider, db=None):
         if recorded_loss is not None and abs(recorded_loss - ground_loss) >= 50 and \
                 abs(recorded_loss - ground_loss) / max(recorded_loss, ground_loss, 1) > 0.25:
             reasons.append('large_descent_difference')
+        if not {'recorded_altitude_flat', 'recorded_altitude_all_zero'} & set(reasons):
+            # on the samples with terrain only: a gap (a privacy zone) is interpolated on both sides, so it can't be a stretch
+            known_d = {d for d, _ in known}
+            on = [k for k, (d, _) in enumerate(samples) if d in known_d]
+            stretches = bad_stretches([samples[k][0] for k in on], [recorded_at_samples[k] for k in on], [terrain_at_samples[k] for k in on])
+            if stretches:
+                reasons.append('recording_left_the_ground')
+                patched = patch_stretches(distances, recorded, ground, stretches)
+                patched_points = list(zip(distances, patched))
+                patched_gain, patched_loss = _gain_loss([_interpolate(d, patched_points) for d, _ in samples])
 
     result = {
+        'stretches': stretches,                          # where the recording left the ground, to replace only those
+        'patched_gain_m': patched_gain,
+        'patched_loss_m': patched_loss,
         'recorded_gain_m': recorded_gain,
         'recorded_loss_m': recorded_loss,
         'ground_gain_m': ground_gain,
@@ -431,7 +535,9 @@ def dismiss(db, activity_id, rider_id):
     return True
 
 
-def apply(db, activity_id, rider_id):
+def apply(db, activity_id, rider_id, stretches_only=False):
+    """Use the ground's heights: all of them ('ground'), or with stretches_only only where the recording left the ground ('patched', the rest
+    as recorded). What was recorded is kept in altitudeRecorded, and its climb in elevationGainRecorded, for revert. Commits."""
     check = db.execute('''SELECT c.result, c.status, a.totalElevationGain, a.elevationSource
                           FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
                           WHERE c.activityId=? AND a.riderId=?''', [activity_id, rider_id]).fetchone()
@@ -445,14 +551,26 @@ def apply(db, activity_id, rider_id):
     if result.get('ground_gain_m') is None:
         raise ValueError('The checked terrain profile has no climb estimate')
     recorded = (streams.get('altitude') or {}).get('data')
-    if check['elevationSource'] != 'ground':
+    if stretches_only:
+        if not result.get('stretches') or result.get('patched_gain_m') is None:
+            raise ValueError('This check found no stretches to replace')
+        coords = _coordinates(streams)
+        if not recorded or len(recorded) != len(ground) or len(coords) != len(ground):
+            raise ValueError('The recorded heights no longer match the checked track')
+        distances = _distances([(float(p[0]), float(p[1])) for p in coords], streams)
+        heights, climb, source = patch_stretches(distances, [float(v) for v in recorded], ground, result['stretches']), \
+            result['patched_gain_m'], 'patched'
+    else:
+        heights, climb, source = ground, result['ground_gain_m'], 'ground'
+    if check['elevationSource'] == 'recorded':
         if recorded is not None:
             streams['altitudeRecorded'] = streams['altitude']
-        streams['altitude'] = {**(streams.get('altitude') or {}), 'data': ground}
-        streams.pop('altitudeGround', None)                              # it's the altitude now; revert puts it back
-        _streams.save(db, activity_id, streams)
-        db.execute("""UPDATE Activity SET elevationGainRecorded=totalElevationGain, totalElevationGain=?, elevationSource='ground'
-                      WHERE id=? AND riderId=?""", [result['ground_gain_m'], activity_id, rider_id])
+        streams['altitude'] = {**(streams.get('altitude') or {}), 'data': heights}
+        if source == 'ground':
+            streams.pop('altitudeGround', None)                          # it's the altitude now; revert puts it back
+        _streams.save(db, activity_id, streams)                          # a patch keeps it: undone, both choices stand again
+        db.execute("""UPDATE Activity SET elevationGainRecorded=totalElevationGain, totalElevationGain=?, elevationSource=?
+                      WHERE id=? AND riderId=?""", [climb, source, activity_id, rider_id])
     db.execute("UPDATE ActivityElevationCheck SET status='applied' WHERE activityId=?", [activity_id])
     from services import duplicates
     duplicates.rebuild_derived(db, activity_id)
@@ -461,15 +579,16 @@ def apply(db, activity_id, rider_id):
 
 
 def revert(db, activity_id, rider_id):
+    """Back to the recorded heights and climb; the suggestion stands again, to apply either way or dismiss. Commits."""
     row = db.execute('''SELECT elevationSource, elevationGainRecorded FROM Activity
                         WHERE id=? AND riderId=?''', [activity_id, rider_id]).fetchone()
-    if not row or row['elevationSource'] != 'ground':
+    if not row or row['elevationSource'] not in ('ground', 'patched'):
         return False
     streams = _streams.load(db, activity_id)
     recorded = streams.pop('altitudeRecorded', None)
-    ground = streams.pop('altitude', None)
-    if ground and (ground.get('data') if isinstance(ground, dict) else None):
-        streams['altitudeGround'] = {'data': ground['data']}             # the suggestion stands again, to apply or dismiss
+    in_use = streams.pop('altitude', None)
+    if row['elevationSource'] == 'ground' and in_use and (in_use.get('data') if isinstance(in_use, dict) else None):
+        streams['altitudeGround'] = {'data': in_use['data']}             # a patch left altitudeGround where it was
     if recorded is not None:
         streams['altitude'] = recorded
     _streams.save(db, activity_id, streams)

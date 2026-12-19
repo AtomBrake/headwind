@@ -307,7 +307,7 @@ def resolve(db, ride_id, choice):
         sets['caloriesRaw'], sets['calories'] = pair(act['calories'])
     if not sets:
         return False
-    if choice == 'replace' and saved['elevationSource'] == 'ground' and sets.keys() & {'streams', 'totalElevationGain'}:
+    if choice == 'replace' and saved['elevationSource'] != 'recorded' and sets.keys() & {'streams', 'totalElevationGain'}:
         from services import elevation
         if 'streams' in sets:
             sets['streams'] = elevation.reset_import_correction(db, ride_id, sets['streams'])

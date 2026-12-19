@@ -329,7 +329,7 @@ def detail(rid):
     avg_mps = activity['averageSpeed'] or ((activity['distance'] or 0) / activity['movingTime'] if activity['movingTime'] else None)   # a phone walk stores none
     try:                                                # a Strava export's climb taken in place of the file's impossible one (import_rides._strava_climb_if_impossible)
         raw = json.loads(activity['rawData'] or '{}')
-        file_climb = raw.get('fileClimb') if raw.get('fileClimb') is not None and activity['elevationSource'] != 'ground' and \
+        file_climb = raw.get('fileClimb') if raw.get('fileClimb') is not None and activity['elevationSource'] == 'recorded' and \
             activity['totalElevationGain'] == raw.get('stravaClimb') else None
         file_moving = raw.get('fileMoving') if activity['movingTime'] == activity['elapsedTime'] else None     # "Use the elapsed time" (sanity.use_elapsed_time)
     except (ValueError, TypeError, AttributeError):
@@ -424,15 +424,18 @@ def set_weather(rid):
 
 @bp.route('/<rid>/elevation/apply', methods=['POST'])
 def apply_elevation(rid):
-    """Apply a reviewed terrain profile while keeping the original altitude stream and recorded climb for undo."""
+    """Apply a reviewed terrain profile while keeping the original altitude stream and recorded climb for undo: all of it, or with
+    only=stretches just where the recording left the ground."""
     from services import elevation
+    stretches_only = request.form.get('only') == 'stretches'
     try:
-        changed = elevation.apply(get_db(), rid, whose.rider_id())
+        changed = elevation.apply(get_db(), rid, whose.rider_id(), stretches_only=stretches_only)
     except ValueError as exc:
         abort(409, str(exc))
     if not changed:
         abort(409, 'There is no map climb waiting for an answer')
-    flash('Using the ground\'s heights. What was recorded is kept.', 'success')
+    flash('Fixed where the recording left the ground. What was recorded is kept.' if stretches_only else
+          'Using the ground\'s heights. What was recorded is kept.', 'success')
     return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
 
 

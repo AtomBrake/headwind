@@ -293,3 +293,170 @@ def test_the_pages_show_a_flagged_climb_and_its_answers(app, client, monkeypatch
     assert client.post('/activities/run1/elevation/keep').status_code == 302
     assert 'This climb looks wrong' not in client.get('/activities/run1').get_data(as_text=True)
     assert 'Check climbs against the map' in client.get('/settings/').get_data(as_text=True)
+
+
+# --- Where the recording leaves the ground: fix only those stretches ---------------------------------------------------------------------
+
+def _hills(d):
+    """A rolling ground: 60 m hills every 3 km."""
+    import math
+    return 200 + 30 * math.sin(d / 3000 * 2 * math.pi)
+
+
+def _samples(km=20, step=90.0):
+    return [i * step for i in range(int(km * 1000 / step) + 1)]
+
+
+def test_a_spike_is_a_stretch_and_a_slow_drift_is_not():
+    sd = _samples()
+    ground = [_hills(d) for d in sd]
+    recorded = [g + 5 + d / 1000 * 1.5                              # a barometer drifting 30 m over 20 km with the weather
+                + (300 if 8000 <= d <= 9000 else 0) for g, d in zip(ground, sd)]
+
+    stretches = elevation.bad_stretches(sd, recorded, ground)
+
+    assert len(stretches) == 1
+    s = stretches[0]
+    assert 7800 < s['start_m'] < 8000 and 9000 < s['end_m'] < 9200     # from the trusted sample before to the one after
+    assert s['peak_m'] > 250 and s['extra_m'] > 250
+
+
+def test_a_shallow_dip_below_the_ground_mid_activity_is_left_alone():
+    """The map reads tree tops and averages over 30-90 m: a narrow wooded valley the road drops into is lower than the map says."""
+    sd = _samples()
+    ground = [_hills(d) for d in sd]
+    dip = [g - (60 if 8000 <= d <= 8400 else 0) for g, d in zip(ground, sd)]
+    deep = [g - (150 if 8000 <= d <= 9000 else 0) for g, d in zip(ground, sd)]
+
+    assert elevation.bad_stretches(sd, dip, ground) == []
+    assert len(elevation.bad_stretches(sd, deep, ground)) == 1
+
+
+def test_a_wrong_height_at_the_start_is_a_stretch_whichever_way():
+    """A device starting at the wrong height and settling onto the right one over the first kilometre."""
+    sd = _samples()
+    ground = [_hills(d) for d in sd]
+    low = [g - max(0.0, 120 - d / 1000 * 120) for g, d in zip(ground, sd)]
+
+    stretches = elevation.bad_stretches(sd, low, ground)
+
+    assert len(stretches) == 1 and stretches[0]['start_m'] == 0 and stretches[0]['peak_m'] < -100
+
+
+def test_patching_meets_the_recording_at_both_ends():
+    d = [i * 10.0 for i in range(101)]
+    ground = [100.0] * 101
+    recorded = [110.0] * 101
+    for k in range(40, 61):
+        recorded[k] = 500.0
+    patched = elevation.patch_stretches(d, recorded, ground, [{'start_m': 390.0, 'end_m': 610.0}])
+
+    assert patched[:40] == recorded[:40] and patched[61:] == recorded[61:]
+    assert patched[39] == 110.0 and patched[50] == 110.0 and patched[61] == 110.0
+
+    from_start = elevation.patch_stretches(d, [500.0] * 30 + [110.0] * 71, ground, [{'start_m': 0.0, 'end_m': 300.0}])
+    assert from_start[:30] == [110.0] * 30                         # no trusted point before it: the far end's offset
+
+
+def _spiky_streams(km=20):
+    """A track along a straight line, its distance stream every 100 m, recorded = the ground + 8 m with a 300 m spike at 8-9 km."""
+    n = km * 10 + 1
+    coords = [[51.5, -0.12 + i * 0.0009] for i in range(n)]
+    distance = [i * 100.0 for i in range(n)]
+    altitude = [round(_hills(d) + 8 + (300 if 8000 <= d <= 9000 else 0), 1) for d in distance]
+    return {'latlng': {'data': coords}, 'distance': {'data': distance}, 'altitude': {'data': altitude}}, coords
+
+
+def _ground_along(monkeypatch, coords):
+    span = coords[-1][1] - coords[0][1]
+    total = (len(coords) - 1) * 100.0
+    monkeypatch.setattr(elevation, 'fetch_elevation_m',
+                        lambda points, **kw: [_hills((p['lng'] - coords[0][1]) / span * total) for p in points])
+
+
+def test_a_spike_flags_an_activity_and_offers_the_patched_climb(monkeypatch):
+    streams, coords = _spiky_streams()
+    _ground_along(monkeypatch, coords)
+
+    result, _ = elevation._terrain_report(streams, None)
+
+    assert 'recording_left_the_ground' in result['reasons']
+    assert len(result['stretches']) == 1
+    assert result['recorded_gain_m'] - result['ground_gain_m'] > 250
+    assert abs(result['patched_gain_m'] - result['ground_gain_m']) < 10     # the rest of the recording follows the ground here
+
+
+def test_a_flat_recording_offers_no_stretches(monkeypatch):
+    streams, coords = _spiky_streams()
+    streams['altitude']['data'] = [0] * len(coords)
+    _ground_along(monkeypatch, coords)
+
+    result, _ = elevation._terrain_report(streams, None)
+
+    assert result['stretches'] == [] and result['patched_gain_m'] is None
+    assert 'recorded_altitude_flat' in result['reasons']
+
+
+def test_fixing_only_the_stretches_keeps_the_rest_and_can_be_undone(db, monkeypatch):
+    streams, coords = _spiky_streams()
+    db.execute('''INSERT INTO Activity (id, name, sportType, startDateLocal, totalElevationGain, riderId)
+                  VALUES ('s', 'Spiky ride', 'Ride', '2021-04-18T12:00:00', 900, 1)''')
+    _streams.save(db, 's', streams)
+    db.commit()
+    _ground_along(monkeypatch, coords)
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+    check = elevation.inspect(db, 's', 1)
+    assert check['status'] == 'review'
+    recorded = streams['altitude']['data']
+
+    assert elevation.apply(db, 's', 1, stretches_only=True)
+    row = db.execute("SELECT totalElevationGain, elevationGainRecorded, elevationSource FROM Activity WHERE id='s'").fetchone()
+    assert tuple(row) == (check['patched_gain_m'], 900.0, 'patched')
+    saved = _streams.load(db, 's')
+    altitude = saved['altitude']['data']
+    assert altitude[:70] == recorded[:70] and altitude[100:] == recorded[100:]      # as recorded outside 7.9-9.1 km
+    assert max(altitude[80:91]) < 260                                                # the spike is gone
+    assert saved['altitudeRecorded']['data'] == recorded
+    assert 'altitudeGround' in saved                                                 # undone, both answers stand again
+
+    assert elevation.revert(db, 's', 1)
+    row = db.execute("SELECT totalElevationGain, elevationGainRecorded, elevationSource FROM Activity WHERE id='s'").fetchone()
+    assert tuple(row) == (900.0, None, 'recorded')
+    saved = _streams.load(db, 's')
+    assert saved['altitude']['data'] == recorded and 'altitudeRecorded' not in saved and 'altitudeGround' in saved
+    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='s'").fetchone()[0] == 'review'
+
+    assert elevation.apply(db, 's', 1)                                               # then the ground's heights throughout
+    assert db.execute("SELECT elevationSource FROM Activity WHERE id='s'").fetchone()[0] == 'ground'
+
+
+def test_fixing_stretches_needs_a_check_that_found_some(db, monkeypatch):
+    add_activity(db, altitude=[100 + i for i in range(8)])
+    check_row(db, 'a')
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+
+    with pytest.raises(ValueError, match='no stretches'):
+        elevation.apply(db, 'a', 1, stretches_only=True)
+    assert db.execute("SELECT elevationSource FROM Activity WHERE id='a'").fetchone()[0] == 'recorded'
+
+
+def test_the_activity_page_offers_to_fix_the_stretches(app, client, monkeypatch):
+    streams, coords = _spiky_streams()
+    with app.app_context():
+        d = database.get_db()
+        d.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
+        _streams.save(d, 'run1', streams)
+        d.commit()
+        _ground_along(monkeypatch, coords)
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
+
+    page = client.get('/activities/run1').get_data(as_text=True)
+    assert 'the recording leaves the ground' in page and 'Fix that stretch' in page
+    assert 'Fix the stretches' in client.get('/import').get_data(as_text=True)
+
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+    assert client.post('/activities/run1/elevation/apply', data={'only': 'stretches'}).status_code == 302
+    page = client.get('/activities/run1').get_data(as_text=True)
+    assert 'Heights partly from the map' in page and '(partly from the map)' in page
+    assert client.post('/activities/run1/elevation/revert').status_code == 302
+    assert 'Fix that stretch' in client.get('/activities/run1').get_data(as_text=True)

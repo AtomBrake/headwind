@@ -970,7 +970,7 @@ def _store_ride(db, friend_id, rider_id, obj):
     vals[_SHARED_COLS.index('sportType')] = vals[_SHARED_COLS.index('type')] = sport     # the NDJSON routing key took 'type'
     if vals[_SHARED_COLS.index('streams')] in _streams.EMPTY:
         vals[_SHARED_COLS.index('streams')] = None                   # stored as none, so read back as None
-    if vals[_SHARED_COLS.index('elevationSource')] not in ('recorded', 'ground'):
+    if vals[_SHARED_COLS.index('elevationSource')] not in ('recorded', 'ground', 'patched'):
         vals[_SHARED_COLS.index('elevationSource')] = 'recorded'     # a friend on a Headwind before terrain checks sends none
     was =db.execute(f"SELECT {', '.join(_streams.sql() if c == 'streams' else c for c in _SHARED_COLS)} FROM Activity WHERE id=?",
                      [remote_id]).fetchone()
