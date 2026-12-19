@@ -1921,6 +1921,19 @@ def _step_35(db):
                 db.execute(f'ALTER TABLE {table} ADD COLUMN {col} REAL')
 
 
+def _step_36(db):
+    """Photos on the activity's map (services/photos.place): ActivityPhoto.lat and lng, where a photo is pinned, takenAt, when it was taken, and
+    placedBy, how it got there ('exif', 'time' or 'manual'). A photo brought over from upstream's rewrite takes the place it had there
+    (upstream_extras.bring_places), which its RidePhoto row still holds. An older Headwind ignores them, and pins nothing."""
+    from services import photos, upstream_extras
+    photos.ensure_schema(db)
+    have = {r[1] for r in db.execute('PRAGMA table_info(ActivityPhoto)').fetchall()}
+    for col, kind in (('lat', 'REAL'), ('lng', 'REAL'), ('takenAt', 'TEXT'), ('placedBy', 'TEXT')):
+        if col not in have:
+            db.execute(f'ALTER TABLE ActivityPhoto ADD COLUMN {col} {kind}')
+    upstream_extras.bring_places(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1998,6 +2011,7 @@ STEPS = (
     (_step_33, False),
     (_step_34, False),
     (_step_35, False),
+    (_step_36, False),
 )
 LATEST = len(STEPS)
 

@@ -4,8 +4,8 @@ and the other repairs bring it up to date as they do upstream's 0.5.
 
 * Photos on an activity: upstream's RidePhoto rows and their files, rideimg/rp_<hex>.jpg and rp_<hex>_t.jpg, become ActivityPhoto rows with
   the files act_<hex>.jpg and act_<hex>_t.jpg (services/photos.py). Upstream already saved them as EXIF-free JPEGs and thumbnails, so the
-  files are linked under the new name (copied where a link can't be made), not decoded again. The caption comes too; where on the map a
-  photo was placed doesn't, as photos aren't placed here.
+  files are linked under the new name (copied where a link can't be made), not decoded again. The caption comes too, and where on
+  the map the photo was placed (bring_places).
 * Faults (RideFault: a puncture, a snapped chain), which have no list of their own here: each goes into its activity's notes as a line, much
   as upstream wrote it into the bike's service log (that entry, for a fault on an activity with a bike, comes across as it is; a fault on one
   without a bike had none, and would otherwise be lost from sight).
@@ -120,7 +120,33 @@ def _photos(db, db_path):
         db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position) VALUES (?,?,?,?,?)',
                    [act_id, name, (p['caption'] or '').strip()[:photos.MAX_CAPTION] or None, key, photos.next_position(db, act_id)])
         moved += 1
+    if moved:
+        bring_places(db)
     return moved, missing, gone
+
+
+def bring_places(db):
+    """Where on the map each photo brought over from upstream was placed, and when it was taken, from its RidePhoto row (lat, lng, takenAt,
+    placedBy; an older upstream has only lat and lng, read from the picture's GPS), for those not placed here since. Database step 36 does it
+    for the photos moved before there were places; _photos for those it moves. Does not commit."""
+    if 'RidePhoto' not in upstream_tables(db):
+        return 0
+    have = {r[1] for r in db.execute('PRAGMA table_info(RidePhoto)').fetchall()}
+    if not {'file', 'lat', 'lng'} <= have:
+        return 0
+    taken = 'r.takenAt' if 'takenAt' in have else 'NULL'
+    how = "COALESCE(r.placedBy, 'exif')" if 'placedBy' in have else "'exif'"
+    n = 0
+    for r in db.execute(f'''SELECT p.id, r.lat, r.lng, {taken} AS takenAt, {how} AS placedBy FROM ActivityPhoto p
+                            JOIN RidePhoto r ON p.sourceKey = 'upstream:rideimg/' || r.file
+                            WHERE p.placedBy IS NULL AND p.lat IS NULL''').fetchall():
+        ok = r['lat'] is not None and r['lng'] is not None and -90 <= r['lat'] <= 90 and -180 <= r['lng'] <= 180
+        if not ok and not r['takenAt']:
+            continue
+        db.execute('UPDATE ActivityPhoto SET lat=?, lng=?, placedBy=?, takenAt=COALESCE(takenAt, ?) WHERE id=?',
+                   [r['lat'] if ok else None, r['lng'] if ok else None, r['placedBy'] if ok else None, r['takenAt'], r['id']])
+        n += 1
+    return n
 
 
 def _faults(db):

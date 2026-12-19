@@ -967,9 +967,11 @@ def zwift_map(slug):
 
 
 def _photo_list(activity_id):
-    """An activity's photos for the app: id, caption and where to fetch each (GET /api/v1/photos/<name>, with the device token)."""
+    """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
+    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place)."""
     from services import photos
-    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'thumb_url': f"/api/v1/photos/{photos.thumb_name(p['filename'])}"}
+    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'thumb_url': f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
+             'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
             for p in photos.for_activity(get_db(), activity_id)]
 
 
@@ -983,7 +985,8 @@ def _own_activity(rid):
 
 @bp.route('/activities/<rid>/photos', methods=['POST'])
 def add_photo(rid):
-    """One photo for an activity (multipart: file, optional caption). The app sends a JPEG it has already shrunk; photos.save makes the full-size and
+    """One photo for an activity (multipart: file, optional caption, and lat, lng and taken: where and when it was taken, as the app read them
+    from the original, ISO 8601 with its offset; photos.place pins it on the map by them). The app sends a JPEG it has already shrunk; photos.save makes the full-size and
     thumbnail copies and drops the EXIF (location and all). Returns the activity's photos."""
     from services import photos
     if not _own_activity(rid):
@@ -997,6 +1000,7 @@ def add_photo(rid):
         return jsonify({'error': f'an activity can have at most {MAX_PHOTOS} photos'}), 413
     try:
         photos.save(db, rid, data, current_app.config['DATABASE'], caption=(request.form.get('caption') or '')[:photos.MAX_CAPTION] or None,
+                    lat=request.form.get('lat') or None, lng=request.form.get('lng') or None, taken=request.form.get('taken') or None,
                     source_key=_photo_key(rid, request.form.get('client_id')), position=photos.next_position(db, rid))
     except ValueError as e:
         return jsonify({'error': str(e)}), 413 if len(data) > photos.MAX_BYTES else 422
@@ -1038,15 +1042,27 @@ def order_photos(rid):
 
 @bp.route('/activities/<rid>/photos/<int:pid>', methods=['PATCH'])
 def caption_photo(rid, pid):
-    """A photo's caption: JSON {caption}, an empty one clears it."""
+    """A photo's caption, its place on the map, or both: JSON {caption} (an empty one clears it) and/or {lat, lng}, where it was put by hand
+    (both null takes it off the map)."""
     from services import photos
     if not _own_activity(rid):
         return jsonify({'error': 'not found'}), 404
     body = request.get_json(silent=True) or {}
-    if 'caption' not in body or not isinstance(body['caption'], (str, type(None))):
-        return jsonify({'error': 'caption (text, or empty to clear it) is required'}), 400
+    if 'caption' in body and not isinstance(body['caption'], (str, type(None))):
+        return jsonify({'error': 'caption must be text, or empty to clear it'}), 400
+    place = 'lat' in body or 'lng' in body
+    if place and (('lat' in body) != ('lng' in body) or (body.get('lat') is None) != (body.get('lng') is None)
+                  or not all(isinstance(body.get(k), (int, float, type(None))) and not isinstance(body.get(k), bool) for k in ('lat', 'lng'))):
+        return jsonify({'error': 'lat and lng must be numbers together, or both null'}), 400
+    if 'caption' not in body and not place:
+        return jsonify({'error': 'caption, or lat and lng, is required'}), 400
     db = get_db()
-    if not photos.set_caption(db, pid, rid, body['caption']):
+    try:
+        if place and not photos.set_place(db, pid, rid, body['lat'], body['lng']):
+            return jsonify({'error': 'not found'}), 404
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    if 'caption' in body and not photos.set_caption(db, pid, rid, body['caption']):
         return jsonify({'error': 'not found'}), 404
     db.commit()
     return jsonify({'photos': _photo_list(rid)})
