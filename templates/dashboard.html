@@ -81,6 +81,16 @@
   </div>
 </div>
 {% endif %}
+{% if climb_checks %}
+<div class="card" id="climbCheck" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
+  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
+    <strong>Climbs to check</strong>
+    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(climb_checks) }} activit{{ 'y climbs' if climb_checks == 1 else 'ies climb' }} far from what the ground does along {{ 'its' if climb_checks == 1 else 'their' }} track, by the map.
+      Nothing changes until you choose: fix {{ 'its' if climb_checks == 1 else 'their' }} heights from the map, or keep what was recorded.</span>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', climb='check', rider=active_rider.id if active_rider and not active_rider.isDefault else None) }}">Check {{ 'it' if climb_checks == 1 else 'them' }}</a>
+  </div>
+</div>
+{% endif %}
 {% set endpoint = 'dashboard.dashboard' %}{% include '_rider_buttons.html' %}
 
 <div class="page-greeting" style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">

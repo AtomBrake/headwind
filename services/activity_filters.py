@@ -1,8 +1,8 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
-(power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, and the order of the list. All from the URL (power=1,
-hr=0, gps=1, place=indoor, source=garmin, uplift=maybe, sort=distance, page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
+(power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, and the order of the
+list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=maybe, climb=check, sort=distance, page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
-from services import sports, uplift
+from services import elevation, sports, uplift
 from services.sport_filter import speed_sql
 
 # (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without
@@ -22,6 +22,9 @@ SOURCES = (('garmin', 'Garmin', r"(a.id LIKE 'garmin\_%' ESCAPE '\' OR a.originI
 # Uplift days (services/uplift.py): counted as one, or might be one (the activity page offers "An uplift day?" and it hasn't been answered)
 UPLIFT = (('yes', 'Uplift days', 'a.uplift = 1'),
           ('maybe', 'Might be uplift days', uplift.maybe_sql('a')))
+# Climbs against the map (services/elevation.py): one that looks wrong and hasn't been answered, or heights put right from the map
+CLIMB = (('check', 'Looks wrong against the map', elevation.review_sql('a')),
+         ('map', 'Heights from the map', "a.elevationSource IN ('ground', 'patched')"))
 SORTS = (('newest', 'Newest first', 'a.startDateLocal DESC'),
          ('oldest', 'Oldest first', 'a.startDateLocal'),
          ('distance', 'Distance', 'a.distance DESC, a.startDateLocal DESC'),
@@ -32,13 +35,14 @@ PAGE = 100
 
 
 class ActivityFilters:
-    data_choices, place_choices, source_choices, uplift_choices, sort_choices = DATA, PLACES, SOURCES, UPLIFT, SORTS
+    data_choices, place_choices, source_choices, uplift_choices, climb_choices, sort_choices = DATA, PLACES, SOURCES, UPLIFT, CLIMB, SORTS
 
     def __init__(self, args):
         self.data = {k: args.get(k) for k, _, _ in DATA if args.get(k) in ('1', '0')}
         self.place = args.get('place') if args.get('place') in dict((k, l) for k, l, _ in PLACES) else ''
         self.source = args.get('source') if args.get('source') in dict((k, l) for k, l, _ in SOURCES) else ''
         self.uplift = args.get('uplift') if args.get('uplift') in dict((k, l) for k, l, _ in UPLIFT) else ''
+        self.climb = args.get('climb') if args.get('climb') in dict((k, l) for k, l, _ in CLIMB) else ''
         self.sort = args.get('sort') if args.get('sort') in dict((k, l) for k, l, _ in SORTS) else 'newest'
         try:
             self.page = max(1, int(args.get('page') or 1))
@@ -48,7 +52,7 @@ class ActivityFilters:
     @property
     def on(self):
         """How many of the filters here are on (the sort aside): the "More filters" count."""
-        return len(self.data) + bool(self.place) + bool(self.source) + bool(self.uplift)
+        return len(self.data) + bool(self.place) + bool(self.source) + bool(self.uplift) + bool(self.climb)
 
     @property
     def flat(self):
@@ -59,7 +63,7 @@ class ActivityFilters:
         """[SQL conditions] for the filters that are on (no parameters: every value is one of the fixed choices)."""
         conds = [(sql if self.data[k] == '1' else f'NOT COALESCE({sql}, 0)') for k, _, sql in DATA if k in self.data]
         conds += [sql for k, _, sql in PLACES if k == self.place] + [sql for k, _, sql in SOURCES if k == self.source]
-        conds += [sql for k, _, sql in UPLIFT if k == self.uplift]
+        conds += [sql for k, _, sql in UPLIFT if k == self.uplift] + [sql for k, _, sql in CLIMB if k == self.climb]
         return conds
 
     @property
@@ -68,5 +72,5 @@ class ActivityFilters:
 
     def args(self):
         """The query args that keep these filters and the order on links (not the page)."""
-        return list(self.data.items()) + [(k, v) for k, v in (('place', self.place), ('source', self.source), ('uplift', self.uplift)) if v] + \
+        return list(self.data.items()) + [(k, v) for k, v in (('place', self.place), ('source', self.source), ('uplift', self.uplift), ('climb', self.climb)) if v] + \
             ([('sort', self.sort)] if self.sort != 'newest' else [])

@@ -510,7 +510,7 @@ def dashboard():
                                year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
-    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, uplift_days, flagged, flag_groups = [], 0, 0, 0, 0, 0, [], []
+    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, uplift_days, climb_checks, flagged, flag_groups = [], 0, 0, 0, 0, 0, 0, [], []
     if not friend_rides.is_friend_rider(get_db(), rid):
         if features.on('maintenance'):                 # the due list is maintenance's; the merged-gear prompt is Gear's
             try:
@@ -528,6 +528,8 @@ def dashboard():
         sport_guesses = len(sport_guess.pending(get_db(), rid))     # uploads saved as rides that moved like runs
         from services import uplift
         uplift_days = uplift.pending(get_db(), rid)         # rides and ski days whose climbs went up at lift or van speed, not yet answered
+        from services import elevation
+        climb_checks = elevation.review_count(get_db(), rid)    # climbs far from the ground's by the map, not yet answered
 
         try:
             from services import sanity
@@ -547,6 +549,7 @@ def dashboard():
         gear_due=gear_due,
         flagged=flagged, flag_groups=flag_groups,
         gear_merged=gear_merged, sport_merged=sport_merged, sport_fixes=sport_fixes, sport_guesses=sport_guesses, uplift_days=uplift_days,
+        climb_checks=climb_checks,
         rider_goals=rider_goals,
         live_challenges=live_challenges,
         invitations=invitations,

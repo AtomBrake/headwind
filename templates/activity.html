@@ -88,8 +88,8 @@
 </div>
 {% endif %}
 
+{% if elevation_check and elevation_check.status == 'review' %}{% include '_elevation.html' %}{% endif %}{# "This climb looks wrong": a question too; first, as fixing it looks for an uplift day again #}
 {% if uplift and uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# "An uplift day?": a question to answer, so at the top with the other warnings #}
-{% if elevation_check and elevation_check.status in ('review', 'applied') %}{% include '_elevation.html' %}{% endif %}
 
 {% if friend %}
 <div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">
@@ -416,6 +416,7 @@
 </div>
 
 {% if uplift and not uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# a bike park or ski day: its lifts left out, and its runs (services/uplift.py); the question is at the top #}
+{% if elevation_check and elevation_check.status == 'applied' %}{% include '_elevation.html' %}{% endif %}{# heights from the map, to undo; the question is at the top #}
 
 <!-- Weather -->
 {% if (activity.weatherSummary or not is_workout) and not is_virtual %}{# a virtual ride had no weather: its track is in a Zwift world #}
