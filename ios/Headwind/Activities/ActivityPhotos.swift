@@ -1,6 +1,31 @@
+import MapKit
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
+
+extension ActivityDetail.Photo {
+    /// Where it's pinned on the activity's map, or nil for nowhere.
+    var coordinate: CLLocationCoordinate2D? {
+        guard let lat, let lng else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lng)
+    }
+}
+
+/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo.
+struct PhotoPin: View {
+    var photo: ActivityDetail.Photo
+    var size: CGFloat = 34
+
+    var body: some View {
+        AuthedImage(path: photo.thumbUrl)
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(.white, lineWidth: 2))
+            .shadow(radius: 2)
+            .accessibilityLabel(photo.caption ?? "Photo")
+            .accessibilityAddTraits(.isButton)
+    }
+}
 
 /// The server's reply to every photo change (add, delete, order, caption): the activity's photos as they now are.
 struct PhotoList: Decodable, Sendable {
@@ -29,6 +54,8 @@ struct PhotosCard: View {
     @Binding var photos: [ActivityDetail.Photo]
     /// False on a friend's activity: the photos are only looked at, with nothing to add, order, caption or delete.
     var editable = true
+    /// The activity's track, to place a photo on by hand (PlacePhotoSheet); nil for none (no track, or a Zwift world's).
+    var track: [[Double]]?
     @Environment(Session.self) private var session
     @State private var uploads: [PhotoUpload] = []
     @State private var sending = false
@@ -43,6 +70,8 @@ struct PhotosCard: View {
     @State private var viewing: ActivityDetail.Photo?
     @State private var captioning: ActivityDetail.Photo?
     @State private var captionText = ""
+    @State private var placing: ActivityDetail.Photo?
+    @State private var placeNext: ActivityDetail.Photo?
     @State private var error: AppError?
 
     private let columns = [GridItem(.adaptive(minimum: 90), spacing: 6)]
@@ -69,8 +98,18 @@ struct PhotosCard: View {
             }
             .ignoresSafeArea()
         }
-        .sheet(item: $viewing) { photo in
+        .sheet(item: $viewing, onDismiss: {
+            if let next = placeNext {
+                placeNext = nil
+                placing = next
+            }
+        }) { photo in
             viewer(photo)
+        }
+        .sheet(item: $placing) { photo in
+            if let track {
+                PlacePhotoSheet(track: track, photo: photo, others: photos.filter { $0.id != photo.id }) { place in savePlace(photo, place) }
+            }
         }
         .modifier(CaptionEditor(captioning: captionHere(viewer: false), text: $captionText, save: saveCaption))
         .confirmationDialog(deleteTitle, isPresented: confirmingDelete, titleVisibility: .visible) {
@@ -87,9 +126,10 @@ struct PhotosCard: View {
 
     private func viewer(_ photo: ActivityDetail.Photo) -> some View {
         let current: ActivityDetail.Photo = photos.first { $0.id == photo.id } ?? photo
-        var caption: ((ActivityDetail.Photo) -> Void)?, delete: ((ActivityDetail.Photo) -> Void)?
+        var caption: ((ActivityDetail.Photo) -> Void)?, delete: ((ActivityDetail.Photo) -> Void)?, place: ((ActivityDetail.Photo) -> Void)?
         if editable { caption = editCaption; delete = deleteFromViewer }
-        return PhotoViewer(photo: current, caption: caption, delete: delete)
+        if editable && track != nil { place = placeFromViewer }
+        return PhotoViewer(photo: current, caption: caption, delete: delete, place: place)
             .modifier(CaptionEditor(captioning: captionHere(viewer: true), text: $captionText, save: saveCaption))
     }
 
@@ -105,6 +145,12 @@ struct PhotosCard: View {
     private func editCaption(_ photo: ActivityDetail.Photo) {
         captionText = photo.caption ?? ""
         captioning = photo
+    }
+
+    /// The viewer goes first and the map opens once it's down (its sheet's onDismiss): two sheets can't be up at once.
+    private func placeFromViewer(_ photo: ActivityDetail.Photo) {
+        placeNext = photo
+        viewing = nil
     }
 
     private func deleteFromViewer(_ photo: ActivityDetail.Photo) {
@@ -198,6 +244,9 @@ struct PhotosCard: View {
                 .contextMenu {
                     if editable {
                         Button(photo.caption == nil ? "Add caption" : "Edit caption", systemImage: "text.below.photo") { editCaption(photo) }
+                        if track != nil {
+                            Button(photo.coordinate == nil ? "Place on the map" : "Move on the map", systemImage: "mappin.and.ellipse") { placing = photo }
+                        }
                         Button("Delete photo", systemImage: "trash", role: .destructive) { toDelete = [photo] }
                     }
                 }
@@ -217,7 +266,7 @@ struct PhotosCard: View {
     }
 
     private func add(_ image: UIImage) {
-        guard let jpeg = PhotoPrep.jpeg(from: image) else {
+        guard let jpeg = PhotoPrep.jpeg(from: image, metadata: PhotoPrep.taken()) else {
             error = .validationError(message: "That picture couldn't be read.")
             return
         }
@@ -228,7 +277,7 @@ struct PhotosCard: View {
     private func prepare(_ id: UUID) async {
         guard let item = uploads.first(where: { $0.id == id })?.item else { return }
         let raw = try? await item.loadTransferable(type: Data.self)
-        let jpeg = raw.flatMap { PhotoPrep.jpeg(from: $0) }
+        let jpeg = raw.flatMap { PhotoPrep.jpeg(from: $0, keepingPlace: true) }
         guard let i = uploads.firstIndex(where: { $0.id == id }) else { return }    // removed meanwhile
         uploads[i].jpeg = jpeg
         uploads[i].preview = jpeg.flatMap { UIImage(data: $0) }
@@ -318,6 +367,20 @@ struct PhotosCard: View {
         selected = []
     }
 
+    /// Where the athlete put it on the map, or nil to take it off (PATCH {lat, lng}).
+    private func savePlace(_ photo: ActivityDetail.Photo, _ place: CLLocationCoordinate2D?) {
+        Task {
+            do throws(AppError) {
+                let reply = try await session.call { client async throws(AppError) in
+                    try await client.patch("\(path)/\(photo.id)", json: PlaceBody(lat: place?.latitude, lng: place?.longitude), as: PhotoList.self)
+                }
+                photos = reply.photos
+            } catch {
+                self.error = error
+            }
+        }
+    }
+
     private func saveCaption(_ photo: ActivityDetail.Photo, _ text: String) {
         Task {
             do throws(AppError) {
@@ -327,6 +390,83 @@ struct PhotosCard: View {
                 photos = reply.photos
             } catch {
                 self.error = error
+            }
+        }
+    }
+}
+
+/// PATCH's body for a place: both null takes the photo off the map, so nil is written as null rather than left out.
+private struct PlaceBody: Encodable {
+    var lat: Double?
+    var lng: Double?
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(lat, forKey: .lat)
+        try c.encode(lng, forKey: .lng)
+    }
+
+    private enum CodingKeys: String, CodingKey { case lat, lng }
+}
+
+/// Put a photo on the activity's map by hand, as 📍 on the web's activity page does: the track, the other photos' pins, and a tap where it
+/// was taken. Save sends it; Take off the map clears it.
+struct PlacePhotoSheet: View {
+    var track: [[Double]]
+    var photo: ActivityDetail.Photo
+    var others: [ActivityDetail.Photo] = []
+    var save: (CLLocationCoordinate2D?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var chosen: CLLocationCoordinate2D?
+
+    private var coordinates: [CLLocationCoordinate2D] {
+        track.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
+    }
+
+    var body: some View {
+        NavigationStack {
+            MapReader { proxy in
+                Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
+                    MapPolyline(coordinates: coordinates)
+                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    ForEach(others.filter { $0.coordinate != nil }) { other in
+                        Annotation(other.caption ?? "", coordinate: other.coordinate!, anchor: .center) { PhotoPin(photo: other, size: 26).opacity(0.6) }
+                    }
+                    if let at = chosen ?? photo.coordinate {
+                        Annotation(photo.caption ?? "", coordinate: at, anchor: .center) { PhotoPin(photo: photo) }
+                    }
+                }
+                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .onTapGesture { point in
+                    if let at = proxy.convert(point, from: .local) { chosen = at }
+                }
+            }
+            .safeAreaInset(edge: .top) {
+                Text("Tap the map where \(photo.caption.map { "“\($0)”" } ?? "this photo") was taken.")
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity)
+                    .padding(8)
+                    .background(.thinMaterial)
+            }
+            .navigationTitle(photo.coordinate == nil ? "Place on the map" : "Move on the map")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save(chosen)
+                        dismiss()
+                    }
+                    .disabled(chosen == nil)
+                }
+                if photo.coordinate != nil {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button("Take it off the map", systemImage: "mappin.slash", role: .destructive) {
+                            save(nil)
+                            dismiss()
+                        }
+                    }
+                }
             }
         }
     }
@@ -407,12 +547,14 @@ private struct ReorderDrop: DropDelegate {
     }
 }
 
-/// The full-size photo with its caption under it, and Caption and Delete in the toolbar.
-private struct PhotoViewer: View {
+/// The full-size photo with its caption under it, and Caption, Place on the map and Delete in the toolbar.
+struct PhotoViewer: View {
     var photo: ActivityDetail.Photo
-    /// nil for a photo that's only looked at (a friend's activity): no caption or Delete buttons.
+    /// nil for a photo that's only looked at (a friend's activity, or opened from its pin on the map): no caption or Delete buttons.
     var caption: ((ActivityDetail.Photo) -> Void)?
     var delete: ((ActivityDetail.Photo) -> Void)?
+    /// nil where it can't be placed (no track to place it on).
+    var place: ((ActivityDetail.Photo) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var confirm = false
 
@@ -436,6 +578,10 @@ private struct PhotoViewer: View {
                     ToolbarItemGroup(placement: .bottomBar) {
                         Button(photo.caption == nil ? "Add caption" : "Edit caption", systemImage: "text.below.photo") { caption(photo) }
                         Spacer()
+                        if let place {
+                            Button(photo.coordinate == nil ? "Place on the map" : "Move on the map", systemImage: "mappin.and.ellipse") { place(photo) }
+                            Spacer()
+                        }
                         Button("Delete", systemImage: "trash", role: .destructive) { confirm = true }
                     }
                 }

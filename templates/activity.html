@@ -543,6 +543,13 @@
 
   {% if coords %}
   <div class="card map-card">
+    {% if photos and not (demo_mode or friend) %}
+    <div id="photoPlaceBar" class="photo-place-bar" hidden>
+      <span id="photoPlaceText">Click the map where this photo was taken.</span>
+      <button type="button" class="btn btn-secondary btn-sm" id="photoUnplace" data-click="unplacePhoto()">Take it off the map</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-click="stopPlacing()">Cancel</button>
+    </div>
+    {% endif %}
     <div id="map" class="map-fill"></div>
   </div>
   {% endif %}
@@ -705,6 +712,11 @@
         <button type="submit" aria-label="Remove this photo" title="Remove" class="photo-btn">×</button>
       </form>
       {% endif %}
+      {% if edit_photos and coords %}
+      <button type="button" class="photo-btn photo-pin{{ ' is-placed' if p.placedBy }}" data-click="startPlacing({{ p.id }})"
+              aria-label="{{ 'Move this photo on the map' if p.placedBy else 'Place this photo on the map' }}"
+              title="{{ 'On the map: move it' if p.placedBy else 'Place it on the map' }}">📍</button>
+      {% endif %}
       {% if edit_photos and photos | length > 1 %}
       <button type="button" class="photo-btn photo-earlier" data-click="movePhoto(this, -1)" aria-label="Move this photo earlier" title="Move earlier">‹</button>
       <button type="button" class="photo-btn photo-later" data-click="movePhoto(this, 1)" aria-label="Move this photo later" title="Move later">›</button>
@@ -717,8 +729,9 @@
     {% endfor %}
   </div>
   {% if edit_photos and photos | length > 1 %}<div class="hint" style="margin-top:0.5rem;">Drag the photos, or use ‹ ›, to put them in order. The first one is the activity's cover.</div>{% endif %}
+  {% if edit_photos and coords %}<div class="hint" style="margin-top:0.5rem;">📍 puts a photo on the map, or moves it there. One with its own location, or taken during the activity, goes on by itself.</div>{% endif %}
   {% else %}
-  <div class="hint">No photos yet. Location and camera details are taken out of the ones you add.</div>
+  <div class="hint">No photos yet. {% if coords %}One taken along the way goes on the map, from where or when it was taken; the picture itself keeps no location or camera details.{% else %}Location and camera details are taken out of the ones you add.{% endif %}</div>
   {% endif %}
 </div>
 {% endif %}
@@ -732,6 +745,8 @@
   #photoGrid .photo-earlier, #photoGrid .photo-later { position:absolute; top:calc(50% - 12px); }
   #photoGrid .photo-earlier { left:4px; } #photoGrid .photo-later { right:4px; }
   #photoGrid figure:first-child .photo-earlier, #photoGrid figure:last-child .photo-later { display:none; }
+  #photoGrid .photo-pin { position:absolute; top:4px; left:4px; font-size:0.75rem; filter:grayscale(1); opacity:0.75; }
+  #photoGrid .photo-pin.is-placed { filter:none; opacity:1; }
   #photoGrid .photo-caption { margin-top:0.25rem; padding:0.2rem 0.4rem; font-size:0.75rem; border-color:transparent; background:transparent; }
   #photoGrid .photo-caption:hover, #photoGrid .photo-caption:focus { border-color:var(--border); background:var(--field-bg); }
   #photoGrid .photo-caption.is-error { border-color:var(--danger); }
@@ -1085,6 +1100,6 @@
   'coordsFromStream': coords_from_stream | default(false), 'zwiftWorld': zwift_world,
   'windDir': activity.weatherWindDir, 'windKph': activity.weatherWindKph, 'charts': charts, 'chartAxes': chart_axes, 'pauses': chart_pauses,
   'sensors': {'series': phone_sensors.series, 'track': phone_sensors.track or [], 'pocket': phone_sensors.mount == 'pocket'} if phone_sensors else none,
-  'matchedUrl': url_for('matched.card', rid=activity.id)} | tojson }}</script>
+  'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photo_pins} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/activity.js') }}"></script>
 {% endblock %}

@@ -1,14 +1,18 @@
 """Photos on an activity: one ActivityPhoto row per picture, the files beside the database in rideimg/ (like bikeimg/, services/gear.py).
 
 Every picture is decoded and saved again as a JPEG, which drops its EXIF (where it was taken, the phone that took it), turned upright first so a
-portrait shot doesn't come out on its side. Each gets a full-size copy (`act_<hex>.jpg`, up to FULL px) and a thumbnail (`act_<hex>_t.jpg`).
+portrait shot doesn't come out on its side. Before it goes, the EXIF places the photo on the activity's map (place()): at its own GPS position
+when that's near the track, or else at the point of the track where the athlete was when it was taken. The row keeps that point (lat, lng, and
+placedBy: 'exif', 'time', or 'manual' for one put there by hand, upstream's words), and takenAt; a GPS position away from the track isn't kept. Each gets a full-size copy (`act_<hex>.jpg`, up to FULL px) and a thumbnail (`act_<hex>_t.jpg`).
 A picture that came from somewhere else keeps where it came from in sourceKey (a Strava export's 'media/<uuid>.jpg'), so importing the same
 export again adds nothing twice."""
 import io
 import logging
+import math
 import os
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from services import limits
 
@@ -21,6 +25,8 @@ THUMB = 360
 PHOTO_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 MAX_UPLOAD = 20                                         # pictures in one upload from the activity page
 MAX_CAPTION = 200
+NEAR_M = 1000                                           # a photo's own GPS position is kept only this close to the track
+SLACK_S = 300                                           # taken this long before the start or after the end still counts as during it
 
 
 def ensure_schema(db):
@@ -31,7 +37,11 @@ def ensure_schema(db):
         caption    TEXT,
         sourceKey  TEXT UNIQUE,                         -- where it came from ('strava:media/<uuid>.jpg'), or NULL
         position   INTEGER DEFAULT 0,
-        createdAt  TEXT DEFAULT (datetime('now'))
+        createdAt  TEXT DEFAULT (datetime('now')),
+        lat        REAL,                                -- where on the map it's pinned, or NULL for nowhere (database step 36)
+        lng        REAL,
+        takenAt    TEXT,                                -- when it was taken, as its EXIF or the app said: ISO, with the offset when known
+        placedBy   TEXT                                 -- 'exif', 'time' or 'manual'; NULL when it isn't on the map
     )''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_photo_activity ON ActivityPhoto(activityId, position)')
 
@@ -54,9 +64,11 @@ def have(db, source_key):
     return bool(db.execute('SELECT 1 FROM ActivityPhoto WHERE sourceKey=?', [source_key]).fetchone())
 
 
-def save(db, activity_id, data, db_path, caption=None, source_key=None, position=0):
+def save(db, activity_id, data, db_path, caption=None, source_key=None, position=0, lat=None, lng=None, taken=None):
     """Store a picture on an activity. Returns the new filename, or None when this source_key is already here. Raises ValueError for something
-    that isn't a picture. Does not commit."""
+    that isn't a picture. lat, lng and taken (a datetime, or ISO text, with or without its offset): where and when it was taken, as a phone app
+    read them from the original, which win over the file's own EXIF (the iPhone app writes them into its JPEG instead; a phone that can't
+    sends them). Does not commit."""
     from PIL import Image, ImageOps
     if source_key and have(db, source_key):
         return None
@@ -65,6 +77,7 @@ def save(db, activity_id, data, db_path, caption=None, source_key=None, position
     try:
         img = Image.open(io.BytesIO(data))
         img.load()
+        meta = read_exif(img)
         img = ImageOps.exif_transpose(img)              # upright, before the EXIF (and its orientation tag) goes
     except Exception as e:
         raise ValueError(limits.IMAGE_TOO_LARGE if limits.image_too_large(e) else 'that does not look like a picture')
@@ -76,9 +89,197 @@ def save(db, activity_id, data, db_path, caption=None, source_key=None, position
     full.save(os.path.join(d, name), 'JPEG', quality=84, optimize=True)
     img.thumbnail((THUMB, THUMB), Image.LANCZOS)
     img.save(os.path.join(d, thumb_name(name)), 'JPEG', quality=80, optimize=True)
-    db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position) VALUES (?,?,?,?,?)',
-               [str(activity_id), name, (caption or '').strip() or None, source_key, position])
+    if lat is None or lng is None:
+        lat, lng = meta['lat'], meta['lng']
+    taken = parse_taken(taken) or meta['taken']
+    plat, plng, how = place(db, activity_id, lat, lng, taken)
+    db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position, lat, lng, takenAt, placedBy) VALUES (?,?,?,?,?,?,?,?,?)',
+               [str(activity_id), name, (caption or '').strip() or None, source_key, position, plat, plng,
+                taken.isoformat() if taken else None, how])
     return name
+
+
+# ── Where a photo goes on the map ─────────────────────────────────
+
+def _dms(vals, ref):
+    """Degrees from EXIF's (degrees, minutes, seconds) and its N/S/E/W."""
+    try:
+        d, m, sec = (float(x) for x in vals)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    v = d + m / 60.0 + sec / 3600.0
+    return -v if str(ref).strip().upper() in ('S', 'W') else v
+
+
+def _offset(text):
+    """EXIF's OffsetTimeOriginal ('+01:00', '-05:30') as a timezone, or None."""
+    m = re.match(r'^\s*([+-])(\d{2}):?(\d{2})\s*$', str(text or ''))
+    if not m:
+        return None
+    mins = int(m.group(2)) * 60 + int(m.group(3))
+    return timezone(timedelta(minutes=mins if m.group(1) == '+' else -mins))
+
+
+def read_exif(img):
+    """{'lat', 'lng', 'taken'} from a picture's EXIF, any of them None: its GPS position (none for 0,0, which is a camera with no fix), and
+    when it was taken (DateTimeOriginal, else DateTime), a datetime with its offset when the picture gives one (OffsetTimeOriginal: phones
+    write it) and the clock time where it was taken when not."""
+    out = {'lat': None, 'lng': None, 'taken': None}
+    try:
+        ex = img.getexif()
+    except Exception:
+        return out
+    if not ex:
+        return out
+    try:
+        gps = ex.get_ifd(0x8825) or {}
+        if 2 in gps and 4 in gps:
+            lat, lng = _dms(gps.get(2), gps.get(1)), _dms(gps.get(4), gps.get(3))
+            if lat is not None and lng is not None and -90 <= lat <= 90 and -180 <= lng <= 180 and (abs(lat) > 1e-6 or abs(lng) > 1e-6):
+                out['lat'], out['lng'] = lat, lng
+    except Exception:
+        pass
+    try:
+        sub = ex.get_ifd(0x8769) or {}
+        raw = sub.get(36867) or ex.get(306)             # DateTimeOriginal, DateTime
+        if raw:
+            t = datetime.strptime(str(raw).strip()[:19], '%Y:%m:%d %H:%M:%S')
+            tz = _offset(sub.get(36881) or sub.get(36880))     # OffsetTimeOriginal, OffsetTime
+            out['taken'] = t.replace(tzinfo=tz) if tz else t
+    except Exception:
+        pass
+    return out
+
+
+def parse_taken(value):
+    """When a photo was taken, from the app (ISO 8601, with its offset or Z, or without for the local clock) or a datetime: a datetime, or None."""
+    if isinstance(value, datetime):
+        return value
+    text = str(value or '').strip()
+    if not text:
+        return None
+    if text.endswith(('Z', 'z')):
+        text = text[:-1] + '+00:00'
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _naive(text):
+    try:
+        return datetime.fromisoformat(str(text)[:19])
+    except (TypeError, ValueError):
+        return None
+
+
+def _track(db, activity_id):
+    """The activity's start (startDate, startDateLocal as datetimes), elapsed seconds, track points [[lat, lng], ...] and the seconds since the
+    start at each (None when the time stream doesn't match them), or None for an activity that isn't here."""
+    from services import streams as _streams
+    row = db.execute('SELECT startDate, startDateLocal, elapsedTime, movingTime, summaryPolyline FROM Activity WHERE id=?', [str(activity_id)]).fetchone()
+    if not row:
+        return None
+    st = _streams.load(db, str(activity_id))
+    pts = (st.get('latlng') or {}).get('data') or []
+    times = (st.get('time') or {}).get('data') or None
+    if not pts and row['summaryPolyline']:
+        try:
+            import polyline
+            pts = polyline.decode(row['summaryPolyline'])
+        except Exception:
+            pts = []
+    if times and len(times) == len(pts):
+        kept = [(p, s) for p, s in zip(pts, times) if p and len(p) >= 2 and s is not None]     # a gap in the GPS drops its time with it
+        pts, times = [p for p, _ in kept], [s for _, s in kept]
+    else:
+        pts, times = [p for p in pts if p and len(p) >= 2], None
+    return {'utc': _naive(row['startDate']), 'local': _naive(row['startDateLocal']), 'elapsed': row['elapsedTime'] or row['movingTime'] or 0,
+            'pts': pts, 'times': times or None}
+
+
+def _since_start(t, taken):
+    """Seconds from the activity's start to `taken`: by the UTC instant when the photo gives its offset and the activity its true start, else
+    by the clock time where it was."""
+    if taken.tzinfo is not None and t['utc'] and t['local'] and t['utc'] != t['local']:
+        return (taken.astimezone(timezone.utc).replace(tzinfo=None) - t['utc']).total_seconds()
+    if t['local']:                                      # a file whose times carried no zone keeps the local time in both
+        return (taken.replace(tzinfo=None) - t['local']).total_seconds()
+    return None
+
+
+def _point_at(t, secs):
+    pts, times, elapsed = t['pts'], t['times'], t['elapsed']
+    if times:
+        lo, hi = 0, len(times) - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if times[mid] < secs:
+                lo = mid + 1
+            else:
+                hi = mid
+        i = lo
+    else:
+        i = int(round(secs / elapsed * (len(pts) - 1))) if elapsed else 0
+    p = pts[min(max(i, 0), len(pts) - 1)]
+    return float(p[0]), float(p[1])
+
+
+def _dist_m(a, b):
+    dy = (b[0] - a[0]) * 111_000
+    dx = (b[1] - a[1]) * 111_000 * math.cos(math.radians((a[0] + b[0]) / 2))
+    return math.hypot(dx, dy)
+
+
+def near_track(pts, lat, lng, within=NEAR_M):
+    return any(_dist_m(p, (lat, lng)) <= within for p in pts)
+
+
+def place(db, activity_id, lat=None, lng=None, taken=None):
+    """Where a photo goes on the activity's map: (lat, lng, placedBy), or (None, None, None) for nowhere. Its own position ('exif') when it
+    has one near the track; else the track's point at the time it was taken ('time'), when that was during the activity. An activity with no
+    track has no map, and so no place for it."""
+    if (lat is None or lng is None) and not taken:         # a Strava export's photo: nothing to go on, so no track read for it
+        return None, None, None
+    t = _track(db, activity_id)
+    if not t or not t['pts']:
+        return None, None, None
+    if lat is not None and lng is not None:
+        try:
+            lat, lng = float(lat), float(lng)
+        except (TypeError, ValueError):
+            lat = lng = None
+        if lat is not None and -90 <= lat <= 90 and -180 <= lng <= 180 and near_track(t['pts'], lat, lng):
+            return round(lat, 6), round(lng, 6), 'exif'
+    taken = parse_taken(taken)
+    if taken:
+        secs = _since_start(t, taken)
+        if secs is not None and -SLACK_S <= secs <= t['elapsed'] + SLACK_S:
+            plat, plng = _point_at(t, min(max(secs, 0), t['elapsed']))
+            return round(plat, 6), round(plng, 6), 'time'
+    return None, None, None
+
+
+def set_place(db, photo_id, activity_id, lat, lng):
+    """Pin a photo where the athlete put it on the map ('manual'), or, with lat and lng None, take it off the map. Returns True if the photo is
+    on this activity. Raises ValueError for a position that isn't one. Does not commit."""
+    if lat is None and lng is None:
+        cur = db.execute('UPDATE ActivityPhoto SET lat=NULL, lng=NULL, placedBy=NULL WHERE id=? AND activityId=?', [photo_id, str(activity_id)])
+        return cur.rowcount > 0
+    try:
+        lat, lng = float(lat), float(lng)
+    except (TypeError, ValueError):
+        raise ValueError('lat and lng must be numbers')
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180) or math.isnan(lat) or math.isnan(lng):
+        raise ValueError('that is not a place on the map')
+    cur = db.execute("UPDATE ActivityPhoto SET lat=?, lng=?, placedBy='manual' WHERE id=? AND activityId=?",
+                     [round(lat, 6), round(lng, 6), photo_id, str(activity_id)])
+    return cur.rowcount > 0
+
+
+_ISO6709 = re.compile(rb'[+-]\d{1,3}\.\d+[+-]\d{1,3}\.\d+(?:[+-]\d+(?:\.\d+)?)?/?')    # '+51.5074-000.1278+012.3/'
+_PLACE_BOXES = (b'\xa9xyz', b'loci')                    # QuickTime's ISO 6709 text, 3GPP's fixed-point degrees
+_HOLDS_META = (b'moov', b'trak', b'udta')
 
 
 def next_position(db, activity_id):
@@ -87,7 +288,8 @@ def next_position(db, activity_id):
 
 
 def for_activity(db, activity_id):
-    return db.execute('SELECT id, filename, caption FROM ActivityPhoto WHERE activityId=? ORDER BY position, id', [str(activity_id)]).fetchall()
+    return db.execute('SELECT id, filename, caption, lat, lng, placedBy FROM ActivityPhoto WHERE activityId=? ORDER BY position, id',
+                      [str(activity_id)]).fetchall()
 
 
 def reorder(db, activity_id, ids):

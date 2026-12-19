@@ -51,6 +51,11 @@ function openPhoto(a) {
   d.showModal();
   return false;
 }
+// A pin on the map opens the photo as its thumbnail in the grid does
+function showPhoto(pid) {
+  var a = document.querySelector('#photoGrid figure[data-pid="' + pid + '"] a');
+  if (a) openPhoto(a);
+}
 function addPhotos(input) {
   if (!input.files.length) return;
   input.closest('label').firstChild.textContent = 'Adding…';
@@ -118,6 +123,72 @@ function movePhoto(btn, step) {
     if (photoOrder(grid).join() !== before) savePhotoOrder(grid);
   });
 })();
+
+// ── Photos on the map (services/photos.place): each placed one a pin of its thumbnail. 📍 on a photo in the grid places it by hand: the
+// next click on the map is where it was taken, or the bar above the map takes it off.
+var _photoLayer = null, _photoPins = {}, _placing = null;
+function _photoById(pid) {
+  return (PAGE.photos || []).filter(function (p) { return p.id === pid; })[0];
+}
+function _pinPhoto(p) {
+  if (_photoPins[p.id]) { _photoLayer.removeLayer(_photoPins[p.id]); delete _photoPins[p.id]; }
+  if (p.lat == null || p.lng == null) return;
+  var html = p.thumb ? '<div class="map-photo"><img src="' + encodeURI(p.thumb) + '" alt=""></div>' : '<div class="map-photo">▶</div>';
+  var m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: html, iconSize: [34, 34], iconAnchor: [17, 17] }),
+                                     title: p.caption || (p.isVideo ? 'Video' : 'Photo'), alt: p.caption || 'Photo from this activity', zIndexOffset: 800 });
+  m.on('click', function (e) {                                       // while one is being placed, a click on a pin is on the map too
+    if (_placing) _savePlace(_placing, e.latlng.lat, e.latlng.lng); else showPhoto(p.id);
+  });
+  m.addTo(_photoLayer);
+  _photoPins[p.id] = m;
+}
+function _pinButton(p) {
+  var b = document.querySelector('#photoGrid figure[data-pid="' + p.id + '"] .photo-pin');
+  if (!b) return;
+  var on = p.lat != null;
+  b.classList.toggle('is-placed', on);
+  b.title = on ? 'On the map: move it' : 'Place it on the map';
+  b.setAttribute('aria-label', on ? 'Move this photo on the map' : 'Place this photo on the map');
+}
+function startPlacing(pid) {
+  var map = window._rideMap, p = _photoById(pid), bar = document.getElementById('photoPlaceBar');
+  if (!map || !p || !bar) return;
+  stopPlacing();
+  _placing = p;
+  document.getElementById('photoPlaceText').textContent = 'Click the map where ' + (p.caption ? '“' + p.caption + '”' : 'this ' + (p.isVideo ? 'video' : 'photo')) + ' was taken.';
+  document.getElementById('photoUnplace').hidden = p.lat == null;
+  bar.hidden = false;
+  map.getContainer().classList.add('placing-photo');
+  if (!map.hasLayer(_photoLayer)) map.addLayer(_photoLayer);        // switched off in the map's picker: it's wanted now
+  var pin = _photoPins[pid] && _photoPins[pid].getElement();
+  if (pin) pin.firstChild.classList.add('is-moving');
+  map.invalidateSize();                                               // the bar took some of the card's height
+  bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function stopPlacing() {
+  var map = window._rideMap, bar = document.getElementById('photoPlaceBar');
+  if (bar && !bar.hidden) { bar.hidden = true; if (map) map.invalidateSize(); }
+  if (map) map.getContainer().classList.remove('placing-photo');
+  document.querySelectorAll('.map-photo.is-moving').forEach(function (el) { el.classList.remove('is-moving'); });
+  _placing = null;
+}
+function _savePlace(p, lat, lng) {
+  var body = new URLSearchParams();
+  if (lat != null) { body.append('lat', lat.toFixed(6)); body.append('lng', lng.toFixed(6)); }
+  fetch('/activities/' + PAGE.id + '/photos/' + p.id + '/place', { method: 'POST', body: body })
+    .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+    .then(function (d) {
+      p.lat = d.lat; p.lng = d.lng; p.placedBy = d.placedBy;
+      _pinPhoto(p);
+      _pinButton(p);
+      stopPlacing();
+    })
+    .catch(function () { document.getElementById('photoPlaceText').textContent = 'Could not save that. Try again, or Cancel.'; });
+}
+function unplacePhoto() {
+  if (_placing) _savePlace(_placing, null, null);
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _placing) stopPlacing(); });
 
 // ── Same route (routes/matched.py): the other times this way, fetched after the page; nothing when there are none
 (function () {
@@ -274,13 +345,20 @@ function movePhoto(btn, step) {
     }
   }
 
+  // The photos placed on it, and a click on it placing one by hand (startPlacing)
+  _photoLayer = L.layerGroup();                                       // on the map by HWMap.attach, unless the viewer turned it off
+  (PAGE.photos || []).forEach(_pinPhoto);
+  map.on('click', function (e) { if (_placing) _savePlace(_placing, e.latlng.lat, e.latlng.lng); });
+
   // The picker: map types (none for a Zwift ride, whose world's map is all there is) and what's drawn on the track, remembered per viewer
   HWMap.attach(map, { page: 'activity', base: 'satlabel', types: !zw, extras: (windLayer ? [
     { id: 'wind', name: 'Wind arrows', layer: windLayer, on: true },
   ] : []).concat([
     { id: 'direction', name: 'Direction arrows', layer: arrowLayer, on: true },
     { id: 'distance', name: 'Distance markers', layer: distLayer, on: false },
-  ]) });
+  ]).concat((PAGE.photos || []).length ? [
+    { id: 'photos', name: 'Photos', layer: _photoLayer, on: true },
+  ] : []) });
 })();
 
 function useElapsedTime() {

@@ -339,7 +339,8 @@ def detail(rid):
     from services import sport_guess as _sport_guess
     from services import uplift as _uplift
     sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
-    return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=_photos.for_activity(get_db(), activity['id']), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
+    photo_rows = _photos.for_activity(get_db(), activity['id'])
+    return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
@@ -521,6 +522,20 @@ def set_uplift(rid):
     return redirect(url_for('activities.detail', rid=rid) + '#upliftCard')
 
 
+
+def _photo_pins(rows):
+    """The page's photos for its map (rideData.photos): each one's id, picture, thumbnail, caption and place (lat, lng, placedBy: None for one
+    that isn't on the map). A video (act_<hex>.mp4) has no thumbnail: its pin is a play sign."""
+    from services import photos
+    out = []
+    for p in rows:
+        video = p['filename'].lower().endswith('.mp4')
+        out.append({'id': p['id'], 'url': url_for('activities.photo', name=p['filename']),
+                    'thumb': None if video else url_for('activities.photo', name=photos.thumb_name(p['filename'])), 'isVideo': video,
+                    'caption': p['caption'] or '', 'lat': p['lat'], 'lng': p['lng'], 'placedBy': p['placedBy']})
+    return out
+
+
 @bp.route('/photo/<name>')
 def photo(name):
     from services import photos
@@ -573,6 +588,26 @@ def caption_photo(rid, pid):
         abort(404)
     db.commit()
     return ('', 204)
+
+
+@bp.route('/<rid>/photos/<int:pid>/place', methods=['POST'])
+def place_photo(rid, pid):
+    """Pin a photo where it was clicked on the activity's map (fields lat, lng), or take it off the map (neither). JSON {lat, lng, placedBy};
+    400 for a position that isn't one, 404 for a photo that isn't on this activity."""
+    from flask import jsonify
+    from services import photos
+    db = get_db()
+    lat, lng = request.form.get('lat') or None, request.form.get('lng') or None
+    if (lat is None) != (lng is None):
+        return jsonify({'error': 'lat and lng go together'}), 400
+    try:
+        if not photos.set_place(db, pid, rid, lat, lng):
+            abort(404)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    db.commit()
+    r = db.execute('SELECT lat, lng, placedBy FROM ActivityPhoto WHERE id=?', [pid]).fetchone()
+    return jsonify({'lat': r['lat'], 'lng': r['lng'], 'placedBy': r['placedBy']})
 
 
 @bp.route('/<rid>/photos/order', methods=['POST'])

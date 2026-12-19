@@ -14,6 +14,8 @@ struct ActivityDetailView: View {
     @State private var error: AppError?
     @State private var actionError: AppError?
     @State private var confirmDelete = false
+    /// A photo opened from its pin on the map.
+    @State private var mapPhoto: ActivityDetail.Photo?
 
     var body: some View {
         Loaded(value: detail, error: error, retry: load) { d in
@@ -22,7 +24,12 @@ struct ActivityDetailView: View {
                     if !own { FriendNote(detail: d, item: item) }
                     if let track = d.track, track.count > 1 {
                         Group {
-                            if let world = d.zwiftWorld { ZwiftTrackMap(track: track, world: world) } else { TrackMap(track: track) }
+                            let pinned = (d.photos ?? []).filter { $0.coordinate != nil }
+                            if let world = d.zwiftWorld {
+                                ZwiftTrackMap(track: track, world: world, photos: pinned) { mapPhoto = $0 }
+                            } else {
+                                TrackMap(track: track, photos: pinned) { mapPhoto = $0 }
+                            }
                         }
                             .frame(height: 260)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -58,7 +65,8 @@ struct ActivityDetailView: View {
                         }
                         if own || !(d.photos ?? []).isEmpty {
                             PhotosCard(path: path + "/photos",
-                                       photos: Binding(get: { detail?.photos ?? [] }, set: { detail?.photos = $0 }), editable: own)
+                                       photos: Binding(get: { detail?.photos ?? [] }, set: { detail?.photos = $0 }), editable: own,
+                                       track: d.zwiftWorld == nil && (d.track?.count ?? 0) > 1 ? d.track : nil)
                         }
                         if let notes = [d.description, d.notes].compactMap({ $0?.isEmpty == false ? $0 : nil }).first {
                             Card(title: "Notes") { Text(notes) }
@@ -105,6 +113,7 @@ struct ActivityDetailView: View {
         } message: { e in
             Text(e.localizedDescription)
         }
+        .sheet(item: $mapPhoto) { photo in PhotoViewer(photo: photo) }      // to look at: changes are in the Photos card
         .task { await load() }
     }
 
@@ -339,6 +348,9 @@ struct PRBadge: View {
 
 private struct TrackMap: View {
     var track: [[Double]]
+    /// The photos placed on the map (services/photos.place), each a pin of its thumbnail that opens it.
+    var photos: [ActivityDetail.Photo] = []
+    var open: (ActivityDetail.Photo) -> Void = { _ in }
 
     private var coordinates: [CLLocationCoordinate2D] {
         track.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
@@ -348,6 +360,14 @@ private struct TrackMap: View {
         Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
             MapPolyline(coordinates: coordinates)
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            ForEach(photos) { photo in
+                if let at = photo.coordinate {
+                    Annotation(photo.caption ?? "", coordinate: at, anchor: .center) {
+                        PhotoPin(photo: photo).onTapGesture { open(photo) }
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
     }
@@ -359,6 +379,8 @@ private struct TrackMap: View {
 private struct ZwiftTrackMap: View {
     var track: [[Double]]
     var world: ActivityDetail.ZwiftWorld
+    var photos: [ActivityDetail.Photo] = []
+    var open: (ActivityDetail.Photo) -> Void = { _ in }
     @State private var zoom: CGFloat = 1
     @State private var center: CGPoint?          // in projected degrees; nil is the track's middle
     @GestureState private var pinch: CGFloat = 1
@@ -383,7 +405,7 @@ private struct ZwiftTrackMap: View {
         if let worldRect {
             GeometryReader { geo in map(size: geo.size, worldRect: worldRect) }
         } else {
-            TrackMap(track: track)
+            TrackMap(track: track, photos: photos, open: open)
         }
     }
 
@@ -415,6 +437,13 @@ private struct ZwiftTrackMap: View {
                 .position(screen(CGPoint(x: worldRect.midX, y: worldRect.midY)))
             Path { $0.addLines(points.map(screen)) }
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            ForEach(photos) { photo in
+                if let lat = photo.lat, let lng = photo.lng {
+                    PhotoPin(photo: photo)
+                        .position(screen(Self.project(lat, lng)))
+                        .onTapGesture { open(photo) }
+                }
+            }
         }
         .frame(width: size.width, height: size.height)
         .clipped()

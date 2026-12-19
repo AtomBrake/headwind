@@ -3,16 +3,19 @@ import SwiftUI
 import UIKit
 
 /// Photos for the server: iPhone pictures are HEIC, which the server can't read (services/photos.py PHOTO_EXTENSIONS), and full-size ones
-/// waste mobile data, so each is redrawn as a JPEG no bigger than photos.FULL (1600 px) before it goes. Redrawing also leaves the original's
-/// metadata (location and all) behind; the server strips EXIF as well.
+/// waste mobile data, so each is redrawn as a JPEG no bigger than photos.FULL (1600 px) before it goes. Redrawing leaves the original's
+/// metadata behind. An activity's photo (`keepingPlace`) keeps only where and when it was taken (the GPS position, DateTimeOriginal and its
+/// offset), which the server reads to pin it on the activity's map (photos.place) before it strips the EXIF; nothing else goes, and nothing at
+/// all from a picture that isn't for an activity.
 enum PhotoPrep {
     static let maxSide: CGFloat = 1600
 
-    static func jpeg(from data: Data, quality: CGFloat = 0.84) -> Data? {
-        UIImage(data: data).flatMap { jpeg(from: $0, quality: quality) }
+    static func jpeg(from data: Data, quality: CGFloat = 0.84, keepingPlace: Bool = false) -> Data? {
+        UIImage(data: data).flatMap { jpeg(from: $0, quality: quality, metadata: keepingPlace ? place(in: data) : nil) }
     }
 
-    static func jpeg(from image: UIImage, quality: CGFloat = 0.84) -> Data? {
+    /// `metadata`: image properties to write into the JPEG (place(in:), taken(_:)), or nil for none.
+    static func jpeg(from image: UIImage, quality: CGFloat = 0.84, metadata: [CFString: Any]? = nil) -> Data? {
         let size = image.size
         let scale = min(1, maxSide / max(size.width, size.height, 1))
         let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
@@ -22,7 +25,43 @@ enum PhotoPrep {
         let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))     // draws upright, whatever the original's orientation
         }
-        return resized.jpegData(compressionQuality: quality)
+        guard let metadata, !metadata.isEmpty, let cg = resized.cgImage else { return resized.jpegData(compressionQuality: quality) }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return resized.jpegData(compressionQuality: quality) }
+        var props = metadata
+        props[kCGImageDestinationLossyCompressionQuality] = quality
+        CGImageDestinationAddImage(dest, cg, props as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? out as Data : resized.jpegData(compressionQuality: quality)
+    }
+
+    /// Where and when a picture was taken, from its own metadata, and nothing else: the GPS position and DateTimeOriginal with its offset.
+    /// nil when it has neither (a screenshot, or one shared without its location).
+    static func place(in data: Data) -> [CFString: Any]? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+        var out: [CFString: Any] = [:]
+        if let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any] {
+            let keys = [kCGImagePropertyGPSLatitude, kCGImagePropertyGPSLatitudeRef, kCGImagePropertyGPSLongitude, kCGImagePropertyGPSLongitudeRef]
+            let kept = gps.filter { keys.contains($0.key) }
+            if kept.count == keys.count { out[kCGImagePropertyGPSDictionary] = kept }
+        }
+        if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any], exif[kCGImagePropertyExifDateTimeOriginal] != nil {
+            out[kCGImagePropertyExifDictionary] = exif.filter { [kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifOffsetTimeOriginal].contains($0.key) }
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// When a photo taken now with the camera was taken, as EXIF writes it (local clock time and its offset): the server places it on the
+    /// activity's track by that.
+    static func taken(_ date: Date = Date()) -> [CFString: Any] {
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let offset = DateFormatter()
+        offset.locale = Locale(identifier: "en_US_POSIX")
+        offset.dateFormat = "xxx"                       // +01:00
+        return [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: clock.string(from: date),
+                                                 kCGImagePropertyExifOffsetTimeOriginal: offset.string(from: date)]]
     }
 }
 

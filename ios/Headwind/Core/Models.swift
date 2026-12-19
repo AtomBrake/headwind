@@ -576,6 +576,10 @@ struct ActivityDetail: Decodable {
         var caption: String?
         var url: String
         var thumbUrl: String
+        /// Where it's pinned on the activity's map, or nil for nowhere; placedBy is "exif", "time" or "manual" (services/photos.place).
+        var lat: Double?
+        var lng: Double?
+        var placedBy: String?
     }
 
     /// A Zwift world: its map (GET /api/v1/zwift/<slug>.png) covers `bounds` exactly, [[south, west], [north, east]].

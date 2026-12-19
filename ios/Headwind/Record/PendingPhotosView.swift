@@ -61,7 +61,7 @@ struct PendingPhotosView: View {
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { image in
                     camera = false
-                    if let image, let jpeg = PhotoPrep.jpeg(from: image) { Task { await keep(jpeg) } }
+                    if let image, let jpeg = PhotoPrep.jpeg(from: image, metadata: PhotoPrep.taken()) { Task { await keep(jpeg) } }
                 }
                 .ignoresSafeArea()
             }
@@ -90,7 +90,7 @@ struct PendingPhotosView: View {
     /// Each picture shrunk to a JPEG and kept with the ride (RideStore.addPhoto), which sends it once the ride is on the server.
     private func add(_ items: [PhotosPickerItem]) async {
         for item in items {
-            guard let raw = try? await item.loadTransferable(type: Data.self), let jpeg = PhotoPrep.jpeg(from: raw) else {
+            guard let raw = try? await item.loadTransferable(type: Data.self), let jpeg = PhotoPrep.jpeg(from: raw, keepingPlace: true) else {
                 error = .validationError(message: "That picture couldn't be read.")
                 continue
             }
