@@ -27,13 +27,20 @@ struct GoalBar: View {
     var goal: Double?
     var unit: String = ""
     var tint: Color = .accentColor
+    /// Decimal places for the value (salt, a few grams, wants one); the goal is shown the same way
+    var places = 0
+
+    private func shown(_ v: Double?) -> String {
+        guard places > 0, let v else { return Units.whole(v) }
+        return v.formatted(.number.precision(.fractionLength(0...places)))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(label)
                 Spacer()
-                Text(goal.map { "\(Units.whole(value)) / \(Units.whole($0))\(unit)" } ?? "\(Units.whole(value))\(unit)")
+                Text(goal.map { "\(shown(value)) / \(shown($0))\(unit)" } ?? "\(shown(value))\(unit)")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }

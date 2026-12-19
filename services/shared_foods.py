@@ -32,13 +32,14 @@ def feed_records(rider_id):
     for r in query_db('SELECT * FROM FoodOverride ORDER BY barcode'):
         yield {'type': 'food', 'kind': 'override', 'key': r['barcode'], 'barcode': r['barcode'], 'name': r['name'],
                'brand': r['brand'], 'kcal100g': r['kcal100g'], 'protein100g': r['protein100g'], 'carbs100g': r['carbs100g'],
-               'fat100g': r['fat100g'], 'fibre100g': r['fibre100g'], 'servingG': r['servingG'], 'imageUrl': r['imageUrl'],
-               'nutriScoreGrade': r['nutriScoreGrade'], 'updatedAt': r['updatedAt']}
+               'fat100g': r['fat100g'], 'fibre100g': r['fibre100g'], 'satFat100g': r['satFat100g'], 'salt100g': r['salt100g'],
+               'servingG': r['servingG'], 'imageUrl': r['imageUrl'], 'nutriScoreGrade': r['nutriScoreGrade'], 'updatedAt': r['updatedAt']}
     if rider_id is not None:
         for r in query_db('SELECT * FROM CustomFood WHERE riderId=? ORDER BY name COLLATE NOCASE', [rider_id]):
             yield {'type': 'food', 'kind': 'custom', 'key': _norm(r['name']), 'barcode': None, 'name': r['name'], 'brand': r['brand'],
                    'kcal100g': r['calories'], 'protein100g': r['protein'], 'carbs100g': r['carbs'], 'fat100g': r['fat'],
-                   'fibre100g': r['fibre100g'], 'servingG': r['servingG'], 'imageUrl': r['imageUrl'], 'updatedAt': r['createdAt']}
+                   'fibre100g': r['fibre100g'], 'satFat100g': r['satFat100g'], 'salt100g': r['salt100g'], 'servingG': r['servingG'],
+                   'imageUrl': r['imageUrl'], 'updatedAt': r['createdAt']}
 
 
 def in_feed(rider_id, image_url):
@@ -106,15 +107,17 @@ def sync_friend(friend):
             img = None
         db.execute('''
             INSERT INTO SharedFood (friendId, origin, kind, key, barcode, name, brand, kcal100g, protein100g, carbs100g, fat100g,
-                                    fibre100g, servingG, imageUrl, nutriScoreGrade, srcUpdatedAt, syncedAt)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
+                                    fibre100g, satFat100g, salt100g, servingG, imageUrl, nutriScoreGrade, srcUpdatedAt, syncedAt)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
             ON CONFLICT(friendId, kind, key) DO UPDATE SET
                 origin=excluded.origin, barcode=excluded.barcode, name=excluded.name, brand=excluded.brand, kcal100g=excluded.kcal100g,
                 protein100g=excluded.protein100g, carbs100g=excluded.carbs100g, fat100g=excluded.fat100g, fibre100g=excluded.fibre100g,
+                satFat100g=excluded.satFat100g, salt100g=excluded.salt100g,
                 servingG=excluded.servingG, imageUrl=excluded.imageUrl, nutriScoreGrade=excluded.nutriScoreGrade,
                 srcUpdatedAt=excluded.srcUpdatedAt, syncedAt=datetime('now')
         ''', [friend['id'], origin, r['kind'], str(r['key']), r.get('barcode'), r['name'], r.get('brand') or '', r.get('kcal100g'),
-              r.get('protein100g'), r.get('carbs100g'), r.get('fat100g'), r.get('fibre100g'), r.get('servingG'), img,
+              r.get('protein100g'), r.get('carbs100g'), r.get('fat100g'), r.get('fibre100g'), r.get('satFat100g'), r.get('salt100g'),
+              r.get('servingG'), img,
               r.get('nutriScoreGrade'), r.get('updatedAt')])
         keep.add((r['kind'], str(r['key'])))
     for old in db.execute('SELECT id, kind, key FROM SharedFood WHERE friendId=?', [friend['id']]).fetchall():
@@ -130,7 +133,8 @@ def _as_product(r):
     return {
         'barcode': r['barcode'], 'name': r['name'], 'brand': r['brand'] or '',
         'kcal_per_100g': r['kcal100g'], 'protein_per_100g': r['protein100g'], 'carbs_per_100g': r['carbs100g'],
-        'fat_per_100g': r['fat100g'], 'fibre_per_100g': r['fibre100g'], 'serving_g': r['servingG'],
+        'fat_per_100g': r['fat100g'], 'fibre_per_100g': r['fibre100g'], 'sat_fat_per_100g': r['satFat100g'],
+        'salt_per_100g': r['salt100g'], 'serving_g': r['servingG'],
         'image_url': r['imageUrl'], 'nutri_score_grade': r['nutriScoreGrade'],
         'shared_from': r['origin'],
         '_overridden' if r['kind'] == 'override' else '_custom': True,
@@ -154,6 +158,7 @@ def overlay(product, shared):
         'kcal_per_100g': shared['kcal_per_100g'], 'protein_per_100g': shared['protein_per_100g'],
         'carbs_per_100g': shared['carbs_per_100g'], 'fat_per_100g': shared['fat_per_100g'],
         'fibre_per_100g': shared['fibre_per_100g'] if shared.get('fibre_per_100g') is not None else product.get('fibre_per_100g'),
+        **{k: shared[k] if shared.get(k) is not None else product.get(k) for k in ('sat_fat_per_100g', 'salt_per_100g')},
         'serving_g': shared.get('serving_g') or product.get('serving_g'),
         'image_url': shared.get('image_url') or product.get('image_url'),
         'nutri_score_grade': shared.get('nutri_score_grade') or product.get('nutri_score_grade'),

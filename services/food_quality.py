@@ -16,6 +16,8 @@ HIGH_FIBRE_G = 6.0
 HIGH_PROTEIN_ENERGY_RATIO = 0.20  # protein must supply >= 20% of energy (kcal)
 LOW_FAT_G = 3.0
 LOW_SUGAR_G = 5.0
+LOW_SAT_FAT_G = 1.5
+LOW_SALT_G = 0.3
 
 
 def nutri_score_label(grade):
@@ -26,9 +28,9 @@ def nutri_score_label(grade):
 
 
 def nutrient_tags(kcal_per_100g=None, protein_per_100g=None, fat_per_100g=None,
-                   fibre_per_100g=None, sugars_per_100g=None):
+                   fibre_per_100g=None, sugars_per_100g=None, sat_fat_per_100g=None, salt_per_100g=None):
     """Returns a list of {'label', 'color'} tags, color matching the macro
-    tile it corresponds to (protein/fibre/carbs/fat). Any missing value
+    tile it corresponds to (protein/fibre/carbs/fat/satfat/salt). Any missing value
     simply skips that tag rather than guessing."""
     tags = []
 
@@ -45,5 +47,12 @@ def nutrient_tags(kcal_per_100g=None, protein_per_100g=None, fat_per_100g=None,
 
     if sugars_per_100g is not None and sugars_per_100g <= LOW_SUGAR_G:
         tags.append({'label': 'Low Sugar', 'color': 'carbs'})
+
+    # "Low fat" already covers a food low in all fat, so low saturated fat is said only when the fat isn't low too
+    if sat_fat_per_100g is not None and sat_fat_per_100g <= LOW_SAT_FAT_G and not (fat_per_100g is not None and fat_per_100g <= LOW_FAT_G):
+        tags.append({'label': 'Low Sat Fat', 'color': 'satfat'})
+
+    if salt_per_100g is not None and salt_per_100g <= LOW_SALT_G:
+        tags.append({'label': 'Low Salt', 'color': 'salt'})
 
     return tags

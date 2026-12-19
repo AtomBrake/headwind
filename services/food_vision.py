@@ -44,9 +44,9 @@ def _prepare(raw):
     return {'type': 'image', 'media_type': 'image/jpeg', 'data': base64.b64encode(buf.getvalue()).decode()}
 
 
-def _num(v):
+def _num(v, places=1):
     try:
-        return None if v is None else round(float(v), 1)
+        return None if v is None else round(float(v), places)
     except (TypeError, ValueError):
         return None
 
@@ -244,7 +244,8 @@ _MEAL_SHAPE = """Return ONLY JSON of this shape:
 {
   "name": "short name the person would type, e.g. 'Chicken tikka masala with pilau rice'",
   "items": [{"name": "component", "kind": "food" | "alcohol" | "water" | "drink", "portion": "~150 g", "ml": number | null, "abv": number | null,
-             "calories": number, "protein": number, "carbs": number, "fat": number, "fibre": number, "sugar": number}],
+             "calories": number, "protein": number, "carbs": number, "fat": number, "fibre": number, "sugar": number,
+             "saturated_fat": number, "salt": number}],
   "confidence": "low" | "medium" | "high",
   "assumptions": "one or two short sentences: the portion size you assumed and any hidden oil, butter or sauce you allowed for",
   "calories_low": number,
@@ -254,6 +255,7 @@ _MEAL_SHAPE = """Return ONLY JSON of this shape:
 _MEAL_RULES = """- Restaurant and takeaway food usually carries more oil, butter and sugar than home cooking, and portions are often larger; allow for that.
 - Macros are in grams, calories in kcal, for the amount eaten (not per 100 g). Be realistic; make the numbers consistent (kcal about 4 x protein + 4 x carbs + 9 x fat + 7 x grams of alcohol).
 - "sugar" is TOTAL sugars in grams (natural and added together, as a UK food label gives "of which sugars"), not added sugar alone.
+- "saturated_fat" is grams of saturated fat (the label's "of which saturates"), part of "fat". "salt" is grams of salt, not sodium (salt is 2.5 x sodium); restaurant, takeaway and processed food is often salty, so allow for salt in sauces, stock, cheese, cured meat and bread.
 - Every drink is an item of its own, with "ml" its volume in millilitres (a UK pint is 568 ml; a can 330 or 440 ml; a small, medium or large glass of wine 125, 175 or 250 ml; a single spirit 25 ml). "kind" is "alcohol" for beer, cider, wine, spirits and cocktails, with "abv" the % alcohol by volume of the drink as served (the brand's own strength when you know it, else a typical one); "water" for plain water; "drink" for any other drink without alcohol (tea, coffee, squash, juice, milk, soft and sports drinks). "kind" is "food" for everything else, with "ml" and "abv" null.
 - calories_low and calories_high are a plausible range for the whole meal.
 - Always give your best estimate, even when unsure — say so through "confidence" and "assumptions". Do not refuse."""
@@ -306,6 +308,7 @@ def _meal_item(it):
             'protein': _num(it.get('protein')) or 0, 'carbs': _num(it.get('carbs')) or 0,
             'fat': _num(it.get('fat')) or 0, 'fibre': _num(it.get('fibre')) or 0,
             'sugar': _num(it.get('sugar')),                 # None when not given: unknown, not none
+            'sat_fat': _num(it.get('saturated_fat')), 'salt': _num(it.get('salt'), 2),       # the same; salt is a few grams at most
             'ml': ml, 'abv': abv, 'grams': ml if ml else _grams(portion),
             'alcohol_units': round(ml * abv / 1000, 2) if ml and abv else None}
 
@@ -345,8 +348,9 @@ def estimate_meal(images=(), hint=None):
         raise ValueError("I couldn't see any food or drink in that photo — try a closer, brighter shot." if images else
                          "I couldn't tell what that was — say what you ate or drank, and roughly how much.")
     totals = {k: round(sum(i[k] for i in items), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre')}
-    sugars = [i['sugar'] for i in items if i['sugar'] is not None]
-    totals['sugar'] = round(sum(sugars), 1) if sugars else None   # an item with no figure counts as none; no figure at all stays unknown
+    for k, dp in (('sugar', 1), ('sat_fat', 1), ('salt', 2)):
+        given = [i[k] for i in items if i[k] is not None]
+        totals[k] = round(sum(given), dp) if given else None   # an item with no figure counts as none; no figure at all stays unknown
     units = [i['alcohol_units'] for i in items if i['alcohol_units']]
     totals['alcohol_units'] = round(sum(units), 2) if units else None
     totals['drink_ml'] = round(sum(i['ml'] or 0 for i in items if i['kind'] in ('water', 'drink'))) or None

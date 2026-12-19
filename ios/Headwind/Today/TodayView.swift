@@ -153,6 +153,10 @@ private struct MacrosCard: View {
             GoalBar(label: "Carbs", value: today.eaten?.carbs, goal: today.goals?.carbs, unit: " g", tint: .yellow)
             GoalBar(label: "Fat", value: today.eaten?.fat, goal: today.goals?.fat, unit: " g", tint: .purple)
             GoalBar(label: "Fibre", value: today.eaten?.fibre, goal: today.goals?.fibre, unit: " g", tint: .green)
+            if today.goals?.salt != nil {                       // a server that knows saturated fat and salt
+                GoalBar(label: "Saturated fat", value: today.eaten?.satFat, goal: today.goals?.satFat, unit: " g", tint: .brown)
+                GoalBar(label: "Salt", value: today.eaten?.salt, goal: today.goals?.salt, unit: " g", tint: .teal, places: 1)
+            }
         }
     }
 }

@@ -113,8 +113,10 @@ GARMIN_SENSORS = [
 
 FIBRE_GOAL_G = 30   # UK recommendation; no fibre field on the Goals screen yet
 SUGAR_GOAL_G = 50   # a limit on total sugars, used when none is set on the Goals screen
+SAT_FAT_GOAL_G = 20  # limits, the UK reference intakes, used when none is set on the Goals screen (routes/nutrition.SAT_FAT_LIMIT_G, SALT_LIMIT_G)
+SALT_GOAL_G = 6
 
-# Meals as logged in Headwind (key -> label). Each gets calories / protein / carbs / fat / fibre sensors.
+# Meals as logged in Headwind (key -> label). Each gets a sensor for each of _MEAL_METRICS.
 NUTRITION_MEALS = [
     ("breakfast", "Breakfast"), ("lunch", "Lunch"), ("dinner", "Dinner"),
     ("snacks", "Snacks"), ("ride_fuel", "Ride Fuel"), ("recovery", "Recovery"),
@@ -126,6 +128,8 @@ _MEAL_METRICS = [  # (suffix, label, icon, unit)
     ("fat",      "Fat",      "mdi:oil",         "g"),
     ("fibre",    "Fibre",    "mdi:grain",       "g"),
     ("sugar",    "Sugar",    "mdi:cube-outline", "g"),
+    ("sat_fat",  "Saturated Fat", "mdi:cheese",  "g"),
+    ("salt",     "Salt",     "mdi:shaker-outline", "g"),
 ]
 
 NUTRITION_SENSORS = [
@@ -145,6 +149,10 @@ NUTRITION_SENSORS = [
     ("nutrition_fibre_remaining",   "Nutrition Fibre Remaining",    "mdi:target",            "g"),
     ("nutrition_sugar_g",            "Nutrition Sugar",              "mdi:cube-outline",      "g"),
     ("nutrition_sugar_remaining",    "Nutrition Sugar Remaining",    "mdi:target",            "g"),
+    ("nutrition_sat_fat_g",          "Nutrition Saturated Fat",      "mdi:cheese",            "g"),
+    ("nutrition_sat_fat_remaining",  "Nutrition Saturated Fat Remaining", "mdi:target",       "g"),
+    ("nutrition_salt_g",             "Nutrition Salt",               "mdi:shaker-outline",    "g"),
+    ("nutrition_salt_remaining",     "Nutrition Salt Remaining",     "mdi:target",            "g"),
     ("nutrition_alcohol_today",      "Nutrition Alcohol Today",      "mdi:glass-mug-variant", "units"),
     ("nutrition_alcohol_week",       "Nutrition Alcohol Week",       "mdi:glass-mug-variant", "units"),
     ("nutrition_alcohol_remaining",  "Nutrition Alcohol Remaining",  "mdi:target",            "units"),
@@ -156,6 +164,8 @@ NUTRITION_SENSORS = [
     ("nutrition_fat_goal",           "Nutrition Fat Goal",           "mdi:flag-checkered",    "g"),
     ("nutrition_fibre_goal",         "Nutrition Fibre Goal",         "mdi:flag-checkered",    "g"),
     ("nutrition_sugar_goal",         "Nutrition Sugar Goal",         "mdi:flag-checkered",    "g"),
+    ("nutrition_sat_fat_goal",       "Nutrition Saturated Fat Goal", "mdi:flag-checkered",    "g"),
+    ("nutrition_salt_goal",          "Nutrition Salt Goal",          "mdi:flag-checkered",    "g"),
     ("nutrition_alcohol_goal",       "Nutrition Alcohol Goal",       "mdi:flag-checkered",    "units"),
     ("nutrition_water_goal",         "Nutrition Water Goal",         "mdi:flag-checkered",    "ml"),
     ("nutrition_garmin_last_sync",   "Nutrition Garmin Last Sync",   "mdi:watch-import",      None),
@@ -351,16 +361,19 @@ def _gather_nutrition(rid):
         return {}
     food = query_db('''
         SELECT COALESCE(SUM(calories),0) as cal, COALESCE(SUM(protein),0) as prot,
-               COALESCE(SUM(carbs),0) as carbs, COALESCE(SUM(fat),0) as fat, COALESCE(SUM(fibre),0) as fibre, COALESCE(SUM(sugar),0) as sugar
+               COALESCE(SUM(carbs),0) as carbs, COALESCE(SUM(fat),0) as fat, COALESCE(SUM(fibre),0) as fibre, COALESCE(SUM(sugar),0) as sugar,
+               COALESCE(SUM(satFat),0) as sat_fat, COALESCE(SUM(salt),0) as salt
         FROM FoodLog WHERE riderId=? AND logDate=?
     ''', [rid, today], one=True)
     meal_rows = query_db('''
         SELECT COALESCE(NULLIF(mealType,''),'uncategorised') as meal, COALESCE(SUM(calories),0) as cal,
                COALESCE(SUM(protein),0) as prot, COALESCE(SUM(carbs),0) as carbs,
-               COALESCE(SUM(fat),0) as fat, COALESCE(SUM(fibre),0) as fibre, COALESCE(SUM(sugar),0) as sugar
+               COALESCE(SUM(fat),0) as fat, COALESCE(SUM(fibre),0) as fibre, COALESCE(SUM(sugar),0) as sugar,
+               COALESCE(SUM(satFat),0) as sat_fat, COALESCE(SUM(salt),0) as salt
         FROM FoodLog WHERE riderId=? AND logDate=? GROUP BY meal
     ''', [rid, today])
-    meals = {r['meal']: {'calories': r['cal'], 'protein': r['prot'], 'carbs': r['carbs'], 'fat': r['fat'], 'fibre': r['fibre'], 'sugar': r['sugar']}
+    meals = {r['meal']: {'calories': r['cal'], 'protein': r['prot'], 'carbs': r['carbs'], 'fat': r['fat'], 'fibre': r['fibre'], 'sugar': r['sugar'],
+                         'sat_fat': r['sat_fat'], 'salt': r['salt']}
              for r in meal_rows}
     water = query_db(
         'SELECT COALESCE(SUM(ml),0) as ml FROM HydrationLog WHERE riderId=? AND logDate=?',
@@ -369,7 +382,8 @@ def _gather_nutrition(rid):
     from services import health
     device = health.device_burn(rid, today)          # Garmin's total, else Apple Health's
     settings = query_db(
-        'SELECT nutritionCalGoal, nutritionProteinGoal, nutritionCarbGoal, nutritionFatGoal, nutritionWaterGoalMl, nutritionWeightEmaAlpha, nutritionBmrKcal, nutritionSugarGoal, nutritionAlcoholWeekGoal FROM Settings WHERE id=1',
+        'SELECT nutritionCalGoal, nutritionProteinGoal, nutritionCarbGoal, nutritionFatGoal, nutritionWaterGoalMl, nutritionWeightEmaAlpha, nutritionBmrKcal, '
+        'nutritionSugarGoal, nutritionAlcoholWeekGoal, nutritionSatFatGoal, nutritionSaltGoal FROM Settings WHERE id=1',
         one=True,
     )
     # Same priority as the Nutrition page (routes/nutrition.py day_log), so HA and Headwind always agree:
@@ -432,6 +446,10 @@ def _gather_nutrition(rid):
         'fibre':        round(food['fibre'], 1) if food else 0,
         'sugar':        round(food['sugar'], 1) if food else 0,
         'sugar_goal':   (settings['nutritionSugarGoal'] if settings else None) or SUGAR_GOAL_G,
+        'sat_fat':      round(food['sat_fat'], 1) if food else 0,
+        'sat_fat_goal': (settings['nutritionSatFatGoal'] if settings else None) or SAT_FAT_GOAL_G,
+        'salt':         round(food['salt'], 2) if food else 0,
+        'salt_goal':    (settings['nutritionSaltGoal'] if settings else None) or SALT_GOAL_G,
         'alcohol':      _alcohol(rid, today, (settings['nutritionAlcoholWeekGoal'] if settings else None) or 14),
         'meals':        meals,
         'water_ml':     int(water['ml'])   if water else 0,
@@ -625,10 +643,11 @@ def _history_payloads(rid):
     # diary: last 30 days of daily totals (missing days = 0) + the goals to draw against
     start = today - timedelta(days=29)
     by_day = {r['logDate']: r for r in query_db('''
-        SELECT logDate, SUM(calories) k, SUM(protein) p, SUM(carbs) c, SUM(fat) f, SUM(fibre) fi, SUM(sugar) su
+        SELECT logDate, SUM(calories) k, SUM(protein) p, SUM(carbs) c, SUM(fat) f, SUM(fibre) fi, SUM(sugar) su, SUM(satFat) sf, SUM(salt) sa
         FROM FoodLog WHERE riderId=? AND logDate>=? GROUP BY logDate''', [rid, start.isoformat()])}
     days = [start + timedelta(days=i) for i in range(30)]
-    g = query_db('SELECT nutritionCalGoal, nutritionProteinGoal, nutritionCarbGoal, nutritionFatGoal, nutritionSugarGoal FROM Settings WHERE id=1', one=True)
+    g = query_db('SELECT nutritionCalGoal, nutritionProteinGoal, nutritionCarbGoal, nutritionFatGoal, nutritionSugarGoal, nutritionSatFatGoal, '
+                 'nutritionSaltGoal FROM Settings WHERE id=1', one=True)
     out['nutrition_diary_history'] = {
         'd': [d.isoformat() for d in days],
         'k': [round((by_day.get(d.isoformat()) or {'k': 0})['k'] or 0) for d in days],
@@ -637,9 +656,12 @@ def _history_payloads(rid):
         'f': [round((by_day.get(d.isoformat()) or {'f': 0})['f'] or 0) for d in days],
         'fi': [round((by_day.get(d.isoformat()) or {'fi': 0})['fi'] or 0, 1) for d in days],
         'su': [round((by_day.get(d.isoformat()) or {'su': 0})['su'] or 0, 1) for d in days],
+        'sf': [round((by_day.get(d.isoformat()) or {'sf': 0})['sf'] or 0, 1) for d in days],
+        'sa': [round((by_day.get(d.isoformat()) or {'sa': 0})['sa'] or 0, 2) for d in days],
         'goal': {'k': g['nutritionCalGoal'] if g else None, 'p': g['nutritionProteinGoal'] if g else None,
                  'c': g['nutritionCarbGoal'] if g else None, 'f': g['nutritionFatGoal'] if g else None,
-                 'su': (g['nutritionSugarGoal'] if g else None) or SUGAR_GOAL_G},
+                 'su': (g['nutritionSugarGoal'] if g else None) or SUGAR_GOAL_G,
+                 'sf': (g['nutritionSatFatGoal'] if g else None) or SAT_FAT_GOAL_G, 'sa': (g['nutritionSaltGoal'] if g else None) or SALT_GOAL_G},
     }
 
     # recovery: last 30 days from Garmin
@@ -823,6 +845,12 @@ def _nutrition_state_values(n, rid):
         'nutrition_alcohol_remaining':  v(round(max(0, (n.get('alcohol') or {}).get('goal', 14) - (n.get('alcohol') or {}).get('week', 0)), 1)),
         'nutrition_sugar_remaining':    v(round(max(0, (n.get('sugar_goal') or SUGAR_GOAL_G) - (n.get('sugar') or 0)), 1)),
         'nutrition_sugar_goal':         v(n.get('sugar_goal') or SUGAR_GOAL_G),
+        'nutrition_sat_fat_g':          v(n.get('sat_fat', 0)),
+        'nutrition_sat_fat_remaining':  v(round(max(0, (n.get('sat_fat_goal') or SAT_FAT_GOAL_G) - (n.get('sat_fat') or 0)), 1)),
+        'nutrition_sat_fat_goal':       v(n.get('sat_fat_goal') or SAT_FAT_GOAL_G),
+        'nutrition_salt_g':             v(n.get('salt', 0)),
+        'nutrition_salt_remaining':     v(round(max(0, (n.get('salt_goal') or SALT_GOAL_G) - (n.get('salt') or 0)), 2)),
+        'nutrition_salt_goal':          v(n.get('salt_goal') or SALT_GOAL_G),
         'nutrition_carbs_remaining':    v(max(0, n['carbs_goal'] - n['carbs']) if n.get('carbs_goal') else 0),
         'nutrition_fat_remaining':      v(max(0, n['fat_goal'] - n['fat']) if n.get('fat_goal') else 0),
         'nutrition_fibre_remaining':    v(round(max(0, FIBRE_GOAL_G - (n.get('fibre') or 0)), 1)),
@@ -854,7 +882,7 @@ def _nutrition_state_values(n, rid):
         m = meals.get(mk) or {}
         for suffix, _label, _icon, _unit in _MEAL_METRICS:
             val = m.get(suffix) or 0
-            out[f'nutrition_{mk}_{suffix}'] = str(int(round(val)) if suffix == 'calories' else round(val, 1))
+            out[f'nutrition_{mk}_{suffix}'] = str(int(round(val)) if suffix == 'calories' else round(val, 2 if suffix == 'salt' else 1))
     return out
 
 
