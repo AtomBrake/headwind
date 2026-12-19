@@ -207,6 +207,9 @@ def from_activity(rid):
 @bp.route('/routes/<int:route_id>', methods=['DELETE'])
 def delete_route(route_id):
     db = get_db()
+    owned = db.execute('SELECT 1 FROM PlannedRoute WHERE id=? AND riderId=?', [route_id, whose.rider_id()]).fetchone()
+    if not owned:
+        abort(404)
     db.execute('DELETE FROM PlannedRoute WHERE id=?', [route_id])
     db.commit()
     return '', 204
