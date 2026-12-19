@@ -255,8 +255,13 @@ def summit_route(router, start, summit, profile, rng):
     return router.route([start, summit, via, start], profile) or router.route([start, summit, start], profile)
 
 
+LAKE_ACROSSES = 5           # a paddle on a lake is at most this many times its diagonal
+
+
 def lake_route(rings, launch, km, rng, tries=400):
-    """Out across the water and back to the launch: a few straight legs, each kept on the water (40 m off the shore at the ends)."""
+    """Out across the water and back to the launch: straight legs, each kept on the water (40 m off the shore at the ends). A small lake
+    gives a shorter paddle (LAKE_ACROSSES) of more legs, crossing and recrossing it. km is what's asked for: the route's own length is
+    what it comes to."""
     if not rings:
         return None
     shore = min((p for ring in rings for p in ring), key=lambda p: dist_m(p, launch[1:]))
@@ -275,10 +280,14 @@ def lake_route(rings, launch, km, rng, tries=400):
             break
     if not first:
         return None
-    target = km * 1000
+    # A small lake (Semer Water, under a kilometre across) gets a shorter paddle: nobody crosses it twenty times. Then legs until what's
+    # left is about the way back, which on a small lake can't be the 45% a big one gives: the lake's own diagonal at most.
+    across = dist_m((min(lats), min(lngs)), (max(lats), max(lngs)))
+    target = min(km * 1000, max(LAKE_ACROSSES * across, 2000))
+    out = target - min(target * 0.45, across)
     for _ in range(tries):
         legs, here, total = [first], first, 0.0
-        while total < target * 0.55:
+        while total < out:
             for _ in range(60):
                 q = (rng.uniform(min(lats), max(lats)), rng.uniform(min(lngs), max(lngs)))
                 step = dist_m(here, q)
