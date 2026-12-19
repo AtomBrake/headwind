@@ -688,6 +688,9 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         goal_news.check(db)                             # a goal it reached (never raises)
         db.commit()
         auto_analyse.queue_ride(db, kept)               # this path does its own sanity, segment and race steps, not services/ingest.after_ride_added
+        from services import elevation
+        elevation.queue_new(db, kept)                   # its climb checked against the map, when that's on
+        db.commit()
         try:
             from services.mqtt import push_update
             act_row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [kept]).fetchone()

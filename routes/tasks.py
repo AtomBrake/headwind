@@ -67,13 +67,15 @@ def _weather_backfill(job):
 
 @jobs.handler('elevation_backfill')
 def _elevation_backfill(job):
-    """Compare eligible activities with terrain after the owner has opted in; no activity is changed by this job."""
+    """Compare eligible activities with terrain after the owner has opted in; no activity is changed by this job. Queued by the Import page's
+    Check (all of them), or with newDays by a sync or import bringing in a new activity (services/elevation.queue_new: those of the last days)."""
     from services import elevation
     rider_id = job['args'].get('riderId')
     if not isinstance(rider_id, int):
         raise ValueError('Terrain check job has no rider')
+    new_days = job['args'].get('newDays')
     db = get_db()
-    elevation.backfill_missing(db, rider_id,
+    elevation.backfill_missing(db, rider_id, new_days=new_days if isinstance(new_days, int) else None,
                                on_each=lambda done, failed: jobs.progress(db, job['id'], done=done, failed=failed))
 
 

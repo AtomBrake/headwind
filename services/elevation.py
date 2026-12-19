@@ -531,8 +531,10 @@ def _record_failure(db, activity_id, status, error):
 IN_ZONES = 'The whole track is inside your privacy zones'      # NotComparable for Open-Meteo; checked again with the squares here
 
 
-def _pending_rows(db, rider_id):
+def _pending_rows(db, rider_id, new_days=None):
+    """The rider's activities still to be checked, newest first; with new_days, only those that started in the last new_days days."""
     retry_zones = 1 if terrain_source(db) == 'glo30' else 0
+    since = f"AND a.startDate >= strftime('%Y-%m-%dT%H:%M:%S', 'now', '-{int(new_days)} days')" if new_days else ''
     candidates = db.execute(f'''SELECT a.id, a.sportType, a.startDateLocal, a.name, a.riderId
                                 FROM Activity a
                                 WHERE a.riderId=? AND (EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id AND t.minLat IS NOT NULL)
@@ -541,6 +543,7 @@ def _pending_rows(db, rider_id):
                                   AND NOT EXISTS (SELECT 1 FROM ActivityElevationCheck c
                                                   WHERE c.activityId=a.id AND c.status!='error'
                                                     AND NOT (? AND c.status='skipped' AND c.error=?))
+                                  {since}
                                 ORDER BY a.startDateLocal DESC''', [rider_id, retry_zones, IN_ZONES]).fetchall()
     return [r for r in candidates if _eligible_sport(r['sportType'])]
 
@@ -567,13 +570,14 @@ def backfill_state(db, rider_id):
             'failed': progress.get('failed', 0), 'running': bool(job and job['state'] in ('queued', 'running'))}
 
 
-def backfill_missing(db, rider_id, pause=0.15, on_each=None):
-    """Check all eligible activities that have not completed a check, once the owner has opted in in Settings. From Open-Meteo, newest
-    first, sending no point inside a privacy zone; from the squares on this server, square by square (_backfill_by_square), every point."""
+def backfill_missing(db, rider_id, pause=0.15, on_each=None, new_days=None):
+    """Check all eligible activities that have not completed a check, once the owner has opted in in Settings; with new_days, only those
+    that started in the last new_days days (queue_new). From Open-Meteo, newest first, sending no point inside a privacy zone; from the
+    squares on this server, square by square (_backfill_by_square), every point."""
     if terrain_source(db) == 'glo30':
-        return _backfill_by_square(db, rider_id, on_each)
+        return _backfill_by_square(db, rider_id, on_each, new_days)
     done = failed = 0
-    for row in _pending_rows(db, rider_id):
+    for row in _pending_rows(db, rider_id, new_days):
         if not _opted_in(db):
             break
         try:
@@ -592,6 +596,33 @@ def backfill_missing(db, rider_id, pause=0.15, on_each=None):
     return done, failed
 
 
+NEW_DAYS = 7                            # an activity that started longer ago than this is history: Check on the Import page does those
+JOB = 'elevation_backfill'              # routes/tasks.py; one runs at a time, so two checks never share (or delete) the squares at once
+
+
+def queue_new(db, act_id):
+    """From inside an import's transaction (services/ingest.after_ride_added, so after every sync, upload and import): check this new
+    activity once the import has committed it, when the check is on. A job checks every activity of the athlete's from the last NEW_DAYS
+    still to be checked, so a sync bringing several queues one, and an import of years of them doesn't check (or download) the lot: that's
+    the Import page's Check. Nothing is queued while a check of the athlete's is waiting to start, as that one finds it; one already
+    running may not, so another is queued behind it. Never raises; does not commit."""
+    from services import jobs
+    try:
+        if not _opted_in(db):
+            return
+        row = db.execute(f'''SELECT riderId, sportType FROM Activity
+                             WHERE id=? AND startDate >= strftime('%Y-%m-%dT%H:%M:%S', 'now', '-{NEW_DAYS} days')''', [act_id]).fetchone()
+        if not row or row['riderId'] is None or not _eligible_sport(row['sportType']):
+            return
+        for job in db.execute("SELECT args FROM Job WHERE kind=? AND state='queued'", [JOB]):
+            if json.loads(job['args'] or '{}').get('riderId') == row['riderId']:
+                return
+        jobs.enqueue(db, JOB, {'riderId': row['riderId'], 'newDays': NEW_DAYS}, once=False)
+        log.info('Activity %s queued for a climb check', act_id)
+    except Exception:
+        log.warning('Queueing a new activity for a climb check failed', exc_info=True)
+
+
 def _opted_in(db):
     row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
     return bool(row and row['elevationCheckOptIn'])
@@ -601,7 +632,7 @@ DOWNLOADS_EACH = 3                      # times one run may download the same sq
 TOO_MANY_SQUARES = 'There was not enough free space on the disk for all the terrain squares this activity crosses at once'
 
 
-def _backfill_by_square(db, rider_id, on_each=None):
+def _backfill_by_square(db, rider_id, on_each=None, new_days=None):
     """The check from squares on this server (services/dem_tiles.py), square by square: each round checks every waiting activity whose
     squares are all here, newest first, then downloads the square that lets the most more be checked (the busiest; an activity crossing
     into a second square counts once both are here). Not keeping the squares (Settings.terrainKeep off), each is deleted as soon as no
@@ -617,7 +648,7 @@ def _backfill_by_square(db, rider_id, on_each=None):
     tracks.fill(db)                                                     # the summaries squares_by_activity reads
     keep = terrain_keep(db)
     recent = set() if keep else recent_squares(db, rider_id)           # a cache: made room in like the rest when the disk is short
-    rows = _pending_rows(db, rider_id)
+    rows = _pending_rows(db, rider_id, new_days)
     order = {r['id']: i for i, r in enumerate(rows)}                    # newest first
     needs = dem_tiles.squares_by_activity(db, rider_id, list(order))
     sea = dem_tiles.absent()

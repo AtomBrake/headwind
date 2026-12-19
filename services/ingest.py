@@ -24,6 +24,8 @@ def after_ride_added(db, act_id):
     trail.settle(db)                            # the stretches of a trail challenge it follows (queued by a trigger as its streams were stored)
     goal_news.check(db)                         # a goal reached by it, and the challenges' notes of who we're ahead of
     auto_analyse.queue_ride(db, act_id)         # analysed in the background once the import has committed it
+    from services import elevation
+    elevation.queue_new(db, act_id)             # its climb checked against the map, when that's on, likewise
 
 
 def after_ride_removed():
