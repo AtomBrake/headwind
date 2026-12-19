@@ -80,17 +80,18 @@ def _elevation_backfill(job):
 @jobs.handler('dem_tiles')
 def _dem_tiles(job):
     """Download the Copernicus terrain squares (services/dem_tiles.py) the athlete's unchecked activities pass through, so the checks then
-    run from this server. Queued when Settings picks the GLO-30 source; started again by the card's button after a failure. A square left
-    part-way carries on from where it stopped."""
+    run from this server. Queued when Settings picks the GLO-30 source, keeping the squares; started again by the card's button after a
+    failure. A square left part-way carries on from where it stopped. Stops, failing, when the disk has no room for another
+    (dem_tiles.NoRoom)."""
     from services import dem_tiles, elevation
     rider_id = job['args'].get('riderId')
     if not isinstance(rider_id, int):
         raise ValueError('Terrain download job has no rider')
     db = get_db()
 
-    def wanted():
+    def wanted():                                                       # not when the check deletes each square once done with it
         row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
-        return bool(row and row['elevationCheckOptIn']) and elevation.terrain_source(db) == 'glo30'
+        return bool(row and row['elevationCheckOptIn']) and elevation.terrain_source(db) == 'glo30' and elevation.terrain_keep(db)
     if not wanted():
         return
     from services import tracks

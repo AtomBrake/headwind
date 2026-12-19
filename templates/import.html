@@ -242,8 +242,10 @@
     {% elif terrain_state.remaining %}{{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }} not checked yet.
     {% else %}Every activity with a GPS track has been checked.{% endif %}
     {% if terrain_state.skipped %}{{ terrain_state.skipped }} couldn't be checked (a track too short, or all in your privacy zones).{% endif %}
-    {% if terrain_state.source == 'glo30' %}Checking looks up a point every 90 m or so of each track in the terrain kept on this server,
-    downloading any square it needs first.{% else %}Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.{% endif %}
+    {% if terrain_state.stopped and not terrain_state.running %}<span style="color:var(--danger);">The last check stopped: {{ terrain_state.stopped.rstrip('.') }}.</span>{% endif %}
+    {% if terrain_state.source == 'glo30' %}Checking looks up a point every 90 m or so of each track in the terrain on this server,
+    downloading each square it needs, those with the most activities first{% if not terrain_state.keep %}, and deleting it once they're
+    checked{% endif %}.{% else %}Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.{% endif %}
     <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Settings</a>
   </p>
   {% for c in terrain_pending %}

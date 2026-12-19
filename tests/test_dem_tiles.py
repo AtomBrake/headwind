@@ -85,6 +85,7 @@ def slope(row, col):
 def cache(tmp_path, monkeypatch):
     folder = tmp_path / 'dem'
     monkeypatch.setattr(dem_tiles, '_dir_override', str(folder))
+    monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: 1 << 40)      # the real disk's room is no part of these tests but those of it
     dem_tiles._open.clear()
     dem_tiles._decoded.clear()
     dem_tiles._failed.clear()
@@ -338,7 +339,7 @@ def test_a_route_export_uses_squares_here_and_open_meteo_for_the_rest(cache, mon
     assert not asked
 
 
-def test_needed_squares_come_from_the_tracks_outside_privacy_zones(db):
+def test_needed_squares_come_from_the_tracks_privacy_zones_too(db):
     from services import tracks
     add_ride(db, 'a', lat=50.5, lng=-3.5)
     add_ride(db, 'b', lat=52.5, lng=1.5)
@@ -348,9 +349,9 @@ def test_needed_squares_come_from_the_tracks_outside_privacy_zones(db):
     assert dem_tiles.needed(db, 1) == ['N52_00_E001_00', 'N50_00_W004_00']           # the square most activities need first
     db.execute('''INSERT INTO PrivacyZone (riderId, name, lat, lng, radiusM, bearing, shift, createdAt)
                   VALUES (1, 'Home', 52.56, 1.55, 12000, 0, 0, 0)''')                                    # all of 'b' and 'c'
-    assert dem_tiles.needed(db, 1) == ['N50_00_W004_00']
+    assert dem_tiles.needed(db, 1) == ['N52_00_E001_00', 'N50_00_W004_00']           # looked up here: the zone hides nothing
     db.execute("INSERT INTO ActivityElevationCheck (activityId, status) VALUES ('a', 'checked')")      # done: not needed
-    assert dem_tiles.needed(db, 1) == []
+    assert dem_tiles.needed(db, 1) == ['N52_00_E001_00']
 
 
 # --- Settings ------------------------------------------------------------------------------------------------------------------------
@@ -364,7 +365,7 @@ def test_choosing_the_squares_downloads_them_in_the_background(app, client, cach
         add_ride(d, 'up', lat=50.5, lng=-3.5)
         tracks.fill(d)
     page = client.get('/settings/').get_data(as_text=True)
-    assert 'Kept on this server' in page and 'gives away roughly' in page and 'Delete downloaded squares' not in page
+    assert 'On this server' in page and 'gives away roughly' in page and 'Delete downloaded squares' not in page
 
     client.post('/settings/', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30'})
     assert not host.calls                                               # nothing downloads while the page waits
@@ -396,3 +397,146 @@ def test_choosing_the_squares_downloads_them_in_the_background(app, client, cach
     client.post('/settings/terrain/download')
     with app.app_context():
         assert not jobs.active(database.get_db(), 'dem_tiles')
+
+
+# --- Busiest first, deleted once checked, and the room on the disk --------------------------------------------------------------------
+
+def cog(tmp_path, key):
+    lat0 = (1 if key[0] == 'N' else -1) * int(key[1:3]) + 1
+    lng0 = (1 if key[7] == 'E' else -1) * int(key[8:11])
+    return write_cog(tmp_path / f'src-{key}.tif', slope, lat0, lng0)
+
+
+def glo30(db, keep):
+    db.execute('UPDATE Settings SET terrainSource=?, terrainKeep=? WHERE id=1', ['glo30', 1 if keep else 0])
+    db.commit()
+
+
+def watched(host, seen):
+    """host.get, noting which squares were here as each was asked for."""
+    def get(url, **kw):
+        seen.append(sorted(dem_tiles.on_disk()))
+        return host.get(url, **kw)
+    return get
+
+
+def asked(host):
+    return [url.rsplit('_COG_10_', 1)[1][:-len('_DEM.tif')] for url, _ in host.calls]
+
+
+def test_not_keeping_checks_the_busiest_square_first_and_deletes_each_once_done(db, tmp_path, monkeypatch):
+    glo30(db, keep=False)
+    add_ride(db, 'n1', lat=52.5, lng=1.5)
+    add_ride(db, 'n2', lat=52.6, lng=1.6)
+    add_ride(db, 'cross', lat=51.99, lng=1.5)                           # 51.99 to 52.03: needs N51 and N52
+    add_ride(db, 'west', lat=50.5, lng=-3.5)
+    keys = ['N52_00_E001_00', 'N51_00_E001_00', 'N50_00_W004_00']
+    host = Host({k: cog(tmp_path, k) for k in keys})
+    seen = []
+    monkeypatch.setattr(dem_tiles.requests, 'get', watched(host, seen))     # requests is one module: Open-Meteo would come here too
+
+    assert elevation.backfill_missing(db, 1, pause=0) == (4, 0)
+    # N52 lets two be checked; N51 then completes the one crossing into it; N52 went as soon as nothing waited for it
+    assert all(url.startswith(dem_tiles.HOST) for url, _ in host.calls) and asked(host) == keys
+    assert seen == [[], ['N52_00_E001_00'], []]
+    assert dem_tiles.on_disk() == set() and dem_tiles.status()['count'] == 0
+    assert db.execute("SELECT COUNT(*) FROM ActivityElevationCheck WHERE status='review'").fetchone()[0] == 4
+
+
+def test_keeping_leaves_them_here(db, tmp_path, monkeypatch):
+    glo30(db, keep=True)
+    add_ride(db, 'n1', lat=52.5, lng=1.5)
+    add_ride(db, 'west', lat=50.5, lng=-3.5)
+    host = Host({k: cog(tmp_path, k) for k in ('N52_00_E001_00', 'N50_00_W004_00')})
+    monkeypatch.setattr(dem_tiles.requests, 'get', host.get)
+    assert elevation.backfill_missing(db, 1, pause=0) == (2, 0)
+    assert dem_tiles.on_disk() == {'N52_00_E001_00', 'N50_00_W004_00'}
+
+
+def test_a_download_never_leaves_the_disk_short(db, tmp_path, monkeypatch):
+    glo30(db, keep=True)
+    add_ride(db, 'a')
+    host = Host({'N50_00_W004_00': cog(tmp_path, 'N50_00_W004_00')})
+    monkeypatch.setattr(dem_tiles.requests, 'get', host.get)
+    monkeypatch.setattr(dem_tiles, 'room_needed', lambda: 1 << 30)
+    monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: (1 << 30) + dem_tiles.SQUARE_MAX - 1)
+    with pytest.raises(dem_tiles.NoRoom, match='Headwind always leaves 1.0 GB'):
+        dem_tiles.download('N50_00_W004_00')
+    assert not host.calls                                               # not even asked for
+    with pytest.raises(dem_tiles.NoRoom):
+        elevation.backfill_missing(db, 1, pause=0)                      # keeping: the run stops, nothing recorded against the activity
+    assert not db.execute('SELECT 1 FROM ActivityElevationCheck').fetchone()
+    assert not host.calls
+
+    monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: (1 << 30) + dem_tiles.SQUARE_MAX)     # room again: not held against the host
+    assert elevation.backfill_missing(db, 1, pause=0) == (1, 0)
+
+
+def test_the_room_kept_free_is_twice_the_database(tmp_path, monkeypatch):
+    big = tmp_path / 'big.db'
+    with open(big, 'wb') as f:
+        f.truncate(700 << 20)                                           # sparse: no real space used
+    monkeypatch.setattr(dem_tiles, '_database_path', lambda: str(big))
+    assert dem_tiles.room_needed() == 1400 << 20
+    monkeypatch.setattr(dem_tiles, '_database_path', lambda: str(tmp_path / 'none.db'))
+    assert dem_tiles.room_needed() == dem_tiles.SPARE_MIN
+
+
+def test_short_of_room_not_keeping_makes_room_and_gives_up_only_on_what_cant_fit(db, tmp_path, monkeypatch):
+    glo30(db, keep=False)
+    add_ride(db, 'cross', lat=51.99, lng=1.5)                           # N51 and N52 at once
+    add_ride(db, 'n1', lat=52.5, lng=1.5)
+    add_ride(db, 'n2', lat=52.6, lng=1.6)
+    add_ride(db, 'west', lat=50.5, lng=-3.5)
+    host = Host({k: cog(tmp_path, k) for k in ('N52_00_E001_00', 'N51_00_E001_00', 'N50_00_W004_00')})
+    monkeypatch.setattr(dem_tiles.requests, 'get', host.get)
+    monkeypatch.setattr(dem_tiles, 'room_needed', lambda: 0)
+    # room for one square at a time
+    monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: int(dem_tiles.SQUARE_MAX * (1.5 - len(dem_tiles.on_disk()))))
+    assert elevation.backfill_missing(db, 1, pause=0) == (3, 1)
+    status = dict(db.execute('SELECT activityId, status FROM ActivityElevationCheck').fetchall())
+    assert status == {'n1': 'review', 'n2': 'review', 'west': 'review', 'cross': 'error'}
+    assert 'at once' in db.execute("SELECT error FROM ActivityElevationCheck WHERE activityId='cross'").fetchone()[0]
+    assert asked(host) == ['N52_00_E001_00', 'N50_00_W004_00']          # N51 never fetched for nothing
+    assert dem_tiles.on_disk() == set()
+
+
+def test_with_the_squares_here_the_privacy_zones_are_checked_too(db, cache, monkeypatch):
+    db.execute("""INSERT INTO PrivacyZone (riderId, name, lat, lng, radiusM, bearing, shift, createdAt)
+                  VALUES (1, 'Home', 50.52, -3.5, 5000, 0, 0, 0)""")
+    db.commit()
+    put(cache, 'N50_00_W004_00')
+    add_ride(db, 'a')
+    with pytest.raises(elevation.NotComparable, match='privacy zones'):
+        elevation.inspect(db, 'a', 1)                                   # Open-Meteo: nothing inside a zone is sent
+    assert elevation.backfill_state(db, 1)['remaining'] == 0
+
+    glo30(db, keep=True)
+    assert elevation.backfill_state(db, 1)['remaining'] == 1             # skipped for the zone: checked again from here
+    monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
+    assert elevation.backfill_missing(db, 1, pause=0) == (1, 0)
+    result = json.loads(db.execute("SELECT result FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0])
+    assert result['terrain_sample_count'] == result['sample_count']
+
+
+def test_choosing_not_to_keep_them_deletes_those_here_and_queues_no_download(app, client, cache, monkeypatch):
+    put(cache, 'N50_00_W004_00')
+    monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
+    form = {'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30', 'terrainKeep': '0'}
+    page = client.post('/settings/', data=form, follow_redirects=True).get_data(as_text=True)
+    assert 'Deleted the 1 terrain square kept here' in page
+    assert dem_tiles.on_disk() == set()
+    with app.app_context():
+        d = database.get_db()
+        assert d.execute('SELECT terrainKeep FROM Settings WHERE id=1').fetchone()[0] == 0
+        assert not jobs.active(d, 'dem_tiles')
+    page = client.get('/settings/').get_data(as_text=True)
+    assert 'Download missing squares' not in page and 'free on the disk' in page
+    client.post('/settings/terrain/download')
+    with app.app_context():
+        assert not jobs.active(database.get_db(), 'dem_tiles')
+
+    form['terrainKeep'] = '1'                                           # kept again: what the activities need downloads
+    client.post('/settings/', data=form)
+    with app.app_context():
+        assert jobs.active(database.get_db(), 'dem_tiles')

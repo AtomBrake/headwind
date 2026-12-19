@@ -1966,6 +1966,14 @@ def _step_38(db):
         db.execute("ALTER TABLE Settings ADD COLUMN terrainSource TEXT NOT NULL DEFAULT 'open-meteo'")
 
 
+def _step_39(db):
+    """Whether the terrain squares stay on this server once their activities are checked (1, as before) or are deleted then (0), so only a
+    few are here at a time (services/elevation._backfill_by_square)."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'terrainKeep' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN terrainKeep INTEGER NOT NULL DEFAULT 1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2046,6 +2054,7 @@ STEPS = (
     (_step_36, False),
     (_step_37, False),
     (_step_38, False),
+    (_step_39, False),
 )
 LATEST = len(STEPS)
 

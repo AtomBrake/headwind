@@ -141,8 +141,15 @@ def index():
             from services import elevation
             if form.get('terrainSource') in elevation.SOURCES:
                 db.execute('UPDATE Settings SET terrainSource=? WHERE id=1', [form['terrainSource']])
-            was_on = bool(current and current['elevationCheckOptIn'] and 'terrainSource' in current.keys() and current['terrainSource'] == 'glo30')
-            fetch_squares = bool(form.get('elevationCheckOptIn')) and form.get('terrainSource') == 'glo30' and not was_on     # just turned on
+            if form.get('terrainKeep') in ('0', '1'):
+                db.execute('UPDATE Settings SET terrainKeep=? WHERE id=1', [int(form['terrainKeep'])])
+            cols = current.keys() if current else ()
+            was_kept = 'terrainKeep' not in cols or current['terrainKeep'] != 0
+            was_on = bool(current and current['elevationCheckOptIn'] and 'terrainSource' in cols and current['terrainSource'] == 'glo30')
+            now_on = bool(form.get('elevationCheckOptIn')) and form.get('terrainSource') == 'glo30'
+            keep = form['terrainKeep'] != '0' if form.get('terrainKeep') in ('0', '1') else was_kept
+            fetch_squares = now_on and keep and not (was_on and was_kept)     # just turned on, or just chosen to keep them
+            drop_squares = not keep and was_kept                              # no longer kept: those here go now
         if 'favouritesShown' in form:                   # the Display card, the only form with it: no box ticked posts no favourite
             from services import favourites
             favourites.save(db, request.form.getlist('favourite'))
@@ -161,6 +168,11 @@ def index():
         db.commit()
         if 'elevationCheckOptInShown' in form and fetch_squares:
             _queue_squares(db)
+        if 'elevationCheckOptInShown' in form and drop_squares:
+            _drop_squares(db)
+        if 'elevationCheckOptInShown' in form and now_on and not keep and not (was_on and not was_kept):
+            flash('Check on the Import page downloads each terrain square as it needs it, and deletes it once its activities are checked.',
+                  'success')
         if current and (current['units'] or 'imperial') != units:     # the "looks wrong" reasons are stored as text: re-word them in the new units
             from flask import g
             from services import sanity
@@ -332,7 +344,10 @@ def _terrain_state(s):
     st = dem_tiles.status()
     job = jobs.last(get_db(), 'dem_tiles')
     source = s['terrainSource'] if s and 'terrainSource' in s.keys() and s['terrainSource'] in elevation.SOURCES else elevation.SOURCES[0]
-    return {'source': source, 'count': st['count'], 'size': downloads.size_text(st['bytes']) if st['bytes'] else None,
+    keep = not (s and 'terrainKeep' in s.keys() and s['terrainKeep'] == 0)
+    return {'source': source, 'keep': keep, 'free': downloads.size_text(st['free']),
+            'spare': downloads.size_text(st['spare']), 'short': st['free'] < st['spare'] + dem_tiles.SQUARE_MAX,
+            'count': st['count'], 'size': downloads.size_text(st['bytes']) if st['bytes'] else None,
             'sea': st['sea'], 'partial': st['partial'], 'job': job, 'progress': (job or {}).get('progress') or {},
             'running': bool(job and job['state'] in ('queued', 'running')), 'attribution': dem_tiles.ATTRIBUTION}
 
@@ -345,13 +360,29 @@ def _queue_squares(db):
         flash('Downloading the terrain squares your activities pass through. This page says how far it has got.', 'success')
 
 
+def _squares_busy(db):
+    """A job reading or writing the squares: a download, or a check from them."""
+    from services import elevation, jobs
+    return jobs.active(db, 'dem_tiles') or (elevation.terrain_source(db) == 'glo30' and jobs.active(db, 'elevation_backfill'))
+
+
+def _drop_squares(db):
+    """Not keeping the squares any more: delete those here, unless a job is using them (a check deletes them itself as it finishes)."""
+    from services import dem_tiles, downloads
+    st = dem_tiles.status()
+    if not st['count'] or _squares_busy(db):
+        return
+    dem_tiles.remove(dem_tiles.on_disk())
+    flash(f'Deleted the {st["count"]} terrain square{"s" if st["count"] != 1 else ""} kept here ({downloads.size_text(st["bytes"])}).', 'success')
+
+
 @bp.route('/terrain/download', methods=['POST'])
 def terrain_download():
     """Download now any squares still missing (the Settings card's button, after a failed or interrupted download)."""
     from services import elevation
     db = get_db()
     row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
-    if not row or not row['elevationCheckOptIn'] or elevation.terrain_source(db) != 'glo30':
+    if not row or not row['elevationCheckOptIn'] or elevation.terrain_source(db) != 'glo30' or not elevation.terrain_keep(db):
         flash('Turn on Check climbs against the map with the terrain kept on this server first.', 'error')
     else:
         _queue_squares(db)
@@ -361,9 +392,9 @@ def terrain_download():
 @bp.route('/terrain/clear', methods=['POST'])
 def terrain_clear():
     """Delete the downloaded squares (services/dem_tiles.clear). Checks needing them download them again."""
-    from services import dem_tiles, jobs
-    if jobs.active(get_db(), 'dem_tiles'):
-        flash('The squares are downloading. Delete them once that has finished.', 'error')
+    from services import dem_tiles
+    if _squares_busy(get_db()):
+        flash('The squares are in use. Delete them once the download or check has finished.', 'error')
     else:
         n = dem_tiles.clear()
         flash(f'Deleted {n} terrain square{"s" if n != 1 else ""}.', 'success')
