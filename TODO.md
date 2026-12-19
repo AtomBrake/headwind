@@ -58,6 +58,8 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### Activities and stats
 
+- [ ] **Check activity elevations against terrain data.** Check every activity for large differences between its recorded elevation and the base map, flag discrepancies, and offer a correction.
+
 
 ### Nutrition
 
