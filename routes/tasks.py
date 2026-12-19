@@ -45,6 +45,10 @@ def run_now(job):
         from services import storms
         storms.WAKE.set()
         flash("Checking the Met Office's list of named storms. Refresh in a minute to see how it went.", 'success')
+    elif job == 'update':
+        from services import update_check
+        update_check.WAKE.set()
+        flash('Asking GitHub for a newer version. Refresh in a moment to see what it said.', 'success')
     elif job == 'weather':
         from services import weather
         if weather.backfill_offered(weather.backfill_state(db)) and jobs.enqueue(db, 'weather_backfill'):

@@ -175,6 +175,21 @@
       <div class="flash flash-success flash-auto" style="margin-bottom:1rem;">Headwind ran {{ startup_unseen }} start-up repair{{ 's' if startup_unseen != 1 }} on your data after the update.
         <a href="{{ url_for('tasks.index') }}" style="color:var(--accent);">See what changed</a></div>
       {% endif %}
+      {% if update_notice %}{# services/update_check.py: the daily check found a newer Headwind on the release channel #}
+      <div class="flash update-notice" role="status">
+        <span>
+          {%- if update_notice.channel == 'dev' %}A newer <code>:dev</code> build is out{{ ': ' + update_notice.detail if update_notice.detail }}.
+          {%- else %}<strong>Headwind {{ update_notice.latest }}</strong> is out. You have {{ update_notice.current }}.{% endif %}
+          {% if update_notice.url %}<a href="{{ update_notice.url }}" target="_blank" rel="noopener">{{ 'What changed' if update_notice.channel == 'dev' else "What's new" }}</a>.{% endif %}
+          To update, run <code>docker compose pull && docker compose up -d</code> where your <code>docker-compose.yml</code> is.
+        </span>
+        <form method="POST" action="{{ url_for('settings.update_dismiss') }}">
+          <input type="hidden" name="latest" value="{{ update_notice.latest }}">
+          <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '/' }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Not now</button>
+        </form>
+      </div>
+      {% endif %}
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
           <div class="flash flash-{{ category }} flash-auto">{{ message }}</div>

@@ -191,7 +191,7 @@ def index():
                            claude_models=CLAUDE_MODELS, garmin_on=garmin.connected(s),
                            current_username=current_username, min_password=credentials.MIN_PASSWORD, build=build,
                            app_version=__version__, release_channel=release_channel(s), release_channels=versions.CHANNELS,
-                           image_tags=versions.IMAGE_TAG, backup_job=downloads.status(backup.KIND), export_job=downloads.status(activity_export.KIND),
+                           image_tags=versions.IMAGE_TAG, update_state=_update_state(), backup_job=downloads.status(backup.KIND), export_job=downloads.status(activity_export.KIND),
                            export_extras=_export_extras(activity_export.extras(get_db(), rid, _db_path())) if rid else None,
                            originals_kept=kept_n, originals_size=downloads.size_text(kept_bytes) if kept_n else None,
                            keep_originals=s is None or s['keepOriginals'] is None or bool(s['keepOriginals']),
@@ -616,68 +616,61 @@ def _prefix_test(conn, typed):
     return f'Connected to the broker; no other Headwind uses the prefix {p}. Press Save to keep it.', False
 
 
-RELEASES_REPO = 'AtomBrake/headwind'       # this repo's releases: each v<version> tag builds the image and its GitHub Release (.github/workflows/docker.yml)
-
-
 def release_channel(s=None):
-    """The channel the update check follows (services/versions.py): Settings.releaseChannel, or else the running version's own (a version with
-    a suffix is a beta), a dev build's beta."""
-    from services import versions
-    from version import __version__
+    """The channel the update check follows (services/update_check.channel): Settings.releaseChannel, or else the running build's own."""
+    from services import update_check
     if s is None:
         s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
-    chosen = s['releaseChannel'] if s and 'releaseChannel' in s.keys() else None
-    if chosen in versions.CHANNELS:
-        return chosen
-    return 'beta' if versions.build()['kind'] == 'dev' else versions.channel_of(__version__)
+    return update_check.channel(s)
 
 
-def _published():
-    """[(version, notes page)] of this repo's published GitHub Releases. A Release is published only once its images are pushed
-    (docker.yml), so a version isn't offered before it can be pulled. Until the first Release, the tags, which the check read before."""
-    import requests
-    from services import versions
-    head = {'User-Agent': 'Headwind', 'Accept': 'application/vnd.github+json'}
-    r = requests.get(f'https://api.github.com/repos/{RELEASES_REPO}/releases', params={'per_page': 100}, timeout=8, headers=head)
-    r.raise_for_status()
-    found = [(x.get('tag_name'), x.get('html_url')) for x in r.json() if isinstance(x, dict) and not x.get('draft')]
-    found = [(versions.clean(t), url) for t, url in found if versions.key(t)]
-    if found:
-        return found
-    r = requests.get(f'https://api.github.com/repos/{RELEASES_REPO}/tags', params={'per_page': 100}, timeout=8, headers=head)
-    r.raise_for_status()
-    tags = [t.get('name') for t in r.json() if isinstance(t, dict)]
-    return [(versions.clean(t), f'https://github.com/{RELEASES_REPO}/releases/tag/{t}') for t in tags if versions.key(t)]
+def _update_state():
+    """The update check's last answer for the This server card: the UpdateCheck row, how long ago and what it said."""
+    from services import demo, tasks, update_check
+    st = update_check.state(get_db())
+    if demo.enabled():
+        return {**st, 'off': 1, 'ago': None, 'checkedAt': None, 'line': 'The demo never asks GitHub for a newer version.'}
+    return {**st, 'ago': tasks._ago(st['checkedAt']), 'line': update_check.describe(st) if st['checkedAt'] else
+            ('Not checked yet: the daily check asks a few minutes after Headwind starts.' if not st['off'] else 'Not checked yet.')}
 
 
 @bp.route('/version-check')
 def version_check():
-    """The newest release on this repo's GitHub the chosen channel offers, and whether it's newer than the version running. Stable is told
-    only about releases without a suffix; beta about every one. A dev build runs the version in version.py plus later commits, so a release
-    of that same version isn't newer. Before 0.7.37 this asked Docker Hub when upstream's old image was last pushed."""
-    from services import versions
-    from version import __version__ as current
-    channel = release_channel()
-    b = versions.build()
-    out = {'current': current, 'channel': channel, 'image': versions.IMAGE_TAG[channel], 'kind': b['kind'], 'commit': b['commit']}
-    try:
-        found = _published()
-    except Exception:
-        log.warning('Update check failed', exc_info=True)
-        return jsonify({**out, 'error': 'Could not reach GitHub'}), 502
-    if not found:
-        return jsonify({**out, 'error': 'No releases found'}), 502
-    latest = versions.newest([v for v, _ in found], channel)
-    if not latest:
-        return jsonify({**out, 'latest': None, 'newer': False, 'error': 'No stable release yet'})
-    mine = versions.key(current)
-    return jsonify({**out, 'latest': latest, 'url': dict(found).get(latest), 'newer': bool(mine and versions.key(latest) > mine)})
+    """Check for update: what the chosen channel offers now (services/update_check.check), kept for the notice at the top of the page as
+    the daily check's answer is. Before 0.7.37 this asked Docker Hub when upstream's old image was last pushed."""
+    from services import update_check
+    db = get_db()
+    res = update_check.run(db)
+    return jsonify(res), 502 if res['error'] else 200
+
+
+@bp.route('/update-check', methods=['POST'])
+def update_check_switch():
+    """Settings → This server → Check every day: the background check on or off (UpdateCheck.off). Off, no notice shows either."""
+    from services import update_check
+    on = bool(request.form.get('on'))
+    update_check.set_off(get_db(), not on)
+    flash('Headwind checks for a new version once a day.' if on else
+          "Headwind won't check for a new version by itself. Check for update still asks when you press it.", 'success')
+    return redirect('/settings#server')
+
+
+@bp.route('/update-dismiss', methods=['POST'])
+def update_dismiss():
+    """Not now on the notice at the top of the page: no notice for this version again, but one for anything newer."""
+    from services import update_check
+    latest = (request.form.get('latest') or '').strip()[:64]
+    if latest:
+        update_check.dismiss(get_db(), latest)
+    nxt = request.form.get('next') or ''
+    return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
 
 
 @bp.route('/release-channel', methods=['POST'])
 def save_release_channel():
-    """Settings.releaseChannel: which releases Check for update tells you about. Blank goes back to the running version's own."""
-    from services import versions
+    """Settings.releaseChannel: which releases the update check tells you about. Blank goes back to the running build's own. The last answer
+    was about the old channel, so it's dropped and the check asks again (in the background: the page needn't wait on GitHub)."""
+    from services import update_check, versions
     chosen = request.form.get('releaseChannel') or None
     if chosen is not None and chosen not in versions.CHANNELS:
         chosen = None
@@ -685,9 +678,13 @@ def save_release_channel():
     db.execute('INSERT INTO Settings (id, releaseChannel) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET releaseChannel=excluded.releaseChannel',
                [chosen])
     db.commit()
+    update_check.forget(db)
+    if not update_check.state(db)['off']:
+        update_check.WAKE.set()
     channel = release_channel()
     tag = versions.IMAGE_TAG[channel]
-    flash(f'Check for update follows the {channel} releases now. To run them, use the image tag :{tag}.', 'success')
+    flash(f'The update check follows the {channel} {"builds" if channel == "dev" else "releases"} now. To run them, use the image tag :{tag}.',
+          'success')
     return redirect('/settings#server')
 
 

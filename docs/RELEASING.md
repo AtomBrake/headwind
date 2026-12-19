@@ -49,9 +49,16 @@ Its `/app/build.json` says whether it's a release or a `dev` build, which Settin
 
 **The update check** (Settings → This server → **Check for update**, `routes/settings.version_check`) reads this repository's published
 GitHub Releases. A Release is published only after its images are pushed, so nobody is told about a version they can't pull yet. The
-**Release channel** beside it chooses what it offers: **Stable**, the releases without a suffix, or **Beta**, all of them. It starts as
-the running version's own (a suffix means Beta; a `:dev` build is Beta and is offered only releases newer than the version it's built
-from). Changing it doesn't change the image: the page says which tag to run.
+**Release channel** beside it chooses what it offers: **Stable**, the releases without a suffix, **Beta**, all of them, or **Dev**, the
+newest `:dev` image, which is the commit of the last successful `docker.yml` run on the `dev` branch, compared with the commit the running
+build was made from (`/app/build.json`). It starts as the running build's own: a suffix means Beta, a `:dev` build Dev. A `:dev` build that
+chooses Beta is offered only releases newer than the version it's built from; a build that doesn't say its commit can't follow Dev, and
+says so. Changing it doesn't change the image: the page says which tag to run.
+
+The check also runs by itself once a day (`services/update_check.py`, a loop of the worker's), six hours after one that couldn't reach
+GitHub, and straight away after a change of channel. Its last answer is kept in `UpdateCheck`; while it's newer, every page shows a notice
+saying so, until the update or **Not now**, which hides that version but not a later one. **Check every day** turns the daily check and
+the notice off. Never in demo mode.
 
 **Who runs what:** the live server runs `:beta`, so it's the first place a beta is used for real. The public demo runs `:latest` once there
 is a stable, and `:beta` until then. Never run `:dev` on data without a backup: a database a `dev` build has changed may not open on the

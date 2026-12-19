@@ -741,6 +741,12 @@ a.metric-tile:hover, a.metric-tile-sub:hover { border-color: var(--accent); }
 .flash-success { background: var(--success-soft); color: var(--success-text); border-color: var(--success-line); }
 .flash-error   { background: var(--danger-soft);  color: var(--danger-text);  border-color: var(--danger-line); }
 .flash-warning { background: var(--warning-soft); color: var(--warning-text); border-color: var(--warning-line); }
+/* A newer Headwind is out (base.html, services/update_check.py): on every page until updated or put off with Not now. */
+.update-notice { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: space-between;
+                 background: var(--accent-soft); color: var(--text); border-color: var(--accent-line); }
+.update-notice > span { flex: 1 1 20rem; }
+.update-notice a { color: var(--accent); }
+.update-notice form { margin: 0; }
 
 /* ── Empty states ────────────────────────────────────── */
 
