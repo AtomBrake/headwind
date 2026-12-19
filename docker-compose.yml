@@ -1,6 +1,6 @@
 services:
   headwind:
-    image: ghcr.io/atombrake/headwind:1.0.0-beta.2
+    image: ghcr.io/atombrake/headwind:beta
     container_name: headwind
     ports:
       - "5001:5001"
