@@ -60,7 +60,7 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Check recorded elevation against the ground, and offer the calculated one.** Built: see the changelog, **Check climbs against the map** (`services/elevation.py`, `tests/test_elevation.py`). It uses Open-Meteo (Copernicus GLO-90, a point every 90 m, 100 per request, at most 500 requests a UTC day for the checks; the planner's GPX export and Garmin courses are outside that budget). Left:
   - [ ] In the phone apps. The phone API says nothing about a check: add it to `GET /api/v1/activities/<id>` and give apply, keep and revert API paths, then the card on the iPhone app's activity screen and the Android app's (`android/README.md` table).
-  - [ ] (Details removed.)
+  - [ ] Terrain kept on this server (built: see the changelog, **Climb checks from terrain kept on this server**; `services/dem_tiles.py`). Optional: prefetch the squares of a region before a trip (a box on a map), and a GLO-90 choice for a smaller download (its squares are about a ninth the size, `copernicus-dem-90m`, `Copernicus_DSM_COG_30_...`, and gave the same verdicts).
   - [ ] Decide whether and how to queue checks for newly imported activities; currently the rider starts the capped backfill manually. Preserve the opt-in and daily request limit.
   - [ ] Show the stretches on the map and the elevation chart (the card lists them by distance only). Optional.
 

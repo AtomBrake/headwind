@@ -109,8 +109,35 @@ def _reserve_request(db):
         raise
 
 
+SOURCES = ('open-meteo', 'glo30')     # Settings.terrainSource: Open-Meteo's GLO-90 over the internet, or GLO-30 squares on this server
+
+
+def terrain_source(db):
+    try:
+        row = db.execute('SELECT terrainSource FROM Settings WHERE id=1').fetchone()
+    except Exception:                   # before the migration
+        return SOURCES[0]
+    return row['terrainSource'] if row and row['terrainSource'] in SOURCES else SOURCES[0]
+
+
 def fetch_elevation_m(waypoints, db=None):
-    """Fetch one elevation per {lat, lng}; raises rather than disguising a failed lookup as missing terrain."""
+    """Fetch one elevation per {lat, lng}; raises rather than disguising a failed lookup as missing terrain.
+
+    With db (the activity checks, which run in the background) and the GLO-30 source, the heights come from squares on this server
+    (services/dem_tiles.py), any not here yet downloaded first: only which squares leaves the server, and there's no daily budget. Without
+    db (a route export), squares already here answer when they cover every point, else Open-Meteo does, as before."""
+    from services import dem_tiles
+    points = [(float(p['lat']), float(p['lng'])) for p in waypoints]
+    if db is not None and terrain_source(db) == 'glo30':
+        try:
+            return dem_tiles.heights(points, fetch=True)
+        except dem_tiles.TileError as exc:
+            raise ElevationLookupError(str(exc)) from exc
+    if db is None and points:
+        try:
+            return dem_tiles.heights(points)
+        except dem_tiles.TileError:     # not all here (TilesMissing), or unreadable: ask Open-Meteo
+            pass
     result = []
     for start in range(0, len(waypoints), BATCH_SIZE):
         batch = waypoints[start:start + BATCH_SIZE]
@@ -471,8 +498,9 @@ def backfill_state(db, rider_id):
     today = datetime.now(timezone.utc).date().isoformat()
     usage = db.execute('SELECT requests FROM ElevationRequestDay WHERE day=?', [today]).fetchone()
     requests_today = usage['requests'] if usage else 0
+    local = terrain_source(db) == 'glo30'                               # no daily budget
     return {'remaining': remaining, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
-            'requests_today': requests_today, 'quota_reached': requests_today >= MAX_DAILY_REQUESTS,
+            'requests_today': requests_today, 'quota_reached': not local and requests_today >= MAX_DAILY_REQUESTS, 'source': terrain_source(db),
             'failed': progress.get('failed', 0), 'running': bool(job and job['state'] in ('queued', 'running'))}
 
 
@@ -494,7 +522,7 @@ def backfill_missing(db, rider_id, pause=0.15, on_each=None):
             failed += 1
         if on_each:
             on_each(done, failed)
-        if pause:
+        if pause and terrain_source(db) != 'glo30':                      # spacing for Open-Meteo; squares here need none
             time.sleep(pause)
     return done, failed
 

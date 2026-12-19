@@ -1958,6 +1958,14 @@ def _step_37(db):
     elevation.ensure_schema(db)
 
 
+def _step_38(db):
+    """Where the climb checks get the ground's heights (services/elevation.SOURCES): 'open-meteo' (as before) or 'glo30', Copernicus squares
+    kept on this server (services/dem_tiles.py). An older Headwind ignores it and asks Open-Meteo."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'terrainSource' not in have:
+        db.execute("ALTER TABLE Settings ADD COLUMN terrainSource TEXT NOT NULL DEFAULT 'open-meteo'")
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2037,6 +2045,7 @@ STEPS = (
     (_step_35, False),
     (_step_36, False),
     (_step_37, False),
+    (_step_38, False),
 )
 LATEST = len(STEPS)
 

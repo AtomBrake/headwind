@@ -555,17 +555,54 @@
   <p class="hint">The address your phone and your friends reach Headwind on, the places kept out of what you share, and who your live tracking
     links are emailed to.</p>
 
-  <form method="POST" class="card" id="terrain-elevation">
+  <!-- Climb checks (services/elevation.py); the terrain squares kept here (services/dem_tiles.py, routes/settings.py _terrain_state) -->
+  <div class="card" id="terrain-elevation">
+  <form method="POST">
     <div class="card-title">Check climbs against the map</div>
     <p class="hint" style="margin:0 0 0.75rem;">A barometer that's drifted, or a recording with no heights at all, gives an activity the wrong climb.
-      With this on, <strong>Check</strong> on the Import page looks up the height of the ground every 90 m or so along each activity, from
-      Open-Meteo, and lists the ones whose climb is far out. That sends those points of your tracks to Open-Meteo, but none inside your
-      privacy zones. Nothing changes until you choose, and you can always go back to what was recorded.</p>
+      With this on, <strong>Check</strong> on the Import page looks up the height of the ground every 90 m or so along each activity and
+      lists the ones whose climb is far out. Points inside your privacy zones are never looked up. Nothing changes until you choose, and
+      you can always go back to what was recorded.</p>
     <label class="check"><input type="checkbox" name="elevationCheckOptIn" value="1"
       {{ 'checked' if s and s.elevationCheckOptIn }}><span>Check climbs against the map</span></label>
     <input type="hidden" name="elevationCheckOptInShown" value="1">
+    <div class="form-group" style="margin-top:0.75rem;">
+      <label>Where the ground's heights come from</label>
+      <label class="check"><input type="radio" name="terrainSource" value="open-meteo"{{ ' checked' if terrain.source == 'open-meteo' }}>
+        <span><strong>Open-Meteo</strong>: those points of your tracks are sent to Open-Meteo, up to 500 requests a day.</span></label>
+      <label class="check"><input type="radio" name="terrainSource" value="glo30"{{ ' checked' if terrain.source == 'glo30' }}>
+        <span><strong>Kept on this server</strong>: Headwind downloads the Copernicus 30 m terrain for each 1° square your activities
+        pass through (about 110 km north to south, up to 45 MB each) from Amazon's open data copy, in the background, and looks the
+        heights up here, with no daily limit.</span></label>
+    </div>
+    <p class="hint" style="margin:0 0 0.75rem;">Downloading a square tells Amazon that this server wants that area, so it gives away roughly
+      where you've been, though not your tracks. Once a square is here, looking up heights in it sends nothing anywhere.</p>
     <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
   </form>
+  {% if terrain.source == 'glo30' or terrain.count %}
+  <p class="hint" style="margin:0.75rem 0 0.5rem;">
+    {% if terrain.count %}On this server: {{ terrain.count }} square{{ 's' if terrain.count != 1 }}, {{ terrain.size }}.
+    {% else %}No squares downloaded yet.{% endif %}
+    {% if terrain.sea %}{{ terrain.sea }} more {{ 'are' if terrain.sea != 1 else 'is' }} all sea, with no terrain to download.{% endif %}
+    {% if terrain.running %}Downloading{% if terrain.progress.total %}: {{ terrain.progress.done or 0 }} of {{ terrain.progress.total }}{% endif %}.
+      Reload the page to see how far it has got.
+    {% elif terrain.job and terrain.job.state == 'failed' %}<span style="color:var(--danger);">The last download didn't finish: {{ terrain.job.error }}</span>
+    {% elif terrain.partial %}One is half downloaded, and carries on from there.{% endif %}
+  </p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+    {% if terrain.source == 'glo30' and s and s.elevationCheckOptIn and not terrain.running %}
+    <form method="POST" action="{{ url_for('settings.terrain_download') }}">
+      <button class="btn btn-secondary btn-sm">Download missing squares</button></form>
+    {% endif %}
+    {% if terrain.count and not terrain.running %}
+    <form method="POST" action="{{ url_for('settings.terrain_clear') }}"
+          data-confirm="Delete the {{ terrain.count }} terrain square{{ 's' if terrain.count != 1 }} ({{ terrain.size }})? Checks that need one download it again.">
+      <button class="btn btn-danger-quiet btn-sm">Delete downloaded squares</button></form>
+    {% endif %}
+  </div>
+  <p class="hint" style="margin:0.5rem 0 0; font-size:0.75rem;">{{ terrain.attribution }}.</p>
+  {% endif %}
+  </div>
 
   <!-- Outside address (services/external_url.py) -->
   <form method="POST" action="{{ url_for('settings.save_address') }}" class="card" id="address">
