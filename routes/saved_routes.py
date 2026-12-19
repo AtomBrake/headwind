@@ -159,7 +159,8 @@ def update(route_id):
     """Rename a route ({name}) or change its sport ({sportType}, '' for none). Answers {name, sportType} as saved."""
     data = request.get_json(silent=True) or {}
     db = get_db()
-    if not db.execute('SELECT 1 FROM PlannedRoute WHERE id=? AND riderId=?', [route_id, whose.rider_id()]).fetchone():
+    if not db.execute('SELECT 1 FROM PlannedRoute WHERE id=? AND (riderId=? OR riderId IS NULL)',      # no rider: from before routes
+                      [route_id, whose.rider_id()]).fetchone():                                         # had athletes, the owner's
         return jsonify(error='No such route'), 404
     if 'name' in data and planned_routes.rename(db, route_id, data['name']) is None:
         return jsonify(error='A route needs a name'), 400

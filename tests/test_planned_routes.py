@@ -249,6 +249,16 @@ def test_routes_cannot_be_renamed_or_deleted_by_a_friend_rider(app, client):
     assert client.delete(f'/planner/routes/{rid}').status_code == 404
 
 
+def test_a_route_with_no_rider_is_the_owners_to_rename_and_delete(app, client):
+    with app.app_context():
+        db = database.get_db()
+        rid = db.execute("""INSERT INTO PlannedRoute (name, riderId, waypoints, source)
+                            VALUES ('Old route', NULL, '[{\"lat\":50.4,\"lng\":-4.7},{\"lat\":50.5,\"lng\":-4.8}]', 'planner')""").lastrowid
+        db.commit()
+    assert client.post(f'/routes/{rid}', json={'name': 'Renamed'}).get_json()['name'] == 'Renamed'
+    assert client.delete(f'/planner/routes/{rid}').status_code == 204
+
+
 def test_save_as_route_from_a_run_and_not_from_zwift(client):
     page = client.get('/activities/run1').get_data(as_text=True)
     assert 'Save as route' in page and 'Save as route' not in client.get('/activities/zw1').get_data(as_text=True)
