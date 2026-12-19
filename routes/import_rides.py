@@ -86,6 +86,38 @@ def check_elevations():
     return redirect(url_for('import_rides.index') + '#terrain-elevation')
 
 
+@bp.route('/import/elevation/answer', methods=['POST'])
+def answer_elevations():
+    """The same answer for the flagged climbs ticked on the card (services/elevation.answer_many): how=stretches, ground or keep, id=...
+    for each. What was recorded is kept, so each can be put back on its own page."""
+    from services import elevation, whose
+    back = redirect(url_for('import_rides.index') + '#terrain-elevation')
+    how = request.form.get('how')
+    ids = [i.strip() for i in request.form.getlist('id') if i.strip()][:5000]
+    rider_id = whose.rider_id()
+    if how not in elevation.ANSWERS or not ids or rider_id is None:
+        flash('Tick the activities to answer first.', 'error')
+        return back
+    counts = elevation.answer_many(get_db(), ids, rider_id, how)
+    done = counts['done']
+    said = {'stretches': 'Fixed where the recording left the ground on {}.', 'ground': 'Using the ground\'s heights on {}.',
+            'keep': 'Kept what was recorded on {}.'}[how].format(f'{done:,} activit{"y" if done == 1 else "ies"}')
+    if how != 'keep' and done:
+        said += ' What was recorded is kept, so each can go back on its own page.'
+    notes = []
+    if counts['no_stretches']:
+        n = counts['no_stretches']
+        notes.append(f'{n:,} had no stretches to fix and {"is" if n == 1 else "are"} still listed')
+    if counts['failed']:
+        n = counts['failed']
+        notes.append(f'{n:,} couldn\'t be changed: the map\'s heights no longer fit {"its" if n == 1 else "their"} track')
+    if counts['not_waiting']:
+        n = counts['not_waiting']
+        notes.append(f'{n:,} had been answered already')
+    flash(' '.join([said] + [s + '.' for s in notes]), 'error' if counts['failed'] or not done else 'success')
+    return back
+
+
 @bp.route('/import/folder/check', methods=['POST'])
 def folder_check_now():
     """Wake the auto-import folder's loop in the worker (app._import_folder) to look now, not at its next minute."""
