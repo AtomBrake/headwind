@@ -8,7 +8,7 @@ A token works until it's revoked. One not used for STALE_DAYS is flagged on the 
 by itself."""
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from flask import g
 
@@ -57,7 +57,7 @@ def verify(token):
         return False
     g.device_name = row['name']                 # for the request's log line (services/logs.py)
     g.device_id = row['id']
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     last = row['lastUsedAt']
     if not last or now - datetime.strptime(last, '%Y-%m-%d %H:%M:%S') > timedelta(minutes=1):
         db = get_db()
@@ -74,7 +74,7 @@ def stale_ids():
     for r in rows:
         if r['parentId'] in seen:
             seen[r['parentId']] = max(seen[r['parentId']], r['seen'] or '')
-    cutoff = (datetime.utcnow() - timedelta(days=STALE_DAYS)).strftime('%Y-%m-%d %H:%M:%S')
+    cutoff = (datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=STALE_DAYS)).strftime('%Y-%m-%d %H:%M:%S')
     return {i for i, s in seen.items() if s < cutoff}
 
 

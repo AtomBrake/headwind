@@ -5,7 +5,7 @@
 # itself (services/demo.block_private_networks), in case it is ever run without this file. Settings come from demo/.env (never committed).
 services:
   headwind-demo:
-    image: ${DEMO_IMAGE:-ghcr.io/atombrake/headwind:beta}
+    image: ${DEMO_IMAGE:-ghcr.io/atombrake/headwind:1.0.0-beta.2}
     container_name: headwind-demo
     entrypoint: ["python", "/app/demo/docker_entrypoint.py"]
     environment:
@@ -35,7 +35,7 @@ services:
       retries: 3
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     container_name: headwind-demo-tunnel
     command: tunnel --no-autoupdate run
     environment:

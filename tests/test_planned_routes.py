@@ -237,6 +237,18 @@ def test_editing_a_track_gives_waypoints_and_saving_them_leaves_the_track(client
     assert client.get(f'/planner/routes/{rid}').get_json()['track']             # the original stays
 
 
+def test_routes_cannot_be_renamed_or_deleted_by_a_friend_rider(app, client):
+    with app.app_context():
+        db = database.get_db()
+        db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Sam', 0)")
+        db.execute("INSERT INTO Friend (id, name, url, token, riderId) VALUES (1, 'Sam', 'https://sam.example', 't', 2)")
+        rid = db.execute("""INSERT INTO PlannedRoute (name, riderId, waypoints, source)
+                            VALUES ('Sam route', 2, '[{\"lat\":50.4,\"lng\":-4.7},{\"lat\":50.5,\"lng\":-4.8}]', 'planner')""").lastrowid
+        db.commit()
+    assert client.post(f'/routes/{rid}', json={'name': 'Changed'}).status_code == 404
+    assert client.delete(f'/planner/routes/{rid}').status_code == 404
+
+
 def test_save_as_route_from_a_run_and_not_from_zwift(client):
     page = client.get('/activities/run1').get_data(as_text=True)
     assert 'Save as route' in page and 'Save as route' not in client.get('/activities/zw1').get_data(as_text=True)
