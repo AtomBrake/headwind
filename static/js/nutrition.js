@@ -1611,6 +1611,15 @@ document.getElementById('fdSaveBtn').addEventListener('click', async () => {
   document.getElementById('findFoodModal').classList.remove('open');
 });
 
+// A Go-To has no quantity: it keeps what the card would log, every figure and the weight for the whole amount (2 × 50 g is one 100 g Go-To)
+function fdGoToBody(item, t) {
+  return {
+    foodName: item.name || item.foodName, barcode: item.barcode || null, brand: item.brand || null,
+    calories: t.kcal, protein: t.prot, carbs: t.carbs, fat: t.fat, satFat: t.satFat, salt: t.salt,
+    servingG: t.servG, imageUrl: item.image_url || item.imageUrl || null,
+  };
+}
+
 function buildFdMoreMenu() {
   const item = fdContext.item;
   const menu = document.getElementById('fdMoreMenu');
@@ -1630,14 +1639,9 @@ function buildFdMoreMenu() {
   });
   const fav = document.getElementById('fdMenuFav');
   if (fav) fav.addEventListener('click', async () => {
-    const t = fdComputeTotals();
     await fetch('/nutrition/api/favourites', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({
-        foodName: item.name || item.foodName, barcode: item.barcode || null, brand: item.brand || null,
-        calories: t.kcal, protein: t.prot, carbs: t.carbs, fat: t.fat, satFat: t.satFat, salt: t.salt,
-        servingG: t.g, imageUrl: item.image_url || item.imageUrl || null,
-      }),
+      body: JSON.stringify(fdGoToBody(item, fdComputeTotals())),
     });
     menu.classList.remove('open');
     fav.textContent = 'Added to Go-Tos ✓'; fav.disabled = true;
