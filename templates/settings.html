@@ -577,10 +577,17 @@
     </div>
     <div class="form-group" style="margin:0 0 0.75rem 1.5rem;">
       <label>Once a square's activities are checked</label>
-      <label class="check"><input type="radio" name="terrainKeep" value="1"{{ ' checked' if terrain.keep }}>
+      <label class="check"><input type="radio" name="terrainKeep" value="1"{{ ' checked' if terrain.mode == 1 }}>
         <span><strong>Keep it</strong>: all the squares are downloaded at once, and checking a new activity in the same places needs no
         download. A few GB for activities all over a country.</span></label>
-      <label class="check"><input type="radio" name="terrainKeep" value="0"{{ ' checked' if not terrain.keep }}>
+      <label class="check"><input type="radio" name="terrainKeep" value="2"{{ ' checked' if terrain.mode == 2 }}>
+        <span><strong>Keep those of my latest
+        <input type="number" name="terrainKeepRecent" value="{{ terrain.recent }}" min="1" max="{{ terrain.recent_max }}" step="1"
+               aria-label="How many of your latest activities keep their squares" style="width:4.5rem; display:inline-block;">
+        activities</strong>: <strong>Check</strong> downloads the squares it needs and deletes them once their activities are checked,
+        but for those your latest activities pass through, so a new one in the same places needs no download. Usually one to a few
+        squares, up to 45 MB each.</span></label>
+      <label class="check"><input type="radio" name="terrainKeep" value="0"{{ ' checked' if terrain.mode == 0 }}>
         <span><strong>Delete it</strong>: <strong>Check</strong> downloads a square, checks every activity in it, then deletes it, so only
         a few are here at a time. A later check downloads again the squares its activities need.</span></label>
     </div>
@@ -591,7 +598,8 @@
   </form>
   {% if terrain.source == 'glo30' or terrain.count %}
   <p class="hint" style="margin:0.75rem 0 0.5rem;">
-    {% if terrain.count %}On this server: {{ terrain.count }} square{{ 's' if terrain.count != 1 }}, {{ terrain.size }}.
+    {% if terrain.count %}On this server: {{ terrain.count }} square{{ 's' if terrain.count != 1 }}, {{ terrain.size }}{% if terrain.mode == 2 %},
+      kept for your latest {{ terrain.recent }} activit{{ 'ies' if terrain.recent != 1 else 'y' }}{% endif %}.
     {% elif terrain.keep %}No squares downloaded yet.{% endif %}
     {{ terrain.free }} free on the disk.
     {% if terrain.short %}<span style="color:var(--danger);">That's too little for another square while keeping {{ terrain.spare }} free.</span>{% endif %}

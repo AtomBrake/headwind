@@ -125,13 +125,52 @@ def terrain_source(db):
     return row['terrainSource'] if row and row['terrainSource'] in SOURCES else SOURCES[0]
 
 
+KEEP_ALL, KEEP_NONE, KEEP_RECENT = 1, 0, 2     # Settings.terrainKeep
+KEEP_RECENT_DEFAULT = 10                        # Settings.terrainKeepRecent's default
+KEEP_RECENT_MAX = 1000
+
+
 def terrain_keep(db):
-    """Settings.terrainKeep: whether the squares stay once their activities are checked (the default) or are deleted then."""
+    """Whether every square stays once its activities are checked (Settings.terrainKeep 1, the default), rather than being deleted then (0),
+    or all but those of the latest activities (2, terrain_keep_recent)."""
     try:
         row = db.execute('SELECT terrainKeep FROM Settings WHERE id=1').fetchone()
     except Exception:                   # before the migration
         return True
-    return not row or row['terrainKeep'] != 0
+    return not row or row['terrainKeep'] not in (KEEP_NONE, KEEP_RECENT)
+
+
+def terrain_keep_recent(db):
+    """With Settings.terrainKeep 2, how many of the athlete's latest activities keep their squares (Settings.terrainKeepRecent); else 0."""
+    try:
+        row = db.execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()
+    except Exception:                   # before the migration
+        return 0
+    if not row or row['terrainKeep'] != KEEP_RECENT:
+        return 0
+    return min(max(row['terrainKeepRecent'] or 0, 0), KEEP_RECENT_MAX)
+
+
+def recent_squares(db, rider_id, count=None):
+    """The squares the athlete's `count` latest activities that can be checked pass through (default terrain_keep_recent): kept when the
+    others are deleted, so checking a new activity in the same places needs no download. Every one of them counts, checked or not; the sea
+    has no square to keep."""
+    from services import dem_tiles
+    if count is None:
+        count = terrain_keep_recent(db)
+    if count <= 0:
+        return set()
+    ids = []
+    for r in db.execute('''SELECT a.id, a.sportType FROM Activity a
+                           WHERE a.riderId=? AND EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id AND t.minLat IS NOT NULL)
+                           ORDER BY a.startDateLocal DESC''', [rider_id]):
+        if _eligible_sport(r['sportType']):
+            ids.append(r['id'])
+            if len(ids) >= count:
+                break
+    if not ids:
+        return set()
+    return set().union(*dem_tiles.squares_by_activity(db, rider_id, ids).values()) - dem_tiles.absent()
 
 
 def fetch_elevation_m(waypoints, db=None):
@@ -524,7 +563,7 @@ def backfill_state(db, rider_id):
     local = terrain_source(db) == 'glo30'                               # no daily budget
     return {'remaining': remaining, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
             'requests_today': requests_today, 'quota_reached': not local and requests_today >= MAX_DAILY_REQUESTS, 'source': terrain_source(db),
-            'keep': terrain_keep(db), 'stopped': job['error'] if job and job['state'] == 'failed' else None,
+            'keep': terrain_keep(db), 'keep_recent': terrain_keep_recent(db), 'stopped': job['error'] if job and job['state'] == 'failed' else None,
             'failed': progress.get('failed', 0), 'running': bool(job and job['state'] in ('queued', 'running'))}
 
 
@@ -566,7 +605,8 @@ def _backfill_by_square(db, rider_id, on_each=None):
     """The check from squares on this server (services/dem_tiles.py), square by square: each round checks every waiting activity whose
     squares are all here, newest first, then downloads the square that lets the most more be checked (the busiest; an activity crossing
     into a second square counts once both are here). Not keeping the squares (Settings.terrainKeep off), each is deleted as soon as no
-    waiting activity needs it, and all are gone when the run ends, however it ends.
+    waiting activity needs it, and all are gone when the run ends, however it ends; keeping those of the latest activities (terrainKeep 2,
+    recent_squares), those stay, unless room was needed for another.
 
     A download never fills the disk (dem_tiles.check_room). Short of room and not keeping, squares not needed alongside the next one are
     deleted, then all of them, an activity that needs one of those beside it being recorded as an error (more squares than fit at once);
@@ -576,6 +616,7 @@ def _backfill_by_square(db, rider_id, on_each=None):
     from services import dem_tiles, tracks
     tracks.fill(db)                                                     # the summaries squares_by_activity reads
     keep = terrain_keep(db)
+    recent = set() if keep else recent_squares(db, rider_id)           # a cache: made room in like the rest when the disk is short
     rows = _pending_rows(db, rider_id)
     order = {r['id']: i for i, r in enumerate(rows)}                    # newest first
     needs = dem_tiles.squares_by_activity(db, rider_id, list(order))
@@ -637,7 +678,7 @@ def _backfill_by_square(db, rider_id, on_each=None):
                 if on_each:
                     on_each(done, failed)
             if not keep:
-                dem_tiles.remove(dem_tiles.on_disk() - still_needed())
+                dem_tiles.remove(dem_tiles.on_disk() - still_needed() - recent)
             if not left:
                 break
             here = dem_tiles.on_disk()
@@ -663,7 +704,7 @@ def _backfill_by_square(db, rider_id, on_each=None):
                     ks.discard(key)
     finally:
         if not keep:
-            dem_tiles.remove(dem_tiles.on_disk())
+            dem_tiles.remove(dem_tiles.on_disk() - recent)
     return done, failed
 
 

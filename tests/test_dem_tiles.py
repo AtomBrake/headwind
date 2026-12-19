@@ -540,3 +540,78 @@ def test_choosing_not_to_keep_them_deletes_those_here_and_queues_no_download(app
     client.post('/settings/', data=form)
     with app.app_context():
         assert jobs.active(database.get_db(), 'dem_tiles')
+
+
+# --- Keeping the latest activities' squares -----------------------------------------------------------------------------------------
+
+def keep_recent(db, count):
+    db.execute('UPDATE Settings SET terrainSource=?, terrainKeep=2, terrainKeepRecent=? WHERE id=1', ['glo30', count])
+    db.commit()
+
+
+def dated(db, activity_id, day):
+    db.execute('UPDATE Activity SET startDateLocal=? WHERE id=?', [f'2021-04-{day:02d}T12:00:00', activity_id])
+    db.commit()
+
+
+def test_keeping_the_latest_activities_squares_spares_a_download_for_the_next_one(db, tmp_path, monkeypatch):
+    keep_recent(db, 2)
+    assert not elevation.terrain_keep(db) and elevation.terrain_keep_recent(db) == 2
+    for aid, lat, lng, day in (('old', 50.5, -3.5, 1), ('mid', 51.5, 1.5, 2), ('new', 52.5, 1.5, 3)):
+        add_ride(db, aid, lat=lat, lng=lng)
+        dated(db, aid, day)
+    add_ride(db, 'swim', lat=53.5, lng=1.5)                             # newer still, but never checked: keeps no square
+    db.execute("UPDATE Activity SET sportType='Swim', startDateLocal='2021-04-04T12:00:00' WHERE id='swim'")
+    db.commit()
+    host = Host({k: cog(tmp_path, k) for k in ('N50_00_W004_00', 'N51_00_E001_00', 'N52_00_E001_00')})
+    monkeypatch.setattr(dem_tiles.requests, 'get', host.get)
+    assert elevation.backfill_missing(db, 1, pause=0) == (3, 0)
+    assert dem_tiles.on_disk() == {'N51_00_E001_00', 'N52_00_E001_00'}  # the two latest; the oldest's went once it was checked
+
+    add_ride(db, 'next', lat=52.6, lng=1.6)                             # a new one where the latest went: nothing to download
+    dated(db, 'next', 5)
+    calls = len(host.calls)
+    assert elevation.backfill_missing(db, 1, pause=0) == (1, 0)
+    assert len(host.calls) == calls
+    assert dem_tiles.on_disk() == {'N52_00_E001_00'}                    # 'next' and 'new' both in N52: N51 is no longer among them
+
+    add_ride(db, 'away', lat=50.6, lng=-3.6)                            # somewhere else: downloaded, checked, and kept as the latest
+    dated(db, 'away', 6)
+    assert elevation.backfill_missing(db, 1, pause=0) == (1, 0)
+    assert asked(host)[-1] == 'N50_00_W004_00'
+    assert dem_tiles.on_disk() == {'N50_00_W004_00', 'N52_00_E001_00'}
+
+
+def test_keeping_the_latest_squares_queues_no_background_download(app, client, cache, monkeypatch):
+    from services import tracks
+    put(cache, 'N50_00_W004_00')
+    put(cache, 'N52_00_E001_00')
+    monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
+    with app.app_context():
+        d = database.get_db()
+        add_ride(d, 'up', lat=50.5, lng=-3.5)
+        d.execute("UPDATE Activity SET startDateLocal='2030-01-01T09:00:00' WHERE id='up'")     # newer than the fixture's run
+        d.commit()
+        tracks.fill(d)
+    form = {'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30', 'terrainKeep': '2',
+            'terrainKeepRecent': '1'}
+    page = client.post('/settings/', data=form, follow_redirects=True).get_data(as_text=True)
+    assert 'Deleted 1 terrain square' in page and 'keeping the 1 your latest 1 activity pass through' in page
+    assert dem_tiles.on_disk() == {'N50_00_W004_00'}
+    with app.app_context():
+        d = database.get_db()
+        assert tuple(d.execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()) == (2, 1)
+        assert not jobs.active(d, 'dem_tiles')
+    page = client.get('/settings/').get_data(as_text=True)
+    assert 'name="terrainKeep" value="2" checked' in page and 'name="terrainKeepRecent" value="1"' in page
+    assert 'kept for your latest 1 activity' in page and 'Download missing squares' not in page
+
+    form['terrainKeepRecent'] = 'lots'                                  # not a number: the count stays
+    client.post('/settings/', data=form)
+    assert dem_tiles.on_disk() == {'N50_00_W004_00'}
+    form['terrainKeep'] = '0'                                           # delete them all: none kept, the count remembered
+    page = client.post('/settings/', data=form, follow_redirects=True).get_data(as_text=True)
+    assert 'Deleted the 1 terrain square kept here' in page and dem_tiles.on_disk() == set()
+    with app.app_context():
+        assert tuple(database.get_db().execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()) == (0, 1)
+
