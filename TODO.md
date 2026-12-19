@@ -58,6 +58,11 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### Activities and stats
 
+- [ ] **Check recorded elevation against the ground, and offer the calculated one.** Built: see the changelog, **Check climbs against the map** (`services/elevation.py`, `tests/test_elevation.py`). It uses Open-Meteo (Copernicus GLO-90, a point every 90 m, 100 per request, at most 500 requests a UTC day for the checks; the planner's GPX export and Garmin courses are outside that budget). Left:
+  - [ ] In the phone apps. The phone API says nothing about a check: add it to `GET /api/v1/activities/<id>` and give apply, keep and revert API paths, then the card on the iPhone app's activity screen and the Android app's (`android/README.md` table).
+  - [ ] (Details removed.)
+  - [ ] Decide whether and how to queue checks for newly imported activities; currently the rider starts the capped backfill manually. Preserve the opt-in and daily request limit.
+  - [ ] Show the stretches on the map and the elevation chart (the card lists them by distance only). Optional.
 
 ### Friends
 
@@ -170,12 +175,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] Where there's no usable API, check each one's auto-export (to Dropbox and the like) instead, which the auto-import folder (`HEADWIND_IMPORT_DIR`, services/import_folder.py) picks up.
   - [ ] How a new source fits in: an id prefix of its own like `garmin_` (and a link on the ride page in `services/origin.py`), the duplicate check when the same ride also comes from Garmin or Strava (`services/duplicates.py`), and noticing edits and deletions as `services/garmin_changes.py` does for Garmin.
   - [ ] Write up what was found here and pick which to build first.
-
-- [ ] **Check recorded elevation against the ground, and offer the calculated one.** Built: see the changelog, **Check climbs against the map** (`services/elevation.py`, `tests/test_elevation.py`). It uses Open-Meteo (Copernicus GLO-90, a point every 90 m, 100 per request, at most 500 requests a UTC day for the checks; the planner's GPX export and Garmin courses are outside that budget). Left:
-  - [ ] In the phone apps. The phone API says nothing about a check: add it to `GET /api/v1/activities/<id>` and give apply, keep and revert API paths, then the card on the iPhone app's activity screen and the Android app's (`android/README.md` table).
-  - [ ] (Details removed.)
-  - [ ] Add a local/offline DEM source, preferably Copernicus GLO-30, with an app-managed persistent tile cache. On enable, download required tiles in the background and reuse them across restarts; don't block startup or download the whole globe by default. Consider optional region prefetching, resumable downloads, storage/coverage visibility, attribution and dataset-version handling. Disclose that fetching tiles for an activity can reveal its approximate region to the tile host; locally cached lookups should not send activity coordinates. The current Open-Meteo path remains explicitly opt-in, omits privacy-zone samples, and is rate-limited.
-  - [ ] Decide whether and how to queue checks for newly imported activities; currently the rider starts the capped backfill manually. Preserve the opt-in and daily request limit.
 
 - [ ] **Segment export and import as a file** — export all segments to one file that can be shared (email, chat, a forum post) and imported on another instance, so segments can be shared without linking instances.
   - [ ] Reuse the friend feed's segment fields (`routes/friends.py` `feed`: name, start/end, distance, elevation, polyline, sport) and its import checks (`clean_polyline`, `valid_coord`). Export only our own segments (`friendId IS NULL`).

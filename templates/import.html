@@ -254,11 +254,18 @@
       {% else %}
       <br><span style="color:var(--text-muted);">Climb:</span>
       {{ c.result.recorded_gain_m | fmt_elev if c.result.recorded_gain_m is not none else 'not recorded' }}
-      → <span style="color:var(--accent);">{{ c.result.ground_gain_m | fmt_elev }} from the map</span>
+      → <span style="color:var(--accent);">{{ c.result.ground_gain_m | fmt_elev }} from the map</span>{% if c.result.stretches %}<span style="color:var(--text-muted);">, or {{ c.result.patched_gain_m | fmt_elev }} fixing only where the
+        recording left the ground ({{ c.result.stretches | length }} stretch{{ 'es' if c.result.stretches | length != 1 }})</span>{% endif %}
       {% endif %}
     </span>
     {% if c.status == 'review' %}
     <div style="display:flex; gap:0.4rem;">
+      {% if c.result.stretches %}
+      <form method="POST" action="{{ url_for('activities.apply_elevation', rid=c.activityId) }}" style="margin:0;"
+            data-confirm="Use the ground's heights where the recording left it? What was recorded is kept, so you can go back to it.">
+        <input type="hidden" name="only" value="stretches">
+        <button class="btn btn-secondary btn-sm">Fix the stretches</button></form>
+      {% endif %}
       <form method="POST" action="{{ url_for('activities.apply_elevation', rid=c.activityId) }}" style="margin:0;"
             data-confirm="Use the ground's heights for this activity? What was recorded is kept, so you can go back to it.">
         <button class="btn btn-secondary btn-sm">Use the ground's</button></form>
