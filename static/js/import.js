@@ -208,3 +208,51 @@ document.querySelectorAll('#deleted [data-poll]').forEach(function (el) {
   }, { rootMargin: '200px' });
   maps.forEach(function (el) { seen.observe(el); });
 })();
+
+// --- Climbs against the map: one answer for the ticked ones (templates/import.html #terrainBatch) ---
+function terrainBoxes() {
+  return Array.prototype.slice.call(document.querySelectorAll('input[form="terrainBatch"][name="id"]'));
+}
+
+function terrainActivities(n) { return n.toLocaleString() + ' activit' + (n === 1 ? 'y' : 'ies'); }
+
+function pickTerrain(on) {
+  terrainBoxes().forEach(function (b) { b.checked = on; });
+  countTerrain();
+}
+
+function terrainChosen() {
+  var chosen = terrainBoxes().filter(function (b) { return b.checked; });
+  return { all: chosen.length, stretches: chosen.filter(function (b) { return b.hasAttribute('data-stretches'); }).length };
+}
+
+function countTerrain() {
+  var all = document.getElementById('terrainAll');
+  if (!all) return;
+  var boxes = terrainBoxes(), n = terrainChosen(), count = document.getElementById('terrainCount');
+  all.checked = boxes.length > 0 && n.all === boxes.length;
+  all.indeterminate = n.all > 0 && !all.checked;
+  count.textContent = !n.all ? count.getAttribute('data-all') : terrainActivities(n.all) + ' ticked' +
+    (n.stretches === n.all ? '' : n.stretches ? ', ' + n.stretches.toLocaleString() + ' with stretches to fix' : ', none with stretches to fix');
+  document.querySelectorAll('[data-terrain-how]').forEach(function (b) {
+    b.disabled = b.getAttribute('data-terrain-how') === 'stretches' ? !n.stretches : !n.all;
+  });
+}
+
+function askTerrain(button) {
+  var n = terrainChosen(), how = button.getAttribute('data-terrain-how'), kept = ' What was recorded is kept, so you can go back to it on each one\'s page.';
+  var ask = how === 'stretches'
+    ? 'Use the ground\'s heights where the recording left it, on ' + terrainActivities(n.stretches) + '?' + kept +
+      (n.all > n.stretches ? ' The other ' + (n.all - n.stretches).toLocaleString() + ' have no stretches to fix and stay listed.' : '')
+    : how === 'ground'
+      ? 'Use the ground\'s heights for ' + terrainActivities(n.all) + '?' + kept
+      : 'Keep what was recorded for ' + terrainActivities(n.all) + '? They leave this list.';
+  if (!confirm(ask)) return false;
+  setTimeout(function () {                // once the form has taken the button's how: no second press while it works
+    document.querySelectorAll('[data-terrain-how]').forEach(function (b) { b.disabled = true; });
+    button.textContent = 'Working…';
+  }, 0);
+  return true;
+}
+
+countTerrain();                           // ticks the browser kept, coming back to the page

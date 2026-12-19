@@ -558,3 +558,76 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
     assert 'Climbs to check' not in client.get('/dashboard').get_data(as_text=True)
     assert 'Canal run' not in client.get('/activities?climb=check').get_data(as_text=True)
     assert 'Canal run' in client.get('/activities?climb=map').get_data(as_text=True)
+
+
+# --- The Import page's card: one answer for several flagged climbs ------------------------------------------------------------------------
+
+def _stretch_row(db, activity_id):
+    check_row(db, activity_id)
+    db.execute('UPDATE ActivityElevationCheck SET result=? WHERE activityId=?',
+               [json.dumps({'ground_gain_m': 40, 'patched_gain_m': 120,
+                            'stretches': [{'start_m': 200.0, 'end_m': 400.0, 'peak_m': 30.0, 'extra_m': 60.0}]}), activity_id])
+    db.commit()
+
+
+def test_one_answer_for_several_flagged_climbs(db, monkeypatch):
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+    for aid in ('a', 'b', 'c'):
+        add_activity(db, aid, altitude=[100.0 + i for i in range(8)])
+    _stretch_row(db, 'a')
+    check_row(db, 'b')                                                                  # nothing to fix in stretches
+    _stretch_row(db, 'c')
+    streams = _streams.load(db, 'c')
+    streams['altitude']['data'] = streams['altitude']['data'][:5]                        # no longer fits the checked track
+    _streams.save(db, 'c', streams)
+    db.commit()
+
+    with pytest.raises(ValueError):
+        elevation.answer_many(db, ['a'], 1, 'all')
+    counts = elevation.answer_many(db, ['a', 'b', 'c', 'gone', 'a'], 1, 'stretches')
+    assert counts == {'done': 1, 'no_stretches': 1, 'not_waiting': 1, 'failed': 1}
+    status = dict(db.execute('SELECT activityId, status FROM ActivityElevationCheck').fetchall())
+    assert status == {'a': 'applied', 'b': 'review', 'c': 'review'}
+    assert db.execute("SELECT elevationSource FROM Activity WHERE id='a'").fetchone()[0] == 'patched'
+
+    assert elevation.answer_many(db, ['b', 'a'], 1, 'ground') == {'done': 1, 'no_stretches': 0, 'not_waiting': 1, 'failed': 0}
+    assert db.execute("SELECT elevationSource, totalElevationGain FROM Activity WHERE id='b'").fetchone()[:] == ('ground', 40)
+    assert elevation.answer_many(db, ['c'], 2, 'keep')['not_waiting'] == 1                # another athlete's answer can't touch it
+    assert elevation.answer_many(db, ['c'], 1, 'keep')['done'] == 1
+    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='c'").fetchone()[0] == 'dismissed'
+    assert 'altitudeGround' not in _streams.load(db, 'c')
+    assert elevation.revert(db, 'a', 1)                                                   # each still goes back on its own
+    assert db.execute("SELECT elevationSource FROM Activity WHERE id='a'").fetchone()[0] == 'recorded'
+
+
+def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
+    with app.app_context():
+        d = database.get_db()
+        d.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
+        d.commit()
+        monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
+    assert 'id="terrainBatch"' not in client.get('/import').get_data(as_text=True)      # one flagged: its own buttons are enough
+
+    with app.app_context():
+        d = database.get_db()
+        d.execute("""INSERT INTO Activity (id, name, sportType, type, riderId, startDateLocal, distance, movingTime, elapsedTime)
+                     VALUES ('run2', 'Hill run', 'Run', 'Run', 1, '2026-10-03T08:00:00', 3000, 900, 900)""")
+        _streams.save(d, 'run2', _streams.load(d, 'run1'))
+        d.commit()
+        assert elevation.inspect(d, 'run2', 1)['status'] == 'review'
+    page = client.get('/import').get_data(as_text=True)
+    assert 'id="terrainBatch"' in page and 'Tick all 2' in page
+    assert page.count('form="terrainBatch"') == 2 and 'value="run1" form="terrainBatch"' in page
+
+    assert client.post('/import/elevation/answer', data={'how': 'ground'}).status_code == 302   # nothing ticked
+    assert 'Tick the activities to answer first.' in client.get('/import').get_data(as_text=True)
+
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+    r = client.post('/import/elevation/answer', data={'how': 'ground', 'id': ['run1', 'run2']})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/import#terrain-elevation')
+    page = client.get('/import').get_data(as_text=True)
+    assert 'Using the ground&#39;s heights on 2 activities.' in page and 'id="terrainBatch"' not in page
+    with app.app_context():
+        rows = database.get_db().execute('SELECT status FROM ActivityElevationCheck ORDER BY activityId').fetchall()
+        assert [r[0] for r in rows] == ['applied', 'applied']

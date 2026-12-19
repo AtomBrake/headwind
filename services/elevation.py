@@ -862,6 +862,36 @@ def apply(db, activity_id, rider_id, stretches_only=False):
     return True
 
 
+ANSWERS = ('stretches', 'ground', 'keep')
+
+
+def answer_many(db, activity_ids, rider_id, how):
+    """The Import page's answer for several flagged climbs at once. how: 'stretches' (fix only where the recording left the ground),
+    'ground' (the ground's heights throughout) or 'keep' (what was recorded). Each is done and committed on its own, as apply and dismiss
+    do one. Returns {'done', 'no_stretches' (for 'stretches': nothing found to fix, left as it is), 'not_waiting' (answered already, or not
+    this athlete's), 'failed' (a profile that no longer fits the track)}."""
+    if how not in ANSWERS:
+        raise ValueError(f'unknown answer {how!r}')
+    counts = {'done': 0, 'no_stretches': 0, 'not_waiting': 0, 'failed': 0}
+    for activity_id in dict.fromkeys(activity_ids):                     # each once, in the order given
+        if how == 'stretches':
+            row = db.execute('''SELECT c.result FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
+                                WHERE c.activityId=? AND a.riderId=? AND c.status='review' ''', [activity_id, rider_id]).fetchone()
+            if row and not json.loads(row['result'] or '{}').get('stretches'):
+                counts['no_stretches'] += 1
+                continue
+        try:
+            ok = dismiss(db, activity_id, rider_id) if how == 'keep' else \
+                apply(db, activity_id, rider_id, stretches_only=how == 'stretches')
+        except ValueError:
+            log.warning('Map climb for %s not applied', activity_id, exc_info=True)
+            db.rollback()
+            counts['failed'] += 1
+            continue
+        counts['done' if ok else 'not_waiting'] += 1
+    return counts
+
+
 def revert(db, activity_id, rider_id):
     """Back to the recorded heights and climb; the suggestion stands again, to apply either way or dismiss. Commits."""
     row = db.execute('''SELECT elevationSource, elevationGainRecorded FROM Activity

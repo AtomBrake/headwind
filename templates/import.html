@@ -249,8 +249,37 @@
     pass through it{% endif %}{% endif %}.{% else %}Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.{% endif %}
     <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Settings</a>
   </p>
+  {% set terrain_review = terrain_pending | selectattr('status', 'equalto', 'review') | list %}
+  {% set terrain_batch = terrain_review | length > 1 %}
+  {% if terrain_batch %}
+  {# One answer for the ticked ones (routes/import_rides.answer_elevations); the boxes on the rows below join it with form=. static/js/import.js #}
+  <form id="terrainBatch" method="POST" action="{{ url_for('import_rides.answer_elevations') }}"
+        style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); margin:0.6rem 0 0; padding:0.6rem 0; font-size:0.875rem;">
+    <label style="flex:1; min-width:14rem; display:flex; align-items:center; gap:0.6rem;">
+      <input type="checkbox" id="terrainAll" data-change="pickTerrain(this.checked)">
+      <span id="terrainCount" data-all="Tick all {{ terrain_review | length }}">Tick all {{ terrain_review | length }}</span></label>
+    <div style="display:flex; gap:0.4rem;">
+      {% if terrain_review | selectattr('result.stretches') | list %}
+      <button class="btn btn-secondary btn-sm" name="how" value="stretches" data-terrain-how="stretches" disabled
+              data-click="askTerrain(this)">Fix the stretches</button>
+      {% endif %}
+      <button class="btn btn-secondary btn-sm" name="how" value="ground" data-terrain-how="ground" disabled
+              data-click="askTerrain(this)">Use the ground's</button>
+      <button class="btn btn-secondary btn-sm" name="how" value="keep" data-terrain-how="keep" disabled
+              data-click="askTerrain(this)">Keep recorded</button>
+    </div>
+  </form>
+  {% endif %}
   {% for c in terrain_pending %}
   <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.6rem 0; font-size:0.875rem;">
+    {% if terrain_batch %}
+      {% if c.status == 'review' %}
+    <input type="checkbox" name="id" value="{{ c.activityId }}" form="terrainBatch" data-change="countTerrain()"
+           aria-label="Tick {{ c.name or 'Activity' }}, {{ c.startDateLocal | fmt_date }}"{% if c.result.stretches %} data-stretches{% endif %}>
+      {% else %}
+    <span style="width:13px; flex:none;"></span>
+      {% endif %}
+    {% endif %}
     <span style="flex:1; min-width:14rem;">
       <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.name or 'Activity' }}</a>
       {% if c.status == 'error' %}
