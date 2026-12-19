@@ -124,6 +124,18 @@ def test_a_lake_route_stays_on_the_water():
     assert 4000 < gen.cumulative(r)[-1] < 8500
 
 
+@pytest.mark.parametrize('km', (3, 6, 9))
+def test_a_small_lake_still_gets_a_route(km):
+    """Semer Water is about 800 by 650 m: a 6 or 9 km paddle there used to find no route, as the way back can't be 45% of it."""
+    ring = [(54.2830, -2.1220), (54.2830, -2.1130), (54.2775, -2.1130), (54.2775, -2.1220), (54.2830, -2.1220)]
+    for seed in range(5):
+        r = gen.lake_route([ring], ('Launch', 54.2776, -2.1175), km, random.Random(seed))
+        assert r
+        assert all(gen.inside(p, [ring]) for p in r[1:-1])
+        across = gen.dist_m(ring[2], ring[0])
+        assert 1500 < gen.cumulative(r)[-1] < min(km * 1000, gen.LAKE_ACROSSES * across) * 1.3
+
+
 def test_rings_are_joined_from_split_ways():
     a, b, c = (0.0, 0.0), (0.0, 1.0), (1.0, 1.0)
     rings = gen.join_rings([[a, b], [c, b], [c, (1.0, 0.0), a]])
