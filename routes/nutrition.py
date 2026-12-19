@@ -2016,8 +2016,9 @@ def body_metrics():
     rider_id = whose.rider_id()
     period = request.args.get('period', 'M').upper()
     end_date = date.fromisoformat(request.args['end']) if request.args.get('end') else date.today()
-    if period == 'ALL':
-        start_date = date(2000, 1, 1)
+    if period == 'ALL':                                 # all of it: from the rider's first measurement, however old
+        first = query_db('SELECT MIN(logDate) d FROM BodyMetric WHERE riderId=?', [rider_id], one=True)
+        start_date = date.fromisoformat(str(first['d'])[:10]) if first and first['d'] else end_date
     else:
         start_date = end_date - timedelta(days=WEIGHT_PERIOD_DAYS.get(period, 30))
     rows = query_db('''

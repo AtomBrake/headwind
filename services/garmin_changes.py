@@ -24,6 +24,7 @@ import json
 import logging
 from datetime import date, timedelta
 from services import streams as _streams
+from services.dates import EARLIEST_ACTIVITY
 
 log = logging.getLogger(__name__)
 
@@ -147,6 +148,9 @@ def _recording_changed(db, api, a, act_id):
         return False
     act = dict(parsed)
     act['startDate'], act['startDateLocal'] = _starts(a, parsed)
+    from services import tz
+    here = (parsed.get('startLat'), parsed.get('startLng')) if parsed.get('startLat') is not None else (a.get('startLatitude'), a.get('startLongitude'))
+    act['timezone'] = tz.zone_for(act['startDate'], act['startDateLocal'], *here, saved['sportType'])
     return reimport.propose(db, saved, act, 'Garmin')
 
 
@@ -442,7 +446,7 @@ def run(db, api, rider_id, today=None):
     return total
 
 
-EARLIEST = '2000-01-01'         # the full check lists Garmin from here: before any activity it can hold (the sync skips anything before 2005)
+EARLIEST = EARLIEST_ACTIVITY.isoformat()     # the full check lists Garmin from here: one before it is a clock that was wrong (flagged, services/sanity)
 
 
 def full(db, api, rider_id, today=None):

@@ -249,7 +249,7 @@ def fix_misfiled(db):
             there = tz.local_at(at, r['startLat'], r['startLng'], r['sportType'])
             home = tz.local_at(at, r['startLat'], r['startLng'], new)
             if str(r['startDateLocal'] or '')[:19] == there and home != there:      # not a time the device gave from its own clock
-                move_local(db, r['id'], r['startDateLocal'], home)
+                move_local(db, r['id'], r['startDateLocal'], home, zone=tz.zone_at(r['startLat'], r['startLng'], new).key)
         moved.append((r['id'], r['name'], r['sportType'], new))
     segs = [x[0] for x in db.execute(f"""SELECT DISTINCT e.segmentId FROM SegmentEffort e JOIN Activity a ON a.id = e.activityId
                                          WHERE {sports.virtual_sql('a.sportType')}""")]

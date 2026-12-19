@@ -53,11 +53,14 @@ def estimate_met_calories(sport, moving_s, kg):
 
 
 def _local(iso, lat=None, lng=None, sport=None):
-    """(local, UTC) start strings: the local time where it started (services/tz.zone_at), the home zone without a position."""
+    """(local, UTC, zone) start strings: the local time where it started (services/tz.zone_at), the home zone without a position, and that zone's
+    name. A time with no zone is the clock there, and its UTC instant is worked out in that zone."""
     dt = datetime.fromisoformat(iso)
     if dt.tzinfo is None:
-        return dt.strftime('%Y-%m-%dT%H:%M:%S'), iso
-    return tz.local_at(dt, lat, lng, sport), dt.astimezone(ZoneInfo('UTC')).strftime('%Y-%m-%dT%H:%M:%SZ')
+        z = tz.zone_at(lat, lng, sport)
+        return dt.strftime('%Y-%m-%dT%H:%M:%S'), dt.replace(tzinfo=z).astimezone(ZoneInfo('UTC')).strftime('%Y-%m-%dT%H:%M:%SZ'), z.key
+    local, zone = tz.local_and_zone(dt, lat, lng, sport)
+    return local, dt.astimezone(ZoneInfo('UTC')).strftime('%Y-%m-%dT%H:%M:%SZ'), zone
 
 
 def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=None, source='android', calories=None):
@@ -72,7 +75,7 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
         raise ValueError('could not read a timed track from that GPX file')
     tracked = tuple(s for s in WORKOUTS if s not in NO_DISTANCE)
     sport = sport if sport in tracked else (act.get('sportType') if act.get('sportType') in tracked else 'Walk')
-    local, utc = _local(act['startDateLocal'], act.get('startLat'), act.get('startLng'), sport)
+    local, utc, zone = _local(act['startDateLocal'], act.get('startLat'), act.get('startLng'), sport)
     wid = track_id(rider_id, client_id or f"{local}|{round(act.get('distance') or 0)}")
     existing = _get(wid)
     if existing:                                       # sent again (or since changed to another sport: it is still that recording)
@@ -97,11 +100,11 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
         except Exception:
             log.warning('Weather for a workout failed', exc_info=True)
     db = get_db()
-    db.execute('''INSERT INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, distance, movingTime, elapsedTime,
+    db.execute('''INSERT INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, timezone, distance, movingTime, elapsedTime,
                                         totalElevationGain, averageSpeed, averageHeartrate, calories, steps, startLat, startLng,
                                         weatherSummary, source, caloriesRaw, clientId, rawData)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
-               [wid, rider_id, sport, sport, (name or '').strip() or None, utc, local, dist, secs, int(act.get('elapsedTime') or secs), gain,
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
+               [wid, rider_id, sport, sport, (name or '').strip() or None, utc, local, zone, dist, secs, int(act.get('elapsedTime') or secs), gain,
                 act.get('averageSpeed'), act.get('averageHeartrate'), kcal, steps, act.get('startLat'), act.get('startLng'),
                 weather, source, kcal_raw, client_id])
     _streams.save(db, wid, act.get('streams'))

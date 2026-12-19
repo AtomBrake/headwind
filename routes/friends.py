@@ -206,7 +206,7 @@ def feed():
                 where.append('startDateLocal > ?')
                 args.append(since)
             cur = db.execute(f'''
-                SELECT id, name, type, sportType, startDate, startDateLocal, distance, movingTime,
+                SELECT id, name, type, sportType, startDate, startDateLocal, timezone, distance, movingTime,
                        elapsedTime, totalElevationGain, averageSpeed, maxSpeed,
                        averageHeartrate, maxHeartrate, averageWatts, weightedAvgWatts,
                        averageCadence, calories, startLat, startLng, {_streams.sql()},
@@ -823,7 +823,7 @@ def _do_sync_once(friend_id):
     return result
 
 
-_SHARED_COLS = ['name', 'type', 'sportType', 'startDate', 'startDateLocal', 'distance', 'movingTime', 'elapsedTime', 'totalElevationGain',
+_SHARED_COLS = ['name', 'type', 'sportType', 'startDate', 'startDateLocal', 'timezone', 'distance', 'movingTime', 'elapsedTime', 'totalElevationGain',
               'averageSpeed', 'maxSpeed', 'averageHeartrate', 'maxHeartrate', 'averageWatts', 'weightedAvgWatts', 'averageCadence', 'calories',
               'startLat', 'startLng', 'streams', 'weatherTempC', 'weatherWindKph', 'weatherGustKph', 'weatherWindDir', 'weatherHumidity',
               'weatherRainMm', 'weatherCode', 'weatherSummary', 'weatherWindRel', 'steps']

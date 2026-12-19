@@ -335,7 +335,8 @@ def detail(rid):
         file_climb = file_moving = None
     from services import sanity as _sanity
     elapsed_fix = _sanity.elapsed_fix(activity) if activity['flagReason'] and not activity['flagDismissed'] else None
-    future_start = bool(activity['flagReason'] and _sanity.future_start(activity))
+    future_start = ('' if not activity['flagReason'] else 'future' if _sanity.future_start(activity)      # a clock that was wrong: give the real date
+                    else 'early' if _sanity.early_start(activity) else '')
     from services import sport_guess as _sport_guess
     from services import uplift as _uplift
     sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
