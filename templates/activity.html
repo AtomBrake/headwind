@@ -686,8 +686,9 @@
 
 {% if photos or not (demo_mode or friend) %}
 <div class="card" style="margin-top:1rem;" id="photosCard">
+  {% set media = namespace(videos=0) %}{% for p in photos if p.filename.endswith('.mp4') %}{% set media.videos = media.videos + 1 %}{% endfor %}
   <div class="card-title" style="display:flex; align-items:center; gap:0.5rem;">
-    <span>Photos{% if photos %} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">· {{ photos | length }}</span>{% endif %}</span>
+    <span>Photos{{ ' and videos' if media.videos }}{% if photos %} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">· {{ photos | length }}</span>{% endif %}</span>
     {% if not (demo_mode or friend) %}
     <form method="POST" action="{{ url_for('activities.add_photos', rid=activity.id) }}" enctype="multipart/form-data" style="margin:0 0 0 auto;">
       <label class="btn btn-secondary" style="font-size:0.8125rem; padding:0.3rem 0.75rem; cursor:pointer; font-weight:500;">
@@ -702,14 +703,21 @@
   <div id="photoGrid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:0.5rem;">
     {% for p in photos %}
     <figure style="margin:0; position:relative;" data-pid="{{ p.id }}">
-      <a href="{{ url_for('activities.photo', name=p.filename) }}" data-click="openPhoto(this)" data-caption="{{ p.caption or '' }}">
+      {% set is_video = p.filename.endswith('.mp4') %}
+      <a href="{{ url_for('activities.photo', name=p.filename) }}" data-click="openPhoto(this)" data-caption="{{ p.caption or '' }}"{{ ' data-video' if is_video }}>
+        {% if is_video %}{# no thumbnail (services/photos.py): the browser shows a frame half a second in #}
+        <video src="{{ url_for('activities.photo', name=p.filename) }}#t=0.5" preload="metadata" muted playsinline aria-label="{{ p.caption or 'Video from this activity' }}"
+               style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block; background:var(--overlay);"></video>
+        <span class="photo-play" aria-hidden="true">▶</span>
+        {% else %}
         <img src="{{ url_for('activities.photo', name=p.filename[:-4] ~ '_t.jpg') }}" alt="{{ p.caption or 'Photo from this activity' }}" loading="lazy"
              style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block;">
+        {% endif %}
       </a>
       {% if not friend %}
-      <form method="POST" action="{{ url_for('activities.delete_photo', rid=activity.id, pid=p.id) }}" data-confirm="Delete this photo? The activity keeps its other photos. This cannot be undone."
+      <form method="POST" action="{{ url_for('activities.delete_photo', rid=activity.id, pid=p.id) }}" data-confirm="Delete this {{ 'video' if is_video else 'photo' }}? The activity keeps its other {{ 'photos and videos' if media.videos else 'photos' }}. This cannot be undone."
             style="position:absolute; top:4px; right:4px; margin:0;">
-        <button type="submit" aria-label="Remove this photo" title="Remove" class="photo-btn">×</button>
+        <button type="submit" aria-label="Remove this {{ 'video' if is_video else 'photo' }}" title="Remove" class="photo-btn">×</button>
       </form>
       {% endif %}
       {% if edit_photos and coords %}
@@ -738,11 +746,16 @@
 {% if photos %}
 <dialog id="photoDialog" data-click="this.close()" style="padding:0; border:none; background:transparent; max-width:95vw; max-height:95vh;">
   <img id="photoDialogImg" alt="" style="max-width:95vw; max-height:88vh; display:block; border-radius:6px;">
+  {% if media.videos %}<video id="photoDialogVideo" controls playsinline hidden data-click="event.stopPropagation()"
+         style="max-width:95vw; max-height:88vh; display:block; border-radius:6px; background:var(--black);"></video>{% endif %}
   <div id="photoDialogCaption" style="color:var(--white); font-size:0.875rem; margin-top:0.4rem; text-align:center;"></div>
 </dialog>
 <style>
   #photoGrid .photo-btn { border:none; border-radius:50%; width:24px; height:24px; line-height:24px; padding:0; background:var(--overlay); color:var(--white); cursor:pointer; }
   #photoGrid .photo-earlier, #photoGrid .photo-later { position:absolute; top:calc(50% - 12px); }
+  #photoGrid .photo-play { position:absolute; left:calc(50% - 18px); top:calc(50% - 18px); width:36px; height:36px; line-height:36px; text-align:center;
+    border-radius:50%; background:var(--overlay); color:var(--white); font-size:0.9rem; pointer-events:none; }
+  #photoGrid figure:has(.photo-caption) .photo-play, #photoGrid figure:has(figcaption) .photo-play { top:calc(50% - 18px - 0.9rem); }
   #photoGrid .photo-earlier { left:4px; } #photoGrid .photo-later { right:4px; }
   #photoGrid figure:first-child .photo-earlier, #photoGrid figure:last-child .photo-later { display:none; }
   #photoGrid .photo-pin { position:absolute; top:4px; left:4px; font-size:0.75rem; filter:grayscale(1); opacity:0.75; }

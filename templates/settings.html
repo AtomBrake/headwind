@@ -870,7 +870,7 @@
         {% if export_extras and export_extras.photos %}
         <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-top:0.6rem;">
           <input type="checkbox" name="photos" value="1" checked style="margin-top:0.2rem;">
-          <span>Include the photos ({{ '{:,}'.format(export_extras.photos[0]) }}, {{ export_extras.photos[1] }})
+          <span>Include the photos{{ ' and videos' if export_extras.videos }} ({{ '{:,}'.format(export_extras.photos[0]) }}, {{ export_extras.photos[1] }})
             <span style="display:block; font-size:0.75rem; color:var(--text-muted);">In a <code>photos</code> folder, named after their
               activity, in its order.</span></span>
         </label>

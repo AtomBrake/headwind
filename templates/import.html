@@ -113,7 +113,11 @@
     <legend>From a Strava export, also bring in</legend>
     <label class="check">
       <input type="checkbox" id="optPhotos" checked>
-      <span>Photos on each activity <span class="hint">(location data is stripped; videos are left out)</span></span>
+      <span>Photos on each activity <span class="hint">(location data is stripped)</span></span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="optVideos">
+      <span>Videos on each activity <span class="hint">(kept as Strava made them, up to 30 seconds each: they can take as much space as the photos)</span></span>
     </label>
     <label class="check">
       <input type="checkbox" id="optSegments">
@@ -127,7 +131,7 @@
       <input type="checkbox" id="optKeep" checked>
       <span>Keep the export here, so it can be imported again without uploading it <span class="hint">(it takes as much disk space as the zip; only the latest is kept)</span></span>
     </label>
-    <div class="hint" style="margin-top:0.4rem;">Already imported this export? Import it again: activities already here are skipped, and the photos, segments and commute ticks are added to them. Routes already here aren't copied.</div>
+    <div class="hint" style="margin-top:0.4rem;">Already imported this export? Import it again: activities already here are skipped, and the photos, videos, segments and commute ticks are added to them. Routes already here aren't copied.</div>
   </fieldset>
 
   <button id="uploadBtn" class="btn btn-primary" style="margin-top:1rem;display:none;" data-click="startUpload()">

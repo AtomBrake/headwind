@@ -18,9 +18,10 @@ _FOODIMG_RE = re.compile(r'^foodimg/([A-Za-z0-9_.-]{1,120}\.(?:jpg|png|gif|webp)
 _BIKEIMG_RE = re.compile(r'^bikeimg/((?:bike|kit)_\d+_[a-f0-9]{8}\.jpg)$')     # bikes' and kit's pictures (services/gear.save_photo)
 MAX_BIKEIMGS = 2_000
 MAX_BIKEIMG_BYTES = 15 * 1024 ** 2
-_RIDEIMG_RE = re.compile(r'^rideimg/(act_[a-f0-9]{12}(?:_t)?\.jpg)$')    # activity photos and their thumbnails (services/photos.py)
+_RIDEIMG_RE = re.compile(r'^rideimg/(act_[a-f0-9]{12}(?:(?:_t)?\.jpg|\.mp4))$')    # activity photos, their thumbnails and videos (services/photos.py)
 MAX_RIDEIMGS = 100_000
 MAX_RIDEIMG_BYTES = 15 * 1024 ** 2
+MAX_RIDEVID_BYTES = 200 * 1024 ** 2                    # services/photos.MAX_VIDEO_BYTES
 MAX_FOODIMGS = 50_000
 _ORIGINAL_RE = re.compile(r'^originals/([A-Za-z0-9_-]{1,140}\.(?:fit|gpx|tcx|json)\.gz)$')    # the files activities came in (services/originals.py)
 MAX_ORIGINALS = 500_000
@@ -90,7 +91,7 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
         if key:
             zf.write(key, SECRETS_KEY)
         for i, (path, name) in enumerate(photos, 1):
-            zf.write(path, name, compress_type=zipfile.ZIP_STORED if name.endswith(('.jpg', '.gz')) else None)
+            zf.write(path, name, compress_type=zipfile.ZIP_STORED if name.endswith(('.jpg', '.gz', '.mp4')) else None)
             if i % 25 == 0 or i == len(photos):
                 report(f'Database copied, files {i:,} of {len(photos):,}', round(i / len(photos) * 100))
     return zip_path
@@ -156,7 +157,7 @@ def stage_upload(file_storage):
                     n_ri += 1
                     if n_ri > MAX_RIDEIMGS:
                         raise BackupError('too many activity photos')
-                    _copy_member(zf, info, os.path.join(ri_dir, m.group(1)), MAX_RIDEIMG_BYTES)
+                    _copy_member(zf, info, os.path.join(ri_dir, m.group(1)), MAX_RIDEVID_BYTES if m.group(1).endswith('.mp4') else MAX_RIDEIMG_BYTES)
                 elif (m := _ORIGINAL_RE.match(info.filename)):
                     n_or += 1
                     if n_or > MAX_ORIGINALS:
