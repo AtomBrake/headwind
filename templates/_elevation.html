@@ -1,0 +1,32 @@
+<div class="card" id="elevationCard" style="margin:0 0 1rem;">
+  <div class="card-title">{% if elevation_check.status == 'applied' %}Terrain elevation in use{% else %}Check recorded elevation{% endif %}</div>
+  {% set result = elevation_check.result %}
+  {% if elevation_check.status == 'applied' %}
+  <p class="hint" style="margin:0 0 0.75rem;">The terrain profile is used for this activity's elevation stream and climb. This is an estimate from a
+    surface model; the original altitude readings and recorded climb ({{ activity.elevationGainRecorded | fmt_elev if activity.elevationGainRecorded is not none else 'not recorded' }})
+    are kept for undo.</p>
+  <form method="POST" action="{{ url_for('activities.revert_elevation', rid=activity.id) }}" style="margin:0;">
+    <button class="btn btn-secondary btn-sm">Restore recorded elevation</button>
+  </form>
+  {% else %}
+  <p class="hint" style="margin:0 0 0.75rem;">
+    Recorded climb: {{ result.recorded_gain_m | fmt_elev if result.recorded_gain_m is not none else 'no altitude stream' }};
+    terrain estimate: {{ result.ground_gain_m | fmt_elev }}. These compare relative elevation changes; absolute height can differ because
+    the terrain model's resolution and vertical datum differ from the device. {{ result.terrain_coverage_pct }}% of terrain samples were available.
+    Nothing changes until you choose.
+  </p>
+  {% set reason_names = {'missing_recorded_altitude': 'no recorded altitude stream', 'recorded_altitude_flat': 'recorded altitude is flat',
+                         'recorded_altitude_all_zero': 'recorded altitude is all zero', 'large_climb_difference': 'climb differs substantially',
+                         'large_descent_difference': 'descent differs substantially'} %}
+  <p class="hint" style="margin:0 0 0.75rem;">Flagged because: {% for reason in result.reasons %}{{ reason_names.get(reason, reason) }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <form method="POST" action="{{ url_for('activities.apply_elevation', rid=activity.id) }}" style="margin:0;"
+          data-confirm="Use the terrain profile for this activity? The recorded altitude and climb will be kept so you can undo it.">
+      <button class="btn btn-secondary btn-sm">Use terrain estimate</button>
+    </form>
+    <form method="POST" action="{{ url_for('activities.keep_elevation', rid=activity.id) }}" style="margin:0;">
+      <button class="btn btn-secondary btn-sm">Keep recorded values</button>
+    </form>
+  </div>
+  {% endif %}
+</div>

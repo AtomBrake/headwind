@@ -307,6 +307,22 @@ def resolve(db, ride_id, choice):
         sets['caloriesRaw'], sets['calories'] = pair(act['calories'])
     if not sets:
         return False
+    if choice == 'replace' and saved['elevationSource'] == 'ground' and sets.keys() & {'streams', 'totalElevationGain'}:
+        from services import elevation
+        if 'streams' in sets:
+            sets['streams'] = elevation.reset_import_correction(db, ride_id, sets['streams'])
+        else:
+            elevation.reset_import_correction(db, ride_id)
+        if 'totalElevationGain' not in sets:
+            if sets.get('streams'):
+                imported_streams = json.loads(sets['streams'])
+                imported_altitude = (imported_streams.get('altitude') or {}).get('data') or []
+                if imported_altitude:
+                    from gpxpy.geo import calculate_uphill_downhill
+                    sets['totalElevationGain'] = round(calculate_uphill_downhill(imported_altitude)[0], 1)
+            if 'totalElevationGain' not in sets and saved['elevationGainRecorded'] is not None:
+                sets['totalElevationGain'] = saved['elevationGainRecorded']
+        sets['elevationSource'], sets['elevationGainRecorded'] = 'recorded', None
     row_sets = {k: v for k, v in sets.items() if k != 'streams'}                  # the streams go in ActivityStream
     db.execute(f"UPDATE Activity SET {''.join(f'{k}=?, ' for k in row_sets)}updatedAt=datetime('now') WHERE id=?", [*row_sets.values(), ride_id])
     if 'streams' in sets:

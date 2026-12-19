@@ -2,7 +2,6 @@ import html as _html
 import json
 import logging
 
-import requests
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 from database import get_db, query_db
 from services import planned_routes
@@ -12,28 +11,13 @@ log = logging.getLogger(__name__)
 bp = Blueprint('route_builder', __name__, url_prefix='/planner')
 whose.hide_leftovers(bp, route_id='PlannedRoute', rid='Activity')     # a leftover athlete's route or activity: 404
 
-_ELEV_BATCH = 100
-
-
-def _fetch_elevation_m(waypoints):
-    if not waypoints:
-        return []
-    result = []
-    for i in range(0, len(waypoints), _ELEV_BATCH):
-        batch = waypoints[i:i + _ELEV_BATCH]
-        lats = ','.join(str(w['lat']) for w in batch)
-        lngs = ','.join(str(w['lng']) for w in batch)
-        try:
-            r = requests.get(
-                'https://api.open-meteo.com/v1/elevation',
-                params={'latitude': lats, 'longitude': lngs},
-                timeout=10,
-            )
-            r.raise_for_status()
-            result.extend(r.json().get('elevation', [None] * len(batch)))
-        except Exception:
-            result.extend([None] * len(batch))
-    return result
+def _fetch_elevation_m(waypoints, db=None):
+    from services.elevation import ElevationLookupError, fetch_elevation_m
+    try:
+        return fetch_elevation_m(waypoints, db=db)
+    except ElevationLookupError:
+        log.warning('Route elevation lookup failed', exc_info=True)
+        return [None] * len(waypoints)
 
 
 def _build_gpx(name, waypoints, elevations):
@@ -222,7 +206,7 @@ def export_current():
     waypoints = data.get('waypoints') or []
     if len(waypoints) < 2:
         return jsonify({'error': 'Need at least 2 waypoints'}), 400
-    elevations = _fetch_elevation_m(waypoints)
+    elevations = _fetch_elevation_m(waypoints, db=get_db())
     return _gpx_response(name, _build_gpx(name, waypoints, elevations))
 
 
@@ -234,5 +218,5 @@ def export_saved(route_id):
     if row['track']:
         return _gpx_response(row['name'], _track_gpx(row['name'], json.loads(row['track'])))
     waypoints = json.loads(row['waypoints'] or '[]')
-    elevations = _fetch_elevation_m(waypoints)
+    elevations = _fetch_elevation_m(waypoints, db=get_db())
     return _gpx_response(row['name'], _build_gpx(row['name'], waypoints, elevations))

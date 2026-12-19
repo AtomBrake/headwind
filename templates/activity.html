@@ -89,6 +89,7 @@
 {% endif %}
 
 {% if uplift and uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# "An uplift day?": a question to answer, so at the top with the other warnings #}
+{% if elevation_check and elevation_check.status in ('review', 'applied') %}{% include '_elevation.html' %}{% endif %}
 
 {% if friend %}
 <div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">
@@ -567,7 +568,7 @@
     {% endif %}
     {% if charts.elevation %}
     <div class="card">
-      <div class="card-title">{% if charts.heartrate %}<span class="key-elev">Elevation</span> &amp; <span class="key-hr">Heart Rate</span>{% else %}Elevation{% endif %}</div>
+      <div class="card-title">{% if charts.heartrate %}<span class="key-elev">Elevation</span> &amp; <span class="key-hr">Heart Rate</span>{% else %}Elevation{% endif %}{% if activity.elevationSource == 'ground' %} <span class="hint">(terrain estimate)</span>{% endif %}</div>
       <div class="cbox"><canvas id="elevChart"></canvas></div>
     </div>
     {% endif %}
