@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.play.services.code.scanner)
+    implementation(libs.osmdroid.android)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -136,9 +138,9 @@ private fun Root() {
     }
 }
 
-private enum class Tab(val label: String) { Activities("Activities"), Settings("Settings") }
+private enum class Tab(val label: String) { Today("Today"), Activities("Activities"), Overview("Overview"), Settings("Settings") }
 
-/** The tabs built so far. The iPhone's are Today, Record, Activities, Overview and Settings; the others join as they're ported. */
+/** The companion tabs; recording and sensor features remain outside this milestone. */
 @Composable
 private fun MainTabs() {
     val session = LocalSession.current
@@ -154,8 +156,16 @@ private fun MainTabs() {
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
+                    selected = tab == Tab.Today, onClick = { tab = Tab.Today },
+                    icon = { Icon(Icons.Filled.Today, contentDescription = null) }, label = { Text(Tab.Today.label) },
+                )
+                NavigationBarItem(
                     selected = tab == Tab.Activities, onClick = { tab = Tab.Activities },
                     icon = { Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null) }, label = { Text(Tab.Activities.label) },
+                )
+                NavigationBarItem(
+                    selected = tab == Tab.Overview, onClick = { tab = Tab.Overview },
+                    icon = { Icon(Icons.Filled.BarChart, contentDescription = null) }, label = { Text(Tab.Overview.label) },
                 )
                 NavigationBarItem(
                     selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
@@ -178,9 +188,18 @@ private fun MainTabs() {
                 }
             }
             when (tab) {
+                Tab.Today -> TodayTab()
                 Tab.Activities -> ActivitiesScreen()
+                Tab.Overview -> OverviewScreen()
                 Tab.Settings -> SettingsScreen()
             }
         }
     }
+}
+
+@Composable
+private fun TodayTab() {
+    var showingWeight by rememberSaveable { mutableStateOf(false) }
+    if (showingWeight) WeightTrendScreen(onBack = { showingWeight = false })
+    else TodayScreen(onWeight = { showingWeight = true })
 }

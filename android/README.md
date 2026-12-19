@@ -4,7 +4,7 @@ A native Android app for a Headwind server, in Kotlin with Jetpack Compose. It's
 [`ios/`](../ios/README.md), on the same phone API (`routes/api_v1.py`) and pairing (`routes/phones.py`), and it's meant to do everything
 that app does. A Wear OS app will follow for the Apple Watch's part.
 
-**It's early work and not released.** It pairs and lists your activities; the rest is still to be ported. Nothing goes out as an APK until
+**It's early work and not released.** Nothing goes out as an APK until
 the app's new name, and with it its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 
 ## Compared with the iPhone app
@@ -13,10 +13,10 @@ the app's new name, and with it its app ID, is chosen (see `applicationId` in `a
 |---|---|---|
 | Pairing by QR code, by a `headwind://pair` link, or by typing the address and token | ✓ | ✓ |
 | Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
-| An activity's page: map, stats, charts, photos, delete | ✓ | |
-| Today: calories, macros, water, steps, goals, challenges, weight, food diary | ✓ | |
-| Weight trend | ✓ | |
-| Overview: week, month, year and all time per sport group, 12-week chart, recovery | ✓ | |
+| An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ |
+| Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ |
+| Weight trend | ✓ | ✓ |
+| Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ |
 | Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
 | Live tracking link, contacts it's emailed to | ✓ | |
@@ -27,6 +27,19 @@ the app's new name, and with it its app ID, is chosen (see `applicationId` in `a
 | Watch (Apple Watch, Wear OS) | ✓ | |
 
 When a feature is added to either app, add it to the other in the same change, or as a TODO entry beside it, and update this table.
+
+### Map library spike
+
+The activity API supplies route coordinates (`track`), not a map-tile URL. The current web map definitions in `static/js/maps.js` include
+public XYZ PNG tile layers such as CyclOSM (`https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png`) and OpenTopoMap, plus
+Esri's `{z}/{y}/{x}` tile path, key-protected Thunderforest and OS layers, and the authenticated `/api/v1/zwift/<slug>.png` world image.
+The public XYZ layers do not use the phone token; Zwift map images do.
+
+For the first Android map, osmdroid's `XYTileSource` is the smallest fit: it consumes the existing public XYZ PNG URL directly, needs no map
+account or SDK key, and can render a route polyline. Google Maps Compose would require a separate Google key and its own basemap; MapLibre can
+support raster sources too, but needs a style/source setup that this single public XYZ layer does not. The activity map uses CyclOSM directly
+with its OpenStreetMap/CyclOSM attribution. Zwift world images continue through `ApiClient` so the Bearer token is sent. Esri's y/x path and
+the keyed providers are not silently treated as XYZ sources.
 
 ## Building
 
