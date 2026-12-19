@@ -14,7 +14,7 @@ from database import get_db, query_db
 from services.segments import scan_activity_against_segments, scan_all_activities, _refresh_prs, siblings_of
 from services.limits import LimitExceeded, bounded_lines
 from services.peer_http import open_peer
-from services import feed_tokens, jobs, logs, privacy_zones, qr, sanity, sports, vault
+from services import elevation, feed_tokens, jobs, logs, privacy_zones, qr, sanity, sports, vault
 from services.whose import owner_rider_id
 from services import streams as _streams
 
@@ -211,7 +211,7 @@ def feed():
                        averageHeartrate, maxHeartrate, averageWatts, weightedAvgWatts,
                        averageCadence, calories, startLat, startLng, {_streams.sql()},
                        weatherTempC, weatherWindKph, weatherGustKph, weatherWindDir,
-                       weatherHumidity, weatherRainMm, weatherCode, weatherSummary, weatherWindRel, steps,
+                       weatherHumidity, weatherRainMm, weatherCode, weatherSummary, weatherWindRel, steps, elevationSource,
                        COALESCE(updatedAt, createdAt, '') AS updatedAt,
                        (SELECT json_array(t.minLat, t.maxLat, t.minLng, t.maxLng, t.cells) FROM ActivityTrack t WHERE t.activityId = Activity.id) AS _box
                 FROM Activity WHERE {' AND '.join(where)} ORDER BY startDateLocal DESC
@@ -220,6 +220,7 @@ def feed():
                 d = dict(row)
                 d.pop('type', None)  # avoid collision with the NDJSON routing key
                 box = d.pop('_box', None)
+                d['streams'] = elevation.without_extra_streams(d.get('streams'))    # a terrain check's spare profiles stay here
                 if zones:
                     _cut_for_friend(d, box, zones)
                 yield json.dumps({'type': 'ride', **d}) + '\n'
@@ -826,7 +827,7 @@ def _do_sync_once(friend_id):
 _SHARED_COLS = ['name', 'type', 'sportType', 'startDate', 'startDateLocal', 'timezone', 'distance', 'movingTime', 'elapsedTime', 'totalElevationGain',
               'averageSpeed', 'maxSpeed', 'averageHeartrate', 'maxHeartrate', 'averageWatts', 'weightedAvgWatts', 'averageCadence', 'calories',
               'startLat', 'startLng', 'streams', 'weatherTempC', 'weatherWindKph', 'weatherGustKph', 'weatherWindDir', 'weatherHumidity',
-              'weatherRainMm', 'weatherCode', 'weatherSummary', 'weatherWindRel', 'steps']
+              'weatherRainMm', 'weatherCode', 'weatherSummary', 'weatherWindRel', 'steps', 'elevationSource']
 _ZERO_IF_MISSING = {'distance', 'movingTime', 'elapsedTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed'}
 
 
@@ -969,6 +970,8 @@ def _store_ride(db, friend_id, rider_id, obj):
     vals[_SHARED_COLS.index('sportType')] = vals[_SHARED_COLS.index('type')] = sport     # the NDJSON routing key took 'type'
     if vals[_SHARED_COLS.index('streams')] in _streams.EMPTY:
         vals[_SHARED_COLS.index('streams')] = None                   # stored as none, so read back as None
+    if vals[_SHARED_COLS.index('elevationSource')] not in ('recorded', 'ground'):
+        vals[_SHARED_COLS.index('elevationSource')] = 'recorded'     # a friend on a Headwind before terrain checks sends none
     was =db.execute(f"SELECT {', '.join(_streams.sql() if c == 'streams' else c for c in _SHARED_COLS)} FROM Activity WHERE id=?",
                      [remote_id]).fetchone()
     kind = 'new' if was is None else 'changed' if list(was) != vals else None

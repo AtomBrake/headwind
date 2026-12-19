@@ -556,15 +556,15 @@
     links are emailed to.</p>
 
   <form method="POST" class="card" id="terrain-elevation">
-    <div class="card-title">Check activity elevation against terrain</div>
-    <p class="hint" style="margin:0 0 0.75rem;">When you start a check from Import, Headwind sends terrain samples spaced about 90 m apart to Open-Meteo's
-      elevation service, with a conservative limit of 500 elevation requests per day. It compares relative climbs and descents, not absolute heights: terrain data is a surface model and may differ in resolution
-      and vertical datum from your device. Samples inside your privacy zones are not sent. Nothing is corrected unless you choose it, and recorded
-      altitude and climb are kept so you can undo a correction.</p>
+    <div class="card-title">Check climbs against the map</div>
+    <p class="hint" style="margin:0 0 0.75rem;">A barometer that's drifted, or a recording with no heights at all, gives an activity the wrong climb.
+      With this on, <strong>Check</strong> on the Import page looks up the height of the ground every 90 m or so along each activity, from
+      Open-Meteo, and lists the ones whose climb is far out. That sends those points of your tracks to Open-Meteo, but none inside your
+      privacy zones. Nothing changes until you choose, and you can always go back to what was recorded.</p>
     <label class="check"><input type="checkbox" name="elevationCheckOptIn" value="1"
-      {{ 'checked' if s and s.elevationCheckOptIn }}><span>Allow activity GPS samples to be sent to Open-Meteo for terrain checks</span></label>
+      {{ 'checked' if s and s.elevationCheckOptIn }}><span>Check climbs against the map</span></label>
     <input type="hidden" name="elevationCheckOptInShown" value="1">
-    <div class="form-actions"><button type="submit" class="btn btn-primary">Save terrain setting</button></div>
+    <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
   </form>
 
   <!-- Outside address (services/external_url.py) -->

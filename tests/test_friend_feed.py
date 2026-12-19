@@ -159,3 +159,26 @@ def test_second_sync_of_a_friend_waits_its_turn(monkeypatch):
     assert first == [(3, None)]
     monkeypatch.setattr(friends, '_do_sync_once', lambda fid: (1, None))
     assert friends._do_sync(7) == (1, None)
+
+
+def test_a_terrain_corrected_ride_goes_with_its_label_and_without_the_spare_profiles(client):
+    """services/elevation.py keeps the recording (altitudeRecorded) and an unanswered suggestion (altitudeGround) beside the altitude: a friend
+    gets the heights in use and elevationSource, which says they're the ground's."""
+    with client.application.app_context():
+        d = database.get_db()
+        d.execute("UPDATE Activity SET elevationSource='ground' WHERE id='own1'")
+        _streams.save(d, 'own1', {'altitude': {'data': [5, 6]}, 'altitudeRecorded': {'data': [900, 901]}, 'altitudeGround': {'data': [7, 8]}})
+        d.commit()
+    ride, = _lines(client.get('/api/feed', headers={'X-Feed-Token': TOKEN}), 'ride')
+    assert ride['elevationSource'] == 'ground'
+    assert json.loads(ride['streams']) == {'altitude': {'data': [5, 6]}}
+
+
+def test_a_ride_from_a_friend_before_terrain_checks_is_recorded(client):
+    from routes import friends
+    with client.application.app_context():
+        d = database.get_db()
+        local_id, kind = friends._store_ride(d, 1, 3, {'id': 'r9', 'name': 'old', 'sportType': 'Ride', 'startDateLocal': '2026-10-02T08:00:00'})
+        assert kind == 'new'
+        assert d.execute('SELECT elevationSource FROM Activity WHERE id=?', [local_id]).fetchone()[0] == 'recorded'
+        assert friends._store_ride(d, 1, 3, {'id': 'r9', 'name': 'old', 'sportType': 'Ride', 'startDateLocal': '2026-10-02T08:00:00'})[1] is None

@@ -9,7 +9,7 @@
 | Service | What for | What's sent |
 |---|---|---|
 | Garmin Connect | Activity/health sync | Your login (to Garmin), requests for your own data |
-| Open-Meteo | Weather; optional activity terrain checks | Weather: ride start coordinates + time. Terrain: GPS samples spaced about 90 m apart, only after opting in under **Settings → Sharing**; samples inside privacy zones are omitted |
+| Open-Meteo | Weather; heights for routes; checking climbs against the map | Weather: an activity's start point and time. Routes: a drawn route's points, when it's exported as GPX or sent to Garmin. Climbs: a point every 90 m or so of each track, none inside your privacy zones, and only once **Settings → Sharing → Check climbs against the map** is on |
 | Met Office (`weather.metoffice.gov.uk`) | The list of named storms, checked once a week (**Tasks → Named storms**) | A request for its UK Storm Centre page |
 | Open Food Facts | Food search/barcodes | The barcode or search text |
 | Zwift's CDN (`cdn.zwift.com`) | A Zwift world's map, fetched by the server the first time it's drawn | A request for the map image |
@@ -24,7 +24,7 @@
 
 **Nothing else.** Headwind sends no usage data, install pings or analytics anywhere, to its developers or anyone else.
 
-Terrain elevation checks are off by default. When enabled, choosing **Check** on the Import page sends thinned GPS samples to Open-Meteo's elevation service, with a conservative limit of 500 elevation requests per UTC day. The check compares relative climbs and descents, not absolute heights: the terrain service's surface model can differ from a device's elevation resolution and vertical datum. A suggestion never changes an activity unless you accept it; the original altitude stream and climb remain available to restore.
+**Checking climbs against the map** is off until you turn it on. Then **Check** on the Import page sends Open-Meteo a point every 90 m or so along each activity with a GPS track, leaving out what's inside your privacy zones, at most 500 requests (of up to 100 points) a day. No activity changes unless you choose the ground's heights for it, and what was recorded is kept so you can go back to it.
 
 ### Privacy zones
 

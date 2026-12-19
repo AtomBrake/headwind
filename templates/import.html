@@ -45,7 +45,7 @@
   ('segment-choice', 'Strava segments done on foot and by bike', segment_choices | length),
   ('sports', 'Recorded twice', (sport_groups | sum(attribute='rows', start=[]) | length) if sport_groups else 0),
   ('garmin-changes', 'Changed in Garmin', garmin_changes | length + garmin_missing | length),
-  ('terrain-elevation', 'Terrain elevation checks', terrain_n),
+  ('terrain-elevation', 'Climbs that look wrong', terrain_n),
 ] %}
 {% set waiting = namespace(n=0, lists=0) %}
 {% for _, _, n in review if n %}{% set waiting.n = waiting.n + n %}{% set waiting.lists = waiting.lists + 1 %}{% endfor %}
@@ -227,42 +227,41 @@
 {% if terrain_opt_in %}
 <div class="card" id="terrain-elevation" style="margin-bottom:1rem;">
   <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">Activity elevation against terrain</div>
+    <div class="card-title" style="margin:0;">Climbs against the map</div>
     {% if terrain_state.remaining and not terrain_state.running and not terrain_state.quota_reached %}
     <form method="POST" action="{{ url_for('import_rides.check_elevations') }}" style="margin:0;" data-busy>
       <button class="btn btn-secondary btn-sm">Check {{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }}</button></form>
     {% elif terrain_state.running %}
-    <span class="hint">Checking activities…</span>
+    <span class="hint">Checking…</span>
     {% endif %}
   </div>
   <p class="hint" style="margin:0.5rem 0 0;">
-    {% if terrain_state.running %}The check is running; refresh this page to see its results.
-    {% elif terrain_state.quota_reached and terrain_state.remaining %}The daily terrain lookup budget is reached; {{ terrain_state.remaining }} eligible activities can be checked tomorrow.
-    {% elif terrain_state.review %}{{ terrain_state.review }} suggested correction{{ 's' if terrain_state.review != 1 }} to review.
-    {% elif terrain_state.remaining %}{{ terrain_state.remaining }} eligible activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }} have not been checked.
-    {% else %}All eligible activities have been checked. No activity changes until you choose a correction.{% endif %}
-    The terrain service receives about one coordinate every 90 m, except samples inside your privacy zones.
-    <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Privacy and terrain setting</a>.
+    {% if terrain_state.running %}Checking; reload the page to see what it's found.
+    {% elif terrain_state.quota_reached and terrain_state.remaining %}That's as many as can be checked today: {{ '{:,}'.format(terrain_state.remaining) }} more tomorrow.
+    {% elif terrain_state.review %}{{ terrain_state.review }} activit{{ 'ies' if terrain_state.review != 1 else 'y' }} with a climb far from the ground's.
+    {% elif terrain_state.remaining %}{{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }} not checked yet.
+    {% else %}Every activity with a GPS track has been checked.{% endif %}
+    {% if terrain_state.skipped %}{{ terrain_state.skipped }} couldn't be checked (a track too short, or all in your privacy zones).{% endif %}
+    Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.
+    <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Settings</a>
   </p>
   {% for c in terrain_pending %}
   <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.6rem 0; font-size:0.875rem;">
     <span style="flex:1; min-width:14rem;">
       <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.name or 'Activity' }}</a>
       {% if c.status == 'error' %}
-      <br><span style="color:var(--danger);">{{ c.error }}</span>
+      <br><span style="color:var(--danger);" title="{{ c.error }}">Open-Meteo didn't answer for this one. <strong>Check</strong> tries it again.</span>
       {% else %}
       <br><span style="color:var(--text-muted);">Climb:</span>
       {{ c.result.recorded_gain_m | fmt_elev if c.result.recorded_gain_m is not none else 'not recorded' }}
-      → <span style="color:var(--accent);">{{ c.result.ground_gain_m | fmt_elev }} estimated from terrain</span>
-      <span style="color:var(--text-muted);"> · {{ c.result.terrain_coverage_pct }}% terrain coverage</span>
-      <span style="color:var(--text-muted);"> · relative changes; median absolute offset {{ c.result.median_offset_m | fmt_elev if c.result.median_offset_m is not none else '—' }} is not used to flag it</span>
+      → <span style="color:var(--accent);">{{ c.result.ground_gain_m | fmt_elev }} from the map</span>
       {% endif %}
     </span>
     {% if c.status == 'review' %}
     <div style="display:flex; gap:0.4rem;">
       <form method="POST" action="{{ url_for('activities.apply_elevation', rid=c.activityId) }}" style="margin:0;"
-            data-confirm="Use the terrain profile for this activity? The recorded altitude and climb will be kept so you can undo it.">
-        <button class="btn btn-secondary btn-sm">Use terrain</button></form>
+            data-confirm="Use the ground's heights for this activity? What was recorded is kept, so you can go back to it.">
+        <button class="btn btn-secondary btn-sm">Use the ground's</button></form>
       <form method="POST" action="{{ url_for('activities.keep_elevation', rid=c.activityId) }}" style="margin:0;">
         <button class="btn btn-secondary btn-sm">Keep recorded</button></form>
     </div>
