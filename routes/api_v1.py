@@ -754,6 +754,7 @@ def activity_detail(rid):
         'synced': str(r.get('updatedAt') or r.get('createdAt'))[:19] if friend else None,
         'id': str(r['id']), 'name': r.get('name'), 'sport': r.get('sportType'),
         'date': str(r.get('startDateLocal'))[:19], 'city': r.get('city'), 'source': r.get('source'), 'commute': r.get('commute') == 1,
+        'timezone': tz.zone_name(r.get('timezone')), 'away_zone': tz.away_label(r),       # where it started (IANA), and its short name when not home
         'distance_m': num('distance', 0), 'moving_s': r.get('movingTime'), 'elapsed_s': r.get('elapsedTime'), 'elev_m': num('totalElevationGain', 0),
         'avg_speed_mps': num('averageSpeed', 2), 'max_speed_mps': num('maxSpeed', 2),
         'avg_hr': num('averageHeartrate', 0), 'max_hr': num('maxHeartrate', 0),

@@ -52,7 +52,8 @@ def _day(v):
         d = date.fromisoformat(str(v)[:10])
     except ValueError:
         return None
-    return d if date(2000, 1, 1) <= d <= tz.today() + timedelta(days=1) else None
+    from services.dates import EARLIEST_ACTIVITY
+    return d if EARLIEST_ACTIVITY <= d <= tz.today() + timedelta(days=1) else None
 
 
 def save_days(db, rider_id, items):

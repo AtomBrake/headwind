@@ -453,6 +453,15 @@ def create_app():
         except Exception:
             return str(val or '')
 
+    @app.template_filter('away_zone')
+    def away_zone(activity):
+        """An activity's zone ('CEST') when it started outside the home zone, for beside its start time; '' at home or with none kept."""
+        from services import tz
+        try:
+            return tz.away_label(activity) or ''
+        except Exception:
+            return ''
+
     @app.template_filter('fmt_when')
     def fmt_when(val):
         """A moment Headwind recorded itself (SQLite datetime('now'), UTC) at home time: '24 Oct 2026, 14:05'."""

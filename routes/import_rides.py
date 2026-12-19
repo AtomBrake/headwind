@@ -1229,21 +1229,28 @@ def _retime_file_copies(db, rider_id, act):
         _retime_copies(db, rider_id, act, right - shift, right, act.get('distance'))
 
 
-def _split_start(act):
-    """(startDate, startDateLocal) for the Activity row. A GPX/FIT time with a timezone (a phone recording is UTC 'Z') is stored as
-    the UTC instant plus the local time where it started (services/tz.zone_at; the home zone without a position), like Garmin rides; a naive
-    time is local already and stays as is."""
+def _start_parts(act):
+    """(startDate, startDateLocal, timezone) for the Activity row. A GPX/FIT time with a timezone (a phone recording is UTC 'Z') is stored as
+    the UTC instant plus the local time where it started (services/tz.zone_at; the home zone without a position), like Garmin rides, and the
+    zone's name. A naive time is the clock where it started: its UTC instant is worked out in that zone. One that can't be read stays as it is."""
     from services import tz
-    from services.duplicates import instant
     raw = act.get('startDateLocal')
+    lat, lng, sport = act.get('startLat'), act.get('startLng'), act.get('sportType')
     try:
-        aware = datetime.fromisoformat(str(raw).replace('Z', '+00:00')).tzinfo is not None
+        dt = datetime.fromisoformat(str(raw).replace('Z', '+00:00'))
     except ValueError:
-        aware = False
-    if not aware:
-        return raw, raw
-    utc = instant(raw)
-    return utc.strftime('%Y-%m-%dT%H:%M:%S'), tz.local_at(utc, act.get('startLat'), act.get('startLng'), act.get('sportType'))
+        return raw, raw, None
+    if dt.tzinfo is None:
+        z = tz.zone_at(lat, lng, sport)
+        return dt.replace(tzinfo=z).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S'), dt.strftime('%Y-%m-%dT%H:%M:%S'), z.key
+    utc = dt.astimezone(timezone.utc)
+    local, zone = tz.local_and_zone(utc, lat, lng, sport)
+    return utc.strftime('%Y-%m-%dT%H:%M:%S'), local, zone
+
+
+def _split_start(act):
+    """(startDate, startDateLocal) for the Activity row (_start_parts)."""
+    return _start_parts(act)[:2]
 
 
 def _offer_change(db, act, source):
@@ -1254,13 +1261,13 @@ def _offer_change(db, act, source):
         return None
     from services import reimport
     norm = dict(act)
-    norm['startDate'], norm['startDateLocal'] = _split_start(act)
+    norm['startDate'], norm['startDateLocal'], norm['timezone'] = _start_parts(act)
     return reimport.propose(db, saved, norm, source)
 
 
 def _insert(db, act, rider_id=None):
     sport = act.get('sportType') or 'Ride'
-    start_utc, start_local = _split_start(act)
+    start_utc, start_local, zone = _start_parts(act)
     avg_speed = act.get('averageSpeed') or 0
     calories = act.get('calories')
     # A GPX has no calorie field at all (unlike FIT), so any GPX-sourced ride — a phone recording is the common
@@ -1279,16 +1286,16 @@ def _insert(db, act, rider_id=None):
     calories_raw, calories = _kcal_pair(calories)     # global burn adjustment, applied as the figure is pulled in
     result = db.execute('''
         INSERT OR IGNORE INTO Activity
-          (id, name, type, sportType, startDate, startDateLocal,
+          (id, name, type, sportType, startDate, startDateLocal, timezone,
            distance, movingTime, elapsedTime,
            totalElevationGain, averageSpeed, maxSpeed,
            averageHeartrate, averageWatts,
            averageCadence, calories, startLat, startLng,
            rawData, riderId, maxHeartrate, maxWatts, caloriesRaw, source, createdAt, updatedAt)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
     ''', [
         act.get('id'),            act.get('name'),          sport,
-        sport,                    start_utc, start_local,
+        sport,                    start_utc, start_local,   zone,
         act.get('distance') or 0, act.get('movingTime') or 0, act.get('elapsedTime') or 0,
         act.get('totalElevationGain') or 0, avg_speed, act.get('maxSpeed') or 0,   # true max (was the average)
         act.get('averageHeartrate'), act.get('averageWatts'),

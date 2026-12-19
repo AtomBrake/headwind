@@ -18,7 +18,8 @@ from services import streams as stream_store       # not _streams: that is a fun
 
 # Activity columns an import can supply (calories handled separately, through the burn adjustment)
 COLUMNS = ('distance', 'movingTime', 'elapsedTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed', 'averageHeartrate', 'maxHeartrate',
-           'averageWatts', 'maxWatts', 'averageCadence', 'startLat', 'startLng', 'streams', 'startDate', 'startDateLocal', 'rawData')
+           'averageWatts', 'maxWatts', 'averageCadence', 'startLat', 'startLng', 'streams', 'startDate', 'startDateLocal', 'timezone',
+           'rawData')
 STREAM_NAMES = {'latlng': 'GPS', 'altitude': 'altitude', 'heartrate': 'heart rate', 'watts': 'power', 'cadence': 'cadence', 'velocity_smooth': 'speed',
                 'distance': 'distance'}
 
@@ -160,8 +161,8 @@ def differences(saved, act):
     num('movingTime', 'Moving time', 60, 0.02, _dur)
     num('elapsedTime', 'Elapsed time', 60, 0.02, _dur)
     num('totalElevationGain', 'Climb', 10, 0.10, units.fmt_elev)
-    from services.sanity import future_start
-    if act.get('startDateLocal') and saved['startDateLocal'] and not future_start(act):      # a file whose clock was wrong: the rider's date stands
+    from services.sanity import early_start, future_start
+    if act.get('startDateLocal') and saved['startDateLocal'] and not future_start(act) and not early_start(act):    # a file whose clock was wrong: the rider's date stands
         apart = _seconds_apart(saved['startDateLocal'], act['startDateLocal'])
         if apart is not None and apart > 120:
             out.append({'label': 'Start', 'old': str(saved['startDateLocal'])[:16].replace('T', ' '), 'new': str(act['startDateLocal'])[:16].replace('T', ' ')})
@@ -289,6 +290,8 @@ def resolve(db, ride_id, choice):
         if (_empty(new) and not flat) or (choice == 'fill' and not _empty(saved[col])):
             continue
         sets[col] = new
+    if 'startDateLocal' not in sets:                    # the zone goes with the local time it was read in, never on its own
+        sets.pop('timezone', None)
     if choice == 'fill' and not _empty(saved['streams']) and not _empty(act.get('streams')):     # add the streams the saved ride lacks, keep its own
         try:
             have = json.loads(saved['streams'])

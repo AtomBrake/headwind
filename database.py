@@ -1097,6 +1097,15 @@ def _every_start(db):
                       + (f"; {res['repointed']} cop{'y' if res['repointed'] == 1 else 'ies'} set aside moved to the activity kept in the end" if res['repointed'] else '')
                       + '.')
         db.commit()
+    from services.start_times import fill_zones
+    fill_zones(db)                                      # the zone of each activity saved before it was kept, once each
+    from services.sanity import flag_early
+    early = flag_early(db)                              # a clock that was wrong: dated before services/dates.EARLIEST_ACTIVITY
+    if early:
+        _tasks.record(db, 'startup:early_starts', 'Activities dated too early',
+                      f"{len(early)} activit{'y' if len(early) == 1 else 'ies'} dated before 2000 flagged: the device's clock was wrong. Give "
+                      f"{'its' if len(early) == 1 else 'each one its'} real date from {'its' if len(early) == 1 else 'their'} page.")
+    db.commit()
     from services.duplicates import recover_names
     res = recover_names(db)
     if res.get('ran') and res['checked']:

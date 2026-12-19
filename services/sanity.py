@@ -8,8 +8,8 @@ run, a 7,000 m day) pass, and so do a 2:10 marathon, a race walk and a 25 km ope
 own; every sport, those included, is checked for a heart rate no heart has, a moving time of seconds against a real distance, a recording left
 running for days and a day's worth of calories several times over. Other sports (skiing, paddling, golf, ...) have only those: a ski run's speed
 or a paddle's distance can be anything. Every sport, a friend's synced ones too, is also checked for a start that hasn't happened yet: a device
-whose clock was reset (an Avinox unit back at 1970, which the FIT conversion wrapped round to 2106). The rider can give it the real date
-(set_start).
+whose clock was reset (an Avinox unit back at 1970, which the FIT conversion wrapped round to 2106), and for one before services/dates.
+EARLIEST_ACTIVITY (a reset clock that didn't wrap: 1970, or an unset watch's 1999). The rider can give it the real date (set_start).
 """
 from services import streams as _streams
 
@@ -53,6 +53,7 @@ GROUPS = (
     ('short', 'only ', 'Under 160 m'),
     ('barely', 'barely moved', 'Barely moved'),
     ('future', 'starts on ', 'Starts in the future'),
+    ('early', 'dated ', 'Dated too early'),
     ('nothing', NOTHING, 'No distance and no time'),
     ('empty', EMPTY, 'Nothing recorded'),
     ('moving', 'moving time of ', 'Moving time of seconds'),
@@ -99,6 +100,17 @@ def future_start(r):
         return None
     at = start_instant(r)
     return at if at and at > datetime.now(timezone.utc) + timedelta(seconds=FUTURE_GRACE_S) else None
+
+
+def early_start(r):
+    """The start (UTC) when it is before services/dates.EARLIEST_ACTIVITY (at its local date, which is the one shown), else None. `r` is a
+    mapping with id, startDate and startDateLocal."""
+    from services.dates import EARLIEST_ACTIVITY
+    local = str(_get(r, 'startDateLocal') or _get(r, 'startDate') or '')[:10]
+    if not local or local >= EARLIEST_ACTIVITY.isoformat():
+        return None
+    from services.duplicates import start_instant
+    return start_instant(r)
 
 
 def future_ids(db, where='1=1', args=()):
@@ -157,6 +169,10 @@ def reasons(r, system=None):
     if future_start(r):
         d = str(_get(r, 'startDateLocal') or _get(r, 'startDate'))[:10]
         out.append('starts on %s, which hasn\'t happened yet: the device\'s clock was wrong' % _day(d))
+    elif early_start(r):
+        from services.dates import EARLIEST_ACTIVITY
+        d = str(_get(r, 'startDateLocal') or _get(r, 'startDate'))[:10]
+        out.append('dated %s, before %d: the device\'s clock was wrong' % (_day(d), EARLIEST_ACTIVITY.year))
     if fam and dist <= 0 and moving <= 0 and elapsed <= 0:
         out.append(NOTHING)
     elif empty(r):
@@ -200,6 +216,16 @@ def scan_all(db, riders=None):
             n += 1
     db.commit()
     return n
+
+
+def flag_early(db):
+    """Every start, cheap when there is nothing to do: activities saved before early_start's check was made (a Strava export's 1970 ride, a
+    Garmin activity of an unset watch) are checked again, so they're flagged with the rest. Dismissed ones are left alone. Does not commit.
+    Returns the ids flagged."""
+    from services.dates import EARLIEST_ACTIVITY
+    rows = db.execute("SELECT id FROM Activity WHERE substr(COALESCE(startDateLocal, startDate), 1, 10) < ? AND COALESCE(flagDismissed, 0) = 0 "
+                      "AND (flagReason IS NULL OR flagReason NOT LIKE '%dated %')", [EARLIEST_ACTIVITY.isoformat()]).fetchall()
+    return [r[0] for r in rows if flag(db, r[0])]
 
 
 def scan_every_sport(db):
@@ -256,7 +282,7 @@ def use_elapsed_time(db, act_id):
 
 
 def set_start(db, act_id, local):
-    """The real start for an activity whose device clock was wrong (future_start): `local` is the rider's 'YYYY-MM-DDTHH:MM', the clock where it
+    """The real start for an activity whose device clock was wrong (future_start, early_start): `local` is the rider's 'YYYY-MM-DDTHH:MM', the clock where it
     started. Its UTC start follows from the time zone there, and the day kept with its best and segment times goes with it (start_times.move_local);
     the streams and laps are seconds from the start, so they need nothing. The file's start is kept in rawData.fileStart. Then checked again, and
     for duplicates: on the right day it may meet a copy that had it right. Returns an error text, or None when done. Does not commit."""
@@ -269,17 +295,22 @@ def set_start(db, act_id, local):
         when = datetime.fromisoformat(str(local or '').strip()[:16])
     except ValueError:
         return 'Give the date and time it started.'
-    r = db.execute(f'SELECT id, startDate, startDateLocal, startLat, startLng, sportType, {_streams.sql()}, rawData FROM Activity WHERE id=?', [act_id]).fetchone()
+    r = db.execute(f'SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType, {_streams.sql()}, rawData FROM Activity WHERE id=?',
+                   [act_id]).fetchone()
     if not r:
         return 'No such activity.'
     lat, lng = origin(r)
-    utc = when.replace(tzinfo=tz.zone_at(lat, lng, r['sportType'])).astimezone(timezone.utc)
+    zone = tz.of(r) or tz.zone_at(lat, lng, r['sportType'])          # the zone kept with it, else where it started
+    utc = when.replace(tzinfo=zone).astimezone(timezone.utc)
     if future_start({'id': r['id'], 'startDate': utc.strftime('%Y-%m-%dT%H:%M:%S'), 'startDateLocal': None}):
         return "That's in the future too."
+    from services.dates import EARLIEST_ACTIVITY
+    if when.date() < EARLIEST_ACTIVITY:
+        return f"That's before {EARLIEST_ACTIVITY.year} too."
     raw = json.loads(r['rawData'] or '{}') or {}
     raw.setdefault('fileStart', r['startDateLocal'])
     db.execute('UPDATE Activity SET rawData=? WHERE id=?', [json.dumps(raw), act_id])
-    move_local(db, act_id, r['startDateLocal'], when.strftime('%Y-%m-%dT%H:%M:%S'), utc.strftime('%Y-%m-%dT%H:%M:%S'))
+    move_local(db, act_id, r['startDateLocal'], when.strftime('%Y-%m-%dT%H:%M:%S'), utc.strftime('%Y-%m-%dT%H:%M:%S'), zone.key)
     db.execute("UPDATE Activity SET updatedAt=datetime('now') WHERE id=?", [act_id])
     res = duplicates.resolve(db, act_id)
     flag(db, (res or {}).get('kept', act_id))

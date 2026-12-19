@@ -73,7 +73,7 @@ def start_instant(row):
     startDateLocal (Garmin's startTimeGMT, FIT and Strava export times, a GPX with a 'Z', the phone app, manual entries), so startDate is the one
     to trust: Garmin's local time is the clock where the ride happened, which on a trip abroad is not the home zone (a Vancouver walk read as
     London time is 8 hours out and never overlaps its Strava copy). When the two are the same string it is a naive time saved in both (a file
-    with no zone): read that as home-zone local, which is also what a UTC time means whenever the home zone is on UTC. Except from Garmin:
+    with no zone): read that as local in the zone kept with it, else the home zone, which is also what a UTC time means whenever the home zone is on UTC. Except from Garmin:
     startTimeGMT is always UTC, and Garmin puts that same time in startTimeLocal too when it had no zone for the activity (old uploads, phone
     apps), so a Garmin row's two equal strings are UTC (read as UK time, a summer ride sat an hour before its Strava copy and both were kept)."""
     keys = row.keys()
@@ -83,6 +83,13 @@ def start_instant(row):
         try:
             dt = datetime.fromisoformat(str(utc).replace('Z', '+00:00'))
             return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC)
+        except ValueError:
+            pass
+    zone = tz.of(row) if local else None               # the zone the local time was kept in, rather than the home zone
+    if zone:
+        try:
+            dt = datetime.fromisoformat(str(local).replace('Z', '+00:00'))
+            return (dt if dt.tzinfo else dt.replace(tzinfo=zone)).astimezone(UTC)
         except ValueError:
             pass
     return instant(local or utc)
@@ -634,7 +641,8 @@ def resolve(db, new_id):
             continue
         if take_start:
             from services.start_times import move_local
-            move_local(db, winner['id'], winner['startDateLocal'], loser['startDateLocal'], loser['startDate'])
+            kept_zone = {'zone': loser['timezone']} if 'timezone' in loser.keys() and loser['timezone'] else {}     # else move_local finds it
+            move_local(db, winner['id'], winner['startDateLocal'], loser['startDateLocal'], loser['startDate'], **kept_zone)
         result = {'kept': winner['id'], 'parked': loser['id'], 'reason': reason}
         if loser['id'] == current['id']:
             break                                       # the new ride lost; nothing more to compare

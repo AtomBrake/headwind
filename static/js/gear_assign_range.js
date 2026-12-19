@@ -36,7 +36,7 @@
     const t = new Date(), q = b.dataset.q;
     if (q === 'year') { $('bFrom').value = `${t.getFullYear()}-01-01`; $('bTo').value = iso(t); $('bPresent').checked = false; }
     if (q === '30') { const f = new Date(t); f.setDate(f.getDate() - 30); $('bFrom').value = iso(f); $('bPresent').checked = true; }
-    if (q === 'all') { $('bFrom').value = '2000-01-01'; $('bPresent').checked = true; $('bOnlyUn').checked = true; }
+    if (q === 'all') { $('bFrom').value = ''; $('bPresent').checked = true; $('bOnlyUn').checked = true; }   // no start: from the very first, however old
     $('bTo').disabled = $('bPresent').checked; schedule();
   }; });
   $('bApply').onclick = async () => {

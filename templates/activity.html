@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}{{ activity.name or (activity.sportType | sport_label) }}{% endblock %}
-{% block page_title %}{{ activity.sportType | sport_icon }} {{ activity.name or (activity.sportType | sport_label) }}<span style="font-size:0.875rem;font-weight:400;color:var(--text-muted);margin-left:0.6rem;">{{ activity.startDateLocal | fmt_date }}{% if typed_in %} · typed in{% endif %}</span>{% endblock %}
+{% block page_title %}{{ activity.sportType | sport_icon }} {{ activity.name or (activity.sportType | sport_label) }}<span style="font-size:0.875rem;font-weight:400;color:var(--text-muted);margin-left:0.6rem;">{{ activity.startDateLocal | fmt_date }}{% if activity.startDateLocal and activity.startDateLocal | string | length >= 16 %}, {{ (activity.startDateLocal | string)[11:16] }}{% set away = activity | away_zone %}{% if away %} <abbr title="{{ activity.timezone }} time: where it started, not your home zone">{{ away }}</abbr>{% endif %}{% endif %}{% if typed_in %} · typed in{% endif %}</span>{% endblock %}
 
 {# Back to the list this was opened from, filters and all (routes/dashboard.remember_list); the plain list for the sport when there's none yet. #}
 {% block parent %}{% set back = session.get('list_back') %}{% if back %}<a href="{{ back.url }}">{{ back.label }}</a>{% else %}<a href="{{ url_for('dashboard.activities_page') }}">Activities</a>{% endif %}{% endblock %}
@@ -72,7 +72,7 @@
 {% if not friend and activity.flagReason and not activity.flagDismissed %}
 <div class="card" id="flagBanner" style="margin-bottom:1rem; padding:0.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
   <div style="font-weight:600; margin-bottom:0.25rem;">This {{ 'activity' if is_workout else 'ride' }} looks wrong</div>
-  <div class="hint">{{ activity.flagReason }}. It is left out of the speed and weather analytics until you decide.{% if future_start %} Friends you share with won't see it until its date is fixed.{% endif %}</div>
+  <div class="hint">{{ activity.flagReason }}. It is left out of the speed and weather analytics until you decide.{% if future_start == 'future' %} Friends you share with won't see it until its date is fixed.{% endif %}</div>
   <div style="margin-top:0.6rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
     {% if elapsed_fix %}<button class="btn btn-secondary" data-click="useElapsedTime()"
       title="The file's timestamps are broken; start to finish gives {{ (activity.distance / elapsed_fix) | fmt_rate(activity.sportType) }}">Use the elapsed time ({{ elapsed_fix | fmt_duration }})</button>{% endif %}

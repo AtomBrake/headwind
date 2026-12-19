@@ -21,8 +21,9 @@ MAX_DURATION_S, MAX_DISTANCE_M, MAX_ELEV_M = 48 * 3600, 1_500_000, 20_000
 
 
 def _local_start(local_iso):
-    """(local wall-clock start, UTC start) as naive datetimes. A time with no offset is the server's home zone (the web form, older apps); one with
-    an offset (the iPhone sends its own) keeps the wall-clock time where it happened, as a recording's startDateLocal does."""
+    """(local wall-clock start, UTC start, zone name) with the times as naive datetimes. A time with no offset is the server's home zone (the web
+    form, older apps); one with an offset (the iPhone sends its own) keeps the wall-clock time where it happened, as a recording's startDateLocal
+    does, and its zone is the home zone when that has the same offset then, else a fixed one (Etc/GMT-2 for +02:00), or None for a part hour."""
     s = str(local_iso or '').strip()
     try:
         dt = datetime.fromisoformat(s)
@@ -33,15 +34,18 @@ def _local_start(local_iso):
             raise ValueError('that date and time are not valid')
     if dt.tzinfo:
         local, utc = dt.replace(tzinfo=None), dt.astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+        zone = tz.zone_for(utc, local) or tz.fixed_zone(dt.utcoffset())
     else:
         local = dt.replace(microsecond=0)
         utc = local.replace(tzinfo=tz.zone()).astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+        zone = tz.name()
     local, utc = local.replace(microsecond=0), utc.replace(microsecond=0)
     if utc > datetime.now(ZoneInfo('UTC')).replace(tzinfo=None) + timedelta(days=1):
         raise ValueError('that is in the future')
-    if local.year < 2000:
-        raise ValueError('that date is too far in the past')
-    return local, utc
+    from services.dates import EARLIEST_ACTIVITY
+    if local.date() < EARLIEST_ACTIVITY:
+        raise ValueError(f'that date is too far in the past: the earliest is {EARLIEST_ACTIVITY.year}')
+    return local, utc, zone
 
 
 def _num(v, name, lo=0, hi=None, required=False):
@@ -72,7 +76,7 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
         raise ValueError('sport must be one of ' + ', '.join(SPORTS))
     if source not in SOURCES:
         source = 'manual'
-    start, start_utc = _local_start(local_iso)
+    start, start_utc, zone = _local_start(local_iso)
     secs = int(_num(duration_s, 'duration', 60, MAX_DURATION_S, required=True))
     dist = (0.0 if sport in NO_DISTANCE else _num(distance_m, 'distance', 0, MAX_DISTANCE_M, required=True)) or 0.0
     hr = _num(avg_hr, 'heart rate', 25, 250)
@@ -95,9 +99,10 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
         kcal_raw = None                                  # a number the user typed (or the Watch measured) is theirs: never adjusted
         if kcal is None:
             kcal_raw, kcal = _kcal_pair(estimate_calories(sport, dist, secs, gain, kg) or estimate_met_calories(sport, secs, kg))
-        db.execute('''INSERT INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, distance, movingTime, elapsedTime, totalElevationGain,
-                                            averageSpeed, averageHeartrate, calories, source, caloriesRaw, clientId, rawData) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
-                   [aid, rider_id, sport, sport, name, utc, local, dist, secs, secs, gain, avg, hr, kcal, source, kcal_raw, client_id])
+        db.execute('''INSERT INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, timezone, distance, movingTime, elapsedTime,
+                                            totalElevationGain, averageSpeed, averageHeartrate, calories, source, caloriesRaw, clientId, rawData)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
+                   [aid, rider_id, sport, sport, name, utc, local, zone, dist, secs, secs, gain, avg, hr, kcal, source, kcal_raw, client_id])
         dup = duplicates.resolve(db, aid)                # already recorded by a device? the recording wins over typed-in numbers
         from services import gear
         gear.on_ride_added(db, (dup or {}).get('kept', aid))     # the rider's default shoes or other kit for the sport, as for a ride's bike
@@ -111,10 +116,10 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
         from services.parser import estimate_ride_calories
         from services.calorie_adjust import pair as _kcal_pair
         kcal_raw, kcal = _kcal_pair(estimate_ride_calories(dist, secs, kg))
-    db.execute('''INSERT INTO Activity (id, name, type, sportType, startDate, startDateLocal, distance, movingTime, elapsedTime, totalElevationGain,
+    db.execute('''INSERT INTO Activity (id, name, type, sportType, startDate, startDateLocal, timezone, distance, movingTime, elapsedTime, totalElevationGain,
                                         averageSpeed, maxSpeed, calories, notes, rawData, riderId, caloriesRaw, clientId, createdAt, updatedAt)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))''',
-               [aid, name or ('Indoor ride' if sport == 'VirtualRide' else 'Ride'), sport, sport, utc, local, dist, secs, secs, gain, avg, 0, kcal, notes, '{}', rider_id, kcal_raw,
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))''',
+               [aid, name or ('Indoor ride' if sport == 'VirtualRide' else 'Ride'), sport, sport, utc, local, zone, dist, secs, secs, gain, avg, 0, kcal, notes, '{}', rider_id, kcal_raw,
                 client_id])
     dup = None
     try:

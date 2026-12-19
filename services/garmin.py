@@ -28,6 +28,7 @@ def garmin_sport(type_key):
 
 import os as _os
 from services import jobs
+from services.dates import GARMIN_HEALTH_EARLIEST
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -609,7 +610,7 @@ def sync_garmin(rider_id, days=7, api=None, strict=False):
 
 HISTORY_RECENT = 14
 HISTORY_WINDOW = 28            # get_daily_steps answers up to 28 days in one request
-HISTORY_FLOOR = date(2005, 1, 1)
+HISTORY_FLOOR = GARMIN_HEALTH_EARLIEST    # Garmin's health data has nothing older
 HISTORY_EMPTY_STOP = 13        # 'all' stops after ~a year of windows with no steps and no weigh-ins
 HISTORY_RETRY_MINS = 60        # wait after a rate limit or outage
 HISTORY_WAKE = jobs.Wake('garmin_history')   # set to start the backfill now instead of at its next check (from a page: the worker runs it)
@@ -778,16 +779,16 @@ def save_laps(db, act_id, laps):
         db.execute('UPDATE Activity SET laps=? WHERE id=? AND laps IS NULL', [laps, act_id])
 
 
-def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed, max_speed, source='garmin'):
+def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed, max_speed, source='garmin', zone=None):
     """Store a Garmin activity that is not a ride (a workout), keeping the watch's calories (the walking/running estimate would be wrong for a swim).
-    `source` 'manual' for one typed into Garmin Connect. Does not commit."""
+    `source` 'manual' for one typed into Garmin Connect; `zone` the IANA name its local time is in. Does not commit."""
     from services.calorie_adjust import pair as _kcal_pair
     from services import workouts
     cal_raw, cal_adj = _kcal_pair(parsed.get('calories'))
-    added = db.execute('''INSERT OR IGNORE INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, distance, movingTime, elapsedTime, totalElevationGain,
-                  averageSpeed, maxSpeed, averageHeartrate, calories, startLat, startLng, source, caloriesRaw, rawData)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
-               [wid, rider_id, sport, sport, (name or '').strip() or None, start_utc, start_local, parsed.get('distance') or 0, parsed.get('movingTime') or 0,
+    added = db.execute('''INSERT OR IGNORE INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, timezone, distance, movingTime,
+                  elapsedTime, totalElevationGain, averageSpeed, maxSpeed, averageHeartrate, calories, startLat, startLng, source, caloriesRaw, rawData)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
+               [wid, rider_id, sport, sport, (name or '').strip() or None, start_utc, start_local, zone, parsed.get('distance') or 0, parsed.get('movingTime') or 0,
                 parsed.get('elapsedTime') or 0, parsed.get('totalElevationGain') or 0, parsed.get('averageSpeed') or 0, max_speed,
                 parsed.get('averageHeartrate'), cal_adj, parsed.get('startLat'), parsed.get('startLng'), source, cal_raw]).rowcount
     if added:
@@ -948,6 +949,11 @@ def save_activity(db, api, a, rider_id):
         except Exception:
             log.warning('Re-timing the saved copies of Garmin activity %s failed', activity_id, exc_info=True)
 
+    from services import tz
+    here = ((parsed.get('startLat'), parsed.get('startLng')) if parsed.get('startLat') is not None
+            else (a.get('startLatitude'), a.get('startLongitude')))
+    zone = tz.zone_for(start_utc, start_local, *here, sport_type)    # Garmin gives the two times, not the zone: the one they agree on
+
     # Sanity check: Garmin FIT files from very old devices may give distance in mm
     dist = parsed.get('distance') or 0
     if dist > 800_000:  # >800 km → probably mm
@@ -961,7 +967,7 @@ def save_activity(db, api, a, rider_id):
     if not is_ride(sport_type):                             # a run, walk, swim, ...: a workout, not a ride
         try:
             _save_workout(db, db_id, rider_id, sport_type, a.get('activityName') or parsed.get('name'), start_utc, start_local, parsed, max_speed,
-                          'manual' if manual else 'garmin')
+                          'manual' if manual else 'garmin', zone)
         except Exception as e:
             return 'insert', f'{sport_type}: {e}'
         garmin_failures.clear(db, activity_id)
@@ -981,17 +987,17 @@ def save_activity(db, api, a, rider_id):
         added = db.execute('''
             INSERT INTO Activity (
                 id, name, type, sportType,
-                startDate, startDateLocal,
+                startDate, startDateLocal, timezone,
                 distance, movingTime, elapsedTime, totalElevationGain,
                 averageSpeed, maxSpeed, averageHeartrate, averageWatts,
                 averageCadence, calories,
                 startLat, startLng, rawData, riderId, caloriesRaw, source,
                 createdAt, updatedAt
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
             ON CONFLICT(id) DO NOTHING
         ''', [
             db_id, name, sport_type, sport_type,
-            start_utc, start_local,
+            start_utc, start_local, zone,
             parsed.get('distance') or 0,
             parsed.get('movingTime') or 0,
             parsed.get('elapsedTime') or 0,
@@ -1115,10 +1121,8 @@ def sync_garmin_activities(rider_id, api=None):
             activity_id  = str(a.get('activityId', ''))
             start_date   = (a.get('startTimeLocal') or '')[:10]
 
-            # A watch with an unset clock stamps rides with bogus dates (one landed in 1999) — never import those
-            if start_date and start_date < '2005-01-01':
-                skipped += 1
-                continue
+            # A watch with an unset clock stamps rides with bogus dates (one landed in 1999): saved and flagged (services/sanity,
+            # before services/dates.EARLIEST_ACTIVITY), for the rider to give the real date
 
             # Stop once we're strictly older than the cursor (activities are newest-first), after the first page. The cursor day itself
             # is re-scanned so later same-day rides aren't missed; the activity-ID check below prevents re-imports.

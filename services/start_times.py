@@ -9,6 +9,7 @@ but UTC is UK time then, so moving those changes nothing. Garmin, manual, conver
 Also here: fix_local_zones (once: every activity's local time taken where it happened, and Garmin's zoneless times read as UTC), move_local and
 retime_copies (copies of a RunKeeper file whose clock was out, put right when the file is imported again)."""
 import logging
+import sqlite3
 from datetime import datetime, timezone
 from services import tz
 from services import streams as _streams
@@ -36,8 +37,8 @@ def fix_utc_starts(db):
             utc = datetime.fromisoformat(str(r['startDateLocal'])[:19]).replace(tzinfo=timezone.utc)
         except ValueError:
             continue
-        local = tz.local_at(utc, r['startLat'], r['startLng'], r['sportType'])
-        db.execute('UPDATE Activity SET startDate=?, startDateLocal=? WHERE id=?', [utc.strftime('%Y-%m-%dT%H:%M:%S'), local, r['id']])
+        local, zone = tz.local_and_zone(utc, r['startLat'], r['startLng'], r['sportType'])
+        db.execute('UPDATE Activity SET startDate=?, startDateLocal=?, timezone=? WHERE id=?', [utc.strftime('%Y-%m-%dT%H:%M:%S'), local, zone, r['id']])
         if local != str(r['startDateLocal'])[:19]:
             moved.append(r['id'])
     found = 0
@@ -87,14 +88,21 @@ def _utc_str(dt):
     return dt.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')
 
 
-def move_local(db, act_id, old_local, new_local, new_utc=None):
-    """Give an activity a new local start (and UTC start, when given). The day kept with its best times and segment times follows it,
+_FIND = object()
+
+
+def move_local(db, act_id, old_local, new_local, new_utc=None, zone=_FIND):
+    """Give an activity a new local start (and UTC start, when given), and the zone that local time is in (its IANA name; left out, the one
+    tz.zone_for finds, or none). The day kept with its best times and segment times follows it,
     and its weather goes: Open-Meteo is asked for the hour at the place (timezone=auto), so it was looked up for the wrong hour. The weather
     service fills it in again (services/weather.backfill_missing); a condition the rider picked, or a named storm's, stays. Does not commit."""
+    if zone is _FIND:
+        r = db.execute('SELECT startDate, startLat, startLng, sportType FROM Activity WHERE id=?', [act_id]).fetchone()
+        zone = tz.zone_for(new_utc or r['startDate'], new_local, r['startLat'], r['startLng'], r['sportType']) if r else None
     if new_utc:
-        db.execute('UPDATE Activity SET startDate=?, startDateLocal=? WHERE id=?', [new_utc, new_local, act_id])
+        db.execute('UPDATE Activity SET startDate=?, startDateLocal=?, timezone=? WHERE id=?', [new_utc, new_local, zone, act_id])
     else:
-        db.execute('UPDATE Activity SET startDateLocal=? WHERE id=?', [new_local, act_id])
+        db.execute('UPDATE Activity SET startDateLocal=?, timezone=? WHERE id=?', [new_local, zone, act_id])
     if str(old_local or '')[:10] != new_local[:10]:
         have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         for table, key, col in _DATED:
@@ -126,7 +134,8 @@ def retime_copies(db, rider_id, wrong_utc, right_utc, distance_m):
         if not at or abs((at - wrong_utc).total_seconds()) > 2 or not dist or abs(dist - distance_m) > 0.02 * max(dist, distance_m):
             continue
         lat, lng = origin(r)
-        move_local(db, r['id'], r['startDateLocal'], tz.local_at(right_utc, lat, lng, r['sportType']), _utc_str(right_utc))
+        local, zone = tz.local_and_zone(right_utc, lat, lng, r['sportType'])
+        move_local(db, r['id'], r['startDateLocal'], local, _utc_str(right_utc), zone)
         moved.append(r['id'])
     for act_id in moved:
         if db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():
@@ -152,6 +161,37 @@ def _flatten_parked(db):
         if not c:
             break
     return n
+
+
+def fill_zones(db):
+    """Every start, cheap when there is nothing to do: the time zone of each activity saved before Headwind kept it (Activity.timezone NULL),
+    or kept in Strava's old API form ('(GMT+01:00) Europe/Paris', in rows moved from upstream). It is the zone that turns the activity's UTC
+    start into its saved local start (tz.zone_for: the named one, where it started, else the home zone). One that no zone gives (a time moved
+    by hand, a device's own clock) is left as it is, its zone '' (none known), so it isn't looked at again. A friend's are filled the same way.
+    Does not commit. Returns {'filled', 'unknown'}."""
+    from services import duplicates
+    from services.weather import origin
+    rows = db.execute("SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType FROM Activity "
+                      "WHERE timezone IS NULL OR timezone LIKE '(%'").fetchall()
+    filled = unknown = 0
+    for r in rows:
+        lat, lng = r['startLat'], r['startLng']
+        if lat is None or lng is None:                  # older imports kept only the track
+            try:
+                st = db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', [r['id']]).fetchone()
+            except sqlite3.Error:                       # streams that can't be read: no start point from them, never a failed start-up
+                st = None
+            lat, lng = origin({'startLat': None, 'startLng': None, 'streams': st[0] if st else None})
+        zone = tz.zone_for(duplicates.start_instant(r), r['startDateLocal'], lat, lng, r['sportType'], first=tz.zone_name(r['timezone']))
+        db.execute('UPDATE Activity SET timezone=? WHERE id=?', [zone or '', r['id']])
+        if zone:
+            filled += 1
+        else:
+            unknown += 1
+    if rows:
+        log.info('Time zones: %d activit%s given the zone of its start, %d with none that fits its saved time', filled,
+                 'y' if filled == 1 else 'ies', unknown)
+    return {'filled': filled, 'unknown': unknown}
 
 
 def fix_local_zones(db):
@@ -182,9 +222,9 @@ def fix_local_zones(db):
             lat, lng = origin({'startLat': None, 'startLng': None, 'streams': st[0] if st else None})
         if lat is None and r['startDate'] and str(r['startDate'])[:19] != str(r['startDateLocal'])[:19]:
             continue                                    # nowhere to look up, and the device knew its zone (a Garmin ride abroad with no GPS)
-        local = tz.local_at(at, lat, lng, r['sportType'])
+        local, zone = tz.local_and_zone(at, lat, lng, r['sportType'])
         if local != str(r['startDateLocal'])[:19]:
-            move_local(db, r['id'], r['startDateLocal'], local, _utc_str(at))
+            move_local(db, r['id'], r['startDateLocal'], local, _utc_str(at), zone)
             moved.append((r['id'], str(r['startDateLocal'])[:19], local))
     before = {r[0] for r in db.execute("SELECT id FROM ActivityDuplicate WHERE status='parked'")}
     # The ones that moved first, then every other own activity (pieces of rides, services/duplicates.fragment_of, among them): the check only
