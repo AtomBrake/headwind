@@ -110,7 +110,7 @@ def test_a_route_from_garmin_isnt_sent_back(db):
 
 
 def test_a_route_of_waypoints_goes_as_a_track_with_its_heights_looked_up(db, monkeypatch):
-    monkeypatch.setattr('routes.route_builder._fetch_elevation_m', lambda wps: [12.0, None])
+    monkeypatch.setattr('routes.route_builder._fetch_elevation_m', lambda wps, db=None: [12.0, None])
     rid, _ = planned_routes.save(db, 1, 'Drawn', waypoints=[{'lat': 50.1, 'lng': -5.0}, {'lat': 50.2, 'lng': -5.1}])
     api = FakeGarmin()
     garmin_courses.send(db, api, rid)

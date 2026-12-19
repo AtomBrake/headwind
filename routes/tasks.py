@@ -65,6 +65,18 @@ def _weather_backfill(job):
     backfill_missing(db, on_each=lambda done, failed: jobs.progress(db, job['id'], done=done, failed=failed))     # each ride is committed first
 
 
+@jobs.handler('elevation_backfill')
+def _elevation_backfill(job):
+    """Compare eligible activities with terrain after the owner has opted in; no activity is changed by this job."""
+    from services import elevation
+    rider_id = job['args'].get('riderId')
+    if not isinstance(rider_id, int):
+        raise ValueError('Terrain check job has no rider')
+    db = get_db()
+    elevation.backfill_missing(db, rider_id,
+                               on_each=lambda done, failed: jobs.progress(db, job['id'], done=done, failed=failed))
+
+
 @bp.route('/tasks/job/<int:job_id>')
 def job_events(job_id):
     """A queued job (services/jobs.py) for the page following it: {state, error, events from ?since=, next}. static/js/app.js followJob polls it."""

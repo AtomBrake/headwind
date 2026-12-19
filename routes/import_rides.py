@@ -11,7 +11,7 @@ import traceback
 import zipfile
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, jsonify, render_template, request
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
 from services.parser import ACTIVITY_EXTENSIONS, parse_activity_file
@@ -30,10 +30,16 @@ def index():
     from database import query_db
     from services import reimport, strava_gear
     from services import strava_export
-    from services import whose
+    from services import whose, elevation
     from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, segment_choice, sport_fix, sport_guess, tasks
     from services.sports import SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_NOUNS
     binned = recently_deleted.listing(get_db())
+    owner = whose.rider_id()
+    terrain_setting = query_db('SELECT elevationCheckOptIn FROM Settings WHERE id=1', one=True)
+    terrain_opt_in = bool(terrain_setting and terrain_setting['elevationCheckOptIn'])
+    terrain_state = elevation.backfill_state(get_db(), owner) if owner is not None else {
+        'remaining': 0, 'review': 0, 'errors': 0, 'done': 0, 'failed': 0, 'running': False}
+    terrain_pending = elevation.pending(get_db(), owner) if owner is not None else []
     bin_job = jobs.active(get_db(), recently_deleted.RESTORE_JOB)
     bin_last = tasks.last(get_db(), recently_deleted.TASK)
     choices = segment_choice.pending(get_db())
@@ -51,7 +57,33 @@ def index():
                            advice=strava_export.advice(get_db(), current_app.config['DATABASE']),
                            out_of_step=reimport.out_of_step(get_db()),
                            folder=import_folder.status(get_db()),
-                           garmin_on=garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)))
+                           garmin_on=garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)),
+                           terrain_opt_in=terrain_opt_in, terrain_state=terrain_state, terrain_pending=terrain_pending)
+
+
+@bp.route('/import/elevation/check', methods=['POST'])
+def check_elevations():
+    """Queue terrain comparisons for eligible activities. The setting is an explicit opt-in because GPS samples leave this server."""
+    from services import elevation, whose
+    db = get_db()
+    setting = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
+    if not setting or not setting['elevationCheckOptIn']:
+        flash('Turn on terrain elevation checks in Settings before sending GPS samples to Open-Meteo.', 'error')
+        return redirect(url_for('settings.index') + '#terrain-elevation')
+    rider_id = whose.rider_id()
+    if rider_id is None:
+        flash('Set up the owner profile before checking activity elevations.', 'error')
+        return redirect(url_for('import_rides.index'))
+    state = elevation.backfill_state(db, rider_id)
+    if state['quota_reached']:
+        flash('The daily terrain lookup budget is reached. Remaining activities can be checked tomorrow.', 'error')
+    elif state['remaining'] and not state['running'] and jobs.enqueue(db, 'elevation_backfill', {'riderId': rider_id}):
+        flash('Checking activity elevations against terrain. This page will show any differences to review.', 'success')
+    elif state['running']:
+        flash('The terrain check is already running.', 'success')
+    else:
+        flash('There are no unchecked activities with an eligible GPS track.', 'success')
+    return redirect(url_for('import_rides.index') + '#terrain-elevation')
 
 
 @bp.route('/import/folder/check', methods=['POST'])

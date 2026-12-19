@@ -9,7 +9,7 @@
 | Service | What for | What's sent |
 |---|---|---|
 | Garmin Connect | Activity/health sync | Your login (to Garmin), requests for your own data |
-| Open-Meteo | Weather, elevation | Ride start coordinates + time |
+| Open-Meteo | Weather; optional activity terrain checks | Weather: ride start coordinates + time. Terrain: GPS samples spaced about 90 m apart, only after opting in under **Settings → Sharing**; samples inside privacy zones are omitted |
 | Met Office (`weather.metoffice.gov.uk`) | The list of named storms, checked once a week (**Tasks → Named storms**) | A request for its UK Storm Centre page |
 | Open Food Facts | Food search/barcodes | The barcode or search text |
 | Zwift's CDN (`cdn.zwift.com`) | A Zwift world's map, fetched by the server the first time it's drawn | A request for the map image |
@@ -23,6 +23,8 @@
 | Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). To a code ticked **Out now**, while a live tracking link runs, the sport, when it started and the link itself. In a challenge you started, the names of the others in it, and their link requests to each other |
 
 **Nothing else.** Headwind sends no usage data, install pings or analytics anywhere, to its developers or anyone else.
+
+Terrain elevation checks are off by default. When enabled, choosing **Check** on the Import page sends thinned GPS samples to Open-Meteo's elevation service, with a conservative limit of 500 elevation requests per UTC day. The check compares relative climbs and descents, not absolute heights: the terrain service's surface model can differ from a device's elevation resolution and vertical datum. A suggestion never changes an activity unless you accept it; the original altitude stream and climb remain available to restore.
 
 ### Privacy zones
 

@@ -84,7 +84,7 @@ def client(app):
 def no_network(monkeypatch):
     def refuse(*a, **kw):
         raise AssertionError('the export of a route with its own heights looked them up')
-    monkeypatch.setattr('routes.route_builder.requests.get', refuse)
+    monkeypatch.setattr('services.elevation.requests.get', refuse)
 
 
 # ---------- reading and simplifying ----------

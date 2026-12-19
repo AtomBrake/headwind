@@ -1943,6 +1943,21 @@ def _step_36(db):
     upstream_extras.bring_places(db)
 
 
+def _step_37(db):
+    """Terrain elevation checks (services/elevation.py): an opt-in to look up terrain and a review record for each activity. An applied
+    correction keeps the recorded altitude stream and climb for undo; an older Headwind ignores the estimated stream."""
+    for table, columns in (
+        ('Settings', (('elevationCheckOptIn', 'INTEGER NOT NULL DEFAULT 0'),)),
+        ('Activity', (('elevationSource', "TEXT NOT NULL DEFAULT 'recorded'"), ('elevationGainRecorded', 'REAL'))),
+    ):
+        have = {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}
+        for col, kind in columns:
+            if col not in have:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
+    from services import elevation
+    elevation.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2021,6 +2036,7 @@ STEPS = (
     (_step_34, False),
     (_step_35, False),
     (_step_36, False),
+    (_step_37, False),
 )
 LATEST = len(STEPS)
 

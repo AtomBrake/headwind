@@ -89,6 +89,18 @@ def test_a_bad_stored_value_renders_as_auto(app, client):
     assert _theme(client.get('/settings/').get_data(as_text=True)) == 'auto'
 
 
+def test_terrain_elevation_lookup_requires_an_explicit_opt_in(app, client):
+    with app.app_context():
+        db = database.get_db()
+        assert db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()[0] == 0
+    client.post('/settings/', data={'units': 'imperial', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1'})
+    with app.app_context():
+        assert database.get_db().execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()[0] == 1
+    client.post('/settings/', data={'units': 'imperial', 'elevationCheckOptInShown': '1'})
+    with app.app_context():
+        assert database.get_db().execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()[0] == 0
+
+
 def test_the_login_page_follows_it_too(app):
     with app.app_context():
         database.get_db().execute("UPDATE Settings SET appearance='light' WHERE id=1"); database.get_db().commit()

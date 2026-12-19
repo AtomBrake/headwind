@@ -136,6 +136,8 @@ def index():
             db.execute('UPDATE Settings SET appearance=? WHERE id=1', [form['appearance']])
         if form.get('tempUnit') in ('C', 'F'):          # services/units.TEMP_UNITS; anything else keeps what is saved
             db.execute('UPDATE Settings SET tempUnit=? WHERE id=1', [form['tempUnit']])
+        if 'elevationCheckOptInShown' in form:
+            db.execute('UPDATE Settings SET elevationCheckOptIn=? WHERE id=1', [1 if form.get('elevationCheckOptIn') else 0])
         if 'favouritesShown' in form:                   # the Display card, the only form with it: no box ticked posts no favourite
             from services import favourites
             favourites.save(db, request.form.getlist('favourite'))
