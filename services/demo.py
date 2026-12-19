@@ -64,7 +64,7 @@ DENIED_ENDPOINTS = {
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
     'tasks.index', 'tasks.background', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
-    'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.backup_status', 'api_v1.contacts_list', 'api_v1.contacts_safety', 'api_v1.friend_list', 'api_v1.live_share',
+    'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.update_check_switch', 'settings.update_dismiss', 'settings.backup_status', 'api_v1.contacts_list', 'api_v1.contacts_safety', 'api_v1.friend_list', 'api_v1.live_share',
     'live_share.page', 'live_share.data', 'setup.wizard',
     'places.search',        # a typed place name goes to Nominatim (services/place_search.py); the page's own box says it's off here
 }

@@ -14,7 +14,7 @@
 | Open Food Facts | Food search/barcodes | The barcode or search text |
 | Zwift's CDN (`cdn.zwift.com`) | A Zwift world's map, fetched by the server the first time it's drawn | A request for the map image |
 | Map tile hosts: Esri, OpenTopoMap, CyclOSM (OpenStreetMap France), Waymarked Trails, and Thunderforest or Ordnance Survey if you save a key | Map tiles in your browser, for the map type you pick; the heatmap's HD export fetches the screen's tiles through the server (Thunderforest's straight from your browser) | Normal tile requests (your browser's IP, or the server's for an export); your Thunderforest or OS key with theirs |
-| GitHub (`api.github.com`) | **Check for update** under Settings, only when you press it | A request for this project's release tags |
+| GitHub (`api.github.com`) | The update check: once a day, and when you press **Check for update** (**Settings → This server**, where **Check every day** turns the daily one off) | A request for this project's published releases; on the Dev channel, its last `:dev` image build and a comparison with the commit you run. Nothing about you or your data, though GitHub sees the server's IP address, as any request shows it |
 | Your AI provider (if configured) | Coaching, photo estimates | Activity summaries / the image you submit |
 | Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values / notifications |
 | Nominatim: OpenStreetMap's, or your own, or none (**Settings → Place search**) | Finding a place name typed in a "near" box, such as the race picker's | What you typed, from the server |

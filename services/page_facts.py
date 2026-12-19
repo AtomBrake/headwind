@@ -1,5 +1,5 @@
 """What the frame of every page needs from the database (units, appearance, favourite sports, the owner, the Tasks, Import and Profile badges, the
-owner's feature switches), read in one statement
+owner's feature switches, the update notice), read in one statement
 and kept in g for the rest of the request, where it used to be six queries a page. Only inside a request: a background job's app context can
 live for minutes, and these can change under it.
 
@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 
 
 def _statement():
-    from services import strava_export, tasks, whose
+    from services import strava_export, tasks, update_check, whose
     n = len(strava_export.REIMPORT_ADVISED)
     advised = f'({strava_export.ADVISED_COUNT_SQL})'        # with no lines, it still counts riders moved from the original Headwind
     return (f'''SELECT (SELECT units FROM Settings WHERE id=1) AS units,
@@ -27,12 +27,13 @@ def _statement():
                        (SELECT featuresOff FROM Settings WHERE id=1) AS featuresOff,
                        ({tasks.UNSEEN_STARTUP_SQL}) AS startupUnseen,
                        {advised} AS reimportAdvised,
-                       (SELECT COUNT(*) FROM Rider WHERE NOT {whose.shown('id')}) AS leftovers''', [n, n])
+                       (SELECT COUNT(*) FROM Rider WHERE NOT {whose.shown('id')}) AS leftovers,
+                       ({update_check.NOTICE_SQL}) AS updateNotice''', [n, n])
 
 
 def get():
     """The row (units, appearance, favouriteSports, tempUnit, ownerId, ownerName, ownerFeaturesOff, featuresOff, startupUnseen,
-    reimportAdvised, leftovers) for this request, or None."""
+    reimportAdvised, leftovers, updateNotice) for this request, or None."""
     if not has_request_context():
         return None
     if '_page_facts' not in g:

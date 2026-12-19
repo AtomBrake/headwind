@@ -4,9 +4,9 @@ A version is MAJOR.MINOR.PATCH with an optional pre-release suffix: 1.0.0-beta.1
 rule: the numbers as numbers, a release after any pre-release of it, and a dotted suffix compared part by part, numeric parts as numbers and
 before text ones, so beta.2 comes before beta.10 and beta before beta.2. The old 0.7.x-beta tags read the same way.
 
-Two channels. Stable is the versions without a suffix, the :latest image; beta is every version, the :beta image, which follows whichever is
-newest, beta or stable. A dev build (the :dev image, built from each push to the dev branch) is the version in version.py plus the commits
-after it: it's told only about releases newer than that version.
+Three channels. Stable is the versions without a suffix, the :latest image; beta is every version, the :beta image, which follows whichever
+is newest, beta or stable; dev is the :dev image, built from each push to the dev branch: the version in version.py plus the commits after it.
+The update check (services/update_check.py) compares stable and beta by version, and dev by commit.
 
 Nothing here imports Flask, so the release script (scripts/release.py) and the workflows' tag logic (scripts/image_tags.py) share it.
 """
@@ -14,8 +14,8 @@ import json
 import os
 import re
 
-CHANNELS = ('stable', 'beta')
-IMAGE_TAG = {'stable': 'latest', 'beta': 'beta'}       # the image tag that follows each channel
+CHANNELS = ('stable', 'beta', 'dev')
+IMAGE_TAG = {'stable': 'latest', 'beta': 'beta', 'dev': 'dev'}     # the image tag that follows each channel
 
 _VERSION = re.compile(r'v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?')
 
@@ -42,7 +42,7 @@ def channel_of(v):
 
 
 def newest(versions, channel='beta'):
-    """The newest of these (tags or versions; anything else is skipped) a channel offers: stable takes releases only, beta takes all."""
+    """The newest of these (tags or versions; anything else is skipped) a channel offers: stable takes releases only, beta (and dev) all."""
     ok = [v for v in versions if key(v) and (channel != 'stable' or not is_prerelease(v))]
     return max(ok, key=key) if ok else None
 

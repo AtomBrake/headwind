@@ -910,6 +910,7 @@
         </div>
         {% if build.kind == 'dev' %}<div class="hint" style="margin:0;">The <code>:dev</code> image: what's coming in the next release, built
           from each change. It can break, and a database it has changed may not open on the release before it.</div>{% endif %}
+        <div class="hint" style="margin:0;" id="update-line">{% if update_state.checkedAt %}Last checked {{ update_state.ago }}: {{ update_state.line }}{% else %}{{ update_state.line }}{% endif %}</div>
       </div>
       <div style="display:flex; align-items:center; gap:0.5rem;">
         <span id="update-badge" style="display:none; font-size:0.75rem; font-weight:600;
@@ -918,6 +919,17 @@
                 class="btn btn-secondary btn-sm">Check for update</button>
       </div>
     </div>
+
+    <!-- The daily update check (services/update_check.py): off, nothing asks GitHub by itself and no notice shows -->
+    <form method="POST" action="{{ url_for('settings.update_check_switch') }}" style="margin:0 0 0.75rem;">
+      <label style="display:flex; gap:0.5rem; align-items:flex-start; font-weight:normal;">
+        <input type="checkbox" name="on" value="1" {{ 'checked' if not update_state.off }} data-change="this.form.submit()" style="margin-top:0.2rem;">
+        <span><strong>Check every day</strong>
+          <span class="hint" style="display:block;">Asks GitHub once a day whether a newer Headwind is out on your release channel, and says so
+            at the top of every page. Nothing about you or your data is sent. Off, only <strong>Check for update</strong> asks.</span></span>
+      </label>
+      <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>
+    </form>
 
     <!-- Release channel (services/versions.py): which releases Check for update tells you about -->
     <form method="POST" action="{{ url_for('settings.save_release_channel') }}" id="release-channel" style="margin:0 0 0.75rem;">
@@ -928,7 +940,8 @@
         </select>
         <span class="hint"><strong>Stable</strong> is releases that have been tested as a beta first: the <code>:latest</code> image.
           <strong>Beta</strong> is every release as it comes out, for trying new things first and reporting problems: the <code>:beta</code>
-          image. This sets which ones <strong>Check for update</strong> tells you about. The image tag you run is what you get, so change it to
+          image. <strong>Dev</strong> is the <code>:dev</code> image, built from each change before it's released, for testing only: it can
+          break, and a database it has changed may not open on the release before it. This sets what the update check tells you about. The image tag you run is what you get, so change it to
           <code>:{{ image_tags[release_channel] }}</code> as well (Which image tag to run, in Headwind's docs/INSTALL.md, says how).</span>
       </div>
       <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>

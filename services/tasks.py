@@ -284,6 +284,26 @@ def overview(db):
     except Exception:
         log.debug('Named storms card on the Tasks page failed', exc_info=True)
 
+    # The update check (services/update_check.py): a newer Headwind on the release channel, asked every day by a loop of the worker's (app._update_check)
+    try:
+        from services import demo, update_check
+        st = update_check.state(db)
+        now_ = {'url': '/tasks/run/update', 'label': 'Check now'}
+        line = update_check.describe(st)
+        if demo.enabled():
+            jobs.append(_card('Update check', 'off', 'The demo never asks GitHub for a newer version.'))
+        elif st['error']:
+            jobs.append(_card('Update check', 'failed', f"{line} {'Tried again within six hours.' if not st['off'] else ''}".strip(), st['checkedAt'], now_))
+        elif st['off']:
+            jobs.append(_card('Update check', 'off', f"{line} The daily check is off (Settings → This server).", st['checkedAt'], now_))
+        elif st['checkedAt']:
+            jobs.append(_card('Update check', 'done', f"{line} Checked every day against the {st['channel']} channel on GitHub.", st['checkedAt'], now_))
+        else:
+            jobs.append(_card('Update check', 'idle', 'GitHub is asked for a newer version every day, the first time a few minutes after Headwind starts.',
+                              None, now_))
+    except Exception:
+        log.debug('Update check card on the Tasks page failed', exc_info=True)
+
     # An import started on the Import page, running or in the last day (routes/import_rides: a job the worker runs)
     try:
         from services import jobs as _jobs

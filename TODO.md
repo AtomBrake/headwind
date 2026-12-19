@@ -253,6 +253,7 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### iPhone and Watch
 
+- [ ] **The server's update notice in the app.** The web shows a notice on every page when the daily update check (`services/update_check.py`) finds a newer Headwind on the release channel; the app says nothing. Send the notice in `/ping` (from `UpdateCheck`, as `page_facts` reads it: `update_check.notice`), and show it in the app's Settings with **What's new**; **Not now** through the API (`update_check.dismiss`). The Android app gets the same.
 - [ ] **Smart trainers on the iPhone, and what's left of the sensors.** Bluetooth LE sensors are done on the iPhone (`Headwind/Sensors/`, `Shared/GATT.swift`: Cycling Power, Speed and Cadence, Heart Rate, Fitness Machine) and on the Watch (HealthKit's `cyclingPower` / `cyclingCadence`); power and cadence go up in the GPX, which `parse_gpx` already reads. iPhones and the Watch have no ANT+.
   - [ ] Add byte strings captured from real sensors to the parsing tests (log `characteristic.value` in `SensorManager`), since devices differ in which optional fields they send.
   - [ ] A wheel sensor as a check on GPS distance in a tunnel, and the wheel circumference per bike on the server (it's on the phone now).

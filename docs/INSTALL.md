@@ -97,7 +97,7 @@ Images are published for **amd64 and arm64** on the GitHub Container Registry as
 | a version, e.g. `0.7.77-beta` | That release and nothing newer, to stay on one. |
 | `dev` | What's coming in the next release, built from each change. **For testing only:** it can break, and a database it has changed may not open on the release before it. Run it on a copy of your data. |
 
-**Settings → This server → Release channel** sets which releases **Check for update** tells you about, Stable or Beta. It starts as the one your version belongs to. It doesn't change what you run: change the tag in your `docker-compose.yml` to switch.
+**Settings → This server → Release channel** sets which releases the update check tells you about: Stable, Beta or Dev. It starts as the one your image belongs to. It doesn't change what you run: change the tag in your `docker-compose.yml` to switch. Headwind checks once a day and shows a notice at the top of every page when there's a newer one; **Check every day**, beside it, turns that off.
 
 ## A Headwind for a second person
 

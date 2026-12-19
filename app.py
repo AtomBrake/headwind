@@ -357,6 +357,28 @@ def _storm_check(app):
         woken = storms.WAKE.wait(3600)
 
 
+def _update_check(app):
+    """The update check (services/update_check.py): a newer Headwind on the release channel, every day, or straight away after a channel
+    change or the Tasks page's Check now. An answer about the build before this one is dropped first, so its notice doesn't outlive it."""
+    from services import update_check
+    try:
+        with app.app_context():
+            update_check.forget_if_stale(get_db())
+    except Exception:
+        log.warning('Update check: clearing the last answer failed', exc_info=True)
+    woken = update_check.WAKE.wait(120)         # let the app and the first syncs start
+    while True:
+        update_check.WAKE.clear()
+        try:
+            with app.app_context():
+                db = get_db()
+                if woken or update_check.due(db):
+                    update_check.run(db)
+        except Exception:
+            log.warning('Update check error', exc_info=True)
+        woken = update_check.WAKE.wait(3600)
+
+
 def _import_folder(app):
     """The auto-import folder (services/import_folder.py): a look every minute, or straight away after the Import page's Check now. Not started
     when HEADWIND_IMPORT_DIR is unset."""
@@ -708,6 +730,19 @@ def create_app():
             return {'reimport_advised': 0}
 
     @app.context_processor
+    def inject_update_notice():
+        """A newer Headwind on the release channel (services/update_check.py): a notice at the top of every page, from the daily check's
+        last answer, never from GitHub while the page waits."""
+        if not session.get('logged_in'):
+            return {'update_notice': None}
+        try:
+            from services import page_facts, update_check
+            facts = page_facts.get()
+            return {'update_notice': update_check.notice(facts['updateNotice']) if facts else update_check.notice_now(get_db())}
+        except Exception:
+            return {'update_notice': None}
+
+    @app.context_processor
     def inject_leftover_notice():
         """How many leftover athletes this Headwind still holds (services/whose.leftovers): a badge on Profile, and a card on the dashboard,
         pointing at the notice on the owner's profile that moves or deletes them. 0 on every Headwind but one that had several athletes."""
@@ -825,8 +860,8 @@ def warn_leftovers():
 
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
-    idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly named-storm check and the auto-import folder; in demo
-    mode only its nightly reset. The worker starts them
+    idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly named-storm check, the auto-import folder and the
+    daily update check; in demo mode only its nightly reset. The worker starts them
     (services/worker.py), never the web server, so each runs once however many processes serve pages; so does the warning about leftover
     athletes, first."""
     from services import demo as _demo
@@ -847,6 +882,7 @@ def start_loops(app):
     threading.Thread(target=_friends_autosync, args=(app,), daemon=True).start()
     threading.Thread(target=_storm_check,      args=(app,), daemon=True).start()
     threading.Thread(target=_import_folder,    args=(app,), daemon=True).start()
+    threading.Thread(target=_update_check,     args=(app,), daemon=True).start()
 
 
 if __name__ == '__main__':
