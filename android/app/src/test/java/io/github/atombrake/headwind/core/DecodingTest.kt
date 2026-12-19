@@ -63,6 +63,48 @@ class DecodingTest {
         assertEquals(4, f.friends[0].riderId)
     }
 
+    @Test fun decodesTodayFromTheSharedIosFixture() {
+        val today = ApiClient.reply(fixture("today"), 200, serializer<Today>())
+        assertEquals("2026-10-17", today.date)
+        assertEquals(1250.0, today.waterMl!!, 0.0)
+        assertEquals(2, today.activityGoals?.size)
+        assertEquals(2, today.challenges?.size)
+        assertEquals("Porridge oats", today.entries?.first()?.foodName)
+    }
+
+    @Test fun decodesOverviewFromTheSharedIosFixture() {
+        val overview = ApiClient.reply(fixture("overview"), 200, serializer<Overview>())
+        assertEquals(3, overview.groups.size)
+        assertEquals(60, overview.groups.first().totals["all"]?.count)
+        assertEquals(12, overview.weeklyAll.size)
+        assertEquals(48.0, overview.recovery?.restingHR!!, 0.0)
+    }
+
+    @Test fun decodesTheActivityDetailAndItsNestedDisplayData() {
+        val detail = decode<ActivityDetail>(
+            """{"id":"42","own":false,"rider":"Sam","label":"Ride","date":"2026-10-20",
+               "track":[[51.5,-0.1],[51.6,-0.2]],"series":{"elevation":[{"d":0,"v":10}],"heartrate":[{"d":0,"v":120}]},
+               "photos":[{"id":7,"caption":"View","url":"/api/v1/photos/a.jpg","thumb_url":"/api/v1/photos/a-thumb.jpg"}],
+               "segments":[{"id":2,"segment_id":4,"name":"Climb","elapsed_s":60,"pr":true,"rivals":[{"name":"Sam","elapsed_s":61}]}]}"""
+        )
+        assertFalse(detail.own!!)
+        assertEquals(2, detail.track?.size)
+        assertEquals("/api/v1/photos/a-thumb.jpg", detail.photos?.single()?.thumbUrl)
+        assertEquals(4, detail.segments?.single()?.segmentId)
+        assertEquals("Sam", detail.segments?.single()?.rivals?.single()?.name)
+    }
+
+    @Test fun decodesWeightHistoryAndItsTrendPoints() {
+        val history = decode<WeightHistory>(
+            """{"unit":"kg","raw":[{"date":"2026-10-20","kg":78.2,"trend_kg":78.1}],
+               "trend":[{"date":"2026-10-19","kg":78.0},{"date":"2026-10-20","kg":78.1}],
+               "summary":{"change_kg":-0.4,"period_days":30,"weekly_rate_kg":-0.1},"goal_weight_kg":75}"""
+        )
+        assertEquals(2, history.trend.size)
+        assertEquals(78.1, history.trend.last().kg, 0.0)
+        assertEquals(-0.1, history.summary?.weeklyRateKg!!, 0.0)
+    }
+
     @Test fun keysAreCamelCasedAsSwiftDoes() {
         assertEquals("waterMl", ApiClient.camelCase("water_ml"))
         assertEquals("foodName", ApiClient.camelCase("foodName"))

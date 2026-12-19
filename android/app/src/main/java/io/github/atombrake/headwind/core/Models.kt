@@ -86,3 +86,149 @@ object ActivityPath {
     /** One activity; the paths under it add "/photos", "/bike" and so on. */
     fun of(id: String) = "activities/$id"
 }
+
+@Serializable
+data class Today(
+    val date: String,
+    val goals: NutritionGoals? = null,
+    val eaten: Macros? = null,
+    val remaining: Remaining? = null,
+    val waterMl: Double? = null,
+    val waterGoalMl: Double? = null,
+    val burned: Double? = null,
+    val burnSource: String? = null,
+    val steps: Steps? = null,
+    val weight: WeightSnapshot? = null,
+    val entries: List<FoodEntry>? = null,
+    val workouts: List<Workout>? = null,
+    val activityGoals: List<ActivityGoal>? = null,
+    val challenges: List<ChallengeStanding>? = null,
+) {
+    @Serializable data class NutritionGoals(
+        val cal: Double? = null, val protein: Double? = null, val carbs: Double? = null,
+        val fat: Double? = null, val fibre: Double? = null, val water: Double? = null,
+        val satFat: Double? = null, val salt: Double? = null,
+    )
+    @Serializable data class Macros(
+        val calories: Double? = null, val protein: Double? = null, val carbs: Double? = null,
+        val fat: Double? = null, val fibre: Double? = null, val satFat: Double? = null, val salt: Double? = null,
+    )
+    @Serializable data class Remaining(val calories: Double? = null, val protein: Double? = null)
+    @Serializable data class Steps(val today: Double? = null, val goal: Double? = null)
+    @Serializable data class WeightSnapshot(val raw: Double? = null, val trend: Double? = null, val unit: String? = null, val bodyFat: Double? = null)
+    @Serializable data class FoodEntry(
+        val id: Int, val foodName: String, val brand: String? = null, val calories: Double? = null,
+        val protein: Double? = null, val carbs: Double? = null, val fat: Double? = null,
+        val fibre: Double? = null, val mealType: String? = null,
+    )
+    @Serializable data class Workout(
+        val id: String, val sport: String? = null, val name: String? = null, val label: String? = null,
+        val group: String? = null, val distance: Double? = null, val movingTime: Double? = null,
+        val calories: Double? = null, val steps: Double? = null,
+    )
+    @Serializable data class ActivityGoal(
+        val id: Int, val title: String, val icon: String? = null, val pct: Double? = null,
+        val status: String? = null, val doneText: String? = null, val toGoText: String? = null,
+        val daysLeft: Int? = null, val period: String? = null, val streak: Int? = null,
+    )
+    @Serializable data class ChallengeStanding(
+        val id: Int, val name: String, val icon: String? = null, val invitation: Boolean? = null,
+        val creator: String? = null, val daysLeft: Int? = null, val place: Int? = null, val of: Int? = null,
+        val text: String? = null, val leader: String? = null, val leaderText: String? = null, val leaderIsMe: Boolean? = null,
+    )
+}
+
+@Serializable
+data class WeightHistory(
+    val raw: List<WeighIn> = emptyList(),
+    val trend: List<TrendDay> = emptyList(),
+    val unit: String? = null,
+    val dietStartDate: String? = null,
+    val periodStart: String? = null,
+    val periodEnd: String? = null,
+    val summary: Summary? = null,
+    val milestones: List<Milestone>? = null,
+    val goalWeightKg: Double? = null,
+) {
+    @Serializable data class WeighIn(val date: String, val kg: Double, val trendKg: Double? = null, val changeKg: Double? = null)
+    @Serializable data class TrendDay(val date: String, val kg: Double)
+    @Serializable data class Summary(val changeKg: Double, val periodDays: Int, val weeklyRateKg: Double)
+    @Serializable data class Milestone(val kg: Double, val label: String)
+}
+
+@Serializable
+data class Overview(
+    val rider: String? = null,
+    val recovery: Recovery? = null,
+    val groups: List<SportGroup> = emptyList(),
+    val weeklyAll: List<WeekAll> = emptyList(),
+    val periods: Map<String, PeriodInfo>? = null,
+) {
+    @Serializable data class PeriodInfo(val label: String, val short: String, val dates: String)
+    @Serializable data class Recovery(
+        val date: String? = null, val restingHR: Double? = null, val hrv: Double? = null,
+        val sleepHours: Double? = null, val sleepScore: Double? = null, val bodyBattery: Double? = null,
+        val steps: Double? = null, val hrvKind: String? = null, val source: String? = null,
+    )
+    @Serializable data class SportGroup(
+        val key: String, val label: String, val style: String? = null, val hasDistance: Boolean? = null,
+        val totals: Map<String, GroupTotals> = emptyMap(),
+    )
+    @Serializable data class GroupTotals(
+        val count: Int = 0, val distanceM: Double = 0.0, val movingS: Double = 0.0,
+        val elevM: Double = 0.0, val calories: Double = 0.0,
+    )
+    @Serializable data class WeekAll(val label: String, val current: Boolean, val by: Map<String, GroupWeek> = emptyMap())
+    @Serializable data class GroupWeek(val distanceM: Double = 0.0, val movingS: Double = 0.0, val elevM: Double = 0.0, val calories: Double = 0.0)
+}
+
+@Serializable
+data class ActivityDetail(
+    val id: String,
+    val own: Boolean? = null,
+    val rider: String? = null,
+    val synced: String? = null,
+    val name: String? = null,
+    val sport: String? = null,
+    val label: String? = null,
+    val date: String? = null,
+    val city: String? = null,
+    val distanceM: Double? = null,
+    val movingS: Double? = null,
+    val elapsedS: Double? = null,
+    val elevM: Double? = null,
+    val avgSpeedMps: Double? = null,
+    val maxSpeedMps: Double? = null,
+    val avgHr: Double? = null,
+    val maxHr: Double? = null,
+    val avgWatts: Double? = null,
+    val maxWatts: Double? = null,
+    val cadence: Double? = null,
+    val calories: Double? = null,
+    val steps: Double? = null,
+    val weather: Weather? = null,
+    val description: String? = null,
+    val notes: String? = null,
+    val track: List<List<Double>>? = null,
+    val zwiftWorld: ZwiftWorld? = null,
+    val series: Series? = null,
+    val photos: List<Photo>? = null,
+    val segments: List<SegmentEffort>? = null,
+    val segmentRate: String? = null,
+) {
+    @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
+    @Serializable data class Point(val d: Double, val v: Double)
+    @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)
+    @Serializable data class Photo(
+        val id: Int, val caption: String? = null, val url: String, val thumbUrl: String,
+        val lat: Double? = null, val lng: Double? = null, val placedBy: String? = null,
+    )
+    @Serializable data class SegmentEffort(
+        val id: Int, val segmentId: Int, val name: String, val distanceM: Double? = null,
+        val elapsedS: Double, val avgSpeedMps: Double? = null, val pr: Boolean? = null,
+        val approx: Boolean? = null, val lap: Int? = null, val trend: Trend? = null, val rivals: List<Rival>? = null,
+    )
+    @Serializable data class Trend(val dir: String, val deltaS: Double)
+    @Serializable data class Rival(val name: String, val elapsedS: Double, val pr: Boolean? = null)
+    @Serializable data class ZwiftWorld(val slug: String, val name: String, val bounds: List<List<Double>>, val url: String, val credit: String? = null)
+}

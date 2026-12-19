@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -91,6 +92,7 @@ fun ActivitiesScreen() {
     val scope = rememberCoroutineScope()
 
     val items = remember { mutableStateListOf<ActivityItem>() }
+    var selectedActivity by remember { mutableStateOf<ActivityItem?>(null) }
     var total by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<AppError?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -103,6 +105,19 @@ fun ActivitiesScreen() {
     var whose by remember { mutableStateOf(prefs.getString("activities-whose", "").orEmpty()) }
     /** null until asked; empty when there are none, or Friends is switched off. */
     var friends by remember { mutableStateOf<List<FriendList.Friend>?>(null) }
+
+    selectedActivity?.let { selected ->
+        ActivityDetailScreen(
+            item = selected,
+            onBack = { selectedActivity = null },
+            onDeleted = { id ->
+                items.removeAll { it.id == id }
+                total = (total - 1).coerceAtLeast(0)
+                selectedActivity = null
+            },
+        )
+        return
+    }
 
     fun setWhose(value: String) {
         whose = value
@@ -212,7 +227,7 @@ fun ActivitiesScreen() {
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
                 items(items, key = { it.id }) { item ->
-                    ActivityRow(item, session.units, showWhose = whose == "all")
+                    ActivityRow(item, session.units, showWhose = whose == "all", onClick = { selectedActivity = item })
                     HorizontalDivider(Modifier.padding(start = 58.dp))
                 }
                 if (loading && !refreshing) {
@@ -269,9 +284,9 @@ private fun MenuChoice(label: String, selected: Boolean, icon: ImageVector?, onC
 }
 
 @Composable
-private fun ActivityRow(item: ActivityItem, units: Units, showWhose: Boolean) {
+private fun ActivityRow(item: ActivityItem, units: Units, showWhose: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

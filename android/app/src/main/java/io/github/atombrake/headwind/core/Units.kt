@@ -65,6 +65,18 @@ class Units(system: String?) {
 
         fun whole(value: Double?): String = value?.let { number(it, 0) } ?: "–"
 
+        fun weight(kg: Double, unit: String?): String = when (unit) {
+            "kg" -> "${number(kg, 1)} kg"
+            "lb" -> "${number(kg * 2.20462, 1)} lb"
+            else -> {
+                val pounds = kg * 2.20462
+                var stone = (pounds / 14).toInt()
+                var rest = ((pounds - stone * 14) * 10).roundToInt() / 10.0
+                if (rest >= 14) { stone++; rest -= 14 }
+                "$stone st ${number(rest, 1)} lb"
+            }
+        }
+
         /** A number with grouping and a fixed count of decimals, in the phone's own way of writing numbers. */
         fun number(value: Double, decimals: Int): String =
             NumberFormat.getNumberInstance(Locale.getDefault()).apply {

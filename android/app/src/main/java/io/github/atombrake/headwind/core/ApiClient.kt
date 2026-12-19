@@ -13,8 +13,11 @@ import kotlinx.serialization.serializer
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -39,6 +42,49 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         val (status, body) = perform(req)
         if (status !in 200..299) throw failure(status, body)
         return body
+    }
+
+    suspend inline fun <reified T> post(path: String, body: JsonObject): T = post(path, body, serializer<T>())
+
+    suspend fun <T> post(path: String, body: JsonObject, strategy: DeserializationStrategy<T>): T {
+        val request = request(path).newBuilder()
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        val (status, bytes) = perform(request)
+        return reply(bytes, status, strategy)
+    }
+
+    suspend inline fun <reified T> patch(path: String, body: JsonObject): T = patch(path, body, serializer<T>())
+
+    suspend fun <T> patch(path: String, body: JsonObject, strategy: DeserializationStrategy<T>): T {
+        val request = request(path).newBuilder()
+            .patch(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        val (status, bytes) = perform(request)
+        return reply(bytes, status, strategy)
+    }
+
+    suspend inline fun <reified T> delete(path: String): T = delete(path, serializer<T>())
+
+    suspend fun <T> delete(path: String, strategy: DeserializationStrategy<T>): T {
+        val (status, bytes) = perform(request(path).newBuilder().delete().build())
+        return reply(bytes, status, strategy)
+    }
+
+    suspend inline fun <reified T> upload(
+        path: String, bytes: ByteArray, filename: String, fields: Map<String, String> = emptyMap(),
+    ): T = upload(path, bytes, filename, fields, serializer<T>())
+
+    suspend fun <T> upload(
+        path: String, bytes: ByteArray, filename: String, fields: Map<String, String>,
+        strategy: DeserializationStrategy<T>,
+    ): T {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", filename, bytes.toRequestBody("image/jpeg".toMediaType()))
+            .apply { fields.forEach { (key, value) -> addFormDataPart(key, value) } }
+            .build()
+        val (status, response) = perform(request(path).newBuilder().post(body).build())
+        return reply(response, status, strategy)
     }
 
     fun request(path: String, query: Map<String, String> = emptyMap()): Request {
