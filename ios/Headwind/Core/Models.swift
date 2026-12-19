@@ -95,6 +95,9 @@ struct Today: Decodable {
         var fat: Double?
         var fibre: Double?
         var water: Double?
+        /// Daily limits (the UK reference intakes unless set): nil from a server before they were added
+        var satFat: Double?
+        var salt: Double?
     }
 
     struct Macros: Decodable {
@@ -103,6 +106,8 @@ struct Today: Decodable {
         var carbs: Double?
         var fat: Double?
         var fibre: Double?
+        var satFat: Double?
+        var salt: Double?
     }
 
     struct Remaining: Decodable {

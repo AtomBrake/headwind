@@ -46,7 +46,7 @@ Saved a meal but ate less? Scale the whole meal in one tap — weight and every 
 <img src="screenshots/nutrition-meal-portion.jpg" alt="Meal portion scaling" width="900">
 
 ### Change the weight, macros follow
-Edit the weight of any logged item and calories, protein, carbs, fat and fibre scale in proportion. Entries with no recorded weight get a baseline from the first weight you type.
+Edit the weight of any logged item and calories, protein, carbs, fat, fibre, sugar, saturated fat and salt scale in proportion. Entries with no recorded weight get a baseline from the first weight you type.
 
 <img src="screenshots/nutrition-weight-edit.jpg" alt="Editing a food's weight" width="900">
 

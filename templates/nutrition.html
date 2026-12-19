@@ -143,7 +143,8 @@
     .nn-hero h2 { font-size:1.5rem; font-weight:800; margin:0; flex:1; }
     .nn-h3 { font-size:1.15rem; font-weight:800; margin:0.2rem 0 0.1rem; }
     .nn-sub { font-size:0.85rem; color:var(--text-muted); margin-bottom:0.7rem; }
-    .nn-tiles, .nn-tiles.fd-macro-grid { grid-template-columns:repeat(5,1fr) !important; gap:0.3rem; }
+    .nn-tiles, .nn-tiles.fd-macro-grid { grid-template-columns:repeat(4,1fr) !important; gap:0.3rem; }
+    .fd-macro-val.over { color:var(--danger); }
     .nn-tiles .fd-macro-tile:first-child { grid-column:auto !important; }
     .nn-tiles .fd-macro-tile { padding:0.4rem 0.15rem; }
     .nn-tiles .fd-macro-tile:first-child .fd-macro-val { font-size:0.95rem !important; }
@@ -286,7 +287,7 @@
     .pm-item-meta { font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem; }
     .pm-split { display:grid; grid-template-columns:1fr 1fr; gap:0.4rem; margin-bottom:0.6rem; }
     .pm-split .btn { min-height:44px; justify-content:center; padding:0 0.3rem; }
-    .pm-totals { grid-template-columns:repeat(3,1fr); }
+    .pm-totals { grid-template-columns:repeat(4,1fr); }
     .pm-totals input:disabled { opacity:0.7; }
     .pm-drinks { display:flex; gap:0.5rem; align-items:center; font-size:0.85rem; margin-bottom:0.6rem; }
     .pm-water { min-height:44px; cursor:pointer; }
@@ -375,10 +376,11 @@
     .fd-badge.tag-protein { background:color-mix(in srgb, var(--c-yellow) 15%, transparent); color:var(--c-yellow); }
     .fd-badge.tag-fat     { background:color-mix(in srgb, var(--c-red) 15%, transparent); color:var(--c-red); }
     .fd-badge.tag-carbs   { background:color-mix(in srgb, var(--c-sky) 15%, transparent); color:var(--c-sky); }
+    .fd-badge.tag-satfat  { background:color-mix(in srgb, var(--c-amber) 15%, transparent); color:var(--c-amber); }
+    .fd-badge.tag-salt    { background:color-mix(in srgb, var(--c-teal) 15%, transparent); color:var(--c-teal); }
     .fd-section-lbl { font-weight:700; font-size:0.95rem; margin-bottom:0.15rem; }
     .fd-section-sub { font-size:0.78rem; color:var(--text-muted); margin-bottom:0.75rem; }
-    .fd-macro-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:0.4rem; margin-bottom:1rem; }
-    @media (max-width:420px) { .fd-macro-grid { grid-template-columns:repeat(4,1fr); } }
+    .fd-macro-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:0.4rem; margin-bottom:1rem; }
     .fd-macro-tile { background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:0.5rem 0.3rem; text-align:center; }
     .fd-macro-lbl {
       font-size:0.6rem; font-weight:700; text-transform:uppercase; letter-spacing:0.02em;
@@ -390,6 +392,8 @@
     .fd-macro-lbl.fibre   { background:color-mix(in srgb, var(--c-orange) 18%, transparent); color:var(--c-orange); }
     .fd-macro-lbl.carbs   { background:color-mix(in srgb, var(--c-sky) 18%, transparent); color:var(--c-sky); }
     .fd-macro-lbl.fat     { background:color-mix(in srgb, var(--c-red) 18%, transparent); color:var(--c-red); }
+    .fd-macro-lbl.satfat  { background:color-mix(in srgb, var(--c-amber) 18%, transparent); color:var(--c-amber); }
+    .fd-macro-lbl.salt    { background:color-mix(in srgb, var(--c-teal) 18%, transparent); color:var(--c-teal); }
     .fd-macro-val { font-size:0.95rem; font-weight:700; }
     .fd-macro-tile input { width:100%; box-sizing:border-box; min-height:40px; font-size:16px; text-align:center; padding:0 0.2rem; }
     .fd-actions { display:flex; gap:0.5rem; flex-wrap:wrap; margin:-0.4rem 0 0.9rem; }
@@ -728,6 +732,11 @@
       <div class="form-group"><label title="Total sugars: everything on the label's 'of which sugars' line, including the natural sugars in fruit and milk. UK guidance (about 30 g a day) is for free sugars, which Headwind cannot separate yet, so this is a reference to keep an eye on, not a limit.">Total sugar reference (g)</label><input type="number" id="gSugar" min="0" placeholder="e.g. 50"><small class="hint">Total sugars include fruit and milk. UK guidance (about 30 g) is for free sugars only, so treat this as a reference, not a limit.</small></div>
       <div class="form-group"><label>Alcohol limit (units / week)</label><input type="number" id="gAlcohol" min="0" step="1" placeholder="14"></div>
     </div>
+    <div class="form-grid">
+      <div class="form-group"><label for="gSatFat">Saturated fat limit (g)</label><input type="number" id="gSatFat" min="0" step="1" placeholder="20"></div>
+      <div class="form-group"><label for="gSalt">Salt limit (g)</label><input type="number" id="gSalt" min="0" step="0.5" placeholder="6"></div>
+    </div>
+    <small class="hint" style="display:block; margin:-0.4rem 0 0.75rem;">Left empty, the UK reference intakes for an adult: no more than 20 g saturated fat and 6 g salt a day. Long or hot sessions lose salt in sweat, so set your own if you replace it.</small>
     <div class="form-group" style="display:none;">
       <label>Resting BMR (kcal/day)</label>
       <input type="number" id="gBmr" min="0" placeholder="e.g. 1800 — used for deficit calculation">
@@ -992,6 +1001,8 @@
         <div><label for="pmF">Fat g</label><input type="number" id="pmF" inputmode="decimal" step="0.1"></div>
         <div><label for="pmFi">Fibre g</label><input type="number" id="pmFi" inputmode="decimal" step="0.1"></div>
         <div><label for="pmS" title="Total sugars">Sugar g (total)</label><input type="number" id="pmS" inputmode="decimal" step="0.1" placeholder="not given"></div>
+        <div><label for="pmSf">Saturates g</label><input type="number" id="pmSf" inputmode="decimal" step="0.1" placeholder="not given"></div>
+        <div><label for="pmSa">Salt g</label><input type="number" id="pmSa" inputmode="decimal" step="0.01" placeholder="not given"></div>
       </div>
       <div id="pmRange" style="font-size:0.78rem; color:var(--text-muted); margin:0.4rem 0 0.75rem;"></div>
       <div id="pmUnits" class="pm-drinks" style="display:none;"></div>

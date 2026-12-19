@@ -281,7 +281,7 @@ function buildMealSection(meal, entries) {
       if (e) showUndo(`Deleted ${e.foodName}`, async () => {
         await fetch('/nutrition/api/log', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
           date: isoDate(currentDate), name: e.foodName, barcode: e.barcode || null, calories: e.calories, protein: e.protein,
-          carbs: e.carbs, fat: e.fat, fibre: e.fibre, sugar: e.sugar, alcohol_units: e.alcoholUnits, serving_g: e.servingG, quantity: e.quantity || 1,
+          carbs: e.carbs, fat: e.fat, fibre: e.fibre, sugar: e.sugar, sat_fat: e.satFat, salt: e.salt, alcohol_units: e.alcoholUnits, serving_g: e.servingG, quantity: e.quantity || 1,
           meal_type: e.mealType || 'uncategorised', source: e.source || 'manual', brand: e.brand || null,
           image_url: e.imageUrl || null, nutri_score_grade: e.nutriScoreGrade || null })});
         loadDay();
@@ -325,22 +325,25 @@ let nutriView = null;      // {kind:'meal', key} | {kind:'day'} while the sheet 
 const NN_COLORS = { protein:'var(--c-yellow)', fibre:'var(--c-orange)', carbs:'var(--c-sky)', fat:'var(--c-red)', sugar:'var(--c-pink)' };
 
 function sumEntries(list) {
-  const s = { calories:0, protein:0, fibre:0, carbs:0, fat:0, sugar:0 };
+  const s = { calories:0, protein:0, fibre:0, carbs:0, fat:0, sugar:0, satFat:0, salt:0 };
   list.forEach(e => { for (const k in s) s[k] += (e[k] || 0); });
   return s;
 }
 function nnTiles(t, goalsMap) {
   const fmt = (v, u) => v ? (Math.round(v * 10) / 10) + u : '0' + u;
-  const tile = (cls, lbl, val, goal) => `<div class="fd-macro-tile"><div class="fd-macro-lbl ${cls}">${lbl}</div>
-      <div class="fd-macro-val">${val}</div>${goal ? `<div style="font-size:0.65rem;color:var(--text-muted);margin-top:0.15rem;">of ${goal}</div>` : ''}</div>`;
+  // over: a limit (saturated fat, salt) passed shows in red
+  const tile = (cls, lbl, val, goal, over) => `<div class="fd-macro-tile"><div class="fd-macro-lbl ${cls}">${lbl}</div>
+      <div class="fd-macro-val${over ? ' over' : ''}">${val}</div>${goal ? `<div style="font-size:0.65rem;color:var(--text-muted);margin-top:0.15rem;">${over ? 'over ' : 'of '}${goal}</div>` : ''}</div>`;
   const g = goalsMap || {};
   return `<div class="fd-macro-grid nn-tiles">
     ${tile('cal', 'Calories', Math.round(t.calories), g.cal ? Math.round(g.cal) : '')}
     ${tile('protein', 'Protein', fmt(t.protein, 'g'), g.protein ? g.protein + 'g' : '')}
-    ${tile('fibre', 'Fibre', fmt(t.fibre, 'g'), '')}
     ${tile('carbs', 'Carbs', fmt(t.carbs, 'g'), g.carbs ? g.carbs + 'g' : '')}
-    ${tile('sugar', 'Total sugar', fmt(t.sugar, 'g'), g.sugar ? g.sugar + 'g' : '')}
     ${tile('fat', 'Fats', fmt(t.fat, 'g'), g.fat ? g.fat + 'g' : '')}
+    ${tile('fibre', 'Fibre', fmt(t.fibre, 'g'), '')}
+    ${tile('sugar', 'Total sugar', fmt(t.sugar, 'g'), g.sugar ? g.sugar + 'g' : '')}
+    ${tile('satfat', 'Saturates', fmt(t.satFat, 'g'), g.sat_fat ? g.sat_fat + 'g' : '', g.sat_fat && t.satFat > g.sat_fat)}
+    ${tile('salt', 'Salt', fmt(t.salt, 'g'), g.salt ? g.salt + 'g' : '', g.salt && t.salt > g.salt)}
   </div>`;
 }
 function nnCompare(t) {
@@ -495,6 +498,8 @@ function addComputedToBuildMeal(item, t) {
     fat:      t.fat   || 0,
     fibre:    t.fibre || 0,
     sugar:    t.sugar || 0,
+    satFat:   t.satFat,
+    salt:     t.salt,
   });
   renderBuildMealIngredients();
 }
@@ -520,6 +525,8 @@ async function saveBuildMeal() {
       fat: item.fat,
       fibre: item.fibre,
       sugar: item.sugar,
+      satFat: item.satFat,
+      salt: item.salt,
       servingG: item.servingG * item.quantity
     }))
   };
@@ -550,7 +557,7 @@ document.getElementById('smSaveConfirm').addEventListener('click', async () => {
     .filter(e => smPendingItems.entryIds.includes(e.id))
     .map(e => ({
       foodName: e.foodName, calories: e.calories, protein: e.protein,
-      carbs: e.carbs, fat: e.fat, fibre: e.fibre, sugar: e.sugar, servingG: e.servingG, barcode: e.barcode,
+      carbs: e.carbs, fat: e.fat, fibre: e.fibre, sugar: e.sugar, satFat: e.satFat, salt: e.salt, servingG: e.servingG, barcode: e.barcode,
     }));
   await fetch('/nutrition/api/saved-meals', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -691,14 +698,16 @@ async function pmEstimate() {
 // The review. pmItems are the AI's items at 1× (renamed, removed or re-weighed here); the portion buttons scale everything at log time.
 // The totals are the items' sum, unless typed over (pmOverride, one entry only); changing the items drops what was typed.
 let pmItems = [], pmOverride = null, pmSplit = false;
-const PM_KEYS = ['calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar'];
-const PM_BOXES = [['pmKcal', 'calories', 0], ['pmP', 'protein', 1], ['pmC', 'carbs', 1], ['pmF', 'fat', 1], ['pmFi', 'fibre', 1], ['pmS', 'sugar', 1]];
+const PM_KEYS = ['calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'sat_fat', 'salt'];
+const PM_MAYBE = ['sugar', 'sat_fat', 'salt'];                  // figures the AI may not give: unknown, not none
+const PM_BOXES = [['pmKcal', 'calories', 0], ['pmP', 'protein', 1], ['pmC', 'carbs', 1], ['pmF', 'fat', 1], ['pmFi', 'fibre', 1], ['pmS', 'sugar', 1],
+                  ['pmSf', 'sat_fat', 1], ['pmSa', 'salt', 2]];
 const pmRound = (v, dp) => v == null ? null : Math.round(v * 10 ** dp) / 10 ** dp;
 
 function pmSum(items) {
   const t = {};
   for (const k of PM_KEYS) t[k] = items.reduce((a, i) => a + (i[k] || 0), 0);
-  if (!items.some(i => i.sugar != null)) t.sugar = null;        // no figure at all stays unknown
+  for (const k of PM_MAYBE) if (!items.some(i => i[k] != null)) t[k] = null;        // no figure at all stays unknown
   return t;
 }
 function pmTotals() { return pmOverride || pmSum(pmItems); }
@@ -781,20 +790,23 @@ async function pmSaveForNextTime(entries) {
   const how = document.getElementById('pmSave').value, post = (url, body) => fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
   if (!how || !entries.length) return;
   const e = entries[0];
-  if (how === 'goto') await post('/nutrition/api/favourites', { foodName: e.name, calories: e.calories, protein: e.protein, carbs: e.carbs, fat: e.fat, servingG: e.serving_g, imageUrl: e.image_url });
+  if (how === 'goto') await post('/nutrition/api/favourites', { foodName: e.name, calories: e.calories, protein: e.protein, carbs: e.carbs, fat: e.fat,
+                                                              satFat: e.sat_fat, salt: e.salt, servingG: e.serving_g, imageUrl: e.image_url });
   else if (how === 'food' && e.serving_g) {
     const per = v => v == null ? null : pmRound(v * 100 / e.serving_g, 1);
     await post('/nutrition/api/my-foods', { name: e.name, kcal_per_100g: per(e.calories), protein_per_100g: per(e.protein), carbs_per_100g: per(e.carbs),
-                                            fat_per_100g: per(e.fat), fibre_per_100g: per(e.fibre), serving_g: e.serving_g, image_url: e.image_url });
+                                            fat_per_100g: per(e.fat), fibre_per_100g: per(e.fibre), sat_fat_per_100g: per(e.sat_fat),
+                                            salt_per_100g: e.salt == null ? null : pmRound(e.salt * 100 / e.serving_g, 2), serving_g: e.serving_g, image_url: e.image_url });
   } else if (how === 'meal') await post('/nutrition/api/saved-meals', { name: document.getElementById('pmName').value.trim() || pmData.name,
-    items: entries.map(x => ({ foodName: x.name, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, fibre: x.fibre, sugar: x.sugar, servingG: x.serving_g })) });
+    items: entries.map(x => ({ foodName: x.name, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, fibre: x.fibre, sugar: x.sugar,
+                               satFat: x.sat_fat, salt: x.salt, servingG: x.serving_g })) });
 }
 function pmRename(n, v) { pmItems[n].name = v; }
 // A new kcal for an item: its macros follow in proportion (its volume and units don't: a pint is still a pint)
 function pmItemKcal(n, v) {
   const i = pmItems[n], kcal = parseFloat(v) / pmScale;
   if (isNaN(kcal) || kcal < 0) return;
-  if (i.calories > 0) for (const k of ['protein', 'carbs', 'fat', 'fibre', 'sugar']) if (i[k] != null) i[k] = i[k] * kcal / i.calories;
+  if (i.calories > 0) for (const k of PM_KEYS) if (k !== 'calories' && i[k] != null) i[k] = i[k] * kcal / i.calories;
   i.calories = kcal; pmOverride = null;
   document.getElementById('pmItemMeta' + n).textContent = pmItemMeta(i);
   pmFill();
@@ -827,7 +839,7 @@ function pmFill() {
 PM_BOXES.forEach(([id, k]) => {
   document.getElementById(id).addEventListener('input', e => {
     if (!pmOverride) pmOverride = { ...pmSum(pmItems) };
-    const v = parseFloat(e.target.value); pmOverride[k] = isNaN(v) ? (k === 'sugar' ? null : 0) : v / pmScale;
+    const v = parseFloat(e.target.value); pmOverride[k] = isNaN(v) ? (PM_MAYBE.includes(k) ? null : 0) : v / pmScale;
     pmFill();
   });
 });
@@ -842,6 +854,7 @@ function pmEntries() {
   const base = { meal_type: meal, source: pmData.source, image_url: pmData.image_url || null };
   const row = (name, t, units, grams) => ({ ...base, name, calories: pmRound(t.calories * sc, 0), protein: pmRound(t.protein * sc, 1), carbs: pmRound(t.carbs * sc, 1),
     fat: pmRound(t.fat * sc, 1), fibre: pmRound(t.fibre * sc, 1), sugar: t.sugar == null ? null : pmRound(t.sugar * sc, 1),
+    sat_fat: t.sat_fat == null ? null : pmRound(t.sat_fat * sc, 1), salt: t.salt == null ? null : pmRound(t.salt * sc, 2),
     alcohol_units: units ? pmRound(units * sc, 2) : null, serving_g: grams ? pmRound(grams * sc, 0) : null });
   if (!food.length) return [];
   if (pmSplit) return food.map(i => row(i.name.trim() || 'Item', i, i.alcohol_units, i.grams));
@@ -1009,6 +1022,8 @@ document.getElementById('btnGoals').addEventListener('click', async () => {
   document.getElementById('gWater').value   = g.water   || '';
   document.getElementById('gSugar').value   = g.sugar   || '';
   document.getElementById('gAlcohol').value = g.alcohol_week || '';
+  document.getElementById('gSatFat').value  = g.sat_fat || '';
+  document.getElementById('gSalt').value    = g.salt    || '';
   document.getElementById('gBmr').value     = g.bmr     || '';
   document.getElementById('gWeightUnit').value = ws.unit || 'stlb';
   document.getElementById('gDietStart').value  = ws.dietStartDate || '';
@@ -1039,6 +1054,8 @@ document.getElementById('saveGoals').addEventListener('click', async () => {
       water:   parseInt(document.getElementById('gWater').value)   || null,
       sugar:   parseInt(document.getElementById('gSugar').value)   || null,
       alcohol_week: parseFloat(document.getElementById('gAlcohol').value) || null,
+      sat_fat: parseFloat(document.getElementById('gSatFat').value) || null,
+      salt:    parseFloat(document.getElementById('gSalt').value)   || null,
       bmr:     parseInt(document.getElementById('gBmr').value)     || null,
     }),
   });
@@ -1075,7 +1092,8 @@ async function scaleMealPortion(list, f, label) {
   for (const e of list) {
     await fetch('/nutrition/api/log', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
       id: e.id, date, name: e.foodName, barcode: e.barcode || null,
-      calories: sc(e.calories), protein: sc(e.protein), carbs: sc(e.carbs), fat: sc(e.fat), fibre: sc(e.fibre), sugar: sc(e.sugar), alcohol_units: sc(e.alcoholUnits),
+      calories: sc(e.calories), protein: sc(e.protein), carbs: sc(e.carbs), fat: sc(e.fat), fibre: sc(e.fibre), sugar: sc(e.sugar),
+      sat_fat: sc(e.satFat), salt: e.salt == null ? null : Math.round(e.salt * f * 100) / 100, alcohol_units: sc(e.alcoholUnits),
       serving_g: e.servingG ? Math.round(e.servingG * f * 10) / 10 : null, quantity: e.quantity || 1,
       meal_type: e.mealType || 'uncategorised', source: e.source || 'manual', brand: e.brand || null,
       image_url: e.imageUrl || null, nutri_score_grade: e.nutriScoreGrade || null }) });
@@ -1100,7 +1118,7 @@ function qualityEmoji(label) {
   return {Excellent:'&#x1F60A;', Good:'&#x1F642;', OK:'&#x1F610;', Poor:'&#x1F61F;'}[label] || '';
 }
 function tagBadgeClass(color) {
-  return {fibre:'tag-fibre', protein:'tag-protein', fat:'tag-fat', carbs:'tag-carbs'}[color] || 'tag-fibre';
+  return {fibre:'tag-fibre', protein:'tag-protein', fat:'tag-fat', carbs:'tag-carbs', satfat:'tag-satfat', salt:'tag-salt'}[color] || 'tag-fibre';
 }
 
 // ── Find A Food (bottom sheet) ──────────────────────────────────────────
@@ -1395,7 +1413,8 @@ function openFoodDetail(item, ctx) {
   if (ctx.mode === 'absolute' && (item.quantity || 1) > 1) {
     const q = item.quantity, per = v => (v == null ? v : v / q);
     item = { ...item, calories: per(item.calories), protein: per(item.protein), carbs: per(item.carbs), fat: per(item.fat),
-             fibre: per(item.fibre), sugar: per(item.sugar), alcoholUnits: per(item.alcoholUnits), servingG: per(item.servingG) };
+             fibre: per(item.fibre), sugar: per(item.sugar), satFat: per(item.satFat), salt: per(item.salt),
+             alcoholUnits: per(item.alcoholUnits), servingG: per(item.servingG) };
   }
   fdBaseG = null;
   fdContext = { ...ctx, item };
@@ -1456,7 +1475,7 @@ function fdComputeTotals() {
   const item = fdContext.item;
   const g   = parseFloat(document.getElementById('fdServingG').value) || 0;
   const qty = parseFloat(document.getElementById('fdServingQty').value) || 1;
-  let kcal=null, prot=null, carbs=null, fat=null, fibre=null, sugar=null, alcohol=null, servG=null;
+  let kcal=null, prot=null, carbs=null, fat=null, fibre=null, sugar=null, satFat=null, salt=null, alcohol=null, servG=null;
   if (fdContext.mode === 'per100') {
     if (item.kcal_per_100g && g) {
       const f = (g/100)*qty;
@@ -1466,6 +1485,8 @@ function fdComputeTotals() {
       fat   = item.fat_per_100g     != null ? item.fat_per_100g     * f : null;
       fibre = item.fibre_per_100g   != null ? item.fibre_per_100g   * f : null;
       sugar = item.sugars_per_100g  != null ? item.sugars_per_100g  * f : null;
+      satFat = item.sat_fat_per_100g != null ? item.sat_fat_per_100g * f : null;
+      salt  = item.salt_per_100g    != null ? item.salt_per_100g    * f : null;
       alcohol = item.abv            != null ? g * qty * item.abv / 1000 : null;
     }
     servG = g ? g*qty : null;
@@ -1479,6 +1500,8 @@ function fdComputeTotals() {
       fat   = item.fat      != null ? item.fat      * ratio : null;
       fibre = item.fibre    != null ? item.fibre    * ratio : null;
       sugar = item.sugar    != null ? item.sugar    * ratio : null;
+      satFat = item.satFat  != null ? item.satFat   * ratio : null;
+      salt  = item.salt     != null ? item.salt     * ratio : null;
       alcohol = item.alcoholUnits != null ? item.alcoholUnits * ratio : null;
       servG = g * qty;
     } else {
@@ -1488,6 +1511,8 @@ function fdComputeTotals() {
       fat   = item.fat      != null ? item.fat      * qty : null;
       fibre = item.fibre    != null ? item.fibre    * qty : null;
       sugar = item.sugar    != null ? item.sugar    * qty : null;
+      satFat = item.satFat  != null ? item.satFat   * qty : null;
+      salt  = item.salt     != null ? item.salt     * qty : null;
       alcohol = item.alcoholUnits != null ? item.alcoholUnits * qty : null;
       servG = g ? g * qty : (item.servingG ? item.servingG * qty : null);
     }
@@ -1496,7 +1521,7 @@ function fdComputeTotals() {
     const abv = parseFloat(document.getElementById('fdAbv').value);
     alcohol = abv > 0 && servG ? Math.round(servG * abv / 1000 * 100) / 100 : null;
   }
-  return { kcal, prot, carbs, fat, fibre, sugar, alcohol, servG, g, qty };
+  return { kcal, prot, carbs, fat, fibre, sugar, satFat, salt, alcohol, servG, g, qty };
 }
 
 function updateFdMacros() {
@@ -1509,13 +1534,16 @@ function updateFdMacros() {
     ['fat',     'Fats',     t.fat   != null ? Math.round(t.fat)+'g'     : '—'],
     ['fibre',   'Fibre',    t.fibre != null ? (Math.round(t.fibre*10)/10)+'g' : '—'],
     ['sugar',   'Total sugar', t.sugar != null ? (Math.round(t.sugar*10)/10)+'g' : '—'],
+    ['satfat',  'Saturates', t.satFat != null ? (Math.round(t.satFat*10)/10)+'g' : '—'],
+    ['salt',    'Salt',     t.salt  != null ? (Math.round(t.salt*100)/100)+'g' : '—'],
   ];
   if (fdEditing) {
-    const ids = { cal:['fdEdKcal', t.kcal], protein:['fdEdProt', t.prot], fibre:['fdEdFibre', t.fibre], sugar:['fdEdSugar', t.sugar], carbs:['fdEdCarbs', t.carbs], fat:['fdEdFat', t.fat] };
+    const ids = { cal:['fdEdKcal', t.kcal], protein:['fdEdProt', t.prot], fibre:['fdEdFibre', t.fibre], sugar:['fdEdSugar', t.sugar], carbs:['fdEdCarbs', t.carbs], fat:['fdEdFat', t.fat],
+                  satfat:['fdEdSatFat', t.satFat], salt:['fdEdSalt', t.salt] };
     document.getElementById('fdMacroGrid').innerHTML = tiles.map(([cls,lbl]) => {
-      const [id, v] = ids[cls];
+      const [id, v] = ids[cls], dp = cls === 'salt' ? 100 : 10;
       return `<div class="fd-macro-tile"><div class="fd-macro-lbl ${cls}">${lbl}</div>
-              <input type="number" inputmode="decimal" step="0.1" id="${id}" value="${v != null ? Math.round(v*10)/10 : ''}"></div>`;
+              <input type="number" inputmode="decimal" step="${cls === 'salt' ? 0.01 : 0.1}" id="${id}" value="${v != null ? Math.round(v*dp)/dp : ''}"></div>`;
     }).join('');
     return;
   }
@@ -1556,7 +1584,7 @@ async function fdSaveEntry() {
   const sourceMap = {search:'barcode', myfoods:'custom_food', gotos:'favourite', log:'manual'};
   const payload = {
     name: item.name || item.foodName, barcode: item.barcode || null,
-    calories: t.kcal, protein: t.prot, carbs: t.carbs, fat: t.fat, fibre: t.fibre, sugar: t.sugar, alcohol_units: t.alcohol,
+    calories: t.kcal, protein: t.prot, carbs: t.carbs, fat: t.fat, fibre: t.fibre, sugar: t.sugar, sat_fat: t.satFat, salt: t.salt, alcohol_units: t.alcohol,
     abv: (document.getElementById('fdAbvRow').style.display !== 'none' ? (parseFloat(document.getElementById('fdAbv').value) || null) : null),
     serving_g: t.servG, quantity: t.qty, meal_type: mealType,
     source: sourceMap[fdContext.sourceKind] || fdContext.sourceKind || 'manual',
@@ -1607,7 +1635,7 @@ function buildFdMoreMenu() {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         foodName: item.name || item.foodName, barcode: item.barcode || null, brand: item.brand || null,
-        calories: t.kcal, protein: t.prot, carbs: t.carbs, fat: t.fat,
+        calories: t.kcal, protein: t.prot, carbs: t.carbs, fat: t.fat, satFat: t.satFat, salt: t.salt,
         servingG: t.g, imageUrl: item.image_url || item.imageUrl || null,
       }),
     });
@@ -1621,7 +1649,8 @@ function buildFdMoreMenu() {
       body: JSON.stringify({
         barcode: item.barcode, name: item.name, brand: item.brand,
         kcal_per_100g: item.kcal_per_100g, protein_per_100g: item.protein_per_100g,
-        carbs_per_100g: item.carbs_per_100g, fat_per_100g: item.fat_per_100g,
+        carbs_per_100g: item.carbs_per_100g, fat_per_100g: item.fat_per_100g, fibre_per_100g: item.fibre_per_100g,
+        sat_fat_per_100g: item.sat_fat_per_100g, salt_per_100g: item.salt_per_100g,
         serving_g: parseFloat(document.getElementById('fdServingG').value) || item.serving_g,
       }),
     });
@@ -1658,18 +1687,20 @@ function fdEndEdit() {
 async function fdSaveNutrition() {
   const item = fdContext.item;
   const num = id => { const v = document.getElementById(id).value; return v === '' ? null : parseFloat(v); };
-  const T = { kcal: num('fdEdKcal'), prot: num('fdEdProt'), fibre: num('fdEdFibre'), sugar: num('fdEdSugar'), carbs: num('fdEdCarbs'), fat: num('fdEdFat') };
+  const T = { kcal: num('fdEdKcal'), prot: num('fdEdProt'), fibre: num('fdEdFibre'), sugar: num('fdEdSugar'), carbs: num('fdEdCarbs'), fat: num('fdEdFat'),
+              satFat: num('fdEdSatFat'), salt: num('fdEdSalt') };
   const t0 = fdComputeTotals();
   const grams = t0.servG;              // grams these totals describe (serving × quantity)
   if (T.kcal == null) { alert('Calories are required.'); return; }
   if (!grams) { alert('Set a serving size in grams first so the values can be saved per 100g.'); return; }
   const per100 = v => v == null ? null : Math.round(v / grams * 100 * 10) / 10;
+  const per100salt = v => v == null ? null : Math.round(v / grams * 100 * 100) / 100;        // salt is a few grams at most: two places
   const res = await fetch('/nutrition/api/food-nutrition', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
       name: item.name || item.foodName, brand: item.brand || null, barcode: item.barcode || null,
       kcal_per_100g: per100(T.kcal), protein_per_100g: per100(T.prot), carbs_per_100g: per100(T.carbs),
-      fat_per_100g: per100(T.fat), fibre_per_100g: per100(T.fibre),
+      fat_per_100g: per100(T.fat), fibre_per_100g: per100(T.fibre), sat_fat_per_100g: per100(T.satFat), salt_per_100g: per100salt(T.salt),
       serving_g: parseFloat(document.getElementById('fdServingG').value) || null,
       image_url: item.image_url || item.imageUrl || null,
     }),
@@ -1679,10 +1710,12 @@ async function fdSaveNutrition() {
   const qty = t0.qty || 1;
   if (fdContext.mode === 'per100') {
     Object.assign(item, { kcal_per_100g: per100(T.kcal), protein_per_100g: per100(T.prot), carbs_per_100g: per100(T.carbs),
-                          fat_per_100g: per100(T.fat), fibre_per_100g: per100(T.fibre), sugars_per_100g: per100(T.sugar) });
+                          fat_per_100g: per100(T.fat), fibre_per_100g: per100(T.fibre), sugars_per_100g: per100(T.sugar),
+                          sat_fat_per_100g: per100(T.satFat), salt_per_100g: per100salt(T.salt) });
   } else {
     Object.assign(item, { calories: T.kcal / qty, protein: T.prot == null ? null : T.prot / qty, carbs: T.carbs == null ? null : T.carbs / qty,
                           fat: T.fat == null ? null : T.fat / qty, fibre: T.fibre == null ? null : T.fibre / qty, sugar: T.sugar == null ? null : T.sugar / qty,
+                          satFat: T.satFat == null ? null : T.satFat / qty, salt: T.salt == null ? null : T.salt / qty,
                           servingG: grams / qty });
   }
   fdEndEdit();

@@ -102,7 +102,7 @@ Speed or pace over time, monthly distance, year on year, the weather, and best t
 <img src="docs/promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Nutrition and weight
-A food diary built for speed: barcode scan, recent foods for each meal, saved meals, water, and calorie goals that count your training. Scale a meal or change an item's weight and the macros follow. With an AI provider set up, snap the plate (and its packet or the menu), or just say what you had ("a pint of Guinness and a bag of crisps"): the AI estimates the calories and macros, a drink's alcohol units and its water, and you check each item before it's logged, as one entry or one per item. Weigh-ins get a smoothed trend line and progress towards your goal.
+A food diary built for speed: barcode scan, recent foods for each meal, saved meals, water, and calorie goals that count your training. Scale a meal or change an item's weight and the macros follow. Fibre, total sugar, saturated fat and salt are counted too, with the UK's daily limits for saturated fat and salt unless you set your own. With an AI provider set up, snap the plate (and its packet or the menu), or just say what you had ("a pint of Guinness and a bag of crisps"): the AI estimates the calories and macros, a drink's alcohol units and its water, and you check each item before it's logged, as one entry or one per item. Weigh-ins get a smoothed trend line and progress towards your goal.
 
 <img src="docs/screenshots/nutrition-day.jpg" alt="Nutrition diary" width="900">
 

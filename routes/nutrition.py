@@ -37,6 +37,9 @@ WEIGHT_PERIOD_DAYS = {'W': 7, 'M': 30, '3M': 90, '6M': 182, 'Y': 365}
 
 MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snacks', 'ride_fuel', 'recovery']
 
+SAT_FAT_LIMIT_G = 20        # the UK reference intakes for an adult's day: no more than 20 g saturated fat and 6 g salt
+SALT_LIMIT_G = 6
+
 
 def _parse_serving_g(s):
     if not s:
@@ -48,7 +51,8 @@ def _parse_serving_g(s):
 def _get_goals():
     row = query_db('''
         SELECT nutritionCalGoal, nutritionProteinGoal, nutritionCarbGoal,
-               nutritionFatGoal, nutritionWaterGoalMl, nutritionBmrKcal, nutritionSugarGoal, nutritionAlcoholWeekGoal
+               nutritionFatGoal, nutritionWaterGoalMl, nutritionBmrKcal, nutritionSugarGoal, nutritionAlcoholWeekGoal,
+               nutritionSatFatGoal, nutritionSaltGoal
         FROM Settings WHERE id=1
     ''', one=True)
     if not row:
@@ -62,6 +66,8 @@ def _get_goals():
         'alcohol_week': row['nutritionAlcoholWeekGoal'] or 14,          # UK guideline: no more than 14 units a week, spread over 3+ days
         'sugar':   row['nutritionSugarGoal'] or 50,         # a REFERENCE for TOTAL sugars (not free/added sugars): 50 g unless you set your own
         'sugar_basis': 'total',                            # FoodLog.sugar is total sugars. Open Food Facts' added-sugars is unreliable, so free/added sugar is not tracked (see CHANGELOG 0.5.1)
+        'sat_fat': row['nutritionSatFatGoal'] or SAT_FAT_LIMIT_G,   # limits, not targets: UK reference intakes unless you set your own
+        'salt':    row['nutritionSaltGoal'] or SALT_LIMIT_G,
         'water':   row['nutritionWaterGoalMl'],
         'bmr':     row['nutritionBmrKcal'],
     }
@@ -85,6 +91,8 @@ def _apply_override(product):
         'carbs_per_100g':   ov['carbs100g'],
         'fat_per_100g':     ov['fat100g'],
         'fibre_per_100g':   ov['fibre100g'] if ov['fibre100g'] is not None else product.get('fibre_per_100g'),
+        'sat_fat_per_100g': ov['satFat100g'] if ov['satFat100g'] is not None else product.get('sat_fat_per_100g'),
+        'salt_per_100g':    ov['salt100g'] if ov['salt100g'] is not None else product.get('salt_per_100g'),
         'serving_g':        ov['servingG'] or product.get('serving_g'),
         'image_url':        ov['imageUrl'] or product.get('image_url'),
         'nutri_score_grade': ov['nutriScoreGrade'] or product.get('nutri_score_grade'),
@@ -103,6 +111,8 @@ def _with_quality(product, sugars_per_100g=None):
         fat_per_100g=product.get('fat_per_100g'),
         fibre_per_100g=product.get('fibre_per_100g'),
         sugars_per_100g=sugars_per_100g if sugars_per_100g is not None else product.get('_sugars_per_100g'),
+        sat_fat_per_100g=product.get('sat_fat_per_100g'),
+        salt_per_100g=product.get('salt_per_100g'),
     )
     from services import alcohol as _alc
     is_drink, guess = _alc.recognise(product.get('name'), product.get('brand'))
@@ -295,7 +305,10 @@ def get_goals():
 
 @bp.route('/api/goals', methods=['POST'])
 def save_goals():
-    d = request.get_json()
+    d = request.get_json(silent=True) or {}
+    bad = _bad_numbers(d, ('sat_fat', 'salt'), hi=1000)
+    if bad:
+        return jsonify({'error': f'{bad} must be a number of grams'}), 400
     db = get_db()
     db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
     db.execute('''
@@ -313,6 +326,9 @@ def save_goals():
         d.get('sugar')   or None,
         d.get('alcohol_week') or None,
     ])
+    for key, col in (('sat_fat', 'nutritionSatFatGoal'), ('salt', 'nutritionSaltGoal')):
+        if key in d:                                   # left alone by a client that doesn't send them; 0 or empty: the UK reference
+            db.execute(f'UPDATE Settings SET {col}=? WHERE id=1', [float(d[key]) if d[key] not in (None, '') and float(d[key]) > 0 else None])
     db.commit()
     _mqtt_nutrition()   # goals are HA sensors too
     return jsonify({'ok': True})
@@ -463,6 +479,17 @@ def _first_brand(brands):
     return re.sub(r'^[a-z]{2}:', '', str(first).strip())
 
 
+def _salt_100g(n):
+    """Salt per 100 g from Open Food Facts' nutriments: its salt figure, else the sodium one as salt (2.5 g of salt holds 1 g of sodium)."""
+    salt = n.get('salt_100g')
+    if salt is None and n.get('sodium_100g') is not None:
+        try:
+            salt = round(float(n['sodium_100g']) * 2.5, 3)
+        except (TypeError, ValueError):
+            salt = None
+    return salt
+
+
 def _off_product_to_dict(p):
     name = (p.get('product_name_en') or p.get('product_name') or '').strip()
     if not name:
@@ -481,6 +508,8 @@ def _off_product_to_dict(p):
         'carbs_per_100g':    n.get('carbohydrates_100g'),
         'fat_per_100g':      n.get('fat_100g'),
         'fibre_per_100g':    n.get('fiber_100g'),
+        'sat_fat_per_100g':  n.get('saturated-fat_100g'),
+        'salt_per_100g':     _salt_100g(n),
         'serving_g':         _parse_serving_g(p.get('serving_size', '')),
         'image_url':         p.get('image_front_small_url') or p.get('image_front_url') or p.get('image_url'),
         'nutri_score_grade': p.get('nutriscore_grade'),
@@ -572,6 +601,8 @@ def lookup(barcode):
             'carbs_per_100g':    ov['carbs100g'],
             'fat_per_100g':      ov['fat100g'],
             'fibre_per_100g':    ov['fibre100g'],
+            'sat_fat_per_100g':  ov['satFat100g'],
+            'salt_per_100g':     ov['salt100g'],
             'serving_g':         ov['servingG'],
             'image_url':         ov['imageUrl'],
             'nutri_score_grade': ov['nutriScoreGrade'],
@@ -645,7 +676,7 @@ def image_proxy():
 
 @bp.route('/api/food-nutrition', methods=['POST'])
 def save_food_nutrition():
-    """Store corrected per-100g values (incl. fibre) for a food so every future lookup of it is complete.
+    """Store corrected per-100g values (incl. fibre, saturated fat and salt) for a food so every future lookup of it is complete.
     Foods with a barcode become an override on that barcode (and refresh the local cache); others become a My Food."""
     from services import food_cache
     d = request.get_json() or {}
@@ -654,33 +685,35 @@ def save_food_nutrition():
     if not name:
         return jsonify({'error': 'name required'}), 400
     vals = [d.get('kcal_per_100g'), d.get('protein_per_100g'), d.get('carbs_per_100g'),
-            d.get('fat_per_100g'), d.get('fibre_per_100g')]
+            d.get('fat_per_100g'), d.get('fibre_per_100g'), d.get('sat_fat_per_100g'), d.get('salt_per_100g')]
     if d.get('kcal_per_100g') is None:
         return jsonify({'error': 'calories required'}), 400
     db = get_db()
     if barcode:
         db.execute("""
-            INSERT INTO FoodOverride (barcode, name, brand, kcal100g, protein100g, carbs100g, fat100g, fibre100g,
+            INSERT INTO FoodOverride (barcode, name, brand, kcal100g, protein100g, carbs100g, fat100g, fibre100g, satFat100g, salt100g,
                                       servingG, imageUrl, nutriScoreGrade, updatedAt)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
             ON CONFLICT(barcode) DO UPDATE SET
                 name=excluded.name, brand=excluded.brand, kcal100g=excluded.kcal100g, protein100g=excluded.protein100g,
                 carbs100g=excluded.carbs100g, fat100g=excluded.fat100g, fibre100g=excluded.fibre100g,
+                satFat100g=excluded.satFat100g, salt100g=excluded.salt100g,
                 servingG=COALESCE(excluded.servingG, servingG), imageUrl=COALESCE(excluded.imageUrl, imageUrl),
                 nutriScoreGrade=COALESCE(excluded.nutriScoreGrade, nutriScoreGrade), updatedAt=datetime('now')
         """, [barcode, name, d.get('brand'), *vals, d.get('serving_g'), d.get('image_url'), d.get('nutri_score_grade')])
-        db.execute("""UPDATE FoodCache SET kcal100g=?, protein100g=?, carbs100g=?, fat100g=?, fibre100g=?
+        db.execute("""UPDATE FoodCache SET kcal100g=?, protein100g=?, carbs100g=?, fat100g=?, fibre100g=?, satFat100g=?, salt100g=?
                       WHERE key=?""", [*vals, barcode])
     else:
         rider_id = whose.rider_id()
         existing = query_db('SELECT id FROM CustomFood WHERE riderId=? AND lower(name)=lower(?)', [rider_id, name], one=True)
         if existing:
-            db.execute("""UPDATE CustomFood SET brand=COALESCE(?, brand), calories=?, protein=?, carbs=?, fat=?, fibre100g=?,
-                          servingG=COALESCE(?, servingG), imageUrl=COALESCE(?, imageUrl) WHERE id=?""",
+            db.execute("""UPDATE CustomFood SET brand=COALESCE(?, brand), calories=?, protein=?, carbs=?, fat=?, fibre100g=?, satFat100g=?,
+                          salt100g=?, servingG=COALESCE(?, servingG), imageUrl=COALESCE(?, imageUrl) WHERE id=?""",
                        [d.get('brand'), *vals, d.get('serving_g'), d.get('image_url'), existing['id']])
         else:
-            db.execute("""INSERT INTO CustomFood (riderId, name, brand, calories, protein, carbs, fat, fibre100g, servingG, imageUrl)
-                          VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            db.execute("""INSERT INTO CustomFood (riderId, name, brand, calories, protein, carbs, fat, fibre100g, satFat100g, salt100g,
+                                                 servingG, imageUrl)
+                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                        [rider_id, name, d.get('brand'), *vals, d.get('serving_g'), d.get('image_url')])
     db.commit()
     return jsonify({'ok': True, 'saved_as': 'override' if barcode else 'my_food'})
@@ -854,29 +887,55 @@ def _saved_units(name, calories):
     return round(prev['alcoholUnits'] * float(calories) / prev['calories'], 2) if prev else None
 
 
-def _saved_fibre(barcode, name, grams, calories):
-    """Fibre we already know for this food, so a value the user corrected/added sticks however it is added
-    again (search, Recent, Go-Tos…). Order: their per-barcode correction, My Foods, an earlier log of it, the cached API value."""
+# A FoodLog column a food's other records may know, and the per-100 g column FoodOverride, CustomFood and FoodCache keep it in
+_PER_100G = {'fibre': 'fibre100g', 'satFat': 'satFat100g', 'salt': 'salt100g'}
+
+
+def _known(col, barcode, name, memo=None):
+    """What we already know of a food's `col` (fibre, satFat or salt), best first: [('g', per 100 g) or ('kcal', per kcal), ...] from their
+    per-barcode correction, My Foods, an earlier log of it and the cached food database value. `memo`, a dict, keeps the answer for the
+    next row of the same food."""
     barcode = (barcode or '').strip()
+    key = (col, barcode, (name or '').lower())
+    if memo is not None and key in memo:
+        return memo[key]
+    per100, found = _PER_100G[col], []
     if barcode:
-        ov = query_db('SELECT fibre100g FROM FoodOverride WHERE barcode=?', [barcode], one=True)
-        if ov and ov['fibre100g'] is not None and grams:
-            return round(ov['fibre100g'] * grams / 100, 2)
-    cf = query_db('SELECT fibre100g FROM CustomFood WHERE lower(name)=lower(?) AND fibre100g IS NOT NULL LIMIT 1', [name or ''], one=True)
-    if cf and grams:
-        return round(cf['fibre100g'] * grams / 100, 2)
-    prev = query_db('''
-        SELECT fibre, calories FROM FoodLog
-        WHERE fibre IS NOT NULL AND calories > 0 AND ((? != '' AND barcode=?) OR lower(foodName)=lower(?))
+        ov = query_db(f'SELECT {per100} v FROM FoodOverride WHERE barcode=?', [barcode], one=True)
+        if ov and ov['v'] is not None:
+            found.append(('g', ov['v']))
+    cf = query_db(f'SELECT {per100} v FROM CustomFood WHERE lower(name)=lower(?) AND {per100} IS NOT NULL LIMIT 1', [name or ''], one=True)
+    if cf:
+        found.append(('g', cf['v']))
+    prev = query_db(f'''
+        SELECT {col} v, calories FROM FoodLog
+        WHERE {col} IS NOT NULL AND calories > 0 AND ((? != '' AND barcode=?) OR lower(foodName)=lower(?))
         ORDER BY id DESC LIMIT 1
     ''', [barcode, barcode, name or ''], one=True)
-    if prev and calories:
-        return round(prev['fibre'] * calories / prev['calories'], 2)
-    if barcode and grams:
-        fc = query_db('SELECT fibre100g FROM FoodCache WHERE key=? AND fibre100g IS NOT NULL', [barcode], one=True)
+    if prev:
+        found.append(('kcal', prev['v'] / prev['calories']))
+    if barcode:
+        fc = query_db(f'SELECT {per100} v FROM FoodCache WHERE key=? AND {per100} IS NOT NULL', [barcode], one=True)
         if fc:
-            return round(fc['fibre100g'] * grams / 100, 2)
+            found.append(('g', fc['v']))
+    if memo is not None:
+        memo[key] = found
+    return found
+
+
+def _saved_nutrient(col, barcode, name, grams, calories, memo=None):
+    """Fibre, saturated fat or salt (g) we already know for this food (_known), for this many grams or calories of it, so a value the user
+    corrected or added sticks however it is added again (search, Recent, Go-Tos...). None when nothing knows it."""
+    for basis, v in _known(col, barcode, name, memo):
+        if basis == 'g' and grams:
+            return round(v * float(grams) / 100, 2)
+        if basis == 'kcal' and calories:
+            return round(v * float(calories), 2)
     return None
+
+
+def _saved_fibre(barcode, name, grams, calories):
+    return _saved_nutrient('fibre', barcode, name, grams, calories)
 
 
 def _valid_date(v):
@@ -927,7 +986,7 @@ def log_food():
     d = request.get_json(silent=True) or {}
     if not _valid_date(d.get('date')) or not str(d.get('name') or '').strip():
         return jsonify({'error': 'a valid date (YYYY-MM-DD) and food name are required'}), 400
-    bad = _bad_numbers(d, ('calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'alcohol_units', 'abv', 'serving_g', 'quantity'))
+    bad = _bad_numbers(d, ('calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'sat_fat', 'salt', 'alcohol_units', 'abv', 'serving_g', 'quantity'))
     if bad:
         return jsonify({'error': f'{bad} must be a number between 0 and 100000'}), 400
     rider_id = whose.rider_id()
@@ -937,8 +996,9 @@ def log_food():
         op_key, prev = _claim_client_op('food', rider_id, cid)
         if prev:
             return jsonify({'ok': True, 'id': prev['entryId'], 'duplicate': True})
-    if d.get('fibre') is None:
-        d['fibre'] = _saved_fibre(d.get('barcode'), d.get('name'), d.get('serving_g'), d.get('calories'))
+    for key, col in (('fibre', 'fibre'), ('sat_fat', 'satFat'), ('salt', 'salt')):
+        if d.get(key) is None:
+            d[key] = _saved_nutrient(col, d.get('barcode'), d.get('name'), d.get('serving_g'), d.get('calories'))
     if d.get('sugar') is None:
         d['sugar'] = _saved_sugar(d.get('barcode'), d.get('name'), d.get('serving_g'), d.get('calories'))
     if d.get('abv') is None and d.get('alcohol_units') is None and d.get('barcode'):
@@ -957,12 +1017,14 @@ def log_food():
         d.get('meal_type', 'uncategorised'),
         d.get('source', 'manual'),
         d.get('brand'), d.get('image_url'), d.get('nutri_score_grade'), d.get('fibre'), d.get('sugar'), d.get('alcohol_units'),
+        d.get('sat_fat'), d.get('salt'),
     ]
     if d.get('id'):
         db.execute('''
             UPDATE FoodLog SET
                 logDate=?, barcode=?, foodName=?, calories=?, protein=?, carbs=?, fat=?,
-                servingG=?, quantity=?, mealType=?, source=?, brand=?, imageUrl=?, nutriScoreGrade=?, fibre=?, sugar=?, alcoholUnits=?
+                servingG=?, quantity=?, mealType=?, source=?, brand=?, imageUrl=?, nutriScoreGrade=?, fibre=?, sugar=?, alcoholUnits=?,
+                satFat=?, salt=?
             WHERE id=?
         ''', values + [d['id']])
         entry_id = d['id']
@@ -970,8 +1032,8 @@ def log_food():
         db.execute('''
             INSERT INTO FoodLog
                 (logDate, barcode, foodName, calories, protein, carbs, fat,
-                 servingG, quantity, mealType, source, brand, imageUrl, nutriScoreGrade, fibre, sugar, alcoholUnits, riderId)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 servingG, quantity, mealType, source, brand, imageUrl, nutriScoreGrade, fibre, sugar, alcoholUnits, satFat, salt, riderId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', values + [rider_id])
         entry_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
     if cid:
@@ -1006,7 +1068,7 @@ def log_food_batch():
     if not isinstance(items, list) or any(not isinstance(it, dict) or not str(it.get('name') or '').strip() for it in items):
         return jsonify({'error': 'every item needs a name'}), 400
     for it in items:
-        bad = _bad_numbers(it, ('calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'alcohol_units', 'serving_g'))
+        bad = _bad_numbers(it, ('calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'sat_fat', 'salt', 'alcohol_units', 'serving_g'))
         if bad:
             return jsonify({'error': f'{bad} must be a number between 0 and 100000'}), 400
     if water is not None and (_bad_numbers(d, ('water_ml',), hi=10_000) or float(water) < 1):
@@ -1017,10 +1079,11 @@ def log_food_batch():
         source = it.get('source') if it.get('source') in BATCH_SOURCES else 'screenshot_est' if it.get('est') else 'screenshot'
         db.execute('''
             INSERT INTO FoodLog
-                (logDate, foodName, calories, protein, carbs, fat, fibre, sugar, alcoholUnits, servingG, quantity, mealType, source, imageUrl, riderId)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                (logDate, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt, alcoholUnits, servingG, quantity, mealType, source,
+                 imageUrl, riderId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
         ''', [d['date'], str(it['name']).strip()[:200], it.get('calories'), it.get('protein'), it.get('carbs'),
-              it.get('fat'), it.get('fibre'), it.get('sugar'), it.get('alcohol_units') or None, it.get('serving_g') or None,
+              it.get('fat'), it.get('fibre'), it.get('sugar'), it.get('sat_fat'), it.get('salt'), it.get('alcohol_units') or None, it.get('serving_g') or None,
               it.get('meal_type') or 'uncategorised', source, it.get('image_url') or None, rider_id])
     if water:
         db.execute('INSERT INTO HydrationLog (riderId, logDate, ml) VALUES (?, ?, ?)', [rider_id, d['date'], round(float(water))])
@@ -1247,7 +1310,7 @@ def _alcohol_summary(rider_id, date_str, week_goal, p=None):
 def day_log(date_str):
     rider_id = whose.rider_id()
     entries = query_db('''
-        SELECT id, foodName, calories, protein, carbs, fat, fibre, sugar, alcoholUnits, servingG, quantity,
+        SELECT id, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt, alcoholUnits, servingG, quantity,
                barcode, mealType, source, brand, imageUrl, nutriScoreGrade
         FROM FoodLog WHERE riderId=? AND logDate=? ORDER BY createdAt ASC
     ''', [rider_id, date_str])
@@ -1335,13 +1398,16 @@ def _annotate_food_rows(rows):
     }
     results = []
     saved_images = _saved_images()
+    memo = {}
     for r in rows:
         item = dict(r)
         item.pop('createdAt', None)
         if not item.get('imageUrl'):
             item['imageUrl'] = saved_images.get(name_key(item.get('foodName') or ''))
-        if item.get('fibre') is None:   # show the fibre we already know for it, so the card matches what will be logged
-            item['fibre'] = _saved_fibre(item.get('barcode'), item.get('foodName'), (item.get('servingG') or 0) * (item.get('quantity') or 1), item.get('calories'))
+        for col in _PER_100G:           # show what we already know of it, so the card matches what will be logged
+            if col in item and item[col] is None:
+                item[col] = _saved_nutrient(col, item.get('barcode'), item.get('foodName'),
+                                            (item.get('servingG') or 0) * (item.get('quantity') or 1), item.get('calories'), memo)
         item['verified'] = (item.get('barcode') in overridden_barcodes) or item.get('source') in ('manual', 'custom_food', 'favourite')
         per100 = _per_100g(item.get('calories'), item.get('protein'), item.get('carbs'), item.get('fat'),
                             item.get('servingG'), item.get('quantity', 1))
@@ -1363,7 +1429,7 @@ def recent_foods():
     limit     = int(request.args.get('limit', 20))
 
     rows = query_db('''
-        SELECT foodName, barcode, brand, calories, protein, carbs, fat, fibre, servingG,
+        SELECT foodName, barcode, brand, calories, protein, carbs, fat, fibre, satFat, salt, servingG,
                quantity, mealType, imageUrl, nutriScoreGrade, source, createdAt
         FROM FoodLog
         WHERE riderId=? AND calories IS NOT NULL AND COALESCE(source,'') != 'imported_total'
@@ -1439,11 +1505,14 @@ def list_favourites():
 
 @bp.route('/api/favourites', methods=['POST'])
 def add_favourite():
-    d = request.get_json()
+    d = request.get_json(silent=True) or {}
     rider_id = whose.rider_id()
     name = (d.get('foodName') or '').strip()
     if not name:
         return jsonify({'error': 'foodName required'}), 400
+    bad = _bad_numbers(d, ('calories', 'protein', 'carbs', 'fat', 'satFat', 'salt', 'servingG'))
+    if bad:
+        return jsonify({'error': f'{bad} must be a number between 0 and 100000'}), 400
 
     existing = query_db(
         'SELECT id FROM FoodFavourite WHERE riderId=? AND ('
@@ -1456,11 +1525,11 @@ def add_favourite():
 
     db = get_db()
     cur = db.execute('''
-        INSERT INTO FoodFavourite (riderId, barcode, foodName, brand, calories, protein, carbs, fat, servingG, imageUrl)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO FoodFavourite (riderId, barcode, foodName, brand, calories, protein, carbs, fat, satFat, salt, servingG, imageUrl)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', [
         rider_id, d.get('barcode'), name, d.get('brand'),
-        d.get('calories'), d.get('protein'), d.get('carbs'), d.get('fat'),
+        d.get('calories'), d.get('protein'), d.get('carbs'), d.get('fat'), d.get('satFat'), d.get('salt'),
         d.get('servingG'), d.get('imageUrl'),
     ])
     db.commit()
@@ -1487,12 +1556,15 @@ def _custom_food_dict(row):
     item['carbs_per_100g']   = row['carbs']
     item['fat_per_100g']     = row['fat']
     item['fibre_per_100g']   = row['fibre100g']
+    item['sat_fat_per_100g'] = row['satFat100g']
+    item['salt_per_100g']    = row['salt100g']
     item['serving_g']        = row['servingG']
     item['image_url']        = row['imageUrl']
     item['verified'] = True
     item['nutri_score_label'] = None
     item['tags'] = nutrient_tags(
-        kcal_per_100g=row['calories'], protein_per_100g=row['protein'], fat_per_100g=row['fat'],
+        kcal_per_100g=row['calories'], protein_per_100g=row['protein'], fat_per_100g=row['fat'], fibre_per_100g=row['fibre100g'],
+        sat_fat_per_100g=row['satFat100g'], salt_per_100g=row['salt100g'],
     )
     return item
 
@@ -1516,12 +1588,12 @@ def create_custom_food():
         return jsonify({'error': 'name required'}), 400
     db = get_db()
     cur = db.execute('''
-        INSERT INTO CustomFood (riderId, name, brand, calories, protein, carbs, fat, fibre100g, servingG, imageUrl)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO CustomFood (riderId, name, brand, calories, protein, carbs, fat, fibre100g, satFat100g, salt100g, servingG, imageUrl)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', [
         rider_id, name, d.get('brand'),
         d.get('kcal_per_100g'), d.get('protein_per_100g'), d.get('carbs_per_100g'), d.get('fat_per_100g'),
-        d.get('fibre_per_100g'), d.get('serving_g'), d.get('image_url'),
+        d.get('fibre_per_100g'), d.get('sat_fat_per_100g'), d.get('salt_per_100g'), d.get('serving_g'), d.get('image_url'),
     ])
     db.commit()
     return jsonify({'ok': True, 'id': cur.lastrowid}), 201
@@ -1535,12 +1607,12 @@ def update_custom_food(food_id):
         return jsonify({'error': 'name required'}), 400
     db = get_db()
     db.execute('''
-        UPDATE CustomFood SET name=?, brand=?, calories=?, protein=?, carbs=?, fat=?, fibre100g=?, servingG=?, imageUrl=?
+        UPDATE CustomFood SET name=?, brand=?, calories=?, protein=?, carbs=?, fat=?, fibre100g=?, satFat100g=?, salt100g=?, servingG=?, imageUrl=?
         WHERE id=?
     ''', [
         name, d.get('brand'),
         d.get('kcal_per_100g'), d.get('protein_per_100g'), d.get('carbs_per_100g'), d.get('fat_per_100g'),
-        d.get('fibre_per_100g'), d.get('serving_g'), d.get('image_url'), food_id,
+        d.get('fibre_per_100g'), d.get('sat_fat_per_100g'), d.get('salt_per_100g'), d.get('serving_g'), d.get('image_url'), food_id,
     ])
     db.commit()
     return jsonify({'ok': True})
@@ -1562,7 +1634,7 @@ def list_saved_meals():
     result = []
     for m in meals:
         items = query_db(
-            'SELECT id, foodName, calories, protein, carbs, fat, fibre, sugar, servingG, barcode '
+            'SELECT id, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt, servingG, barcode '
             'FROM SavedMealItem WHERE mealId=? ORDER BY id',
             [m['id']],
         )
@@ -1588,12 +1660,12 @@ def create_saved_meal():
     meal_id = cur.lastrowid
     for item in items:
         db.execute('''
-            INSERT INTO SavedMealItem (mealId, foodName, calories, protein, carbs, fat, fibre, sugar, servingG, barcode)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO SavedMealItem (mealId, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt, servingG, barcode)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', [
             meal_id, item['foodName'],
             item.get('calories'), item.get('protein'), item.get('carbs'),
-            item.get('fat'), item.get('fibre'), item.get('sugar'), item.get('servingG'), item.get('barcode'),
+            item.get('fat'), item.get('fibre'), item.get('sugar'), item.get('satFat'), item.get('salt'), item.get('servingG'), item.get('barcode'),
         ])
     db.commit()
     return jsonify({'id': meal_id, 'name': name}), 201
@@ -1625,9 +1697,9 @@ def log_saved_meal(meal_id):
         kcal = (item['calories'] * scale) if item['calories'] else None
         db.execute('''
             INSERT INTO FoodLog
-                (riderId, logDate, barcode, foodName, calories, protein, carbs, fat, fibre, sugar,
+                (riderId, logDate, barcode, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt,
                  servingG, quantity, mealType, source, alcoholUnits)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'saved_meal', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'saved_meal', ?)
         ''', [
             rider_id, date_str, item['barcode'], item['foodName'],
             (item['calories'] * scale) if item['calories'] else None,
@@ -1636,6 +1708,8 @@ def log_saved_meal(meal_id):
             (item['fat']      * scale) if item['fat']      else None,
             (item['fibre']    * scale) if item['fibre']    else None,
             (item['sugar']    * scale) if item['sugar']    else None,
+            (item['satFat']   * scale) if item['satFat'] is not None else None,
+            (item['salt']     * scale) if item['salt']   is not None else None,
             (item['servingG'] * scale) if item['servingG'] else None,
             meal_type, _saved_units(item['foodName'], kcal),
         ])
@@ -1669,12 +1743,12 @@ def copy_day():
     for e in entries:
         db.execute('''
             INSERT INTO FoodLog
-                (riderId, logDate, barcode, foodName, calories, protein, carbs, fat, fibre, sugar, alcoholUnits,
+                (riderId, logDate, barcode, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt, alcoholUnits,
                  servingG, quantity, mealType, source, brand, imageUrl, nutriScoreGrade)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'copied', ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'copied', ?, ?, ?)
         ''', [
             rider_id, to_date, e['barcode'], e['foodName'],
-            e['calories'], e['protein'], e['carbs'], e['fat'], e['fibre'], e['sugar'], e['alcoholUnits'],
+            e['calories'], e['protein'], e['carbs'], e['fat'], e['fibre'], e['sugar'], e['satFat'], e['salt'], e['alcoholUnits'],
             e['servingG'], e['quantity'],
             e['mealType'] if e['mealType'] else 'uncategorised',
             e['brand'], e['imageUrl'], e['nutriScoreGrade'],
@@ -1688,6 +1762,7 @@ def copy_day():
 
 @bp.route('/api/override', methods=['POST'])
 def save_override():
+    """The food card's Save corrections: per-100 g values for a barcode. Fibre, saturated fat and salt it doesn't send stay as they were."""
     d       = request.get_json()
     barcode = (d.get('barcode') or '').strip()
     if not barcode:
@@ -1695,20 +1770,22 @@ def save_override():
     db = get_db()
     db.execute('''
         INSERT INTO FoodOverride
-            (barcode, name, brand, kcal100g, protein100g, carbs100g, fat100g, fibre100g, servingG,
+            (barcode, name, brand, kcal100g, protein100g, carbs100g, fat100g, fibre100g, satFat100g, salt100g, servingG,
              imageUrl, nutriScoreGrade, updatedAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         ON CONFLICT(barcode) DO UPDATE SET
             name=excluded.name, brand=excluded.brand,
             kcal100g=excluded.kcal100g, protein100g=excluded.protein100g,
-            carbs100g=excluded.carbs100g, fat100g=excluded.fat100g, fibre100g=excluded.fibre100g,
+            carbs100g=excluded.carbs100g, fat100g=excluded.fat100g,
+            fibre100g=COALESCE(excluded.fibre100g, fibre100g), satFat100g=COALESCE(excluded.satFat100g, satFat100g),
+            salt100g=COALESCE(excluded.salt100g, salt100g),
             servingG=excluded.servingG, imageUrl=excluded.imageUrl,
             nutriScoreGrade=excluded.nutriScoreGrade, updatedAt=datetime('now')
     ''', [
         barcode, d.get('name'), d.get('brand'),
         d.get('kcal_per_100g'), d.get('protein_per_100g'),
-        d.get('carbs_per_100g'), d.get('fat_per_100g'), d.get('fibre_per_100g'), d.get('serving_g'),
-        d.get('image_url'), d.get('nutri_score_grade'),
+        d.get('carbs_per_100g'), d.get('fat_per_100g'), d.get('fibre_per_100g'), d.get('sat_fat_per_100g'), d.get('salt_per_100g'),
+        d.get('serving_g'), d.get('image_url'), d.get('nutri_score_grade'),
     ])
     db.commit()
     return jsonify({'ok': True})

@@ -161,7 +161,7 @@ def today():
     favs = nu.list_favourites().get_json() if food else []
     g = query_db('SELECT steps FROM GarminDaily WHERE date=?', [d], one=True)
     goal = (query_db('SELECT stepGoal FROM Settings WHERE id=1', one=True) or {'stepGoal': None})['stepGoal'] or 8000
-    eaten = {k: round(sum((e.get(k) or 0) for e in day.get('entries', [])), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre')}
+    eaten = {k: round(sum((e.get(k) or 0) for e in day.get('entries', [])), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre', 'satFat', 'salt')}
     goals = day.get('goals') or {}
     return jsonify({
         'date': d, 'rider': rider['name'],
@@ -1080,7 +1080,8 @@ def sync_nutrition():
     today = tz.today()
     since = (today - timedelta(days=days)).isoformat()
     rows = [dict(r) for r in query_db(
-        'SELECT id, logDate, foodName, calories, protein, carbs, fat, fibre, sugar, alcoholUnits, servingG, quantity, barcode, mealType, source, brand, imageUrl, '
+        'SELECT id, logDate, foodName, calories, protein, carbs, fat, fibre, sugar, satFat, salt, alcoholUnits, servingG, quantity, barcode, mealType, source, '
+        'brand, imageUrl, '
         'nutriScoreGrade, createdAt FROM FoodLog WHERE riderId=? AND logDate>=? ORDER BY createdAt ASC, id ASC', [rid, since])]
     created = {r['id']: r['createdAt'] for r in rows}
     entries = nu._annotate_food_rows([dict(r) for r in rows])

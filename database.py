@@ -1906,6 +1906,21 @@ def _step_34(db):
         db.execute('ALTER TABLE FeedToken ADD COLUMN shareOutNow INTEGER NOT NULL DEFAULT 0')
 
 
+def _step_35(db):
+    """Saturated fat and salt, in grams, wherever a food's figures are kept: satFat and salt on FoodLog, SavedMealItem and FoodFavourite (for
+    the amount logged or saved), satFat100g and salt100g on FoodCache, FoodOverride, CustomFood and SharedFood (per 100 g), and
+    Settings.nutritionSatFatGoal and nutritionSaltGoal, the daily limits (NULL: the UK reference intakes, 20 g and 6 g). NULL is not known,
+    as for fibre. An older Headwind ignores them, and a food it logs or saves has none."""
+    for table, cols in (('FoodLog', ('satFat', 'salt')), ('SavedMealItem', ('satFat', 'salt')), ('FoodFavourite', ('satFat', 'salt')),
+                        ('FoodCache', ('satFat100g', 'salt100g')), ('FoodOverride', ('satFat100g', 'salt100g')),
+                        ('CustomFood', ('satFat100g', 'salt100g')), ('SharedFood', ('satFat100g', 'salt100g')),
+                        ('Settings', ('nutritionSatFatGoal', 'nutritionSaltGoal'))):
+        have = {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}
+        for col in cols:
+            if col not in have:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {col} REAL')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -1982,6 +1997,7 @@ STEPS = (
     (_step_32, False),
     (_step_33, False),
     (_step_34, False),
+    (_step_35, False),
 )
 LATEST = len(STEPS)
 

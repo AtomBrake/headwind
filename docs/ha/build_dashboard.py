@@ -13,7 +13,7 @@ PREFIX = 'bike_tracker'
 B = f'sensor.{PREFIX}_'
 MEALS = [('breakfast', 'Breakfast', 'mdi:coffee'), ('lunch', 'Lunch', 'mdi:food'), ('dinner', 'Dinner', 'mdi:silverware-fork-knife'),
          ('snacks', 'Snacks', 'mdi:cookie'), ('ride_fuel', 'Ride fuel', 'mdi:bike-fast'), ('recovery', 'Recovery', 'mdi:blender')]
-HEX = {'protein': '#facc15', 'carbs': '#38bdf8', 'fat': '#f87171', 'fibre': '#fb923c', 'sugar': '#f472b6', 'alcohol': '#a78bfa', 'kcal': '#fc4c02', 'water': '#60a5fa'}
+HEX = {'protein': '#facc15', 'carbs': '#38bdf8', 'fat': '#f87171', 'fibre': '#fb923c', 'sugar': '#f472b6', 'satfat': '#fbbf24', 'salt': '#2dd4bf', 'alcohol': '#a78bfa', 'kcal': '#fc4c02', 'water': '#60a5fa'}
 
 BG = 'linear-gradient(150deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 55%,rgba(8,20,34,.35) 100%)'
 THEME = 'Frosted Glass Dark'
@@ -452,6 +452,8 @@ return ring(pct, (over && !ref) ? '#f87171' : '{colour}', Math.round(val * 10) /
               macro('Fat', N + 'fat', HEX['fat'], 'fat'),
               macro('Fibre', N + 'fibre', HEX['fibre'], 'fibre'),
               macro('Total sugar', N + 'sugar', HEX['sugar'], 'sugar', reference=True),
+              macro('Saturated fat', N + 'saturated_fat', HEX['satfat'], 'saturated_fat'),
+              macro('Salt', N + 'salt', HEX['salt'], 'salt'),
               macro('Alcohol (week)', N + 'alcohol_week', HEX['alcohol'], 'alcohol', ' units')]
 
     water = cols(bc([N + 'water', N + 'water_progress', N + 'water_goal'], f"""
@@ -565,11 +567,11 @@ return panel('Next calorie change', k(A.saved_goal) + ' now', null, `
     meal_cards = []
     for key, label, icon in MEALS:
         k = f'{N}{key}_'
-        ents = [k + 'calories', k + 'protein', k + 'carbs', k + 'fat', k + 'fibre', k + 'sugar']
+        ents = [k + 'calories', k + 'protein', k + 'carbs', k + 'fat', k + 'fibre', k + 'sugar', k + 'saturated_fat', k + 'salt']
         meal_cards.append({
             'type': 'conditional', 'conditions': [{'condition': 'numeric_state', 'entity': k + 'calories', 'above': 0}],
             'card': cols(bc(ents, f"""
-const kc = n('{k}calories'), p = n('{k}protein'), c = n('{k}carbs'), f = n('{k}fat'), fi = n('{k}fibre'), su = n('{k}sugar');
+const kc = n('{k}calories'), p = n('{k}protein'), c = n('{k}carbs'), f = n('{k}fat'), fi = n('{k}fibre'), su = n('{k}sugar'), sf = n('{k}saturated_fat'), sa = n('{k}salt');
 const tot = (p * 4 + c * 4 + f * 9) || 1;
 const seg = (v, col) => `<div style="width:${{v / tot * 100}}%;background:${{col}}"></div>`;
 return `
@@ -579,7 +581,7 @@ return `
   <div style="flex:1;min-width:0">
     <div style="font-weight:700;font-size:16px">{label}</div>
     <div style="display:flex;height:6px;border-radius:4px;overflow:hidden;margin:7px 0 6px;background:rgba(255,255,255,.08)">${{seg(p * 4, '{HEX['protein']}')}}${{seg(c * 4, '{HEX['carbs']}')}}${{seg(f * 9, '{HEX['fat']}')}}</div>
-    <div style="font-size:12px;color:${{MUTED}}">P ${{fmt(p)}}g · C ${{fmt(c)}}g · F ${{fmt(f)}}g · Fibre ${{fmt(fi, 1)}}g · Total sugar ${{fmt(su, 1)}}g</div></div>
+    <div style="font-size:12px;color:${{MUTED}}">P ${{fmt(p)}}g · C ${{fmt(c)}}g · F ${{fmt(f)}}g · Fibre ${{fmt(fi, 1)}}g · Total sugar ${{fmt(su, 1)}}g · Saturates ${{fmt(sf, 1)}}g · Salt ${{fmt(sa, 1)}}g</div></div>
   <div style="text-align:right"><div style="font-size:24px;font-weight:800;line-height:1">${{fmt(kc)}}</div><div style="font-size:11px;color:${{MUTED}}">kcal</div></div>
 </div>`;""", pad=14), 12)})
     empty = {'type': 'conditional', 'conditions': [{'condition': 'numeric_state', 'entity': eaten, 'below': 1}],
