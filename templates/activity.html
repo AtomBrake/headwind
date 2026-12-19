@@ -568,7 +568,7 @@
     {% endif %}
     {% if charts.elevation %}
     <div class="card">
-      <div class="card-title">{% if charts.heartrate %}<span class="key-elev">Elevation</span> &amp; <span class="key-hr">Heart Rate</span>{% else %}Elevation{% endif %}{% if activity.elevationSource == 'ground' %} <span class="hint">(terrain estimate)</span>{% endif %}</div>
+      <div class="card-title">{% if charts.heartrate %}<span class="key-elev">Elevation</span> &amp; <span class="key-hr">Heart Rate</span>{% else %}Elevation{% endif %}{% if activity.elevationSource == 'ground' %} <span class="hint">(from the map)</span>{% endif %}</div>
       <div class="cbox"><canvas id="elevChart"></canvas></div>
     </div>
     {% endif %}

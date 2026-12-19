@@ -68,21 +68,21 @@ def check_elevations():
     db = get_db()
     setting = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
     if not setting or not setting['elevationCheckOptIn']:
-        flash('Turn on terrain elevation checks in Settings before sending GPS samples to Open-Meteo.', 'error')
+        flash('Turn on Check climbs against the map in Settings first.', 'error')
         return redirect(url_for('settings.index') + '#terrain-elevation')
     rider_id = whose.rider_id()
     if rider_id is None:
-        flash('Set up the owner profile before checking activity elevations.', 'error')
+        flash('There is no athlete to check yet.', 'error')
         return redirect(url_for('import_rides.index'))
     state = elevation.backfill_state(db, rider_id)
     if state['quota_reached']:
-        flash('The daily terrain lookup budget is reached. Remaining activities can be checked tomorrow.', 'error')
+        flash('That\'s as many as can be checked today. Try the rest tomorrow.', 'error')
     elif state['remaining'] and not state['running'] and jobs.enqueue(db, 'elevation_backfill', {'riderId': rider_id}):
-        flash('Checking activity elevations against terrain. This page will show any differences to review.', 'success')
+        flash('Checking climbs against the map. Any that look wrong will be listed here.', 'success')
     elif state['running']:
-        flash('The terrain check is already running.', 'success')
+        flash('Already checking.', 'success')
     else:
-        flash('There are no unchecked activities with an eligible GPS track.', 'success')
+        flash('Every activity with a GPS track has been checked.', 'success')
     return redirect(url_for('import_rides.index') + '#terrain-elevation')
 
 

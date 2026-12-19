@@ -80,7 +80,7 @@ Lifetime totals, a 12-week chart, your goals and your recent activities. **Sync*
 <img src="docs/screenshots/dashboard.jpg" alt="Dashboard" width="900">
 
 ### Activity detail
-A map with wind, direction and distance markers, and charts of elevation, heart rate, speed or pace, power and cadence against distance or time. Each page fits its sport (splits for a run, SWOLF for a pool swim, each run of a ski day, and a bike park or ski day's lifts left out of its time, climb and speed), with the weather at the start, a headwind or tailwind call, and a ranking against every other time you've done the same route.
+A map with wind, direction and distance markers, and charts of elevation, heart rate, speed or pace, power and cadence against distance or time. Each page fits its sport (splits for a run, SWOLF for a pool swim, each run of a ski day, and a bike park or ski day's lifts left out of its time, climb and speed), with the weather at the start, a headwind or tailwind call, and a ranking against every other time you've done the same route. If you like, Headwind checks each activity's climb against the height of the ground along it and offers the ground's heights where a barometer drifted or nothing was recorded.
 
 <img src="docs/screenshots/ride-detail.jpg" alt="Ride detail" width="900">
 

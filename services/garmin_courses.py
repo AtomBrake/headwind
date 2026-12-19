@@ -47,7 +47,7 @@ def _course_id(got):
     return str(int(cid))
 
 
-def gpx(row, db=None):
+def gpx(row):
     """The route as a GPX track: its own line, or its waypoints joined up, with heights looked up as the GPX export does."""
     import json
     from routes.route_builder import _fetch_elevation_m, _track_gpx
@@ -55,7 +55,7 @@ def gpx(row, db=None):
         track = json.loads(row['track'])
     else:
         wps = json.loads(row['waypoints'] or '[]')
-        eles = _fetch_elevation_m(wps, db=db)
+        eles = _fetch_elevation_m(wps)
         track = [[w['lat'], w['lng'], eles[i] if i < len(eles) else None] for i, w in enumerate(wps)]
     return _track_gpx(row['name'], track)
 
@@ -74,7 +74,7 @@ def send(db, api, route_id):
         raise LookupError(route_id)
     if row['source'] == 'garmin':
         raise FromGarmin(row['sourceId'])
-    text = gpx(row, db=db)
+    text = gpx(row)
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, _file_name(row['name']))
         with open(path, 'w', encoding='utf-8') as f:

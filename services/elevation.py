@@ -1,4 +1,11 @@
-"""Terrain-based elevation checks and rider-approved corrections."""
+"""Terrain-based elevation checks and rider-approved corrections.
+
+Only route builder lookups (planner GPX export, Garmin courses) pass no db and so don't count against MAX_DAILY_REQUESTS: that budget is for
+the activity checks, which can ask for thousands of points, and a big check must not leave route exports without heights.
+
+A check that finds nothing keeps nothing but its row. A flagged one keeps the terrain profile in streams['altitudeGround'] until it's applied
+(then it's streams['altitude'], and the recording is in streams['altitudeRecorded'] for undo) or dismissed. Neither extra stream goes to
+friends (EXTRA_STREAMS, routes/friends.py feed)."""
 import json
 import logging
 import math
@@ -28,10 +35,32 @@ class ElevationQuotaExceeded(ElevationLookupError):
     """The conservative per-day request budget has been reached."""
 
 
+class NotComparable(ValueError):
+    """This activity can't be compared with terrain, and asking again won't change that: it's skipped, not retried."""
+
+
+EXTRA_STREAMS = ('altitudeGround', 'altitudeRecorded')
+
+
+def without_extra_streams(streams_json):
+    """Streams JSON text without EXTRA_STREAMS, for what leaves this server. The text unchanged when it has neither (the usual case)."""
+    if not streams_json or not any(f'"{k}"' in streams_json for k in EXTRA_STREAMS):
+        return streams_json
+    try:
+        streams = json.loads(streams_json)
+    except (TypeError, ValueError):
+        return streams_json
+    if not isinstance(streams, dict):
+        return streams_json
+    for k in EXTRA_STREAMS:
+        streams.pop(k, None)
+    return json.dumps(streams, separators=(',', ':'))
+
+
 def ensure_schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS ActivityElevationCheck (
         activityId TEXT PRIMARY KEY,
-        status     TEXT NOT NULL,              -- review | checked | dismissed | applied | error
+        status     TEXT NOT NULL,              -- review | checked | dismissed | applied | error (retried) | skipped (can't be compared)
         result     TEXT,                       -- comparison metrics and reasons, not coordinates
         error      TEXT,
         checkedAt  TEXT DEFAULT (datetime('now'))
@@ -203,25 +232,25 @@ def _interpolate(x, points):
 def _terrain_report(streams, hider, db=None):
     coords = _coordinates(streams)
     if len(coords) < 2 or any(not isinstance(p, (list, tuple)) or len(p) < 2 for p in coords):
-        raise ValueError('This activity has no usable GPS track')
+        raise NotComparable('No usable GPS track')
     coords = [(float(p[0]), float(p[1])) for p in coords]
     if any(not (math.isfinite(lat) and math.isfinite(lng) and -90 <= lat <= 90 and -180 <= lng <= 180) for lat, lng in coords):
-        raise ValueError('This activity has invalid GPS coordinates')
+        raise NotComparable('The GPS track has impossible positions')
     distances = _distances(coords, streams)
     samples = _sample_track(coords, distances)
     if len(samples) < 2:
-        raise ValueError('This activity’s GPS track is too short to compare')
+        raise NotComparable('The GPS track is too short to compare')
 
     visible = [(d, p) for d, p in samples if not hider or not hider.inside(*p)]
     if len(visible) < 2:
-        raise ValueError('All terrain sample points fall inside privacy zones')
+        raise NotComparable('The whole track is inside your privacy zones')
     dem = fetch_elevation_m([{'lat': p[0], 'lng': p[1]} for _, p in visible], db=db)
     known = [(d, float(z)) for (d, _), z in zip(visible, dem) if isinstance(z, (int, float)) and math.isfinite(z)]
     if len(known) < 2:
-        raise ElevationLookupError('Terrain data was available for fewer than two points')
+        raise NotComparable('There is no terrain data for this track')
     coverage = len(known) / len(visible)
     if coverage < MIN_TERRAIN_COVERAGE:
-        raise ElevationLookupError(f'Terrain data covered only {round(coverage * 100)}% of visible samples; at least 80% is needed')
+        raise NotComparable(f'Terrain data covers only {round(coverage * 100)}% of the track; at least 80% is needed')
 
     ground = [_interpolate(d, known) for d in distances]
     recorded_raw = (streams.get('altitude') or {}).get('data') or []
@@ -278,23 +307,23 @@ def inspect(db, activity_id, rider_id):
     if not row:
         return None
     if not _eligible_sport(row['sportType']):
-        raise ValueError('Terrain checks are not available for water or virtual activities')
+        raise NotComparable('Terrain checks are not available for water or virtual activities')
     streams = json.loads(row['streams'] or '{}')
     zones = db.execute('SELECT lat, lng, radiusM, bearing, shift FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchall()
     try:
         result, ground = _terrain_report(streams, privacy_zones.Hider(zones), db=db)
     except ElevationQuotaExceeded:
         raise
-    except ElevationLookupError as exc:
-        db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
-                      VALUES (?, 'error', NULL, ?, datetime('now'))
-                      ON CONFLICT(activityId) DO UPDATE SET status='error', result=NULL, error=excluded.error, checkedAt=excluded.checkedAt''',
-                   [activity_id, str(exc)])
-        db.commit()
+    except (ElevationLookupError, NotComparable) as exc:
+        # 'error' (the lookup failed) is tried again by the next check; 'skipped' (this track can't be compared) isn't
+        _record_failure(db, activity_id, 'skipped' if isinstance(exc, NotComparable) else 'error', str(exc))
         raise
-    streams['altitudeGround'] = {'data': [round(v, 1) for v in ground]}
-    _streams.save(db, activity_id, streams)
     status = 'review' if result['reasons'] else 'checked'
+    if status == 'review':
+        streams['altitudeGround'] = {'data': [round(v, 1) for v in ground]}
+        _streams.save(db, activity_id, streams)
+    elif streams.pop('altitudeGround', None) is not None:                  # from an earlier check that flagged it
+        _streams.save(db, activity_id, streams)
     db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
                   VALUES (?, ?, ?, NULL, datetime('now'))
                   ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=excluded.result, error=NULL, checkedAt=excluded.checkedAt''',
@@ -303,10 +332,20 @@ def inspect(db, activity_id, rider_id):
     return {'status': status, **result}
 
 
+def _record_failure(db, activity_id, status, error):
+    db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
+                  VALUES (?, ?, NULL, ?, datetime('now'))
+                  ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=NULL, error=excluded.error, checkedAt=excluded.checkedAt''',
+               [activity_id, status, error])
+    db.commit()
+
+
 def _pending_rows(db, rider_id):
     candidates = db.execute(f'''SELECT a.id, a.sportType, a.startDateLocal, a.name, a.riderId
                                 FROM Activity a
-                                WHERE a.riderId=? AND {_streams.has_sql('a', 'latlng')}
+                                WHERE a.riderId=? AND (EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id AND t.minLat IS NOT NULL)
+                                       OR (NOT EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id)
+                                           AND {_streams.has_sql('a', 'latlng')}))
                                   AND NOT EXISTS (SELECT 1 FROM ActivityElevationCheck c
                                                   WHERE c.activityId=a.id AND c.status!='error')
                                 ORDER BY a.startDateLocal DESC''', [rider_id]).fetchall()
@@ -323,10 +362,12 @@ def backfill_state(db, rider_id):
                         [rider_id]).fetchone()[0]
     errors = db.execute("SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId WHERE a.riderId=? AND c.status='error'",
                         [rider_id]).fetchone()[0]
+    skipped = db.execute("SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId WHERE a.riderId=? AND c.status='skipped'",
+                         [rider_id]).fetchone()[0]
     today = datetime.now(timezone.utc).date().isoformat()
     usage = db.execute('SELECT requests FROM ElevationRequestDay WHERE day=?', [today]).fetchone()
     requests_today = usage['requests'] if usage else 0
-    return {'remaining': remaining, 'review': review, 'errors': errors, 'done': progress.get('done', 0),
+    return {'remaining': remaining, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
             'requests_today': requests_today, 'quota_reached': requests_today >= MAX_DAILY_REQUESTS,
             'failed': progress.get('failed', 0), 'running': bool(job and job['state'] in ('queued', 'running'))}
 
@@ -344,14 +385,8 @@ def backfill_missing(db, rider_id, pause=0.15, on_each=None):
         except ElevationQuotaExceeded:
             log.info('Terrain backfill paused after reaching its daily request budget')
             break
-        except (ValueError, ElevationLookupError) as exc:
+        except (NotComparable, ElevationLookupError) as exc:              # inspect has recorded it
             log.warning('Terrain check failed for activity %s: %s', row['id'], exc)
-            if not isinstance(exc, ElevationLookupError):
-                db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, error, checkedAt)
-                              VALUES (?, 'error', ?, datetime('now'))
-                              ON CONFLICT(activityId) DO UPDATE SET status='error', error=excluded.error, checkedAt=excluded.checkedAt''',
-                           [row['id'], str(exc)])
-                db.commit()
             failed += 1
         if on_each:
             on_each(done, failed)
@@ -384,9 +419,16 @@ def for_activity(db, activity_id, rider_id):
 
 
 def dismiss(db, activity_id, rider_id):
-    return db.execute("""UPDATE ActivityElevationCheck SET status='dismissed' WHERE activityId=?
-                         AND EXISTS (SELECT 1 FROM Activity WHERE id=? AND riderId=?) AND status='review'""",
-                      [activity_id, activity_id, rider_id]).rowcount == 1
+    """Keep the recorded elevation: the check is answered and its terrain profile dropped. Commits."""
+    if db.execute("""UPDATE ActivityElevationCheck SET status='dismissed' WHERE activityId=?
+                     AND EXISTS (SELECT 1 FROM Activity WHERE id=? AND riderId=?) AND status='review'""",
+                  [activity_id, activity_id, rider_id]).rowcount != 1:
+        return False
+    streams = _streams.load(db, activity_id)
+    if streams.pop('altitudeGround', None) is not None:
+        _streams.save(db, activity_id, streams)
+    db.commit()
+    return True
 
 
 def apply(db, activity_id, rider_id):
@@ -407,6 +449,7 @@ def apply(db, activity_id, rider_id):
         if recorded is not None:
             streams['altitudeRecorded'] = streams['altitude']
         streams['altitude'] = {**(streams.get('altitude') or {}), 'data': ground}
+        streams.pop('altitudeGround', None)                              # it's the altitude now; revert puts it back
         _streams.save(db, activity_id, streams)
         db.execute("""UPDATE Activity SET elevationGainRecorded=totalElevationGain, totalElevationGain=?, elevationSource='ground'
                       WHERE id=? AND riderId=?""", [result['ground_gain_m'], activity_id, rider_id])
@@ -424,9 +467,10 @@ def revert(db, activity_id, rider_id):
         return False
     streams = _streams.load(db, activity_id)
     recorded = streams.pop('altitudeRecorded', None)
-    if recorded is None:
-        streams.pop('altitude', None)
-    else:
+    ground = streams.pop('altitude', None)
+    if ground and (ground.get('data') if isinstance(ground, dict) else None):
+        streams['altitudeGround'] = {'data': ground['data']}             # the suggestion stands again, to apply or dismiss
+    if recorded is not None:
         streams['altitude'] = recorded
     _streams.save(db, activity_id, streams)
     db.execute("""UPDATE Activity SET totalElevationGain=elevationGainRecorded, elevationGainRecorded=NULL, elevationSource='recorded'

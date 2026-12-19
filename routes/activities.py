@@ -431,8 +431,8 @@ def apply_elevation(rid):
     except ValueError as exc:
         abort(409, str(exc))
     if not changed:
-        abort(409, 'There is no terrain correction awaiting review')
-    flash('Terrain elevation applied. The recorded values are kept and can be restored.', 'success')
+        abort(409, 'There is no map climb waiting for an answer')
+    flash('Using the ground\'s heights. What was recorded is kept.', 'success')
     return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
 
 
@@ -441,8 +441,8 @@ def keep_elevation(rid):
     """Dismiss a terrain suggestion without changing recorded values."""
     from services import elevation
     if not elevation.dismiss(get_db(), rid, whose.rider_id()):
-        abort(409, 'There is no terrain suggestion awaiting review')
-    flash('Recorded elevation kept.', 'success')
+        abort(409, 'There is no map climb waiting for an answer')
+    flash('Kept what was recorded.', 'success')
     return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
 
 
@@ -451,8 +451,8 @@ def revert_elevation(rid):
     """Restore the activity's original altitude stream and recorded climb."""
     from services import elevation
     if not elevation.revert(get_db(), rid, whose.rider_id()):
-        abort(409, 'This activity has no terrain correction to undo')
-    flash('Recorded elevation restored.', 'success')
+        abort(409, 'This activity already has its recorded heights')
+    flash('Back to the recorded heights.', 'success')
     return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
 
 
@@ -963,7 +963,7 @@ def _recording(row, label, t0):
         span = times[-1] if times else row.get('elapsedTime') or 0
         track_t = [round((offset + span * k / max(1, len(track) - 1)) / 60, 2) for k in range(len(track))]
     return {'label': label, 'source': source_label(row), 'row': row, 'start': start, 'offset': offset, 'gps_points': len(coords),
-            'coords': track, 'coord_t': track_t, 'series': series, 'streams': sorted(k for k in streams if k not in ('latlng',))}
+            'coords': track, 'coord_t': track_t, 'series': series, 'streams': sorted(k for k in streams if k not in ('latlng', 'altitudeGround', 'altitudeRecorded'))}
 
 
 @bp.route('/<rid>/duplicate')

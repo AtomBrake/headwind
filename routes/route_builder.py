@@ -11,10 +11,12 @@ log = logging.getLogger(__name__)
 bp = Blueprint('route_builder', __name__, url_prefix='/planner')
 whose.hide_leftovers(bp, route_id='PlannedRoute', rid='Activity')     # a leftover athlete's route or activity: 404
 
-def _fetch_elevation_m(waypoints, db=None):
+def _fetch_elevation_m(waypoints):
+    """Heights for a GPX export or a Garmin course. Outside the activity checks' daily budget (services/elevation.py): a route is a few
+    hundred points at most, and the person is waiting for it."""
     from services.elevation import ElevationLookupError, fetch_elevation_m
     try:
-        return fetch_elevation_m(waypoints, db=db)
+        return fetch_elevation_m(waypoints)
     except ElevationLookupError:
         log.warning('Route elevation lookup failed', exc_info=True)
         return [None] * len(waypoints)
@@ -207,7 +209,7 @@ def export_current():
     waypoints = data.get('waypoints') or []
     if len(waypoints) < 2:
         return jsonify({'error': 'Need at least 2 waypoints'}), 400
-    elevations = _fetch_elevation_m(waypoints, db=get_db())
+    elevations = _fetch_elevation_m(waypoints)
     return _gpx_response(name, _build_gpx(name, waypoints, elevations))
 
 
@@ -219,5 +221,5 @@ def export_saved(route_id):
     if row['track']:
         return _gpx_response(row['name'], _track_gpx(row['name'], json.loads(row['track'])))
     waypoints = json.loads(row['waypoints'] or '[]')
-    elevations = _fetch_elevation_m(waypoints, db=get_db())
+    elevations = _fetch_elevation_m(waypoints)
     return _gpx_response(row['name'], _build_gpx(row['name'], waypoints, elevations))
