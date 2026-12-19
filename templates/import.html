@@ -242,7 +242,8 @@
     {% elif terrain_state.remaining %}{{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }} not checked yet.
     {% else %}Every activity with a GPS track has been checked.{% endif %}
     {% if terrain_state.skipped %}{{ terrain_state.skipped }} couldn't be checked (a track too short, or all in your privacy zones).{% endif %}
-    Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.
+    {% if terrain_state.source == 'glo30' %}Checking looks up a point every 90 m or so of each track in the terrain kept on this server,
+    downloading any square it needs first.{% else %}Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.{% endif %}
     <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Settings</a>
   </p>
   {% for c in terrain_pending %}
@@ -250,7 +251,7 @@
     <span style="flex:1; min-width:14rem;">
       <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.name or 'Activity' }}</a>
       {% if c.status == 'error' %}
-      <br><span style="color:var(--danger);" title="{{ c.error }}">Open-Meteo didn't answer for this one. <strong>Check</strong> tries it again.</span>
+      <br><span style="color:var(--danger);" title="{{ c.error }}">{{ 'The terrain for this one couldn\'t be downloaded.' if terrain_state.source == 'glo30' else 'Open-Meteo didn\'t answer for this one.' }} <strong>Check</strong> tries it again.</span>
       {% else %}
       <br><span style="color:var(--text-muted);">Climb:</span>
       {{ c.result.recorded_gain_m | fmt_elev if c.result.recorded_gain_m is not none else 'not recorded' }}

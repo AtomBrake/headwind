@@ -138,6 +138,11 @@ def index():
             db.execute('UPDATE Settings SET tempUnit=? WHERE id=1', [form['tempUnit']])
         if 'elevationCheckOptInShown' in form:
             db.execute('UPDATE Settings SET elevationCheckOptIn=? WHERE id=1', [1 if form.get('elevationCheckOptIn') else 0])
+            from services import elevation
+            if form.get('terrainSource') in elevation.SOURCES:
+                db.execute('UPDATE Settings SET terrainSource=? WHERE id=1', [form['terrainSource']])
+            was_on = bool(current and current['elevationCheckOptIn'] and 'terrainSource' in current.keys() and current['terrainSource'] == 'glo30')
+            fetch_squares = bool(form.get('elevationCheckOptIn')) and form.get('terrainSource') == 'glo30' and not was_on     # just turned on
         if 'favouritesShown' in form:                   # the Display card, the only form with it: no box ticked posts no favourite
             from services import favourites
             favourites.save(db, request.form.getlist('favourite'))
@@ -154,6 +159,8 @@ def index():
             db.execute('UPDATE Settings SET timeZone=? WHERE id=1', [zone if tz.valid(zone) else None])
             tz.forget()
         db.commit()
+        if 'elevationCheckOptInShown' in form and fetch_squares:
+            _queue_squares(db)
         if current and (current['units'] or 'imperial') != units:     # the "looks wrong" reasons are stored as text: re-word them in the new units
             from flask import g
             from services import sanity
@@ -189,7 +196,7 @@ def index():
     from services import contacts, favourites, features, mail, notify, periods, privacy_zones, whose
     rid = whose.rider_id()
     email_cfg = mail.config(get_db(), row=s)
-    return render_template('settings.html', s=s, openai_models=OPENAI_MODELS, zones=tz.names(), server_zone=tz.server_zone_name(),
+    return render_template('settings.html', terrain=_terrain_state(s), s=s, openai_models=OPENAI_MODELS, zones=tz.names(), server_zone=tz.server_zone_name(),
                            claude_models=CLAUDE_MODELS, garmin_on=garmin.connected(s),
                            current_username=current_username, min_password=credentials.MIN_PASSWORD, build=build,
                            app_version=__version__, release_channel=release_channel(s), release_channels=versions.CHANNELS,
@@ -316,6 +323,51 @@ def save_features():
     flash('Features saved: ' + ('everything is on.' if not eff else ', '.join(features.BY_KEY[n].label for n in features.NAMES if n in eff)
                                 + ' turned off.'), 'success')
     return redirect('/settings#features')
+
+
+def _terrain_state(s):
+    """The Check climbs card: where heights come from, and the squares on this server (count, size, a download under way: the last
+    dem_tiles job, as only one runs at a time)."""
+    from services import dem_tiles, downloads, elevation, jobs
+    st = dem_tiles.status()
+    job = jobs.last(get_db(), 'dem_tiles')
+    source = s['terrainSource'] if s and 'terrainSource' in s.keys() and s['terrainSource'] in elevation.SOURCES else elevation.SOURCES[0]
+    return {'source': source, 'count': st['count'], 'size': downloads.size_text(st['bytes']) if st['bytes'] else None,
+            'sea': st['sea'], 'partial': st['partial'], 'job': job, 'progress': (job or {}).get('progress') or {},
+            'running': bool(job and job['state'] in ('queued', 'running')), 'attribution': dem_tiles.ATTRIBUTION}
+
+
+def _queue_squares(db):
+    """Download, in the background, the terrain squares the owner's unchecked activities need (routes/tasks.py _dem_tiles)."""
+    from services import jobs, whose
+    rid = whose.rider_id()
+    if rid is not None and jobs.enqueue(db, 'dem_tiles', {'riderId': rid}):
+        flash('Downloading the terrain squares your activities pass through. This page says how far it has got.', 'success')
+
+
+@bp.route('/terrain/download', methods=['POST'])
+def terrain_download():
+    """Download now any squares still missing (the Settings card's button, after a failed or interrupted download)."""
+    from services import elevation
+    db = get_db()
+    row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
+    if not row or not row['elevationCheckOptIn'] or elevation.terrain_source(db) != 'glo30':
+        flash('Turn on Check climbs against the map with the terrain kept on this server first.', 'error')
+    else:
+        _queue_squares(db)
+    return redirect('/settings#terrain-elevation')
+
+
+@bp.route('/terrain/clear', methods=['POST'])
+def terrain_clear():
+    """Delete the downloaded squares (services/dem_tiles.clear). Checks needing them download them again."""
+    from services import dem_tiles, jobs
+    if jobs.active(get_db(), 'dem_tiles'):
+        flash('The squares are downloading. Delete them once that has finished.', 'error')
+    else:
+        n = dem_tiles.clear()
+        flash(f'Deleted {n} terrain square{"s" if n != 1 else ""}.', 'success')
+    return redirect('/settings#terrain-elevation')
 
 
 @bp.route('/address', methods=['POST'])

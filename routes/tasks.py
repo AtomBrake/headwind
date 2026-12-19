@@ -77,6 +77,32 @@ def _elevation_backfill(job):
                                on_each=lambda done, failed: jobs.progress(db, job['id'], done=done, failed=failed))
 
 
+@jobs.handler('dem_tiles')
+def _dem_tiles(job):
+    """Download the Copernicus terrain squares (services/dem_tiles.py) the athlete's unchecked activities pass through, so the checks then
+    run from this server. Queued when Settings picks the GLO-30 source; started again by the card's button after a failure. A square left
+    part-way carries on from where it stopped."""
+    from services import dem_tiles, elevation
+    rider_id = job['args'].get('riderId')
+    if not isinstance(rider_id, int):
+        raise ValueError('Terrain download job has no rider')
+    db = get_db()
+
+    def wanted():
+        row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
+        return bool(row and row['elevationCheckOptIn']) and elevation.terrain_source(db) == 'glo30'
+    if not wanted():
+        return
+    from services import tracks
+    tracks.fill(db)                                                     # the summaries needed() reads, for any activity still without one
+    keys = dem_tiles.needed(db, rider_id)
+    jobs.progress(db, job['id'], done=0, failed=0, total=len(dem_tiles.missing(keys)), squares=len(keys))
+    done, failed = dem_tiles.ensure(keys, keep_going=wanted,
+                                    on_each=lambda d, f, total: jobs.progress(db, job['id'], done=d, failed=f, total=total))
+    if failed:
+        raise RuntimeError(f'{failed} terrain square{"s" if failed != 1 else ""} could not be downloaded; the next try carries on')
+
+
 @bp.route('/tasks/job/<int:job_id>')
 def job_events(job_id):
     """A queued job (services/jobs.py) for the page following it: {state, error, events from ?since=, next}. static/js/app.js followJob polls it."""
