@@ -31,6 +31,7 @@ async function startUpload() {
   const fd = new FormData();
   fd.append('zipfile', chosenFile);
   fd.append('importPhotos', document.getElementById('optPhotos').checked ? '1' : '0');
+  fd.append('importVideos', document.getElementById('optVideos').checked ? '1' : '0');
   fd.append('importSegments', document.getElementById('optSegments').checked ? '1' : '0');
   fd.append('importRoutes', document.getElementById('optRoutes').checked ? '1' : '0');
   fd.append('keepExport', document.getElementById('optKeep').checked ? '1' : '0');
@@ -47,6 +48,7 @@ async function importAgain(riderId, btn) {
   uploadBtn.disabled = true;
   const fd = new FormData();
   fd.append('importPhotos', document.getElementById('optPhotos').checked ? '1' : '0');
+  fd.append('importVideos', document.getElementById('optVideos').checked ? '1' : '0');
   fd.append('importSegments', document.getElementById('optSegments').checked ? '1' : '0');
   fd.append('importRoutes', document.getElementById('optRoutes').checked ? '1' : '0');
   document.getElementById('progressCard').style.display = 'block';
@@ -141,6 +143,8 @@ function handleEvent(d) {
       (d.bikes_filled ? `<br><span style="color:var(--text-muted)">${d.bikes_filled} rides put on their Strava bike</span>` : '') +
       (d.bikes_to_match ? `<br><a href="${d.bikes_url}" style="color:var(--accent)">${d.bikes_to_match} bike${d.bikes_to_match === 1 ? '' : 's'} from Strava to match to yours</a>` : '') +
       (d.photos ? `<br><span style="color:var(--text-muted)">${d.photos} photo${d.photos === 1 ? '' : 's'} added</span>` : '') +
+      (d.videos ? `<br><span style="color:var(--text-muted)">${d.videos} video${d.videos === 1 ? '' : 's'} added</span>` : '') +
+      (d.videos_missing ? `<br><span style="color:var(--text-muted)">${d.videos_missing} video${d.videos_missing === 1 ? '' : 's'} named in activities.csv ${d.videos_missing === 1 ? 'is' : 'are'} not in the zip, so ${d.videos_missing === 1 ? 'it wasn\'t' : 'they weren\'t'} added</span>` : '') +
       (d.photos_missing ? `<br><span style="color:var(--text-muted)">${d.photos_missing} photo${d.photos_missing === 1 ? '' : 's'} named in activities.csv ${d.photos_missing === 1 ? 'is' : 'are'} not in the zip (Strava leaves some out), so ${d.photos_missing === 1 ? 'it wasn\'t' : 'they weren\'t'} added</span>` : '') +
       (d.commutes ? `<br><span style="color:var(--text-muted)">${d.commutes} activit${d.commutes === 1 ? 'y' : 'ies'} ticked as a commute</span>` : '') +
       (d.segments_created !== undefined ? `<br><a href="/segments" style="color:var(--accent)">${d.segments_created} segment${d.segments_created === 1 ? '' : 's'} created</a>` +

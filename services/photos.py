@@ -5,7 +5,11 @@ portrait shot doesn't come out on its side. Before it goes, the EXIF places the 
 when that's near the track, or else at the point of the track where the athlete was when it was taken. The row keeps that point (lat, lng, and
 placedBy: 'exif', 'time', or 'manual' for one put there by hand, upstream's words), and takenAt; a GPS position away from the track isn't kept. Each gets a full-size copy (`act_<hex>.jpg`, up to FULL px) and a thumbnail (`act_<hex>_t.jpg`).
 A picture that came from somewhere else keeps where it came from in sourceKey (a Strava export's 'media/<uuid>.jpg'), so importing the same
-export again adds nothing twice."""
+export again adds nothing twice.
+
+A video (from a Strava export: save_video) is a row here too, `act_<hex>.mp4`, so it is ordered, captioned, pinned by hand, moved, binned,
+backed up and deleted with the photos. It is kept as it came, with no thumbnail: Strava has already re-encoded it (H.264, which every browser
+plays) and dropped where it was taken, and Headwind has no video encoder. It has no time either, so it goes on the map only by hand."""
 import io
 import logging
 import math
@@ -18,8 +22,10 @@ from services import limits
 
 log = logging.getLogger(__name__)
 
-_NAME_RE = re.compile(r'^act_[a-f0-9]{12}(_t)?\.jpg$')
+_NAME_RE = re.compile(r'^act_[a-f0-9]{12}(?:(_t)?\.jpg|\.mp4)$')
 MAX_BYTES = 25 * 1024 * 1024
+MAX_VIDEO_BYTES = 200 * 1024 * 1024                     # Strava's are 30 s at most: under 25 MB in a real export
+VIDEO_EXTENSIONS = ('.mp4',)
 FULL = 1600
 THUMB = 360
 PHOTO_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
@@ -58,6 +64,15 @@ def valid_name(name):
 
 def thumb_name(name):
     return name[:-4] + '_t.jpg'
+
+
+def is_video(name):
+    return (name or '').endswith('.mp4')
+
+
+def files_of(name):
+    """The files a row's filename stands for: a picture and its thumbnail, or a video on its own."""
+    return [name] if is_video(name) else [name, thumb_name(name)]
 
 
 def have(db, source_key):
@@ -282,22 +297,84 @@ _PLACE_BOXES = (b'\xa9xyz', b'loci')                    # QuickTime's ISO 6709 t
 _HOLDS_META = (b'moov', b'trak', b'udta')
 
 
+def _boxes(data, start, end):
+    """(type, start, where its contents start, end) of each MP4 box from start to end. Stops at one whose size doesn't fit."""
+    i = start
+    while i + 8 <= end:
+        size, kind = int.from_bytes(data[i:i + 4], 'big'), bytes(data[i + 4:i + 8])
+        head = 8
+        if size == 1 and i + 16 <= end:
+            size, head = int.from_bytes(data[i + 8:i + 16], 'big'), 16
+        elif size == 0:
+            size = end - i
+        if size < head or i + size > end:
+            return
+        yield kind, i, i + head, i + size
+        i += size
+
+
+def _scrub_location(out, start=0, end=None):
+    """Take out of an MP4 (a bytearray, changed in place) any place it says it was taken, so no box changes size and it still plays: a
+    ©xyz or loci box becomes a 'free' one (which players skip) full of zeros, and the ISO 6709 text Apple keeps under meta/ilst
+    (com.apple.quicktime.location.ISO6709) has its digits zeroed. Looks where metadata lives: moov, each trak, their udta and meta.
+    Strava's videos have none of these."""
+    end = len(out) if end is None else end
+    for kind, a, body, b in _boxes(out, start, end):
+        if kind in _PLACE_BOXES:
+            out[a + 4:a + 8] = b'free'
+            out[body:b] = bytes(b - body)
+        elif kind in _HOLDS_META:
+            _scrub_location(out, body, b)
+        elif kind == b'meta':                           # ISO's is a full box (4 bytes of version and flags first), QuickTime's isn't
+            full = bytes(out[body + 4:body + 8]) != b'hdlr' and bytes(out[body + 8:body + 12]) == b'hdlr'
+            _scrub_location(out, body + 4 if full else body, b)
+        elif kind == b'ilst':
+            out[a:b] = _ISO6709.sub(lambda m: bytes(48 if 49 <= c <= 57 else c for c in m.group(0)), bytes(out[a:b]))
+
+
+def save_video(db, activity_id, data, db_path, caption=None, source_key=None, position=0):
+    """Store a video on an activity, as it came (see the module's note) but for where it was taken. Returns the new filename, or None when
+    this source_key is already here. Raises ValueError for something that isn't an MP4. Does not commit."""
+    if source_key and have(db, source_key):
+        return None
+    if len(data) > MAX_VIDEO_BYTES:
+        raise ValueError('that video is too large')
+    kinds = [k for k, _, _, _ in _boxes(data, 0, len(data))]
+    if not kinds or kinds[0] != b'ftyp' or b'moov' not in kinds:
+        raise ValueError('that does not look like an MP4 video')
+    name = f'act_{secrets.token_hex(6)}.mp4'
+    out = bytearray(data)
+    _scrub_location(out)
+    with open(os.path.join(photo_dir(db_path), name), 'wb') as f:
+        f.write(out)
+    db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position) VALUES (?,?,?,?,?)',
+               [str(activity_id), name, (caption or '').strip()[:MAX_CAPTION] or None, source_key, position])
+    return name
+
+
 def next_position(db, activity_id):
     """Where a photo added now goes: after the ones already on the activity."""
     return db.execute('SELECT COALESCE(MAX(position), -1) + 1 FROM ActivityPhoto WHERE activityId=?', [str(activity_id)]).fetchone()[0]
 
 
-def for_activity(db, activity_id):
-    return db.execute('SELECT id, filename, caption, lat, lng, placedBy FROM ActivityPhoto WHERE activityId=? ORDER BY position, id',
-                      [str(activity_id)]).fetchall()
+def for_activity(db, activity_id, videos=True):
+    """The activity's photos, in order, and its videos among them unless videos=False."""
+    return db.execute('SELECT id, filename, caption, lat, lng, placedBy FROM ActivityPhoto WHERE activityId=?'
+                      + ('' if videos else " AND filename NOT LIKE '%.mp4'") + ' ORDER BY position, id', [str(activity_id)]).fetchall()
 
 
 def reorder(db, activity_id, ids):
-    """Put an activity's photos in this order (their ids, every one exactly once): position 0, 1, 2… The first is the activity's cover. Raises
-    ValueError for a list that isn't every photo once (one added or deleted meanwhile, or another activity's). Does not commit."""
-    have = [r[0] for r in db.execute('SELECT id FROM ActivityPhoto WHERE activityId=?', [str(activity_id)])]
-    if not isinstance(ids, list) or not all(type(i) is int for i in ids) or sorted(ids) != sorted(have):
+    """Put an activity's photos in this order (their ids, every one exactly once, its videos with them or not): position 0, 1, 2… The first is
+    the activity's cover. Raises ValueError for a list that isn't every photo once (one added or deleted meanwhile, or another activity's).
+    Does not commit."""
+    rows = db.execute('SELECT id, filename FROM ActivityPhoto WHERE activityId=? ORDER BY position, id', [str(activity_id)]).fetchall()
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids):
         raise ValueError("ids must list every photo of the activity exactly once")
+    if sorted(ids) != sorted(r[0] for r in rows):
+        if sorted(ids) != sorted(r[0] for r in rows if not is_video(r[1])):
+            raise ValueError("ids must list every photo of the activity exactly once")
+        given = iter(ids)                               # the photos only (the app doesn't show videos): the videos keep their places
+        ids = [r[0] if is_video(r[1]) else next(given) for r in rows]
     db.executemany('UPDATE ActivityPhoto SET position=? WHERE id=?', list(enumerate(ids)))
 
 
@@ -312,7 +389,7 @@ def _remove_files(db_path, names):
     d = photo_dir(db_path)
     for name in names:
         if valid_name(name):
-            for f in (name, thumb_name(name)):
+            for f in files_of(name):
                 try:
                     os.remove(os.path.join(d, f))
                 except FileNotFoundError:

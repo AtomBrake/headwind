@@ -305,7 +305,7 @@ def _unique(stem, taken):
 
 
 def _photo_files(db, act_id, d):
-    """The paths of the activity's photos (full size, not the thumbnails), in their order, of those on disk."""
+    """The paths of the activity's photos (full size, not the thumbnails) and videos, in their order, of those on disk."""
     from services import photos as _photos
     out = []
     for r in _photos.for_activity(db, act_id):
@@ -319,7 +319,7 @@ def write_zip(db, ids, out, report=None, originals=False, photos=False):
     """Write a zip of the activities (ids, in that order) to out (a path or a binary file): each one's best_file, and activities.csv listing
     every one, its File column blank for one with no file (typed in). originals: each one's kept original file too (services/originals.py), in
     originals/ under the same name as its rebuilt one, with an Original file column; photos: its photos, full size, in photos/ as
-    <name>_1.jpg, <name>_2.jpg…, with a Photos column. Activities are read one at a time, so a big export doesn't sit in memory.
+    <name>_1.jpg, <name>_2.jpg…, with a Photos column (its videos among them, as <name>_3.mp4). Activities are read one at a time, so a big export doesn't sit in memory.
     Returns {'files': how many rebuilt files, 'listed': rows in the CSV, 'no_file': names of those without one, 'originals': how many,
     'photos': how many}."""
     from services import originals as _originals
@@ -349,8 +349,8 @@ def write_zip(db, ids, out, report=None, originals=False, photos=False):
                     z.writestr(orig_name, data)
                     n_orig += 1
                 for i, path in enumerate(pics, 1):
-                    name = f'photos/{stem}_{i}.jpg'
-                    z.write(path, name, compress_type=zipfile.ZIP_STORED)      # a JPEG doesn't squeeze
+                    name = f'photos/{stem}_{i}{os.path.splitext(path)[1]}'
+                    z.write(path, name, compress_type=zipfile.ZIP_STORED)      # a JPEG or an MP4 doesn't squeeze
                     pic_names.append(name)
                 n_photos += len(pic_names)
             if not made:
@@ -369,7 +369,8 @@ def write_zip(db, ids, out, report=None, originals=False, photos=False):
 
 
 def extras(db, rider_id, db_path):
-    """What the export's boxes would add for the athlete: {'originals': (how many kept, bytes on disk), 'photos': (how many, bytes)}."""
+    """What the export's boxes would add for the athlete: {'originals': (how many kept, bytes on disk), 'photos': (how many, bytes), 'videos':
+    (how many of those photos are videos, 0)}."""
     from services import photos as _photos
     rows = db.execute("SELECT 'o', COUNT(*), COALESCE(SUM(o.stored), 0) FROM ActivityOriginal o JOIN Activity a ON a.id = o.activityId "
                       "WHERE a.riderId=? UNION ALL SELECT 'p', p.filename, NULL FROM ActivityPhoto p JOIN Activity a ON a.id = p.activityId "
@@ -383,7 +384,7 @@ def extras(db, rider_id, db_path):
             size += os.path.getsize(os.path.join(d, name))
         except OSError:
             pass
-    return {'originals': (o[0], o[1]), 'photos': (len(names), size)}
+    return {'originals': (o[0], o[1]), 'photos': (len(names), size), 'videos': (sum(map(_photos.is_video, names)), 0)}
 
 
 def all_ids(db, rider_id):

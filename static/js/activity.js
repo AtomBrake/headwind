@@ -45,12 +45,28 @@ function dupsShow() {
 function openPhoto(a) {
   var d = document.getElementById('photoDialog');
   if (!d.showModal) return true;                        // no <dialog>: just open the picture
-  document.getElementById('photoDialogImg').src = a.href;
-  document.getElementById('photoDialogImg').alt = a.getAttribute('data-caption') || 'Photo from this activity';
+  var img = document.getElementById('photoDialogImg'), video = document.getElementById('photoDialogVideo');
+  var isVideo = a.hasAttribute('data-video');           // a video from a Strava export: played here, with its controls
+  img.hidden = isVideo;
+  if (video) video.hidden = !isVideo;
+  if (isVideo) {
+    img.removeAttribute('src');
+    video.src = a.href;
+    video.setAttribute('aria-label', a.getAttribute('data-caption') || 'Video from this activity');
+  } else {
+    img.src = a.href;
+    img.alt = a.getAttribute('data-caption') || 'Photo from this activity';
+  }
   document.getElementById('photoDialogCaption').textContent = a.getAttribute('data-caption') || '';
   d.showModal();
+  if (isVideo) video.play().catch(function () {});     // a browser that won't start it unasked: its play button is there
   return false;
 }
+// A video stops when its dialog closes (a click outside it, or Esc)
+(function () {
+  var d = document.getElementById('photoDialog'), video = document.getElementById('photoDialogVideo');
+  if (d && video) d.addEventListener('close', function () { video.pause(); video.removeAttribute('src'); video.load(); });
+})();
 // A pin on the map opens the photo as its thumbnail in the grid does
 function showPhoto(pid) {
   var a = document.querySelector('#photoGrid figure[data-pid="' + pid + '"] a');

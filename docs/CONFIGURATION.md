@@ -66,7 +66,7 @@ The iPhone and Watch apps follow the same switches, read from `GET /api/v1/ping`
 | `/data/avatars/` | Profile photos. |
 | `/data/foodimg/` | Food photos fetched or uploaded. |
 | `/data/bikeimg/` | Bike, shoe and other gear photos. |
-| `/data/rideimg/` | Photos added to activities (or brought in from a Strava export). |
+| `/data/rideimg/` | Photos added to activities (or brought in from a Strava export), and videos from a Strava export. |
 | `/data/strava_exports/` | The latest Strava export imported, kept for **Import again**. Not in backups. |
 | `/data/logs/` | `headwind.log` and its rotated copies. |
 | `/data/.secret_key`, `/data/.admin_login` | The generated session key, and the login: username, a scrypt hash of the password, and a scrypt hash of the environment's credentials it was saved under (mode 600). |

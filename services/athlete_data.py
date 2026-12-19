@@ -185,7 +185,7 @@ def _local_food(value):
 
 def _photo(value):
     from services import photos
-    return [value, photos.thumb_name(value)] if photos.valid_name(value) else []
+    return photos.files_of(value) if photos.valid_name(value) else []
 
 
 def _original(value):

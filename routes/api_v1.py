@@ -968,11 +968,12 @@ def zwift_map(slug):
 
 def _photo_list(activity_id):
     """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
-    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place)."""
+    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place). Not its
+    videos (from a Strava export): the app shows pictures only, and photos.reorder keeps the videos where they are when it orders the rest."""
     from services import photos
     return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'thumb_url': f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
              'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
-            for p in photos.for_activity(get_db(), activity_id)]
+            for p in photos.for_activity(get_db(), activity_id, videos=False)]
 
 
 def _own_activity(rid):

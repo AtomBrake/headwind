@@ -297,6 +297,7 @@ def upload():
                    'segments': request.form.get('importSegments') == '1',       # a Strava export's segments.csv: off unless asked for
                    'routes': request.form.get('importRoutes') == '1',           # its routes/*.gpx, into the planner: off unless asked for
                    'photos': request.form.get('importPhotos', '1') == '1',      # its photos: on unless turned off
+                   'videos': request.form.get('importVideos') == '1',           # its videos: off unless asked for (they take a lot of space)
                    'keep': request.form.get('keepExport', '1') == '1'})         # a Strava export kept for Import again: on unless turned off
 
 
@@ -311,7 +312,7 @@ def import_again(rider_id):
     if not os.path.isfile(path) or not get_db().execute('SELECT 1 FROM StravaExport WHERE riderId=?', [rider_id]).fetchone():
         return jsonify(error='That export is no longer kept')
     return _queue({'again': rider_id, 'segments': request.form.get('importSegments') == '1', 'routes': request.form.get('importRoutes') == '1',
-                   'photos': request.form.get('importPhotos', '1') == '1'})
+                   'photos': request.form.get('importPhotos', '1') == '1', 'videos': request.form.get('importVideos') == '1'})
 
 
 def _queue(args):
@@ -383,14 +384,14 @@ class _Log:
 
 @jobs.handler('import')
 def _import_job(job):
-    """An upload (args: upload, filename, single, rider, segments, routes, photos, keep) or a kept Strava export read again (args: again, the
-    rider)."""
+    """An upload (args: upload, filename, single, rider, segments, routes, photos, videos, keep) or a kept Strava export read again (args: again,
+    the rider). videos is missing from a job queued before they were read: off."""
     a = job['args']
     with jobs.Events(job, state=True) as ev:
         out = _Log(ev)
         try:
             if a.get('again'):
-                _read_again(out, a['again'], a['segments'], a['photos'], a.get('routes'))
+                _read_again(out, a['again'], a['segments'], a['photos'], a.get('routes'), a.get('videos'))
             else:
                 _read_upload(out, a)
         except zipfile.BadZipFile:
@@ -423,7 +424,8 @@ def _read_upload(out, a):
         log.info('Import started — %d files in zip, has_csv=%s', len(names), 'activities.csv' in names)
         strava = 'activities.csv' in names
         if strava:
-            gen = _process_strava_export(zf, names, rider_id, segments=a['segments'], photos=a['photos'], routes=a.get('routes'))
+            gen = _process_strava_export(zf, names, rider_id, segments=a['segments'], photos=a['photos'], routes=a.get('routes'),
+                                          videos=a.get('videos'))
         else:
             gen = _process_generic_zip(zf, names, rider_id)
         for item in gen:
@@ -443,13 +445,13 @@ def _read_upload(out, a):
         out.put(_event(done))
 
 
-def _read_again(out, rider_id, segments, photos, routes=False):
+def _read_again(out, rider_id, segments, photos, routes=False, videos=False):
     from services import strava_export
     with zipfile.ZipFile(strava_export.path_for(current_app.config['DATABASE'], rider_id)) as zf:
         check_zip(zf)
         names = set(zf.namelist())
         log.info('Import again of the kept Strava export for rider %s — %d files in zip', rider_id, len(names))
-        for item in _process_strava_export(zf, names, rider_id, segments=segments, photos=photos, routes=routes):
+        for item in _process_strava_export(zf, names, rider_id, segments=segments, photos=photos, routes=routes, videos=videos):
             out.put(item)
     strava_export.read_again(get_db(), rider_id, out.state.get('total'), segments, photos)
     strava_export.note_read(get_db(), rider_id)
@@ -696,7 +698,7 @@ def _strava_csv_distance_m(row):
 
 
 def _strava_captions(zf, names):
-    """{'media/<uuid>.jpg': caption} from the export's media.csv."""
+    """{'media/<uuid>.jpg': caption} from the export's media.csv (its videos too: 'media/<uuid>.mp4')."""
     if 'media.csv' not in names:
         return {}
     with zf.open('media.csv') as f:
@@ -704,29 +706,42 @@ def _strava_captions(zf, names):
                 for r in csv.DictReader(io.TextIOWrapper(f, 'utf-8', errors='replace'))}
 
 
-def _strava_extras(db, zf, names, row, ride_id, photos_on, captions):
+def _strava_extras(db, zf, names, row, ride_id, photos_on, captions, videos_on=False):
     """What activities.csv says about a ride besides its numbers: tick it as a commute (unless the rider has already said either way), and add its
-    photos (the 'Media' column, '|'-separated paths into the zip; videos are left out). A photo already imported is not added again.
-    Returns (photos added, 1 if the commute was ticked). Does not commit."""
+    photos and videos (the 'Media' column, '|'-separated paths into the zip, in Strava's order), each kind if it's on. One already imported is
+    not added again. Returns (photos added, videos added, 1 if the commute was ticked). Does not commit."""
     ticked = 0
     if (row.get('Commute') or '').strip().lower() == 'true' or (row.get('Commute (2)') or '').strip() in ('1', '1.0'):
         ticked = db.execute('UPDATE Activity SET commute=1 WHERE id=? AND commute IS NULL', [ride_id]).rowcount
         if ticked:                                  # the default bike was stamped on before the tick: the commute one, if the rider has one
             from services import gear
             gear.regear(db, ride_id)
-    added = 0
-    if photos_on:
+    added = {'photo': 0, 'video': 0}
+    if photos_on or videos_on:
         from services import photos
         media = [m.strip() for m in (row.get('Media') or '').split('|') if m.strip()]
         for pos, m in enumerate(media):
-            if not m.lower().endswith(photos.PHOTO_EXTENSIONS) or m not in names or photos.have(db, 'strava:' + m):
+            kind = _media_kind(m)
+            if not (kind == 'photo' and photos_on or kind == 'video' and videos_on) or m not in names or photos.have(db, 'strava:' + m):
                 continue
             try:
-                if photos.save(db, ride_id, safe_zip_read(zf, m, photos.MAX_BYTES), current_app.config['DATABASE'], caption=captions.get(m), source_key='strava:' + m, position=pos):
-                    added += 1
+                if kind == 'video':
+                    saved = photos.save_video(db, ride_id, safe_zip_read(zf, m, photos.MAX_VIDEO_BYTES), current_app.config['DATABASE'],
+                                              caption=captions.get(m), source_key='strava:' + m, position=pos)
+                else:
+                    saved = photos.save(db, ride_id, safe_zip_read(zf, m, photos.MAX_BYTES), current_app.config['DATABASE'], caption=captions.get(m),
+                                        source_key='strava:' + m, position=pos)
+                added[kind] += bool(saved)
             except Exception as e:
-                log.warning('Strava import: could not add photo %s to %s (%s)', m, ride_id, e)
-    return added, ticked
+                log.warning('Strava import: could not add %s %s to %s (%s)', kind, m, ride_id, e)
+    return added['photo'], added['video'], ticked
+
+
+def _media_kind(name):
+    """'photo' or 'video' for a path in an export's Media column, or None for something else."""
+    from services import photos
+    n = name.lower()
+    return 'photo' if n.endswith(photos.PHOTO_EXTENSIONS) else 'video' if n.endswith(photos.VIDEO_EXTENSIONS) else None
 
 
 def _strava_segments(zf, names, db):
@@ -744,7 +759,7 @@ def _strava_segments(zf, names, db):
             'segments_to_choose': res['asked']}
 
 
-def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True, routes=False):
+def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True, routes=False, videos=False):
     with zf.open('activities.csv') as f:
         rows = _strava_csv_rows(io.TextIOWrapper(f, 'utf-8', errors='replace'))
 
@@ -753,26 +768,28 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
     db = get_db()
     imported = skipped = errors = changed = unchanged = 0
-    n_photos = n_commutes = 0
-    parked, unread, photos_missing, kinds = [], [], 0, set()     # what the summary says besides the counts
+    n_photos = n_videos = n_commutes = 0
+    missing = {'photo': 0, 'video': 0}                  # named in activities.csv but not in the zip
+    parked, unread, kinds = [], [], set()     # what the summary says besides the counts
     new_ids = set()                                     # saved by this import and still here (_count_new)
     from services import reimport, duplicates as _dups
     from services.sports import is_ride
     _dups.ensure_schema(db)
 
     def extras(ride_id, row):
-        """Photos and the commute tick for a ride already saved (cheap: from the row, not the file). Returns (photos added, commutes ticked)."""
+        """Photos, videos and the commute tick for a ride already saved (cheap: from the row, not the file). Counts them in the summary."""
+        nonlocal n_photos, n_videos, n_commutes
         try:                                            # an export imported before these were read: add them to the saved ride
-            p, c = _strava_extras(db, zf, names, row, ride_id, photos, captions)
+            p, v, c = _strava_extras(db, zf, names, row, ride_id, photos, captions, videos)
             db.commit()
-            return p, c
         except Exception as e:
-            log.error('Strava import: photos / commute for %s failed: %s', ride_id, e)
+            log.error('Strava import: photos / videos / commute for %s failed: %s', ride_id, e)
             db.rollback()
-            return 0, 0
+            return
+        n_photos, n_videos, n_commutes = n_photos + p, n_videos + v, n_commutes + c
 
     try:
-        captions = _strava_captions(zf, names) if photos else {}
+        captions = _strava_captions(zf, names) if photos or videos else {}
     except Exception as e:
         log.warning('Strava import: could not read media.csv (%s)', e)
         captions = {}
@@ -796,8 +813,10 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
         filename = row.get('Filename', '').strip()
         kinds.add('ride' if is_ride(row.get('Activity Type')) else 'other')
-        if photos:                                      # Strava leaves some out of the zip: say so, or it looks as if the import lost them
-            photos_missing += sum(1 for m in (row.get('Media') or '').split('|') if m.strip() and m.strip() not in names)
+        for m in (row.get('Media') or '').split('|'):  # Strava leaves some out of the zip: say so, or it looks as if the import lost them
+            kind = _media_kind(m.strip())
+            if kind and (photos if kind == 'photo' else videos) and m.strip() not in names:
+                missing[kind] += 1
         if not filename:                                # typed in on Strava (no file was ever uploaded): a manual entry, which the duplicate
             _mark_manual(db, act_id)                    # check must not take for a recording (services/duplicates.is_manual)
         else:                                           # it has a file: a recording, whatever an upgrade guessed (services/strava_manual)
@@ -811,8 +830,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
                 changed += 1                            # its differences from last time still wait on the Import page
             else:
                 skipped += 1
-            p, c = extras(act_id, row)
-            n_photos, n_commutes = n_photos + p, n_commutes + c
+            extras(act_id, row)
             yield _progress(i + 1, total, imported, skipped, errors)
             continue
 
@@ -870,8 +888,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             kept_for = db.execute("""SELECT a.id FROM ActivityDuplicate d JOIN Activity a ON a.id = d.primaryId
                                      WHERE d.id=? AND d.status='parked'""", [act_id]).fetchone()
             if kept_for:
-                p, c = extras(kept_for[0], row)
-                n_photos, n_commutes = n_photos + p, n_commutes + c
+                extras(kept_for[0], row)
             if read_ok:
                 reimport.remember(db, seen_key, act_id, seen_fp)
             db.commit()
@@ -929,8 +946,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
                 differs = False
             changed += bool(differs)
             skipped += not differs
-            p, c = extras(act_id, row)
-            n_photos, n_commutes = n_photos + p, n_commutes + c
+            extras(act_id, row)
             yield _progress(i + 1, total, imported, skipped, errors)
             continue
 
@@ -947,8 +963,8 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             from services.ingest import after_ride_added
             kept = (dup or {}).get('kept', act.get('id'))
             after_ride_added(db, kept)
-            p, c = _strava_extras(db, zf, names, row, kept, photos, captions)     # on the ride that was kept, if this one was a duplicate
-            n_photos, n_commutes = n_photos + p, n_commutes + c
+            p, v, c = _strava_extras(db, zf, names, row, kept, photos, captions, videos)     # on the ride kept, if this one was a duplicate
+            n_photos, n_videos, n_commutes = n_photos + p, n_videos + v, n_commutes + c
             if read_ok:
                 reimport.remember(db, seen_key, act_id, seen_fp)
             db.commit()
@@ -998,10 +1014,12 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             log.error('Strava import: could not put rides on their bikes (%s)', e)
             db.rollback()
     log.info('Strava import done — imported=%d set aside as duplicates=%d skipped=%d (unchanged since the last import, not read: %d) changed=%d '
-             'errors=%d files not read=%d photos=%d (not in the zip: %d) commutes=%d bikes=%s',
-             imported, len(parked), skipped, unchanged, changed, errors, len(unread), n_photos, photos_missing, n_commutes, bikes)
+             'errors=%d files not read=%d photos=%d (not in the zip: %d) videos=%d (not in the zip: %d) commutes=%d bikes=%s',
+             imported, len(parked), skipped, unchanged, changed, errors, len(unread), n_photos, missing['photo'], n_videos, missing['video'],
+             n_commutes, bikes)
     yield _event({'complete': True, 'imported': imported, 'skipped': skipped, 'unchanged': unchanged, 'changed': changed, 'errors': errors, **bikes,
-                  'photos': n_photos, 'commutes': n_commutes, **segs, **planned, 'parked': parked, 'unread': unread, 'photos_missing': photos_missing,
+                  'photos': n_photos, 'videos': n_videos, 'commutes': n_commutes, **segs, **planned, 'parked': parked, 'unread': unread,
+                  'photos_missing': missing['photo'], 'videos_missing': missing['video'],
                   'noun': _noun(kinds)})
 
 

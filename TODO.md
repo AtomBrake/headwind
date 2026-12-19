@@ -350,7 +350,7 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Peer-to-peer kudos and comments** between linked instances. (The existing `routes/kudos.py` is the AI coach, not social kudos.)
 
-- [ ] **Videos from a Strava export.** The `.mp4` files in a real export (84 in the test one) are left out. They need a player and a lot of space.
+- [ ] **Videos beyond a Strava export's.** Videos come in from a Strava export only (`photos.save_video`, kept as Strava made them, no thumbnail). Still to do (the iPhone app is **Videos in the iPhone app**, under P2): adding one from the activity page or the app, which needs a size cap and a check that it's H.264 (there's no encoder in the image). A poster frame for the tile and the map pin would need one too (PyAV or ffmpeg).
 
 - [ ] **Remove the notice of leftover athletes, a few releases after `1.0.0`.** Once anyone who upgraded with several athletes has had time to move them out (CHANGELOG, Unreleased): the notice on the owner's profile, its badge, the dashboard card and the start-up warning, the leftover's page (`leftover` in `rider.html`), `whose.leftovers` and `whose.hide_leftovers`, and **Move to their own Headwind** with `services/athlete_move.py` if nothing else uses it. Keep `whose.shown`, or decide what a leftover found then becomes (deleted at start, after a backup, or refused at start with a message): an upstream database with several riders still makes leftovers. Change the README to match: **Moving an athlete to a Headwind of their own**, **Several riders?** under **Moving from the original Headwind**, and the paused codes under **Friends (peer-to-peer)**.
 
