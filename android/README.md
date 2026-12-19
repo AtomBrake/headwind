@@ -4,8 +4,9 @@ A native Android app for a Headwind server, in Kotlin with Jetpack Compose. It's
 [`ios/`](../ios/README.md), on the same phone API (`routes/api_v1.py`) and pairing (`routes/phones.py`), and it's meant to do everything
 that app does. A Wear OS app will follow for the Apple Watch's part.
 
-**It's early work and not released.** Nothing goes out as an APK until
-the app's new name, and with it its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
+**It's early work and not released.** It pairs and lists your activities. The activity page, Today, weight trend and overview are written
+but haven't been tried on a device yet: they're marked *untried* below. Nothing goes out as an APK until the app's new name, and with it
+its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 
 ## Compared with the iPhone app
 
@@ -13,10 +14,10 @@ the app's new name, and with it its app ID, is chosen (see `applicationId` in `a
 |---|---|---|
 | Pairing by QR code, by a `headwind://pair` link, or by typing the address and token | ✓ | ✓ |
 | Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
-| An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ |
-| Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ |
-| Weight trend | ✓ | ✓ |
-| Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ |
+| An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
+| Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ *untried* |
+| Weight trend | ✓ | ✓ *untried* |
+| Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |
 | Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
 | Live tracking link, contacts it's emailed to | ✓ | |
