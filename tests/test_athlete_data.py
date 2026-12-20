@@ -147,7 +147,7 @@ def _fill(db, rid, base):
     n = itertools.count()
     made = {}
     files = {(f.table, f.column) for f in FILES if f.table in OWNED and f.table != 'StravaExport'}
-    last = ['ActivityTrack', 'UpliftGuess']             # a stream written drops its activity's track and uplift guess (triggers): after the streams
+    last = ['ActivityTrack', 'UpliftGuess', 'RodeWithChecked']   # a stream written drops its activity's track, uplift guess and check (triggers): after the streams
     for table in [t for t in reversed(athlete_data.order()) if t not in last] + last:
         if table == RIDER:
             continue

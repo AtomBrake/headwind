@@ -1140,6 +1140,13 @@ def _do_ride_sync(friend_id):
     from services import goal_news
     goal_news.check(db)                             # a friend overtaking us in a total challenge with what just came
     db.commit()
+    if pull.rides:
+        from services import together
+        try:
+            together.fill(db)                       # the received activities against ours: done together? (a changed one is compared again)
+        except Exception:
+            db.rollback()
+            log.warning('Friends sync: looking for activities done together failed', exc_info=True)
     from services.mqtt import push_later
     push_later()                                    # the challenges' places in Home Assistant
 

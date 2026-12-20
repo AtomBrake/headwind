@@ -807,6 +807,8 @@ def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed
     sanity.flag(db, (dup or {}).get('kept', wid))        # a run's 9 s moving time over 12 km, a strap's 21 bpm
     from services import segment_race
     segment_race.notify_leaders(db)                      # a race on foot's top spot taken by this one
+    from services import together
+    together.note(db, (dup or {}).get('kept', wid))      # done with a friend: their activity at the same time and place
 
 
 def _local_where(utc_iso, lat, lng, sport=None):

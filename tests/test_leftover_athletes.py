@@ -192,7 +192,7 @@ def test_a_friends_athlete_still_shows_where_it_did(client):
     assert 'Kestrel Climb' in _text(client.get('/dashboard?rider=friends'))
     assert 'Kim Kestrel' in _text(client.get('/dashboard'))             # the dashboard's athlete picker
     assert 'Kim Kestrel' in _text(client.get('/segments/1'))           # on the leaderboard
-    assert 'Kim Kestrel' in _text(client.get('/activities/own1'))      # rode the segment the same day
+    assert 'Kim Kestrel' in _text(client.get('/activities/own1'))      # rode the segment the same day (the segment table)
     assert 'Kim Kestrel' in _text(client.get('/heatmap'))              # the Whose filter
     d = client.get('/heatmap/data?who=all').get_json()
     assert sorted(set(d['riders'])) == [OWNER, FRIEND]

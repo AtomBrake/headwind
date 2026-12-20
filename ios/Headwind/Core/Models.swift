@@ -388,6 +388,8 @@ struct ActivityItem: Decodable, Identifiable, Hashable {
     /// Whose it is: your rider's name, or the friend's as they're shown here. A server from before friends' activities sends neither.
     var rider: String?
     var own: Bool?
+    /// Who it was done with, by name (api 10): empty when done alone, nil from an older server.
+    var with: [String]?
 
     var title: String { (name?.isEmpty == false ? name : nil) ?? label ?? sport ?? "Activity" }
     var isOwn: Bool { own ?? true }
@@ -520,6 +522,23 @@ struct ActivityDetail: Decodable {
     var segmentRate: String?
     /// What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, nil from an older server.
     var findings: [Finding]?
+    /// Who it was done with, longest together first (api 10): found from the tracks on the server (services/together.py). Nil from an older
+    /// server.
+    var with: [Companion]?
+
+    /// Another athlete's activity done together with this one.
+    struct Companion: Decodable, Identifiable {
+        var activityId: String
+        var riderId: Int?
+        var rider: String?
+        /// True when it's the phone's athlete's own (on a friend's activity).
+        var own: Bool?
+        var sharedS: Double?
+        var sharedM: Double?
+        /// "Together for 1 h 10 of 2 h 05" when only part of it was; nil when it was all of it.
+        var text: String?
+        var id: String { activityId }
+    }
 
     struct SegmentEffort: Decodable, Identifiable {
         var id: Int

@@ -870,6 +870,12 @@ details[open] > .tree-month-summary::before { transform: rotate(90deg); }
 .act-end .rider-avatar, .act-end .rider-initial { width: 24px; height: 24px; font-size: 0.6875rem; }
 .act-end .rider-avatar { cursor: pointer; }                     /* opens the rider (base.html) */
 .act-end .rider-initial { pointer-events: none; }               /* a click on it opens the activity */
+/* Who it was done with (services/together.py): small faces overlapping, behind the rider's own; a click opens the activity, which names them */
+.with-stack { display: inline-flex; align-items: center; pointer-events: none; }
+.with-stack img, .with-stack .rider-initial { width: 20px; height: 20px; font-size: 0.625rem; border-radius: 50%; object-fit: cover;
+  border: 2px solid var(--card-bg); margin-left: -6px; }
+.with-stack > :first-child { margin-left: 0; }
+.with-line { margin: 0 0 0.75rem; font-size: 0.9rem; color: var(--text-soft); }          /* the activity page's "With Sam" */
 [data-pick-list].picking .act-end form { display: none; }               /* a row's own controls give way to the Select bar */
 
 /* ── Import drop zone ────────────────────────────────── */

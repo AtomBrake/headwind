@@ -67,6 +67,8 @@ data class ActivityItem(
     /** Whose it is: your athlete's name, or the friend's as they're shown here. */
     val rider: String? = null,
     val own: Boolean? = null,
+    /** Who it was done with, by name (api 10): empty when done alone, null from an older server. */
+    val with: List<String>? = null,
 ) {
     val title: String get() = name?.takeIf { it.isNotEmpty() } ?: label ?: sport ?: "Activity"
     val isOwn: Boolean get() = own ?: true
@@ -217,7 +219,14 @@ data class ActivityDetail(
     val segmentRate: String? = null,
     /** What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, null from an older server. */
     val findings: List<Finding>? = null,
+    /** Who it was done with, longest together first (api 10), found from the tracks on the server. Null from an older server. */
+    val with: List<DoneWith>? = null,
 ) {
+    /** Another athlete's activity done together with this one: text is "Together for 1 h 10 of 2 h 05" when only part of it was. */
+    @Serializable data class DoneWith(
+        val activityId: String, val riderId: Int? = null, val rider: String? = null, val own: Boolean? = null,
+        val sharedS: Double? = null, val sharedM: Double? = null, val text: String? = null,
+    )
     @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
     @Serializable data class Point(val d: Double, val v: Double)
     @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)

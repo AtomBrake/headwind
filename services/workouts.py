@@ -124,6 +124,8 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
     segment_race.notify_leaders(db)                      # a race on foot's top spot taken by this one
     from services import elevation
     elevation.queue_new(db, (dup or {}).get('kept', wid))  # its climb checked against the map, when that's on
+    from services import together
+    together.note(db, (dup or {}).get('kept', wid))      # done with a friend: their activity at the same time and place
     db.commit()
     if dup and dup['parked'] == wid:
         return _kept_instead(wid), False

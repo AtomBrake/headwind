@@ -722,6 +722,8 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         auto_analyse.queue_ride(db, kept)               # this path does its own sanity, segment and race steps, not services/ingest.after_ride_added
         from services import elevation
         elevation.queue_new(db, kept)                   # its climb checked against the map, when that's on
+        from services import together
+        together.note(db, kept)                         # done with a friend: their activity at the same time and place
         db.commit()
         try:
             from services.mqtt import push_update

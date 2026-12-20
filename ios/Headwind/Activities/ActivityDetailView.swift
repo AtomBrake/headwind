@@ -6,6 +6,7 @@ import SwiftUI
 /// switch, its charts, the other times on the same route (SameRouteCard) and its photos (PhotosCard, which adds, deletes, orders and captions them).
 /// Its findings (FindingCard): a climb that looks wrong against the map is asked about at the top, and one fixed from the map can be undone
 /// under the charts; an answer loads the activity again, so the stats and charts follow.
+/// Who it was done with (WithCard): "With Sam", from the tracks on the server, each opening theirs.
 /// A friend's is only shown: no Delete, no Commute switch, no findings and no photo editing, as on the web.
 struct ActivityDetailView: View {
     var item: ActivityItem
@@ -24,6 +25,9 @@ struct ActivityDetailView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     if !own { FriendNote(detail: d, item: item) }
+                    if let people = d.with, !people.isEmpty {                   // who it was done with, under the title on the web
+                        WithCard(people: people, sport: d.sport, date: d.date ?? item.date)
+                    }
                     ForEach((d.findings ?? []).filter(\.waiting)) { finding in       // a question, at the top as on the web
                         FindingCard(finding: finding, path: path, units: session.units) { _ in await load() }
                     }
