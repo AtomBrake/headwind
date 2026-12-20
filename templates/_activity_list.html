@@ -96,6 +96,15 @@
           {% for key, label, _ in af.climb_choices %}<option value="{{ key }}" {{ 'selected' if af.climb == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
+      {% if af.with_choices | length > 2 or af.with_ %}{# who it was done with (services/together.py): offered once anything was #}
+      <div class="form-group-sm">
+        <label for="f-with">Done with</label>
+        <select name="with" id="f-with">
+          <option value="">Either</option>
+          {% for key, label, _ in af.with_choices %}<option value="{{ key }}" {{ 'selected' if af.with_ == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
       <div class="form-group-sm">
         <label for="f-sort">Order</label>
         <select name="sort" id="f-sort">
