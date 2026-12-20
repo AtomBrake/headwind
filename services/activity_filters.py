@@ -1,9 +1,10 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
 (power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, who it was done with,
-and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, check=sport&why=garmin, climb=map, sort=distance,
+and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, check=sport&why=garmin, check=auto&why=distance, climb=map, sort=distance,
 page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
 from services import checks, sanity, sports, together
+from services.checks import auto
 from services.sport_filter import speed_sql
 
 # (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without
@@ -24,9 +25,11 @@ SOURCES = (('garmin', 'Garmin', r"(a.id LIKE 'garmin\_%' ESCAPE '\' OR a.originI
 UPLIFT = (('yes', 'Uplift days', 'a.uplift = 1'),)
 # Heights put right from the map (services/elevation.py)
 CLIMB = (('map', 'Heights from the map', "a.elevationSource IN ('ground', 'patched')"),)
-# What the checks found (services/checks): waiting for an answer, one kind at a time; or answered, fixed or kept as recorded
-CHECK = tuple((k, m.LIST_LABEL, checks.open_sql('a', k)) for k, m in checks.kinds().items()) + (
+# What the checks found (services/checks): waiting for an answer, one kind at a time; or answered, fixed or kept as recorded; or put right
+# without asking (services/checks/auto.py), never asked so never counted
+CHECK = tuple((k, m.LIST_LABEL, checks.open_sql('a', k)) for k, m in checks.asked().items()) + (
     ('fixed', 'Fixed after a check', checks.status_sql('a', (checks.FIXED,))),
+    ('auto', auto.LIST_LABEL, checks.status_sql('a', (checks.AUTO,))),
     ('kept', 'Kept as recorded', checks.status_sql('a', (checks.KEPT,))))
 # Who it was done with (services/together.py): with someone, with no one, or with one athlete, with=<their rider id> (ActivityFilters.with_choices)
 WITH = (('any', 'Anyone', together.with_sql()), ('none', 'No one', f'NOT {together.with_sql()}'))
@@ -43,9 +46,10 @@ def _source(key):
 
 
 # Why it's asked, a choice inside check=<kind>: for looks_wrong the reason groups (services/sanity.GROUPS) the dashboard's card picked by
-# before; for the sport where the evidence came from (services/checks/sport.WHY)
+# before; for the sport where the evidence came from (services/checks/sport.WHY); for what was fixed without asking, which fix (auto.KINDS)
 WHY = {'looks_wrong': tuple((key, label, _why(key)) for key, _, label in sanity.GROUPS),
-       'sport': tuple((key, label, _source(key)) for key, label in checks.kind('sport').WHY)}
+       'sport': tuple((key, label, _source(key)) for key, label in checks.kind('sport').WHY),
+       'auto': tuple((k, checks.kind(k).LIST_LABEL, checks.status_sql('a', (checks.AUTO,), k)) for k in auto.KINDS)}
 SORTS = (('newest', 'Newest first', 'a.startDateLocal DESC'),
          ('oldest', 'Oldest first', 'a.startDateLocal'),
          ('distance', 'Distance', 'a.distance DESC, a.startDateLocal DESC'),

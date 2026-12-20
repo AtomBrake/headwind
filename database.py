@@ -167,7 +167,8 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
                  'movingTimePausedDone', 'bestEffortsCleanDone', 'sensorTopSpeedDone', 'mmDistancesDone', 'stravaManualDone', 'sanityAllSportsDone',
                  'liveParkedFixDone', 'strandedParkedFixDone', 'segmentClimbFloorDone', 'ebikeSportDone', 'segmentStopsDone',
                  'segmentRouteDone', 'segmentLapsDone', 'dupMatchFixDone')
-_REPAIR_FLAGS = _STEP_1_FLAGS + ('bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone')
+# sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
+_REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + ('bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -501,7 +502,7 @@ def _step_1(db):
         ('liveParkedFixDone',      'INTEGER DEFAULT 0'), # activities both live and set aside as a copy (a Strava export before 0.7.11), decided again (services/duplicates.repair_live_parked)
         ('strandedParkedFixDone',  'INTEGER DEFAULT 0'), # copies left behind a deleted activity moved behind the live one of the same ride (services/duplicates.repair_stranded_parked)
         ('dupMatchFixDone',        'INTEGER DEFAULT 0'), # copies set aside checked against the one kept, every activity against the 0.7.41 matching rules (services/duplicates.recheck_matching)
-        ('sanityAllSportsDone',    'INTEGER DEFAULT 0'), # every sport checked once against the "looks wrong" limits, heart rate included (services/sanity.scan_every_sport)
+        ('sanityAllSportsDone',    'INTEGER DEFAULT 0'), # every sport checked once against the "looks wrong" limits: since step 49 that kind's VERSION (checks/looks_wrong.fill)
         ('segmentClimbFloorDone',  'INTEGER DEFAULT 0'), # steep segments matched again with a speed floor that drops on a climb (services/segments.rematch_climbs)
         ('segmentStopsDone',       'INTEGER DEFAULT 0'), # every segment matched again with stops left out of the speed floor and waits at the ends out of the time (services/segments.rematch_stops)
         ('segmentRouteDone',       'INTEGER DEFAULT 0'), # every segment matched again with efforts that must follow its shape (services/segments.rematch_routes)
@@ -971,8 +972,11 @@ def _every_start(db):
     _drop_dead_secrets(db)
     db.commit()
 
-    # Start-up repairs below record what they did for the Tasks page (services/tasks.py)
+    # Start-up repairs below record what they did for the Tasks page (services/tasks.py); what they put right without asking is in each
+    # activity's history, and one notice for all of it (services/checks/auto.notice, after the last of them) links to check=auto
     from services import tasks as _tasks
+    from services.checks import auto as _auto
+    auto_since, auto_why = _auto.last_change_id(db), []
     if rebuilt.get('Activity'):
         _tasks.record(db, 'startup:heavy_last', 'Activities stored for faster pages',
                       f"{rebuilt['Activity']:,} activit{'y' if rebuilt['Activity'] == 1 else 'ies'} rewritten with their GPS data at the end of the row, "
@@ -1004,16 +1008,7 @@ def _every_start(db):
                       + ('…' if len(res) > 5 else '') + '.')
         db.commit()
     from services.max_stats import fix_sensor_distance as _fix_sensor_distance
-    res = _fix_sensor_distance(db)              # before the duplicate checks too
-    if res:
-        from services import units as _units
-        _tasks.record(db, 'startup:sensor_distance', 'Distance a faulty speed sensor made up',
-                      f"{len(res)} activit{'y' if len(res) == 1 else 'ies'} whose speed sensor logged distance at speeds no one goes, far beyond what "
-                      "the GPS shows, now take those stretches from the GPS: "
-                      + '; '.join(f"{f[1] or f[0]} ({_units.fmt_dist(f[2])} → {_units.fmt_dist(f[3])})"
-                                  for f in sorted(res, key=lambda f: f[3] - f[2])[:5])
-                      + ('…' if len(res) > 5 else '') + '.')
-        db.commit()
+    _fix_sensor_distance(db)                    # before the duplicate checks too; in the notice for what was fixed without asking
     from services import strava_manual as _strava_manual
     res = _strava_manual.fix(db)                # also before the duplicate checks: a manual entry is never a recording, nor a whole with pieces
     if res and (res['marked'] or res['restored']):
@@ -1044,18 +1039,14 @@ def _every_start(db):
 
     # ── Rides and runs in Zwift's made-up worlds saved as outdoor ones: indoor ones now; indoor activities' segment efforts gone ──
     res = _sport_fix.fix_misfiled(db)
-    if res['moved'] or res['efforts']:
-        from services.sports import label as _sport_label
-        moved = res['moved']
-        _tasks.record(db, 'startup:zwift_misfiled', 'Zwift activities saved as outdoor ones',
-                      (f"{len(moved)} activit{'y' if len(moved) == 1 else 'ies'} starting in one of Zwift's made-up worlds (out at sea near the Solomon "
-                       "Islands) had been saved as outdoor ones, and now count as indoor: their best times are the indoor ones', their start time "
-                       "is on your clock, and they have no weather or segments: "
-                       + '; '.join(f"{m[1] or m[0]} ({_sport_label(m[2])} → {_sport_label(m[3])})" for m in moved[:5])
-                       + ('…' if len(moved) > 5 else '') + '. ' if moved else '')
-                      + (f"{res['efforts']} segment effort{'s' if res['efforts'] != 1 else ''} on indoor rides and runs removed: Zwift's roads "
-                         "aren't the segments' roads." if res['efforts'] else ''))
-        db.commit()
+    if res['moved']:
+        auto_why.append("Rides and runs in Zwift's made-up worlds count as indoor ones: their best times are the indoor ones', their start "
+                        "time is on your clock, and they have no weather or segments.")
+    if res['efforts']:
+        _tasks.record(db, 'startup:zwift_misfiled', 'Segment efforts on indoor activities',
+                      f"{res['efforts']} segment effort{'s' if res['efforts'] != 1 else ''} on indoor rides and runs removed: Zwift's roads "
+                      "aren't the segments' roads.")
+    db.commit()
 
     # ── Weather on virtual rides: looked up at the Zwift world's spot (Watopia is open sea near the Solomon Islands), never where the rider was ──
     from services.sports import virtual_sql as _virtual_sql
@@ -1070,11 +1061,8 @@ def _every_start(db):
 
     # ── Top speeds that are one GPS spike (old Garmin syncs): recomputed from the ride's streams, then re-checked ──
     from services.max_stats import fix_spiky_max_speed
-    n_spiky = fix_spiky_max_speed(db)
-    if n_spiky:
-        _tasks.record(db, 'startup:spiky_top_speeds', 'Top speeds that were a GPS spike',
-                      f"{n_spiky} ride{'s' if n_spiky != 1 else ''} recomputed from their own GPS and speed data, and re-checked")
-        db.commit()
+    fix_spiky_max_speed(db)                             # in the notice for what was fixed without asking
+    db.commit()
     from services.start_times import fix_utc_starts
     res = fix_utc_starts(db)
     if res.get('ran') and (res['moved'] or db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone()):     # a new, empty install has nothing to report
@@ -1194,14 +1182,7 @@ def _every_start(db):
                       f"{res['prs_moved']} segment PR{'s' if res['prs_moved'] != 1 else ''} changed (pedal and e-bike PRs are kept apart)")
         db.commit()
     from services import moving_time as _moving_time
-    res = _moving_time.repair(db)
-    if res.get('fixed'):
-        n = len(res['fixed'])
-        _tasks.record(db, 'startup:moving_time', 'Moving times put right',
-                      f"{n} activit{'y' if n == 1 else 'ies'} whose device recorded a moving time of seconds for the whole ride (a Garmin that went flat "
-                      "or restarted) now take it from the track, as Strava does: "
-                      + '; '.join(f"{f[1] or f[0]} ({f[2]} s → {f[3] // 60} min)" for f in res['fixed'][:5]) + ('…' if n > 5 else '') + '.')
-        db.commit()
+    _moving_time.repair(db)                             # in the notice for what was fixed without asking
     from services.segments import repair_matching as _repair_matching
     res = _repair_matching(db)
     if res.get('ran') and db.execute('SELECT 1 FROM Segment LIMIT 1').fetchone():
@@ -1261,23 +1242,17 @@ def _every_start(db):
     db.commit()
     res = _moving_time.repair_paused(db)
     if res.get('fixed'):
+        from services.checks.moving_time import logged as _logged
         n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600
-        _tasks.record(db, 'startup:moving_time_paused', 'Moving times without the stops',
-                      f"{n} activit{'y' if n == 1 else 'ies'} recorded with auto-pause off counted every stop as moving; they now take the moving time "
-                      f"from the track, as Strava does ({saved_h:,.0f} hours in all, so average speeds go up): "
-                      + '; '.join(f"{f[1] or f[0]} ({f[2] // 60} → {f[3] // 60} min)" for f in sorted(res['fixed'], key=lambda f: f[3] - f[2])[:5])
-                      + ('…' if n > 5 else '') + '.')
-        db.commit()
+        small = sum(not _logged(f[2], f[3]) for f in res['fixed'])
+        auto_why.append(f"{n} activit{'y' if n == 1 else 'ies'} recorded with auto-pause off counted every stop as moving, and now take the "
+                        f"moving time from the track, as Strava does ({saved_h:,.0f} hours in all, so average speeds go up)"
+                        + (f"; {small} of them {'was' if small == 1 else 'were'} close enough to the device's not to be kept in "
+                           f"{'its' if small == 1 else 'their'} history" if small else '') + '.')
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
-    res = _fix_sensor_top_speed(db)
-    if res:
-        from services import units as _units
-        _tasks.record(db, 'startup:sensor_top_speed', 'Top speeds from a faulty speed sensor',
-                      f"{len(res)} activit{'y' if len(res) == 1 else 'ies'} whose speed sensor logged far more distance than the GPS shows now take "
-                      "their top speed from the GPS: " + '; '.join(f"{f[1] or f[0]} ({_units.fmt_speed(f[2])} → {_units.fmt_speed(f[3])})"
-                                  for f in sorted(res, key=lambda f: f[3] - f[2])[:5])
-                      + ('…' if len(res) > 5 else '') + '.')
-        db.commit()
+    _fix_sensor_top_speed(db)
+    _auto.notice(db, auto_since, auto_why)              # the last of the fixes made without asking: one notice for them, linked to check=auto
+    db.commit()
     from services.best_efforts import rescan_clean as _rescan_clean
     owner = db.execute('SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1').fetchone()
     res = _rescan_clean(db, owner[0] if owner else None)
@@ -1320,15 +1295,6 @@ def _every_start(db):
                           "1 km to the marathon on foot, 100 m to 3.8 km in the water. They're on the Data page and your profile.")
         db.commit()
     from services import sanity as _sanity              # after the repairs above: a flag set before one put the ride right is out of date
-    res = _sanity.scan_every_sport(db)
-    if res['ran'] and res['flagged']:
-        n = len(res['flagged'])
-        _tasks.record(db, 'startup:sanity_all_sports', 'Activities that look wrong',
-                      f"Runs, walks, hikes and swims are now checked for what can't be real, and every sport for a heart rate no heart has and a "
-                      f"moving time of seconds against a real distance. {n} activit{'y' if n == 1 else 'ies'} flagged, left out of the speed charts "
-                      "until you look at them on the dashboard: " + '; '.join(f"{f[1] or f[0]} ({f[3]})" for f in res['flagged'][:5])
-                      + ('…' if n > 5 else '') + '.')
-        db.commit()
     future = [r for r in db.execute(f'SELECT id, name, startDateLocal, riderId IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL) AS friend '
                                     f'FROM Activity WHERE {_sanity.FUTURE_SQL} AND flagReason IS NULL AND COALESCE(flagDismissed, 0) = 0').fetchall()
               if _sanity.flag(db, r[0])]
@@ -1345,7 +1311,13 @@ def _every_start(db):
     cleared = [r[1] for r in db.execute('SELECT id, name FROM Activity WHERE flagReason IS NOT NULL AND COALESCE(flagDismissed, 0) = 0').fetchall()
                if _sanity.flag(db, r[0]) is None]
     from services.checks import looks_wrong as _looks_wrong
-    _looks_wrong.fill(db)                               # any activity not checked yet: one swapped in for its copy by a repair above, say
+    flagged = _looks_wrong.fill(db)                     # any activity not checked yet (one swapped in for its copy by a repair above, say), or
+    if flagged:                                         # checked at another version of the limits
+        n = len(flagged)
+        _tasks.record(db, 'startup:sanity_all_sports', 'Activities that look wrong',
+                      f"Checked against the limits for what can't be real: {n} activit{'y' if n == 1 else 'ies'} flagged, left out of the speed "
+                      "charts until you look at them in To check on the dashboard: " + '; '.join(f"{f[1] or f[0]} ({f[3]})" for f in flagged[:5])
+                      + ('…' if n > 5 else '') + '.')
     if cleared:
         _tasks.record(db, 'startup:stale_flags', 'Rides that no longer look wrong',
                       f"{len(cleared)} ride{'s' if len(cleared) != 1 else ''} flagged before a repair put {'them' if len(cleared) != 1 else 'it'} right "
@@ -2117,6 +2089,32 @@ def _step_48(db):
     merged_gear.migrate(db)
 
 
+def _step_49(db):
+    """The fixes Headwind makes without asking move onto services/checks (docs/CHECKS-PLAN.md, step 5), each a kind of its own with a row
+    and a history entry: the one-off pass finds those already made where what they replaced survives. A distance a speed sensor made up, from
+    the device's distance the streams keep, and a top speed taken from the GPS where the sensor went wrong, found from the streams too, with
+    no Undo, as nothing kept what it replaced (services/checks/auto.migrate, one read of each track); and rawData.fileClimb, Strava's climb in
+    place of an impossible one, told apart from "looks wrong"'s answer by when the activity was saved, which leaves rawData
+    (file_climb.migrate). One Tasks page notice links to check=auto. The once-only check of every sport against the "looks wrong" limits
+    (Settings.sanityAllSportsDone) is now that kind's version: where it hadn't run, every row is checked again at the next start
+    (looks_wrong.fill). No copy first: an older Headwind needs nothing moved here back, and would only lose the small "the file said" line
+    under a climb Strava's figure replaced, and make again a fix undone here (its start-up repairs don't read the rows)."""
+    from services import checks
+    from services.checks import auto, file_climb, looks_wrong
+    checks.ensure_schema(db)
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='Activity'").fetchone():
+        return
+    since = auto.last_change_id(db)
+    auto.migrate(db)
+    file_climb.migrate(db)
+    auto.notice(db, since, ["A top speed fixed before this has nothing kept of what it was, so it can't be undone; neither moving times nor "
+                            "Zwift's made-up worlds kept what they replaced before, so only those fixed from now on are listed."])
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'sanityAllSportsDone' in have and db.execute('SELECT 1 FROM Settings WHERE id=1 AND COALESCE(sanityAllSportsDone, 0) = 0').fetchone():
+        db.execute(f"UPDATE ActivityCheck SET version=0 WHERE kind='{looks_wrong.KIND}'")
+        db.execute('UPDATE Settings SET sanityAllSportsDone=1 WHERE id=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2207,6 +2205,7 @@ STEPS = (
     (_step_46, True),        # an older Headwind no longer finds the uplift days waiting for an answer until it has looked again
     (_step_47, False),
     (_step_48, True),        # an older Headwind makes SportGuess and SportFix again, empty, and asks again what was answered
+    (_step_49, False),
 )
 LATEST = len(STEPS)
 

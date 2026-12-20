@@ -104,10 +104,7 @@ def test_flagged_activities_of_every_sport_are_listed_and_left_out_of_the_charts
     ride(db, 'walk', sport='Walk', dist=8000, moving=1440, avg=5.6, top=30.0)
     ride(db, 'blip', dist=40)
     ride(db, 'swim', sport='Swim', dist=100, moving=0, elapsed=0, avg=0, top=0, hr=12)     # too short to be a blip: only rides are
-    db.execute("UPDATE Settings SET sanityAllSportsDone=0")
-    res = sanity.scan_every_sport(db)
-    assert sorted(f[0] for f in res['flagged']) == ['blip', 'swim', 'walk']
-    assert sanity.scan_every_sport(db) == {'flagged': [], 'ran': False}         # once only
+    assert sanity.scan_all(db) == 3
     listed = {f['id']: f for f in sanity.flagged(db, 1)}
     assert sorted(listed) == ['blip', 'swim', 'walk'] and [i for i, f in listed.items() if f['isBlip']] == ['blip']
     assert sanity.blip_ids(db, 1) == ['blip']

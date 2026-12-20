@@ -795,6 +795,8 @@ def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed
         _streams.save(db, wid, parsed.get('streams'))
         from services import originals
         originals.keep(db, wid, parsed)                     # Garmin's upload, when that's kept (Settings)
+        from services.checks import auto
+        auto.saved(db, wid, parsed)                         # what reading it put right without asking, in its history
     save_laps(db, wid, parsed.get('laps'))
     workouts.refresh_derived(db, wid)                     # a run gets its best times and run-segment efforts
     from services import duplicates, gear
@@ -881,6 +883,8 @@ def garmin_window(parsed, a):
     cut = crop(parsed, start, seconds, a.get('distance'))
     if not cut.get('cropped'):
         return parsed
+    from services.checks import auto
+    auto.drop(cut, 'distance', 'moving_time', 'top_speed', 'file_climb')     # Garmin's figures, not the file's put right (crop dropped them too)
     if a.get('distance') is not None:
         cut['distance'] = a['distance']
     cut['movingTime'] = int(min(a.get('movingDuration') or a.get('duration') or cut.get('movingTime') or 0, cut['elapsedTime']))
@@ -934,8 +938,8 @@ def save_activity(db, api, a, rider_id):
 
     # Prefer API summary for name and sport; FIT has accurate streams
     sport_type  = garmin_sport(type_key) if type_key else _map_sport(parsed.get('sportType') or 'Ride')
-    from services.zwift import indoor_sport
-    sport_type  = indoor_sport(sport_type, parsed.get('startLat'), parsed.get('startLng'))     # a Zwift ride or run Garmin called a ride or run
+    from services.checks import zwift_sport
+    sport_type  = zwift_sport.fix(parsed, sport_type)   # a Zwift ride or run Garmin called a ride or run: the fix kept (services/checks/auto.py)
     name        = a.get('activityName') or parsed.get('name') or 'Garmin Activity'
     start_utc   = start_gmt or start_local
     if zoneless and a.get('startLatitude') is None and parsed.get('startLat') is not None:
@@ -1021,6 +1025,8 @@ def save_activity(db, api, a, rider_id):
             _streams.save(db, db_id, parsed.get('streams'))
             from services import originals
             originals.keep(db, db_id, parsed)                   # Garmin's upload, when that's kept (Settings)
+            from services.checks import auto
+            auto.saved(db, db_id, parsed)                       # what reading it put right without asking, in its history
     except Exception as e:
         return 'insert', e
     save_laps(db, db_id, parsed.get('laps'))

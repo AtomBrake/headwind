@@ -195,17 +195,24 @@ def fix_misfiled(db):
     world (services/zwift.indoor_sport: a file that didn't say, a Garmin sync from before VirtualRun) becomes an indoor one: its bike or shoes
     are picked again for that, and a local time taken at the world's spot on the globe (Watopia keeps the Solomon Islands' clock, 11 hours
     ahead of London) goes back to the home clock. Its weather is cleared by the startup step after this one. Its best times stay: they are now
-    the indoor ones'. 2. Every indoor activity's segment efforts go (Strava's "Virtual Run"s were matched against the foot segments, and a ride
-    just made indoor has its ride segments' efforts), and those segments' PRs are picked again.
+    the indoor ones'. Each is in its history, the sport (and the start, when it moved) it had in `before` (services/checks/zwift_sport.py);
+    one the athlete keeps as an outdoor one is left. 2. Every indoor activity's segment efforts go (Strava's "Virtual Run"s were matched
+    against the foot segments, and a ride just made indoor has its ride segments' efforts), and those segments' PRs are picked again.
     Does not commit. Returns {'moved': [(id, name, old sport, new sport)], 'efforts': segment efforts removed}."""
+    import sqlite3
     from services import duplicates, gear, sports, tz
+    from services.checks import auto
     from services.segments import _refresh_prs
     from services.start_times import move_local
     from services.zwift import indoor_sport
     where, params = _made_up_sql()
-    rows = db.execute(f"""SELECT id, name, sportType, startDate, startDateLocal, startLat, startLng FROM Activity
-                          WHERE {where} AND NOT {sports.virtual_sql()}
-                          AND riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)""", params).fetchall()
+    sql = f"""SELECT id, name, sportType, startDate, startDateLocal, timezone, startLat, startLng FROM Activity
+              WHERE {where} AND NOT {sports.virtual_sql()}
+              AND riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)"""
+    try:
+        rows = db.execute(f"{sql} AND {auto.kept_sql('zwift_sport')}", params).fetchall()
+    except sqlite3.OperationalError:                    # a bare database with no ActivityCheck table yet
+        rows = db.execute(sql, params).fetchall()
     moved = []
     for r in rows:
         new = indoor_sport(r['sportType'], r['startLat'], r['startLng'])
@@ -213,12 +220,17 @@ def fix_misfiled(db):
             continue
         db.execute('UPDATE Activity SET sportType=?, type=? WHERE id=?', [new, new, r['id']])
         gear.regear(db, r['id'])                        # the indoor bike, or the treadmill shoes
+        before, after = {'sportType': r['sportType']}, {'sportType': new}
         at = duplicates.start_instant(r)
         if at:
             there = tz.local_at(at, r['startLat'], r['startLng'], r['sportType'])
             home = tz.local_at(at, r['startLat'], r['startLng'], new)
             if str(r['startDateLocal'] or '')[:19] == there and home != there:      # not a time the device gave from its own clock
-                move_local(db, r['id'], r['startDateLocal'], home, zone=tz.zone_at(r['startLat'], r['startLng'], new).key)
+                zone = tz.zone_at(r['startLat'], r['startLng'], new).key
+                move_local(db, r['id'], r['startDateLocal'], home, zone=zone)
+                before.update(startDateLocal=r['startDateLocal'], timezone=r['timezone'])
+                after.update(startDateLocal=home, timezone=zone)
+        auto.note(db, r['id'], 'zwift_sport', before, after)
         moved.append((r['id'], r['name'], r['sportType'], new))
     segs = [x[0] for x in db.execute(f"""SELECT DISTINCT e.segmentId FROM SegmentEffort e JOIN Activity a ON a.id = e.activityId
                                          WHERE {sports.virtual_sql('a.sportType')}""")]

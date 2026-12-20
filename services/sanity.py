@@ -225,23 +225,6 @@ def flag_early(db):
     return [r[0] for r in rows if flag(db, r[0])]
 
 
-def scan_every_sport(db):
-    """Run once (Settings.sanityAllSportsDone): the limits for runs, walks, hikes and swims, and the heart-rate and moving-time checks for every
-    sport, are new, and only rides were ever checked. Every activity is checked once against today's limits, a ride already flagged included (its
-    reason may now say more); dismissed ones are left alone. Commits. Returns {'flagged': [(id, name, sport, reason)], 'ran'}: those flagged by
-    this run that weren't before."""
-    s = db.execute('SELECT sanityAllSportsDone FROM Settings WHERE id=1').fetchone()
-    if not s or s['sanityAllSportsDone']:
-        return {'flagged': [], 'ran': False}
-    before = {r[0] for r in db.execute('SELECT id FROM Activity WHERE flagReason IS NOT NULL')}
-    scan_all(db)
-    new = [tuple(r) for r in db.execute('SELECT id, name, sportType, flagReason FROM Activity WHERE flagReason IS NOT NULL '
-                                        'AND COALESCE(flagDismissed, 0) = 0 ORDER BY startDateLocal DESC') if r[0] not in before]
-    db.execute('UPDATE Settings SET sanityAllSportsDone=1 WHERE id=1')
-    db.commit()
-    return {'flagged': new, 'ran': True}
-
-
 def elapsed_fix(r):
     """The elapsed time, in seconds, when it can stand in for a moving time a broken file made seconds, or None. A GPX whose timestamps bunch at
     the start and the end (11.8 km "moving" for 9 s of a 70-minute run) leaves the track no use, so the moving-time repairs (services/moving_time)

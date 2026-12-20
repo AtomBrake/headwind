@@ -27,14 +27,25 @@ def stravas(row):
     return strava is not None and abs((row['movingTime'] or 0) - strava) <= 1
 
 
+def _note(db, r, on_track):
+    """The fix in the activity's history when it's worth one (services/checks/moving_time.logged). Does not commit."""
+    from services.checks import auto
+    from services.checks.moving_time import logged
+    if logged(r['movingTime'], on_track):
+        auto.note(db, r['id'], 'moving_time', {'movingTime': r['movingTime']}, {'movingTime': on_track})
+
+
 def repair(db):
     """Run once (Settings.movingTimeFixDone): every activity whose moving time is under half what its own track shows gets the track's, and the
-    average speed that goes with it. Not one that is Strava's (stravas()). Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}."""
+    average speed that goes with it, in its history (services/checks/moving_time.py). Not one that is Strava's (stravas()), nor one whose moving
+    time the athlete keeps as recorded. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}."""
+    from services.checks import auto
     s = db.execute('SELECT movingTimeFixDone FROM Settings WHERE id=1').fetchone()
     if not s or s['movingTimeFixDone']:
         return {'ran': False}
     fixed = []
-    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}")]
+    kept = auto.kept_ids(db, 'moving_time')
+    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}") if r[0] not in kept]
     for i in range(0, len(ids), _BATCH):
         chunk = ids[i:i + _BATCH]
         for r in db.execute(f"SELECT id, name, distance, movingTime, {_streams.sql()}, rawData FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
@@ -47,6 +58,7 @@ def repair(db):
             if on_track and (r['movingTime'] or 0) < on_track / 2:
                 db.execute('UPDATE Activity SET movingTime=?, averageSpeed=? WHERE id=?',
                            [on_track, round(r['distance'] / on_track, 4) if r['distance'] else None, r['id']])
+                _note(db, r, on_track)
                 fixed.append((r['id'], r['name'], r['movingTime'], on_track))
         db.commit()
     db.execute('UPDATE Settings SET movingTimeFixDone=1 WHERE id=1')
@@ -58,14 +70,17 @@ def repair(db):
 
 def repair_paused(db):
     """Run once (Settings.movingTimePausedDone): every activity whose moving time is well over what its own track shows (stopped time counted)
-    gets the track's, and the average speed that goes with it. Not on the water (parser.pick_moving_time), nor one that is Strava's. Commits.
-    Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}."""
+    gets the track's, and the average speed that goes with it, in its history when it's far off (services/checks/moving_time.py). Not on the
+    water (parser.pick_moving_time), nor one that is Strava's or kept as recorded. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new
+    secs)]}."""
+    from services.checks import auto
     from services.sports import on_water
     s = db.execute('SELECT movingTimePausedDone FROM Settings WHERE id=1').fetchone()
     if not s or s['movingTimePausedDone']:
         return {'ran': False}
     fixed = []
-    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()} AND movingTime > 0")]
+    kept = auto.kept_ids(db, 'moving_time')
+    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()} AND movingTime > 0") if r[0] not in kept]
     for i in range(0, len(ids), _BATCH):
         chunk = ids[i:i + _BATCH]
         for r in db.execute(f"SELECT id, name, sportType, distance, movingTime, {_streams.sql()}, rawData FROM Activity WHERE id IN ({','.join('?' * len(chunk))})",
@@ -79,6 +94,7 @@ def repair_paused(db):
             if on_track and r['movingTime'] > on_track * PAUSED_SLACK[0] + PAUSED_SLACK[1]:
                 db.execute('UPDATE Activity SET movingTime=?, averageSpeed=? WHERE id=?',
                            [on_track, round(r['distance'] / on_track, 4) if r['distance'] else None, r['id']])
+                _note(db, r, on_track)
                 fixed.append((r['id'], r['name'], r['movingTime'], on_track))
         db.commit()
     db.execute('UPDATE Settings SET movingTimePausedDone=1 WHERE id=1')

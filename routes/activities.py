@@ -193,7 +193,8 @@ def detail(rid):
         except Exception:
             log.warning('Activity streams are not valid JSON', exc_info=True)
     from services import sensor_distance
-    recorded, streams = streams, sensor_distance.for_display(streams, activity['sportType'])   # without what a faulty speed sensor made up, as the distance is
+    from services.checks import distance as _distance_check     # without what a faulty speed sensor made up, as the distance is (unless kept)
+    recorded, streams = streams, _distance_check.shown_streams(get_db(), activity['id'], streams, activity['sportType'])
 
     # Prefer the raw latlng GPS stream — it's the same source the segment
     # matching algorithm uses, so segment snap coordinates are always consistent.
@@ -331,13 +332,9 @@ def detail(rid):
     file_said = {} if friend else _looks_wrong.file_said(get_db(), activity)
     file_moving = file_said.get('movingTime')
     file_climb = file_said.get('totalElevationGain')
-    if file_climb is None:                              # a Strava export's climb taken in place of the file's impossible one (import_rides._strava_climb_if_impossible)
-        try:
-            raw = json.loads(activity['rawData'] or '{}')
-            file_climb = raw.get('fileClimb') if raw.get('fileClimb') is not None and activity['elevationSource'] == 'recorded' and \
-                activity['totalElevationGain'] == raw.get('stravaClimb') else None
-        except (ValueError, TypeError, AttributeError):
-            file_climb = None
+    if file_climb is None and not friend:               # a Strava export's climb taken in place of the file's impossible one without asking
+        from services.checks import file_climb as _file_climb
+        file_climb = _file_climb.file_said(get_db(), activity)
     from services import uplift as _uplift
     from services import checks as _checks                 # what the checks found waiting for an answer, and what they changed (docs/CHECKS-PLAN.md)
     checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId'], web=True, inputs=True)

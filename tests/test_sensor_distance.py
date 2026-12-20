@@ -179,6 +179,10 @@ def test_a_strava_export_takes_the_files_checked_distance_over_stravas(tmp_path,
         list(import_rides._process_strava_export(z, z.namelist(), 1))
         db.commit()
         got = {r['name']: r['distance'] for r in db.execute('SELECT name, distance FROM Activity')}
+        from services import checks                     # put right from Strava's 24.7 km without asking, in its history (services/checks/distance.py)
+        fixed = [h for h in checks.history(db, '201') if h['kind'] == 'distance']
+        assert [(h['figures'][0]['before'], h['can_undo']) for h in fixed] == [(24700.0, True)]
+        assert not [h for h in checks.history(db, '202') if h['kind'] == 'distance']     # Strava's own, put right there: not ours
     assert abs(got['Morning Paddle'] - 16000) < 5 and got['Corrected on Strava'] == 16100
 
 

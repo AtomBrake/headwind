@@ -168,15 +168,16 @@ def sensor_fault(streams, sport=None):
     return made_up_m(streams, sport) > 0
 
 
-def extremes_from_streams(streams, sport=None):
+def extremes_from_streams(streams, sport=None, fault=None):
     """Max speed / heart rate / power / cadence from the streams, ignoring impossible spikes. Missing -> absent keys. The sport says what
-    speed a faulty sensor's is (sensor_fault)."""
+    speed a faulty sensor's is (sensor_fault). fault: whether the speed sensor went wrong, when the caller knows (False: the sensor's speed as
+    it logged it, for what a fix replaced)."""
     out = {}
     def mx(key, cap):
         vals = [v for v in ((streams.get(key) or {}).get('data') or []) if v is not None and 0 < v <= cap]
         return max(vals) if vals else None
     spd = mx('velocity_smooth', _MAX_PLAUSIBLE['speed'])
-    if sensor_fault(streams, sport):           # the speed sensor went wrong: no faster than the GPS shows (never faster: a noisy GPS overstates)
+    if sensor_fault(streams, sport) if fault is None else fault:           # the speed sensor went wrong: no faster than the GPS shows (never faster: a noisy GPS overstates)
         gps = _windowed_max_speed({k: v for k, v in streams.items() if k in ('time', 'latlng')})
         spd = min(v for v in (spd, gps) if v is not None) if (spd is not None or gps is not None) else None
     if spd is None:
@@ -186,6 +187,61 @@ def extremes_from_streams(streams, sport=None):
         if val is not None:
             out[name] = round(float(val), 3) if name == 'maxSpeed' else round(float(val), 1)
     return out
+
+
+def moving_time_logged(device, track):
+    """True when a moving time taken from the track differs from the device's by more than half the device's: worth a history entry
+    (services/checks/moving_time.py). Picking the track's is routine on many imports, so a few minutes either way would be noise."""
+    device, track = int(device or 0), int(track or 0)
+    return device > 0 and track > 0 and abs(track - device) > device / 2
+
+
+def auto_fix(act, kind, before, after, stream_key=None):
+    """A fix made to a parsed activity without asking (services/checks/auto.py), kept in act['autoFixes'] until it's saved. Nothing when it
+    changed nothing. Returns the act."""
+    if before == after:
+        return act
+    act.setdefault('autoFixes', {})[kind] = {'before': before, 'after': after, **({'streamKey': stream_key} if stream_key else {})}
+    return act
+
+
+def auto_drop(act, *kinds):
+    """These fixes no longer hold: a figure from Strava or Garmin took the place of the one put right. Returns the act."""
+    fixes = act.get('autoFixes') or {}
+    for k in kinds:
+        fixes.pop(k, None)
+    if not fixes:
+        act.pop('autoFixes', None)
+    return act
+
+
+def indoor(act, sport):
+    """A parsed activity's sport (a file's, Garmin's type, activities.csv's) as services/zwift.indoor_sport has it: a ride or run in one of
+    Zwift's made-up worlds is an indoor one, the fix kept (services/checks/zwift_sport.py), an earlier one dropped. Returns the sport."""
+    from services.zwift import indoor_sport
+    auto_drop(act, 'zwift_sport')
+    new = indoor_sport(sport, act.get('startLat'), act.get('startLng'))
+    if new != sport:
+        auto_fix(act, 'zwift_sport', {'sportType': sport}, {'sportType': new})
+    return new
+
+
+def _fixes(streams, sport, device_distance, distance, device_moving, moving, extremes, device_max, fault):
+    """What reading the file put right without asking (services/checks/auto.py), kept in the activity until it's saved: {kind: {'before',
+    'after'}}. The distance a faulty speed sensor made up (the streams keep the device's), a moving time far off the device's (logged only when
+    it differs by more than half: services/checks/moving_time.logged), and a top speed no faster than the GPS shows where the sensor went
+    wrong (the device's own top speed, or its speed stream's fastest, in `before`)."""
+    out = {}
+    if round(distance, 1) != round(device_distance, 1):
+        out['distance'] = {'before': {'distance': round(device_distance, 1)}, 'after': {'distance': round(distance, 1)}, 'streamKey': 'distance'}
+    if moving != device_moving and moving_time_logged(device_moving, moving):
+        out['moving_time'] = {'before': {'movingTime': int(device_moving)}, 'after': {'movingTime': int(moving)}}
+    if fault and extremes.get('maxSpeed') is not None:
+        dev = device_max if device_max is not None and 0 < device_max <= _MAX_PLAUSIBLE['speed'] else None
+        spike = dev if dev is not None else extremes_from_streams(streams, sport, fault=False).get('maxSpeed')
+        if spike is not None and spike > extremes['maxSpeed'] + 0.01:
+            out['top_speed'] = {'before': {'maxSpeed': round(float(spike), 3)}, 'after': {'maxSpeed': extremes['maxSpeed']}}
+    return {'autoFixes': out} if out else {}
 
 
 ALT_RANGE_M = (-450, 9000)      # lower than the Dead Sea's shore or higher than Everest's summit: a barometer gone wrong
@@ -482,10 +538,12 @@ def parse_fit(data: bytes):
         avg_speed = distance / moving_time
 
     # Maxima: prefer what the device recorded for the whole session, else derive from the streams.
-    extremes = extremes_from_streams(streams, sport_type)
+    fault = sensor_fault(streams, sport_type)
+    extremes = extremes_from_streams(streams, sport_type, fault)
     dev_max = {'maxSpeed': s.get('enhanced_max_speed') if s.get('enhanced_max_speed') is not None else s.get('max_speed'),
                'maxHeartrate': s.get('max_heart_rate'), 'maxWatts': s.get('max_power'), 'maxCadence': s.get('max_cadence')}
-    if sensor_fault(streams, sport_type):
+    device_top = dev_max.get('maxSpeed')
+    if fault:
         dev_max.pop('maxSpeed')                          # the faulty sensor's: extremes_from_streams has the GPS's
     for k, v in dev_max.items():
         try:
@@ -514,6 +572,7 @@ def parse_fit(data: bytes):
         'startLng':           latlng[0][1] if latlng else None,
         'streams':            json.dumps(streams),
         'laps':               fit_laps(lap_msgs, length_msgs, s, start),
+        **_fixes(streams, sport_type, file_distance, distance, device_moving, moving_time, extremes, _num_or_none(device_top, 3), fault),
     }
 
 
@@ -627,7 +686,7 @@ def parse_activity_file(name, data: bytes, strava_export=False):
     if act:
         act['_original'] = Original(kind or 'json', data, n)   # the file as it came, kept once it's saved (services/originals.keep)
         from services.zwift import indoor_sport
-        act['sportType'] = indoor_sport(act.get('sportType'), act.get('startLat'), act.get('startLng'))
+        act['sportType'] = indoor(act, act.get('sportType'))                # kept as a fix made without asking (services/checks/auto.py)
         if act.get('sportGuess'):
             act['sportGuess'] = indoor_sport(act['sportGuess'], act.get('startLat'), act.get('startLng'))
     return act
@@ -920,7 +979,10 @@ def crop(act, start, seconds, strava_m=None):
             base = cut[0]
             cut = [round(x - base, 1) if x is not None else None for x in cut]
         out_streams[key] = {**st, 'data': cut}
-    new = {k: v for k, v in act.items() if k not in ('maxSpeed', 'maxHeartrate', 'maxWatts', 'maxCadence')}
+    new = {k: v for k, v in act.items() if k not in ('maxSpeed', 'maxHeartrate', 'maxWatts', 'maxCadence', 'autoFixes')}
+    zwift = (act.get('autoFixes') or {}).get('zwift_sport')
+    if zwift:                                              # the figures are worked out again (or are Strava's): only the sport's fix still holds
+        new['autoFixes'] = {'zwift_sport': zwift}
     new['streams'] = json.dumps(out_streams)
     new['elapsedTime'] = int(seconds)
     new.update(extremes_from_streams(out_streams, act.get('sportType')))
@@ -1025,8 +1087,10 @@ def parse_tcx(data: bytes):
     raw = lambda key, keep=lambda v: True: [p[key] for p in timed if p.get(key) is not None and keep(p[key])]
     hr, watts, cad = raw('heartrate'), raw('watts'), raw('cadence', lambda v: v > 0)     # Garmin's average cadence leaves out coasting
 
-    extremes = extremes_from_streams(streams, sport_type)
-    if sensor_fault(streams, sport_type):
+    fault = sensor_fault(streams, sport_type)
+    extremes = extremes_from_streams(streams, sport_type, fault)
+    device_top = dev_max.get('maxSpeed')
+    if fault:
         dev_max.pop('maxSpeed', None)                    # the faulty sensor's: extremes_from_streams has the GPS's
     for k, v in dev_max.items():
         if v and 0 < v <= {'maxSpeed': _MAX_PLAUSIBLE['speed'], 'maxHeartrate': _MAX_PLAUSIBLE['hr']}[k]:
@@ -1052,4 +1116,5 @@ def parse_tcx(data: bytes):
         'startLng':           latlng[0][1] if latlng else None,
         'streams':            json.dumps(streams),
         **_guessed(file_sport in (None, '', 'Biking'), file_sport or None, streams),     # Strava writes Biking whatever the sport
+        **_fixes(streams, sport_type, file_distance, distance, lap_time, moving_time, extremes, device_top, fault),
     }

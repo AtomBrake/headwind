@@ -80,8 +80,24 @@ def test_one_with_no_row_is_checked_at_the_next_start(app):
         d = database.get_db()
         act(d, 'swapped', avg=10.0)
         d.execute("DELETE FROM ActivityCheck WHERE activityId='swapped'")
-        assert check.fill(d) == 3 and _status(d, 'swapped') == ('open', None) and _row(d, 'swapped')['flagReason']     # the fixture's two too
-        assert check.fill(d) == 0
+        assert check.fill(d) == [] and _status(d, 'swapped') == ('open', None) and _row(d, 'swapped')['flagReason']     # quietly, as before
+        assert checks.row(d, 'swapped', 'looks_wrong')['version'] == check.VERSION
+
+
+def test_a_version_bump_checks_every_row_again(app):
+    """The once-only check of every sport (Settings.sanityAllSportsDone) is the kind's version since step 49: a row at another version is
+    checked again at the next start, one kept stays kept."""
+    with app.app_context():
+        d = database.get_db()
+        act(d, 'fast', avg=10.0)
+        act(d, 'kept_fast', avg=10.0)
+        check.note(d, 'fast')
+        check.keep(d, 'kept_fast')
+        d.execute("UPDATE Activity SET flagReason=NULL WHERE id='fast'")
+        d.execute("UPDATE ActivityCheck SET status='fine', detail=NULL, version=0 WHERE kind='looks_wrong'")
+        assert [f[0] for f in check.fill(d)] == ['fast']
+        assert _status(d, 'fast') == ('open', None) and _status(d, 'kept_fast') == ('kept', 'keep')
+        assert check.fill(d) == []
 
 
 def test_the_step_is_registered():

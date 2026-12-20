@@ -7,6 +7,8 @@ was changed and why.
   An answer is never asked again; undoing the athlete's fix puts the question back (open). No row: not checked yet.
 - ActivityChange is an activity's history: each change a check made, by the athlete's answer or without asking, with the columns as they were,
   for undo, and each answer that changed nothing ("kept as recorded"). Only the newest change to a set of columns can be undone (can_undo).
+- The fixes Headwind makes without asking are kinds too (ASK = False: services/checks/auto.py): a row with status auto for each fix, its
+  history entry undoable to what was recorded, and never counted in To check. Undone, the row is kept and the fix isn't made again.
 - KINDS, in the order changed() re-runs them, each a module in this package with KIND, LABEL, READS and the functions the page, the lists and
   the phone API call (finding, answer, undo, count_text). The checks' own logic stays where it was (services/elevation.py for the climb); the
   kind's module is how it meets everything else.
@@ -38,10 +40,10 @@ _COLUMNS = {'heights': ('totalElevationGain',),                         # the Ac
 
 
 def kinds():
-    """The kinds moved onto ActivityCheck, in re-run order (the sport first, as the others read it; "looks wrong" last, as it reads
-    everything): {kind: module}."""
-    from services.checks import climb, looks_wrong, merged_gear, sport, uplift
-    return {m.KIND: m for m in (sport, merged_gear, climb, uplift, looks_wrong)}
+    """The kinds moved onto ActivityCheck, in re-run order (the sport first, as the others read it; then the fixes made without asking; then
+    the questions, "looks wrong" last, as it reads everything): {kind: module}."""
+    from services.checks import climb, distance, file_climb, looks_wrong, merged_gear, moving_time, sport, top_speed, uplift, zwift_sport
+    return {m.KIND: m for m in (sport, merged_gear, zwift_sport, distance, top_speed, moving_time, file_climb, climb, uplift, looks_wrong)}
 
 
 def shown():
@@ -52,6 +54,11 @@ def shown():
 
 def kind(name):
     return kinds().get(name)
+
+
+def asked():
+    """The kinds that ask the athlete (not ASK = False: the fixes made without asking, services/checks/auto.py): {kind: module}."""
+    return {k: m for k, m in kinds().items() if getattr(m, 'ASK', True)}
 
 
 def enabled(m, rider_id):
@@ -304,7 +311,7 @@ def history(db, act_id):
         undoable = bool(after) and not r['undoneAt'] and m is not None and m.can_undo(db, act_id, r)
         out.append({'id': r['id'], 'kind': r['kind'], 'answer': r['answer'], 'byAthlete': bool(r['byAthlete']), 'at': r['at'], 'what': r['what'],
                     'figures': [{'column': c, 'before': before.get(c), 'after': v} for c, v in after.items()
-                                if c in FIGURE_COLUMNS and before.get(c) != v],
+                                if c in FIGURE_COLUMNS and (c in before or not before) and before.get(c) != v],
                     'undone': r['undoneAt'], 'can_undo': undoable and later is None, 'blocked_by': later['what'] if undoable and later else None})
     return out
 
@@ -316,7 +323,8 @@ FIGURE_COLUMNS = ('sportType', 'distance', 'movingTime', 'elapsedTime', 'average
 
 
 def undo(db, act_id, rider_id, change_id):
-    """Undo one change in the activity's history (history: can_undo). Raises NotWaiting when it can't be. Commits."""
+    """Undo one change in the activity's history (history: can_undo). Raises NotWaiting when it can't be. Commits. Returns the kind's
+    module."""
     got = next((h for h in history(db, act_id) if h['id'] == change_id), None)
     if got is None:
         raise NotWaiting('There is no such change to this activity')
@@ -324,7 +332,9 @@ def undo(db, act_id, rider_id, change_id):
         raise NotWaiting(f'Undo the later change first: {got["blocked_by"]}')
     if not got['can_undo']:
         raise NotWaiting('That change has been undone already' if got['undone'] else "That change can't be undone")
-    kind(got['kind']).undo(db, act_id, rider_id, got)
+    m = kind(got['kind'])
+    m.undo(db, act_id, rider_id, got)
+    return m
 
 
 # ---------- what re-runs what ----------
