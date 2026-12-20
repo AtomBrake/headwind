@@ -518,6 +518,8 @@ struct ActivityDetail: Decodable {
     var segments: [SegmentEffort]?
     /// How the efforts' speed reads: speed, pace or swim (Units.rate(metresPerSecond:style:)).
     var segmentRate: String?
+    /// What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, nil from an older server.
+    var findings: [Finding]?
 
     struct SegmentEffort: Decodable, Identifiable {
         var id: Int
@@ -590,6 +592,56 @@ struct ActivityDetail: Decodable {
         var url: String
         var credit: String?
     }
+}
+
+/// Something checked on an activity, with the answers it allows (api 9): GET /api/v1/activities/<id>'s findings, answered at
+/// POST /api/v1/activities/<id>/findings/<kind>/<answer>. Every kind has the same title, text and answers, so FindingsCard shows one it doesn't
+/// know; a kind it knows adds its own part (`climb`). Only "climb" so far (services/elevation.finding): the climb checked against the map's.
+struct Finding: Decodable, Identifiable, Hashable {
+    var kind: String
+    /// A question waiting for an answer; false once answered in a way that can be undone.
+    var waiting: Bool
+    var canRevert: Bool?
+    var title: String
+    var text: String?
+    var answers: [Answer]
+    var climb: Climb?
+    var id: String { kind }
+
+    struct Answer: Decodable, Identifiable, Hashable {
+        /// The path's last part: for a climb "stretches", "ground", "keep" or "revert".
+        var id: String
+        var label: String
+        /// Asked before it's sent, when there's one.
+        var confirm: String?
+    }
+
+    struct Climb: Decodable, Hashable {
+        /// The recording's climb: as the check measured it while it waits, as it was saved once fixed.
+        var recordedM: Double?
+        /// The ground's along the track, from the map.
+        var mapM: Double?
+        /// With only the stretches fixed; nil when there are none.
+        var patchedM: Double?
+        /// The heights in use: "recorded", "patched" (the stretches from the map) or "ground".
+        var source: String?
+        var stretches: [Stretch]
+
+        struct Stretch: Decodable, Hashable {
+            var startM: Double
+            var endM: Double
+            /// How far the recording strays from the ground there: above it when positive.
+            var peakM: Double
+            var extraM: Double?
+        }
+    }
+}
+
+/// What POST /api/v1/activities/<id>/findings/<kind>/<answer> replies: the climb now and the activity's findings after the answer.
+struct FindingReply: Decodable {
+    var id: String
+    var elevM: Double?
+    var findings: [Finding]
 }
 
 /// GET /api/v1/activities/<id>/matched (api 8): the activity against the others on its route, as the web page's Same route card has it

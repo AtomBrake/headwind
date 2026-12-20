@@ -15,6 +15,7 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Pairing by QR code, by a `headwind://pair` link, or by typing the address and token | ✓ | ✓ |
 | Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
 | An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
+| A climb that looks wrong against the map: the two climbs, the stretches, fix them, use the map's heights, keep what was recorded, go back | ✓ | ✓ *untried* |
 | Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ *untried* |
 | Weight trend | ✓ | ✓ *untried* |
 | Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |

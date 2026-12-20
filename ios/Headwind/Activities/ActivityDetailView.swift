@@ -4,7 +4,9 @@ import SwiftUI
 
 /// One activity from the server (GET /api/v1/activities/<id>): its map (a Zwift world's for a virtual ride), the numbers that suit its sport, the Commute
 /// switch, its charts, the other times on the same route (SameRouteCard) and its photos (PhotosCard, which adds, deletes, orders and captions them).
-/// A friend's is only shown: no Delete, no Commute switch and no photo editing, as on the web.
+/// Its findings (FindingCard): a climb that looks wrong against the map is asked about at the top, and one fixed from the map can be undone
+/// under the charts; an answer loads the activity again, so the stats and charts follow.
+/// A friend's is only shown: no Delete, no Commute switch, no findings and no photo editing, as on the web.
 struct ActivityDetailView: View {
     var item: ActivityItem
     var onDelete: (String) -> Void
@@ -22,6 +24,9 @@ struct ActivityDetailView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     if !own { FriendNote(detail: d, item: item) }
+                    ForEach((d.findings ?? []).filter(\.waiting)) { finding in       // a question, at the top as on the web
+                        FindingCard(finding: finding, path: path, units: session.units) { _ in await load() }
+                    }
                     if let track = d.track, track.count > 1 {
                         Group {
                             let pinned = (d.photos ?? []).filter { $0.coordinate != nil }
@@ -53,6 +58,9 @@ struct ActivityDetailView: View {
                         }
                         ForEach(charts(d), id: \.title) { chart in
                             Card(title: chart.title) { SeriesChart(points: chart.points, tint: chart.tint) }
+                        }
+                        ForEach((d.findings ?? []).filter { !$0.waiting }) { finding in   // answered, to undo: under the charts it changed
+                            FindingCard(finding: finding, path: path, units: session.units) { _ in await load() }
                         }
                         if let efforts = d.segments, !efforts.isEmpty {
                             Card(title: "Segments") {
@@ -245,8 +253,18 @@ private struct StatsGrid: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 14) {
-            ForEach(items) { Stat(value: $0.value, caption: $0.caption) }
+        // Not lazy: ten at most, and a lazy grid leaves out the ones below the screen, so VoiceOver and the UI tests couldn't find them
+        let all = items
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 14) {
+            ForEach(Array(stride(from: 0, to: all.count, by: 2)), id: \.self) { i in
+                GridRow {
+                    ForEach(all[i..<min(i + 2, all.count)]) { item in
+                        Stat(value: item.value, caption: item.caption)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("stat-\(item.caption)")      // "255 m, Climbing", for the UI tests
+                    }
+                }
+            }
         }
     }
 }

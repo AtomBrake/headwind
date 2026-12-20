@@ -215,6 +215,8 @@ data class ActivityDetail(
     val photos: List<Photo>? = null,
     val segments: List<SegmentEffort>? = null,
     val segmentRate: String? = null,
+    /** What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, null from an older server. */
+    val findings: List<Finding>? = null,
 ) {
     @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
     @Serializable data class Point(val d: Double, val v: Double)
@@ -231,4 +233,63 @@ data class ActivityDetail(
     @Serializable data class Trend(val dir: String, val deltaS: Double)
     @Serializable data class Rival(val name: String, val elapsedS: Double, val pr: Boolean? = null)
     @Serializable data class ZwiftWorld(val slug: String, val name: String, val bounds: List<List<Double>>, val url: String, val credit: String? = null)
+}
+
+/**
+ * Something checked on an activity, with the answers it allows (api 9): GET /api/v1/activities/<id>'s findings, answered at
+ * POST /api/v1/activities/<id>/findings/<kind>/<answer>. Every kind has the same title, text and answers, so the card shows one it doesn't
+ * know; a kind it knows adds its own part (climb). Only "climb" so far (services/elevation.finding): the climb checked against the map's.
+ * As Finding in ios/Headwind/Core/Models.swift.
+ */
+@Serializable
+data class Finding(
+    val kind: String,
+    /** A question waiting for an answer; false once answered in a way that can be undone. */
+    val waiting: Boolean,
+    val canRevert: Boolean? = null,
+    val title: String,
+    val text: String? = null,
+    val answers: List<Answer> = emptyList(),
+    val climb: Climb? = null,
+) {
+    /** id is the path's last part: for a climb "stretches", "ground", "keep" or "revert"; confirm is asked first when there's one. */
+    @Serializable data class Answer(val id: String, val label: String, val confirm: String? = null)
+
+    /**
+     * recordedM: the recording's climb, as the check measured it while it waits, as it was saved once fixed. mapM: the ground's along the track.
+     * patchedM: with only the stretches fixed. source: the heights in use, "recorded", "patched" or "ground".
+     */
+    @Serializable data class Climb(
+        val recordedM: Double? = null, val mapM: Double? = null, val patchedM: Double? = null, val source: String? = null,
+        val stretches: List<Stretch> = emptyList(),
+    )
+
+    /** Where the recording left the ground, by distance; peakM how far it strays, above the ground when positive. */
+    @Serializable data class Stretch(val startM: Double, val endM: Double, val peakM: Double, val extraM: Double? = null)
+}
+
+/** What POST /api/v1/activities/<id>/findings/<kind>/<answer> replies: the climb now and the activity's findings after the answer. */
+@Serializable
+data class FindingReply(val id: String, val elevM: Double? = null, val findings: List<Finding> = emptyList())
+
+/** The words the web card uses for a climb's stretches (templates/_elevation.html), as FindingWords in the iPhone app. */
+object FindingWords {
+    /**
+     * "The recording leaves the ground from 7.9 to 9.1 km (up to 302 m above it). Replacing only that stretch with the ground's heights, and
+     * keeping the rest as recorded, makes the climb about 608 m." null with no stretches.
+     */
+    fun stretches(climb: Finding.Climb, units: Units): String? {
+        if (climb.stretches.isEmpty()) return null
+        val parts = climb.stretches.map { s ->
+            val start = Units.number(if (units.metric) s.startM / 1000 else s.startM / 1609.344, 1)
+            "from $start to ${units.distance(s.endM)} (up to ${units.elevation(kotlin.math.abs(s.peakM))} ${if (s.peakM > 0) "above" else "below"} it)"
+        }
+        val listed = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+        var out = "The recording leaves the ground $listed."
+        climb.patchedM?.let {
+            out += " Replacing only ${if (climb.stretches.size == 1) "that stretch" else "those stretches"} with the ground's heights, and keeping " +
+                "the rest as recorded, makes the climb about ${units.elevation(it)}."
+        }
+        return out
+    }
 }

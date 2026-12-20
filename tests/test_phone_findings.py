@@ -1,0 +1,122 @@
+"""The phone API's findings (api 9): the climb checked against the map in GET /api/v1/activities/<id>, for the athlete's own activities only,
+and its answers at POST /api/v1/activities/<id>/findings/climb/<answer>, with the web page's 409s."""
+import pytest
+
+import database
+from services import elevation
+from services import streams as _streams
+from tests.test_elevation import _ground_along, _spiky_streams
+from tests.test_phone_sport_bike import phone  # noqa: F401  (a fixture)
+
+
+@pytest.fixture
+def flagged(phone, monkeypatch):
+    """The phone's rider's ride 's' and their friend Sam's 'sam', each with a 300 m spike the check flagged."""
+    streams, coords = _spiky_streams()
+    _ground_along(monkeypatch, coords)
+    monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
+    with phone.app_.app_context():
+        d = database.get_db()
+        d.execute("INSERT INTO Friend (id, name, url, token, riderId) VALUES (1, 'Sam', 'https://sam.example', 't', 2)")
+        for aid, rider in (('s', 1), ('sam', 2)):
+            d.execute('''INSERT INTO Activity (id, name, sportType, startDateLocal, totalElevationGain, riderId)
+                         VALUES (?, 'Spiky ride', 'Ride', '2021-04-18T12:00:00', 900, ?)''', [aid, rider])
+            _streams.save(d, aid, streams)
+        d.commit()
+        checks = {aid: elevation.inspect(d, aid, rider) for aid, rider in (('s', 1), ('sam', 2))}
+    assert checks['s']['status'] == checks['sam']['status'] == 'review'
+    return checks['s']
+
+
+def _detail(phone, rid):
+    return phone.get(f'/api/v1/activities/{rid}', headers=phone.H).get_json()
+
+
+def _answer(phone, rid, answer, kind='climb'):
+    return phone.post(f'/api/v1/activities/{rid}/findings/{kind}/{answer}', headers=phone.H)
+
+
+def test_the_ping_says_api_9(phone):
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 9
+
+
+def test_a_flagged_climb_is_a_finding_on_your_own_activity(phone, flagged):
+    got = _detail(phone, 's')['findings']
+    assert len(got) == 1
+    f = got[0]
+    assert (f['kind'], f['waiting'], f['can_revert'], f['title']) == ('climb', True, False, 'This climb looks wrong')
+    assert 'the recording leaves the ground' in f['text']
+    assert [a['id'] for a in f['answers']] == ['stretches', 'ground', 'keep']
+    assert f['answers'][0]['label'] == 'Fix that stretch' and f['answers'][0]['confirm'] and f['answers'][2]['confirm'] is None
+    climb = f['climb']
+    assert (climb['recorded_m'], climb['map_m'], climb['patched_m'], climb['source']) == \
+        (flagged['recorded_gain_m'], flagged['ground_gain_m'], flagged['patched_gain_m'], 'recorded')
+    assert len(climb['stretches']) == 1 and 7800 < climb['stretches'][0]['start_m'] < 8000 and climb['stretches'][0]['peak_m'] > 250
+
+
+def test_a_friends_activity_has_none_and_cant_be_answered(phone, flagged):
+    d = _detail(phone, 'sam')
+    assert d['own'] is False and d['findings'] == []
+    for answer in ('stretches', 'ground', 'keep', 'revert'):
+        assert _answer(phone, 'sam', answer).status_code == 404
+    with phone.app_.app_context():
+        assert database.get_db().execute("SELECT status FROM ActivityElevationCheck WHERE activityId='sam'").fetchone()[0] == 'review'
+
+
+def test_an_activity_with_nothing_checked_has_an_empty_list(phone, flagged):
+    with phone.app_.app_context():
+        d = database.get_db()
+        d.execute("DELETE FROM ActivityElevationCheck WHERE activityId='s'")
+        d.commit()
+    assert _detail(phone, 's')['findings'] == []
+
+
+def test_fix_the_stretches_then_revert(phone, flagged):
+    r = _answer(phone, 's', 'stretches')
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body['id'] == 's' and body['elev_m'] == round(flagged['patched_gain_m'])
+    f = body['findings'][0]
+    assert (f['waiting'], f['can_revert'], f['title'], f['climb']['source']) == (False, True, 'Heights partly from the map', 'patched')
+    assert [a['id'] for a in f['answers']] == ['revert'] and f['climb']['recorded_m'] == 900
+    assert _detail(phone, 's')['elev_m'] == round(flagged['patched_gain_m'])          # the stats follow
+
+    assert _answer(phone, 's', 'stretches').status_code == 409                       # answered already
+    r = _answer(phone, 's', 'revert')
+    assert r.status_code == 200 and r.get_json()['elev_m'] == 900
+    assert r.get_json()['findings'][0]['waiting'] is True                            # the question stands again
+    again = _answer(phone, 's', 'revert')
+    assert again.status_code == 409 and again.get_json()['error'] == 'This activity already has its recorded heights'
+
+
+def test_use_the_grounds_heights(phone, flagged):
+    r = _answer(phone, 's', 'ground')
+    assert r.status_code == 200 and r.get_json()['elev_m'] == round(flagged['ground_gain_m'])
+    f = r.get_json()['findings'][0]
+    assert (f['title'], f['climb']['source'], f['can_revert']) == ('Heights from the map', 'ground', True)
+
+
+def test_keep_what_was_recorded(phone, flagged):
+    r = _answer(phone, 's', 'keep')
+    assert r.status_code == 200 and r.get_json() == {'id': 's', 'elev_m': 900, 'findings': []}
+    nothing = _answer(phone, 's', 'keep')
+    assert nothing.status_code == 409 and nothing.get_json()['error'] == 'There is no map climb waiting for an answer'
+    assert _answer(phone, 's', 'ground').status_code == 409
+    assert _answer(phone, 's', 'revert').status_code == 409
+
+
+def test_no_stretches_to_fix_is_a_409(phone, flagged):
+    with phone.app_.app_context():
+        d = database.get_db()
+        d.execute("""UPDATE ActivityElevationCheck SET result=json_set(result, '$.stretches', json('[]')) WHERE activityId='s'""")
+        d.commit()
+    assert [a['id'] for a in _detail(phone, 's')['findings'][0]['answers']] == ['ground', 'keep']
+    r = _answer(phone, 's', 'stretches')
+    assert r.status_code == 409 and 'no stretches' in r.get_json()['error']
+
+
+def test_unknown_kinds_answers_and_activities_are_404(phone, flagged):
+    assert _answer(phone, 's', 'ground', kind='sport').status_code == 404
+    assert _answer(phone, 's', 'delete').status_code == 404
+    assert _answer(phone, 'nope', 'keep').status_code == 404
+    assert phone.post('/api/v1/activities/s/findings/climb/keep').status_code == 401                   # the device token is needed

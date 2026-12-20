@@ -18,7 +18,15 @@
                             Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has.
   GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, with its segment efforts as the web
                             page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
-                            same route (services/matched.compare), as the web page's Same route card (api 8)
+                            same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
+                            are what was checked on one of the rider's own activities and wants an answer, or can be undone (never on a
+                            friend's: an empty list), each {kind, waiting, can_revert, title, text, answers: [{id, label, confirm}]} and
+                            what its kind adds; only kind 'climb' so far (services/elevation.finding: the climb against the map's, and
+                            the stretches where the recording left the ground) (api 9)
+  POST /api/v1/activities/<id>/findings/<kind>/<answer>   answer one, an id from its answers: for 'climb', 'stretches' (the ground's
+                            heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
+                            'revert' (back to the recorded heights). Replies {id, elev_m, findings}; 409 {error} when it isn't waiting for
+                            that answer, as the web page's buttons (api 9)
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../kit the shoes or other kit of anything else
                             (JSON {kit_id: id or null}, api 8); .../sport, .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
@@ -76,8 +84,8 @@ def ping():
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
     # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>. 8: kit in /ping, kit_id on uploads, /activities/<id>/kit and
-    # /activities/<id>/matched.
-    return jsonify({'ok': True, 'api': 8,
+    # /activities/<id>/matched. 9: findings in /activities/<id>, and POST /activities/<id>/findings/<kind>/<answer>.
+    return jsonify({'ok': True, 'api': 9,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -770,8 +778,48 @@ def activity_detail(rid):
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _photo_list(r['id']),
+        'findings': [] if friend else _findings(r['id'], rider['id']),
         **_segments_json(r, coords),
     })
+
+
+def _findings(activity_id, rider_id):
+    """What was checked on one of the rider's activities that wants an answer or can be undone: a list, so the other checks (looks wrong, an
+    uplift day, the sport) can join it with the same shape and answers, and the apps need no change for each. The climb against the map only,
+    so far (services/elevation.finding)."""
+    from services import elevation
+    got = elevation.finding(get_db(), activity_id, rider_id)
+    return [got] if got else []
+
+
+@bp.route('/activities/<rid>/findings/<kind>/<answer>', methods=['POST'])
+def answer_finding(rid, kind, answer):
+    """Answer one of an activity's findings with an id from its answers. 'climb': 'stretches' and 'ground' (elevation.apply, only where the
+    recording left the ground or throughout), 'keep' (elevation.dismiss) and 'revert' (elevation.revert), with the web page's 409s (routes/
+    activities apply_elevation, keep_elevation, revert_elevation). 404 for an activity that isn't the rider's, or a kind or answer there
+    isn't. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
+    from services import elevation
+    rider = whose.rider()
+    if not rider or not _own_activity(rid):
+        return jsonify({'error': 'not found'}), 404
+    if kind != 'climb' or answer not in (*elevation.ANSWERS, 'revert'):
+        return jsonify({'error': f'There is no answer {answer!r} for {kind!r}'}), 404
+    db = get_db()
+    try:
+        if answer == 'keep':
+            done = elevation.dismiss(db, rid, rider['id'])
+        elif answer == 'revert':
+            done = elevation.revert(db, rid, rider['id'])
+        else:
+            done = elevation.apply(db, rid, rider['id'], stretches_only=answer == 'stretches')
+    except ValueError as exc:
+        db.rollback()
+        return jsonify({'error': str(exc)}), 409
+    if not done:
+        return jsonify({'error': 'This activity already has its recorded heights' if answer == 'revert' else
+                        'There is no map climb waiting for an answer'}), 409
+    row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [rid]).fetchone()
+    return jsonify({'id': str(rid), 'elev_m': None if row[0] is None else round(row[0]), 'findings': _findings(rid, rider['id'])})
 
 
 @bp.route('/activities/<rid>/matched')
