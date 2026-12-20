@@ -106,7 +106,7 @@ def _send(post, via, payload):
     except Exception:
         log.warning('Connect: %s did not answer', via['name'], exc_info=True)
         return f"{via['name']}'s Headwind didn't answer, so nothing was sent. Try again later."
-    if status == 404:
+    if status == 404 and not answer.get('error'):      # no /api/connect there; relay's own 404 says why, as below
         return f"{via['name']}'s Headwind is older than linking from a challenge, so it can't pass the request on."
     if status != 200:
         return answer.get('error') or f"{via['name']}'s Headwind refused it (HTTP {status})."

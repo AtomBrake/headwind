@@ -234,6 +234,60 @@ def test_a_starter_on_an_older_headwind_cant_pass_it_on(trio, monkeypatch):
     assert card(tom)['others'][0]['request'] is None
 
 
+def test_the_starters_own_404_says_why(trio, monkeypatch):
+    """relay answers 404 with its own error when it can't match the asker or the one asked: that's what Tom sees, not "older"."""
+    alice, tom, _, _ = trio
+    joined_by_all(trio)
+    monkeypatch.setattr(peer_http, 'post_peer', lambda url, headers, payload, timeout=15: (404, {'error': "They're no longer in it."}))
+    c = card(tom)
+    assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) == "They're no longer in it."
+    assert on(tom, lambda d: d.execute("SELECT COUNT(*) FROM FeedToken WHERE name='Carol'").fetchone()[0]) == 0
+
+
+def _new_code(app, friend, starter_app, token):
+    """The starter makes `friend` a new code (the old one revoked), and the friend's Headwind reads the starter with it from now on."""
+    def make_(d):
+        d.execute("UPDATE FeedToken SET revokedAt=datetime('now') WHERE name=?", [friend])
+        d.execute('INSERT INTO FeedToken (name, tokenHash) VALUES (?, ?)', [friend, feed_tokens._hash(token)])
+        d.commit()
+    on(starter_app, make_)
+    on(app, lambda d: (d.execute("UPDATE Friend SET token=? WHERE name='Alice'", [token]), d.commit()))
+
+
+def test_the_invitation_follows_a_member_to_a_new_code(trio):
+    """Alice made Tom and Carol new codes after they joined: their keys match none of the challenge's invite tokens now. Each was a member
+    through an invited one, so the invitation follows them, the challenge still reaches them, and Tom can still ask Carol to link."""
+    alice, tom, carol, _ = trio
+    joined_by_all(trio)
+    _new_code(tom, 'Tom', alice, 'a-for-tom-2')
+    _new_code(carol, 'Carol', alice, 'a-for-carol-2')
+    sync(alice, 'Tom')
+    sync(alice, 'Carol')
+    assert on(alice, lambda d: sorted(tuple(r) for r in d.execute(
+        'SELECT f.name, t.tokenHash = ? OR t.tokenHash = ? FROM ChallengeMember m JOIN Friend f ON f.id = m.friendId '
+        'JOIN FeedToken t ON t.id = m.tokenId', [feed_tokens._hash('a-for-tom-2'), feed_tokens._hash('a-for-carol-2')]))) == \
+        [('Carol', 1), ('Tom', 1)]
+    sync(tom, 'Alice')
+    sync(carol, 'Alice')
+    assert names(card(tom)) == ['Tom', 'Alice']                        # still in it, read with the new code
+    c = card(tom)
+    assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) is None
+    sync(carol, 'Alice')
+    assert [w['name'] for w in on(carol, connect.waiting)] == ['Tom']
+
+
+def test_a_key_alone_invites_nobody(trio):
+    """A member whose row names no invited token (on an older Headwind once, or matched before this) isn't invited by a key that matches some
+    other code of ours: holding a code and the uid isn't an invitation."""
+    alice, tom, carol, _ = trio
+    joined_by_all(trio)
+    on(alice, lambda d: (d.execute('UPDATE ChallengeMember SET tokenId=NULL WHERE friendId=2'), d.commit()))
+    _new_code(carol, 'Carol', alice, 'a-for-carol-2')
+    sync(alice, 'Carol')
+    assert on(alice, lambda d: d.execute('SELECT tokenId FROM ChallengeMember WHERE friendId=2').fetchone()[0]) is None
+    assert on(alice, lambda d: d.execute('SELECT COUNT(*) FROM ChallengeInvite').fetchone()[0]) == 2
+
+
 def test_someone_on_an_older_headwind_is_named_but_cant_be_asked(trio):
     alice, tom, carol, _ = trio
     joined_by_all(trio)

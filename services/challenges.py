@@ -551,10 +551,29 @@ def store_from_friend(db, friend_id, obj, rider_id):
     if key and row is not None and row['mine']:         # one started here: which of our invite tokens they read it with
         token_id = next((t for t, h in db.execute('SELECT t.id, t.tokenHash FROM ChallengeInvite i JOIN FeedToken t ON t.id = i.tokenId '
                                                   'WHERE i.challengeId=?', [cid]) if invite_key(uid, h) == key), None)
+        if token_id is None:
+            token_id = _follow_new_token(db, cid, uid, friend_id, key)
     db.execute('UPDATE ChallengeMember SET inviteKey=?, tokenId=? WHERE challengeId=? AND friendId=?', [key, token_id, cid, friend_id])
     if obj.get('own') and (row is None or (not row['mine'] and row['viaFriendId'] == friend_id)):
         _store_people(db, cid, obj.get('people'))       # who is in it, as the friend who started it says
     return uid
+
+
+def _follow_new_token(db, cid, uid, friend_id, key):
+    """A member of a challenge started here whose key matches none of its invite tokens: they read us with another code now (we made them a
+    new one, or they set a new one for us on their Friends page). If the token their row last named was invited, it's the same friend, so the
+    invitation follows them to the one their key matches, if it could be invited (invitable); else they can't be told apart from someone who
+    only heard the uid, and stay unmatched until the starter ticks their code on the edit page. Returns that token's id, or None. Does not
+    commit."""
+    was = db.execute('SELECT m.tokenId FROM ChallengeMember m JOIN ChallengeInvite i ON i.challengeId = m.challengeId AND i.tokenId = m.tokenId '
+                     'WHERE m.challengeId=? AND m.friendId=?', [cid, friend_id]).fetchone()
+    if not was:
+        return None
+    token_id = next((t for t, h in db.execute('SELECT id, tokenHash FROM FeedToken WHERE revokedAt IS NULL AND pending=0 AND shareActivities=1')
+                     if invite_key(uid, h) == key), None)
+    if token_id is not None:
+        db.execute('INSERT OR IGNORE INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [cid, token_id])
+    return token_id
 
 
 def forget_missing(db, friend_id, seen):
