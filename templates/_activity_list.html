@@ -80,11 +80,12 @@
           {% for key, label, _ in af.check_choices %}<option value="{{ key }}" {{ 'selected' if af.check == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
-      {% if af.why_choices %}{# why it's asked: the reasons' groups of looks wrong (services/sanity.GROUPS), where the sport's evidence came from #}
+      {% if af.why_choices %}{# why it's asked: the reasons' groups of looks wrong (services/sanity.GROUPS), where the sport's evidence came from;
+         for what was fixed without asking, which fix (services/checks/auto.KINDS) #}
       <div class="form-group-sm">
-        <label for="f-why">{{ 'Says who' if af.check == 'sport' else 'Why' }}</label>
+        <label for="f-why">{{ {'sport': 'Says who', 'auto': 'Which fix'}.get(af.check, 'Why') }}</label>
         <select name="why" id="f-why">
-          <option value="">{{ 'Anyone' if af.check == 'sport' else 'Any reason' }}</option>
+          <option value="">{{ {'sport': 'Anyone', 'auto': 'Any fix'}.get(af.check, 'Any reason') }}</option>
           {% for key, label, _ in af.why_choices %}<option value="{{ key }}" {{ 'selected' if af.why == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>

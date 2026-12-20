@@ -11,7 +11,8 @@ import accepted): only kept is final, as flagDismissed always was.
 
 Activity.flagReason and flagDismissed stay as the mirror the analytics (sanity.SANE_SQL), a friend's page, Recently deleted and a friend's feed
 read: note() is the one place that writes flagReason, with the row, and keep() the one that sets flagDismissed. It is checked on every save of
-every sport, friends' too (sanity.flag calls note), so it needs no fill and no stale rows; changed() runs it last, as it reads everything."""
+every sport, friends' too (sanity.flag calls note), so it needs no stale rows; changed() runs it last, as it reads everything. Its fill, at
+every start, checks an activity with no row, or one checked at another VERSION: a bump checks everything against new limits."""
 import json
 import logging
 import sqlite3
@@ -98,17 +99,28 @@ def _write(db, act_id, status, detail, sport, answer_id=None):
 
 
 def fill(db):
-    """Every start, cheap when there's nothing to do: an activity with no row yet is checked (note). Saving one checks it, but a recording
-    put back in place of another (a duplicate swapped, a start-up repair) or one saved by a path that doesn't comes without. Does not commit.
-    Returns how many were checked."""
+    """Every start, cheap when there's nothing to do: an activity with no row yet is checked (note), and one checked at another VERSION is
+    checked again (a version bump: new limits; database step 49 marks every row so where the once-only check of every sport,
+    Settings.sanityAllSportsDone, hadn't run). Saving one checks it, but a recording put back in place of another (a duplicate swapped, a
+    start-up repair) or one saved by a path that doesn't comes without. Kept ones stay kept, as note keeps them. Does not commit. Returns
+    [(id, name, sport, reason)] for the athletes' own (not friends') that a version bump flagged and weren't flagged before, newest first,
+    for the Tasks page."""
+    from services.friend_rides import FRIEND_RIDERS_SQL
     try:
-        ids = [r[0] for r in db.execute(f'''SELECT id FROM Activity a WHERE NOT EXISTS
-                                             (SELECT 1 FROM ActivityCheck c WHERE c.activityId = a.id AND c.kind = '{KIND}')''')]
+        rows = db.execute(f'''SELECT a.id, c.activityId IS NOT NULL AS had, a.riderId IN ({FRIEND_RIDERS_SQL}) AS friend
+                              FROM Activity a LEFT JOIN ActivityCheck c ON c.activityId = a.id AND c.kind = '{KIND}'
+                              WHERE c.activityId IS NULL OR c.version IS NOT ?''', [VERSION]).fetchall()
     except sqlite3.OperationalError:
-        return 0
-    for aid in ids:
-        note(db, aid)
-    return len(ids)
+        return []
+    if not rows:
+        return []
+    was = {r[0] for r in db.execute('SELECT id FROM Activity WHERE flagReason IS NOT NULL')}
+    for r in rows:
+        note(db, r['id'])
+        db.execute(f"UPDATE ActivityCheck SET version=? WHERE activityId=? AND kind='{KIND}'", [VERSION, r['id']])
+    bumped = {r['id'] for r in rows if r['had'] and not r['friend']}
+    return [tuple(r) for r in db.execute('''SELECT id, name, sportType, flagReason FROM Activity WHERE flagReason IS NOT NULL
+                                           AND COALESCE(flagDismissed, 0) = 0 ORDER BY startDateLocal DESC''') if r[0] in bumped and r[0] not in was]
 
 
 def rerun(db, act_id, facets, columns=None):

@@ -92,8 +92,8 @@ def undo(rid, change_id):
     """Undo one change in the activity's history (services/checks.undo). 409 when it can't be: undone already, or a later change in the way."""
     db = get_db()
     try:
-        checks.undo(db, rid, whose.rider_id(), change_id)
+        m = checks.undo(db, rid, whose.rider_id(), change_id)
     except checks.NotWaiting as exc:
         abort(409, str(exc))
-    flash('Undone.', 'success')
+    flash(m.DONE['undo'] if not getattr(m, 'ASK', True) else 'Undone.', 'success')     # a fix made without asking: kept as recorded now
     return _back(rid, '#changesCard')

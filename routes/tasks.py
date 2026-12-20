@@ -15,6 +15,10 @@ def index():
     from services import tasks
     db = get_db()
     view = tasks.overview(db)
+    from services.checks import auto
+    for r in view['startup']:                           # what was fixed without asking: to the list of them (check=auto)
+        if r['task'] == auto.TASK:
+            r['link'] = {'url': url_for('dashboard.activities_page', check='auto'), 'label': 'See them'}
     if tasks.unseen_startup(db):
         db.execute("UPDATE TaskLog SET seen=1 WHERE task LIKE 'startup:%' AND seen=0")  # the notice has done its job
         db.commit()                     # only then: a write waits behind any the worker is making

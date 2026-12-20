@@ -765,8 +765,8 @@ def activity_detail(rid):
         streams = _json.loads(r.get('streams') or '{}')
     except Exception:
         streams = {}
-    from services import sensor_distance
-    streams = sensor_distance.for_display(streams, r.get('sportType'))     # without what a faulty speed sensor made up, as distance_m is
+    from services.checks import distance as _distance_check     # without what a faulty speed sensor made up, as distance_m is (unless kept)
+    streams = _distance_check.shown_streams(get_db(), r.get('id'), streams, r.get('sportType'))
     coords = (streams.get('latlng') or {}).get('data') or []
     if not coords and r.get('summaryPolyline'):
         try:

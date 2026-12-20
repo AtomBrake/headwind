@@ -339,10 +339,20 @@ def test_an_impossible_climb_takes_stravas_and_drops_the_altitude(app, client):
         r = database.get_db().execute("SELECT totalElevationGain, rawData, flagReason FROM Activity WHERE id='5'").fetchone()
         assert r['totalElevationGain'] == 195 and r['flagReason'] is None
         raw = json.loads(r['rawData'])
-        assert raw['stravaClimb'] == 195 and raw['fileClimb'] > 9000 and raw['altitudeDropped']
-        assert 'altitude' not in _streams('5')
+        assert raw['stravaClimb'] == 195 and 'fileClimb' not in raw                  # the file's is in its history (services/checks/file_climb.py)
+        assert 'altitude' not in _streams('5') and _streams('5')['altitudeFile']       # kept, for the undo
     page = client.get('/activities/5').get_data(as_text=True)
-    assert "Strava's figure: the file said" in page
+    assert "Strava's figure: the file said" in page and 'Done automatically' in page
+    with app.app_context():
+        from services import checks
+        db = database.get_db()
+        (h,) = checks.history(db, '5')
+        assert h['kind'] == 'file_climb' and h['figures'][0]['before'] > 9000 and h['can_undo']
+        checks.undo(db, '5', 1, h['id'])
+        r = db.execute("SELECT totalElevationGain FROM Activity WHERE id='5'").fetchone()
+        assert r[0] > 9000 and 'altitude' in _streams('5') and 'altitudeFile' not in _streams('5')
+        assert checks.row(db, '5', 'file_climb')['status'] == 'kept'
+    assert "Strava's figure" not in client.get('/activities/5').get_data(as_text=True)
 
 
 def test_a_real_big_day_keeps_the_files_climb(app):

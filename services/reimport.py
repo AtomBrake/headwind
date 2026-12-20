@@ -208,7 +208,7 @@ def propose(db, saved, act, source):
     diffs = differences(saved, act)
     if not diffs:
         return False
-    keep = {k: act.get(k) for k in COLUMNS + ('calories', 'name', 'cropped') if act.get(k) is not None}
+    keep = {k: act.get(k) for k in COLUMNS + ('calories', 'name', 'cropped', 'autoFixes') if act.get(k) is not None}
     db.execute('INSERT OR REPLACE INTO ImportChange (activityId, riderId, activityName, source, diffs, act, streams) VALUES (?,?,?,?,?,?,?)',
                [saved['id'], saved['riderId'], saved['name'], source, json.dumps(diffs), *stream_store.apart(keep)])
     return True
@@ -328,6 +328,8 @@ def resolve(db, ride_id, choice):
     if 'streams' in sets:
         stream_store.save(db, ride_id, sets['streams'])
     from services import duplicates, sanity, uplift
+    from services.checks import auto
+    auto.saved(db, ride_id, act, written=row_sets.keys())            # what reading the file put right without asking, where it was taken
     uplift.refresh(db, ride_id, row_sets.keys())                     # an uplift day's new figures are its recorded ones
     sanity.flag(db, ride_id)                                         # a dismissed flag stays dismissed
     duplicates.rebuild_derived(db, ride_id)                          # best efforts, segment efforts, PRs

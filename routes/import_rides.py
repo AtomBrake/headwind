@@ -851,7 +851,9 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
         act['id'] = act_id
         act['name'] = row.get('Activity Name', 'Imported Activity').strip() or 'Imported Activity'
-        act['sportType'] = canonical(row.get('Activity Type', 'Ride').strip() or 'Ride')     # Headwind's VirtualRide, not Strava's "Virtual Ride"
+        from services.checks import zwift_sport
+        act['sportType'] = zwift_sport.fix(act, canonical(row.get('Activity Type', 'Ride').strip() or 'Ride'))   # Headwind's VirtualRide, not
+        # Strava's "Virtual Ride"; a ride in one of Zwift's made-up worlds an indoor one (the fix kept, services/checks/zwift_sport.py)
         if not filename:
             act['source'] = 'manual'
         def csv_num(key):
@@ -902,8 +904,10 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
         # time from the track, and a ski day's distance without the lifts. The file's are what the device wrote (a speed sensor gone wrong,
         # auto-pause off), but for a speed sensor that made distance up, which Strava keeps too (services/sensor_distance). The track itself
         # is kept as the file has it.
+        from services.checks import auto
         strava_moving, strava_dist = csv_num('Moving Time'), _strava_csv_distance_m(row)
         if strava_moving:
+            auto.drop(act, 'moving_time')               # Strava's, not one the file's was put right to
             act['movingTime'] = int(strava_moving)
             raw = json.loads(act.get('rawData') or '{}')
             raw['stravaMoving'] = int(strava_moving)     # so a repair that works moving time out from the track leaves it (services/moving_time)
@@ -912,14 +916,18 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             t = csv_num('Elapsed Time')
             if t:
                 act['movingTime'] = int(t)
+        fixed_dist = None
         if strava_dist and act.get('distance') and strava_dist > act['distance'] and act.get('streams'):
             from services import sensor_distance        # Strava kept what a faulty speed sensor made up; the file's distance has it taken out
             try:
                 if sensor_distance.kept_by(strava_dist, act['distance'], sensor_distance.made_up_m(json.loads(act['streams']), act.get('sportType'))):
-                    strava_dist = act['distance']
+                    strava_dist, fixed_dist = act['distance'], strava_dist
             except (TypeError, ValueError):
                 pass
         if strava_dist:
+            auto.drop(act, 'distance')
+            if fixed_dist:                              # put right from Strava's, which is what it would have had (services/checks/distance.py)
+                auto.fix(act, 'distance', {'distance': round(fixed_dist, 1)}, {'distance': round(strava_dist, 1)}, stream_key='distance')
             act['distance'] = round(strava_dist, 1)
         if (strava_moving or strava_dist) and act.get('distance') and act.get('movingTime'):
             act['averageSpeed'] = round(act['distance'] / act['movingTime'], 4)
@@ -930,6 +938,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
         if cropped and csv_num('Elevation Gain') is not None:
             act['totalElevationGain'] = csv_num('Elevation Gain')          # Strava's, 0 included
         if cropped and csv_num('Max Speed'):
+            auto.drop(act, 'top_speed')
             act['maxSpeed'] = csv_num('Max Speed')                          # m/s; the track's is read off a few points, Strava's off the original
         elif act.get('totalElevationGain') is None:
             act['totalElevationGain'] = csv_num('Elevation Gain') or 0
@@ -1109,9 +1118,12 @@ def _keep_strava_figures(db, act_id, act):
 
 def _strava_climb_if_impossible(act, strava_climb):
     """The file's climb when it can't be real (over services/sanity's MAX_ELEV_M or MAX_GRADE, or an altitude stream that can't be: parser.
-    altitude_broken) replaced by Strava's from activities.csv, which recalculated it. The altitude stream goes too: no elevation profile, and no
-    climb for segments and best climbs from it. Strava's figure is kept in rawData either way, for the dashboard's "Use Strava's climb"."""
+    altitude_broken) replaced by Strava's from activities.csv, which recalculated it, without asking (services/checks/file_climb.py: the
+    file's climb kept in the fix, for its Undo). The altitude stream goes too: no elevation profile, and no climb for segments and best climbs
+    from it; the streams keep it under altitudeFile for the Undo. Strava's figure is kept in rawData either way, for "looks wrong"'s "Use
+    Strava's climb"."""
     from services import sanity
+    from services.checks import auto, file_climb
     from services.parser import altitude_broken
     if strava_climb is None:
         return
@@ -1123,14 +1135,15 @@ def _strava_climb_if_impossible(act, strava_climb):
         streams = {}
     climb, dist = float(act.get('totalElevationGain') or 0), float(act.get('distance') or 0)
     broken = altitude_broken(streams)
+    auto.drop(act, 'file_climb')
     if broken or climb > sanity.MAX_ELEV_M or (dist >= 1000 and climb / dist > sanity.MAX_GRADE):
-        if climb != strava_climb:
-            raw['fileClimb'] = climb
+        kept = file_climb.keep_dropped(streams, act) if broken else None
+        if kept:
+            act['streams'] = kept
+        if climb != strava_climb or kept:
+            auto.fix(act, 'file_climb', {'totalElevationGain': climb}, {'totalElevationGain': strava_climb},
+                     stream_key=file_climb.STREAM_KEY if kept else None)
             act['totalElevationGain'] = strava_climb
-        if broken and 'altitude' in streams:
-            streams.pop('altitude')
-            act['streams'] = json.dumps(streams)
-            raw['altitudeDropped'] = True
     act['rawData'] = json.dumps(raw)
 
 
@@ -1270,7 +1283,8 @@ def _offer_change(db, act, source):
     if not saved:
         return None
     from services import reimport
-    norm = dict(act)
+    from services.checks import auto
+    norm = auto.as_kept(db, saved['id'], dict(act))     # a fix made without asking undone there stays undone (services/checks/auto.py)
     norm['startDate'], norm['startDateLocal'], norm['timezone'] = _start_parts(act)
     return reimport.propose(db, saved, norm, source)
 
@@ -1320,6 +1334,8 @@ def _insert(db, act, rider_id=None):
         save_laps(db, act.get('id'), act.get('laps'))
         from services import originals
         originals.keep(db, act.get('id'), act)          # the file it came in, when that's kept (Settings)
+        from services.checks import auto
+        auto.saved(db, act.get('id'), act)              # what reading it put right without asking, in its history (services/checks/auto.py)
     if '_weather' not in act:                           # a caller that didn't ask first: asked now, inside its transaction
         _weather_first(act)
     w = act.pop('_weather')

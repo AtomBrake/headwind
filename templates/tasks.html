@@ -62,7 +62,7 @@
   {% for r in startup %}
   <div style="padding:0.5rem 0; border-top:1px solid var(--border); font-size:0.875rem;">
     <span style="color:{{ badge[r.status][1] }};">●</span> <strong>{{ r.label }}</strong> · <span data-when="{{ r.finishedAt }}">{{ r.finishedAt }}</span>
-    <div class="hint">{{ r.error or r.result }}</div>
+    <div class="hint">{{ r.error or r.result }}{% if r.link %} <a href="{{ r.link.url }}">{{ r.link.label }}</a>{% endif %}</div>
   </div>
   {% else %}
   <p class="hint">None have needed to run.</p>
