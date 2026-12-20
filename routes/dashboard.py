@@ -316,6 +316,7 @@ def _activity_list(args, list_path):
     (services/activity_filters) all come from the URL, so a filtered list can be linked. A search or one of the more filters gives one flat list,
     a page at a time; otherwise it's the history tree. ?rider=friends lists every friend's activities together, each row with its rider's
     avatar: nothing on it can be changed here, so it has no Select bar, gear filter or "change the type of all results"."""
+    from services import together
     from services.activity_filters import PAGE, ActivityFilters
     all_riders, active_rider, rid = _riders(args, friends=True)
     ids       = _ids(active_rider, rid)
@@ -325,7 +326,7 @@ def _activity_list(args, list_path):
     min_dist, max_dist, min_m, max_m = dist_filters(args)
     sf        = SportFilter(get_db(), ids, args)     # the sports left in, for the totals, the chart and the list alike
     gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the history tree: a gear filter's list is paged by month
-    af        = ActivityFilters(args)
+    af        = ActivityFilters(args, together.people(get_db(), *_whose_sql(ids)))   # with= offers whoever these riders' activities were done with
     uplift_left = 0
     if af.check == 'uplift':                            # the days the start-up pass and imports haven't worked out yet (services/checks/uplift.fill)
         from services.checks import uplift

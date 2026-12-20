@@ -367,6 +367,36 @@ def test_the_page_and_the_list_say_who_with(done_with_sam):
     assert listed.count('class="with-stack"') == 1 and 'title="With Sam"' in listed
 
 
+
+def _listed(web, query):
+    import re
+    html = web.get('/activities?' + query).get_data(as_text=True)
+    return set(re.findall(r'<a href="/activities/(\w+)">', html)), html
+
+
+def test_the_lists_filter_by_who_with(done_with_sam):
+    web = _web(done_with_sam)
+    _, html = _listed(web, '')
+    assert '<select name="with" id="f-with">' in html and '<option value="2" >Sam</option>' in html
+    assert _listed(web, 'with=any')[0] == {'mine'}
+    assert _listed(web, 'with=2')[0] == {'mine'}
+    assert _listed(web, 'with=none')[0] == {'alone'}
+    ids, html = _listed(web, 'with=any&sort=oldest')
+    assert ids == {'mine'} and 'More filters · 1 on' in html and 'with=any' in html          # kept on the page's links
+    assert len(_listed(web, 'with=99')[0]) == 2                                              # not one of the choices: ignored
+    friends, html = _listed(web, 'rider=friends&with=1')                                     # Sam's, done with you
+    assert friends == {'sams'} and '<option value="1" selected>Tom</option>' in html
+
+
+def test_no_with_filter_until_something_was_done_together(done_with_sam):
+    web = _web(done_with_sam)
+    with done_with_sam.app_.app_context():
+        d = database.get_db()
+        d.execute('DELETE FROM RodeWith')
+        d.commit()
+    assert 'f-with' not in _listed(web, '')[1]
+
+
 # ---------- their track on the map, and side by side ----------
 
 def with_hr(streams, bpm):

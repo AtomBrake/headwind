@@ -1,9 +1,9 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
-(power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, and the order of the
-list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, check=uplift, check=looks_wrong&why=speed, climb=map, sort=distance,
+(power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, who it was done with,
+and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, climb=map, sort=distance,
 page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
-from services import checks, sanity, sports
+from services import checks, sanity, sports, together
 from services.sport_filter import speed_sql
 
 # (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without
@@ -28,6 +28,9 @@ CLIMB = (('map', 'Heights from the map', "a.elevationSource IN ('ground', 'patch
 CHECK = tuple((k, m.LIST_LABEL, checks.open_sql('a', k)) for k, m in checks.kinds().items()) + (
     ('fixed', 'Fixed after a check', checks.status_sql('a', (checks.FIXED,))),
     ('kept', 'Kept as recorded', checks.status_sql('a', (checks.KEPT,))))
+
+# Who it was done with (services/together.py): with someone, with no one, or with one athlete, with=<their rider id> (ActivityFilters.with_choices)
+WITH = (('any', 'Anyone', together.with_sql()), ('none', 'No one', f'NOT {together.with_sql()}'))
 
 
 def _why(key):
@@ -56,7 +59,9 @@ class ActivityFilters:
     data_choices, place_choices, source_choices, uplift_choices, check_choices, why_choices, climb_choices, sort_choices = \
         DATA, PLACES, SOURCES, UPLIFT, CHECK, WHY, CLIMB, SORTS
 
-    def __init__(self, args):
+    def __init__(self, args, people=()):
+        """people: [(rider id, name)] the list's activities were done with (services/together.people), each a with= choice."""
+        self.with_choices = WITH + tuple((str(rid), name, together.with_sql(rid)) for rid, name in people)
         self.data = {k: args.get(k) for k, _, _ in DATA if args.get(k) in ('1', '0')}
         self.place = args.get('place') if args.get('place') in dict((k, l) for k, l, _ in PLACES) else ''
         self.source = args.get('source') if args.get('source') in dict((k, l) for k, l, _ in SOURCES) else ''
@@ -67,6 +72,7 @@ class ActivityFilters:
                 self.check = now
         self.why = args.get('why') if self.check == 'looks_wrong' and args.get('why') in dict((k, l) for k, l, _ in WHY) else ''
         self.climb = args.get('climb') if args.get('climb') in dict((k, l) for k, l, _ in CLIMB) else ''
+        self.with_ = args.get('with') if args.get('with') in dict((k, l) for k, l, _ in self.with_choices) else ''
         self.sort = args.get('sort') if args.get('sort') in dict((k, l) for k, l, _ in SORTS) else 'newest'
         try:
             self.page = max(1, int(args.get('page') or 1))
@@ -76,7 +82,7 @@ class ActivityFilters:
     @property
     def on(self):
         """How many of the filters here are on (the sort aside): the "More filters" count."""
-        return len(self.data) + bool(self.place) + bool(self.source) + bool(self.uplift) + bool(self.check) + bool(self.climb)
+        return len(self.data) + bool(self.place) + bool(self.source) + bool(self.uplift) + bool(self.check) + bool(self.climb) + bool(self.with_)
 
     @property
     def flat(self):
@@ -89,6 +95,7 @@ class ActivityFilters:
         conds += [sql for k, _, sql in PLACES if k == self.place] + [sql for k, _, sql in SOURCES if k == self.source]
         conds += [sql for k, _, sql in UPLIFT if k == self.uplift] + [sql for k, _, sql in CHECK if k == self.check]
         conds += [sql for k, _, sql in WHY if k == self.why] + [sql for k, _, sql in CLIMB if k == self.climb]
+        conds += [sql for k, _, sql in self.with_choices if k == self.with_]
         return conds
 
     @property
@@ -104,5 +111,5 @@ class ActivityFilters:
     def args(self):
         """The query args that keep these filters and the order on links (not the page)."""
         return list(self.data.items()) + [(k, v) for k, v in (('place', self.place), ('source', self.source), ('uplift', self.uplift), ('check', self.check),
-                                                                ('why', self.why), ('climb', self.climb)) if v] + \
+                                                                ('why', self.why), ('climb', self.climb), ('with', self.with_)) if v] + \
             ([('sort', self.sort)] if self.sort != 'newest' else [])

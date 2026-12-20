@@ -395,6 +395,22 @@ def tracks(db, ids):
     return out
 
 
+def with_sql(rider_id=None):
+    """SQL on Activity a: done with someone shown here (rider_id None), or with that athlete (an int): the lists' with= filter."""
+    from services.whose import SHOWN_RIDERS_SQL
+    who = f'o.riderId = {int(rider_id)}' if rider_id is not None else f'o.riderId IN {SHOWN_RIDERS_SQL}'
+    return f'EXISTS (SELECT 1 FROM RodeWith w JOIN Activity o ON o.id = w.otherActivityId WHERE w.activityId = a.id AND {who})'
+
+
+def people(db, where='1', params=()):
+    """[(rider id, name)] of everyone shown here that an activity matching where (SQL on Activity a) was done with, by name: the with= filter's
+    choices."""
+    from services.whose import SHOWN_RIDERS_SQL
+    return [(r[0], r[1]) for r in db.execute(f'''SELECT DISTINCT o.riderId, r.name FROM RodeWith w JOIN Activity a ON a.id = w.activityId
+                                                JOIN Activity o ON o.id = w.otherActivityId JOIN Rider r ON r.id = o.riderId
+                                                WHERE {where} AND o.riderId IN {SHOWN_RIDERS_SQL} ORDER BY r.name, o.riderId''', list(params))]
+
+
 def by_activity(db):
     """{activity id: [{rider_id, name, avatar}]} for every activity done with someone: what the lists' rows show, read once a request."""
     from services.whose import SHOWN_RIDERS_SQL
