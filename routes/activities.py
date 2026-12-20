@@ -346,8 +346,9 @@ def detail(rid):
     from services import sport_guess as _sport_guess
     from services import uplift as _uplift
     sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
-    from services import elevation as _elevation
-    elevation_check = None if friend else _elevation.for_activity(get_db(), activity['id'], activity['riderId'])
+    from services import checks as _checks                 # what the checks found waiting for an answer, and what they changed (docs/CHECKS-PLAN.md)
+    checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId']) if f['waiting']],
+                                       'changes': _checks.history(get_db(), activity['id'])}
     photo_rows = _photos.for_activity(get_db(), activity['id'])
     return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
@@ -366,7 +367,7 @@ def detail(rid):
                            trails=trail.for_activity(get_db(), activity['id']) if features.on('challenges') else [],
                            personalities=PERSONALITIES,
                            current_personality=query_db('SELECT coachPersonality FROM Settings WHERE id=1', one=True) or {},
-                           elevation_check=elevation_check, elevation_reasons=_elevation.REASON_TEXT,
+                           checks_page=checks_page,
                            mywindsock=_parse_mywindsock(activity['description']))
 
 
@@ -425,43 +426,6 @@ def set_weather(rid):
     db.commit()
     row = db.execute('SELECT weatherCode, weatherSummary, weatherSource FROM Activity WHERE id=?', [rid]).fetchone()
     return jsonify(ok=True, condition=weather.bucket(row['weatherCode']), summary=row['weatherSummary'], manual=row['weatherSource'] == 'manual')
-
-
-@bp.route('/<rid>/elevation/apply', methods=['POST'])
-def apply_elevation(rid):
-    """Apply a reviewed terrain profile while keeping the original altitude stream and recorded climb for undo: all of it, or with
-    only=stretches just where the recording left the ground."""
-    from services import elevation
-    stretches_only = request.form.get('only') == 'stretches'
-    try:
-        changed = elevation.apply(get_db(), rid, whose.rider_id(), stretches_only=stretches_only)
-    except ValueError as exc:
-        abort(409, str(exc))
-    if not changed:
-        abort(409, 'There is no map climb waiting for an answer')
-    flash('Fixed where the recording left the ground. What was recorded is kept.' if stretches_only else
-          'Using the ground\'s heights. What was recorded is kept.', 'success')
-    return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
-
-
-@bp.route('/<rid>/elevation/keep', methods=['POST'])
-def keep_elevation(rid):
-    """Dismiss a terrain suggestion without changing recorded values."""
-    from services import elevation
-    if not elevation.dismiss(get_db(), rid, whose.rider_id()):
-        abort(409, 'There is no map climb waiting for an answer')
-    flash('Kept what was recorded.', 'success')
-    return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
-
-
-@bp.route('/<rid>/elevation/revert', methods=['POST'])
-def revert_elevation(rid):
-    """Restore the activity's original altitude stream and recorded climb."""
-    from services import elevation
-    if not elevation.revert(get_db(), rid, whose.rider_id()):
-        abort(409, 'This activity already has its recorded heights')
-    flash('Back to the recorded heights.', 'success')
-    return redirect(url_for('activities.detail', rid=rid) + '#elevationCard')
 
 
 @bp.route('/<rid>/flag/dismiss', methods=['POST'])

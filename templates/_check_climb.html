@@ -1,0 +1,12 @@
+{# A climb checked against the map, in the To check card (_checks.html): the recorded climb against the ground's, and where the recording left
+   the ground, from its finding (services/elevation.finding, which the phone apps draw the same way). #}
+{% set c = f.climb %}
+<p class="hint" style="margin:0;">Recorded climb {{ c.recorded_m | fmt_elev if c.recorded_m is not none else 'none' }}{% if c.map_m is not none %}; the ground
+  along this track climbs about {{ c.map_m | fmt_elev }}{% endif %}.</p>
+{% if c.stretches %}
+<p class="hint" style="margin:0.4rem 0 0;">The recording leaves the ground
+  {% for st in c.stretches %}{% if not loop.first %}{{ ' and ' if loop.last else ', ' }}{% endif %}from {{ st.start_m | dist_val | round(1) }}
+  to {{ st.end_m | fmt_dist }} (up to {{ st.peak_m | abs | fmt_elev }} {{ 'above' if st.peak_m > 0 else 'below' }} it){% endfor %}.{% if c.patched_m is not none %}
+  Replacing only {{ 'that stretch' if c.stretches | length == 1 else 'those stretches' }} with the ground's heights, and keeping the rest
+  as recorded, makes the climb about {{ c.patched_m | fmt_elev }}.{% endif %}</p>
+{% endif %}

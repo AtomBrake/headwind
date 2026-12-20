@@ -74,6 +74,13 @@
         </select>
       </div>
       <div class="form-group-sm">
+        <label for="f-check">To check</label>
+        <select name="check" id="f-check">
+          <option value="">Any</option>
+          {% for key, label, _ in af.check_choices %}<option value="{{ key }}" {{ 'selected' if af.check == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group-sm">
         <label for="f-climb">Climb</label>
         <select name="climb" id="f-climb">
           <option value="">Any</option>
@@ -114,7 +121,7 @@
   {% if is_filtered %}
   {% if uplift_left %}<p class="hint" style="margin:0 0 0.6rem;">Still looking through {{ '{:,}'.format(uplift_left) }} more activit{{ 'y' if uplift_left == 1 else 'ies' }} for uplift days: <a href="{{ back_url }}">look again</a> for the rest.</p>{% endif %}
   {% if af.uplift == 'maybe' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Rides and ski days with lift-like climbs you haven't said yes or no to. Open one to count it as an uplift day, or say it isn't one, and it leaves this list.</p>{% endif %}
-  {% if af.climb == 'check' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose climb is far from the ground's along their track, by the map. Open one to fix its heights from the map or keep what was recorded, and it leaves this list{% if not friends_list %}, or answer them a row at a time on the <a href="{{ url_for('import_rides.index') }}#terrain-elevation">Import page</a>{% endif %}.</p>{% endif %}
+  {% if af.check == 'climb' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose climb is far from the ground's along their track, by the map. Open one to fix its heights from the map or keep what was recorded, and it leaves this list{% if not friends_list %}, or answer them a row at a time on the <a href="{{ url_for('import_rides.index') }}#terrain-elevation">Import page</a>{% endif %}.</p>{% endif %}
   {% if search_results %}
   {% if narrowed and not friends_list %}
   <form method="POST" action="/activities/bulk-sport" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0.2rem 0 0.8rem; padding:0.55rem 0.8rem; border:1px solid var(--border); border-radius:8px;"

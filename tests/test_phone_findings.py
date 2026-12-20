@@ -24,7 +24,7 @@ def flagged(phone, monkeypatch):
             _streams.save(d, aid, streams)
         d.commit()
         checks = {aid: elevation.inspect(d, aid, rider) for aid, rider in (('s', 1), ('sam', 2))}
-    assert checks['s']['status'] == checks['sam']['status'] == 'review'
+    assert checks['s']['status'] == checks['sam']['status'] == 'open'
     return checks['s']
 
 
@@ -60,13 +60,13 @@ def test_a_friends_activity_has_none_and_cant_be_answered(phone, flagged):
     for answer in ('stretches', 'ground', 'keep', 'revert'):
         assert _answer(phone, 'sam', answer).status_code == 404
     with phone.app_.app_context():
-        assert database.get_db().execute("SELECT status FROM ActivityElevationCheck WHERE activityId='sam'").fetchone()[0] == 'review'
+        assert database.get_db().execute("SELECT status FROM ActivityCheck WHERE activityId='sam' AND kind='climb'").fetchone()[0] == 'open'
 
 
 def test_an_activity_with_nothing_checked_has_an_empty_list(phone, flagged):
     with phone.app_.app_context():
         d = database.get_db()
-        d.execute("DELETE FROM ActivityElevationCheck WHERE activityId='s'")
+        d.execute("DELETE FROM ActivityCheck WHERE activityId='s' AND kind='climb'")
         d.commit()
     assert _detail(phone, 's')['findings'] == []
 
@@ -108,7 +108,7 @@ def test_keep_what_was_recorded(phone, flagged):
 def test_no_stretches_to_fix_is_a_409(phone, flagged):
     with phone.app_.app_context():
         d = database.get_db()
-        d.execute("""UPDATE ActivityElevationCheck SET result=json_set(result, '$.stretches', json('[]')) WHERE activityId='s'""")
+        d.execute("""UPDATE ActivityCheck SET detail=json_set(detail, '$.stretches', json('[]')) WHERE activityId='s' AND kind='climb'""")
         d.commit()
     assert [a['id'] for a in _detail(phone, 's')['findings'][0]['answers']] == ['ground', 'keep']
     r = _answer(phone, 's', 'stretches')

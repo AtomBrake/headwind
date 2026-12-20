@@ -81,14 +81,15 @@
   </div>
 </div>
 {% endif %}
-{% if climb_checks %}
-<div class="card" id="climbCheck" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
-    <strong>Climbs to check</strong>
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(climb_checks) }} activit{{ 'y climbs' if climb_checks == 1 else 'ies climb' }} far from what the ground does along {{ 'its' if climb_checks == 1 else 'their' }} track, by the map.
-      Nothing changes until you choose: fix {{ 'its' if climb_checks == 1 else 'their' }} heights from the map, or keep what was recorded.</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', climb='check', rider=active_rider.id if active_rider and not active_rider.isDefault else None) }}">Check {{ 'it' if climb_checks == 1 else 'them' }}</a>
+{% if to_check %}{# services/checks.counts: one line for each kind of check with findings waiting, each to the list of them (check=<kind>) #}
+<div class="card" id="toCheck" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
+  {% for c in to_check %}
+  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;{% if not loop.first %}margin-top:.6rem;{% endif %}" data-kind="{{ c.kind }}">
+    {% if loop.first %}<strong>To check</strong>{% endif %}
+    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ c.text }} Nothing changes until you choose.</span>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check=c.kind, rider=active_rider.id if active_rider and not active_rider.isDefault else None) }}">Check {{ 'it' if c.n == 1 else 'them' }}</a>
   </div>
+  {% endfor %}
 </div>
 {% endif %}
 {% set endpoint = 'dashboard.dashboard' %}{% include '_rider_buttons.html' %}

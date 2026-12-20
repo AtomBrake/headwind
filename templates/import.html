@@ -252,7 +252,7 @@
     pass through it{% endif %}{% endif %}.{% else %}Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.{% endif %}
     <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Settings</a>
   </p>
-  {% set terrain_review = terrain_pending | selectattr('status', 'equalto', 'review') | list %}
+  {% set terrain_review = terrain_pending | selectattr('status', 'equalto', 'open') | list %}
   {% set terrain_batch = terrain_review | length > 1 %}
   {% if terrain_batch %}
   {# One answer for the ticked ones (routes/import_rides.answer_elevations); the boxes on the rows below join it with form=. static/js/import.js #}
@@ -276,7 +276,7 @@
   {% for c in terrain_pending %}
   <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.6rem 0; font-size:0.875rem;">
     {% if terrain_batch %}
-      {% if c.status == 'review' %}
+      {% if c.status == 'open' %}
     <input type="checkbox" name="id" value="{{ c.activityId }}" form="terrainBatch" data-change="countTerrain()"
            aria-label="Tick {{ c.name or 'Activity' }}, {{ c.startDateLocal | fmt_date }}"{% if c.result.stretches %} data-stretches{% endif %}>
       {% else %}
@@ -285,7 +285,7 @@
     {% endif %}
     <span style="flex:1; min-width:14rem;">
       <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.name or 'Activity' }}</a>
-      {% if c.status == 'error' %}
+      {% if c.status == 'failed' %}
       <br><span style="color:var(--danger);" title="{{ c.error }}">{{ 'The terrain for this one couldn\'t be downloaded.' if terrain_state.source == 'glo30' else 'Open-Meteo didn\'t answer for this one.' }} <strong>Check</strong> tries it again.</span>
       {% else %}
       <br><span style="color:var(--text-muted);">Climb:</span>
@@ -294,18 +294,20 @@
         recording left the ground ({{ c.result.stretches | length }} stretch{{ 'es' if c.result.stretches | length != 1 }})</span>{% endif %}
       {% endif %}
     </span>
-    {% if c.status == 'review' %}
+    {% if c.status == 'open' %}{# answered as the activity page's To check card is (routes/checks.answer), and back here #}
     <div style="display:flex; gap:0.4rem;">
       {% if c.result.stretches %}
-      <form method="POST" action="{{ url_for('activities.apply_elevation', rid=c.activityId) }}" style="margin:0;"
+      <form method="POST" action="{{ url_for('checks.answer', rid=c.activityId, kind='climb', answer='stretches') }}" style="margin:0;"
             data-confirm="Use the ground's heights where the recording left it? What was recorded is kept, so you can go back to it.">
-        <input type="hidden" name="only" value="stretches">
+        <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#terrain-elevation">
         <button class="btn btn-secondary btn-sm">Fix the stretches</button></form>
       {% endif %}
-      <form method="POST" action="{{ url_for('activities.apply_elevation', rid=c.activityId) }}" style="margin:0;"
+      <form method="POST" action="{{ url_for('checks.answer', rid=c.activityId, kind='climb', answer='ground') }}" style="margin:0;"
             data-confirm="Use the ground's heights for this activity? What was recorded is kept, so you can go back to it.">
+        <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#terrain-elevation">
         <button class="btn btn-secondary btn-sm">Use the ground's</button></form>
-      <form method="POST" action="{{ url_for('activities.keep_elevation', rid=c.activityId) }}" style="margin:0;">
+      <form method="POST" action="{{ url_for('checks.answer', rid=c.activityId, kind='climb', answer='keep') }}" style="margin:0;">
+        <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#terrain-elevation">
         <button class="btn btn-secondary btn-sm">Keep recorded</button></form>
     </div>
     {% endif %}

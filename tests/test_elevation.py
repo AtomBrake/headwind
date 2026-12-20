@@ -5,7 +5,7 @@ import pytest
 from flask import Flask
 
 import database
-from services import elevation
+from services import checks, elevation
 from services import streams as _streams
 from tests.test_planned_routes import app, client      # noqa: F401  (fixtures: an app with a run, 'run1', and a signed-in client)
 
@@ -38,8 +38,8 @@ def add_activity(db, activity_id='a', altitude=None, gain=550):
 
 
 def check_row(db, activity_id, ground_gain=40):
-    db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result)
-                  VALUES (?, 'review', ?)''',
+    db.execute('''INSERT INTO ActivityCheck (activityId, kind, status, detail)
+                  VALUES (?, 'climb', 'open', ?)''',
                [activity_id, json.dumps({'ground_gain_m': ground_gain})])
     streams = _streams.load(db, activity_id)
     streams['altitudeGround'] = {'data': [float(i * 5) for i in range(8)]}
@@ -146,7 +146,7 @@ def test_correction_keeps_recorded_values_and_can_be_undone(db, monkeypatch):
     assert tuple(row) == (550.0, None, 'recorded')
     assert streams['altitude']['data'] == original
     assert streams['altitudeGround']['data'] == [float(i * 5) for i in range(8)]     # to apply again
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0] == 'review'
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()[0] == 'open'
 
 
 def test_undo_restores_absence_of_recorded_altitude(db, monkeypatch):
@@ -179,7 +179,7 @@ def test_replacement_import_discards_a_stale_terrain_correction(db, monkeypatch)
     assert 'altitudeGround' not in streams and 'altitudeRecorded' not in streams
     assert tuple(db.execute("SELECT totalElevationGain, elevationSource, elevationGainRecorded FROM Activity WHERE id='a'").fetchone()) == \
         (640.0, 'recorded', None)
-    assert not db.execute("SELECT 1 FROM ActivityElevationCheck WHERE activityId='a'").fetchone()
+    assert not db.execute("SELECT 1 FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()
 
 
 def test_backfill_does_not_send_coordinates_without_opt_in(db, monkeypatch):
@@ -211,7 +211,7 @@ def test_a_check_that_finds_nothing_keeps_no_terrain_profile(db, monkeypatch):
     add_activity(db, altitude=[100 + i for i in range(8)])
     monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [100 + i for i in range(len(points))])
 
-    assert elevation.inspect(db, 'a', 1)['status'] == 'checked'
+    assert elevation.inspect(db, 'a', 1)['status'] == 'fine'
     assert 'altitudeGround' not in _streams.load(db, 'a')
 
 
@@ -219,11 +219,11 @@ def test_a_flagged_check_keeps_its_profile_until_it_is_answered(db, monkeypatch)
     add_activity(db, altitude=[0] * 8)
     monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 20 for i in range(len(points))])
 
-    assert elevation.inspect(db, 'a', 1)['status'] == 'review'
+    assert elevation.inspect(db, 'a', 1)['status'] == 'open'
     assert 'altitudeGround' in _streams.load(db, 'a')
     assert elevation.dismiss(db, 'a', 1)
     assert 'altitudeGround' not in _streams.load(db, 'a')
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0] == 'dismissed'
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()[0] == 'kept'
 
 
 def test_a_track_that_cant_be_compared_is_skipped_not_retried(db, monkeypatch):
@@ -232,7 +232,7 @@ def test_a_track_that_cant_be_compared_is_skipped_not_retried(db, monkeypatch):
     monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [None] * len(points))
 
     assert elevation.backfill_missing(db, 1, pause=0) == (0, 1)
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0] == 'skipped'
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()[0] == 'skipped'
     state = elevation.backfill_state(db, 1)
     assert state['remaining'] == 0 and state['skipped'] == 1
 
@@ -246,7 +246,7 @@ def test_a_failed_lookup_is_tried_again(db, monkeypatch):
 
     monkeypatch.setattr(elevation, 'fetch_elevation_m', down)
     assert elevation.backfill_missing(db, 1, pause=0) == (0, 1)
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0] == 'error'
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()[0] == 'failed'
     assert elevation.backfill_state(db, 1)['remaining'] == 1
 
 
@@ -278,7 +278,7 @@ def test_the_pages_show_a_flagged_climb_and_its_answers(app, client, monkeypatch
         d.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
         d.commit()
         monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
-        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'open'
 
     page = client.get('/import').get_data(as_text=True)
     assert 'Climbs against the map' in page and 'Canal run' in page and "Use the ground's" in page
@@ -286,12 +286,20 @@ def test_the_pages_show_a_flagged_climb_and_its_answers(app, client, monkeypatch
     assert 'This climb looks wrong' in page and 'its climb is far from the ground' in page
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
-    assert client.post('/activities/run1/elevation/apply').status_code == 302
+    assert client.post('/activities/run1/checks/climb/ground').status_code == 302
     page = client.get('/activities/run1').get_data(as_text=True)
-    assert 'Heights from the map' in page and '(from the map)' in page
-    assert client.post('/activities/run1/elevation/revert').status_code == 302
-    assert client.post('/activities/run1/elevation/keep').status_code == 302
-    assert 'This climb looks wrong' not in client.get('/activities/run1').get_data(as_text=True)
+    assert "Heights from the map, in place of the recording" in page and '(from the map)' in page and 'This climb looks wrong' not in page
+    changes = page[page.index('id="changesCard"'):]
+    assert 'You chose this' in changes and '>Undo<' in changes
+    assert client.post('/activities/run1/checks/climb/undo').status_code == 302
+    page = client.get('/activities/run1').get_data(as_text=True)
+    assert 'This climb looks wrong' in page and 'undone' in page[page.index('id="changesCard"'):]
+    assert client.post('/activities/run1/checks/climb/undo').status_code == 409            # nothing from the map to undo now
+    assert client.post('/activities/run1/checks/climb/keep').status_code == 302
+    assert client.post('/activities/run1/checks/climb/keep').status_code == 409            # answered already
+    assert client.post('/activities/run1/checks/climb/shout').status_code == 404
+    page = client.get('/activities/run1').get_data(as_text=True)
+    assert 'This climb looks wrong' not in page and 'The recorded heights kept' in page
     assert 'Check climbs against the map' in client.get('/settings/').get_data(as_text=True)
 
 
@@ -406,7 +414,7 @@ def test_fixing_only_the_stretches_keeps_the_rest_and_can_be_undone(db, monkeypa
     _ground_along(monkeypatch, coords)
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
     check = elevation.inspect(db, 's', 1)
-    assert check['status'] == 'review'
+    assert check['status'] == 'open'
     recorded = streams['altitude']['data']
 
     assert elevation.apply(db, 's', 1, stretches_only=True)
@@ -424,7 +432,7 @@ def test_fixing_only_the_stretches_keeps_the_rest_and_can_be_undone(db, monkeypa
     assert tuple(row) == (900.0, None, 'recorded')
     saved = _streams.load(db, 's')
     assert saved['altitude']['data'] == recorded and 'altitudeRecorded' not in saved and 'altitudeGround' in saved
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='s'").fetchone()[0] == 'review'
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='s' AND kind='climb'").fetchone()[0] == 'open'
 
     assert elevation.apply(db, 's', 1)                                               # then the ground's heights throughout
     assert db.execute("SELECT elevationSource FROM Activity WHERE id='s'").fetchone()[0] == 'ground'
@@ -448,18 +456,20 @@ def test_the_activity_page_offers_to_fix_the_stretches(app, client, monkeypatch)
         _streams.save(d, 'run1', streams)
         d.commit()
         _ground_along(monkeypatch, coords)
-        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'open'
 
     page = client.get('/activities/run1').get_data(as_text=True)
     assert 'the recording leaves the ground' in page and 'Fix that stretch' in page
     assert 'Fix the stretches' in client.get('/import').get_data(as_text=True)
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
-    assert client.post('/activities/run1/elevation/apply', data={'only': 'stretches'}).status_code == 302
+    assert client.post('/activities/run1/checks/climb/stretches').status_code == 302
     page = client.get('/activities/run1').get_data(as_text=True)
-    assert 'Heights partly from the map' in page and '(partly from the map)' in page
-    assert client.post('/activities/run1/elevation/revert').status_code == 302
+    assert 'Heights from the map where the recording left the ground' in page and '(partly from the map)' in page
+    change = int(page.split('data-change-id="')[1].split('"')[0])
+    assert client.post(f'/activities/run1/changes/{change}/undo').status_code == 302      # the Changes card's Undo
     assert 'Fix that stretch' in client.get('/activities/run1').get_data(as_text=True)
+    assert client.post(f'/activities/run1/changes/{change}/undo').status_code == 409      # undone already
 
 
 # --- Warned of as uplift days are, and looked at again for one once the heights change ----------------------------------------------------
@@ -473,7 +483,7 @@ def _with_ground(db, activity_id, ground, ground_gain):
     streams = _streams.load(db, activity_id)
     streams['altitudeGround'] = {'data': ground}
     _streams.save(db, activity_id, streams)
-    db.execute("INSERT INTO ActivityElevationCheck (activityId, status, result) VALUES (?, 'review', ?)",
+    db.execute("INSERT INTO ActivityCheck (activityId, kind, status, detail) VALUES (?, 'climb', 'open', ?)",
                [activity_id, json.dumps({'ground_gain_m': ground_gain})])
     db.commit()
 
@@ -486,7 +496,7 @@ def test_spikes_that_climbed_like_lifts_stop_offering_an_uplift_day_once_fixed(d
     db.commit()
     assert uplift.pending(db, 1) == 1
     monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [100.0] * len(points))
-    assert elevation.inspect(db, 'spiky', 1)['status'] == 'review'
+    assert elevation.inspect(db, 'spiky', 1)['status'] == 'open'
     assert _guess(db, 'spiky') == 1                       # saving the ground's profile didn't lose the guess
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
 
@@ -539,24 +549,26 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
         d = database.get_db()
         d.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
         d.commit()
-        assert elevation.review_count(d, 1) == 0
+        assert checks.counts(d, 1) == []
         monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
-        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
-        assert elevation.review_count(d, 1) == 1
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'open'
+        assert [c['n'] for c in checks.counts(d, 1)] == [1]
 
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'Climbs to check' in page and '1 activity climbs far from what the ground does' in page and 'climb=check' in page
-    page = client.get('/activities?climb=check').get_data(as_text=True)
-    assert 'Canal run' in page and "Activities whose climb is far from the ground's" in page
+    assert 'id="toCheck"' in page and '1 activity climbs far from what the ground does' in page and 'check=climb' in page
+    for url in ('/activities?check=climb', '/activities?climb=check'):                  # the old link still finds them
+        page = client.get(url).get_data(as_text=True)
+        assert 'Canal run' in page and "Activities whose climb is far from the ground's" in page
     page = client.get('/activities/run1').get_data(as_text=True)
-    card = page[page.index('id="elevationCard"'):]
-    assert 'var(--warning-soft)' in card[:200]
-    assert page.index('id="elevationCard"') < page.index('id="friendCard"' if 'friendCard' in page else '<!-- Weather -->')
+    card = page[page.index('id="checksCard"'):]
+    assert 'var(--warning-soft)' in card[:200] and 'id="check-climb"' in card
+    assert page.index('id="checksCard"') < page.index('id="friendCard"' if 'friendCard' in page else '<!-- Weather -->')
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
-    client.post('/activities/run1/elevation/apply')
-    assert 'Climbs to check' not in client.get('/dashboard').get_data(as_text=True)
-    assert 'Canal run' not in client.get('/activities?climb=check').get_data(as_text=True)
+    client.post('/activities/run1/checks/climb/ground')
+    assert 'id="toCheck"' not in client.get('/dashboard').get_data(as_text=True)
+    assert 'Canal run' not in client.get('/activities?check=climb').get_data(as_text=True)
+    assert 'Canal run' in client.get('/activities?check=fixed').get_data(as_text=True)
     assert 'Canal run' in client.get('/activities?climb=map').get_data(as_text=True)
 
 
@@ -564,7 +576,7 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
 
 def _stretch_row(db, activity_id):
     check_row(db, activity_id)
-    db.execute('UPDATE ActivityElevationCheck SET result=? WHERE activityId=?',
+    db.execute("UPDATE ActivityCheck SET detail=? WHERE activityId=? AND kind='climb'",
                [json.dumps({'ground_gain_m': 40, 'patched_gain_m': 120,
                             'stretches': [{'start_m': 200.0, 'end_m': 400.0, 'peak_m': 30.0, 'extra_m': 60.0}]}), activity_id])
     db.commit()
@@ -586,15 +598,15 @@ def test_one_answer_for_several_flagged_climbs(db, monkeypatch):
         elevation.answer_many(db, ['a'], 1, 'all')
     counts = elevation.answer_many(db, ['a', 'b', 'c', 'gone', 'a'], 1, 'stretches')
     assert counts == {'done': 1, 'no_stretches': 1, 'not_waiting': 1, 'failed': 1}
-    status = dict(db.execute('SELECT activityId, status FROM ActivityElevationCheck').fetchall())
-    assert status == {'a': 'applied', 'b': 'review', 'c': 'review'}
+    status = dict(db.execute("SELECT activityId, status FROM ActivityCheck WHERE kind='climb'").fetchall())
+    assert status == {'a': 'fixed', 'b': 'open', 'c': 'open'}
     assert db.execute("SELECT elevationSource FROM Activity WHERE id='a'").fetchone()[0] == 'patched'
 
     assert elevation.answer_many(db, ['b', 'a'], 1, 'ground') == {'done': 1, 'no_stretches': 0, 'not_waiting': 1, 'failed': 0}
     assert db.execute("SELECT elevationSource, totalElevationGain FROM Activity WHERE id='b'").fetchone()[:] == ('ground', 40)
     assert elevation.answer_many(db, ['c'], 2, 'keep')['not_waiting'] == 1                # another athlete's answer can't touch it
     assert elevation.answer_many(db, ['c'], 1, 'keep')['done'] == 1
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='c'").fetchone()[0] == 'dismissed'
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='c' AND kind='climb'").fetchone()[0] == 'kept'
     assert 'altitudeGround' not in _streams.load(db, 'c')
     assert elevation.revert(db, 'a', 1)                                                   # each still goes back on its own
     assert db.execute("SELECT elevationSource FROM Activity WHERE id='a'").fetchone()[0] == 'recorded'
@@ -606,7 +618,7 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
         d.execute('UPDATE Settings SET elevationCheckOptIn=1 WHERE id=1')
         d.commit()
         monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
-        assert elevation.inspect(d, 'run1', 1)['status'] == 'review'
+        assert elevation.inspect(d, 'run1', 1)['status'] == 'open'
     assert 'id="terrainBatch"' not in client.get('/import').get_data(as_text=True)      # one flagged: its own buttons are enough
 
     with app.app_context():
@@ -615,7 +627,7 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
                      VALUES ('run2', 'Hill run', 'Run', 'Run', 1, '2026-10-03T08:00:00', 3000, 900, 900)""")
         _streams.save(d, 'run2', _streams.load(d, 'run1'))
         d.commit()
-        assert elevation.inspect(d, 'run2', 1)['status'] == 'review'
+        assert elevation.inspect(d, 'run2', 1)['status'] == 'open'
     page = client.get('/import').get_data(as_text=True)
     assert 'id="terrainBatch"' in page and 'Tick all 2' in page
     assert page.count('form="terrainBatch"') == 2 and 'value="run1" form="terrainBatch"' in page
@@ -629,5 +641,5 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
     page = client.get('/import').get_data(as_text=True)
     assert 'Using the ground&#39;s heights on 2 activities.' in page and 'id="terrainBatch"' not in page
     with app.app_context():
-        rows = database.get_db().execute('SELECT status FROM ActivityElevationCheck ORDER BY activityId').fetchall()
-        assert [r[0] for r in rows] == ['applied', 'applied']
+        rows = database.get_db().execute("SELECT status FROM ActivityCheck WHERE kind='climb' ORDER BY activityId").fetchall()
+        assert [r[0] for r in rows] == ['fixed', 'fixed']

@@ -153,6 +153,14 @@ Every list of activities (dashboard, Activities, a bike's, kit's or rider's page
 - `gear_row(a, pickers, back)` (same file) is a row with a bike or kit picker at the end, for the "no gear" list; `a.isRide` picks which.
 - Don't put activities in a table.
 
+## What a check found
+
+Every kind of check on an activity (`services/checks`, `docs/CHECKS-PLAN.md`) meets the athlete in the same places, so a new kind adds no card of its own:
+
+- **The activity page's To check card** (`templates/_checks.html`), at the top in the warning colours: each finding waiting for an answer, with its title, its kind's own part (`templates/_check_<kind>.html`, the figures it needs), the words the phone apps show too, and its answers as buttons, the first the one suggested. An answer that changes something says so in `confirm`, which becomes the button's `data-confirm`.
+- **The activity page's Changes card** (`templates/_changes.html`), further down: what was changed and what was answered, newest first, the figures before and after in the athlete's units, and **Undo** on the change that can be undone.
+- **The dashboard's To check card**: one line for each kind with something waiting (`checks.counts`), each linking to the list filtered to it (`check=<kind>`).
+
 ## Forms
 
 One layout: the label above the field, a `.hint` below it, and an error in a `.flash.flash-error` at the top of the page or form (the route passes `error`).
