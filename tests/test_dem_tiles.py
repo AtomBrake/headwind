@@ -519,6 +519,110 @@ def test_with_the_squares_here_the_privacy_zones_are_checked_too(db, cache, monk
     assert result['terrain_sample_count'] == result['sample_count']
 
 
+
+def hill_in_the_zone(row, col):
+    """1 m a pixel of 1/360° (about 300 m) up to the north, with a 100 m hill at 50.517-50.522°, inside the zone of zone_and_hill."""
+    return 500.0 - row + (100.0 if 173 <= row <= 174 else 0.0)
+
+
+def zone_and_hill(db, cache):
+    db.execute("""INSERT INTO PrivacyZone (riderId, name, lat, lng, radiusM, bearing, shift, createdAt)
+                  VALUES (1, 'Home', 50.52, -3.5, 600, 0, 0, 0)""")
+    db.commit()
+    put(cache, 'N50_00_W004_00', height_at=hill_in_the_zone, height=360)
+    return [h for h in dem_tiles.heights([(50.5 + i * 0.001, -3.5) for i in range(40)])]
+
+
+def checked_as_open_meteo_did(db, monkeypatch, ids):
+    """Check as Open-Meteo did before the squares were here: nothing in the zone looked up, the ground drawn straight across it."""
+    with monkeypatch.context() as m:
+        m.setattr(elevation, 'fetch_elevation_m', lambda points, db=None: dem_tiles.heights([(p['lat'], p['lng']) for p in points]))
+        for aid in ids:
+            elevation.inspect(db, aid, 1)
+
+
+def check_of(db, aid):
+    row = db.execute('SELECT status, result FROM ActivityElevationCheck WHERE activityId=?', [aid]).fetchone()
+    return row['status'], json.loads(row['result'] or '{}')
+
+
+def test_checks_made_without_the_privacy_zones_are_made_again_from_the_squares_keeping_the_answers(db, cache, monkeypatch):
+    truth = zone_and_hill(db, cache)
+    spiky = [h + (300.0 if 3 <= i <= 7 else 0.0) for i, h in enumerate(truth)]
+    add_ride(db, 'right', altitude=list(truth))                         # recorded right, hill and all
+    add_ride(db, 'ground', altitude=[5.0] * 40)                         # recorded flat: fixed with the ground's heights
+    add_ride(db, 'patched', altitude=spiky)                             # a spike before the zone: that stretch fixed
+    add_ride(db, 'kept', altitude=[5.0] * 40)                           # recorded flat, kept as recorded
+    checked_as_open_meteo_did(db, monkeypatch, ['right', 'ground', 'patched', 'kept'])
+    status, before = check_of(db, 'right')
+    assert status == 'review' and 'large_climb_difference' in before['reasons']     # the hill looked made up: the ground had none
+    assert 0 < before['zone_sample_count'] and before['terrain_sample_count'] < before['sample_count']
+    assert elevation.apply(db, 'ground', 1)
+    assert elevation.apply(db, 'patched', 1, stretches_only=True)
+    assert elevation.dismiss(db, 'kept', 1)
+    straight = _streams.load(db, 'ground')['altitude']['data']
+    top = [i for i, h in enumerate(truth) if h > truth[0] + 60]
+    assert top and all(straight[i] < truth[i] - 40 for i in top)        # the hill missing from the heights now in use
+    assert elevation.backfill_state(db, 1)['remaining'] == 0             # Open-Meteo can't do better
+
+    glo30(db, keep=True)
+    state = elevation.backfill_state(db, 1)
+    assert state['remaining'] == state['zones_again'] == 4
+    monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
+    assert elevation.backfill_missing(db, 1, pause=0) == (4, 0)
+
+    for aid in ('right', 'ground', 'patched', 'kept'):
+        result = check_of(db, aid)[1]
+        assert result['zone_sample_count'] == 0 and result['terrain_sample_count'] == result['sample_count'], aid
+    assert check_of(db, 'right')[0] == 'checked'                        # the hill is on the map after all
+    assert 'altitudeGround' not in _streams.load(db, 'right')
+
+    status, result = check_of(db, 'ground')
+    saved = _streams.load(db, 'ground')
+    row = db.execute("SELECT totalElevationGain, elevationGainRecorded, elevationSource FROM Activity WHERE id='ground'").fetchone()
+    assert status == 'applied' and row['elevationSource'] == 'ground' and row['elevationGainRecorded'] == 10
+    ground = saved['altitude']['data']
+    assert all(ground[i] > straight[i] + 40 for i in top) and max(abs(g - t) for g, t in zip(ground, truth)) < 25    # hill and all
+    assert row['totalElevationGain'] == result['ground_gain_m'] > before['ground_gain_m'] + 40
+    assert saved['altitudeRecorded']['data'] == [5.0] * 40 and 'altitudeGround' not in saved
+
+    status, result = check_of(db, 'patched')
+    saved = _streams.load(db, 'patched')
+    assert status == 'applied' and len(result['stretches']) == 1
+    assert saved['altitude']['data'][10:] == spiky[10:]                  # the recording through the zone, as before
+    assert max(saved['altitude']['data'][3:8]) < max(truth) + 10        # the spike still gone
+    assert saved['altitudeGround']['data'] == ground and saved['altitudeRecorded']['data'] == spiky
+    assert db.execute("SELECT totalElevationGain FROM Activity WHERE id='patched'").fetchone()[0] == result['patched_gain_m']
+
+    assert check_of(db, 'kept')[0] == 'dismissed' and 'altitudeGround' not in _streams.load(db, 'kept')
+    assert db.execute("SELECT totalElevationGain FROM Activity WHERE id='kept'").fetchone()[0] == 10
+
+    assert elevation.backfill_state(db, 1)['remaining'] == 0             # once is enough
+    assert elevation.revert(db, 'ground', 1)                            # undone, the ground on offer is the new one
+    assert _streams.load(db, 'ground')['altitudeGround']['data'] == ground
+
+
+def test_a_check_made_again_that_fails_leaves_the_earlier_one(db, cache, monkeypatch):
+    zone_and_hill(db, cache)
+    add_ride(db, 'ground', altitude=[5.0] * 40)
+    add_ride(db, 'kept', altitude=[5.0] * 40)
+    checked_as_open_meteo_did(db, monkeypatch, ['ground', 'kept'])
+    elevation.apply(db, 'ground', 1)
+    elevation.dismiss(db, 'kept', 1)
+    applied = _streams.load(db, 'ground')
+    glo30(db, keep=False)                                               # each square downloaded as needed, and the download fails
+    monkeypatch.setattr(dem_tiles, 'download', lambda key: (_ for _ in ()).throw(dem_tiles.TileError('the bucket said no')))
+    dem_tiles.remove(dem_tiles.on_disk())
+    assert elevation.backfill_missing(db, 1, pause=0) == (0, 2)
+    assert check_of(db, 'ground')[0] == 'applied' and check_of(db, 'kept')[0] == 'dismissed'
+    assert _streams.load(db, 'ground') == applied
+    assert elevation.backfill_state(db, 1)['remaining'] == 2             # tried again next time
+
+    elevation._record_failure(db, 'kept', 'skipped', 'There is no terrain data for this track')
+    status, result = check_of(db, 'kept')                               # the squares can't compare it either: not asked again
+    assert status == 'dismissed' and result['zones_not_checked'] and result['ground_gain_m'] is not None
+    assert elevation.backfill_state(db, 1)['remaining'] == 1
+
 def test_choosing_not_to_keep_them_deletes_those_here_and_queues_no_download(app, client, cache, monkeypatch):
     put(cache, 'N50_00_W004_00')
     monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
