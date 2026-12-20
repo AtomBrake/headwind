@@ -61,6 +61,10 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### Privacy and security
 
+- [ ] **The login's username is the athlete's own, not `admin`** (asked 2026-12-20). Each Headwind is one person's now (a container each, see **Several people on one instance** under Not doing), so an `admin` login with roles implied makes no sense: it should be that person's name. Today the first login is `admin` plus the generated password (`_env_user` in `services/credentials.py`, `APP_USERNAME=${APP_USERNAME:-admin}` in `docker-compose.yml` and `docs/REMOTE-ACCESS.md`), and the setup wizard's step 1 offers only a new password (`_choose_password` in `routes/setup.py`, `templates/setup.html`); a different username can only be set in `.env` before the first start or later under **Settings** (`newUsername`).
+  - [ ] **The wizard:** in step 1, beside the password, a **Username** field filled in from the athlete's name (lower-case, no spaces) that they can change, saved with `credentials.save_login(username, ...)`. Keep the browser's saved login working: say the username changed, and keep the session signed in.
+  - [ ] **The default:** decide whether the first login stays `admin` (the generated password's log line already names it) or Compose stops setting `APP_USERNAME`. Keep `_same_env_creds` treating unset, blank and `admin` as the same, so existing logins aren't replaced by a generated one.
+  - [ ] **The docs and text:** `docs/INSTALL.md` (**Sign in with `admin`**), `docs/DOCKER_HUB.md`'s table, `.env.example`, and the README's install, all saying you choose your username in the wizard. Tests beside `tests/test_restore_and_credentials.py`.
 
 ### Activities and stats
 
