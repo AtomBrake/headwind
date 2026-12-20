@@ -62,6 +62,9 @@ import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.ActivityPath
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.Finding
+import io.github.atombrake.headwind.core.FindingReply
+import io.github.atombrake.headwind.core.FindingWords
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Units
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +101,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     var selectedPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var deletingPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<Pair<Finding, Finding.Answer>?>(null) }
     val context = LocalContext.current
     val path = ActivityPath.of(item.id)
 
@@ -125,6 +129,12 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             }
             detail = detail?.copy(photos = reply.photos)
         }
+    }
+
+    /** Answer a finding (POST .../findings/<kind>/<answer>), then load the activity again so the stats and charts show the heights now in use. */
+    fun sendAnswer(finding: Finding, answer: Finding.Answer) = performAction {
+        session.call { it.post<FindingReply>("$path/findings/${finding.kind}/${answer.id}", buildJsonObject {}) }
+        load()
     }
 
     LaunchedEffect(item.id) { load() }
@@ -168,6 +178,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                     }
                 },
                 onRefresh = { scope.launch { load() } },
+                onAnswer = { finding, answer -> if (answer.confirm == null) sendAnswer(finding, answer) else asking = finding to answer },
             )
         }
     }
@@ -178,6 +189,14 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             title = { Text("Couldn't update activity") },
             text = { Text(failure.message) },
             confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+        )
+    }
+    asking?.let { (finding, answer) ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text(answer.confirm.orEmpty()) },
+            confirmButton = { TextButton(onClick = { asking = null; sendAnswer(finding, answer) }) { Text(answer.label) } },
+            dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel") } },
         )
     }
     if (confirmDelete) AlertDialog(
@@ -246,6 +265,7 @@ private fun ActivityBody(
     onDeletePhoto: (ActivityDetail.Photo) -> Unit,
     onMovePhoto: (Int, Int) -> Unit,
     onRefresh: () -> Unit,
+    onAnswer: (Finding, Finding.Answer) -> Unit,
 ) {
     val own = detail.own ?: item.isOwn
     val photos = detail.photos.orEmpty()
@@ -256,6 +276,7 @@ private fun ActivityBody(
             Text("It's shown as recorded. Changes are made on their Headwind and arrive with the next sync.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        detail.findings.orEmpty().filter { it.waiting }.forEach { FindingCard(it, units, busy, onAnswer) }   // a question, at the top as on the web
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {
             ZwiftActivityMap(detail, session)
         } else if (detail.track.orEmpty().size > 1) {
@@ -328,6 +349,7 @@ private fun ActivityBody(
                 CardContent(title + suffix) { ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }) }
             }
         }
+        detail.findings.orEmpty().filter { !it.waiting }.forEach { FindingCard(it, units, busy, onAnswer) }  // answered, to undo: under the charts
         detail.segments?.takeIf { it.isNotEmpty() }?.let { segments ->
             CardContent("Segments") {
                 segments.forEach { segment ->
@@ -536,5 +558,52 @@ private suspend fun compressPhoto(context: Context, uri: android.net.Uri): ByteA
         }
     } catch (e: IOException) {
         throw AppError.Validation("Couldn't read the selected photo: ${e.message ?: "file access failed"}")
+    }
+}
+
+/**
+ * One of an activity's findings as the web activity page shows it (templates/_elevation.html) and the iPhone app's FindingCard: a question in
+ * the warning colours while it waits, else a card to undo the answer. The title, text and buttons come from the server, so a kind this app
+ * doesn't know yet still shows and can be answered; a climb adds the recorded and the map's climbs and the stretches where the recording left
+ * the ground.
+ */
+@Composable
+private fun FindingCard(finding: Finding, units: Units, busy: Boolean, onAnswer: (Finding, Finding.Answer) -> Unit) {
+    val warning = Color(0xFFFF9800)
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth().testTag("finding-${finding.kind}"),
+        colors = if (finding.waiting) androidx.compose.material3.CardDefaults.cardColors(containerColor = warning.copy(alpha = 0.12f))
+            else androidx.compose.material3.CardDefaults.cardColors(),
+        border = if (finding.waiting) androidx.compose.foundation.BorderStroke(1.dp, warning.copy(alpha = 0.45f)) else null,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(finding.title, style = MaterialTheme.typography.titleMedium)
+            finding.climb?.let { climb ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    FindingStat(climb.recordedM?.let { units.elevation(it) } ?: "none", "Recorded climb")
+                    climb.mapM?.let { FindingStat("≈ " + units.elevation(it), "The map's") }
+                    if (finding.waiting && climb.stretches.isNotEmpty()) climb.patchedM?.let { FindingStat("≈ " + units.elevation(it), "Stretches fixed") }
+                }
+                if (finding.waiting) FindingWords.stretches(climb, units)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            finding.text?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            finding.answers.forEachIndexed { i, answer ->
+                val tag = Modifier.testTag("finding-answer-${answer.id}")
+                if (i == 0 && finding.waiting) Button(onClick = { onAnswer(finding, answer) }, enabled = !busy, modifier = tag) { Text(answer.label) }
+                else OutlinedButton(onClick = { onAnswer(finding, answer) }, enabled = !busy, modifier = tag) { Text(answer.label) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.FindingStat(value: String, caption: String) {
+    Column(Modifier.weight(1f)) {
+        Text(value, style = MaterialTheme.typography.titleSmall)
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

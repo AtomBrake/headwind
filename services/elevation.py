@@ -802,6 +802,59 @@ def for_activity(db, activity_id, rider_id):
     return {**dict(row), 'result': json.loads(row['result']) if row['result'] else {}}
 
 
+REASON_TEXT = {                                # why a climb was flagged, as the activity page's card says it (templates/_elevation.html)
+    'missing_recorded_altitude': 'it recorded no heights',
+    'recorded_altitude_flat': 'its heights barely change',
+    'recorded_altitude_all_zero': 'its heights are all zero',
+    'large_climb_difference': "its climb is far from the ground's",
+    'large_descent_difference': "its descent is far from the ground's",
+    'recording_left_the_ground': 'the recording leaves the ground',
+}
+
+
+def _one_or_all(count):
+    return 'that stretch' if count == 1 else 'those stretches'
+
+
+def finding(db, activity_id, rider_id):
+    """The climb check as one of an activity's findings, for the phone API (routes/api_v1 _findings): {kind: 'climb', waiting, can_revert,
+    title, text, answers: [{id, label, confirm}], climb: {recorded_m, map_m, patched_m, source, stretches}}, the same words and choices as
+    the activity page's card. None when there's nothing to show or answer: never checked, checked and fine, kept as recorded, or not the
+    rider's. An answer's id is the path's last part (POST /api/v1/activities/<id>/findings/climb/<answer>): 'stretches', 'ground' and 'keep'
+    while it waits (ANSWERS, as the Import page's), 'revert' once fixed. recorded_m is the recording's climb: as the check measured it while
+    it waits, as it was saved once fixed (elevationGainRecorded). stretches are where the recording left the ground, by distance."""
+    check = for_activity(db, activity_id, rider_id)
+    if not check or check['status'] not in ('review', 'applied'):
+        return None
+    result, source = check['result'], check['elevationSource'] or 'recorded'
+    waiting, can_revert = check['status'] == 'review', source in ('ground', 'patched')
+    stretches = [{k: s.get(k) for k in ('start_m', 'end_m', 'peak_m', 'extra_m')} for s in result.get('stretches') or []]
+    if waiting:
+        reasons = [REASON_TEXT.get(r, r) for r in result.get('reasons') or []]
+        title = 'This climb looks wrong'
+        text = (f"Flagged because {' and '.join(reasons)}. " if reasons else '') + 'Nothing changes until you choose.'
+        answers = []
+        if stretches and result.get('patched_gain_m') is not None:
+            answers.append({'id': 'stretches', 'label': f'Fix {_one_or_all(len(stretches))}',
+                            'confirm': "Use the ground's heights where the recording left it? What was recorded is kept, so you can go back to it."})
+        answers += [{'id': 'ground', 'label': "Use the ground's heights",
+                     'confirm': "Use the ground's heights for this activity? What was recorded is kept, so you can go back to it."},
+                    {'id': 'keep', 'label': 'Keep what was recorded', 'confirm': None}]
+        recorded = result.get('recorded_gain_m')
+    elif can_revert:
+        title = f"Heights {'partly ' if source == 'patched' else ''}from the map"
+        text = ("Where the recording left the ground, this activity's heights are the ground's, from the map; everywhere else they're as "
+                "recorded." if source == 'patched' else
+                "This activity's heights and climb are the ground's, from the map, in place of what was recorded.")
+        answers = [{'id': 'revert', 'label': 'Use the recorded heights', 'confirm': None}]
+        recorded = check['elevationGainRecorded']
+    else:
+        return None                                    # applied to heights that weren't the recording's: nothing to undo
+    return {'kind': 'climb', 'waiting': waiting, 'can_revert': can_revert, 'title': title, 'text': text, 'answers': answers,
+            'climb': {'recorded_m': recorded, 'map_m': result.get('ground_gain_m'), 'patched_m': result.get('patched_gain_m'),
+                      'source': source, 'stretches': stretches}}
+
+
 def dismiss(db, activity_id, rider_id):
     """Keep the recorded elevation: the check is answered and its terrain profile dropped. Commits."""
     if db.execute("""UPDATE ActivityElevationCheck SET status='dismissed' WHERE activityId=?

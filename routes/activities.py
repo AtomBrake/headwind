@@ -364,7 +364,7 @@ def detail(rid):
                            trails=trail.for_activity(get_db(), activity['id']) if features.on('challenges') else [],
                            personalities=PERSONALITIES,
                            current_personality=query_db('SELECT coachPersonality FROM Settings WHERE id=1', one=True) or {},
-                           elevation_check=elevation_check,
+                           elevation_check=elevation_check, elevation_reasons=_elevation.REASON_TEXT,
                            mywindsock=_parse_mywindsock(activity['description']))
 
 
