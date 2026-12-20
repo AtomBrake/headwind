@@ -1,5 +1,6 @@
 """Merged activities whose two recordings are on different gear (services/merged_gear.py): found from the gear chosen on the copy set aside or
-its Strava export, never from a default it was given; settled by using the other's gear or keeping the kept one's. Throwaway DB."""
+its Strava export, never from a default it was given; asked about by the gear check (services/checks/merged_gear.py) and settled by using the
+other's gear or keeping the kept one's. Throwaway DB."""
 import json
 
 import pytest
@@ -8,7 +9,7 @@ from flask import Flask
 import app as app_module
 import config
 import database
-from services import credentials, duplicates, gear, kit, merged_gear, strava_gear
+from services import checks, credentials, duplicates, gear, kit, merged_gear, strava_gear
 
 
 @pytest.fixture
@@ -30,6 +31,10 @@ def _add(db, aid, sport='Ride', bike=None, bike_auto=None, kit_id=None, kit_auto
                [aid, aid, sport, sport, f'{day}T09:00:00Z', f'{day}T09:00:00', bike, bike_auto, kit_id, kit_auto])
 
 
+def _answer(db, aid, answer):
+    return checks.answer(db, aid, 1, 'merged_gear', answer)
+
+
 def _bikes(db):
     return gear.create_bike(db, 1, 'Amflow'), gear.create_bike(db, 1, 'Charles')
 
@@ -41,8 +46,8 @@ def test_a_bike_chosen_on_the_copy_set_aside_is_listed_and_can_be_used(db):
     duplicates.park(db, 'imp_2', 'garmin_1', 'Kept the Garmin recording.')
     [c] = merged_gear.conflicts(db, 1)
     assert (c['id'], c['dupId'], c['ride'], c['kept']['name'], c['other']['name'], c['fromStrava']) == ('garmin_1', 'imp_2', True, 'Amflow', 'Charles', False)
-    assert merged_gear.count(db, 1) == 1 and merged_gear.count(db, None) == 0
-    assert merged_gear.use_other(db, [c]) == 1
+    assert [(x['kind'], x['n']) for x in checks.counts(db, 1)] == [('merged_gear', 1)]
+    _answer(db, 'garmin_1', 'use')
     assert db.execute("SELECT bikeId FROM Activity WHERE id='garmin_1'").fetchone()[0] == charles
     assert merged_gear.conflicts(db, 1) == []
 
@@ -68,8 +73,8 @@ def test_the_bike_a_strava_copy_names_is_listed_and_kept_on_request(db):
     db.execute("UPDATE StravaBike SET bikeId=?, status='matched'", [charles])
     [c] = merged_gear.conflicts(db, 1)
     assert c['fromStrava'] and c['other']['name'] == 'Charles'
-    assert merged_gear.keep(db, [c]) == 1
-    assert merged_gear.conflicts(db, 1) == []
+    _answer(db, 'garmin_1', 'keep')
+    assert merged_gear.conflicts(db, 1) == [] and checks.counts(db, 1) == []
     assert db.execute("SELECT bikeId FROM Activity WHERE id='garmin_1'").fetchone()[0] == amflow
 
 
@@ -80,7 +85,7 @@ def test_a_run_is_checked_by_its_shoes(db):
     duplicates.park(db, 'imp_2', 'garmin_1', 'Kept the Garmin recording.')
     [c] = merged_gear.conflicts(db, 1)
     assert not c['ride'] and (c['kept']['name'], c['other']['name']) == ('Road shoes', 'Trail shoes')
-    merged_gear.use_other(db, [c])
+    _answer(db, 'garmin_1', 'use')
     assert db.execute("SELECT kitId FROM Activity WHERE id='garmin_1'").fetchone()[0] == trail
 
 
@@ -142,23 +147,41 @@ def client(tmp_path, monkeypatch):
 
 def test_the_ride_page_dashboard_and_gear_page_point_at_the_difference(client):
     ride = client.get('/activities/garmin_1').get_data(as_text=True)
-    assert 'Different bike:' in ride and 'Use Charles' in ride and 'Amflow is right' in ride
-    assert 'Gear to check' in client.get('/dashboard').get_data(as_text=True)
-    assert '/gear/merged' in client.get('/gear/').get_data(as_text=True)
-    page = client.get('/gear/merged').get_data(as_text=True)
-    assert 'Use Charles' in page and 'for all 1' in page
+    assert 'id="check-merged_gear"' in ride and 'Use Charles' in ride and 'Amflow is right' in ride
+    assert '1 activity was recorded twice on different gear' in client.get('/dashboard').get_data(as_text=True)
+    assert 'check=merged_gear' in client.get('/gear/').get_data(as_text=True)
+    page = client.get('/activities?check=merged_gear').get_data(as_text=True)
+    assert 'garmin_1' in page and 'data-check="merged_gear" data-answer="use"' in page
 
 
-def test_using_the_other_bike_from_the_ride_page_goes_back_to_it(client):
-    r = client.post('/gear/merged/imp_2/other', data={'back': '/activities/garmin_1'})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/activities/garmin_1')
+def test_using_the_other_bike_from_the_ride_page_and_undoing_it(client):
+    r = client.post('/activities/garmin_1/checks/merged_gear/use')
+    assert r.status_code == 302 and '/activities/garmin_1' in r.headers['Location']
     with client.app.app_context():
-        assert database.get_db().execute("SELECT bikeId FROM Activity WHERE id='garmin_1'").fetchone()[0] == client.bikes[1]
-    assert 'Different bike:' not in client.get('/activities/garmin_1').get_data(as_text=True)
+        d = database.get_db()
+        assert d.execute("SELECT bikeId FROM Activity WHERE id='garmin_1'").fetchone()[0] == client.bikes[1]
+        [h] = checks.history(d, 'garmin_1')
+    page = client.get('/activities/garmin_1').get_data(as_text=True)
+    assert 'id="check-merged_gear"' not in page and 'Charles for Amflow' in page
+    client.post(f'/activities/garmin_1/changes/{h["id"]}/undo')
+    with client.app.app_context():
+        assert database.get_db().execute("SELECT bikeId FROM Activity WHERE id='garmin_1'").fetchone()[0] == client.bikes[0]
+    assert 'id="check-merged_gear"' in client.get('/activities/garmin_1').get_data(as_text=True)     # asked again
 
 
 def test_leaving_them_all_as_they_are(client):
-    r = client.post('/gear/merged/all/kept')
-    assert r.status_code == 302 and 'left+on+the+gear' in r.headers['Location']
-    assert 'Nothing to check' in client.get('/gear/merged').get_data(as_text=True)
-    assert 'Gear to check' not in client.get('/dashboard').get_data(as_text=True)
+    r = client.post('/checks/merged_gear/keep', data={'id': ['garmin_1'], 'back': '/activities?check=merged_gear'})
+    assert r.status_code == 302
+    assert 'recorded twice on different gear' not in client.get('/dashboard').get_data(as_text=True)
+    assert 'id="check-merged_gear"' not in client.get('/activities/garmin_1').get_data(as_text=True)
+
+
+def test_gear_turned_off_asks_nothing(client):
+    from services import features
+    with client.app.app_context():
+        d = database.get_db()
+        features.save(d, 1, {'gear'})
+        d.commit()
+        assert checks.counts(d, 1) == [] and checks.findings(d, 'garmin_1', 1) == []
+        with pytest.raises(LookupError):
+            checks.answer(d, 'garmin_1', 1, 'merged_gear', 'use')

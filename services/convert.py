@@ -63,21 +63,23 @@ def _workout_to_ride(db, row, sport):
     return {'kind': 'ride', 'id': row['id'], 'sport': sport}
 
 
-def _checked(db, res):
-    """The new sport's "looks wrong" limits (services/sanity): a 140 m swim saved as a ride is no blip, a walk at 20 km/h is wrong where a
-    ride at that speed isn't."""
-    from services import sanity
-    sanity.flag(db, res['id'])
+def _checked(db, res, by=None):
+    """The checks that read the sport look again (services/checks.changed): the new sport's "looks wrong" limits (a 140 m swim saved as a ride
+    is no blip, a walk at 20 km/h is wrong where a ride at that speed isn't), an uplift day's, and the sport's own question (unless `by` is the
+    kind whose answer this is)."""
+    from services import checks
+    checks.changed(db, res['id'], {'sport'}, by=by)
     return res
 
 
-def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=False, any_sport=False):
+def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=False, any_sport=False, by=None):
     """Returns {'kind', 'id', 'sport', 'changed'}. `kind` is what the caller has in hand ('ride' or 'workout'), checked against the row, or None to
     take the row as it is; the id never changes now that every sport is a row in Activity. Raises ValueError with a readable reason. A ride with
     another recording set aside under it is refused unless `discard_parked`, which throws those recordings away as it changes the ride, or
     `keep_parked` (the recording set aside is the one that says the new sport: services/merged_sport.py). `any_sport` takes a sport that isn't
     one of SPORTS, as another recording of the activity has it (Strava's "Windsurf"). A ride its e-bike made an e-bike ride
-    (gear.ebike_sport) no longer goes back once its sport is changed here."""
+    (gear.ebike_sport) no longer goes back once its sport is changed here. Then every check that reads the sport looks again (_checked; `by`,
+    the kind of check whose answer this is, doesn't): a change the athlete chose is recorded by services/checks/sport.change, which calls this."""
     if sport not in SPORTS and not (any_sport and isinstance(sport, str) and sport.strip()):
         raise ValueError('pick one of: ' + ', '.join(SPORTS))
     if kind not in ('ride', 'workout', None):
@@ -106,11 +108,11 @@ def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=Fals
         reclassed(db, act_id, before)
         from services import gear
         gear.regear(db, act_id)                         # a bike it was given automatically follows the new sport (a mountain bike ride: the MTB)
-        return {'kind': 'ride', 'id': act_id, 'sport': sport, 'changed': True}
+        return _checked(db, {'kind': 'ride', 'id': act_id, 'sport': sport, 'changed': True}, by)
     if kind == 'ride':
-        return _checked(db, dict(_ride_to_workout(db, row, sport, discard_parked, keep_parked), changed=True))
+        return _checked(db, dict(_ride_to_workout(db, row, sport, discard_parked, keep_parked), changed=True), by)
     if is_ride(sport):
-        return _checked(db, dict(_workout_to_ride(db, row, sport), changed=True))
+        return _checked(db, dict(_workout_to_ride(db, row, sport), changed=True), by)
     db.execute('UPDATE Activity SET sportType=?, type=? WHERE id=?', [sport, sport, act_id])
     from services import workouts as _wk
     _wk.refresh_derived(db, act_id)                      # walks, runs and hikes share foot segments; a swim has none; runs and swims have best times
@@ -121,4 +123,4 @@ def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=Fals
         db.execute('UPDATE Activity SET calories=?, caloriesRaw=? WHERE id=?', [kcal, kcal_raw, act_id])
     from services import gear
     gear.regear(db, act_id)                              # shoes it was given automatically follow the new sport (a hike: the boots)
-    return _checked(db, {'kind': 'workout', 'id': act_id, 'sport': sport, 'changed': True})
+    return _checked(db, {'kind': 'workout', 'id': act_id, 'sport': sport, 'changed': True}, by)

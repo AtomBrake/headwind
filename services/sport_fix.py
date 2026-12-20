@@ -1,12 +1,12 @@
-"""Put right the sport of activities an older Garmin sync saved as rides. That sync turned every Garmin type it did not know into a ride, so swims, surf
-sessions, trail and treadmill runs were saved as rides, count in the ride totals and get flagged by the ride sanity checks; and runs, walks and hikes it did
-know were still kept with the rides rather than the workouts. The original Garmin type was never stored, so it is fetched again (the activity list gives 100 per
-call), each wrong one is written down as a proposal, and nothing moves until the rider has looked at the list and applied it. Mountain bike and gravel
-rides the sync saved as a plain Ride are offered their own kind too, so they can follow the rider's default bike for them (services/gear.pick_bike).
-The same proposals are made at every start from the type the sync last read (from_seen), with no call to Garmin, and the dashboard says when
-there are some to review.
+"""Garmin's type for an activity, where it gives another sport than the one saved. An older Garmin sync turned every Garmin type it did not
+know into a ride, so swims, surf sessions, trail and treadmill runs were saved as rides, count in the ride totals and get flagged by the ride
+sanity checks; and runs, walks and hikes it did know were still kept with the rides rather than the workouts. The original Garmin type was
+never stored, so it is fetched again (the activity list gives 100 per call), and each one whose sport differs is Garmin's evidence for the
+sport check (services/checks/sport.py), asked in its To check card: nothing moves until the athlete answers. Mountain bike and gravel rides
+the sync saved as a plain Ride are offered their own kind too, so they can follow the athlete's default bike for them (services/gear.pick_bike).
+The same evidence is found at every start from the type the sync last read (from_seen), with no call to Garmin.
 
-Also here, with no review: rides and runs from Zwift's made-up worlds saved as outdoor ones (fix_misfiled), since nobody rides out at sea, and
+Also here, with no question: rides and runs from Zwift's made-up worlds saved as outdoor ones (fix_misfiled), since nobody rides out at sea, and
 Strava's spellings of sports Headwind has its own name for (fix_spellings)."""
 import json
 import logging
@@ -15,24 +15,9 @@ log = logging.getLogger(__name__)
 TASK = 'sport_check'        # its TaskLog rows (the check runs in the background: routes/garmin.py)
 
 
-def ensure_schema(db):
-    db.execute('''CREATE TABLE IF NOT EXISTS SportFix (
-        activityId         TEXT PRIMARY KEY,
-        riderId        INTEGER NOT NULL,
-        name           TEXT,
-        startDateLocal TEXT,
-        distance       REAL,
-        oldSport       TEXT,
-        newSport       TEXT NOT NULL,
-        typeKey        TEXT,
-        status         TEXT NOT NULL DEFAULT 'pending',     -- pending | kept (the rider chose to leave it as it is)
-        error          TEXT
-    )''')
-
-
 def scan(db, api, rider_id):
-    """Ask Garmin for the type of every Garmin activity this rider has as a ride, and record the ones that are wrong. Commits.
-    Returns {'checked', 'found', 'proposed'}."""
+    """Ask Garmin for the type of every Garmin activity this athlete has, and give each whose sport differs Garmin's evidence for the sport
+    check, in place of what an earlier check or start found. Commits. Returns {'checked', 'found', 'proposed'}."""
     rows = {r['id']: r for r in db.execute("SELECT id, name, startDateLocal, distance, sportType FROM Activity WHERE riderId=? AND id LIKE 'garmin\\_%' ESCAPE '\\'",
                                             [rider_id]).fetchall()}
     if not rows:
@@ -48,7 +33,8 @@ def scan(db, api, rider_id):
         if len(page) < 100 or str(page[-1].get('startTimeLocal') or '')[:10] < oldest:
             break
         offset += 100
-    db.execute("DELETE FROM SportFix WHERE riderId=? AND status='pending'", [rider_id])
+    from services.checks import sport
+    sport.drop(db, 'garmin', rider_id=rider_id)
     _remember_types(db, types)
     proposed = _propose(db, rider_id, rows, types)
     db.commit()
@@ -81,21 +67,23 @@ def _same_sport(saved, new):
 
 
 def settled(db, activity_id, saved, type_key):
-    """Drop the proposal for this activity when Garmin's type (`type_key`) now gives the sport it is saved with (`saved`): the rider changed it in
-    Garmin to what Headwind already had. Does not commit. True when one went."""
+    """Drop Garmin's evidence for this activity when Garmin's type (`type_key`) now gives the sport it is saved with (`saved`): the athlete
+    changed it in Garmin to what Headwind already had. Does not commit. True when it went."""
+    from services.checks import sport
     from services.garmin import garmin_sport
     if not type_key or not _same_sport(saved, garmin_sport(type_key)):
         return False
-    return db.execute("DELETE FROM SportFix WHERE activityId=? AND status='pending'", [activity_id]).rowcount > 0
+    return sport.drop(db, 'garmin', act_id=activity_id) > 0
 
 
 def _propose(db, rider_id, rows, types, only_generic=()):
-    """Write down a proposal for each of `rows` ({id: Activity row}) whose sport isn't the one its Garmin type (`types`: {id: typeKey}) gives,
-    unless the rider has already said to keep it. For the ids in `only_generic`, only when the activity has no sport in particular (Other,
-    Workout) and Garmin's type is a sport of its own that isn't a ride. Returns how many."""
+    """Garmin's evidence for each of `rows` ({id: Activity row}) whose sport isn't the one its Garmin type (`types`: {id: typeKey}) gives,
+    unless the athlete has answered its sport already (kept it, or picked one). For the ids in `only_generic`, only when the activity has no
+    sport in particular (Other, Workout) and Garmin's type is a sport of its own that isn't a ride. Returns how many are asked."""
+    from services.checks import sport
     from services.sports import GENERIC, RIDES, is_ride
     from services.garmin import garmin_sport
-    kept = {r[0] for r in db.execute("SELECT activityId FROM SportFix WHERE status='kept'")}
+    kept = sport.answered(db)
     proposed = 0
     for aid, key in types.items():
         r, new = rows[aid], garmin_sport(key)
@@ -107,29 +95,25 @@ def _propose(db, rider_id, rows, types, only_generic=()):
             continue
         if aid in only_generic and (r['sportType'] not in GENERIC or is_ride(new)):
             continue
-        db.execute('INSERT OR REPLACE INTO SportFix (activityId, riderId, name, startDateLocal, distance, oldSport, newSport, typeKey) VALUES (?,?,?,?,?,?,?,?)',
-                   [aid, rider_id, r['name'], r['startDateLocal'], r['distance'], r['sportType'], new, key])
-        proposed += 1
+        proposed += sport.note_garmin(db, aid, new, key)
     return proposed
 
 
 def from_seen(db):
     """Every start, without asking Garmin: what the sync last read from Garmin's list for each activity (GarminSeen, services/garmin_changes)
-    already has its type, so a Garmin activity saved with another sport is proposed the way scan proposes it. That catches the ones saved before
-    Headwind knew their type (e-bike rides saved as rides before 0.7.3) and never mapped again. Proposals made stale by a change of sport since,
-    or by the activity going, are dropped. Friends' activities are left alone. Does not commit. Returns {rider id: proposals added}.
+    already has its type, so a Garmin activity saved with another sport gets Garmin's evidence the way scan gives it. That catches the ones
+    saved before Headwind knew their type (e-bike rides saved as rides before 0.7.3) and never mapped again. Evidence made stale by a change of
+    sport since goes with the next refresh of the sport check. Friends' activities are left alone. Does not commit. Returns {rider id: how many
+    newly asked}.
 
     A Garmin ride changed into a workout before every sport was a row of Activity has an id of its own, and the Garmin one in originId
     (services/origin.py). Those are matched too, but only proposed when they were given no sport in particular: the older sync saved HIIT,
     yoga and strength sessions as rides, and the type check of the day could only make them Other. A sport picked for one by hand stays."""
     from services import garmin_changes
+    from services.checks import sport
     garmin_changes.ensure_schema(db)
-    db.execute("""DELETE FROM SportFix WHERE status='pending' AND NOT EXISTS (SELECT 1 FROM Activity a WHERE a.id = SportFix.activityId
-                                                                              AND a.sportType IS NOT SportFix.newSport)""")
-    for r in db.execute("SELECT activityId, oldSport, newSport FROM SportFix WHERE status='pending'").fetchall():
-        if _same_sport(r['oldSport'], r['newSport']):       # proposed before _same_sport knew another name for one sport
-            db.execute('DELETE FROM SportFix WHERE activityId=?', [r['activityId']])
-    pending = {r[0] for r in db.execute("SELECT activityId FROM SportFix WHERE status='pending'")}
+    sport.refresh(db, commit=False)                     # evidence that no longer stands goes: its sport changed since to Garmin's
+    pending = asked(db)
     by_rider, converted = {}, set()
     cols = 'a.id, a.riderId, a.name, a.startDateLocal, a.distance, a.sportType, s.summary'
     not_friends = 'a.riderId IS NOT NULL AND a.riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)'
@@ -158,60 +142,45 @@ def from_seen(db):
     return out
 
 
+def asked(db, rider_id=None):
+    """The ids of the activities asked about now with Garmin's evidence (the athlete's, or everyone's)."""
+    from services.checks import sport
+    if rider_id is not None:
+        return {r['activityId'] for r in sport.waiting(db, rider_id, 'garmin')}
+    try:
+        return {r[0] for r in db.execute("""SELECT DISTINCT c.activityId FROM ActivityCheck c, json_each(c.detail, '$.says') e
+                                            WHERE c.kind = 'sport' AND c.status = 'open' AND json_extract(e.value, '$.by') = 'garmin'""")}
+    except Exception:                                   # a bare database with no ActivityCheck table yet
+        return set()
+
+
 def count(db, rider_id):
-    """How many proposals this rider has still to review (the dashboard's notice)."""
+    """How many of this athlete's activities are asked about with Garmin's evidence (the Activity types page)."""
     if rider_id is None:
         return 0
-    try:
-        return db.execute("SELECT COUNT(*) FROM SportFix WHERE riderId=? AND status='pending'", [rider_id]).fetchone()[0]
-    except Exception:                                   # no SportFix table yet (a bare database)
-        return 0
+    return len(asked(db, rider_id))
 
 
 def pending(db, rider_id):
-    """The proposals still to review, each with `parked`: how many other recordings of it are set aside (they are thrown away when it is changed)."""
-    from services import duplicates
-    duplicates.ensure_schema(db)
-    return [dict(r) for r in db.execute('''SELECT f.*, (SELECT COUNT(*) FROM ActivityDuplicate d WHERE d.primaryId=f.activityId AND d.status='parked') AS parked
-                                           FROM SportFix f WHERE f.riderId=? AND f.status='pending' ORDER BY f.newSport, f.startDateLocal DESC''', [rider_id])]
+    """The athlete's activities asked about with Garmin's evidence, newest first: {activityId, name, startDateLocal, distance, oldSport (as
+    saved), newSport (Garmin's), typeKey, parked (how many other recordings are set aside under it)}."""
+    from services.checks import sport
+    return [{'activityId': r['activityId'], 'name': r['name'], 'startDateLocal': r['startDateLocal'], 'distance': r['distance'],
+             'oldSport': r['sportType'], 'newSport': e['sport'], 'typeKey': e.get('typeKey'), 'parked': r['parked']}
+            for r in sport.waiting(db, rider_id, 'garmin') for e in r['says'][:1]]
 
 
 def what_changes(old, new):
     """What changing an activity saved as `old` to `new` does besides the name of its sport, in a few words for the review list."""
     from services.sports import is_ride, label
     if is_ride(old) and not is_ride(new):
-        return 'It leaves your rides and their totals, and loses its bike and its ride segment times.'
+        return f'Changed to {label(new)}, it would leave your rides and their totals, and lose its bike and its ride segment times.'
     if is_ride(old):
-        return f'It stays a ride; a bike it was given by default becomes your default bike for {label(new)} rides, if you have one (Gear page).'
+        return (f'Changed to {label(new)}, it would stay a ride; a bike it was given by default would become your default bike for '
+                f'{label(new).lower()}s, if you have one (Gear page).')
     if is_ride(new):
-        return 'It joins your rides and their totals, and gets your default bike, if you have one.'
-    return f'It counts as {label(new)} in your totals and filters instead of {label(old)}.'
-
-
-def apply(db, rider_id, change_ids, keep_ids=()):
-    """Change the rides in `change_ids` to their proposed sport (runs, swims, ... through convert.change_sport, which keeps the derived data
-    right and remembers the old id so a re-sync can't bring it back as a ride). A recording set aside under a changed ride is the same session from
-    another device, so it is not a ride either and is thrown away with it. The ones in `keep_ids` are marked 'kept' and not proposed again; the
-    rest stay on the list for later. Commits. Returns {'changed', 'failed', 'kept'}."""
-    from services import convert
-    change, keep = set(change_ids), set(keep_ids) - set(change_ids)
-    changed = failed = kept = 0
-    for p in pending(db, rider_id):
-        if p['activityId'] in keep:
-            db.execute("UPDATE SportFix SET status='kept' WHERE activityId=?", [p['activityId']])
-            kept += 1
-            continue
-        if p['activityId'] not in change:
-            continue
-        try:
-            convert.change_sport(db, None, p['activityId'], p['newSport'], discard_parked=True)     # a workout saved as Other, too
-            db.execute('DELETE FROM SportFix WHERE activityId=?', [p['activityId']])
-            changed += 1
-        except ValueError as e:                     # gone already
-            db.execute('UPDATE SportFix SET error=? WHERE activityId=?', [str(e), p['activityId']])
-            failed += 1
-    db.commit()
-    return {'changed': changed, 'failed': failed, 'kept': kept}
+        return f'Changed to {label(new)}, it would join your rides and their totals, and get your default bike, if you have one.'
+    return f'Changed to {label(new)}, it would count as {label(new)} in your totals and filters instead of {label(old)}.'
 
 
 def _made_up_sql():

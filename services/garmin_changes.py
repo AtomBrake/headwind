@@ -527,12 +527,12 @@ def resolve(db, ride_id, choice):
         raise ValueError("choose garmin or keep")
     changed = None
     if choice == 'garmin':
-        from services import convert
+        from services.checks import sport as sport_check
         for d in json.loads(r['diffs'] or '[]'):
             if d['field'] == 'name':
                 db.execute("UPDATE Activity SET name=?, updatedAt=datetime('now') WHERE id=?", [d['new'], ride_id])
             elif d['field'] == 'sport':
-                convert.change_sport(db, None, ride_id, d['new'], discard_parked=True)     # its set-aside copies are the same session: not that sport either
+                sport_check.change(db, ride_id, d['new'], discard_parked=True)     # its set-aside copies are the same session: not that sport either
             changed = 'changed'
     seen = _seen(db, r['garminId']) or {}
     now = json.loads(r['garmin'] or '{}')

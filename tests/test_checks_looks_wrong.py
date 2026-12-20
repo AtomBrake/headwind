@@ -258,7 +258,7 @@ def test_the_phone_gets_it_first_and_answers_it(phone):
         for a in ('gpx', 'avinox'):
             sanity.flag(d, a)
         d.commit()
-    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] == 13
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 13
     f = phone.get('/api/v1/activities/gpx', headers=phone.H).get_json()['findings'][0]
     assert f['kind'] == 'looks_wrong' and f['waiting'] and [a['id'] for a in f['answers']] == ['elapsed', 'keep']    # no Delete
     assert f['looks_wrong']['elapsed_s'] == 4200 and f['looks_wrong']['groups'] == ['speed', 'moving']

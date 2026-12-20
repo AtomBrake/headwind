@@ -13,7 +13,7 @@
     It also saved mountain bike and gravel rides as plain rides; given their own kind back, they get your default bike for that kind (Gear page).
     So did syncs before Headwind knew Garmin's e-bike types: those rides were saved as plain rides. And HIIT, strength and yoga sessions
     saved before Headwind had those sports were saved as Other.
-    This asks Garmin for the real type of each Garmin ride and lists the ones that are wrong. Nothing changes until you apply it.
+    This asks Garmin for the real type of each Garmin activity and asks about the ones whose sport differs. Nothing changes until you answer.
     Headwind also lists them by itself when it starts, from the type Garmin gave each activity the last time it was synced or checked.
   </p>
   {% set running = check and check.status == 'running' %}
@@ -32,55 +32,13 @@
   {% if msg %}<div style="margin-top:0.75rem; padding:0.5rem 0.8rem; border:1px solid var(--border); border-radius:8px; font-size:0.875rem;">{{ msg }}</div>{% endif %}
 </div>
 
-{% if fixes %}
-<form method="POST" action="{{ url_for('garmin.sports_apply') }}" class="card" data-submit="confirmSportFixes(this)">
-  <div class="fix-head">
-    <div class="card-title" style="margin:0;">{{ fixes | length }} with the wrong sport</div>
-    <div class="fix-all">Every one:
-      <button type="button" class="btn btn-secondary btn-sm" data-click="pickAll(this, 'change')">Change</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-click="pickAll(this, 'keep')">Keep</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-click="pickAll(this, 'later')">Decide later</button>
-    </div>
-  </div>
-  <p class="hint" style="margin:0.25rem 0 0;">
-    Pick for each one. <strong>Change</strong> gives it the sport Garmin recorded. <strong>Keep</strong> leaves it as it is, and it isn't suggested again.
-    <strong>Decide later</strong> leaves it on this list. Nothing happens until you press the button at the bottom.
-  </p>
-  {% for sport, group in fixes | groupby('newSport') %}
-  <div class="fix-group">
-    <div class="fix-group-head">
-      <span>{{ sport | sport_icon }} Garmin says {{ sport | sport_label }} ({{ group | length }})</span>
-      {% if group | length > 1 %}<span class="fix-all">These:
-        <a href="#" data-click="pickAll(this, 'change')">change</a> ·
-        <a href="#" data-click="pickAll(this, 'keep')">keep</a> ·
-        <a href="#" data-click="pickAll(this, 'later')">later</a></span>{% endif %}
-    </div>
-    {% for f in group %}
-    <div class="fix-row">
-      <div class="fix-what">
-        <a href="/activities/{{ f.activityId }}" style="color:var(--text);">{{ f.startDateLocal | fmt_date }} · {{ f.name or 'Activity' }}</a>
-        <span class="muted"> · {{ f.distance | fmt_dist }}</span>
-        <div>Saved as <strong>{{ f.oldSport | sport_label }}</strong>; Garmin recorded <strong>{{ f.typeKey | replace('_v2', '') | replace('_', ' ') }}</strong>.</div>
-        <div class="muted">Change makes it {{ sport | sport_label }}. {{ f.effect }}</div>
-        {% if f.parked %}<div class="fix-warn">Another recording of this session is set aside under it. Change removes that recording too ·
-          <a href="{{ url_for('activities.view_duplicate', rid=f.activityId) }}">view</a> ·
-          <a href="{{ url_for('activities.view_duplicate', rid=f.activityId, compare=1) }}">compare</a></div>{% endif %}
-        {% if f.error %}<div class="fix-warn">{{ f.error }}</div>{% endif %}
-      </div>
-      <div class="seg-tabs fix-pick" role="radiogroup" aria-label="{{ f.name or 'Activity' }}">
-        <label class="seg-btn"><input type="radio" name="pick:{{ f.activityId }}" value="change"{% if f.parked %} data-parked{% endif %} data-change="countPicks()">Change to {{ sport | sport_label }}</label>
-        <label class="seg-btn"><input type="radio" name="pick:{{ f.activityId }}" value="keep" data-change="countPicks()">Keep as {{ f.oldSport | sport_label }}</label>
-        <label class="seg-btn"><input type="radio" name="pick:{{ f.activityId }}" value="later" data-change="countPicks()" checked>Decide later</label>
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-  {% endfor %}
-  <div class="fix-foot">
-    <button class="btn btn-primary" type="submit" id="fixSave" disabled>Pick what to do with each one</button>
-    <span class="hint" id="fixLater" style="margin:0;"></span>
-  </div>
-</form>
+{% if asked %}{# asked in To check (services/checks/sport.py), with Garmin's type as the evidence: answered there and from the list #}
+<div class="card" id="garmin-asked">
+  <div class="card-title" style="margin:0 0 0.4rem;">{{ '{:,}'.format(asked) }} activit{{ 'y has' if asked == 1 else 'ies have' }} another sport than Garmin's</div>
+  <p class="hint" style="margin:0 0 0.75rem;">Each is asked on its own page, in To check: use Garmin's sport, or keep the one it has, and it isn't
+    asked again. Pick several on the list to answer them at once from the selection bar.</p>
+  <a class="btn btn-secondary" href="{{ url_for('dashboard.activities_page', check='sport', why='garmin') }}">Check them</a>
+</div>
 {% endif %}
 {% endblock %}
 

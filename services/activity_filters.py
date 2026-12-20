@@ -1,6 +1,6 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
 (power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, who it was done with,
-and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, climb=map, sort=distance,
+and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, check=sport&why=garmin, climb=map, sort=distance,
 page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
 from services import checks, sanity, sports, together
@@ -28,7 +28,6 @@ CLIMB = (('map', 'Heights from the map', "a.elevationSource IN ('ground', 'patch
 CHECK = tuple((k, m.LIST_LABEL, checks.open_sql('a', k)) for k, m in checks.kinds().items()) + (
     ('fixed', 'Fixed after a check', checks.status_sql('a', (checks.FIXED,))),
     ('kept', 'Kept as recorded', checks.status_sql('a', (checks.KEPT,))))
-
 # Who it was done with (services/together.py): with someone, with no one, or with one athlete, with=<their rider id> (ActivityFilters.with_choices)
 WITH = (('any', 'Anyone', together.with_sql()), ('none', 'No one', f'NOT {together.with_sql()}'))
 
@@ -38,8 +37,15 @@ def _why(key):
             f"AND c.status = 'open' AND g.value = '{key}')")
 
 
-# Why it looks wrong (services/sanity.GROUPS), a choice inside check=looks_wrong: the reason groups the dashboard's card picked by before
-WHY = tuple((key, label, _why(key)) for key, _, label in sanity.GROUPS)
+def _source(key):
+    return (f"EXISTS (SELECT 1 FROM ActivityCheck c, json_each(c.detail, '$.says') e WHERE c.activityId = a.id AND c.kind = 'sport' "
+            f"AND c.status = 'open' AND json_extract(e.value, '$.by') = '{key}')")
+
+
+# Why it's asked, a choice inside check=<kind>: for looks_wrong the reason groups (services/sanity.GROUPS) the dashboard's card picked by
+# before; for the sport where the evidence came from (services/checks/sport.WHY)
+WHY = {'looks_wrong': tuple((key, label, _why(key)) for key, _, label in sanity.GROUPS),
+       'sport': tuple((key, label, _source(key)) for key, label in checks.kind('sport').WHY)}
 SORTS = (('newest', 'Newest first', 'a.startDateLocal DESC'),
          ('oldest', 'Oldest first', 'a.startDateLocal'),
          ('distance', 'Distance', 'a.distance DESC, a.startDateLocal DESC'),
@@ -56,8 +62,8 @@ _UPLIFT_BAR = 'uplift'
 
 
 class ActivityFilters:
-    data_choices, place_choices, source_choices, uplift_choices, check_choices, why_choices, climb_choices, sort_choices = \
-        DATA, PLACES, SOURCES, UPLIFT, CHECK, WHY, CLIMB, SORTS
+    data_choices, place_choices, source_choices, uplift_choices, check_choices, climb_choices, sort_choices = \
+        DATA, PLACES, SOURCES, UPLIFT, CHECK, CLIMB, SORTS
 
     def __init__(self, args, people=()):
         """people: [(rider id, name)] the list's activities were done with (services/together.people), each a with= choice."""
@@ -70,7 +76,7 @@ class ActivityFilters:
         for (k, v), (_, now) in OLD_ARGS.items():                     # a filter's old name (the lists redirect it, but not every caller is a list)
             if not self.check and args.get(k) == v:
                 self.check = now
-        self.why = args.get('why') if self.check == 'looks_wrong' and args.get('why') in dict((k, l) for k, l, _ in WHY) else ''
+        self.why = args.get('why') if args.get('why') in dict((k, l) for k, l, _ in self.why_choices) else ''
         self.climb = args.get('climb') if args.get('climb') in dict((k, l) for k, l, _ in CLIMB) else ''
         self.with_ = args.get('with') if args.get('with') in dict((k, l) for k, l, _ in self.with_choices) else ''
         self.sort = args.get('sort') if args.get('sort') in dict((k, l) for k, l, _ in SORTS) else 'newest'
@@ -78,6 +84,11 @@ class ActivityFilters:
             self.page = max(1, int(args.get('page') or 1))
         except ValueError:
             self.page = 1
+
+    @property
+    def why_choices(self):
+        """The why= choices beside the kind of check this list is filtered to (WHY), () for one with none."""
+        return WHY.get(self.check, ())
 
     @property
     def on(self):
@@ -94,7 +105,7 @@ class ActivityFilters:
         conds = [(sql if self.data[k] == '1' else f'NOT COALESCE({sql}, 0)') for k, _, sql in DATA if k in self.data]
         conds += [sql for k, _, sql in PLACES if k == self.place] + [sql for k, _, sql in SOURCES if k == self.source]
         conds += [sql for k, _, sql in UPLIFT if k == self.uplift] + [sql for k, _, sql in CHECK if k == self.check]
-        conds += [sql for k, _, sql in WHY if k == self.why] + [sql for k, _, sql in CLIMB if k == self.climb]
+        conds += [sql for k, _, sql in self.why_choices if k == self.why] + [sql for k, _, sql in CLIMB if k == self.climb]
         conds += [sql for k, _, sql in self.with_choices if k == self.with_]
         return conds
 

@@ -61,14 +61,12 @@ OWNED = {
     'BestEffortKm': (_ACT,),
     'SportEffort': (_ACT,),
     'SegmentEffort': (_ACT,),
-    'SportGuess': (_ACT,),
     'RodeWith': (_ACT, _of('otherActivityId', 'Activity')),     # activities done together (services/together.py): either side's
     'RodeWithChecked': (_ACT,),
     'StravaGear': (_ACT,),
     'TrailPending': (_ACT,),
     'ImportSeen': (_ACT, _BIN),
     'ActivitySensor': _by(),                         # a phone's sensor recording, attached to an activity or waiting for one
-    'SportFix': _by(),
     'ImportChange': _by(),
     'ImportProblem': _by(),
     'GarminChange': _by(),

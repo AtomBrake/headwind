@@ -37,41 +37,7 @@
   </div>
 </div>
 {% endif %}
-{% if gear_merged %}
-<div class="card" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
-    <strong>Gear to check</strong>
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(gear_merged) }} activit{{ 'y was' if gear_merged == 1 else 'ies were' }} recorded twice on different gear, and only one can be right.</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.merged_page', rider=active_rider.id if active_rider else None) }}">Check them</a>
-  </div>
-</div>
-{% endif %}
-{% if sport_merged or sport_fixes or sport_guesses %}
-<div class="card" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
-  {% if sport_merged %}
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
-    <strong>Sports to check</strong>
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(sport_merged) }} activit{{ 'y was' if sport_merged == 1 else 'ies were' }} recorded twice, and the two recordings say different sports.</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.index') }}#sports">Check them</a>
-  </div>
-  {% endif %}
-  {% if sport_fixes %}
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;{% if sport_merged %}margin-top:.6rem;{% endif %}">
-    {% if not sport_merged %}<strong>Sports to check</strong>{% endif %}
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(sport_fixes) }} Garmin activit{{ 'y is' if sport_fixes == 1 else 'ies are' }} saved with another sport than Garmin gives {{ 'it' if sport_fixes == 1 else 'them' }}.</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('garmin.sports_page') }}">Review</a>
-  </div>
-  {% endif %}
-  {% if sport_guesses %}
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;{% if sport_merged or sport_fixes %}margin-top:.6rem;{% endif %}">
-    {% if not (sport_merged or sport_fixes) %}<strong>Sports to check</strong>{% endif %}
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ '{:,}'.format(sport_guesses) }} upload{{ ' was' if sport_guesses == 1 else 's were' }} saved as {{ 'a ride' if sport_guesses == 1 else 'rides' }} because the file didn't say, but {{ 'it looks' if sport_guesses == 1 else 'they look' }} like {{ 'a run or a walk' if sport_guesses == 1 else 'runs or walks' }}.</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.index') }}#sport-guess">Check {{ 'it' if sport_guesses == 1 else 'them' }}</a>
-  </div>
-  {% endif %}
-</div>
-{% endif %}
-{% if to_check %}{# services/checks.counts: one line for each kind of check with findings waiting, each to the list of them (check=<kind>) #}
+{% if to_check %}{# services/checks.counts: one line for each kind of check with findings waiting (looks wrong, the sport, a climb, an uplift day, the gear), each to the list of them (check=<kind>) #}
 <div class="card" id="toCheck" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
   {% for c in to_check %}
   <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;{% if not loop.first %}margin-top:.6rem;{% endif %}" data-kind="{{ c.kind }}">

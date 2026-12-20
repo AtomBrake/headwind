@@ -6,7 +6,7 @@ import pytest
 from flask import Flask
 
 import database
-from services import convert, duplicates, origin, sanity, sport_fix, workouts
+from services import checks, convert, duplicates, origin, sanity, sport_fix, workouts
 from services.garmin import _save_workout, garmin_sport
 from services.max_stats import fix_spiky_max_speed
 from services import streams as _streams
@@ -72,10 +72,11 @@ def test_check_lists_the_wrong_sports_and_apply_moves_them(db):
     assert {p['activityId']: p['newSport'] for p in sport_fix.pending(db, 1)} == {'garmin_1': 'PoolSwim', 'garmin_2': 'MountainBikeRide', 'garmin_3': 'TrailRun',
                                                                             'garmin_4': 'VirtualRide', 'garmin_5': 'Surf'}   # a mountain bike ride gets its kind back
 
-    res = sport_fix.apply(db, 1, ['garmin_1', 'garmin_3', 'garmin_4'], ['garmin_2'])   # garmin_2 kept as it is, garmin_5 left for later
-    assert res == {'changed': 3, 'failed': 0, 'kept': 1}
-    assert [p['activityId'] for p in sport_fix.pending(db, 1)] == ['garmin_5']      # not picked: still on the list
-    assert sport_fix.apply(db, 1, [], ['garmin_5'])['kept'] == 1
+    for aid in ('garmin_1', 'garmin_3', 'garmin_4'):                                # asked in To check (services/checks/sport.py)
+        assert checks.answer(db, aid, 1, 'sport', 'garmin')
+    checks.answer(db, 'garmin_2', 1, 'sport', 'keep')                              # kept as it is; garmin_5 left for later
+    assert [p['activityId'] for p in sport_fix.pending(db, 1)] == ['garmin_5']      # not answered: still asked
+    checks.answer(db, 'garmin_5', 1, 'sport', 'keep')
     swim = db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE sportType='PoolSwim'").fetchone()
     assert swim and swim['calories'] == 210                                        # the watch's calories, not a walking estimate
     assert db.execute("SELECT COUNT(*) FROM Activity WHERE sportType='TrailRun'").fetchone()[0] == 1
@@ -181,9 +182,11 @@ def test_apply_moves_a_ride_with_a_copy_set_aside_and_throws_the_copy_away(db):
     _park_phone_copy(db, 'garmin_20')
     api = FakeGarmin([{'activityId': 20, 'activityType': {'typeKey': 'hiit'}, 'startTimeLocal': '2024-05-30 10:00:00'}])
     sport_fix.scan(db, api, 1)
-    assert [p['parked'] for p in sport_fix.pending(db, 1)] == [1]                  # the review list says a copy goes with it
+    assert [p['parked'] for p in sport_fix.pending(db, 1)] == [1]
+    [f] = checks.findings(db, 'garmin_20', 1)
+    assert 'deleted with the change' in f['answers'][0]['confirm']                 # the question says a copy goes with it
 
-    assert sport_fix.apply(db, 1, ['garmin_20']) == {'changed': 1, 'failed': 0, 'kept': 0}
+    assert checks.answer(db, 'garmin_20', 1, 'sport', 'use')
     assert db.execute("SELECT sportType FROM Activity").fetchone()[0] == 'HIIT'                 # a sport of its own since Strength, HIIT and Yoga
     assert not db.execute("SELECT 1 FROM Ride").fetchone()
     d = db.execute("SELECT status, rowJson FROM ActivityDuplicate WHERE id='imp_hiit'").fetchone()
@@ -241,7 +244,7 @@ def test_workouts_converted_before_the_origin_was_kept_are_matched_up(db):
 
 
 def test_the_review_list_says_what_a_change_does():
-    assert 'leaves your rides' in sport_fix.what_changes('Ride', 'Swim')
-    assert 'stays a ride' in sport_fix.what_changes('Ride', 'MountainBikeRide')
-    assert 'joins your rides' in sport_fix.what_changes('Other', 'Ride')
-    assert sport_fix.what_changes('Yoga', 'Pilates') == 'It counts as Pilates in your totals and filters instead of Yoga.'
+    assert 'would leave your rides' in sport_fix.what_changes('Ride', 'Swim')
+    assert 'would stay a ride' in sport_fix.what_changes('Ride', 'MountainBikeRide')
+    assert 'would join your rides' in sport_fix.what_changes('Other', 'Ride')
+    assert sport_fix.what_changes('Yoga', 'Pilates') == 'Changed to Pilates, it would count as Pilates in your totals and filters instead of Yoga.'

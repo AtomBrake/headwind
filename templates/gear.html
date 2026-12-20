@@ -34,7 +34,7 @@
 {% if merged %}
 <div class="gear-note">
   <div><strong>{{ '{:,}'.format(merged) }}</strong> activit{{ 'y was' if merged == 1 else 'ies were' }} recorded twice on different gear: the one kept and the other recording disagree about the bike or shoes. Check which is right.</div>
-  <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.merged_page') }}">Check them</a>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check='merged_gear') }}">Check them</a>
 </div>
 {% endif %}
 

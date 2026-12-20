@@ -331,6 +331,9 @@ def _activity_list(args, list_path):
     if af.check == 'uplift':                            # the days the start-up pass and imports haven't worked out yet (services/checks/uplift.fill)
         from services.checks import uplift
         uplift_left = uplift.fill(get_db(), seconds=UPLIFT_WAIT_S)
+    elif af.check in ('sport', 'merged_gear'):            # their evidence changes as copies are set aside and swapped (services/checks.refresh)
+        from services import checks
+        checks.refresh(get_db(), rid if isinstance(rid, int) else None, af.check)
     is_filtered = any([q, date_from, date_to, min_dist, max_dist]) or af.flat
 
     whose, params = _whose_sql(ids)
@@ -529,24 +532,17 @@ def dashboard():
                                year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
-    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, to_check, blips = [], 0, 0, 0, 0, [], 0
+    gear_due, to_check, blips = [], [], 0
     if not friend_rides.is_friend_rider(get_db(), rid):
-        if features.on('maintenance'):                 # the due list is maintenance's; the merged-gear prompt is Gear's
+        if features.on('maintenance'):                 # the due list is maintenance's
             try:
                 from services import gear
                 from services import kit
                 gear_due = (kit.due_items(get_db(), rid, include_soon=False) + gear.due_items(get_db(), rid, include_soon=False))[:4]   # shoes and the like, then bike parts
             except Exception:
                 gear_due = []
-        if features.on('gear'):
-            from services import merged_gear
-            gear_merged = merged_gear.count(get_db(), rid)  # merged activities whose two recordings are on different gear
-        from services import merged_sport, sport_fix, sport_guess
-        sport_merged = merged_sport.count(get_db(), rid)    # ... or say different sports
-        sport_fixes = sport_fix.count(get_db(), rid)        # Garmin activities saved with another sport than Garmin's type
-        sport_guesses = len(sport_guess.pending(get_db(), rid))     # uploads saved as rides that moved like runs
         from services import checks
-        to_check = checks.counts(get_db(), rid)             # what the checks moved onto services/checks found and is waiting for an answer
+        to_check = checks.counts(get_db(), rid)             # what the checks found waiting for an answer: looks wrong, the sport, ...
         if any(c['kind'] == 'looks_wrong' for c in to_check):
             from services import sanity
             blips = len(sanity.blip_ids(get_db(), rid))     # "looks wrong"'s line offers to delete them all
@@ -561,7 +557,6 @@ def dashboard():
         'dashboard.html',
         gear_due=gear_due,
         blips=blips,
-        gear_merged=gear_merged, sport_merged=sport_merged, sport_fixes=sport_fixes, sport_guesses=sport_guesses,
         to_check=to_check,
         rider_goals=rider_goals,
         live_challenges=live_challenges,

@@ -332,7 +332,8 @@ _RACKETS = ('racket', 'racquet')                        # FIT's racket sport: th
 # - Then, whatever the source: a ride or run in one of Zwift's made-up worlds is an indoor one (services/zwift.indoor_sport), and a ride on an
 #   e-bike chosen for it is an e-bike ride (services/gear.ebike_sport; a default bike given automatically doesn't count, being a guess).
 # - Two recordings of one activity (services/duplicates.park): the one kept keeps its own sport. When the copy set aside says another, the
-#   rider is asked (services/merged_sport.py); a Garmin activity whose saved sport isn't Garmin's type is offered it (sport_fix.from_seen).
+#   athlete is asked (services/checks/sport.py, from merged_sport.conflicts); so is a Garmin activity whose saved sport isn't Garmin's type
+#   (sport_fix.from_seen), and an upload whose pace isn't its file's sport (sport_guess).
 GENERIC = ('Other', 'Workout')                         # no sport in particular: Headwind's catch-all, and Strava's
 
 

@@ -158,7 +158,8 @@ def test_activity_type_check_runs_as_a_background_job(client, monkeypatch):
     client.post('/garmin/sports/check')                                      # pressed again before the worker took it: one job
     assert jobs.run_queued(client.application) == 1
     html = client.get('/garmin/sports').get_data(as_text=True)
-    assert 'Checked 1 of your 1 Garmin rides: 1 has the wrong sport.' in html and '1 with the wrong sport' in html
+    assert 'Checked 1 of your 1 Garmin activities: 1 has another sport than Garmin&#39;s, asked in To check.' in html
+    assert "1 activity has another sport than Garmin's" in html
     html = client.get('/tasks').get_data(as_text=True)
     assert 'Activity type check' in html and 'href="/garmin/sports"' in html
 

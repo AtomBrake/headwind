@@ -1,5 +1,6 @@
 """An upload whose file can't be trusted about its sport (Strava's TCX says Biking for a run, a GPX names none) but that moved like a run or a
-walk: saved as the file says, and the rider asked (services/sport_guess.py). No network; the app on a throwaway database."""
+walk: saved as the file says, and the athlete asked by the sport check (services/sport_guess.py, services/checks/sport.py). No network; the app
+on a throwaway database."""
 import io
 import json
 import zipfile
@@ -8,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import database
-from services import sport_guess
+from services import checks, sport_guess
 from services.parser import on_foot, parse_activity_file
 
 START = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)
@@ -133,20 +134,21 @@ def test_an_uploaded_run_is_asked_about_and_changed_on_yes(app, tmp_path):
     assert _sport(app, rid) == 'Ride'                                               # nothing changes until the rider says
     c = _client(app)
     page = c.get(f'/activities/{rid}').get_data(as_text=True)
-    assert 'Was this a run?' in page and 'Strava writes whatever the sport' in page
-    assert '1 upload looks like a run or a walk' in c.get('/import').get_data(as_text=True)
-    assert 'Sports to check' in c.get('/dashboard').get_data(as_text=True)
-    r = c.post(f'/import/sport-guess/{rid}/use', data={'back': f'/activities/{rid}'})
-    assert r.status_code == 302 and r.headers['Location'].endswith(f'/activities/{rid}')
+    assert 'Was this a run?' in page and 'Strava writes whatever the sport' in page and 'id="check-sport"' in page
+    assert '1 activity may have the wrong sport' in c.get('/import').get_data(as_text=True)
+    assert '1 activity may have the wrong sport' in c.get('/dashboard').get_data(as_text=True)
+    assert rid in c.get('/activities?check=sport&why=pace').get_data(as_text=True)
+    r = c.post(f'/activities/{rid}/checks/sport/use')
+    assert r.status_code == 302 and f'/activities/{rid}' in r.headers['Location']
     assert _sport(app, rid) == 'Run'
     assert 'Was this a run?' not in c.get(f'/activities/{rid}').get_data(as_text=True)
-    assert 'id="sport-guess"' not in c.get('/import').get_data(as_text=True)
+    assert 'may have the wrong sport' not in c.get('/import').get_data(as_text=True)
 
 
 def test_a_slow_ride_kept_as_a_ride_is_not_asked_again(app, tmp_path):
     rid = _upload(app, tmp_path, gpx(12), 'ride.gpx')['activity']['id']
     c = _client(app)
-    c.post(f'/import/sport-guess/{rid}/keep', data={'back': f'/activities/{rid}'})
+    c.post(f'/activities/{rid}/checks/sport/keep')
     assert _sport(app, rid) == 'Ride'
     with app.app_context():
         assert sport_guess.for_activity(database.get_db(), rid) is None
@@ -158,7 +160,10 @@ def test_changing_the_sport_by_hand_answers_it(app, tmp_path):
     c = _client(app)
     c.post(f'/activities/{rid}/sport', data={'sport': 'Hike'})
     with app.app_context():
-        assert sport_guess.pending(database.get_db()) == []
+        d = database.get_db()
+        assert sport_guess.for_activity(d, rid) is None
+        assert (checks.row(d, rid, 'sport')['status'], checks.row(d, rid, 'sport')['answer']) == ('fixed', 'set')
+        assert [h['what'] for h in checks.history(d, rid)] == ['The sport changed by hand']
 
 
 def test_a_zip_of_files_counts_the_ones_it_asks_about_and_all_can_be_changed_at_once(app):
@@ -172,7 +177,9 @@ def test_a_zip_of_files_counts_the_ones_it_asks_about_and_all_can_be_changed_at_
     with app.app_context(), zipfile.ZipFile(buf) as zf:
         events = [json.loads(e[len('data: '):]) for e in _process_generic_zip(zf, zf.namelist(), 1) if e.startswith('data: ')]
     assert next(e for e in events if e.get('complete'))['sport_guessed'] == 2
-    _client(app).post('/import/sport-guess/all/use')
+    with app.app_context():
+        ids = [r[0] for r in database.get_db().execute('SELECT id FROM Activity')]
+    _client(app).post('/checks/sport/use', data={'id': ids})       # the selection bar, on the list of them
     with app.app_context():
         sports = sorted(r[0] for r in database.get_db().execute('SELECT sportType FROM Activity'))
     assert sports == ['Ride', 'Ride', 'Run', 'Walk']

@@ -17,6 +17,9 @@ was changed and why.
 - A kind that is cheap to work out again (REFILL: the uplift day) is kept fresh by triggers: a change to an activity's streams or sport marks
   its unanswered row stale (version NULL), which counts as not checked yet, until the kind's note() or fill() works it out again. An
   answered row is never touched.
+- A kind whose evidence changes on paths that don't say so (the copies set aside behind an activity: the sport and the gear) has refresh(db,
+  rider_id), cheap, which counts() and the lists call before reading its rows, and its finding() before asking. A kind may be off (enabled():
+  the gear's, with the Gear feature): then it isn't counted or asked.
 
 Both tables keep their rows while the activity is in Recently deleted or set aside as another recording (ActivityDuplicate), so they come back
 with it; prune() drops those whose activity is gone for good. An activity's new id takes them along (the triggers)."""
@@ -35,9 +38,10 @@ _COLUMNS = {'heights': ('totalElevationGain',),                         # the Ac
 
 
 def kinds():
-    """The kinds moved onto ActivityCheck, in re-run order: {kind: module}."""
-    from services.checks import climb, looks_wrong, uplift
-    return {m.KIND: m for m in (climb, uplift, looks_wrong)}
+    """The kinds moved onto ActivityCheck, in re-run order (the sport first, as the others read it; "looks wrong" last, as it reads
+    everything): {kind: module}."""
+    from services.checks import climb, looks_wrong, merged_gear, sport, uplift
+    return {m.KIND: m for m in (sport, merged_gear, climb, uplift, looks_wrong)}
 
 
 def shown():
@@ -48,6 +52,21 @@ def shown():
 
 def kind(name):
     return kinds().get(name)
+
+
+def enabled(m, rider_id):
+    """Whether a kind is asked of the rider at all (its enabled(rider_id), when it has one: the gear's needs the Gear feature)."""
+    return getattr(m, 'enabled', lambda rider_id: True)(rider_id)
+
+
+def refresh(db, rider_id=None, kind_name=None):
+    """The kinds with refresh() (of one, when given) brought up to date for the rider before their rows are read. Commits what it wrote."""
+    for k, m in kinds().items():
+        if (kind_name is None or k == kind_name) and hasattr(m, 'refresh') and (rider_id is None or enabled(m, rider_id)):
+            try:
+                m.refresh(db, rider_id)
+            except sqlite3.OperationalError:           # a bare database: nothing to bring up to date
+                log.warning('%s not refreshed', k, exc_info=True)
 
 
 def ensure_schema(db):
@@ -184,15 +203,16 @@ def status_sql(alias='a', statuses=(OPEN,), kind_name=None):
 
 
 def counts(db, rider_id):
-    """[{kind, n, text}] for the rider's findings waiting for an answer, in KINDS order, none for a kind with none: the dashboard's and the
-    Import page's "To check"."""
+    """[{kind, n, text}] for the rider's findings waiting for an answer, in SHOWN order, none for a kind with none or turned off: the
+    dashboard's and the Import page's "To check". The kinds with refresh() are brought up to date first."""
+    refresh(db, rider_id)
     try:
         n = dict(db.execute('''SELECT c.kind, COUNT(*) FROM ActivityCheck c JOIN Activity a ON a.id = c.activityId
                                WHERE c.status = 'open' AND c.version IS NOT NULL AND a.riderId = ? GROUP BY c.kind''',
                             [rider_id]).fetchall())
     except sqlite3.OperationalError:                   # a bare database with no ActivityCheck table yet
         return []
-    return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in shown().items() if n.get(k)]
+    return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in shown().items() if n.get(k) and enabled(m, rider_id)]
 
 
 def findings(db, act_id, rider_id, web=False, inputs=False):
@@ -203,6 +223,8 @@ def findings(db, act_id, rider_id, web=False, inputs=False):
     activity that isn't the rider's."""
     out = []
     for m in shown().values():
+        if not enabled(m, rider_id):
+            continue
         got = m.finding(db, act_id, rider_id, web=web, inputs=inputs)
         if got:
             out.append(got)
@@ -218,7 +240,7 @@ def answer(db, act_id, rider_id, kind_name, answer_id, given=None):
     it can't be answered so, ValueError when the check's data no longer fits the activity (a profile that no longer fits its track), and
     LookupError for a kind or answer there isn't. Commits."""
     m = kind(kind_name)
-    if not m or answer_id not in m.ANSWER_IDS:
+    if not m or answer_id not in m.ANSWER_IDS or not enabled(m, rider_id):
         raise LookupError(f'There is no answer {answer_id!r} for {kind_name!r}')
     return m.answer(db, act_id, rider_id, answer_id, given)
 
@@ -227,7 +249,7 @@ def answer_many(db, act_ids, rider_id, kind_name, answer_id):
     """The same answer for several activities' findings of one kind, each done and committed on its own. Returns {'done', 'not_waiting',
     'failed'} and whatever more the kind counts."""
     m = kind(kind_name)
-    if not m or answer_id not in m.ANSWER_IDS:
+    if not m or answer_id not in m.ANSWER_IDS or not enabled(m, rider_id):
         raise LookupError(f'There is no answer {answer_id!r} for {kind_name!r}')
     if hasattr(m, 'answer_many'):
         return m.answer_many(db, act_ids, rider_id, answer_id)
@@ -289,7 +311,8 @@ def history(db, act_id):
 
 # The columns a change's figures show, before → after (templates/_changes.html formats each in the athlete's units; the API gives them in
 # metres, seconds and metres a second)
-FIGURE_COLUMNS = ('distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'totalElevationGain', 'calories', 'startDateLocal')
+FIGURE_COLUMNS = ('sportType', 'distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'totalElevationGain', 'calories',
+                  'startDateLocal')
 
 
 def undo(db, act_id, rider_id, change_id):
