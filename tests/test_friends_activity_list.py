@@ -92,6 +92,16 @@ def test_one_friends_dashboard_offers_nothing_to_fix(client):
     assert 'data-kind="looks_wrong"' in page and '1 activity looks wrong' in page
 
 
+def test_one_friends_dashboard_is_named_for_them_without_a_greeting(client):
+    """Picking Sam doesn't greet you as Sam: the heading says whose dashboard it is, with the date still under it. Yours keeps the greeting."""
+    page = client.get('/dashboard?rider=2').get_data(as_text=True)
+    assert "<h2>Sam's dashboard</h2>" in page
+    assert 'id="greetingText"' not in page and 'Welcome back' not in page
+    assert page.index("Sam's dashboard") < page.index('<div class="sub">')
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert 'id="greetingText" data-name="Tom">Welcome back, Tom</h2>' in page and "s dashboard</h2>" not in page
+
+
 def test_a_search_and_its_totals_cover_the_friends_together(client):
     page = client.get('/activities?rider=friends&q=Act').get_data(as_text=True)
     assert '3 results' in page and '3 activities' in page

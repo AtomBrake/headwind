@@ -533,7 +533,8 @@ def dashboard():
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
     gear_due, to_check, blips = [], [], 0
-    if not friend_rides.is_friend_rider(get_db(), rid):
+    friend_view = friend_rides.is_friend_rider(get_db(), rid)     # the heading names whose dashboard it is, with no greeting: it isn't them looking
+    if not friend_view:
         if features.on('maintenance'):                 # the due list is maintenance's
             try:
                 from services import gear
@@ -555,6 +556,7 @@ def dashboard():
 
     return render_template(
         'dashboard.html',
+        friend_view=friend_view,
         gear_due=gear_due,
         blips=blips,
         to_check=to_check,
