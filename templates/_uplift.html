@@ -1,35 +1,12 @@
-{# An uplift day (services/uplift.page, routes/activities.set_uplift): offered when its climbs went up at lift or van speed, shown as runs once
-   it is one, and the climbs to tick or untick. `uplift` is page()'s dict. #}
+{# An uplift day (services/uplift.page): shown as runs once it is one, with its lifts to change and "Not an uplift day", or for a day not asked
+   about (or said not to be one) the climbs to tick. The question itself, while the check waits for an answer, is in the To check card
+   (_check_uplift.html). Each form answers the check (routes/checks.answer: 'uplift' with the lifts ticked, 'keep'). `uplift` is page()'s dict. #}
+{% from '_uplift_lifts.html' import lifts_table with context %}
 {% set up = uplift %}
-{% set act_url = url_for('activities.set_uplift', rid=activity.id) %}
-{% set lifts = up.climbs | selectattr('lift') | list %}
 {% set snow = view == 'ski' %}
 {% set noun = 'skiing' if snow else 'riding' %}
-{% set on_map = coords and time_raw %}{# each lift's and run's time shows it on the map (showSpan): only when the map's points are the time stream's #}
-
-{% macro climbs_form(submit_label) %}
-<form method="POST" action="{{ act_url }}" style="margin:0;">
-  <table class="table table-compact" style="margin-bottom:.6rem;">
-    <thead><tr><th>Lift?</th><th>Started</th><th class="num">Up</th><th class="num">Moving</th><th class="num">Rate</th><th>Why</th></tr></thead>
-    <tbody>
-    {% for c in up.climbs %}
-    <tr>
-      <td><label class="check" style="margin:0;"><input type="checkbox" name="lift" value="{{ c.t0 }}-{{ c.t1 }}" {{ 'checked' if c.ticked }}
-          aria-label="The climb at +{{ c.t0 | fmt_duration }} went up on a lift or in a van"></label></td>
-      <td>{% if on_map %}<button type="button" class="span-pick" data-click="showClimb({{ c.t0 }}, {{ c.t1 }}, this)" aria-pressed="false"
-          title="Show this climb on the map">+{{ c.t0 | fmt_duration }}</button>{% else %}+{{ c.t0 | fmt_duration }}{% endif %}</td>
-      <td class="num">{{ c.gain_m | fmt_elev }}</td>
-      <td class="num">{{ c.secs | fmt_duration }}</td>
-      <td class="num">{{ (c.vam | fmt_elev) ~ ' an hour' if c.vam else '—' }}</td>
-      <td style="color:var(--text-muted);font-size:.85rem;">{% if c.why == 'fast' %}faster up than anyone {{ 'climbs' if snow else 'rides' }}{% elif c.why == 'power' %}would take more power than a rider has{% elif c.why == 'resting' %}heart rate below the descents'{% elif c.why == 'no pedalling' %}no pedalling{% elif c.why == 'no fix' %}climbed while the track hardly moved{% else %}{{ 'climbed' if snow else 'ridden' }}{% endif %}</td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% if on_map %}<div class="hint" style="margin:-.3rem 0 .6rem;">Click a climb's start to see it on the map.</div>{% endif %}
-  <button class="btn btn-secondary btn-sm" type="submit" name="action" value="save">{{ submit_label }}</button>
-</form>
-{% endmacro %}
+{% set on_map = coords and time_raw %}{# each run's time shows it on the map (showSpan): only when the map's points are the time stream's #}
+{% set count_url = url_for('checks.answer', rid=activity.id, kind='uplift', answer='uplift') %}
 
 {% if up.state == 1 %}
 {% set ru = up.runs %}{% set tops = ru and ru.runs | selectattr('top_mps') | list %}
@@ -79,25 +56,13 @@
     <summary style="cursor:pointer;">The lifts, and the figures as recorded</summary>
     <p class="hint" style="margin:.5rem 0;">As recorded, lifts and all: {{ raw.distance | fmt_dist }}, {{ raw.movingTime | fmt_duration }} moving{% if raw.totalElevationGain %}, {{ raw.totalElevationGain | fmt_elev }} up{% endif %}{% if raw.calories %}, {{ raw.calories | int }} calories{% endif %}.
       Untick a climb that was {{ noun }}, or tick one a lift or van did, and save.</p>
-    {{ climbs_form('Save the lifts') }}
-    <form method="POST" action="{{ act_url }}" style="margin:.6rem 0 0;">
-      <button class="btn btn-secondary btn-sm" type="submit" name="action" value="no">Not an uplift day</button>
-    </form>
-  </details>
-</div>
-{% elif up.suggest %}
-{# At the top of the page with "This ride looks wrong" (activity.html), in its style: a question waiting for an answer #}
-<div class="card" id="upliftCard" style="margin-bottom:1rem; padding:0.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
-  <div style="font-weight:600; margin-bottom:0.25rem;">{{ 'A day on the lifts?' if snow else 'This looks like an uplift day' }}</div>
-  <div class="hint">{{ lifts | length }} of the climbs, {{ lifts | sum(attribute='gain_m') | fmt_elev }} in all, went up at lift or van speed, so the figures below count them as {{ noun }}.
-    Counted as an uplift day, they're left out of the moving time, distance, climb, speed, calories and segment times, and the day shows as runs.</div>
-  <div style="margin-top:0.6rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
-    <form method="POST" action="{{ act_url }}" style="margin:0;"><button class="btn btn-secondary" type="submit" name="action" value="yes">Count it as an uplift day</button></form>
-    <form method="POST" action="{{ act_url }}" style="margin:0;"><button class="btn btn-secondary" type="submit" name="action" value="no">It wasn't, keep it as it is</button></form>
-  </div>
-  <details style="margin-top:.6rem;">
-    <summary style="cursor:pointer;">Pick the lifts yourself</summary>
-    <div style="overflow-x:auto; margin-top:.5rem;">{{ climbs_form('Count it as an uplift day with these lifts') }}</div>
+    {{ lifts_table(up.climbs, 'uplift-lifts') }}
+    <div style="display:flex; gap:.6rem; flex-wrap:wrap;">
+      <form method="POST" action="{{ count_url }}" id="uplift-lifts" style="margin:0;"><button class="btn btn-secondary btn-sm" type="submit">Save the lifts</button></form>
+      <form method="POST" action="{{ url_for('checks.answer', rid=activity.id, kind='uplift', answer='keep') }}" style="margin:0;">
+        <button class="btn btn-secondary btn-sm" type="submit">Not an uplift day</button>
+      </form>
+    </div>
   </details>
 </div>
 {% else %}
@@ -105,7 +70,8 @@
   <summary style="cursor:pointer; color:var(--text-muted);">{{ 'A day on the lifts?' if snow else 'A bike park or uplift day?' }} Tick the climbs a lift or van did</summary>
   <div style="overflow-x:auto; margin-top:.5rem;">
     <p class="hint" style="margin:0 0 .5rem;">They're then left out of the moving time, distance, climb, speed, calories and segment times, and the day shows as runs.</p>
-    {{ climbs_form('Count it as an uplift day') }}
+    {{ lifts_table(up.climbs, 'uplift-lifts') }}
+    <form method="POST" action="{{ count_url }}" id="uplift-lifts" style="margin:0;"><button class="btn btn-secondary btn-sm" type="submit">Count it as an uplift day</button></form>
   </div>
 </details>
 {% endif %}

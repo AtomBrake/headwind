@@ -1,6 +1,6 @@
 # One way for every kind of check: design
 
-**Status:** step 1 (the frame, with the climb moved onto it) built 2026-12-20; steps 2–6 to come. The open questions at the end were settled as recommended. Where step 1 differs from the design below, **Step 1 as built** says so. The TODO item is **Tidy up how activities are sense-checked, warned about and put right** (TODO.md, Multi-sport). Line numbers drift: the function names are the stable reference.
+**Status:** step 1 (the frame, with the climb moved onto it) and step 2 (uplift days) built 2026-12-20; steps 3–6 to come. The open questions at the end were settled as recommended. Where a step differs from the design below, **Step 1 as built** and **Step 2 as built** say so. The TODO item is **Tidy up how activities are sense-checked, warned about and put right** (TODO.md, Multi-sport). Line numbers drift: the function names are the stable reference.
 
 The checks grew one at a time. Each keeps its findings in its own place, asks in its own places and answers in its own way, and only some can be undone. This file sets out what there is today, one model for all of them, and the order to move them onto it. Each step keeps the answers athletes have already given.
 
@@ -194,7 +194,7 @@ The fixes are each kind's own: `stretches` and `ground` (climb), `elapsed`, `set
 
 **An answer that needs input** says so: `input: {type: 'datetime', label, value}` for `set_start`, or `{type: 'lifts', options: [{t0, t1, gain_m, ticked}]}` for `uplift`. Its POST takes `{"input": …}`.
 - Every answer that has a sensible default works without input. `uplift` with no input ticks the lifts the check found, which is what the page ticks first.
-- An answer that has no default, such as `set_start`, is listed only when the request asks with `?inputs=1`. Apps from api 11 send that. An older app never shows a button it can't send.
+- An answer that has no default, such as `set_start`, is listed only when the request asks with `?inputs=1`. Apps from the api number that brings it send that (12 brought inputs with `lifts`, which has a default; the done-together work had taken 11). An older app never shows a button it can't send.
 
 **Answering many at once** works per kind, since the fixes differ: pick activities with one kind open, then choose one of that kind's answers. `keep` works across kinds. This takes over from `elevation.answer_many` (the Import page's climb card), the dashboard's flagged card with its reason groups, and the bulk bar's `dismiss`, `climb`, `elapsed` and `uplift` buttons.
 
@@ -239,7 +239,7 @@ It replaces `uplift=maybe` and `climb=check`; the old URLs go to the new filter.
 - `changes` gives the history.
 - `POST …/findings/<kind>/<answer>` answers any kind, with `{"input": …}` when the answer has an input.
 - `GET /api/v1/findings?status=open&kind=` is the to-check list, for app parity.
-- The API version goes to 11 when the first kind beyond the climb joins.
+- The API version goes up when the first kind beyond the climb joins: to 12, with the uplift day (11 went to the done-together work first).
 
 ## The order of work
 
@@ -252,7 +252,7 @@ Each step is a release on its own, with its CHANGELOG entry, README and `docs/UI
 2. **Uplift days.**
    - Copy them across: `UpliftGuess` with `suggest=1` and `uplift` NULL→`open`, `suggest=0`→`fine`, `uplift=1`→`fixed`, `uplift=0`→`kept`. An uplift day's history comes from `upliftRaw`.
    - The question moves into the To check card; `uplift=maybe` goes to `check=uplift`; the dashboard line moves into the To check card.
-   - It joins the API with `uplift`, `keep` and `undo`, and api 11 with the `lifts` input.
+   - It joins the API with `uplift`, `keep` and `undo`, and api 12 with the `lifts` input.
 3. **Looks wrong.**
    - Copy it across: `flagReason` set and not dismissed→`open` (the reason groups go into `detail`), `flagDismissed`→`kept`. `rawData.fileMoving`, `fileStart` and `fileClimb` become `ActivityChange` rows.
    - The banner and the dashboard card become the To check card and the list. The reason groups become a choice inside `check=looks_wrong`.
@@ -275,6 +275,19 @@ After step 1, a kind not yet moved keeps its old card and old filter until its o
 - The phone API's number is unchanged. `undo` is accepted beside `revert`, and nothing new is needed by the apps. `changes` (the history) and answers with an `input` join the API in the step that first needs them.
 - The Import page keeps its climb list, with Tick all, answering through `routes/checks.answer` and `back`. Answering many from the activity lists' selection bar comes with step 3, as the bar already has "looks wrong"'s buttons.
 - The old routes `/activities/<id>/elevation/apply`, `keep` and `revert`, and `templates/_elevation.html`, are gone. `climb=check` still finds the climbs waiting; `climb=map` stays, as a kind of activity, not a question.
+
+## Step 2 as built
+
+- `services/checks/uplift.py` is the kind: `note`, `fill` and `missing` (from `services/uplift.py`, which keeps the detection, `apply`, `clear`, `refresh`, `runs` and `page`), `finding`, `answer`, `answer_many`, `count`, `not_one`, `forget`, `can_undo`, `undo`, `rerun` (in place of `checks._rerun_uplift`) and `migrate`, database step 46 (with a copy of the database first). `Activity.uplift` stays the mirror, written only with the row: 1 with `fixed`, 0 with `kept`.
+- **Keeping it fresh: stale rows, not `changed()` alone.** `UpliftGuess`'s triggers threw a guess away when an activity's streams changed. Many paths write streams without calling `changed()` (a sync, an import accepted, a merge, a repair), so triggers stay: `checks.ensure_schema` makes them for every kind with `REFILL = True` (the uplift day only; the climb costs terrain lookups and has its own job). On an `ActivityStream` insert, update or delete, and on `UPDATE OF sportType` on `Activity`, they set `version = NULL` on the kind's `fine` and `open` rows; an answered row is never touched. At every start, a row at another `VERSION` is marked so too, so a version bump needs nothing else. A stale row is not checked yet: `status_sql`, `open_sql` and `counts` leave it out, the next `note` (an import, the climb's answers) or `fill` (the start-up pass, and up to 8 s when the list asks for `check=uplift`) works it out again. The triggers on the other figures (`distance`, `movingTime`, ...) that the design lists aren't made: the uplift day reads the track, and its figures follow through `rerun`. `changed()` still re-runs it after an answer elsewhere; `changed(..., by=kind)` skips the kind whose answer wrote the facets, as an uplift day would otherwise take its own figures for the recorded ones.
+- An `open` row's `detail` is the climbs found (`{climbs: [{t0, t1, gain_m, secs, vam, why, lift}]}`), so the question and the API's `lifts` input need no track read. Rows moved from `UpliftGuess` have none, and a day with no row yet is worked out from the track when its page or the API asks (without writing), as the page did before.
+- **Answers.** `uplift` counts the day, from any state: with an input, the lifts it ticks (the API's `[{t0, t1, ticked}]`, the page's `t0-t1` checkboxes); without, the lifts found, or for a day counted already the ones it has. Counting a counted day again (new lifts) updates its history entry's `after` in place, as the climb's re-check does, so Undo still goes to the figures as recorded. `keep` works from any state but kept, a counted day included ("Not an uplift day" under its runs): the figures go back, the counted entry is marked undone, and a keep entry is added. `undo` takes a counted day back and works it out again, so it is `open` (or `fine`, for a day the check never offered). A sport uplift days aren't for (`convert.change_sport`) drops the row (`forget`).
+- **Undo order.** An uplift day writes every one of its figures, so a climb fixed from the map before it waits ("Undo the later change first") until the day is undone. The elapsed-time fix isn't in the history until step 3; until then an uplift day counted after it takes the fixed moving time as recorded, and undoing the day goes back to it. Once step 3 records the fix, it waits for the day's undo the same way.
+- The history's figures leave out a column whose value didn't change (an uplift day's top speed, often).
+- The page: the question is `templates/_check_uplift.html` in the To check card, the lifts to tick in a "Pick the lifts yourself" table (`templates/_uplift_lifts.html`, shared with the uplift card) whose checkboxes belong to the answer's form by `form="answer-uplift-uplift"`; each answer form in `_checks.html` has that id. An empty hidden `input` beside them says "sent with none ticked". The uplift card further down keeps the runs, "Save the lifts" and "Not an uplift day" (both now answers of the check), and the collapsed "A bike park or uplift day?" for a day not asked; it hides while To check asks. `routes/activities.set_uplift` is gone; `checks.answer` and `checks.undo` are allowed in demo mode, as `set_uplift` was.
+- The lists: `uplift=maybe` and `climb=check` redirect (`activity_filters.OLD_ARGS`, `routes/dashboard._old_filter`); `uplift=yes` stays. The selection bar's **Uplift…** answers through the kind (`count`, `not_one`); answering many through `checks.answer_many` from the bar waits for step 3, as planned.
+- The phone API is at 12: `uplift` in `findings` with `uplift`, `keep` and `undo`, and the `lifts` input on `uplift`. The apps draw it from the title, text and answers; ticking lifts in them is step 6.
+- On a real 3,425-activity history (2,103 rides and ski days), step 46 took 0.01 s; the 147 days waiting stayed 147, and on a copy with four days counted, those four came through `fixed` with their history. Working every row out again (a version bump) took 15 s and found the same 147.
 
 ## Open questions
 

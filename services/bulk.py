@@ -11,6 +11,7 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
     delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
     day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one."""
     from services import convert, duplicates, friend_rides, gear, kit, sanity, uplift, workouts
+    from services.checks import uplift as uplift_check
     from services import streams as stream_store
     from services.sports import kind_of
     if action not in ACTIONS:
@@ -69,20 +70,20 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                 if not fix(db, act_id):
                     skipped += 1
                     continue
-            elif action == 'uplift':                        # services/uplift.py, as the activity page's "An uplift day?" does it
+            elif action == 'uplift':                        # the uplift check's answers (services/checks/uplift.py), as the To check card gives them
                 row = db.execute('SELECT sportType, uplift FROM Activity WHERE id=?', [act_id]).fetchone()
                 if not uplift.applies(row['sportType']):
                     skipped += 1                             # rides outdoors and ski days only
                     continue
                 if uplift_day == '0':
-                    uplift.clear(db, act_id)
+                    uplift_check.not_one(db, act_id)
                 elif row['uplift'] != 1:
                     spans = [(c['t0'], c['t1']) for c in uplift.climbs(stream_store.load(db, act_id), row['sportType']) if c['lift']]
                     if not spans:                            # nothing to leave out: counted so, it would only look like one
                         skipped += 1
                         no_lifts += 1
                         continue
-                    uplift.apply(db, act_id, spans)
+                    uplift_check.count(db, act_id, spans)
         except ValueError:                                   # e.g. a bike that belongs to another rider, a ride with a duplicate parked under it
             skipped += 1
             continue

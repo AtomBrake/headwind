@@ -349,6 +349,9 @@ def detail(rid):
     from services import checks as _checks                 # what the checks found waiting for an answer, and what they changed (docs/CHECKS-PLAN.md)
     checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId']) if f['waiting']],
                                        'changes': _checks.history(get_db(), activity['id'])}
+    uplift_page = None if friend else _uplift.page(get_db(), activity, streams)
+    if uplift_page:                                     # asked in To check while it waits: the card further down is for the rest
+        uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])
     photo_rows = _photos.for_activity(get_db(), activity['id'])
     return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
@@ -357,7 +360,7 @@ def detail(rid):
                            rode_with=rode_with, with_tracks=with_tracks, track_colour=track_colour, seg_rivals=seg_rivals,
                            seg_trends=seg_trends, rival_trends=rival_trends, seg_laps=seg_laps,
                            race_ticks=race_ticks, race_class=race_class, race_max=segment_race.MAX_SEGMENTS,
-                           elev_loss_m=elev_loss_m, uplift=None if friend else _uplift.page(get_db(), activity, streams),
+                           elev_loss_m=elev_loss_m, uplift=uplift_page,
                            prev_ride=prev_ride, next_ride=next_ride,
                            is_ride=is_ride, seg_family=seg_family, seg_rate=sports.rate_style(group=seg_family), seg_family_label=(sports.CLASS_LABELS['ebike'] if seg_class == 'ebike' else sports.SEGMENT_FAMILY_LABELS.get(seg_family)), is_workout=is_workout,
                            wx_categories=list(_wx.CATEGORIES), wx_condition=_wx.bucket(activity['weatherCode'] if not is_workout else None),
@@ -499,39 +502,6 @@ def set_commute(rid):
     gear.regear(db, rid)                    # a bike or shoes it was given automatically follow the tick (the rider's commute default)
     db.commit()
     return ('', 204) if n else abort(404)
-
-
-@bp.route('/<rid>/uplift', methods=['POST'])
-def set_uplift(rid):
-    """An uplift day (services/uplift.py): `action` 'yes' counts it as one with the lifts found, 'save' with the climbs ticked (`lift`, each
-    "t0-t1" in seconds), 'no' puts its recorded figures back and stops offering it."""
-    from services import friend_rides, uplift
-    db = get_db()
-    row = db.execute(f'SELECT id, sportType, {_streams.sql()} FROM Activity WHERE id=?', [rid]).fetchone()
-    if not row:
-        abort(404)
-    if friend_rides.friend_of(db, rid):
-        abort(403)
-    action = request.form.get('action')
-    if action == 'no':
-        uplift.clear(db, rid)
-    elif action in ('yes', 'save') and uplift.applies(row['sportType']):
-        if action == 'yes':
-            spans = [(c['t0'], c['t1']) for c in uplift.climbs(json.loads(row['streams'] or '{}'), row['sportType']) if c['lift']]
-        else:
-            spans = []
-            for v in request.form.getlist('lift'):
-                try:
-                    a, b = (float(x) for x in v.split('-', 1))
-                except ValueError:
-                    continue
-                spans.append((a, b))
-        uplift.apply(db, rid, spans)
-    else:
-        abort(400)
-    db.commit()
-    return redirect(url_for('activities.detail', rid=rid) + '#upliftCard')
-
 
 
 def _photo_pins(rows):

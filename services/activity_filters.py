@@ -1,8 +1,8 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
 (power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, and the order of the
-list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=maybe, check=climb, climb=map, sort=distance, page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
+list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, check=uplift, climb=map, sort=distance, page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
-from services import checks, sports, uplift
+from services import checks, sports
 from services.sport_filter import speed_sql
 
 # (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without
@@ -19,9 +19,8 @@ SOURCES = (('garmin', 'Garmin', r"(a.id LIKE 'garmin\_%' ESCAPE '\' OR a.originI
            ('file', 'File import', rf"((a.id LIKE 'imp\_%' ESCAPE '\' OR a.originId LIKE 'imp\_%' ESCAPE '\') AND COALESCE(a.source, '') NOT IN {_PHONE})"),
            ('phone', 'Phone app', f'a.source IN {_PHONE}'),
            ('manual', 'Typed in', "a.source = 'manual'"))
-# Uplift days (services/uplift.py): counted as one, or might be one (the activity page offers "An uplift day?" and it hasn't been answered)
-UPLIFT = (('yes', 'Uplift days', 'a.uplift = 1'),
-          ('maybe', 'Might be uplift days', uplift.maybe_sql('a')))
+# Uplift days (services/uplift.py): counted as one. One that might be is a question, check=uplift (uplift=maybe before, OLD_ARGS)
+UPLIFT = (('yes', 'Uplift days', 'a.uplift = 1'),)
 # Heights put right from the map (services/elevation.py)
 CLIMB = (('map', 'Heights from the map', "a.elevationSource IN ('ground', 'patched')"),)
 # What the checks found (services/checks): waiting for an answer, one kind at a time; or answered, fixed or kept as recorded
@@ -35,6 +34,9 @@ SORTS = (('newest', 'Newest first', 'a.startDateLocal DESC'),
          ('climb', 'Climbing', f"{sports.climb_sql('a.totalElevationGain', 'a.sportType')} DESC, a.startDateLocal DESC"),
          ('speed', 'Speed', f"{speed_sql('a.')} IS NULL, {speed_sql('a.')} DESC, a.startDateLocal DESC"))
 PAGE = 100
+# The filters' old names, from links and bookmarks made before they moved onto services/checks: {(arg, value): (arg, value)}, sent on by the
+# lists (routes/dashboard._old_filter)
+OLD_ARGS = {('climb', 'check'): ('check', 'climb'), ('uplift', 'maybe'): ('check', 'uplift')}
 
 
 class ActivityFilters:
@@ -46,8 +48,9 @@ class ActivityFilters:
         self.source = args.get('source') if args.get('source') in dict((k, l) for k, l, _ in SOURCES) else ''
         self.uplift = args.get('uplift') if args.get('uplift') in dict((k, l) for k, l, _ in UPLIFT) else ''
         self.check = args.get('check') if args.get('check') in dict((k, l) for k, l, _ in CHECK) else ''
-        if not self.check and args.get('climb') == 'check':             # the link the dashboard had before services/checks: check=climb now
-            self.check = 'climb'
+        for (k, v), (_, now) in OLD_ARGS.items():                     # a filter's old name (the lists redirect it, but not every caller is a list)
+            if not self.check and args.get(k) == v:
+                self.check = now
         self.climb = args.get('climb') if args.get('climb') in dict((k, l) for k, l, _ in CLIMB) else ''
         self.sort = args.get('sort') if args.get('sort') in dict((k, l) for k, l, _ in SORTS) else 'newest'
         try:

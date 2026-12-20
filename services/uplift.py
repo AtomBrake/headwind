@@ -5,7 +5,8 @@ efforts, and its page shows it as runs instead.
 - climbs(streams, sport): every climb of the track with what it looked like (gain, moving time, vertical speed, cadence, heart rate), each
   `lift` when it went up at a speed no rider or skier climbs at, or with the legs or the heart doing nothing. A short climb mid-trail is never
   one: under MIN_GAIN_M it isn't looked at, and pedalling, power or a heart rate well above the day's on the way down mark one as ridden.
-- suggest(found, sport): whether the page offers to count the day as an uplift day.
+- suggest(found, sport): whether the day is offered as an uplift day (the check, services/checks/uplift.py, which keeps that answer and the
+  athlete's in ActivityCheck, asks, answers and undoes it).
 - apply(db, act_id, spans) / clear(db, act_id): count the day so, with the lift stretches the athlete ticked (start and end seconds into the
   activity, robust to the streams being read again), or put the recorded figures back. The figures are scaled by the share of each that came off
   the lifts on the track (shares()), so a device's or Strava's own figure stays its own: a watch that didn't count the lift's distance loses
@@ -15,8 +16,7 @@ efforts, and its page shows it as runs instead.
 - runs(streams, spans, efforts): the day as runs, for the page: which line each took is found as segment efforts are (services/segments),
   and a run that rode a segment is named after it.
 - lift_mask(times, spans) for anything that has to skip the lift stretches (services/segments.match_activity).
-- note(db, act_id) / fill(db): whether suggest() offers each ride and ski day, kept in UpliftGuess so the activity lists can find the days that
-  might be uplift days (services/activity_filters: uplift=maybe) without reading every track."""
+- Activity.uplift (1 counted, 0 said not to be, NULL neither) mirrors the check's answer for what reads it: segments, the page, uplift=yes."""
 import json
 import math
 import statistics
@@ -41,8 +41,6 @@ SUGGEST_SHARE = 0.4         # of the day's climbing, so a ride with two odd alti
 RUN_MIN_DROP_M = 30         # a run is a descent of at least this between two lifts
 SAME_LINE_SHARE = 0.8       # a run is down another's line when that line is at least this share of its length (_same_line)
 SEGMENT_SHARE = 0.5         # a run is a segment's trail when the segment is at least this share of it (_segment_of)
-GUESS_VERSION = 1           # how UpliftGuess rows are made: bump it when climbs() or suggest() change, and every guess is made again
-_GUESS_BATCH = 50           # activities read at a time while filling: streams are large
 COLUMNS = ('distance', 'movingTime', 'totalElevationGain', 'averageSpeed', 'maxSpeed', 'calories', 'caloriesRaw')
 
 
@@ -522,8 +520,8 @@ def _trails(out, ll, t, efforts=()):
 
 def page(db, activity, streams):
     """What the activity page's uplift card needs, or None for a sport it isn't for or a track it can't read: {'state' (None never said, 1, 0),
-    'suggest', 'climbs' (each with `ticked`: counted as a lift now), 'runs' (runs() for an uplift day, its runs named after the segments
-    they rode), 'raw' (the recorded figures, on one)}."""
+    'climbs' (each with `ticked`: counted as a lift now), 'runs' (runs() for an uplift day, its runs named after the segments they rode),
+    'raw' (the recorded figures, on one)}. The question itself is the check's (services/checks/uplift.finding), in the To check card."""
     if not applies(activity['sportType']) or not streams:
         return None
     found = climbs(streams, activity['sportType'])
@@ -533,7 +531,7 @@ def page(db, activity, streams):
         c['ticked'] = any(a <= c['t0'] + 1 and c['t1'] - 1 <= b for a, b in spans) if state == 1 else c['lift']
     if not found and state != 1:
         return None
-    return {'state': state, 'suggest': state is None and suggest(found, activity['sportType']), 'climbs': found,
+    return {'state': state, 'climbs': found,
             'runs': runs(streams, spans, efforts(db, activity['id'])) if state == 1 else None, 'raw': _raw(activity) if state == 1 else None}
 
 
@@ -546,105 +544,3 @@ def efforts(db, act_id):
             'WHERE e.activityId = ? ORDER BY e.startSecs', [act_id])]
     except sqlite3.OperationalError:                   # a bare test database with no segment tables
         return []
-
-
-# ---------- which activities might be uplift days, for the activity lists ----------
-
-def ensure_schema(db):
-    """UpliftGuess: whether suggest() offers an activity, one row per ride or ski day it has been worked out for. Triggers drop a row when its
-    activity's streams change, it is deleted or given a new id, so it is never stale; one whose sport has changed since doesn't count (the
-    filter compares `sport`). Made after the Activity table's last rebuild (database._every_start), as its triggers are on it. Does not commit."""
-    db.execute('''CREATE TABLE IF NOT EXISTS UpliftGuess (
-        activityId TEXT PRIMARY KEY,
-        sport      TEXT,                    -- the activity's sportType when it was worked out
-        suggest    INTEGER NOT NULL,        -- 1: the activity page offers "An uplift day?"
-        version    INTEGER                  -- GUESS_VERSION when it was made
-    )''')
-    db.execute('DELETE FROM UpliftGuess WHERE version IS NOT ?', [GUESS_VERSION])
-    db.execute('''CREATE TRIGGER IF NOT EXISTS UpliftGuess_insert AFTER INSERT ON Activity
-                  BEGIN DELETE FROM UpliftGuess WHERE activityId = NEW.id; END''')
-    db.execute('''CREATE TRIGGER IF NOT EXISTS UpliftGuess_id AFTER UPDATE OF id ON Activity
-                  BEGIN DELETE FROM UpliftGuess WHERE activityId = OLD.id; END''')
-    db.execute('''CREATE TRIGGER IF NOT EXISTS UpliftGuess_delete AFTER DELETE ON Activity
-                  BEGIN DELETE FROM UpliftGuess WHERE activityId = OLD.id; END''')
-    for op, row in (('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')):
-        db.execute(f'''CREATE TRIGGER IF NOT EXISTS UpliftGuess_streams_{op.lower()} AFTER {op} ON ActivityStream
-                       BEGIN DELETE FROM UpliftGuess WHERE activityId = {row}.activityId; END''')
-
-
-def maybe_sql(alias='a'):
-    """SQL true for an activity that might be an uplift day: the activity page would offer it, and the athlete hasn't said either way."""
-    return (f'{alias}.uplift IS NULL AND EXISTS (SELECT 1 FROM UpliftGuess g WHERE g.activityId = {alias}.id AND g.suggest = 1 '
-            f'AND g.sport IS {alias}.sportType)')
-
-
-def pending(db, rider_id=None):
-    """How many of the rider's activities (everyone's with None) might be uplift days and haven't been answered: the dashboard's "Uplift days to
-    check". Only the guesses made so far count (fill: the start-up pass and imports make them)."""
-    import sqlite3
-    try:
-        return db.execute(f'SELECT COUNT(*) FROM Activity a WHERE {maybe_sql("a")}' + (' AND a.riderId = ?' if rider_id is not None else ''),
-                          [rider_id] if rider_id is not None else []).fetchone()[0]
-    except sqlite3.OperationalError:                   # a bare database with no UpliftGuess table yet
-        return 0
-
-
-_GUESS_INSERT = 'INSERT OR REPLACE INTO UpliftGuess (activityId, sport, suggest, version) VALUES (?,?,?,?)'
-
-
-def _guess(act_id, sport, streams):
-    if isinstance(streams, (str, bytes)):
-        try:
-            streams = json.loads(streams or '{}')
-        except ValueError:
-            streams = {}
-    try:
-        found = climbs(streams if isinstance(streams, dict) else {}, sport)
-    except (TypeError, ValueError, IndexError, ZeroDivisionError):     # a track too odd to read is no uplift day
-        found = []
-    return [act_id, sport, int(suggest(found, sport)), GUESS_VERSION]
-
-
-def _todo(db):
-    """The ids of the rides and ski days with no guess for their sport as it is now, newest first."""
-    rows = db.execute('SELECT a.id, a.sportType FROM Activity a LEFT JOIN UpliftGuess g ON g.activityId = a.id '
-                      'WHERE g.activityId IS NULL OR g.sport IS NOT a.sportType ORDER BY a.startDateLocal DESC').fetchall()
-    return [r[0] for r in rows if applies(r[1])]
-
-
-def missing(db):
-    """How many rides and ski days have no guess yet."""
-    return len(_todo(db))
-
-
-def note(db, act_id):
-    """Work out whether a new activity might be an uplift day (services/ingest.after_ride_added). Nothing for a sport uplift days aren't for.
-    Does not commit."""
-    from services import streams as stream_store
-    row = db.execute(f'SELECT id, sportType, {stream_store.sql()} FROM Activity WHERE id=?', [act_id]).fetchone()
-    if row and applies(row[1]):
-        db.execute(_GUESS_INSERT, _guess(row[0], row[1], row[2]))
-
-
-def fill(db, on_batch=None, seconds=None):
-    """Work out the guesses missing, newest activities first, reading each one's streams once (about 6 ms a ride). Returns how many are still
-    missing: 0 unless `seconds` ran out first (a page that can't wait for every one). on_batch(done, total) before each batch's commit (the Tasks
-    page's progress). Each batch is worked out before anything is written, so the write lock is held only for the inserts. Commits."""
-    import time
-    from services.streams import sql as streams_sql
-    todo = _todo(db)
-    stop = time.monotonic() + seconds if seconds is not None else None
-    for i in range(0, len(todo), _GUESS_BATCH):
-        if stop is not None and time.monotonic() >= stop:
-            return len(todo) - i
-        ids = todo[i:i + _GUESS_BATCH]
-        rows = [_guess(aid, sport, streams) for aid, sport, streams in
-                db.execute(f"SELECT id, sportType, {streams_sql()} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
-        db.executemany(_GUESS_INSERT, rows)
-        if on_batch:
-            on_batch(i + len(ids), len(todo))
-        db.commit()
-    db.execute('DELETE FROM UpliftGuess WHERE activityId IN (SELECT g.activityId FROM UpliftGuess g JOIN Activity a ON a.id = g.activityId '
-               'WHERE g.sport IS NOT a.sportType)')            # changed to a sport uplift days aren't for: _todo never makes these again
-    db.commit()
-    return 0

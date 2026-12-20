@@ -23,8 +23,9 @@ def answer(rid, kind, answer):
     card once something changed. 404 for a kind or answer there isn't, 409 when it isn't waiting for that answer."""
     db = get_db()
     m = checks.kind(kind)
+    given = request.form.getlist('input')               # one value, or several (the uplift day's lifts ticked, beside an empty one)
     try:
-        checks.answer(db, rid, whose.rider_id(), kind, answer, request.form.get('input'))
+        checks.answer(db, rid, whose.rider_id(), kind, answer, (given[0] if len(given) == 1 else given) if given else None)
     except LookupError:
         abort(404)
     except checks.NotWaiting as exc:
@@ -33,7 +34,7 @@ def answer(rid, kind, answer):
         db.rollback()
         abort(409, str(exc))
     flash(m.DONE.get(answer, 'Done.'), 'success')
-    return _back(rid, '#checksCard' if answer == 'keep' else '#changesCard')
+    return _back(rid, getattr(m, 'ANCHOR', {}).get(answer) or ('#checksCard' if answer == 'keep' else '#changesCard'))
 
 
 @bp.route('/activities/<rid>/changes/<int:change_id>/undo', methods=['POST'])

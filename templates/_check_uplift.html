@@ -1,0 +1,10 @@
+{# An uplift day, in the To check card (_checks.html): the climbs that went up at lift or van speed, all of them to tick or untick before
+   "Count it as an uplift day", whose form (answer-uplift-uplift) the ticks belong to. From its finding (services/checks/uplift.finding), whose
+   answer's lifts input the phone apps get the same climbs from. #}
+{% from '_uplift_lifts.html' import lifts_table with context %}
+{% set lifts = f.uplift.climbs | selectattr('lift') | list %}
+<p class="hint" style="margin:0;">Climbed on what look like lifts: {{ lifts | sum(attribute='gain_m') | fmt_elev }}, in {{ lifts | length }} climb{{ 's' if lifts | length != 1 }}.</p>
+<details style="margin-top:.4rem;">
+  <summary style="cursor:pointer;">Pick the lifts yourself</summary>
+  <div style="overflow-x:auto; margin-top:.5rem;">{{ lifts_table(f.uplift.climbs, 'answer-uplift-uplift') }}</div>
+</details>

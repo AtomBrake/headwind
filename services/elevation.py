@@ -816,14 +816,10 @@ def _backfill_by_square(db, rider_id, on_each=None, new_days=None):
 
 
 def _guess_uplift(db, activity_id):
-    """Saving an activity's streams drops its uplift guess (services/uplift UpliftGuess triggers): make it again from the streams as they are
-    now, so it stays on the dashboard's "Uplift days to check" (or comes off it) without waiting for the next start. Does not commit."""
-    import sqlite3
-    from services import uplift
-    try:
-        uplift.note(db, activity_id)
-    except sqlite3.OperationalError:                   # a bare database with no UpliftGuess table
-        pass
+    """Saving an activity's streams marks its unanswered uplift check stale (services/checks triggers): work it out again from the streams as
+    they are now, so it stays in To check (or comes off it) without waiting for the next pass. Does not commit."""
+    from services.checks import uplift
+    uplift.note(db, activity_id)
 
 
 def _heights_changed(db, activity_id):

@@ -62,7 +62,6 @@ OWNED = {
     'SportEffort': (_ACT,),
     'SegmentEffort': (_ACT,),
     'SportGuess': (_ACT,),
-    'UpliftGuess': (_ACT,),
     'RodeWith': (_ACT, _of('otherActivityId', 'Activity')),     # activities done together (services/together.py): either side's
     'RodeWithChecked': (_ACT,),
     'StravaGear': (_ACT,),

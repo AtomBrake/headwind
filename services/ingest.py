@@ -15,8 +15,8 @@ def after_ride_added(db, act_id):
         log.warning('Sanity check of a new activity failed', exc_info=True)
     scan_new_ride(db, act_id)
     try:
-        from services import uplift
-        uplift.note(db, act_id)                 # found by the activity lists' "Might be uplift days"
+        from services.checks import uplift
+        uplift.note(db, act_id)                 # asked in To check, and found by the lists' check=uplift
     except Exception:
         log.warning('Uplift guess for a new activity failed', exc_info=True)
     from services import auto_analyse, goal_news, segment_race, trail

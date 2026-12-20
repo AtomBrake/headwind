@@ -49,7 +49,8 @@ print('moved on', days, 'days; map summaries', demo.fill_tracks(db))
 # pages being taken: the km best efforts and the uplift guesses.
 from flask import Flask
 import database
-from services import best_efforts, uplift
+from services import best_efforts
+from services.checks import uplift
 app = Flask('prepare')
 app.config['DATABASE'] = db
 with app.app_context():

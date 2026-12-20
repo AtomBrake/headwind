@@ -11,7 +11,10 @@ was changed and why.
   the phone API call (finding, answer, undo, count_text). The checks' own logic stays where it was (services/elevation.py for the climb); the
   kind's module is how it meets everything else.
 - changed(db, act_id, facets) after an answer or a fix wrote some of an activity's facets (FACETS): every check that reads them looks again,
-  the ones not moved onto ActivityCheck yet too (the uplift day and "looks wrong", _RERUN).
+  the ones not moved onto ActivityCheck yet too ("looks wrong", _RERUN).
+- A kind that is cheap to work out again (REFILL: the uplift day) is kept fresh by triggers: a change to an activity's streams or sport marks
+  its unanswered row stale (version NULL), which counts as not checked yet, until the kind's note() or fill() works it out again. An
+  answered row is never touched.
 
 Both tables keep their rows while the activity is in Recently deleted or set aside as another recording (ActivityDuplicate), so they come back
 with it; prune() drops those whose activity is gone for good. An activity's new id takes them along (the triggers)."""
@@ -31,8 +34,8 @@ _COLUMNS = {'heights': ('totalElevationGain',),                         # the Ac
 
 def kinds():
     """The kinds moved onto ActivityCheck, in re-run order: {kind: module}."""
-    from services.checks import climb
-    return {m.KIND: m for m in (climb,)}
+    from services.checks import climb, uplift
+    return {m.KIND: m for m in (climb, uplift)}
 
 
 def kind(name):
@@ -72,6 +75,33 @@ def ensure_schema(db):
     for table in ('ActivityCheck', 'ActivityChange'):
         db.execute(f'''CREATE TRIGGER IF NOT EXISTS {table}_renamed AFTER UPDATE OF id ON Activity WHEN NEW.id IS NOT OLD.id
                        BEGIN UPDATE {table} SET activityId=NEW.id WHERE activityId=OLD.id; END''')
+    _stale_triggers(db)
+
+
+def _stale_triggers(db):
+    """The kinds kept fresh (REFILL): their unanswered rows go stale (version NULL) when an activity's streams or sport change, and at a new
+    VERSION. Made again at every start when the registry's kinds differ from those in them. Does not commit."""
+    refill = [k for k, m in kinds().items() if getattr(m, 'REFILL', False)]
+    these = ', '.join(repr(k) for k in refill)
+    stale = f"SET version=NULL WHERE kind IN ({these}) AND status IN ('fine', 'open') AND version IS NOT NULL"
+    want = {'ActivityCheck_stale_sport': f'''CREATE TRIGGER ActivityCheck_stale_sport AFTER UPDATE OF sportType ON Activity
+        WHEN NEW.sportType IS NOT OLD.sportType BEGIN UPDATE ActivityCheck {stale} AND activityId=NEW.id; END'''}
+    for op, row in (('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')):
+        want[f'ActivityCheck_stale_streams_{op.lower()}'] = f'''CREATE TRIGGER ActivityCheck_stale_streams_{op.lower()} AFTER {op} ON ActivityStream
+        BEGIN UPDATE ActivityCheck {stale} AND activityId={row}.activityId; END'''
+    has = dict(db.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'ActivityCheck\\_stale\\_%' ESCAPE '\\'"))
+    for name, sql in want.items():
+        if has.get(name) == sql:
+            continue
+        db.execute(f'DROP TRIGGER IF EXISTS {name}')
+        if refill:
+            try:
+                db.execute(sql)
+            except sqlite3.OperationalError:           # a bare database with no ActivityStream table
+                pass
+    for k in refill:
+        db.execute("UPDATE ActivityCheck SET version=NULL WHERE kind=? AND status IN ('fine', 'open') AND version IS NOT ?",
+                   [k, kinds()[k].VERSION])
 
 
 def prune(db):
@@ -99,7 +129,9 @@ def row(db, act_id, kind_name):
 
 def save(db, act_id, kind_name, status, detail=None, error=None, version=None, sport=None):
     """Write what a check found (status, detail) or why it couldn't look (error): the answer goes, as this is a new verdict (an answer that has
-    to stand is the kind's to keep, as the climb's _keep_answer does). Does not commit."""
+    to stand is the kind's to keep, as the climb's _keep_answer does). version: the kind's VERSION unless given. Does not commit."""
+    if version is None and kind(kind_name):
+        version = kind(kind_name).VERSION
     db.execute('''INSERT INTO ActivityCheck (activityId, kind, status, answer, detail, version, sport, error, checkedAt, answeredAt)
                   VALUES (?, ?, ?, NULL, ?, ?, ?, ?, datetime('now'), NULL)
                   ON CONFLICT(activityId, kind) DO UPDATE SET status=excluded.status, answer=NULL, detail=excluded.detail,
@@ -134,12 +166,13 @@ def open_sql(alias='a', kind_name=None):
 
 def status_sql(alias='a', statuses=(OPEN,), kind_name=None):
     """SQL true for an activity with a finding in one of these statuses (of one kind, or any). The values are this module's own, never a
-    request's."""
+    request's. A stale row (version NULL, REFILL) is not checked yet, so it is neither open nor fine."""
     if any(s not in (FINE, OPEN, FIXED, KEPT, AUTO, SKIPPED, FAILED) for s in statuses):
         raise ValueError(f'unknown status in {statuses!r}')
     kind_cond = f" AND c.kind = '{kind_name}'" if kind_name else ''
+    fresh = " AND (c.status NOT IN ('open', 'fine') OR c.version IS NOT NULL)" if set(statuses) & {OPEN, FINE} else ''
     return (f"EXISTS (SELECT 1 FROM ActivityCheck c WHERE c.activityId = {alias}.id AND c.status IN "
-            f"({', '.join(repr(s) for s in statuses)}){kind_cond})")
+            f"({', '.join(repr(s) for s in statuses)}){kind_cond}{fresh})")
 
 
 def counts(db, rider_id):
@@ -147,7 +180,8 @@ def counts(db, rider_id):
     Import page's "To check"."""
     try:
         n = dict(db.execute('''SELECT c.kind, COUNT(*) FROM ActivityCheck c JOIN Activity a ON a.id = c.activityId
-                               WHERE c.status = 'open' AND a.riderId = ? GROUP BY c.kind''', [rider_id]).fetchall())
+                               WHERE c.status = 'open' AND c.version IS NOT NULL AND a.riderId = ? GROUP BY c.kind''',
+                            [rider_id]).fetchall())
     except sqlite3.OperationalError:                   # a bare database with no ActivityCheck table yet
         return []
     return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in kinds().items() if n.get(k)]
@@ -237,7 +271,8 @@ def history(db, act_id):
         m = kind(r['kind'])
         undoable = bool(after) and not r['undoneAt'] and m is not None and m.can_undo(db, act_id, r)
         out.append({'id': r['id'], 'kind': r['kind'], 'answer': r['answer'], 'byAthlete': bool(r['byAthlete']), 'at': r['at'], 'what': r['what'],
-                    'figures': [{'column': c, 'before': before.get(c), 'after': v} for c, v in after.items() if c in FIGURE_COLUMNS],
+                    'figures': [{'column': c, 'before': before.get(c), 'after': v} for c, v in after.items()
+                                if c in FIGURE_COLUMNS and before.get(c) != v],
                     'undone': r['undoneAt'], 'can_undo': undoable and later is None, 'blocked_by': later['what'] if undoable and later else None})
     return out
 
@@ -261,19 +296,9 @@ def undo(db, act_id, rider_id, change_id):
 
 # ---------- what re-runs what ----------
 
-def _rerun_uplift(db, act_id, facets):
-    """An uplift day (services/uplift.py, not moved here yet) reads the track, the heights and the figures: one counted as an uplift day has its
-    figures worked out again from the new ones, which are now the recorded ones (refresh); and whether it might be one is guessed again."""
-    from services import uplift
-    r = db.execute('SELECT uplift FROM Activity WHERE id=?', [act_id]).fetchone()
-    if not r:
-        return
-    if r['uplift'] == 1 and facets & {'heights', 'figures'}:
-        uplift.refresh(db, act_id, fresh=tuple(c for f in facets for c in _COLUMNS.get(f, ())))
-    try:
-        uplift.note(db, act_id)
-    except sqlite3.OperationalError:                   # a bare database with no UpliftGuess table
-        pass
+def columns_of(facets):
+    """The Activity columns these facets stand for (_COLUMNS): what uplift.refresh takes as newly recorded."""
+    return tuple(c for f in facets for c in _COLUMNS.get(f, ()))
 
 
 def _rerun_looks_wrong(db, act_id, facets):
@@ -282,21 +307,21 @@ def _rerun_looks_wrong(db, act_id, facets):
 
 
 # The checks not moved onto ActivityCheck yet, with what they read, in the order they look again after the kinds here
-_RERUN = ((frozenset({'track', 'heights', 'figures', 'sport'}), _rerun_uplift),
-          (frozenset(FACETS), _rerun_looks_wrong))
+_RERUN = ((frozenset(FACETS), _rerun_looks_wrong),)
 
 
-def changed(db, act_id, facets, derived=False):
+def changed(db, act_id, facets, derived=False, by=None):
     """Something wrote these facets (FACETS) of an activity: every check that reads one of them looks again, in order, each kind here
     (its rerun, for those that have one) and then the checks not moved here yet (_RERUN), "looks wrong" last as it reads everything. A check
-    only ever looks again at a finding not yet answered, so nothing goes round in a loop. derived: its best and segment efforts worked out
-    again too, once. Does not commit."""
+    only ever looks again at a finding not yet answered, so nothing goes round in a loop. by: the kind whose answer wrote them, which doesn't
+    look again at its own figures (an uplift day would take its figures without the lifts for the recorded ones). derived: its best and
+    segment efforts worked out again too, once. Does not commit."""
     facets = frozenset(facets)
     unknown = facets - set(FACETS)
     if unknown:
         raise ValueError(f'unknown facets {sorted(unknown)}')
-    for m in kinds().values():
-        if hasattr(m, 'rerun') and facets & m.READS:
+    for k, m in kinds().items():
+        if k != by and hasattr(m, 'rerun') and facets & m.READS:
             m.rerun(db, act_id, facets)
     for reads, fn in _RERUN:
         if facets & reads:

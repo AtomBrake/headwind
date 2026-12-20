@@ -475,8 +475,13 @@ def test_the_activity_page_offers_to_fix_the_stretches(app, client, monkeypatch)
 # --- Warned of as uplift days are, and looked at again for one once the heights change ----------------------------------------------------
 
 def _guess(db, activity_id):
-    row = db.execute('SELECT suggest FROM UpliftGuess WHERE activityId=?', [activity_id]).fetchone()
-    return row[0] if row else None
+    """1 when the uplift check offers the day, 0 when it doesn't, None when it hasn't worked it out (no row, or a stale one)."""
+    row = checks.row(db, activity_id, 'uplift')
+    return None if not row or row['version'] is None else int(row['status'] == 'open')
+
+
+def _uplift_waiting(db):
+    return sum(c['n'] for c in checks.counts(db, 1) if c['kind'] == 'uplift')
 
 
 def _with_ground(db, activity_id, ground, ground_gain):
@@ -489,21 +494,21 @@ def _with_ground(db, activity_id, ground, ground_gain):
 
 
 def test_spikes_that_climbed_like_lifts_stop_offering_an_uplift_day_once_fixed(db, monkeypatch):
-    from services import uplift
+    from services.checks import uplift
     from tests.test_uplift import UPLIFT_DAY, add
     add(db, 'spiky', UPLIFT_DAY)                          # a barometer's jumps: 300 m up in minutes, three times, where the ground is flat
     uplift.note(db, 'spiky')
     db.commit()
-    assert uplift.pending(db, 1) == 1
+    assert _uplift_waiting(db) == 1
     monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [100.0] * len(points))
     assert elevation.inspect(db, 'spiky', 1)['status'] == 'open'
     assert _guess(db, 'spiky') == 1                       # saving the ground's profile didn't lose the guess
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
 
     assert elevation.apply(db, 'spiky', 1)
-    assert _guess(db, 'spiky') == 0 and uplift.pending(db, 1) == 0
+    assert _guess(db, 'spiky') == 0 and _uplift_waiting(db) == 0
     assert elevation.revert(db, 'spiky', 1)
-    assert _guess(db, 'spiky') == 1 and uplift.pending(db, 1) == 1
+    assert _guess(db, 'spiky') == 1 and _uplift_waiting(db) == 1
     assert elevation.dismiss(db, 'spiky', 1)              # kept as recorded: still offered
     assert _guess(db, 'spiky') == 1
 
@@ -556,8 +561,10 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
 
     page = client.get('/dashboard').get_data(as_text=True)
     assert 'id="toCheck"' in page and '1 activity climbs far from what the ground does' in page and 'check=climb' in page
-    for url in ('/activities?check=climb', '/activities?climb=check'):                  # the old link still finds them
-        page = client.get(url).get_data(as_text=True)
+    old = client.get('/activities?climb=check')                                         # the old link is sent on to the new one
+    assert old.status_code == 302 and old.headers['Location'].endswith('/activities?check=climb')
+    for url in ('/activities?check=climb', '/activities?climb=check'):
+        page = client.get(url, follow_redirects=True).get_data(as_text=True)
         assert 'Canal run' in page and "Activities whose climb is far from the ground's" in page
     page = client.get('/activities/run1').get_data(as_text=True)
     card = page[page.index('id="checksCard"'):]
