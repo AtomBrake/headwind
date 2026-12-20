@@ -62,15 +62,15 @@ def test_hide_puts_the_card_in_the_menu(client):
     assert '/activities/garmin_1/duplicate/imp_2' in html                                                         # still there to bring back
 
 
-def test_a_sport_to_check_keeps_the_card_out(client):
+def test_a_sport_to_check_is_asked_in_to_check_with_the_card_hidden(client):
     with client.application.app_context():
         db = database.get_db()
         db.execute("UPDATE ActivityDuplicate SET sportType='EBikeRide' WHERE id='imp_2'")
         db.commit()
     client.set_cookie('headwind_dups_hidden', '1')
     html = client.get('/activities/garmin_1').get_data(as_text=True)
-    assert 'Different sport' in html
-    assert 'id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);">' in html
+    assert 'id="check-sport"' in html and 'Use E-bike ride' in html             # the question is in To check (services/checks/sport.py)
+    assert 'id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);" hidden>' in html
 
 
 def test_view_shows_only_the_set_aside_recording(client):

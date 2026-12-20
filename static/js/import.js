@@ -139,7 +139,7 @@ function handleEvent(d) {
       (d.changed ? `<br><a href="/import#changes" data-click="location.reload()" style="color:var(--accent)">${d.changed} differ from what's saved: review them</a>` : '') +
       (d.sport_guess ? `<br><a href="/activities/${encodeURIComponent(d.sport_guess.id)}" style="color:var(--accent)">Saved as ${esc(an(d.sport_guess.saved))} because the file ` +
         (d.sport_guess.file ? `says "${esc(d.sport_guess.file)}"` : `doesn't say`) + `, but it looks like ${esc(an(d.sport_guess.guess))}: check it</a>` : '') +
-      (d.sport_guessed ? `<br><a href="/import#sport-guess" data-click="location.reload()" style="color:var(--accent)">${d.sport_guessed} saved as rides look like runs or walks: check them</a>` : '') +
+      (d.sport_guessed ? `<br><a href="/activities?check=sport&amp;why=pace" style="color:var(--accent)">${d.sport_guessed} saved as rides look like runs or walks: check them</a>` : '') +
       (d.bikes_filled ? `<br><span style="color:var(--text-muted)">${d.bikes_filled} rides put on their Strava bike</span>` : '') +
       (d.bikes_to_match ? `<br><a href="${d.bikes_url}" style="color:var(--accent)">${d.bikes_to_match} bike${d.bikes_to_match === 1 ? '' : 's'} from Strava to match to yours</a>` : '') +
       (d.photos ? `<br><span style="color:var(--text-muted)">${d.photos} photo${d.photos === 1 ? '' : 's'} added</span>` : '') +

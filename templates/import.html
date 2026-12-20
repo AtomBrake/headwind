@@ -36,14 +36,12 @@
 {% set terrain_n = terrain_pending | length %}
 {# What waits for a decision, in the order its cards come: (anchor, words, how many) #}
 {% set review = [
-  ('garmin-sports', "Garmin's activity types", sport_fixes or 0),
+  ('to-check', 'To check', to_check | sum(attribute='n')),
   ('strava-bikes', 'Strava bikes to match', strava_pending or 0),
   ('problems', "Files that couldn't be read", problems | length),
   ('out-of-step', 'Left out of segments', oos_n),
   ('changes', "Differ from what's saved", changes | length),
-  ('sport-guess', 'Look like runs or walks', sport_guesses | length),
   ('segment-choice', 'Strava segments done on foot and by bike', segment_choices | length),
-  ('sports', 'Recorded twice', (sport_groups | sum(attribute='rows', start=[]) | length) if sport_groups else 0),
   ('garmin-changes', 'Changed in Garmin', garmin_changes | length + garmin_missing | length),
   ('terrain-elevation', 'Climbs that look wrong', terrain_n),
 ] %}
@@ -224,6 +222,19 @@
   </nav>
   {% endif %}
 
+{% if to_check %}{# services/checks.counts, as the dashboard's: one line for each kind of check with findings waiting, each to the list of them #}
+<div class="card" id="to-check" style="margin-bottom:1rem; border-color:var(--warning-line);">
+  <div class="card-title">To check</div>
+  {% for c in to_check %}
+  <div style="display:flex; align-items:center; gap:0.8rem; flex-wrap:wrap;{% if not loop.first %} margin-top:0.6rem;{% endif %}" data-kind="{{ c.kind }}">
+    <span class="hint" style="flex:1; min-width:200px; margin:0;">{{ c.text }}</span>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check=c.kind) }}">Check {{ 'it' if c.n == 1 else 'them' }}</a>
+  </div>
+  {% endfor %}
+  <p class="hint" style="margin:0.6rem 0 0;">Each is asked on its activity's page too, and a list of them is answered many at a time from the selection bar.</p>
+</div>
+{% endif %}
+
 {% if terrain_opt_in %}
 <div class="card" id="terrain-elevation" style="margin-bottom:1rem;">
   <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
@@ -316,16 +327,8 @@
 </div>
 {% endif %}
 
-{% if sport_fixes or strava_pending or problems or oos_n %}
+{% if strava_pending or problems or oos_n %}
 <div class="section-grid">
-{% if sport_fixes %}
-<div class="card" id="garmin-sports">
-  <div class="card-title">{{ '{:,}'.format(sport_fixes) }} Garmin activit{{ 'y is' if sport_fixes == 1 else 'ies are' }} saved with another sport than Garmin's</div>
-  <p class="hint" style="margin:0 0 0.75rem;">Saved before Headwind knew Garmin's type for {{ 'it' if sport_fixes == 1 else 'them' }}: e-bike or mountain bike rides saved as plain rides, say. Nothing changes until you apply it.</p>
-  <a class="btn btn-secondary" href="{{ url_for('garmin.sports_page') }}">Review activity types</a>
-</div>
-{% endif %}
-
 {% if strava_pending %}
 <div class="card" id="strava-bikes">
   <div class="card-title">{{ strava_pending }} bike{{ 's' if strava_pending != 1 }} from Strava to match</div>
@@ -420,40 +423,6 @@
 </div>
 {% endif %}
 
-{% if sport_guesses %}
-{% set n = sport_guesses | length %}
-<div class="card" id="sport-guess">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">{{ '{:,}'.format(n) }} upload{{ 's' if n != 1 }} look{{ 's' if n == 1 }} like {{ 'a run or a walk' if n == 1 else 'runs or walks' }}, not {{ 'a ride' if n == 1 else 'rides' }}</div>
-    {% if n > 1 %}
-    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-      <form method="POST" action="{{ url_for('import_rides.sport_guess_resolve', act_id='all', choice='use') }}" style="margin:0;"
-            data-confirm="Change all {{ n }} to what their pace says? They lose their bike and ride segment times, and their calories are worked out again.">
-        <button class="btn btn-secondary btn-sm">Change all {{ n }}</button></form>
-      <form method="POST" action="{{ url_for('import_rides.sport_guess_resolve', act_id='all', choice='keep') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Keep all {{ n }} as they are</button></form>
-    </div>
-    {% endif %}
-  </div>
-  <p class="hint" style="margin:0.5rem 0 0;">
-    Their files didn't say what sport they were, so they were saved as rides: Strava writes "Biking" into every TCX file it exports, a run's too,
-    and a GPX file often names no sport at all. Their pace is a runner's or a walker's, though a slow ride can look the same. Nothing changes until you say.</p>
-  {% for g in sport_guesses %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
-    <span style="flex:1; min-width:12rem;">
-      <a href="{{ url_for('activities.detail', rid=g.activityId) }}" style="color:var(--text);">{{ g.startDateLocal | fmt_date }} · {{ g.name or (g.savedSport | sport_label) }}</a>
-      <span style="color:var(--text-muted);">{% if g.distance %} · {{ g.distance | fmt_dist }}{% endif %} · the file says {{ '"' ~ g.fileSport ~ '"' if g.fileSport else 'nothing' }},
-        the pace says {{ g.guess | sport_label }}</span>
-    </span>
-    {% for choice, text in (('use', 'Use ' ~ (g.guess | sport_label)), ('keep', (g.savedSport | sport_label) ~ ' is right')) %}
-    <form method="POST" action="{{ url_for('import_rides.sport_guess_resolve', act_id=g.activityId, choice=choice) }}" style="margin:0;">
-      <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#sport-guess"><button class="btn btn-secondary btn-sm">{{ text }}</button></form>
-    {% endfor %}
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
-
 {% if segment_choices %}
 {% set n = segment_choices | length %}
 {% set colours = ['--accent', '--info', '--success', '--warning'] %}
@@ -500,50 +469,6 @@
   </div>
   {% endfor %}
   <script type="application/json" id="segChoiceData">{{ dict(colours=colours, lines=segment_lines) | tojson }}</script>
-</div>
-{% endif %}
-
-{% if sport_groups %}
-{% set n_sports = sport_groups | sum(attribute='rows', start=[]) | length %}
-<div class="card" id="sports">
-  <div class="card-title">{{ '{:,}'.format(n_sports) }} activit{{ 'y' if n_sports == 1 else 'ies' }} recorded twice with different sports</div>
-  <p class="hint" style="margin:0.5rem 0 0;">
-    Each was recorded twice (by Garmin and Strava, say), and the two recordings say different sports. Headwind kept one recording and its sport,
-    which may be the wrong one: a Garmin ride saved as a plain ride while Strava says it was on an e-bike, say, or the other way round.
-    Take the other recording's sport, or keep the one it has, for each kind of difference at once or one by one.</p>
-  {% for g in sport_groups %}
-  {% set n = g.rows | length %}
-  <div style="border-top:1px solid var(--border); margin-top:0.75rem; padding-top:0.75rem;">
-    <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-      <span style="flex:1; min-width:12rem; font-weight:600; font-size:0.875rem;">Saved as {{ g.kept | sport_icon }} {{ g.kept | sport_label }}, the other recording says
-        {{ g.other | sport_icon }} {{ g.other | sport_label }} ({{ '{:,}'.format(n) }})</span>
-      {% if n > 1 %}
-      {% for choice, text in (('other', 'Use ' ~ (g.other | sport_label) ~ ' for all ' ~ n), ('kept', 'Keep ' ~ (g.kept | sport_label) ~ ' for all ' ~ n)) %}
-      <form method="POST" action="{{ url_for('import_rides.sports_resolve', dup_id='all', choice=choice) }}" style="margin:0;"
-            {% if choice == 'other' %}data-confirm="Change all {{ n }} to {{ g.other | sport_label }}?"{% endif %}>
-        <input type="hidden" name="kept" value="{{ g.kept }}"><input type="hidden" name="other" value="{{ g.other }}">
-        <button class="btn btn-secondary btn-sm">{{ text }}</button></form>
-      {% endfor %}
-      {% endif %}
-    </div>
-    <details{% if n <= 3 %} open{% endif %} style="margin-top:0.4rem;">
-      <summary style="cursor:pointer; color:var(--text-muted); font-size:0.8125rem;">{{ 'The activity' if n == 1 else 'The ' ~ n ~ ' activities' }}</summary>
-      {% for c in g.rows %}
-      <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--divider); padding:0.5rem 0; font-size:0.875rem;">
-        <span style="flex:1; min-width:12rem;">
-          <a href="{{ url_for('activities.detail', rid=c.id) }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.name or (c.sportType | sport_label) }}</a>
-          <span style="color:var(--text-muted);">{% if c.distance %} · {{ c.distance | fmt_dist }}{% endif %} · {{ c.keptBy | capitalize if c.keptBy.islower() else c.keptBy }} says {{ c.sportType | sport_label }},
-            {{ c.otherBy }} says {{ c.other | sport_label }}</span>
-        </span>
-        {% for choice, text in (('other', 'Use ' ~ (c.other | sport_label)), ('kept', 'Keep ' ~ (c.sportType | sport_label))) %}
-        <form method="POST" action="{{ url_for('import_rides.sports_resolve', dup_id=c.dupId, choice=choice) }}" style="margin:0;">
-          <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#sports"><button class="btn btn-secondary btn-sm">{{ text }}</button></form>
-        {% endfor %}
-      </div>
-      {% endfor %}
-    </details>
-  </div>
-  {% endfor %}
 </div>
 {% endif %}
 

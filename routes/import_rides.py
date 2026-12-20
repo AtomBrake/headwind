@@ -31,7 +31,7 @@ def index():
     from services import reimport, strava_gear
     from services import strava_export
     from services import whose, elevation
-    from services import garmin, garmin_changes, import_folder, merged_sport, recently_deleted, segment_choice, sport_fix, sport_guess, tasks
+    from services import checks, garmin, garmin_changes, import_folder, recently_deleted, segment_choice, tasks
     from services.sports import SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_NOUNS
     binned = recently_deleted.listing(get_db())
     owner = whose.rider_id()
@@ -49,8 +49,7 @@ def index():
                            garmin_missing=garmin_changes.not_here(get_db()), garmin_deleted=garmin_changes.not_here(get_db(), deleted=True),
                            garmin_full=bool(query_db("SELECT 1 FROM Settings WHERE id=1 AND garminSyncMode='full'", one=True)),
                            strava_pending=strava_gear.pending(get_db(), whose.rider_id()),
-                           sport_groups=merged_sport.groups(merged_sport.conflicts(get_db())), sport_fixes=sport_fix.count(get_db(), whose.rider_id()),
-                           sport_guesses=sport_guess.pending(get_db()), segment_choices=choices,
+                           to_check=checks.counts(get_db(), owner) if owner is not None else [], segment_choices=choices,
                            segment_lines={q['id']: [o['polyline'] for o in q['options'].values()] for q in choices},
                            segment_labels=SEGMENT_FAMILY_LABELS, segment_icons=SEGMENT_FAMILY_ICONS, segment_nouns=SEGMENT_FAMILY_NOUNS,
                            kept=strava_export.kept(get_db(), current_app.config['DATABASE']),
@@ -205,44 +204,6 @@ def deleted_restoring():
     return jsonify({'state': 'running', 'progress': f"{p['done']:,} of {p['total']:,}" if 'total' in p else 'starting'})
 
 
-@bp.route('/import/sports/<path:dup_id>/<choice>', methods=['POST'])
-def sports_resolve(dup_id, choice):
-    """Merged activities whose two recordings disagree about the sport (services/merged_sport.py). choice 'other': take the other recording's
-    sport; 'kept': the kept one's is right. dup_id 'all' settles every one with the sports in the form's `kept` and `other`. Back to the
-    activity's page when it came from there."""
-    from flask import abort, flash, redirect, url_for
-    from services import merged_sport
-    from services.ingest import after_ride_removed
-    from services.sports import label
-    if choice not in ('other', 'kept'):
-        abort(400)
-    db = get_db()
-    if dup_id == 'all':
-        pair = (request.form.get('kept') or '', request.form.get('other') or '')
-        found = [c for c in merged_sport.conflicts(db) if c['pair'] == pair]
-    else:
-        found = merged_sport.conflicts(db, dup_ids=[dup_id])
-    failed = []
-    if choice == 'other':
-        n, failed = merged_sport.use_other(db, found)
-    else:
-        n = merged_sport.keep(db, found)
-    db.commit()
-    if choice == 'other' and n:
-        after_ride_removed()                            # the Home Assistant totals follow an activity that became another sport
-    back = request.form.get('back') or ''
-    if dup_id != 'all' and back.startswith('/') and not back.startswith('//'):
-        if failed:
-            flash(failed[0][1], 'error')
-        return redirect(back)
-    if choice == 'other':
-        flash(f"{n:,} activit{'y' if n == 1 else 'ies'} now {'has' if n == 1 else 'have'} the other recording's sport"
-              + (f"; {len(failed)} couldn't be changed: {failed[0][1]}" if failed else '') + '.', 'error' if failed else 'success')
-    else:
-        flash(f"{n:,} activit{'y' if n == 1 else 'ies'} left as {label(found[0]['sportType']) if found else 'they are'}.", 'success')
-    return redirect(url_for('import_rides.index') + '#sports')
-
-
 @bp.route('/import/segment-choice/<which>/<choice>', methods=['POST'])
 def segment_choice_resolve(which, choice):
     """A Strava segment done on foot and by bike (services/segment_choice.py): which is its SegmentChoice id, or 'all' for every one still
@@ -266,34 +227,6 @@ def segment_choice_resolve(which, choice):
                + ': the activities along ' + ('it are' if k == 1 else 'them are') + ' being matched.') if k
               else f"{n:,} Strava segment{'' if n == 1 else 's'} left out.", 'success')
     return redirect(url_for('import_rides.index') + '#segment-choice')
-
-
-@bp.route('/import/sport-guess/<path:act_id>/<choice>', methods=['POST'])
-def sport_guess_resolve(act_id, choice):
-    """An upload whose file didn't say its sport but that moved like a run or a walk (services/sport_guess.py). choice 'use': make it that;
-    'keep': the file was right. act_id 'all': every one still asked about. Back to the activity's page when it came from there."""
-    from flask import abort, flash, redirect, url_for
-    from services import sport_guess
-    from services.ingest import after_ride_removed
-    if choice not in ('use', 'keep'):
-        abort(400)
-    db = get_db()
-    ids = [g['activityId'] for g in sport_guess.pending(db)] if act_id == 'all' else [act_id]
-    n, failed = sport_guess.answer(db, ids, choice == 'use')
-    db.commit()
-    if choice == 'use' and n:
-        after_ride_removed()                            # the Home Assistant ride totals drop the runs that moved out
-    back = request.form.get('back') or ''
-    if act_id != 'all' and back.startswith('/') and not back.startswith('//'):
-        if failed:
-            flash(failed[0][1], 'error')
-        return redirect(back)
-    if choice == 'use':
-        flash(f"{n:,} activit{'y' if n == 1 else 'ies'} changed to what {'its' if n == 1 else 'their'} pace says"
-              + (f"; {len(failed)} couldn't be changed: {failed[0][1]}" if failed else '') + '.', 'error' if failed else 'success')
-    else:
-        flash(f"{n:,} activit{'y' if n == 1 else 'ies'} left as {'it is' if n == 1 else 'they are'}.", 'success')
-    return redirect(url_for('import_rides.index') + '#sport-guess')
 
 
 @bp.route('/import/problems/clear', methods=['POST'])

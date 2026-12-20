@@ -84,7 +84,7 @@ SAFE_READS = {
     'friends.index', 'friends.sync_status', 'sync.sync_friends_status',
     'garmin.history_status', 'garmin.sports_page',
     'garmin_page.index',
-    'gear.api_calendar', 'gear.api_day_rides', 'gear.assign_page', 'gear.bike', 'gear.bike_form', 'gear.index', 'gear.kit_form', 'gear.kit_page', 'gear.merged_page',
+    'gear.api_calendar', 'gear.api_day_rides', 'gear.assign_page', 'gear.bike', 'gear.bike_form', 'gear.index', 'gear.kit_form', 'gear.kit_page',
     'gear.photo', 'gear.strava_page',
     'goals.index',
     'heatmap.data', 'heatmap.index', 'heatmap.zwift_map',

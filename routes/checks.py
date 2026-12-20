@@ -49,6 +49,9 @@ def answer(rid, kind, answer):
         flash(str(exc), 'error')
         return _back(rid, '#checksCard')
     flash(m.DONE.get(answer, 'Done.'), 'success')
+    if 'sport' in getattr(m, 'WRITES', ()) and answer != 'keep':
+        from services.ingest import after_ride_removed
+        after_ride_removed()                                # the Home Assistant totals follow an activity that became another sport
     if not db.execute('SELECT 1 FROM Activity WHERE id=?', [rid]).fetchone():
         if isinstance(kept, str) and kept != rid:           # set aside behind the copy that had it right
             return redirect(url_for('activities.detail', rid=kept))

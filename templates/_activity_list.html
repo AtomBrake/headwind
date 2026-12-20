@@ -80,11 +80,11 @@
           {% for key, label, _ in af.check_choices %}<option value="{{ key }}" {{ 'selected' if af.check == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
-      {% if af.check == 'looks_wrong' %}{# why it looks wrong: the reasons' groups (services/sanity.GROUPS) #}
+      {% if af.why_choices %}{# why it's asked: the reasons' groups of looks wrong (services/sanity.GROUPS), where the sport's evidence came from #}
       <div class="form-group-sm">
-        <label for="f-why">Why</label>
+        <label for="f-why">{{ 'Says who' if af.check == 'sport' else 'Why' }}</label>
         <select name="why" id="f-why">
-          <option value="">Any reason</option>
+          <option value="">{{ 'Anyone' if af.check == 'sport' else 'Any reason' }}</option>
           {% for key, label, _ in af.why_choices %}<option value="{{ key }}" {{ 'selected' if af.why == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
@@ -139,6 +139,8 @@
   {% if is_filtered %}
   {% if uplift_left %}<p class="hint" style="margin:0 0 0.6rem;">Still looking through {{ '{:,}'.format(uplift_left) }} more activit{{ 'y' if uplift_left == 1 else 'ies' }} for uplift days: <a href="{{ back_url }}">look again</a> for the rest.</p>{% endif %}
   {% if af.check == 'uplift' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Rides and ski days with lift-like climbs you haven't said yes or no to. Open one to count it as an uplift day, or say it isn't one, and it leaves this list{% if not friends_list %}, or pick several and use <b>Uplift…</b> in the selection bar{% endif %}.</p>{% endif %}
+  {% if af.check == 'sport' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose pace, Garmin's type or other recording says another sport than the one they have. Open one to pick the sport that's right, and it leaves this list{% if not friends_list %}, or pick several and use the sport suggested or keep the one they have from the selection bar{% endif %}.</p>{% endif %}
+  {% if af.check == 'merged_gear' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities recorded twice whose two recordings are on different gear: a ride given your default bike, say, while its Strava copy names the bike you rode. Open one to pick the gear that's right, and it leaves this list{% if not friends_list %}, or pick several and answer them from the selection bar{% endif %}.</p>{% endif %}
   {% if af.check == 'climb' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose climb is far from the ground's along their track, by the map. Open one to fix its heights from the map or keep what was recorded, and it leaves this list{% if not friends_list %}, or answer them a row at a time on the <a href="{{ url_for('import_rides.index') }}#terrain-elevation">Import page</a>{% endif %}.</p>{% endif %}
   {% if search_results %}
   {% if narrowed and not friends_list %}

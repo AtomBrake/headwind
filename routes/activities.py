@@ -306,10 +306,6 @@ def detail(rid):
     gear_bikes = gear_svc.list_bikes(get_db(), activity['riderId'], include_archived=True) if activity['riderId'] and is_ride and not friend else []   # retired last: an old ride may have been on one
     from services import kit as kit_svc
     kit_items = kit_svc.choices_for(get_db(), activity) if not is_ride and not friend else []      # a run's shoes, a swim's wetsuit, ...
-    from services import merged_gear
-    gear_diff = {c['dupId']: c for c in merged_gear.conflicts(get_db(), primary_id=rid)} if not friend else {}
-    from services import merged_sport
-    sport_diff = {c['dupId']: c for c in merged_sport.conflicts(get_db(), primary_id=rid)} if not friend else {}
     dups = []
     for d in duplicates.parked_for(get_db(), rid):
         try:
@@ -317,12 +313,11 @@ def detail(rid):
         except ValueError:
             continue
         dups.append({'id': d['id'], 'source': d['source'], 'reason': d['reason'], 'start': r.get('startDateLocal'), 'distance': r.get('distance'),
-                     'moving': r.get('movingTime'), 'hr': r.get('averageHeartrate'), 'watts': r.get('averageWatts'), 'gear': gear_diff.get(d['id']),
-                     'sport': sport_diff.get(d['id'])})
+                     'moving': r.get('movingTime'), 'hr': r.get('averageHeartrate'), 'watts': r.get('averageWatts')})
     # Its card put away with Hide, on every activity: in the ⋯ menu instead. A cookie, so the page comes without it rather than hiding it once
-    # drawn. A bike or sport to check between the two keeps it out.
+    # drawn. A sport or gear the two disagree about is asked in To check (services/checks/sport.py, merged_gear.py), not here.
     dups_hide_pref = request.cookies.get('headwind_dups_hidden') == '1'
-    dups_hidden = bool(dups) and dups_hide_pref and not any(d['sport'] or (d['gear'] and features.on('gear')) for d in dups)
+    dups_hidden = bool(dups) and dups_hide_pref
 
     from services import sensors as _sensors
     phone_sensors = _sensors.for_ride(get_db(), str(activity['id']))
@@ -343,9 +338,7 @@ def detail(rid):
                 activity['totalElevationGain'] == raw.get('stravaClimb') else None
         except (ValueError, TypeError, AttributeError):
             file_climb = None
-    from services import sport_guess as _sport_guess
     from services import uplift as _uplift
-    sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
     from services import checks as _checks                 # what the checks found waiting for an answer, and what they changed (docs/CHECKS-PLAN.md)
     checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId'], web=True, inputs=True)
                                                 if f['waiting']],
@@ -355,7 +348,7 @@ def detail(rid):
         uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])
     photo_rows = _photos.for_activity(get_db(), activity['id'])
     return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
-                           file_climb=file_climb, file_moving=file_moving, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
+                           file_climb=file_climb, file_moving=file_moving, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
                            rode_with=rode_with, with_tracks=with_tracks, track_colour=track_colour, seg_rivals=seg_rivals,
@@ -753,11 +746,12 @@ def delete_blips():
 
 @bp.route('/<rid>/sport', methods=['POST'])
 def change_sport(rid):
-    """Change what this activity is (e.g. a walk that was recorded as a ride, or a run that was a walk), and open it again."""
-    from services import convert
+    """Change what this activity is (e.g. a walk that was recorded as a ride, or a run that was a walk), and open it again. Kept in its
+    history and settling any question about its sport (services/checks/sport.change)."""
+    from services.checks import sport as sport_check
     db = get_db()
     try:
-        res = convert.change_sport(db, None, rid, request.form.get('sport'))
+        res = sport_check.change(db, rid, request.form.get('sport'))
         db.commit()
     except ValueError as e:
         db.rollback()
@@ -781,9 +775,10 @@ def bulk_sport():
         return redirect(back)
     db = get_db()
     changed = skipped = 0
+    from services.checks import sport as sport_check
     for i in ids:
         try:
-            res = convert.change_sport(db, None, i, sport)
+            res = sport_check.change(db, i, sport)
             changed += 1 if res.get('changed') else 0
         except ValueError:
             skipped += 1

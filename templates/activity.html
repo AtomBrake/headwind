@@ -73,7 +73,7 @@
   · {{ 'Compare with' if rode_with | length > 1 else 'Compare' }} {% for w in rode_with %}<a href="{{ url_for('activities.compare_together', rid=activity.id, other=w.activity_id) }}">{{ 'speed and heart rate' if loop.length == 1 else w.name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
 {% endif %}
 
-{% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): looks wrong, a climb against the map, an uplift day #}
+{% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): looks wrong, the sport, a climb against the map, an uplift day, the gear #}
 
 {% if friend %}
 <div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">
@@ -97,17 +97,6 @@
     <input type="checkbox" id="commuteBox" {{ 'checked' if activity.commute == 1 }} data-change="saveCommute(this)"> Commute
     <span id="commuteSaved" style="font-size:.78rem;color:var(--text-muted);display:none;">Saved</span>
   </label>
-  {% if sport_guess %}{% set sg = sport_guess %}{% set gl, sl = sg.guess | sport_label | lower, sg.savedSport | sport_label | lower %}
-  <div style="flex:1 1 100%;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;border:1px solid var(--warning-line);background:var(--warning-soft);border-radius:8px;font-size:.9rem;">
-    <span style="flex:1 1 16rem;"><strong>Was this {{ 'an' if gl[0] in 'aeiou' else 'a' }} {{ gl }}?</strong> It was saved as {{ 'an' if sl[0] in 'aeiou' else 'a' }} {{ sl }}
-      because the file {{ 'says "' ~ sg.fileSport ~ '"' if sg.fileSport else "doesn't say" }}{% if sg.fileSport == 'Biking' %}, as Strava writes whatever the sport{% endif %},
-      but its pace is a {{ 'walker' if sg.guess == 'Walk' else 'runner' }}'s.</span>
-    {% for choice, label in (('use', 'Use ' ~ (sg.guess | sport_label)), ('keep', (sg.savedSport | sport_label) ~ ' is right')) %}
-    <form method="POST" action="{{ url_for('import_rides.sport_guess_resolve', act_id=activity.id, choice=choice) }}" style="margin:0;">
-      <input type="hidden" name="back" value="{{ url_for('activities.detail', rid=activity.id) }}"><button class="btn btn-secondary btn-sm" type="submit">{{ label }}</button></form>
-    {% endfor %}
-  </div>
-  {% endif %}
 </div>
 {% endif %}
 
@@ -181,26 +170,6 @@
     <strong style="color:var(--text);">{{ d.source }}</strong> &middot; {{ d.start | fmt_date }} &middot; {{ d.distance | fmt_dist }} &middot; {{ d.moving | fmt_duration }}{% if d.hr %} &middot; avg HR {{ d.hr | round | int }}{% endif %}{% if d.watts %} &middot; {{ d.watts | round | int }} W{% endif %}
     <div>{{ d.reason }} The other recording is saved, not deleted.</div>
   </div>
-  {% if d.gear and feature('gear') %}{% set g = d.gear %}
-  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:-.25rem 0 .75rem;padding:.5rem .75rem;border:1px solid var(--warning-line);background:var(--warning-soft);border-radius:8px;font-size:.9rem;">
-    <span style="flex:1 1 16rem;"><strong>Different {{ 'bike' if g.ride else 'gear' }}:</strong> this {{ 'ride' if g.ride else 'activity' }} is on <strong>{{ g.kept.name }}</strong>,
-      the other recording on <strong>{{ g.other.name }}</strong>{% if g.fromStrava %} (its Strava export says){% endif %}. Check which is right.</span>
-    {% for choice, label in (('other', 'Use ' ~ g.other.name), ('kept', g.kept.name ~ ' is right')) %}
-    <form method="POST" action="{{ url_for('gear.merged_save', dup_id=d.id, choice=choice) }}" style="margin:0;">
-      <input type="hidden" name="back" value="{{ url_for('activities.detail', rid=activity.id) }}"><button class="btn btn-secondary btn-sm" type="submit">{{ label }}</button></form>
-    {% endfor %}
-  </div>
-  {% endif %}
-  {% if d.sport %}{% set s = d.sport %}
-  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:-.25rem 0 .75rem;padding:.5rem .75rem;border:1px solid var(--warning-line);background:var(--warning-soft);border-radius:8px;font-size:.9rem;">
-    <span style="flex:1 1 16rem;"><strong>Different sport:</strong> {{ s.otherBy | capitalize if s.otherBy.islower() else s.otherBy }} says <strong>{{ s.other | sport_label }}</strong>,
-      {{ s.keptBy }} says <strong>{{ activity.sportType | sport_label }}</strong>. Check which is right.</span>
-    {% for choice, label in (('other', 'Use ' ~ (s.other | sport_label)), ('kept', (activity.sportType | sport_label) ~ ' is right')) %}
-    <form method="POST" action="{{ url_for('import_rides.sports_resolve', dup_id=d.id, choice=choice) }}" style="margin:0;">
-      <input type="hidden" name="back" value="{{ url_for('activities.detail', rid=activity.id) }}"><button class="btn btn-secondary btn-sm" type="submit">{{ label }}</button></form>
-    {% endfor %}
-  </div>
-  {% endif %}
   <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem;">
     <a class="btn btn-secondary" href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=d.id) }}">View</a>
     <a class="btn btn-secondary" href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=d.id, compare=1) }}">Compare side by side</a>

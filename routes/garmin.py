@@ -186,19 +186,17 @@ def _activity_sync_job(job):
 
 @bp.route('/garmin/sports')
 def sports_page():
-    """Review what an older Garmin sync saved with the wrong sport (see services/sport_fix.py)."""
+    """Check the sports with Garmin (services/sport_fix.py): what differs is asked in To check, and this page says how many and links to them."""
     from flask import render_template
     from services import sport_fix, tasks
     rider = whose.rider()
-    fixes = sport_fix.pending(get_db(), rider['id']) if rider else []
-    for f in fixes:
-        f['effect'] = sport_fix.what_changes(f['oldSport'], f['newSport'])
+    asked = sport_fix.count(get_db(), rider['id']) if rider else 0
     check = tasks.last(get_db(), sport_fix.TASK)
     # The start-up pass (sport_fix.from_seen) adds proposals after the check, from the type each had at its last sync, so the list can hold
     # more than the check's own "0 have the wrong sport" said: say so under it.
     listed = tasks.last(get_db(), 'startup:garmin_sports')
-    listed_since = bool(fixes and check and listed and str(listed['finishedAt'] or '') > str(check['finishedAt'] or ''))
-    return render_template('garmin_sports.html', fixes=fixes, msg=request.args.get('msg', ''), check=check, listed_since=listed_since)
+    listed_since = bool(asked and check and listed and str(listed['finishedAt'] or '') > str(check['finishedAt'] or ''))
+    return render_template('garmin_sports.html', asked=asked, msg=request.args.get('msg', ''), check=check, listed_since=listed_since)
 
 
 @bp.route('/garmin/sports/check', methods=['POST'])
@@ -224,32 +222,9 @@ def _sports_check_job(job):
         except Exception as e:
             raise RuntimeError(f'Could not reach Garmin: {e}') from e
         missing = res['checked'] - res['found']
-        t.result = (f"Checked {res['found']} of your {res['checked']} Garmin rides: {res['proposed']} "
-                    f"{'has' if res['proposed'] == 1 else 'have'} the wrong sport.") + \
+        t.result = (f"Checked {res['found']} of your {res['checked']} Garmin activities: {res['proposed']} "
+                    f"{'has' if res['proposed'] == 1 else 'have'} another sport than Garmin's, asked in To check.") + \
                    (f' {missing} are no longer on Garmin and were left alone.' if missing else '')
-
-
-@bp.route('/garmin/sports/apply', methods=['POST'])
-def sports_apply():
-    from flask import redirect, url_for
-    from services import sport_fix
-    from services.ingest import after_ride_removed
-    rider = whose.rider()
-    if not rider:
-        return redirect(url_for('garmin.sports_page'))
-    picks = {k[5:]: v for k, v in request.form.items() if k.startswith('pick:')}     # change | keep | later, one per listed activity
-    res = sport_fix.apply(get_db(), rider['id'], [a for a, v in picks.items() if v == 'change'], [a for a, v in picks.items() if v == 'keep'])
-    after_ride_removed()                                   # the Home Assistant ride totals drop the activities that moved out
-    try:
-        from services.mqtt import push_later
-        push_later(nutrition_only=True)
-    except Exception:
-        log.warning('Home Assistant nutrition update after the activity type fix failed', exc_info=True)
-    parts = ([f"Changed {res['changed']}."] if res['changed'] else []) + \
-            ([f"{res['failed']} could not be changed (see below)."] if res['failed'] else []) + \
-            ([f"Kept {res['kept']} as {'it is' if res['kept'] == 1 else 'they are'}: not suggested again."] if res['kept'] else [])
-    msg = ' '.join(parts) or 'Nothing picked: the list is as it was.'
-    return redirect(url_for('garmin.sports_page', msg=msg))
 
 
 _GARMIN_REVIEW = ('garmin_changes_check', 'garmin_bring_in')      # one at a time: both go through the same lists

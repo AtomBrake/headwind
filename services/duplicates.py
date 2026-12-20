@@ -39,7 +39,7 @@ def ensure_schema(db):
     if 'bikeId' not in cols:                            # the gear chosen on the copy (chosen_gear), checked against the one kept (services/merged_gear.py)
         db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN bikeId INTEGER')
         db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN kitId INTEGER')
-        db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN gearChecked INTEGER')     # 1: the rider said the kept activity's gear is right
+        db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN gearChecked INTEGER')     # read no more: the answer is ActivityCheck's (merged_gear, step 48)
         chosen = lambda col: f"""CASE WHEN json_extract(rowJson, '$.{col}Auto') IS NOT NULL
                                           AND COALESCE(json_extract(rowJson, '$.{col}Id'), 0) = json_extract(rowJson, '$.{col}Auto') THEN NULL
                                      ELSE NULLIF(json_extract(rowJson, '$.{col}Id'), 0) END"""
@@ -47,7 +47,7 @@ def ensure_schema(db):
         db.execute(f"UPDATE ActivityDuplicate SET bikeId = {chosen('bike')}, kitId = {chosen('kit')} WHERE status='parked' AND json_valid(rowJson)")
     if 'sportType' not in cols:                         # the copy's sport, checked against the one kept (services/merged_sport.py), read once from the row
         db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN sportType TEXT')
-        db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN sportChecked INTEGER')    # 1: the rider said the kept activity's sport is right
+        db.execute('ALTER TABLE ActivityDuplicate ADD COLUMN sportChecked INTEGER')    # read no more: the answer is ActivityCheck's (sport, step 48)
         db.execute("UPDATE ActivityDuplicate SET sportType = json_extract(rowJson, '$.sportType') WHERE status='parked' AND json_valid(rowJson)")
     # Everything but rowJson, by primaryId. The columns added since sit after rowJson (a whole activity, streams and all), so reading one from the
     # table reads every copy's streams too: 650 MB of them for the dashboard's counts of merged activities to check (merged_gear, merged_sport).

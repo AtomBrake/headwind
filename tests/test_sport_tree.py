@@ -129,9 +129,10 @@ def test_a_family_filter_matches_what_the_old_groups_did(db):
 
 
 def test_step_26_renames_spellings_rederives_from_garmin_and_splits_foot(db):
-    from services import garmin_changes, sport_fix
+    from services import garmin_changes
     garmin_changes.ensure_schema(db)
-    sport_fix.ensure_schema(db)
+    db.execute('''CREATE TABLE IF NOT EXISTS SportFix (activityId TEXT PRIMARY KEY, riderId INTEGER NOT NULL, name TEXT, startDateLocal TEXT,
+                  distance REAL, oldSport TEXT, newSport TEXT NOT NULL, typeKey TEXT, status TEXT NOT NULL DEFAULT 'pending', error TEXT)''')   # step 48 moves it
     _add(db, 'strava_1', 'Alpine Ski')
     _add(db, 'strava_2', 'Stand Up Paddling')
     _add(db, 'garmin_1', 'Ski')
@@ -155,6 +156,7 @@ def test_step_26_renames_spellings_rederives_from_garmin_and_splits_foot(db):
     got = dict(db.execute('SELECT id, sportType FROM Activity').fetchall())
     assert got == {'strava_1': 'AlpineSki', 'strava_2': 'StandUpPaddle', 'garmin_1': 'AlpineSki', 'garmin_2': 'Kayak', 'garmin_3': 'TrailRun',
                    'garmin_4': 'Run', 'garmin_5': 'Walk', 'wk_1': 'Paddle', 'e_1': 'EMountainBikeRide', 'e_2': 'EBikeRide'}
+    assert tuple(db.execute("SELECT status, answer FROM ActivityCheck WHERE activityId='garmin_4' AND kind='sport'").fetchone()) == ('kept', 'keep')   # step 48
     s = db.execute('SELECT favouriteSports, aiAutoSports, exerciseSports FROM Settings WHERE id=1').fetchone()
     assert [json.loads(v) for v in s] == [['group:run', 'group:walk', 'sport:Swim', 'sport:AlpineSki'],       # a sidebar item stays one item
                                           ['group:ride', 'group:run', 'group:walk', 'sport:Swim', 'sport:PoolSwim', 'sport:OpenWaterSwim', 'sport:Other'],

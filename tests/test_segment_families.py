@@ -164,9 +164,10 @@ def test_the_garmin_type_check_proposes_e_bike_for_garmin_rides(db):
             return [{'activityId': 1, 'activityType': {'typeKey': 'e_bike_mountain'}, 'startTimeLocal': '2026-10-07 10:00:00'},
                     {'activityId': 2, 'activityType': {'typeKey': 'mountain_biking'}, 'startTimeLocal': '2026-10-07 10:00:00'}][start:start + limit]
     sport_fix.scan(db, Api(), 1)
-    assert [(p['activityId'], p['newSport']) for p in sport_fix.pending(db, 1)] == [('garmin_1', 'EMountainBikeRide'), ('garmin_2', 'MountainBikeRide')]
+    assert sorted((p['activityId'], p['newSport']) for p in sport_fix.pending(db, 1)) == [('garmin_1', 'EMountainBikeRide'), ('garmin_2', 'MountainBikeRide')]
     ride = add_seg(db, 'ride')
-    sport_fix.apply(db, 1, ['garmin_1'])
+    from services import checks
+    checks.answer(db, 'garmin_1', 1, 'sport', 'garmin')
     assert db.execute("SELECT sportType FROM Activity WHERE id='garmin_1'").fetchone()[0] == 'EMountainBikeRide'
     segments.scan_all_activities(db, segment_ids=[ride])
     assert on(db, ride) == {'garmin_1': 1, 'garmin_2': 1}             # same time, but one is an e-bike ride: a PR each

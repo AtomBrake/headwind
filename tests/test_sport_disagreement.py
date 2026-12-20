@@ -1,7 +1,7 @@
-"""An activity's sport when its sources disagree: two recordings of it that say different sports (services/merged_sport.py), listed and settled
-by taking the other's sport or keeping the kept one's; a Garmin activity saved with another sport than the type Garmin last listed for it,
-proposed at start with no call to Garmin (sport_fix.from_seen); and a ride on an e-bike chosen for it being an e-bike ride (gear.ebike_sport).
-Throwaway DB, no network."""
+"""An activity's sport when its sources disagree: two recordings of it that say different sports (services/merged_sport.py), asked about by
+the sport check (services/checks/sport.py) and settled by taking the other's sport or keeping the kept one's; a Garmin activity saved with
+another sport than the type Garmin last listed for it, asked about from start with no call to Garmin (sport_fix.from_seen); and a ride on an
+e-bike chosen for it being an e-bike ride (gear.ebike_sport). Throwaway DB, no network."""
 import json
 
 import pytest
@@ -10,7 +10,7 @@ from flask import Flask
 import app as app_module
 import config
 import database
-from services import convert, credentials, duplicates, gear, merged_sport, sport_fix
+from services import checks, convert, credentials, duplicates, gear, merged_sport, sport_fix
 
 
 @pytest.fixture
@@ -32,6 +32,10 @@ def _add(db, aid, sport='Ride', bike=None, bike_auto=None, day='2026-02-10', rid
                [aid, aid, sport, sport, rider, f'{day}T09:00:00Z', f'{day}T09:00:00', bike, bike_auto])
 
 
+def _answer(db, aid, answer):
+    return checks.answer(db, aid, 1, 'sport', answer)
+
+
 def _sport(db, aid, col='sportType'):
     return db.execute(f'SELECT {col} FROM Activity WHERE id=?', [aid]).fetchone()[0]
 
@@ -43,10 +47,10 @@ def test_a_garmin_ride_kept_over_a_strava_e_bike_ride_is_flagged_and_takes_it(db
     duplicates.park(db, '1234', 'garmin_1', 'Kept the Garmin recording.')
     [c] = merged_sport.conflicts(db, 1)
     assert (c['id'], c['dupId'], c['other'], c['keptBy'], c['otherBy'], c['pair']) == ('garmin_1', '1234', 'EBikeRide', 'Garmin', 'Strava', ('Ride', 'EBikeRide'))
-    assert merged_sport.count(db, 1) == 1 and merged_sport.count(db, None) == 0
-    assert merged_sport.use_other(db, [c]) == (1, [])
+    assert [(x['kind'], x['n']) for x in checks.counts(db, 1)] == [('sport', 1)]
+    _answer(db, 'garmin_1', 'use')
     assert _sport(db, 'garmin_1') == 'EBikeRide'
-    assert merged_sport.conflicts(db, 1) == []
+    assert merged_sport.conflicts(db, 1) == [] and checks.counts(db, 1) == []
     assert [d['id'] for d in duplicates.parked_for(db, 'garmin_1')] == ['1234']      # the Strava recording is still set aside
 
 
@@ -56,7 +60,7 @@ def test_the_other_way_round_strava_kept_over_a_garmin_ride(db):
     duplicates.park(db, 'garmin_1', '1234', 'Kept the Strava recording.')
     [c] = merged_sport.conflicts(db, 1)
     assert (c['keptBy'], c['otherBy'], c['other']) == ('Strava', 'Garmin', 'Ride')
-    assert merged_sport.use_other(db, [c])[0] == 1
+    _answer(db, '1234', 'other')                         # the source's own id, as when two disagree
     assert _sport(db, '1234') == 'Ride'
 
 
@@ -64,9 +68,9 @@ def test_keeping_the_kept_sport_stops_it_being_listed(db):
     _add(db, 'garmin_1', 'MountainBikeRide')
     _add(db, '1234', 'EBikeRide')                        # the Stumpy Evo: Strava is the one that's wrong
     duplicates.park(db, '1234', 'garmin_1', 'Kept the Garmin recording.')
-    found = merged_sport.conflicts(db, 1)
-    assert merged_sport.keep(db, found) == 1
-    assert merged_sport.conflicts(db, 1) == []
+    assert len(merged_sport.conflicts(db, 1)) == 1
+    _answer(db, 'garmin_1', 'keep')
+    assert merged_sport.conflicts(db, 1) == [] and checks.counts(db, 1) == []
     assert _sport(db, 'garmin_1') == 'MountainBikeRide'
 
 
@@ -82,7 +86,7 @@ def test_a_sport_headwind_has_no_name_for_is_taken_as_strava_has_it(db):
     _add(db, 'garmin_1', 'Surf')
     _add(db, '1234', 'Windsurf')
     duplicates.park(db, '1234', 'garmin_1', 'Kept the Garmin recording.')
-    assert merged_sport.use_other(db, merged_sport.conflicts(db, 1))[0] == 1
+    _answer(db, 'garmin_1', 'use')
     assert _sport(db, 'garmin_1') == 'Windsurf'
     with pytest.raises(ValueError):                      # picked by hand, a sport is still one of Headwind's
         convert.change_sport(db, None, 'garmin_1', 'Windsurf ')
@@ -92,7 +96,7 @@ def test_a_ride_that_becomes_a_run_keeps_the_copy_that_said_so(db):
     _add(db, 'garmin_1', 'Ride')
     _add(db, '1234', 'Run')
     duplicates.park(db, '1234', 'garmin_1', 'Kept the Garmin recording.')
-    assert merged_sport.use_other(db, merged_sport.conflicts(db, 1)) == (1, [])
+    _answer(db, 'garmin_1', 'use')
     assert _sport(db, 'garmin_1') == 'Run'
     assert [d['id'] for d in duplicates.parked_for(db, 'garmin_1')] == ['1234']
 
@@ -118,16 +122,6 @@ def test_copies_set_aside_before_the_sport_column_get_it_from_their_row(db):
     assert len(merged_sport.conflicts(db, 1)) == 1
 
 
-def test_groups_put_the_same_difference_together_biggest_first(db):
-    for i, (kept, other) in enumerate([('Ride', 'EBikeRide'), ('Ride', 'EBikeRide'), ('Other', 'Yoga')]):
-        day = f'2026-02-1{i}'
-        _add(db, f'garmin_{i}', kept, day=day)
-        _add(db, f'12{i}', other, day=day)
-        duplicates.park(db, f'12{i}', f'garmin_{i}', 'Kept the Garmin recording.')
-    g = merged_sport.groups(merged_sport.conflicts(db, 1))
-    assert [(x['kept'], x['other'], len(x['rows'])) for x in g] == [('Ride', 'EBikeRide', 2), ('Other', 'Yoga', 1)]
-
-
 # ---------- Garmin's type, without asking Garmin ----------
 def _seen(db, gid, type_key):
     from services import garmin_changes
@@ -149,7 +143,7 @@ def test_an_e_bike_ride_saved_as_a_ride_is_proposed_from_what_garmin_listed(db, 
     assert (p['activityId'], p['oldSport'], p['newSport'], p['typeKey']) == ('garmin_1', 'Ride', 'EBikeRide', 'e_bike_fitness')
     assert sport_fix.count(db, 1) == 1
     assert sport_fix.from_seen(db) == {}                 # proposed once, not again at every start
-    assert sport_fix.apply(db, 1, ['garmin_1'])['changed'] == 1
+    _answer(db, 'garmin_1', 'use')
     assert _sport(db, 'garmin_1') == 'EBikeRide' and sport_fix.count(db, 1) == 0
 
 
@@ -159,9 +153,10 @@ def test_a_proposal_kept_or_made_stale_is_not_offered(db):
     _seen(db, '1', 'e_bike_fitness')
     _seen(db, '2', 'mountain_biking')
     sport_fix.from_seen(db)
-    sport_fix.apply(db, 1, [], ['garmin_1', 'garmin_2'])     # both kept as they are
+    _answer(db, 'garmin_1', 'keep')                          # both kept as they are
+    _answer(db, 'garmin_2', 'keep')
     assert sport_fix.from_seen(db) == {} and sport_fix.count(db, 1) == 0
-    db.execute('DELETE FROM SportFix')
+    db.execute("DELETE FROM ActivityCheck WHERE kind='sport'")
     sport_fix.from_seen(db)
     convert.change_sport(db, None, 'garmin_1', 'EBikeRide')      # changed some other way meanwhile
     sport_fix.from_seen(db)
@@ -185,8 +180,9 @@ def test_another_name_for_garmins_sport_is_not_offered_and_an_old_proposal_of_on
                             ('5', 'Stand Up Paddling', 'surfing')):            # a sport of its own: still offered
         _add(db, f'garmin_{gid}', sport, day=f'2026-02-1{gid}')
         _seen(db, gid, key)
-    db.execute("INSERT INTO SportFix (activityId, riderId, oldSport, newSport, typeKey) VALUES ('garmin_1', 1, 'Stand Up Paddling', 'Paddle', "
-               "'stand_up_paddleboarding_v2')")                                # listed by an older Headwind
+    db.execute("INSERT INTO ActivityCheck (activityId, kind, status, detail, version, sport) VALUES ('garmin_1', 'sport', 'open', ?, 1, "
+               "'Stand Up Paddling')", [json.dumps({'says': [{'by': 'garmin', 'sport': 'Paddle', 'typeKey': 'stand_up_paddleboarding_v2',
+                                                                 'saved': 'Stand Up Paddling'}]})])     # asked by an older Headwind
     assert sport_fix.from_seen(db) == {1: 1}
     assert [(p['activityId'], p['newSport']) for p in sport_fix.pending(db, 1)] == [('garmin_5', 'Surf')]
 
@@ -197,7 +193,7 @@ def test_a_workout_saved_as_other_takes_garmins_strength_hiit_or_yoga(db):
     _add(db, 'garmin_2', 'Kitesurf', day='2026-02-11')                 # Garmin says only "other": the sport it has stays
     _seen(db, '2', 'other')
     assert sport_fix.from_seen(db) == {1: 1}
-    assert sport_fix.apply(db, 1, ['garmin_1']) == {'changed': 1, 'failed': 0, 'kept': 0}     # a workout already: not "that ride was not found"
+    assert _answer(db, 'garmin_1', 'garmin')                       # a workout already: not "that ride was not found"
     assert _sport(db, 'garmin_1') == 'Yoga'
 
 
@@ -212,7 +208,8 @@ def test_a_ride_changed_to_a_workout_long_ago_is_matched_through_its_garmin_id(d
         _seen(db, gid, key)
     assert sport_fix.from_seen(db) == {1: 3}
     assert {p['activityId']: p['newSport'] for p in sport_fix.pending(db, 1)} == {'wk_a': 'HIIT', 'wk_b': 'Strength', 'wk_c': 'Kitesurf'}
-    assert sport_fix.apply(db, 1, ['wk_a', 'wk_b', 'wk_c'])['changed'] == 3
+    for wid in ('wk_a', 'wk_b', 'wk_c'):
+        _answer(db, wid, 'use')
     assert [_sport(db, w) for w in ('wk_a', 'wk_b', 'wk_c', 'wk_d', 'wk_e')] == ['HIIT', 'Strength', 'Kitesurf', 'Kitesurf', 'Other']
     assert sport_fix.from_seen(db) == {}
 
@@ -309,21 +306,25 @@ def client(tmp_path, monkeypatch):
     return c
 
 
-def test_the_activity_page_says_so_and_takes_the_other_sport(client):
+def test_the_activity_page_asks_and_takes_the_other_sport(client):
     page = client.get('/activities/garmin_0').get_data(as_text=True)
-    assert 'Different sport:' in page and 'Strava says <strong>E-bike ride</strong>' in page and 'Garmin says <strong>Ride</strong>' in page
-    r = client.post('/import/sports/120/other', data={'back': '/activities/garmin_0'})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/activities/garmin_0')
-    assert 'Different sport:' not in client.get('/activities/garmin_0').get_data(as_text=True)
+    assert 'id="check-sport"' in page and 'Strava recorded it as E-bike ride; Garmin as Ride.' in page
+    assert 'action="/activities/garmin_0/checks/sport/use"' in page and 'Use E-bike ride' in page
+    r = client.post('/activities/garmin_0/checks/sport/use')
+    assert r.status_code == 302 and '/activities/garmin_0' in r.headers['Location']
+    page = client.get('/activities/garmin_0').get_data(as_text=True)
+    assert 'id="check-sport"' not in page and 'Sport Ride → E-bike ride' in page and '/changes/' in page     # kept, to undo
 
 
-def test_the_import_page_lists_them_and_settles_a_whole_kind_at_once(client):
+def test_the_dashboard_and_import_page_count_them_and_the_list_answers_them_at_once(client):
+    assert '2 activities may have the wrong sport' in client.get('/dashboard').get_data(as_text=True)
     page = client.get('/import').get_data(as_text=True)
-    assert '2 activities recorded twice with different sports' in page and 'Use E-bike ride for all 2' in page
-    assert 'Sports to check' in client.get('/dashboard').get_data(as_text=True)
-    r = client.post('/import/sports/all/other', data={'kept': 'Ride', 'other': 'EBikeRide'})
+    assert '2 activities may have the wrong sport' in page and 'check=sport' in page
+    page = client.get('/activities?check=sport').get_data(as_text=True)
+    assert 'data-check="sport" data-answer="use"' in page
+    r = client.post('/checks/sport/use', data={'id': ['garmin_0', 'garmin_1'], 'back': '/activities?check=sport'})
     assert r.status_code == 302
     with client.app_.app_context():
         d = database.get_db()
         assert [x[0] for x in d.execute("SELECT sportType FROM Activity WHERE id LIKE 'garmin_%' ORDER BY id")] == ['EBikeRide', 'EBikeRide']
-    assert 'recorded twice with different sports' not in client.get('/import').get_data(as_text=True)
+    assert 'may have the wrong sport' not in client.get('/import').get_data(as_text=True)

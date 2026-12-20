@@ -11,6 +11,7 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
     delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
     day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one."""
     from services import convert, duplicates, friend_rides, gear, kit, uplift, workouts
+    from services.checks import sport as sport_check
     from services.checks import uplift as uplift_check
     from services import streams as stream_store
     from services.sports import kind_of
@@ -43,7 +44,7 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                     owner = db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()['riderId']
                     workouts.delete(db, act_id, owner, how)
             elif action == 'sport':
-                res = convert.change_sport(db, kind, act_id, sport)
+                res = sport_check.change(db, act_id, sport, kind=kind)     # kept in its history, settling its sport's question
                 kinds.add(res['kind'])
                 if not res.get('changed'):
                     skipped += 1

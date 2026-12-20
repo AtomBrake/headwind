@@ -284,7 +284,7 @@ def test_step_10_renames_ride_tables_and_columns_and_keeps_every_row(tmp_path):
         assert conn.execute('SELECT shareActivities FROM FeedToken').fetchall() == [(0,)]
         assert conn.execute('SELECT activityId, activityName FROM ImportChange').fetchall() == [('a1', 'Box Hill')]
         assert conn.execute('SELECT activityId, activityName FROM ImportProblem').fetchall() == [('a2', 'Run')]
-        assert conn.execute('SELECT activityId FROM SportFix').fetchall() == [('a3',)]
+        assert 'SportFix' not in tables          # renamed here, then moved onto ActivityCheck (step 48): a3 is no activity, so nothing came
         assert conn.execute('SELECT activityId, activityName FROM GarminChange').fetchall() == [('a4', 'Swim')]
         assert conn.execute("SELECT 1 FROM sqlite_master WHERE name='idx_activitysensor_activity'").fetchone()
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='idx_ridesensor_ride'").fetchone()

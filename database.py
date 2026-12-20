@@ -909,10 +909,10 @@ def _ensure_service_tables(db):
     """The tables each service keeps for itself, made or brought up to date by its own ensure_schema (as the services also do before using them).
     Every start, after the steps: a service's new column goes in its ensure_schema, as before. Does not commit."""
     from services import (best_efforts, challenges, connect, contacts, duplicates, feed_tokens, garmin_changes, garmin_failures, gear, goal_news, goals,
-                          import_folder, jobs, kit, live_share, originals, photos, privacy_zones, reimport, segment_choice, segment_sources, sport_fix,
-                          sport_guess, sport_records, storms, strava_export, strava_gear, streams, tasks, update_check)
+                          import_folder, jobs, kit, live_share, originals, photos, privacy_zones, reimport, segment_choice, segment_sources,
+                          sport_records, storms, strava_export, strava_gear, streams, tasks, update_check)
     for mod in (streams, sport_records, best_efforts, duplicates, gear, kit, strava_gear, photos, feed_tokens, tasks, garmin_failures, reimport,
-                strava_export, sport_fix, sport_guess, garmin_changes, goals, goal_news, challenges, connect, jobs, live_share, contacts, privacy_zones, segment_sources,
+                strava_export, garmin_changes, goals, goal_news, challenges, connect, jobs, live_share, contacts, privacy_zones, segment_sources,
                 segment_choice, storms, import_folder, originals, update_check):
         mod.ensure_schema(db)
 
@@ -1369,14 +1369,16 @@ def _every_start(db):
                       + '; '.join(f"{c[1] or c[0]} on {str(c[3])[:10]} ({_sport_label(c[2])})" for c in ch[:5]) + ('…' if len(ch) > 5 else '') + '.')
         db.commit()
     from services.sport_fix import from_seen as _sport_from_seen
-    res = _sport_from_seen(db)
+    res = _sport_from_seen(db)                          # Garmin's evidence for the sport check, which it brings up to date first
+    from services.checks import merged_gear as _merged_gear
+    _merged_gear.fill(db)                               # ... and the gear of activities recorded twice
     db.commit()
     if res:
         n = sum(res.values())
         _tasks.record(db, 'startup:garmin_sports', 'Garmin activities with another sport',
                       f"{n:,} Garmin activit{'y is' if n == 1 else 'ies are'} saved with another sport than the type Garmin lists for "
                       f"{'it' if n == 1 else 'them'} (e-bike or mountain bike rides saved as plain rides, say, before Headwind knew those types). "
-                      "Nothing has changed: review them on the Activity types page (Settings, Garmin), linked from the dashboard.")
+                      "Nothing has changed: each is asked in To check, on the dashboard and on its page.")
         db.commit()
 
 
@@ -2101,6 +2103,20 @@ def _step_47(db):
     looks_wrong.migrate(db)
 
 
+def _step_48(db):
+    """The sport questions move onto services/checks (docs/CHECKS-PLAN.md, step 4): one kind, the sport, whose evidence is the pace of an
+    upload that can't be trusted (SportGuess), Garmin's type (SportFix) and the other recording's sport, and one for the gear of an activity
+    recorded twice. A guess or a proposal still waiting becomes an open row with its evidence; one the athlete kept, and a copy set aside whose
+    sport or gear they said was right (ActivityDuplicate.sportChecked, gearChecked), a kept row with its answer in the history
+    (services/checks/sport.migrate, merged_gear.migrate). SportGuess and SportFix go; the two columns stay, read no more. An older Headwind would
+    make the tables again, empty, and ask again what was answered."""
+    from services import checks
+    from services.checks import merged_gear, sport
+    checks.ensure_schema(db)
+    sport.migrate(db)
+    merged_gear.migrate(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2190,6 +2206,7 @@ STEPS = (
     (_step_45, True),        # an older Headwind has lost the climb checks' answers
     (_step_46, True),        # an older Headwind no longer finds the uplift days waiting for an answer until it has looked again
     (_step_47, False),
+    (_step_48, True),        # an older Headwind makes SportGuess and SportFix again, empty, and asks again what was answered
 )
 LATEST = len(STEPS)
 

@@ -28,14 +28,21 @@
                             (services/checks/looks_wrong.finding: looks_wrong {reasons, groups, elapsed_s, strava_climb_m, future,
                             early, blip}), first, which keeps an activity out of the speed and weather analytics until answered (api
                             13). ?inputs=1 lists the answers that need an input and have no default: 'looks_wrong''s 'set_start',
-                            {type: 'datetime', label, value}, sent back as {"input": "YYYY-MM-DDTHH:MM"}, the local start (api 13)
+                            {type: 'datetime', label, value}, sent back as {"input": "YYYY-MM-DDTHH:MM"}, the local start (api 13).
+                            Kind 'sport' (services/checks/sport.finding: sport {saved, says: [{by: 'pace'|'garmin'|'other', sport,
+                            ...}], suggested: [sports]}), after looks_wrong: its pace, Garmin's type or the other recording says
+                            another sport; and kind 'merged_gear' (services/checks/merged_gear.finding: merged_gear {ride, kept,
+                            other, source, fromStrava}), last: the other recording is on other gear (api 14)
   POST /api/v1/activities/<id>/findings/<kind>/<answer>   answer one, an id from its answers: for 'climb', 'stretches' (the ground's
                             heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
                             'revert' or 'undo' (back to the recorded heights); for 'uplift', 'uplift' (count it as an uplift day: with
                             JSON {"input": [{t0, t1, ticked}]} the lifts ticked, with none the ones found), 'keep' (not one, never asked
                             again) and 'undo' (back to the figures as recorded, asked again) (api 12); for 'looks_wrong', 'elapsed'
                             (the elapsed time as the moving time), 'strava_climb' (Strava's climb), 'set_start' (with its input),
-                            'keep' (it's right, never asked again) and 'undo' (back to what the file said, asked again) (api 13).
+                            'keep' (it's right, never asked again) and 'undo' (back to what the file said, asked again) (api 13);
+                            for 'sport', 'use' (the sport suggested, when the sources agree) or a source's id, 'garmin', 'other' or
+                            'pace' (its sport), 'keep' (the sport it has is right) and 'undo' (back to the sport it had, asked again);
+                            for 'merged_gear', 'use' (the other recording's gear), 'keep' and 'undo' (api 14).
                             Replies {id, elev_m, findings}, id the one it is kept under now (a date set may find it a copy of another);
                             409 {error} when it isn't waiting for that answer, as the web page's buttons (api 9; services/checks.answer,
                             which every kind of check moved onto it answers through)
@@ -53,7 +60,8 @@
                             avg_mps, avg_hr, max_hr over the stretches together}}, every second on this activity's clock, clock_s its
                             start's second of the local day; 404 when they weren't done together (api 11)
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../kit the shoes or other kit of anything else
-                            (JSON {kit_id: id or null}, api 8); .../sport, .../commute, .../duplicate/<dup>/<action>
+                            (JSON {kit_id: id or null}, api 8); .../sport (kept in the activity's history, and settling its sport
+                            finding, api 14), .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption})
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
@@ -113,8 +121,9 @@ def ping():
     # activity was done with, in /activities/<id> and each item of /activities. 11: with's colour and track, the detail's track_colour, and
     # GET /activities/<id>/together/<other>. 12: findings of kind 'uplift', and an answer's input ({type: 'lifts', ...}), sent back as
     # {"input": ...} in the answer's POST. 13: findings of kind 'looks_wrong', first, and ?inputs=1 on /activities/<id> and the answer's POST
-    # for the answers whose input has no default ({type: 'datetime', ...}).
-    return jsonify({'ok': True, 'api': 13,
+    # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
+    # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
+    return jsonify({'ok': True, 'api': 14,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -858,8 +867,8 @@ def activity_together(rid, other):
 
 def _findings(activity_id, rider_id, inputs=False):
     """What was checked on one of the rider's activities that wants an answer or can be undone (services/checks.findings): a list, so the other
-    checks (the sport) join it with the same shape and answers as they move onto services/checks, and the apps need no change for each.
-    Looks wrong, the climb against the map and the uplift day, so far. inputs: the app can give an input that has no default (?inputs=1),
+    checks join it with the same shape and answers as they move onto services/checks, and the apps need no change for each. Looks wrong,
+    the sport, the climb against the map, the uplift day and the gear of an activity recorded twice, so far. inputs: the app can give an input that has no default (?inputs=1),
     so those answers are listed; an older app is never shown a button it can't send. "Looks wrong"'s Delete is the web page's only: the apps
     delete an activity from its menu."""
     from services import checks
@@ -871,6 +880,7 @@ def answer_finding(rid, kind, answer):
     """Answer one of an activity's findings with an id from its answers (services/checks.answer, as the web page's To check card does). 'climb':
     'stretches' and 'ground' (the ground's heights only where the recording left it, or throughout), 'keep' (as recorded), and 'undo' or
     'revert' (back to the recorded heights). 'uplift': 'uplift' (with {"input": [{t0, t1, ticked}]} the lifts ticked), 'keep' and 'undo'.
+    'sport': 'use', 'garmin', 'other' or 'pace', 'keep' and 'undo'. 'merged_gear': 'use', 'keep' and 'undo'.
     404 for an activity that isn't the rider's, or a kind or answer there isn't; 409 when it isn't waiting for that answer, or its input
     makes no sense. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
     from services import checks
@@ -1433,15 +1443,15 @@ def friend_list():
 @bp.route('/activities/<rid>/sport', methods=['POST'])
 def change_sport(rid):
     """Change what an activity is, e.g. a walk that was recorded as a ride: JSON {sport: Ride|VirtualRide|Walk|Run|Hike}. Replies
-    {kind ('ride' or 'workout'), id, sport, changed} (services/convert.change_sport)."""
-    from services import convert
+    {kind ('ride' or 'workout'), id, sport, changed} (services/checks/sport.change: kept in its history, settling its sport's question)."""
+    from services.checks import sport as sport_check
     rider = whose.rider()
     db = get_db()
     row = db.execute('SELECT riderId FROM Activity WHERE id=?', [rid]).fetchone()
     if not rider or not row or row['riderId'] != rider['id']:
         return jsonify({'error': 'not found'}), 404
     try:
-        res = convert.change_sport(db, None, rid, (request.get_json(silent=True) or {}).get('sport'))
+        res = sport_check.change(db, rid, (request.get_json(silent=True) or {}).get('sport'))
         db.commit()
     except ValueError as e:
         db.rollback()

@@ -161,19 +161,17 @@ def test_a_run_whose_file_made_its_moving_time_seconds_takes_the_elapsed_time(cl
     assert 'This activity looks wrong' in page and 'Use the elapsed time (1:10:00)' in page and 'Elapsed time: the file said' not in page
 
 
-def test_activity_type_review_page_lists_pending_changes(client):
+def test_activity_type_page_counts_what_garmin_says_and_the_activity_asks_it(client):
     with client.application.app_context():
+        from services.checks import sport
         db = database.get_db()
-        db.execute("INSERT INTO SportFix (activityId, riderId, name, startDateLocal, distance, oldSport, newSport, typeKey) "
-                   "VALUES ('good', 1, 'Pool Swimming', '2021-07-19T08:00:00', 140, 'Ride', 'Swim', 'lap_swimming')")
+        assert sport.note_garmin(db, 'good', 'Swim', 'lap_swimming')
         db.commit()
     html = client.get('/garmin/sports').get_data(as_text=True)
-    assert 'Pool Swimming' in html and 'Garmin recorded <strong>lap swimming</strong>' in html and 'It leaves your rides' in html
-    assert 'name="pick:good" value="later" data-change="countPicks()" checked' in html          # nothing happens unless picked
-    client.post('/garmin/sports/apply', data={'pick:good': 'later'})
-    with client.application.app_context():
-        assert database.get_db().execute("SELECT status FROM SportFix WHERE activityId='good'").fetchone()[0] == 'pending'
-    assert client.post('/garmin/sports/apply', data={'pick:good': 'change'}).status_code == 302
+    assert "1 activity has another sport than Garmin's" in html and 'check=sport&amp;why=garmin' in html
+    page = client.get('/activities/good').get_data(as_text=True)
+    assert 'Garmin lists it as lap swimming (Swim).' in page and 'it would leave your rides' in page          # nothing happens until answered
+    assert client.post('/activities/good/checks/sport/use').status_code == 302
     with client.application.app_context():
         db = database.get_db()
         assert db.execute("SELECT 1 FROM Activity WHERE sportType='Swim'").fetchone()
