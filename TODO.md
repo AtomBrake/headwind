@@ -34,6 +34,10 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] **A last review before going public:** the security notes in `docs/PRIVACY-AND-SECURITY.md`, which still describe the 0.1.0-beta review; the issue forms (they should ask which version and channel); a `SECURITY.md` saying how to report a vulnerability privately; and a `CONTRIBUTING.md` that says PRs go against `dev`.
   - [ ] **Then release** `1.0.0` from the soaked beta, following `docs/RELEASING.md` word for word, and fix the document wherever it's wrong.
 
+### Fixes
+
+- [ ] **The dashboard greets a friend as if they were you** (found 2026-12-20). Pick a friend's button above the dashboard and it says "Good afternoon, Sam", though you're the one looking at Sam's activities. The heading (`templates/dashboard.html`, `#greetingText`) takes `active_rider.name` whoever it is, and `static/js/dashboard.js` puts the time of day in front of it; only the Friends list (`friends_list`) has a heading of its own. For one friend (`friend_rides.is_friend_rider`, passed from `routes/dashboard.py` as the activities page does for `can_add`), show "Sam's dashboard" or similar with no greeting, keep "Good afternoon, Alice" for your own, and leave the date under it. Check the iPhone app's Overview for the same when a friend is picked.
+
 ### Housekeeping
 
 - [ ] **Run this repo as a project of its own, split from upstream.** Decided 2026-11-23. Upstream (lordmaa/headwind) closed this repo's PRs unmerged and force-pushed a rewrite of its own (0.8–0.9), so the two share no history, and this one goes its own way (multi-sport, the iPhone and Watch app, imports). The rename comes before the public release (**Rename the project before going public** under Public release). Already in place: Issues are on for AtomBrake/headwind; each `v*` tag builds `ghcr.io/atombrake/headwind` (`.github/workflows/docker.yml`, tags `:<version>` and `:beta`), which anyone can pull without logging in (checked 2026-11-23); the update check asks this repo's tags (`RELEASES_REPO` in `routes/settings.py`). What still points at upstream:
