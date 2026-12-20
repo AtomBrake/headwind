@@ -108,6 +108,33 @@ class DecodingTest {
         assertEquals(listOf("Sam"), item.with)
     }
 
+    @Test fun decodesTheirTrackAndTheSideBySide() {
+        val detail = decode<ActivityDetail>(
+            """{"id":"sams","own":false,"track_colour":"blue","with":[{"activity_id":"mine","rider":"Tom","own":true,"colour":"accent",
+               "track":[[53.3,-1.7],[53.31,-1.71]]}]}"""
+        )
+        assertEquals("blue", detail.trackColour)
+        assertEquals("accent", detail.with!!.single().colour)
+        assertEquals(2, detail.with!!.single().track!!.size)
+        val t = decode<Together>(
+            """{"stretches":[{"from_s":600,"to_s":1800,"secs":1200},{"from_s":2400,"to_s":3000,"secs":600}],"clock_s":36000,
+               "grid":[540,1000,2000,3060],"style":"speed","people":[
+               {"activity_id":"mine","rider":"Tom","own":true,"colour":"accent","track":[[53.3,-1.7]],"track_s":[600],
+                "speed":[5.1,null,6.2,6.0],"hr":[120,130,null,140],"dist_m":9000,"secs":1800,"avg_mps":5.0,"avg_hr":131,"max_hr":160},
+               {"activity_id":"sams","rider":"Sam","own":false,"colour":"blue","track":[[53.3,-1.7]],"track_s":[620],
+                "speed":[5.0,5.5,6.1,6.0],"hr":null,"dist_m":9100,"secs":1800,"avg_mps":5.05,"avg_hr":null,"max_hr":null}]}"""
+        )
+        assertEquals(listOf("Tom", "Sam"), t.people.map { it.rider })
+        assertNull(t.people[1].hr)
+        assertNull(t.people[0].speed[1])
+        assertEquals(1800.0, t.sharedS, 0.0)
+        assertEquals(listOf(540.0 to 600.0, 1800.0 to 2400.0, 3000.0 to 3060.0), t.apart)
+        assertEquals(true, t.together(700.0))
+        assertEquals(false, t.together(2000.0))
+        assertEquals("10:10", t.clock(600.0))
+        assertEquals("00:01", t.clock(86400.0 - 36000 + 60))
+    }
+
     @Test fun decodesWeightHistoryAndItsTrendPoints() {
         val history = decode<WeightHistory>(
             """{"unit":"kg","raw":[{"date":"2026-10-20","kg":78.2,"trend_kg":78.1}],

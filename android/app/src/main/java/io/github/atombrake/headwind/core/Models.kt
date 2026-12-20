@@ -221,11 +221,15 @@ data class ActivityDetail(
     val findings: List<Finding>? = null,
     /** Who it was done with, longest together first (api 10), found from the tracks on the server. Null from an older server. */
     val with: List<DoneWith>? = null,
+    /** The colour of its athlete's line (api 11, PersonColour): "accent" for the owner's; null from an older server. */
+    val trackColour: String? = null,
 ) {
-    /** Another athlete's activity done together with this one: text is "Together for 1 h 10 of 2 h 05" when only part of it was. */
+    /** Another athlete's activity done together with this one: text is "Together for 1 h 10 of 2 h 05" when only part of it was; colour and
+     * track (api 11) draw theirs over this one's on the map. */
     @Serializable data class DoneWith(
         val activityId: String, val riderId: Int? = null, val rider: String? = null, val own: Boolean? = null,
         val sharedS: Double? = null, val sharedM: Double? = null, val text: String? = null,
+        val colour: String? = null, val track: List<List<Double>>? = null,
     )
     @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
     @Serializable data class Point(val d: Double, val v: Double)
@@ -300,5 +304,54 @@ object FindingWords {
                 "the rest as recorded, makes the climb about ${units.elevation(it)}."
         }
         return out
+    }
+}
+
+/** Two activities done together side by side (GET /api/v1/activities/<id>/together/<other>, api 11; services/together.side_by_side), as the
+ * web's compare view: every second on the first one's clock (0 at its start; clockS is that start's second of the local day). */
+@Serializable
+data class Together(
+    val stretches: List<Stretch> = emptyList(),
+    val clockS: Double = 0.0,
+    /** The moments speed and heart rate are given at. */
+    val grid: List<Double> = emptyList(),
+    /** "speed", "pace" or "swim". */
+    val style: String? = null,
+    /** This activity's athlete, then the other's. */
+    val people: List<Person> = emptyList(),
+) {
+    @Serializable data class Stretch(val fromS: Double, val toS: Double, val secs: Double)
+    @Serializable data class Person(
+        val activityId: String, val activityName: String? = null, val sport: String? = null, val riderId: Int? = null,
+        val rider: String? = null, val own: Boolean? = null, val colour: String? = null,
+        val track: List<List<Double>> = emptyList(), val trackS: List<Double> = emptyList(),
+        /** Metres a second at each grid moment, null where they weren't recording; hr the same in bpm, null without a heart rate. */
+        val speed: List<Double?> = emptyList(), val hr: List<Double?>? = null,
+        /** Over the stretches together. */
+        val distM: Double? = null, val secs: Double? = null, val avgMps: Double? = null, val avgHr: Double? = null, val maxHr: Double? = null,
+    )
+
+    val sharedS: Double get() = stretches.sumOf { it.secs }
+
+    fun together(s: Double): Boolean = stretches.any { s >= it.fromS && s <= it.toS }
+
+    /** The times in the charts' range when they were apart: before, between and after the stretches. */
+    val apart: List<Pair<Double, Double>> get() {
+        val first = grid.firstOrNull() ?: return emptyList()
+        val last = grid.last()
+        val out = mutableListOf<Pair<Double, Double>>()
+        var prev = first
+        stretches.forEach { w ->
+            if (w.fromS > prev) out.add(prev to w.fromS)
+            prev = maxOf(prev, w.toS)
+        }
+        if (prev < last) out.add(prev to last)
+        return out
+    }
+
+    /** "10:42": second s on the clock. */
+    fun clock(s: Double): String {
+        val c = (((clockS + Math.round(s)).toLong() % 86400) + 86400) % 86400
+        return "%02d:%02d".format(c / 3600, (c % 3600) / 60)
     }
 }

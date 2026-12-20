@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{# An activity done with someone side by side with theirs (routes/activities.compare_together, services/together.side_by_side) #}
+{% set a, b = t.people[0], t.people[1] %}
+{% macro clock(s) %}{% set c = (t.clock_s + s) % 86400 %}{{ '%02d:%02d' | format(c // 3600, (c % 3600) // 60) }}{% endmacro %}
+
+{% block title %}Together with {{ b.name }}{% endblock %}
+{% block page_title %}Together with {{ b.name }}{% endblock %}
+{% block parent %}<a href="{{ url_for('activities.detail', rid=activity.id) }}">{{ activity.name or activity.sportType }}</a>{% endblock %}
+
+{% block head %}
+  <script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>
+  {% include '_maps.html' %}
+{% endblock %}
+
+{% block content %}
+<div class="card together-head">
+  <div style="font-weight:600;">{{ activity.startDateLocal | fmt_date }} · together for {{ shared_text }}</div>
+  <div class="hint" style="margin-top:.2rem;">
+    {% if t.stretches | length == 1 %}From {{ clock(t.stretches[0].from_s) }} to {{ clock(t.stretches[0].to_s) }}.
+    {% else %}{{ t.stretches | length }} stretches: {% for s in t.stretches %}{{ clock(s.from_s) }}–{{ clock(s.to_s) }}{{ ', ' if not loop.last else '.' }}{% endfor %} The shaded parts of the charts are the times in between, apart.{% endif %}
+    The numbers below are for the time together only.
+  </div>
+</div>
+
+<div class="card together-table-card">
+  <table class="table together-table">
+    <thead><tr><th></th>{% for p in t.people %}<td><span class="together-swatch" style="background:var({{ p.colour }})"></span>{{ p.name }}</td>{% endfor %}</tr></thead>
+    <tr><th>Activity</th>{% for p in t.people %}<td>{% if loop.first %}{{ p.activity_name }}{% else %}<a href="{{ url_for('activities.detail', rid=p.activity_id) }}">{{ p.activity_name }}</a>{% endif %}</td>{% endfor %}</tr>
+    <tr><th>Distance</th>{% for p in t.people %}<td>{{ p.dist_m | fmt_dist }}</td>{% endfor %}</tr>
+    <tr><th>{{ 'Average speed' if t.style == 'speed' else 'Average pace' }}</th>{% for p in t.people %}<td>{{ p.avg_mps | fmt_rate_style(t.style) if p.avg_mps else '-' }}</td>{% endfor %}</tr>
+    <tr><th>Average heart rate</th>{% for p in t.people %}<td>{{ (p.avg_hr | string) + ' bpm' if p.avg_hr else '-' }}</td>{% endfor %}</tr>
+    <tr><th>Max heart rate</th>{% for p in t.people %}<td>{{ (p.max_hr | string) + ' bpm' if p.max_hr else '-' }}</td>{% endfor %}</tr>
+  </table>
+</div>
+
+<div class="card together-map-card">
+  <div id="togetherMap" class="together-map"></div>
+</div>
+
+<div class="card">
+  <div class="card-title">Along the way <span class="together-sub">(the time of day)</span></div>
+  <div class="together-charts">
+    <div class="together-chart"><canvas id="togetherSpeed"></canvas></div>
+    <div class="together-chart" id="togetherHrBox"><canvas id="togetherHr"></canvas></div>
+  </div>
+  <div id="togetherNoHr" class="hint" style="display:none;">Neither recorded heart rate.</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="togetherData">{{ t | tojson }}</script>
+<script src="{{ url_for('static', filename='js/together.js') }}"></script>
+{% endblock %}

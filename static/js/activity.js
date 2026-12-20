@@ -251,8 +251,20 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _p
     map.setMaxZoom(18);                                   // no tiles to take it from
     map.getContainer().style.background = cssVar('--card-bg');
   }
-  var line = L.polyline(coords, { color: cssVar('--accent'), weight: 3 }).addTo(map);
+  // The track in its athlete's colour (services/whose.people: the accent for the owner's), the direction arrows with it
+  var trackColour = PAGE.trackColour || '--accent';
+  var line = L.polyline(coords, { color: cssVar(trackColour), weight: 3 }).addTo(map);
   map.fitBounds(line.getBounds(), { padding: [20, 20] });
+  // Who it was done with (services/together.py): each one's track as beads in their colour over this one, which shows through where
+  // they were together, and on its own where they went another way
+  var withTracks = PAGE.withTracks || [], withLayer = null;
+  if (withTracks.length) {
+    withLayer = L.layerGroup();
+    withTracks.forEach(function (w) {
+      L.polyline(w.coords, { color: cssVar(w.colour), weight: 4, opacity: 0.95, dashArray: '1 8', lineCap: 'round', interactive: true })
+        .bindTooltip(w.name, { sticky: true }).addTo(withLayer);
+    });
+  }
   L.circleMarker(coords[0], {
     color: cssVar('--success'), fillColor: cssVar('--success'), fillOpacity: 1, radius: 7, weight: 2
   }).addTo(map).bindPopup('Start');
@@ -290,7 +302,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _p
   // Counted from the start, so they don't move when the map is dragged; only the ones in view are drawn.
   var ARROW_PX = 90, arrowLayer = L.layerGroup();
   var chevron = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-linecap="round" stroke-linejoin="round">'
-              + '<path d="M4 2.5 L10 7 L4 11.5" style="stroke:var(--accent)" stroke-width="5"/>'           // the track's colour round a light centre,
+              + '<path d="M4 2.5 L10 7 L4 11.5" style="stroke:var(' + trackColour + ')" stroke-width="5"/>'   // the track's colour round a light centre,
               + '<path d="M4 2.5 L10 7 L4 11.5" style="stroke:var(--on-accent)" stroke-width="2"/></svg>';  // to show on any map type
   function drawArrows() {
     arrowLayer.clearLayers();
@@ -372,7 +384,9 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _p
   ] : []).concat([
     { id: 'direction', name: 'Direction arrows', layer: arrowLayer, on: true },
     { id: 'distance', name: 'Distance markers', layer: distLayer, on: false },
-  ]).concat((PAGE.photos || []).length ? [
+  ]).concat(withLayer ? [
+    { id: 'with', name: withTracks.length === 1 ? withTracks[0].name + '\u2019s track' : 'Their tracks', layer: withLayer, on: true },
+  ] : []).concat((PAGE.photos || []).length ? [
     { id: 'photos', name: 'Photos', layer: _photoLayer, on: true },
   ] : []) });
 })();

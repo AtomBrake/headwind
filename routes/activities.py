@@ -241,6 +241,14 @@ def detail(rid):
     # Who it was done with: other athletes' activities found together with it from the tracks (services/together.py), not just the same day
     from services import together
     rode_with = together.for_activity(get_db(), activity['id'], own_s=activity['movingTime'] or activity['elapsedTime'])
+    # ...their tracks on the map, each in the athlete's colour (whose.people), and this one's in its athlete's: the accent for the owner's
+    everyone = whose.colours()
+    track_colour = whose.colour_of(activity['riderId'], everyone) if activity['riderId'] is not None else '--accent'
+    with_lines = together.tracks(get_db(), [w['activity_id'] for w in rode_with]) if rode_with and coords else {}
+    for w in rode_with:
+        w['colour'] = whose.colour_of(w['rider_id'], everyone)
+    with_tracks = [{'name': w['name'], 'colour': w['colour'], 'coords': with_lines[w['activity_id']]}
+                   for w in rode_with if w['activity_id'] in with_lines]
 
     table = segment_table(activity)
     seg_efforts, seg_laps, seg_rivals, seg_trends, rival_trends, seg_class = (table[k] for k in (
@@ -345,7 +353,7 @@ def detail(rid):
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
-                           rode_with=rode_with, seg_rivals=seg_rivals,
+                           rode_with=rode_with, with_tracks=with_tracks, track_colour=track_colour, seg_rivals=seg_rivals,
                            seg_trends=seg_trends, rival_trends=rival_trends, seg_laps=seg_laps,
                            race_ticks=race_ticks, race_class=race_class, race_max=segment_race.MAX_SEGMENTS,
                            elev_loss_m=elev_loss_m, uplift=None if friend else _uplift.page(get_db(), activity, streams),
@@ -964,6 +972,22 @@ def _recording(row, label, t0):
         track_t = [round((offset + span * k / max(1, len(track) - 1)) / 60, 2) for k in range(len(track))]
     return {'label': label, 'source': source_label(row), 'row': row, 'start': start, 'offset': offset, 'gps_points': len(coords),
             'coords': track, 'coord_t': track_t, 'series': series, 'streams': sorted(k for k in streams if k not in ('latlng', 'altitudeGround', 'altitudeRecorded'))}
+
+
+@bp.route('/<rid>/together/<other>')
+def compare_together(rid, other):
+    """An activity done with someone (services/together.py) side by side with theirs: both tracks on one map, the stretches together drawn
+    bold, and each one's speed (or pace) and heart rate along them on one clock, with their numbers over those stretches."""
+    from services import together
+    data = together.side_by_side(get_db(), rid, other)
+    if not data:
+        abort(404)
+    everyone = whose.colours()
+    for p in data['people']:
+        p['colour'] = whose.colour_of(p['rider_id'], everyone)
+    activity = query_db('SELECT id, name, sportType, startDateLocal FROM Activity WHERE id=?', [rid], one=True)
+    shared = sum(s['secs'] for s in data['stretches'])
+    return render_template('together.html', activity=activity, t=data, shared_text=together.when_text(shared))
 
 
 @bp.route('/<rid>/duplicate')

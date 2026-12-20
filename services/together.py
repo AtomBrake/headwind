@@ -1,6 +1,9 @@
 """Activities done together: two athletes' activities of the same sport family that were in the same place at the same time, found from
 their GPS tracks, not the day. Shown on the activity page under the title ("With Sam", and "Together for 1 h 10 of 2 h 05" when only part
 of it was), with their faces beside it, as a stack of faces on the activity lists, and in GET /api/v1/activities/<id> and the list's items for the apps.
+Their tracks are drawn on its map in their colours (tracks(), services/whose.colours), and side_by_side() gives the compare view
+(routes/activities.compare_together, GET /api/v1/activities/<id>/together/<other>): where the stretches together start and end, worked
+out again from the tracks, and each one's speed and heart rate along them on one clock.
 
 Who: any two athletes this Headwind shows (the owner and friends' athletes, whose.SHOWN_RIDERS_SQL); a leftover athlete's activities are
 never compared. Only what a friend shares is here at all, so a ride they stop sharing goes at the next sync and its pairs with it.
@@ -342,7 +345,7 @@ def fill(db, on_batch=None):
 
 # ---------- reading ----------
 
-def _when_text(secs):
+def when_text(secs):
     """'1 h 10', '30 min'."""
     m = int(round((secs or 0) / 60))
     h, m = divmod(m, 60)
@@ -353,7 +356,7 @@ def text(shared_s, own_s):
     """'Together for 1 h 10 of 2 h 05', or None when that's all of it (or near enough, WHOLE): then "With Sam" says it."""
     if not own_s or shared_s >= WHOLE * own_s:
         return None
-    return f'Together for {_when_text(shared_s)} of {_when_text(own_s)}'
+    return f'Together for {when_text(shared_s)} of {when_text(own_s)}'
 
 
 def for_activity(db, act_id, own_s=None):
@@ -380,6 +383,18 @@ def for_activity(db, act_id, own_s=None):
              'shared_s': r[1], 'shared_m': r[2], 'text': text(r[1], own_s)} for r in rows]
 
 
+def tracks(db, ids):
+    """{activity id: [[lat, lng]]}, at most TRACK_POINTS each: the tracks of the activities this one was done with, drawn on its map."""
+    from services import duplicates
+    out = {}
+    for aid, row in _streams_of(db, [str(i) for i in ids]).items():
+        tr = duplicates._timed_track(row)
+        if tr:
+            keep = max(1, -(-len(tr[1]) // TRACK_POINTS))
+            out[str(aid)] = [[round(p[0], 6), round(p[1], 6)] for p in tr[1][::keep]]
+    return out
+
+
 def by_activity(db):
     """{activity id: [{rider_id, name, avatar}]} for every activity done with someone: what the lists' rows show, read once a request."""
     from services.whose import SHOWN_RIDERS_SQL
@@ -392,3 +407,133 @@ def by_activity(db):
         if not any(p['rider_id'] == rid for p in people):
             people.append({'rider_id': rid, 'name': name, 'avatar': avatar})
     return out
+
+
+# ---------- side by side (the compare view) ----------
+
+SERIES_POINTS = 600         # the compare view's charts: at most this many moments...
+SERIES_STEP_S = 5           # ...this far apart at least
+SPEED_WINDOW_S = 30         # speed at a moment: the distance gone in this long round it
+TRACK_POINTS = 1500         # each track on the map: at most this many points
+EDGE_S = 60                 # the charts start this long before the first stretch together and end this long after the last
+
+
+def _value_at(times, values, t):
+    """A stream's value at second t: between the samples either side when they are at most GAP_S apart, else the nearest within GAP_S / 2;
+    None when it wasn't recording then."""
+    i = bisect.bisect_left(times, t)
+    if i < len(times) and times[i] == t:
+        return values[i]
+    if 0 < i < len(times) and times[i] - times[i - 1] <= GAP_S:
+        f = (t - times[i - 1]) / (times[i] - times[i - 1])
+        return values[i - 1] + (values[i] - values[i - 1]) * f
+    near = [k for k in (i - 1, i) if 0 <= k < len(times) and abs(times[k] - t) <= GAP_S / 2]
+    return values[min(near, key=lambda k: abs(times[k] - t))] if near else None
+
+
+def _stream(row, key):
+    """(times, values) of one stream, the samples with both, or None."""
+    import json
+    try:
+        st = json.loads(row['streams']) if row['streams'] else {}
+        t, v = ((st.get(k) or {}).get('data') or [] for k in ('time', key))
+    except (ValueError, TypeError, AttributeError):
+        return None
+    pts = [(x, y) for x, y in zip(t, v) if x is not None and y is not None]
+    return ([x for x, _ in pts], [y for _, y in pts]) if len(pts) > 1 else None
+
+
+def _along(track, dist):
+    """Metres along a timed track at each of its points: its distance stream when that has one for each point (_dist_of), else along the
+    points. Never going back (GPS wander, a gap in the stream)."""
+    times, points = track
+    if dist and len(dist) == len(times):
+        out, last = [], 0.0
+        for d in dist:
+            last = max(last, d if d is not None else last)
+            out.append(last)
+        return out
+    out = [0.0]
+    for k in range(1, len(points)):
+        out.append(out[-1] + _dist_m(points[k - 1], points[k]))
+    return out
+
+
+def _speed_at(times, along, t):
+    d1, d0 = _value_at(times, along, t + SPEED_WINDOW_S / 2), _value_at(times, along, t - SPEED_WINDOW_S / 2)
+    return None if d0 is None or d1 is None else max(0.0, (d1 - d0) / SPEED_WINDOW_S)
+
+
+def _local_secs(row):
+    """Seconds into the local day the activity started at, for the compare view's clock."""
+    s = str(row['startDateLocal'] or row['startDate'] or '')
+    try:
+        h, m, sec = (int(float(x)) for x in s[11:19].split(':'))
+        return h * 3600 + m * 60 + sec
+    except ValueError:
+        return 0
+
+
+def side_by_side(db, act_id, other_id):
+    """Two activities done together, for the compare view (routes/activities.together, GET /api/v1/activities/<id>/together/<other>):
+    {'stretches': [{'from_s', 'to_s', 'secs'}], 'clock_s', 'grid': [seconds], 'style', 'people': [this activity's athlete, the other's]},
+    every second on this activity's clock (0 at its start; clock_s is that start's second of the local day). Each person:
+    {activity_id, activity_name, sport, rider_id, name, avatar, track [[lat, lng]], track_s [seconds], speed [m/s or None at each grid
+    moment], hr [bpm or None] or None without a heart rate, and over the stretches together: dist_m, secs, avg_mps, avg_hr, max_hr}. None
+    when the two weren't found together (RodeWith), either athlete isn't shown here, or a track has gone."""
+    from services import duplicates, sports
+    from services.whose import SHOWN_RIDERS_SQL
+    act_id, other_id = str(act_id), str(other_id)
+    if not db.execute(f'''SELECT 1 FROM RodeWith w JOIN Activity a ON a.id = w.activityId JOIN Activity o ON o.id = w.otherActivityId
+                          WHERE w.activityId=? AND w.otherActivityId=? AND a.riderId IN {SHOWN_RIDERS_SQL} AND o.riderId IN {SHOWN_RIDERS_SQL}''',
+                      [act_id, other_id]).fetchone():
+        return None
+    got = _streams_of(db, [act_id, other_id])
+    a_row, b_row = got.get(act_id), got.get(other_id)
+    if not a_row or not b_row:
+        return None
+    sa, sb = duplicates.span(a_row), duplicates.span(b_row)
+    a, b = duplicates._timed_track(a_row), duplicates._timed_track(b_row)
+    if not sa or not sb or not a or not b:
+        return None
+    offset = (sb[0] - sa[0]).total_seconds()
+    first, last = max(sa[0], sb[0]), min(sa[1], sb[1])
+    start_s, end_s = (first - sa[0]).total_seconds(), (last - sa[0]).total_seconds()
+    found = stretches(a, b, offset, start_s, end_s)
+    if not found:
+        return None
+    lo, hi = max(start_s, found[0][0] - EDGE_S), min(end_s, found[-1][1] + EDGE_S)
+    step = max(SERIES_STEP_S, -(-(hi - lo) // SERIES_POINTS))
+    grid = []
+    t = lo
+    while t <= hi:
+        grid.append(int(t))
+        t += step
+    windows = [(f, l) for f, l, _ in found]
+
+    def person(row, track, off):
+        times = [x + off for x in track[0]]
+        along = _along(track, _dist_of(row))
+        hr = _stream(row, 'heartrate')
+        hr_t = [x + off for x in hr[0]] if hr else None
+        speed = [_speed_at(times, along, s) for s in grid]
+        hr_at = [_value_at(hr_t, hr[1], s) for s in grid] if hr else None
+        dist_m = _metres_in(track, _dist_of(row), windows, off)
+        secs = sum(l - f for f, l in windows)
+        inside = [s for s in grid if any(f <= s <= l for f, l in windows)]
+        hrs = [v for v in ((_value_at(hr_t, hr[1], s) for s in inside) if hr else ()) if v]
+        peak = [v for x, v in zip(hr_t, hr[1]) if v and any(f <= x <= l for f, l in windows)] if hr else []
+        keep = max(1, -(-len(times) // TRACK_POINTS))
+        info = db.execute('SELECT a.name, a.sportType, a.riderId, r.name, r.avatarPath FROM Activity a LEFT JOIN Rider r ON r.id = a.riderId '
+                          'WHERE a.id=?', [row['id']]).fetchone()
+        return {'activity_id': str(row['id']), 'activity_name': info[0] or sports.label(info[1]), 'sport': info[1], 'rider_id': info[2],
+                'name': info[3], 'avatar': info[4],
+                'track': [[round(p[0], 6), round(p[1], 6)] for p in track[1][::keep]], 'track_s': [round(x) for x in times[::keep]],
+                'speed': [round(v, 2) if v is not None else None for v in speed],
+                'hr': [round(v) if v is not None else None for v in hr_at] if hr else None,
+                'dist_m': round(dist_m), 'secs': int(secs), 'avg_mps': round(dist_m / secs, 3) if secs else None,
+                'avg_hr': round(sum(hrs) / len(hrs)) if hrs else None, 'max_hr': round(max(peak)) if peak else None}
+
+    return {'stretches': [{'from_s': int(f), 'to_s': int(l), 'secs': int(n)} for f, l, n in found], 'clock_s': _local_secs(a_row),
+            'grid': grid, 'style': sports.rate_style(a_row['sportType']),
+            'people': [person(a_row, a, 0), person(b_row, b, offset)]}

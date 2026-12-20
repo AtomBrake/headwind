@@ -69,7 +69,8 @@
 
 {% block content %}
 {% if rode_with %}{# who it was done with (services/together.py): here rather than in the title, which is one line cut short on a phone #}
-<p class="with-line">With {% for w in rode_with %}<a href="{{ url_for('activities.detail', rid=w.activity_id) }}">{{ w.name }}</a>{% if w.text %} ({{ w.text | lower }}){% endif %}{{ ' and ' if loop.revindex == 2 else ', ' if not loop.last }}{% endfor %}</p>
+<p class="with-line">With {% for w in rode_with %}{% if with_tracks %}<span class="with-dot" style="background:var({{ w.colour }})" title="{{ w.name }}'s track on the map"></span>{% endif %}<a href="{{ url_for('activities.detail', rid=w.activity_id) }}">{{ w.name }}</a>{% if w.text %} ({{ w.text | lower }}){% endif %}{{ ' and ' if loop.revindex == 2 else ', ' if not loop.last }}{% endfor %}
+  · {{ 'Compare with' if rode_with | length > 1 else 'Compare' }} {% for w in rode_with %}<a href="{{ url_for('activities.compare_together', rid=activity.id, other=w.activity_id) }}">{{ 'speed and heart rate' if loop.length == 1 else w.name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
 {% endif %}
 
 {% if not friend and activity.flagReason and not activity.flagDismissed %}
@@ -1118,6 +1119,7 @@
   'coordsFromStream': coords_from_stream | default(false), 'zwiftWorld': zwift_world,
   'windDir': activity.weatherWindDir, 'windKph': activity.weatherWindKph, 'charts': charts, 'chartAxes': chart_axes, 'pauses': chart_pauses,
   'sensors': {'series': phone_sensors.series, 'track': phone_sensors.track or [], 'pocket': phone_sensors.mount == 'pocket'} if phone_sensors else none,
-  'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photo_pins} | tojson }}</script>
+  'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photo_pins,
+  'trackColour': track_colour, 'withTracks': with_tracks} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/activity.js') }}"></script>
 {% endblock %}

@@ -90,6 +90,46 @@ def rider_id():
     return owner_rider_id()
 
 
+# Each person keeps one colour wherever several are drawn (the heatmap, an activity done together and its compare view): the owner the
+# accent, everyone else the next of these along, in people()'s order
+PERSON_COLOURS = ('--c-blue', '--c-green', '--c-pink', '--c-yellow', '--c-violet', '--c-teal', '--c-sky', '--c-lime', '--c-purple', '--c-red')
+_WITH_LINE = f'FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id WHERE t.line IS NOT NULL AND {shown("a.riderId")}'
+
+
+def people():
+    """The athletes whose tracks can be drawn, each with their colour: the request's own rider first, then friends (their activities came in
+    by friend sync), each but the first only once they have a line to draw. [{id, name, isDefault, isFriend, colour}]"""
+    _in_request()
+    everyone = colours()
+    rows = query_db(f'''
+        SELECT r.id, r.name, r.isDefault, f.id IS NOT NULL AS isFriend
+        FROM Rider r LEFT JOIN Friend f ON f.riderId = r.id
+        WHERE r.id = ? OR EXISTS (SELECT 1 {_WITH_LINE} AND a.riderId = r.id)
+        ORDER BY isFriend, r.isDefault DESC, r.name COLLATE NOCASE
+    ''', [rider_id()])
+    return [dict(r, colour=everyone.get(r['id'], '--c-grey')) for r in rows]
+
+
+def colours():
+    """{rider id: colour} for everyone shown, a line drawn yet or not, so nobody's changes as tracks arrive: the owner the accent, the
+    friends' athletes the next of PERSON_COLOURS in turn, by name."""
+    rows = query_db(f'''SELECT r.id, r.isDefault FROM Rider r LEFT JOIN Friend f ON f.riderId = r.id WHERE {shown("r.id")}
+                       ORDER BY f.id IS NOT NULL, r.isDefault DESC, r.name COLLATE NOCASE, r.id''')
+    out, n = {}, 0
+    for r in rows:
+        if r['isDefault']:
+            out[r['id']] = '--accent'
+        else:
+            out[r['id']] = PERSON_COLOURS[n % len(PERSON_COLOURS)]
+            n += 1
+    return out
+
+
+def colour_of(rider_id_, everyone=None):
+    """A rider's colour (people()): '--accent' for the owner, '--c-grey' for anyone not shown. everyone: colours(), read once a request."""
+    return (everyone if everyone is not None else colours()).get(rider_id_, '--c-grey')
+
+
 def rider():
     """rider_id()'s Rider row, or None."""
     rid = rider_id()

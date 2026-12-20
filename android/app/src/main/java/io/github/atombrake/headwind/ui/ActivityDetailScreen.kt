@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
@@ -95,6 +97,12 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     var opened by remember(item.id) { mutableStateOf<ActivityItem?>(null) }
     opened?.let { other ->
         ActivityDetailScreen(other, onBack = { opened = null }, onDeleted = { opened = null })
+        return
+    }
+    // ...or the two side by side (api 11), from its Compare
+    var comparing by remember(item.id) { mutableStateOf<ActivityDetail.DoneWith?>(null) }
+    comparing?.let { other ->
+        TogetherScreen(item.id, other, onBack = { comparing = null })
         return
     }
     val session = LocalSession.current
@@ -187,6 +195,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                 onOpenWith = { w ->
                     opened = ActivityItem(id = w.activityId, sport = detail?.sport, date = detail?.date ?: item.date, rider = w.rider, own = w.own)
                 },
+                onCompare = { comparing = it },
                 onAnswer = { finding, answer -> if (answer.confirm == null) sendAnswer(finding, answer) else asking = finding to answer },
             )
         }
@@ -275,6 +284,7 @@ private fun ActivityBody(
     onMovePhoto: (Int, Int) -> Unit,
     onRefresh: () -> Unit,
     onOpenWith: (ActivityDetail.DoneWith) -> Unit,
+    onCompare: (ActivityDetail.DoneWith) -> Unit,
     onAnswer: (Finding, Finding.Answer) -> Unit,
 ) {
     val own = detail.own ?: item.isOwn
@@ -290,8 +300,15 @@ private fun ActivityBody(
             CardContent("Done together") {
                 people.forEach { w ->
                     Column(Modifier.fillMaxWidth().clickable { onOpenWith(w) }.padding(vertical = 4.dp)) {
-                        Text("With ${w.rider ?: "a friend"}", style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(PersonColour.of(w.colour, MaterialTheme.colorScheme.primary)))
+                            Text("  With ${w.rider ?: "a friend"}", style = MaterialTheme.typography.titleSmall)
+                        }
                         w.text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    TextButton(onClick = { onCompare(w) }, Modifier.testTag("with-compare")) {
+                        Text(if (people.size == 1) "Compare speed and heart rate" else "Compare with ${w.rider ?: "them"}")
                     }
                 }
             }
@@ -300,7 +317,8 @@ private fun ActivityBody(
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {
             ZwiftActivityMap(detail, session)
         } else if (detail.track.orEmpty().size > 1) {
-            ActivityMap(detail.track.orEmpty())
+            ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
+                detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) })
         } else {
             EmptyPanel("No map available", "This activity has no recorded route.")
         }
@@ -427,8 +445,9 @@ private fun ActivityBody(
     }
 }
 
+/** An activity's track in its athlete's colour, with those it was done with as beads in theirs over it (api 11). */
 @Composable
-private fun ActivityMap(track: List<List<Double>>) {
+internal fun ActivityMap(track: List<List<Double>>, colour: Color = Color(0xFF2373D2), others: List<Pair<List<List<Double>>, Color>> = emptyList()) {
     androidx.compose.runtime.DisposableEffect(Unit) {
         Configuration.getInstance().userAgentValue = "Headwind Android (https://github.com/AtomBrake/headwind)"
         onDispose { }
@@ -446,9 +465,19 @@ private fun ActivityMap(track: List<List<Double>>) {
                 setMultiTouchControls(true)
                 overlays.add(Polyline().apply {
                     setPoints(points)
-                    outlinePaint.color = android.graphics.Color.rgb(35, 115, 210)
+                    outlinePaint.color = colour.toArgb()
                     outlinePaint.strokeWidth = 7f
                 })
+                others.forEach { (line, c) ->
+                    overlays.add(Polyline().apply {
+                        setPoints(line.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null })
+                        outlinePaint.color = c.toArgb()
+                        outlinePaint.strokeWidth = 9f
+                        outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                        outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+                        outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f, 20f), 0f)
+                    })
+                }
                 if (points.size > 1) {
                     val north = points.maxOf { it.latitude }
                     val south = points.minOf { it.latitude }

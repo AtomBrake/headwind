@@ -26,7 +26,7 @@ struct ActivityDetailView: View {
                 VStack(spacing: 16) {
                     if !own { FriendNote(detail: d, item: item) }
                     if let people = d.with, !people.isEmpty {                   // who it was done with, under the title on the web
-                        WithCard(people: people, sport: d.sport, date: d.date ?? item.date)
+                        WithCard(activityId: item.id, people: people, sport: d.sport, date: d.date ?? item.date)
                     }
                     ForEach((d.findings ?? []).filter(\.waiting)) { finding in       // a question, at the top as on the web
                         FindingCard(finding: finding, path: path, units: session.units) { _ in await load() }
@@ -37,7 +37,7 @@ struct ActivityDetailView: View {
                             if let world = d.zwiftWorld {
                                 ZwiftTrackMap(track: track, world: world, photos: pinned) { mapPhoto = $0 }
                             } else {
-                                TrackMap(track: track, photos: pinned) { mapPhoto = $0 }
+                                TrackMap(track: track, colour: PersonColour.color(d.trackColour), others: d.with ?? [], photos: pinned) { mapPhoto = $0 }
                             }
                         }
                             .frame(height: 260)
@@ -370,6 +370,10 @@ struct PRBadge: View {
 
 private struct TrackMap: View {
     var track: [[Double]]
+    /// Its athlete's colour (PersonColour): the accent for the phone's own.
+    var colour: Color = .accentColor
+    /// Who it was done with: each one's track as beads in their colour over this one, which shows through where they were together.
+    var others: [ActivityDetail.Companion] = []
     /// The photos placed on the map (services/photos.place), each a pin of its thumbnail that opens it.
     var photos: [ActivityDetail.Photo] = []
     var open: (ActivityDetail.Photo) -> Void = { _ in }
@@ -381,7 +385,11 @@ private struct TrackMap: View {
     var body: some View {
         Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
             MapPolyline(coordinates: coordinates)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                .stroke(colour, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            ForEach(others.filter { ($0.track?.count ?? 0) > 1 }) { w in
+                MapPolyline(coordinates: (w.track ?? []).compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil })
+                    .stroke(PersonColour.color(w.colour), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [1, 9]))
+            }
             ForEach(photos) { photo in
                 if let at = photo.coordinate {
                     Annotation(photo.caption ?? "", coordinate: at, anchor: .center) {

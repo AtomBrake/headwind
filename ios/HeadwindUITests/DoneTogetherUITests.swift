@@ -1,7 +1,7 @@
 import XCTest
 
-/// End-to-end: an activity done with friends says who on its screen ("With Sam", and how long together when it was only part of it), a row
-/// opens the friend's activity, which says it was done with you, and the list says "with Sam" (api 10). Needs a running server with a friend's
+/// End-to-end: an activity done with friends says who on its screen ("With Sam", and how long together when it was only part of it), its
+/// Compare shows the two side by side (api 11), a row opens the friend's activity, which says it was done with you, and the list says "with Sam" (api 10). Needs a running server with a friend's
 /// activity found together with one of yours for only part of it, and a device token:
 ///
 ///     TEST_RUNNER_HW_SERVER=http://localhost:5161 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_WITH_ACTIVITY="Saved by Rob" \
@@ -39,11 +39,21 @@ final class DoneTogetherUITests: XCTestCase {
                       "No 'Together for … of …' for an activity done together for part of it")
         snapshot(app, "2-with")
 
+        // Compare (api 11): the two side by side, the time together and their numbers
+        let compare = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Compare'")).firstMatch
+        XCTAssertTrue(compare.exists, "No Compare under who it was done with")
+        compare.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Together for'")).firstMatch.waitForExistence(timeout: 10),
+                      "The compare screen didn't open")
+        XCTAssertTrue(app.staticTexts["Avg heart rate"].exists && app.staticTexts["Distance"].exists, "The compare screen has no numbers")
+        snapshot(app, "3-compare")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
         with.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'synced from their instance'")).firstMatch.waitForExistence(timeout: 10),
                       "\(friend)'s activity didn't open")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'With '")).firstMatch.exists,
                       "\(friend)'s activity doesn't say who it was done with")
-        snapshot(app, "3-theirs")
+        snapshot(app, "4-theirs")
     }
 }

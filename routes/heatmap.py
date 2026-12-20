@@ -17,14 +17,8 @@ _WITH_LINE = f'FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id WHERE
 
 
 def _people():
-    """Whose lines the heatmap can show: the request's own rider (whose.rider_id: the owner) first, then friends (their activities came in
-    by friend sync, routes/friends.py), each but the first only once they have a line to draw."""
-    return query_db(f'''
-        SELECT r.id, r.name, r.isDefault, f.id IS NOT NULL AS isFriend
-        FROM Rider r LEFT JOIN Friend f ON f.riderId = r.id
-        WHERE r.id = ? OR EXISTS (SELECT 1 {_WITH_LINE} AND a.riderId = r.id)
-        ORDER BY isFriend, r.isDefault DESC, r.name COLLATE NOCASE
-    ''', [whose.rider_id()])
+    """Whose lines the heatmap can show, each with their colour (whose.people)."""
+    return whose.people()
 
 
 def _who_sql(who):
@@ -56,7 +50,7 @@ def index():
                            has_virtual=has_virtual,
                            zwift_worlds={w['slug']: zwift.for_page(w) for w in zwift.WORLDS},
                            zwift_credit=zwift.CREDIT,
-                           people=[dict(p) for p in _people()])
+                           people=_people())
 
 
 @bp.route('/heatmap/tile/<int:z>/<int:x>/<int:y>')
