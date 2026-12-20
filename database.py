@@ -167,7 +167,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
                  'movingTimePausedDone', 'bestEffortsCleanDone', 'sensorTopSpeedDone', 'mmDistancesDone', 'stravaManualDone', 'sanityAllSportsDone',
                  'liveParkedFixDone', 'strandedParkedFixDone', 'segmentClimbFloorDone', 'ebikeSportDone', 'segmentStopsDone',
                  'segmentRouteDone', 'segmentLapsDone', 'dupMatchFixDone')
-_REPAIR_FLAGS = _STEP_1_FLAGS + ('bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone')
+_REPAIR_FLAGS = _STEP_1_FLAGS + ('bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1166,6 +1166,16 @@ def _every_start(db):
                   f"{'are' if ne != 1 else 'is'} listed under Activities that look wrong on the dashboard, to delete." if ne else ''))
         _tasks.record(db, 'startup:dup_matching', 'Duplicates checked again', msg.strip())
         db.commit()
+    from services.duplicates import repair_app_routes
+    res = repair_app_routes(db)
+    if res['ran'] and res['swapped']:
+        n = len(res['swapped'])
+        names = {r[0]: r[1] for r in db.execute(f"SELECT id, name FROM Activity WHERE id IN ({','.join('?' * n)})", [k for k, _ in res['swapped']])}
+        _tasks.record(db, 'startup:app_routes', 'Zwift rides kept with their route',
+                      f"{n} Zwift ride{'s' if n != 1 else ''} (or other app's) merged before 0.7.11 kept the watch's copy, with no map, in place of "
+                      f"the app's recording with its route. The app's {'are' if n != 1 else 'is'} kept now, and the watch's set aside, where you can "
+                      "swap it back: " + '; '.join(names.get(k) or k for k, _ in res['swapped'][:5]) + ('…' if n > 5 else '') + '.')
+        db.commit()
     from services.segments import regroup as _regroup_segments
     res = _regroup_segments(db)
     if res.get('ran') and db.execute('SELECT 1 FROM Segment LIMIT 1').fetchone():
@@ -2045,6 +2055,16 @@ def _step_43(db):
     together.ensure_schema(db)
 
 
+def _step_44(db):
+    """Settings.appRouteFixDone: the flag of the once-only repair that keeps Zwift's recording, with its route, where a merge from before 0.7.11
+    kept the watch's copy with none (services/duplicates.repair_app_routes). Set done where there are no activities to repair."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'appRouteFixDone' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN appRouteFixDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET appRouteFixDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2130,6 +2150,7 @@ STEPS = (
     (_step_41, False),
     (_step_42, False),
     (_step_43, False),
+    (_step_44, False),
 )
 LATEST = len(STEPS)
 

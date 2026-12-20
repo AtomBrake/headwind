@@ -770,8 +770,9 @@ def _restore(db, dup_id):
     return d, row
 
 
-def swap(db, dup_id):
-    """Make the parked recording the main one; the current main one is parked in its place. Returns the new main id (or None)."""
+def swap(db, dup_id, reason=CHOSEN):
+    """Make the parked recording the main one; the current main one is parked in its place, with reason (the rider's choice, unless a repair
+    decided it: repair_app_routes). Returns the new main id (or None)."""
     d = db.execute('SELECT * FROM ActivityDuplicate WHERE id=?', [dup_id]).fetchone()
     if not d or d['status'] != 'parked':
         return None
@@ -782,7 +783,7 @@ def swap(db, dup_id):
     db.execute('DELETE FROM ActivityDuplicate WHERE id=?', [dup_id])
     _insert_row(db, row)                                # live first: park() hands the bike, kit, commute, notes and photos to the one kept
     if db.execute('SELECT 1 FROM Activity WHERE id=?', [old_primary]).fetchone():
-        park(db, old_primary, dup_id, CHOSEN)
+        park(db, old_primary, dup_id, reason)
     others = db.execute("SELECT id FROM ActivityDuplicate WHERE primaryId=? AND id<>?", [old_primary, old_primary]).fetchall()
     for o in others:                                    # anything else parked under the old main now hangs off the new one
         db.execute('UPDATE ActivityDuplicate SET primaryId=? WHERE id=?', [dup_id, o['id']])
@@ -988,6 +989,43 @@ def recheck_matching(db):
     if merged:
         log.warning('Duplicates: %d more found by the new rules: %s', len(merged), ', '.join(f'kept {k}, set aside {p}' for k, p in merged))
     return {'ran': True, 'back': back, 'merged': merged, 'empty': empty}
+
+
+def repair_app_routes(db):
+    """Run once (Settings.appRouteFixDone): merges made before _app_beats_watch (0.7.11) were decided on quality alone, and a watch's Garmin
+    copy of a Zwift ride, with no track, beat Zwift's own (Strava's, a file's) and its route on Garmin's +40. Nothing decided them again. Each
+    virtual copy set aside behind a virtual activity with no track is put to _app_beats_watch now, and swapped in where it wins: its row as it
+    was set aside, the bike, kit, commute, notes, photos and the better name carried over (swap, park). A copy the rider set aside (CHOSEN)
+    stays where it is. Friends' activities are left alone. Commits. Returns {'ran', 'swapped': [(kept now, set aside now)]}."""
+    ensure_schema(db)
+    s = db.execute('SELECT appRouteFixDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['appRouteFixDone']:
+        return {'ran': False, 'swapped': []}
+    friends = 'SELECT riderId FROM Friend WHERE riderId IS NOT NULL'
+    pairs = db.execute(f"""SELECT d.id, d.primaryId FROM ActivityDuplicate d JOIN Activity a ON a.id = d.primaryId
+                            WHERE d.status='parked' AND COALESCE(d.reason, '') <> ? AND lower(a.sportType) LIKE '%virtual%'
+                            AND lower(COALESCE(d.sportType, '')) LIKE '%virtual%' AND a.riderId NOT IN ({friends})
+                            ORDER BY d.parkedAt""", [CHOSEN]).fetchall()
+    swapped = []
+    for p in pairs:                                     # one at a time: rowJson is a whole activity with its streams
+        d = db.execute("SELECT primaryId, rowJson, streams FROM ActivityDuplicate WHERE id=? AND status='parked'", [p['id']]).fetchone()
+        kept = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [d['primaryId']]).fetchone() if d else None
+        if not kept or _gps_points(kept) > 0:           # moved behind another by an earlier swap, or the one kept has the route
+            continue
+        try:
+            row = _streams.together(d['rowJson'], d['streams'])
+        except (TypeError, ValueError):
+            continue
+        won = _app_beats_watch(kept, row) if row else None
+        if not won or won[0] is not row:
+            continue
+        if swap(db, p['id'], won[2]):
+            swapped.append((p['id'], kept['id']))
+    db.execute('UPDATE Settings SET appRouteFixDone=1 WHERE id=1')
+    db.commit()
+    for a, b in swapped:
+        log.warning('Duplicates: %s, the app\'s recording with the route, now kept in place of %s', a, b)
+    return {'ran': True, 'swapped': swapped}
 
 
 def recheck_workouts(db):
