@@ -108,7 +108,7 @@ def test_the_lists_and_the_dashboard_count_only_what_waits(db):
 def test_a_change_to_the_heights_looks_again_at_an_uplift_day_and_the_limits(db, monkeypatch):
     add_activity(db, 'a')
     seen = []
-    monkeypatch.setattr('services.uplift.note', lambda d, aid: seen.append(('uplift', aid)))
+    monkeypatch.setattr('services.checks.uplift.note', lambda d, aid: seen.append(('uplift', aid)))
     monkeypatch.setattr('services.sanity.flag', lambda d, aid: seen.append(('sanity', aid)))
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda d, aid: seen.append(('derived', aid)))
     checks.changed(db, 'a', {'heights'})

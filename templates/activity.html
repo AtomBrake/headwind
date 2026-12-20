@@ -92,8 +92,7 @@
 </div>
 {% endif %}
 
-{% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks); first, as fixing a climb looks for an uplift day again #}
-{% if uplift and uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# "An uplift day?": a question to answer, so at the top with the other warnings #}
+{% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): a climb against the map, an uplift day #}
 
 {% if friend %}
 <div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">
@@ -419,7 +418,7 @@
 
 </div>
 
-{% if uplift and not uplift.suggest %}{% include '_uplift.html' %}{% endif %}{# a bike park or ski day: its lifts left out, and its runs (services/uplift.py); the question is at the top #}
+{% if uplift and not uplift.waiting %}{% include '_uplift.html' %}{% endif %}{# a bike park or ski day: its lifts left out, and its runs (services/uplift.py); the question is in To check #}
 {% include '_changes.html' %}{# Changes: what the checks changed and what was answered, each to undo; the questions are at the top #}
 
 <!-- Weather -->

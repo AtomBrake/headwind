@@ -51,7 +51,7 @@ def _track_summaries(app):
     """Once after start-up: the track summaries (services/tracks.py) of activities that have none, so the heatmap and the first new segment don't
     wait for them. After an upgrade that is every activity, reading each one's streams once; after that, only what arrived without one. Then,
     in the same thread so they never write at once, the km best efforts rides saved before there were any lack (services/best_efforts.fill_km),
-    whether each ride and ski day might be an uplift day (services/uplift.fill), for the activity lists' filter, and which activities were
+    whether each ride and ski day might be an uplift day (services/checks/uplift.fill), for To check and the lists, and which activities were
     done together with a friend (services/together.fill)."""
     time.sleep(20)                              # let the app finish starting up
     try:
@@ -80,10 +80,11 @@ def _track_summaries(app):
                 tasks.finish(db, task_id, f"Worked out for {n:,} ride{'' if n == 1 else 's'}: 5 to 160 km, shown when the units are metric")
     except Exception as e:
         log.warning('Best efforts in km: %s', e)
-    try:                                        # then which rides and ski days might be uplift days (services/uplift.py): every one after the
-        with app.app_context():                 # update that brought them, after that only what a list's filter hasn't already looked at
+    try:                                        # then which rides and ski days might be uplift days (services/checks/uplift.py): every one
+        with app.app_context():                 # after a new VERSION, after that only what a list's filter hasn't already looked at
             from database import get_db
-            from services import tasks, uplift
+            from services import checks, tasks
+            from services.checks import uplift
             db = get_db()
             todo = uplift.missing(db)
             if todo:
@@ -91,7 +92,7 @@ def _track_summaries(app):
                 tasks.progress(db, task_id, 0, todo)
                 db.commit()
                 uplift.fill(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
-                n = db.execute('SELECT COUNT(*) FROM UpliftGuess g JOIN Activity a ON a.id = g.activityId WHERE ' + uplift.maybe_sql()).fetchone()[0]
+                n = db.execute(f"SELECT COUNT(*) FROM Activity a WHERE {checks.open_sql('a', uplift.KIND)}").fetchone()[0]
                 tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} looked at: {n:,} might be uplift days")
     except Exception as e:
         log.warning('Uplift guesses: %s', e)

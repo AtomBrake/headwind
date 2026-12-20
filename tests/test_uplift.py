@@ -251,41 +251,61 @@ def test_changing_it_to_a_walk_puts_the_figures_back_first(app):
 
 # ---------- the activity page ----------
 
+COUNT = '/activities/park/checks/uplift/uplift'        # the uplift check's answers (routes/checks.answer)
+KEEP = '/activities/park/checks/uplift/keep'
+
+
 def test_the_page_offers_it_then_shows_the_runs_and_the_lifts(client, app):
-    page = client.get('/activities/park').get_data(as_text=True)
-    assert 'This looks like an uplift day' in page and 'Count it as an uplift day' in page
-    assert page.index('id="upliftCard"') < page.index('id="typeCard"')             # asked at the top, with the other warnings
-    r = client.post('/activities/park/uplift', data={'action': 'yes'})
+    page = client.get('/activities/park').get_data(as_text=True)          # worked out as the page asks: no pass has run yet
+    card = page[page.index('id="checksCard"'):]
+    assert 'id="check-uplift"' in card and 'This looks like an uplift day' in card and 'Count it as an uplift day' in card
+    assert 'form="answer-uplift-uplift"' in card and 'id="answer-uplift-uplift"' in card and 'Pick the lifts yourself' in card
+    assert page.index('id="checksCard"') < page.index('id="typeCard"')     # asked at the top, with the other warnings
+    assert 'id="upliftCard"' not in page                                   # not asked twice
+    r = client.post(COUNT)
     assert r.status_code == 302 and r.headers['Location'].endswith('/activities/park#upliftCard')
     page = client.get('/activities/park').get_data(as_text=True)
-    assert 'Uplift day' in page and 'upliftRuns' in page and 'Not an uplift day' in page
-    assert page.index('id="upliftCard"') > page.index('id="typeCard"')             # counted: the runs, further down
+    assert 'Uplift day' in page and 'upliftRuns' in page and 'Not an uplift day' in page and 'id="check-uplift"' not in page
+    assert page.index('id="upliftCard"') > page.index('id="typeCard"')     # counted: the runs, further down
+    assert 'Counted as an uplift day, the lifts left out' in page[page.index('id="changesCard"'):]
     with app.app_context():
         assert _row(database.get_db(), 'park')['uplift'] == 1
-    client.post('/activities/park/uplift', data={'action': 'no'})
+    client.post(KEEP)
     page = client.get('/activities/park').get_data(as_text=True)
     assert 'This looks like an uplift day' not in page and 'A bike park or uplift day?' in page     # not offered again, but still there to tick
+    with app.app_context():
+        assert _row(database.get_db(), 'park')['uplift'] == 0
 
 
 def test_the_athlete_picks_the_lifts(client, app):
     with app.app_context():
         found = uplift.climbs(_streams.load(database.get_db(), 'park'), 'Ride')
     first = found[0]
-    client.post('/activities/park/uplift', data={'action': 'save', 'lift': [f"{first['t0']}-{first['t1']}"]})
+    client.post(COUNT, data={'input': ['', f"{first['t0']}-{first['t1']}"]})      # the form's empty one, and the one tick
     with app.app_context():
         r = _row(database.get_db(), 'park')
-        assert json.loads(r['upliftSpans']) == [[first['t0'], first['t1']]]
+        assert r['uplift'] == 1 and json.loads(r['upliftSpans']) == [[first['t0'], first['t1']]]
+    client.post(COUNT, data={'input': ''})                                     # every lift unticked: counted, with none
+    with app.app_context():
+        r = _row(database.get_db(), 'park')
+        assert r['uplift'] == 1 and json.loads(r['upliftSpans']) == [] and r['distance'] == json.loads(r['upliftRaw'])['distance']
+    assert client.post(COUNT, data={'input': 'up-down'}).status_code == 409
 
 
 def test_the_dashboard_lists_the_ones_to_check(client, app):
+    from services import checks
+    from services.checks import uplift as check
     with app.app_context():
-        assert uplift.pending(database.get_db()) == 0                   # no guesses made yet: nothing to say
-        uplift.fill(database.get_db())
-        assert uplift.pending(database.get_db(), 1) == 1 and uplift.pending(database.get_db(), 2) == 0
+        assert checks.counts(database.get_db(), 1) == []                    # not worked out yet: nothing to say
+        check.fill(database.get_db())
+        assert [(c['kind'], c['n']) for c in checks.counts(database.get_db(), 1)] == [('uplift', 1)]
+        assert checks.counts(database.get_db(), 2) == []
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'Uplift days to check' in page and '1 activity climbed at lift or van speed' in page and 'uplift=maybe' in page
-    client.post('/activities/park/uplift', data={'action': 'no'})
-    assert 'Uplift days to check' not in client.get('/dashboard').get_data(as_text=True)
+    card = page[page.index('id="toCheck"'):]
+    assert 'data-kind="uplift"' in card and '1 activity climbed at lift or van speed' in card and 'check=uplift' in card
+    assert 'upliftCheck' not in page and 'Uplift days to check' not in page
+    client.post(KEEP)
+    assert 'id="toCheck"' not in client.get('/dashboard').get_data(as_text=True)
 
 
 def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
@@ -294,7 +314,7 @@ def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
 
 
 def test_the_runs_offer_a_segment_and_one_made_names_them(client, app):
-    client.post('/activities/park/uplift', data={'action': 'yes'})
+    client.post(COUNT)
     page = client.get('/activities/park').get_data(as_text=True)
     assert page.count('data-click="segmentFromRun(') == 3
     from services import segments
@@ -348,53 +368,87 @@ def _listed(client, query):
 
 
 def test_the_list_finds_the_days_that_might_be_uplift_days_then_the_counted_ones(client, app):
-    ids, html = _listed(client, 'uplift=maybe')                      # worked out as the list asked: no guesses were made yet
-    assert ids == {'park'} and 'Still looking' not in html
+    ids, html = _listed(client, 'check=uplift')                      # worked out as the list asked: no pass has run yet
+    assert ids == {'park'} and 'Still looking' not in html and "Rides and ski days with lift-like climbs" in html
     assert _listed(client, 'uplift=yes')[0] == set()
-    client.post('/activities/park/uplift', data={'action': 'yes'})
+    client.post(COUNT)
     ids, html = _listed(client, 'uplift=yes')
     assert ids == {'park'} and 'act-tag uplift' in html
-    assert _listed(client, 'uplift=maybe')[0] == set()               # answered: no longer a question
-    client.post('/activities/park/uplift', data={'action': 'no'})
-    assert _listed(client, 'uplift=maybe')[0] == set() and _listed(client, 'uplift=yes')[0] == set()
+    assert _listed(client, 'check=uplift')[0] == set()               # answered: no longer a question
+    assert _listed(client, 'check=fixed')[0] == {'park'}
+    client.post(KEEP)
+    assert _listed(client, 'check=uplift')[0] == set() and _listed(client, 'uplift=yes')[0] == set()
+    assert _listed(client, 'check=kept')[0] == {'park'}
 
 
-def test_a_guess_is_made_again_when_the_track_or_the_sport_changes(app):
+def test_the_old_link_goes_to_the_new_filter(client):
+    r = client.get('/activities?uplift=maybe&sort=distance')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/activities?check=uplift&sort=distance')
+    r = client.get('/dashboard?uplift=maybe')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/dashboard?check=uplift')
+    assert client.get('/activities?uplift=yes').status_code == 200                # a kind of activity, not a question: it stays
+
+
+def _check(db, aid):
+    from services import checks
+    r = checks.row(db, aid, 'uplift')
+    return r and (r['status'], r['version'] is not None)
+
+
+def test_a_day_is_worked_out_again_when_the_track_or_the_sport_changes(app):
+    from services import checks
+    from services.checks import uplift as check
     with app.app_context():
         db = database.get_db()
-        assert uplift.fill(db) == 0 and uplift.missing(db) == 0
-        maybe = lambda: {r[0] for r in db.execute(f'SELECT a.id FROM Activity a WHERE {uplift.maybe_sql()}')}
-        assert maybe() == {'park'}
-        _streams.save(db, 'park', build(TRAIL_RIDE))                 # new streams drop the guess
-        assert db.execute("SELECT COUNT(*) FROM UpliftGuess WHERE activityId='park'").fetchone()[0] == 0
-        uplift.fill(db)
-        assert maybe() == set()
+        assert check.fill(db) == 0 and check.missing(db) == 0
+        maybe = lambda: {r[0] for r in db.execute(f"SELECT a.id FROM Activity a WHERE {checks.open_sql('a', 'uplift')}")}
+        assert maybe() == {'park'} and _check(db, 'trail') == ('fine', True)
+        _streams.save(db, 'park', build(TRAIL_RIDE))                 # new streams: stale, so not asked until worked out again
+        assert _check(db, 'park') == ('open', False) and maybe() == set() and check.missing(db) == 1
+        check.fill(db)
+        assert maybe() == set() and _check(db, 'park') == ('fine', True)
         _streams.save(db, 'park', build([QUEUE, LIFT, RUN]))         # one lift: not a ride's uplift day, but a ski day's
-        uplift.fill(db)
+        check.fill(db)
         assert maybe() == set()
         db.execute("UPDATE Activity SET sportType='AlpineSki' WHERE id='park'")
-        assert maybe() == set() and uplift.missing(db) == 1          # worked out for another sport: doesn't count until made again
-        uplift.fill(db)
+        assert maybe() == set() and check.missing(db) == 1           # worked out for another sport: doesn't count until made again
+        check.fill(db)
         assert maybe() == {'park'}
         db.execute("UPDATE Activity SET sportType='Run' WHERE id='park'")
-        assert uplift.missing(db) == 0
-        uplift.fill(db)
-        assert db.execute("SELECT COUNT(*) FROM UpliftGuess WHERE activityId='park'").fetchone()[0] == 0
-        db.execute("DELETE FROM Activity WHERE id='trail'")
-        assert db.execute("SELECT COUNT(*) FROM UpliftGuess WHERE activityId='trail'").fetchone()[0] == 0
+        assert check.missing(db) == 0
+        check.fill(db)
+        assert _check(db, 'park') is None                            # a run has no uplift days to ask about
+        check.answer(db, 'trail', 1, 'keep')                         # an answer stands whatever the track does next
+        _streams.save(db, 'trail', build(UPLIFT_DAY))
+        check.fill(db)
+        assert _check(db, 'trail') == ('kept', True)
 
 
-def test_a_list_that_cant_wait_for_every_guess_says_so(client, app, monkeypatch):
+def test_a_new_version_works_every_unanswered_day_out_again(app, monkeypatch):
+    from services import checks
+    from services.checks import uplift as check
+    with app.app_context():
+        db = database.get_db()
+        check.fill(db)
+        check.answer(db, 'trail', 1, 'keep')
+        monkeypatch.setattr(check, 'VERSION', 2)
+        checks.ensure_schema(db)                                     # at the next start
+        assert _check(db, 'park') == ('open', False) and _check(db, 'trail') == ('kept', True)
+        assert check.missing(db) == 1 and check.fill(db) == 0 and _check(db, 'park') == ('open', True)
+
+
+def test_a_list_that_cant_wait_for_every_day_says_so(client, app, monkeypatch):
     from routes import dashboard
     monkeypatch.setattr(dashboard, 'UPLIFT_WAIT_S', 0)
-    ids, html = _listed(client, 'uplift=maybe')
+    ids, html = _listed(client, 'check=uplift')
     assert ids == set() and 'Still looking through 2 more activities' in html
 
 
 def test_a_new_activity_is_looked_at_as_it_arrives(app):
-    from services import ingest
+    from services import checks, ingest
     with app.app_context():
         db = database.get_db()
         add(db, 'park2', UPLIFT_DAY)
         ingest.after_ride_added(db, 'park2')
-        assert db.execute("SELECT suggest FROM UpliftGuess WHERE activityId='park2'").fetchone()[0] == 1
+        r = checks.row(db, 'park2', 'uplift')
+        assert r['status'] == 'open' and [c['lift'] for c in r['detail']['climbs']] == [True, True, True]

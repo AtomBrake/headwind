@@ -159,7 +159,9 @@ Every kind of check on an activity (`services/checks`, `docs/CHECKS-PLAN.md`) me
 
 - **The activity page's To check card** (`templates/_checks.html`), at the top in the warning colours: each finding waiting for an answer, with its title, its kind's own part (`templates/_check_<kind>.html`, the figures it needs), the words the phone apps show too, and its answers as buttons, the first the one suggested. An answer that changes something says so in `confirm`, which becomes the button's `data-confirm`.
 - **The activity page's Changes card** (`templates/_changes.html`), further down: what was changed and what was answered, newest first, the figures before and after in the athlete's units, and **Undo** on the change that can be undone.
-- **The dashboard's To check card**: one line for each kind with something waiting (`checks.counts`), each linking to the list filtered to it (`check=<kind>`).
+- **The dashboard's To check card**: one line for each kind with something waiting (`checks.counts`), each linking to the list filtered to it (`check=<kind>`). A filter's old name (`uplift=maybe`, `climb=check`) redirects to it (`activity_filters.OLD_ARGS`).
+- **An answer with an input** (the uplift day's lifts) puts its fields in the kind's own part, outside the answer's form, tied to it with `form="answer-<kind>-<answer>"`: each answer's form has that id. A field that can be sent with nothing ticked adds an empty hidden one of the same name, so "none" isn't read as "not sent" (and the default). `routes/checks.answer` passes one value as a string, several as a list.
+- **What a kind shows once answered stays where it was**: the uplift day's runs and lifts further down (`_uplift.html`), the climb chart's "(from the map)". The page hides that card's own question while the To check card asks it (`uplift.waiting`).
 
 ## Forms
 

@@ -959,14 +959,12 @@ def _every_start(db):
     rebuilt = {t: heavy_last(db, t, cols) for t, cols in HEAVY_COLUMNS.items()}
     from services.tracks import ensure_schema as _tracks_schema
     _tracks_schema(db)
-    from services.uplift import ensure_schema as _uplift_schema
-    _uplift_schema(db)                                  # which activities might be uplift days, with triggers on Activity
     from services.trail import ensure_schema as _trail_schema
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.together import ensure_schema as _together_schema
     _together_schema(db)                                # activities done together: their triggers on Activity and ActivityStream
     from services import checks as _checks
-    _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity too
+    _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity and ActivityStream too
     _checks.prune(db)                                   # ... and the rows of activities gone for good
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
@@ -2079,6 +2077,16 @@ def _step_45(db):
     climb.migrate(db)
 
 
+def _step_46(db):
+    """The uplift day moves onto services/checks (docs/CHECKS-PLAN.md, step 2): UpliftGuess's guesses and the answers on Activity.uplift become
+    ActivityCheck rows, a day counted as one with its history from the figures as recorded (services/checks/uplift.migrate), and UpliftGuess
+    and its triggers go. Activity.uplift, upliftSpans and upliftRaw stay. An older Headwind would make UpliftGuess again, empty, and fill it."""
+    from services import checks
+    from services.checks import uplift
+    checks.ensure_schema(db)
+    uplift.migrate(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2166,6 +2174,7 @@ STEPS = (
     (_step_43, False),
     (_step_44, False),
     (_step_45, True),        # an older Headwind has lost the climb checks' answers
+    (_step_46, True),        # an older Headwind no longer finds the uplift days waiting for an answer until it has looked again
 )
 LATEST = len(STEPS)
 

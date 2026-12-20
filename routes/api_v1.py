@@ -21,13 +21,17 @@
                             same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
                             are what was checked on one of the rider's own activities and wants an answer, or can be undone (never on a
                             friend's: an empty list), each {kind, waiting, can_revert, title, text, answers: [{id, label, confirm}]} and
-                            what its kind adds; only kind 'climb' so far (services/elevation.finding: the climb against the map's, and
-                            the stretches where the recording left the ground) (api 9)
+                            what its kind adds: kind 'climb' (services/elevation.finding: the climb against the map's, and the
+                            stretches where the recording left the ground) (api 9), and kind 'uplift' (services/checks/uplift.finding:
+                            uplift {snow, climbs}), whose 'uplift' answer has an input, {type: 'lifts', label, options: [{t0, t1,
+                            gain_m, ticked}]}, the climbs to tick as lifts, seconds into the activity (api 12)
   POST /api/v1/activities/<id>/findings/<kind>/<answer>   answer one, an id from its answers: for 'climb', 'stretches' (the ground's
                             heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
-                            'revert' or 'undo' (back to the recorded heights). Replies {id, elev_m, findings}; 409 {error} when it isn't
-                            waiting for that answer, as the web page's buttons (api 9; services/checks.answer, which every kind of check
-                            moved onto it answers through)
+                            'revert' or 'undo' (back to the recorded heights); for 'uplift', 'uplift' (count it as an uplift day: with
+                            JSON {"input": [{t0, t1, ticked}]} the lifts ticked, with none the ones found), 'keep' (not one, never asked
+                            again) and 'undo' (back to the figures as recorded, asked again) (api 12). Replies {id, elev_m, findings};
+                            409 {error} when it isn't waiting for that answer, as the web page's buttons (api 9; services/checks.answer,
+                            which every kind of check moved onto it answers through)
                             The detail's with is who it was done with, found from the tracks (services/together.py), longest together
                             first: [{activity_id, rider_id, rider, own, shared_s, shared_m, text}], own true for the phone's athlete
                             (on a friend's activity), text "Together for 1 h 10 of 2 h 05" when only part of it was, else null; each
@@ -100,8 +104,9 @@ def ping():
     # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>. 8: kit in /ping, kit_id on uploads, /activities/<id>/kit and
     # /activities/<id>/matched. 9: findings in /activities/<id>, and POST /activities/<id>/findings/<kind>/<answer>. 10: with, who an
     # activity was done with, in /activities/<id> and each item of /activities. 11: with's colour and track, the detail's track_colour, and
-    # GET /activities/<id>/together/<other>.
-    return jsonify({'ok': True, 'api': 11,
+    # GET /activities/<id>/together/<other>. 12: findings of kind 'uplift', and an answer's input ({type: 'lifts', ...}), sent back as
+    # {"input": ...} in the answer's POST.
+    return jsonify({'ok': True, 'api': 12,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -845,8 +850,8 @@ def activity_together(rid, other):
 
 def _findings(activity_id, rider_id):
     """What was checked on one of the rider's activities that wants an answer or can be undone (services/checks.findings): a list, so the other
-    checks (looks wrong, an uplift day, the sport) join it with the same shape and answers as they move onto services/checks, and the apps need
-    no change for each. The climb against the map only, so far."""
+    checks (looks wrong, the sport) join it with the same shape and answers as they move onto services/checks, and the apps need no change for
+    each. The climb against the map and the uplift day, so far."""
     from services import checks
     return checks.findings(get_db(), activity_id, rider_id)
 
@@ -855,8 +860,9 @@ def _findings(activity_id, rider_id):
 def answer_finding(rid, kind, answer):
     """Answer one of an activity's findings with an id from its answers (services/checks.answer, as the web page's To check card does). 'climb':
     'stretches' and 'ground' (the ground's heights only where the recording left it, or throughout), 'keep' (as recorded), and 'undo' or
-    'revert' (back to the recorded heights). 404 for an activity that isn't the rider's, or a kind or answer there isn't; 409 when it isn't
-    waiting for that answer. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
+    'revert' (back to the recorded heights). 'uplift': 'uplift' (with {"input": [{t0, t1, ticked}]} the lifts ticked), 'keep' and 'undo'.
+    404 for an activity that isn't the rider's, or a kind or answer there isn't; 409 when it isn't waiting for that answer, or its input
+    makes no sense. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
     from services import checks
     rider = whose.rider()
     if not rider or not _own_activity(rid):

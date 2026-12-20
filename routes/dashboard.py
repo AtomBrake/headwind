@@ -307,7 +307,7 @@ def _gear_types(db, rid, value, sf, link):
            [(s, n, link([x for x in names if x != s]), s == only) for s, n in counts]
 
 
-UPLIFT_WAIT_S = 8      # the most the "Might be uplift days" filter spends looking at tracks no guess has been made for before the list shows
+UPLIFT_WAIT_S = 8      # the most the "Might be an uplift day" filter spends looking at tracks not worked out yet before the list shows
 
 
 def _activity_list(args, list_path):
@@ -327,8 +327,8 @@ def _activity_list(args, list_path):
     gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the history tree: a gear filter's list is paged by month
     af        = ActivityFilters(args)
     uplift_left = 0
-    if af.uplift == 'maybe':                            # the guesses the start-up pass and imports haven't made yet (services/uplift.fill)
-        from services import uplift
+    if af.check == 'uplift':                            # the days the start-up pass and imports haven't worked out yet (services/checks/uplift.fill)
+        from services.checks import uplift
         uplift_left = uplift.fill(get_db(), seconds=UPLIFT_WAIT_S)
     is_filtered = any([q, date_from, date_to, min_dist, max_dist]) or af.flat
 
@@ -401,9 +401,24 @@ def remember_list(label):
     session['list_back'] = {'label': label, 'url': request.path + ('?' + urlencode(args) if args else '')}
 
 
+def _old_filter():
+    """A redirect to the same list with a filter's old name (services/activity_filters.OLD_ARGS: uplift=maybe, climb=check) put as it is
+    now, from a link or bookmark made before the checks moved onto services/checks; None when there's none."""
+    from services.activity_filters import OLD_ARGS
+    args = list(request.args.items(multi=True))
+    new = [OLD_ARGS.get((k, v), (k, v)) for k, v in args]
+    if new == args:
+        return None
+    new = list(dict.fromkeys(new))                      # check=uplift once, if it was there as well
+    return redirect(request.path + '?' + urlencode(new))
+
+
 @bp.route('/activities')
 def activities_page():
     """Every activity, rides and the rest together, newest first: the dashboard's history and search on a page of their own."""
+    old = _old_filter()
+    if old:
+        return old
     ctx, where, params, _ = _activity_list(request.args, '/activities')
     remember_list('Activities')
     totals = query_db(f"SELECT COUNT(*) AS n, SUM(a.movingTime) AS secs, SUM(a.calories) AS kcal FROM Activity a WHERE {' AND '.join(where)}",
@@ -454,6 +469,9 @@ def workouts_page():
 
 @bp.route('/dashboard')
 def dashboard():
+    old = _old_filter()
+    if old:
+        return old
     athlete = query_db('SELECT * FROM Athlete LIMIT 1', one=True)
 
     ctx, where, params, link = _activity_list(request.args, '/dashboard')
@@ -510,7 +528,7 @@ def dashboard():
                                year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
-    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, uplift_days, to_check, flagged, flag_groups = [], 0, 0, 0, 0, 0, [], [], []
+    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, to_check, flagged, flag_groups = [], 0, 0, 0, 0, [], [], []
     if not friend_rides.is_friend_rider(get_db(), rid):
         if features.on('maintenance'):                 # the due list is maintenance's; the merged-gear prompt is Gear's
             try:
@@ -526,8 +544,6 @@ def dashboard():
         sport_merged = merged_sport.count(get_db(), rid)    # ... or say different sports
         sport_fixes = sport_fix.count(get_db(), rid)        # Garmin activities saved with another sport than Garmin's type
         sport_guesses = len(sport_guess.pending(get_db(), rid))     # uploads saved as rides that moved like runs
-        from services import uplift
-        uplift_days = uplift.pending(get_db(), rid)         # rides and ski days whose climbs went up at lift or van speed, not yet answered
         from services import checks
         to_check = checks.counts(get_db(), rid)             # what the checks moved onto services/checks found and is waiting for an answer
 
@@ -548,7 +564,7 @@ def dashboard():
         'dashboard.html',
         gear_due=gear_due,
         flagged=flagged, flag_groups=flag_groups,
-        gear_merged=gear_merged, sport_merged=sport_merged, sport_fixes=sport_fixes, sport_guesses=sport_guesses, uplift_days=uplift_days,
+        gear_merged=gear_merged, sport_merged=sport_merged, sport_fixes=sport_fixes, sport_guesses=sport_guesses,
         to_check=to_check,
         rider_goals=rider_goals,
         live_challenges=live_challenges,

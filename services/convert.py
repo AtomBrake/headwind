@@ -94,8 +94,9 @@ def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=Fals
     if 'sportBeforeBike' in row.keys():
         db.execute('UPDATE Activity SET sportBeforeBike=NULL WHERE id=?', [act_id])
     from services import uplift
-    if 'uplift' in row.keys() and row['uplift'] == 1 and not uplift.applies(sport):
-        uplift.clear(db, act_id, said=None, derived=False)     # its figures as recorded, lifts and all, before it becomes what has no lifts
+    from services.checks import uplift as uplift_check
+    if not uplift.applies(sport):                        # nothing to ask of what has no lifts; an uplift day's figures as recorded, lifts and all,
+        uplift_check.forget(db, act_id)                  # before it becomes one
         row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [act_id]).fetchone()
     if kind == 'ride' and is_ride(sport):                # Ride <-> VirtualRide <-> EBikeRide (or an MTB ride becoming a plain Ride): the label,
         from services.segments import reclassed         # and its segments (none indoors) or its PRs (pedal or e-bike: services/sports.segment_class)
