@@ -15,11 +15,10 @@ var fitNext = true;                    // zoom to the tracks on the next load: t
 var currentFrom = '', currentTo = '';
 var currentCount = 0;
 
-// Each person keeps one colour in every view: the owner the accent, everyone else the next data colour along
+// Each person keeps one colour in every view (services/whose.people): the owner the accent, everyone else the next data colour along
 var PEOPLE = PAGE.people;
-var PERSON_COLOURS = ['--c-blue', '--c-green', '--c-pink', '--c-yellow', '--c-violet', '--c-teal', '--c-sky', '--c-lime', '--c-purple', '--c-red'];
 var colourVar = {};
-PEOPLE.filter(function (p) { return !p.isDefault; }).forEach(function (p, i) { colourVar[p.id] = PERSON_COLOURS[i % PERSON_COLOURS.length]; });
+PEOPLE.forEach(function (p) { colourVar[p.id] = p.colour; });
 function personVar(id) { return colourVar[id] || '--accent'; }
 
 function whoValue() { var w = document.getElementById('whoFilter'); return w ? w.value : ''; }

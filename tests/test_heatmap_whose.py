@@ -82,6 +82,8 @@ def test_the_page_offers_the_owner_and_friends_with_rides(client):
     assert 'Rachel' in friends and 'Quiet' not in friends              # a friend with nothing to draw isn't offered
     people = page_data(html, 'heatmapData')['people']
     assert [p['name'] for p in people] == ['Tom', 'Rachel']
+    # each keeps one colour wherever they're drawn (whose.colours): Quiet, with nothing to draw yet, has the first after the owner's
+    assert [p['colour'] for p in people] == ['--accent', '--c-green']
 
 
 def test_no_picker_without_anyone_else(client):

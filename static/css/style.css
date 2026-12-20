@@ -876,6 +876,7 @@ details[open] > .tree-month-summary::before { transform: rotate(90deg); }
   border: 2px solid var(--card-bg); margin-left: -6px; }
 .with-stack > :first-child { margin-left: 0; }
 .with-line { margin: 0 0 0.75rem; font-size: 0.9rem; color: var(--text-soft); }          /* the activity page's "With Sam" */
+.with-dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: 0.05em; }   /* their track's colour */
 [data-pick-list].picking .act-end form { display: none; }               /* a row's own controls give way to the Select bar */
 
 /* ── Import drop zone ────────────────────────────────── */
@@ -1367,3 +1368,17 @@ body.bulk-mode { padding-bottom: 6rem; }
 .fix-pick .seg-btn:has(input:checked) { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .fix-pick .seg-btn:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fix-foot { margin-top: 1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+
+/* ── Done together, side by side (templates/together.html) ── */
+.together-head, .together-table-card, .together-map-card { margin-bottom: 1.25rem; }
+.together-table-card { overflow-x: auto; }
+.together-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.together-table th, .together-table td { text-align: left; padding: .45rem .6rem; border-top: 1px solid var(--border); }
+.together-table th { color: var(--text-muted); font-weight: 500; width: 11rem; }
+.together-table thead td { border-top: 0; font-weight: 600; }
+.together-swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .4rem; vertical-align: middle; }
+.together-map-card { padding: 0; overflow: hidden; }
+.together-map { height: 380px; }
+.together-sub { font-weight: 400; color: var(--text-muted); }
+.together-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.together-chart { position: relative; height: 220px; }

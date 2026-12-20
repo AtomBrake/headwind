@@ -358,9 +358,97 @@ def test_the_phone_api_says_who_with(done_with_sam):
 def test_the_page_and_the_list_say_who_with(done_with_sam):
     web = _web(done_with_sam)
     page = web.get('/activities/mine').get_data(as_text=True)
-    assert '<p class="with-line">With <a href="/activities/sams">Sam</a> (together for 30 min of 2 h 00)</p>' in page
+    assert '<a href="/activities/sams">Sam</a> (together for 30 min of 2 h 00)' in page
+    assert 'Compare <a href="/activities/mine/together/sams">speed and heart rate</a>' in page
     assert 'title="With Sam: together for 30 min of 2 h 00"' in page
     alone = web.get('/activities/alone').get_data(as_text=True)
     assert 'with-line' not in alone and 'class="with-face"' not in alone
     listed = web.get('/activities').get_data(as_text=True)
     assert listed.count('class="with-stack"') == 1 and 'title="With Sam"' in listed
+
+
+# ---------- their track on the map, and side by side ----------
+
+def with_hr(streams, bpm):
+    streams = dict(streams, heartrate={'data': [bpm] * len(streams['time']['data'])})
+    return streams
+
+
+def test_side_by_side_is_the_stretch_together_on_one_clock(app):
+    meet = 7200 - 1800
+    with app.app_context():
+        db = database.get_db()
+        add(db, row('mine', START, 7200, with_hr(streams_of(loop_at, 7200), 140)))
+        add(db, row('sams', START + timedelta(seconds=20), 7200,
+                    streams_of(lambda t: loop_at(t + 20, shift_m=(5000 * max(0, meet - t - 20) / meet, 0)), 7200), rider=2))   # closing in
+        add(db, row('alone', START + timedelta(days=2), 3600, streams_of(loop_at, 3600)))
+        together.note(db, 'mine')
+        db.commit()
+        got = together.side_by_side(db, 'mine', 'sams')
+        assert got and len(got['stretches']) == 1
+        st = got['stretches'][0]
+        assert meet - 300 <= st['from_s'] <= meet + 60 and st['to_s'] >= 7200 - 30   # within 150 m a little before
+        assert got['clock_s'] == 10 * 3600 and got['style'] == 'speed'           # 09:00 UTC is 10:00 in London
+        assert got['grid'][0] == max(0, st['from_s'] - together.EDGE_S) and len(got['grid']) <= together.SERIES_POINTS + 1
+        me, sam = got['people']
+        assert (me['name'], sam['name'], me['activity_id'], sam['activity_id']) == ('Alex', 'Sam', 'mine', 'sams')
+        loop_mps = 2 * math.pi * 3000 / 2700
+        inside = [k for k, s in enumerate(got['grid']) if meet + 60 <= s <= st['to_s'] - 60]       # Sam on the loop
+        for p in (me, sam):
+            assert all(abs(p['speed'][k] - loop_mps) < 0.3 for k in inside)      # the same speed at the same moments
+            assert abs(p['avg_mps'] - loop_mps) < 0.3 and abs(p['dist_m'] - loop_mps * p['secs']) < 300
+        assert sam['track_s'][0] == 20                                            # on the first one's clock: Sam set off 20 s later
+        assert me['avg_hr'] == me['max_hr'] == 140 and set(me['hr'][k] for k in inside) == {140}
+        assert sam['hr'] is None and sam['avg_hr'] is None
+        assert got['people'][1]['track'] and len(me['track']) <= together.TRACK_POINTS + 1
+        assert together.side_by_side(db, 'mine', 'alone') is None                 # not done together
+        assert together.side_by_side(db, 'sams', 'mine')['people'][0]['name'] == 'Sam'     # from the other side, on Sam's clock
+
+
+def test_side_by_side_never_shows_a_leftover(app):
+    with app.app_context():
+        db = database.get_db()
+        add(db, row('mine', START, 7200, streams_of(loop_at, 7200)))
+        add(db, row('lefts', START, 7200, streams_of(loop_at, 7200), rider=3))
+        db.execute("INSERT INTO RodeWith (activityId, otherActivityId, sharedSecs, sharedM) VALUES ('mine', 'lefts', 7200, 1)")
+        assert together.side_by_side(db, 'mine', 'lefts') is None
+
+
+def test_the_map_draws_their_track_in_their_colour_and_the_compare_view(done_with_sam):
+    from tests.page_data import page_data
+    web = _web(done_with_sam)
+    page = page_data(web.get('/activities/mine').get_data(as_text=True), 'rideData')
+    assert page['trackColour'] == '--accent'                                       # the owner's own
+    assert [(w['name'], w['colour']) for w in page['withTracks']] == [('Sam', '--c-blue')] and len(page['withTracks'][0]['coords']) > 100
+    theirs = page_data(web.get('/activities/sams').get_data(as_text=True), 'rideData')
+    assert theirs['trackColour'] == '--c-blue'                                     # a friend's activity: in their colour, the owner's in the accent
+    assert [(w['name'], w['colour']) for w in theirs['withTracks']] == [('Tom', '--accent')]
+    assert page_data(web.get('/activities/alone').get_data(as_text=True), 'rideData')['withTracks'] == []
+
+    side = web.get('/activities/mine/together/sams')
+    assert side.status_code == 200
+    html = side.get_data(as_text=True)
+    assert 'Together with Sam' in html and 'From 11:' in html          # 10:00 and an hour and a half
+    data = page_data(html, 'togetherData')
+    assert [(p['name'], p['colour']) for p in data['people']] == [('Tom', '--accent'), ('Sam', '--c-blue')]
+    assert web.get('/activities/mine/together/alone').status_code == 404
+    assert web.get('/activities/mine/together/nope').status_code == 404
+
+
+def test_the_phone_api_gives_their_track_colour_and_side_by_side(done_with_sam):
+    phone = done_with_sam
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 11
+    d = phone.get('/api/v1/activities/mine', headers=phone.H).get_json()
+    assert d['track_colour'] == 'accent'
+    w = d['with'][0]
+    assert w['colour'] == 'blue' and 100 < len(w['track']) <= 701
+    theirs = phone.get('/api/v1/activities/sams', headers=phone.H).get_json()
+    assert theirs['track_colour'] == 'blue' and theirs['with'][0]['colour'] == 'accent'
+    got = phone.get('/api/v1/activities/mine/together/sams', headers=phone.H)
+    assert got.status_code == 200
+    j = got.get_json()
+    assert [(p['rider'], p['own'], p['colour']) for p in j['people']] == [('Tom', True, 'accent'), ('Sam', False, 'blue')]
+    assert j['style'] == 'speed' and len(j['stretches']) == 1 and len(j['people'][1]['speed']) == len(j['grid'])
+    assert 'avatar' not in j['people'][0]
+    assert phone.get('/api/v1/activities/mine/together/alone', headers=phone.H).status_code == 404
+    assert phone.get('/api/v1/activities/mine/together/sams').status_code in (401, 403)      # the token is needed

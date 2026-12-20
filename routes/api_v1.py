@@ -30,7 +30,16 @@
                             The detail's with is who it was done with, found from the tracks (services/together.py), longest together
                             first: [{activity_id, rider_id, rider, own, shared_s, shared_m, text}], own true for the phone's athlete
                             (on a friend's activity), text "Together for 1 h 10 of 2 h 05" when only part of it was, else null; each
-                            item of the list has with: [names], empty when done alone (api 10)
+                            item of the list has with: [names], empty when done alone (api 10). Since api 11 each one in with has
+                            colour, the athlete's (whose.colours: 'accent' for the owner, else blue, green, pink, yellow, violet, teal,
+                            sky, lime, purple, red, grey), and track, their [[lat, lng]] to draw over this one's; the detail has
+                            track_colour, the colour of its own athlete's line
+  GET  /api/v1/activities/<id>/together/<other>   the two side by side (services/together.side_by_side), as the web's compare view:
+                            {stretches: [{from_s, to_s, secs}], clock_s, grid: [seconds], style ('speed', 'pace' or 'swim'),
+                            people: [this one's athlete, the other's], each {activity_id, activity_name, sport, rider_id, rider, own,
+                            colour, track, track_s, speed [m/s or null at each grid second], hr [bpm or null] or null, dist_m, secs,
+                            avg_mps, avg_hr, max_hr over the stretches together}}, every second on this activity's clock, clock_s its
+                            start's second of the local day; 404 when they weren't done together (api 11)
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../kit the shoes or other kit of anything else
                             (JSON {kit_id: id or null}, api 8); .../sport, .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
@@ -89,8 +98,9 @@ def ping():
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
     # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>. 8: kit in /ping, kit_id on uploads, /activities/<id>/kit and
     # /activities/<id>/matched. 9: findings in /activities/<id>, and POST /activities/<id>/findings/<kind>/<answer>. 10: with, who an
-    # activity was done with, in /activities/<id> and each item of /activities.
-    return jsonify({'ok': True, 'api': 10,
+    # activity was done with, in /activities/<id> and each item of /activities. 11: with's colour and track, the detail's track_colour, and
+    # GET /activities/<id>/together/<other>.
+    return jsonify({'ok': True, 'api': 11,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -726,6 +736,7 @@ def activity_detail(rid):
     if not row:
         return jsonify({'error': 'not found'}), 404
     r = dict(row)
+    everyone = whose.colours()                     # each athlete's colour, for the line and those it was done with (api 11)
     friend = friend_of(get_db(), r['id']) if r['riderId'] != rider['id'] else None
     try:
         streams = _json.loads(r.get('streams') or '{}')
@@ -786,17 +797,49 @@ def activity_detail(rid):
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _photo_list(r['id']),
         'findings': [] if friend else _findings(r['id'], rider['id']),
-        'with': _with(r),
+        'with': _with(r, everyone),
+        'track_colour': _colour_name(whose.colour_of(r['riderId'], everyone)),
         **_segments_json(r, coords),
     })
 
 
-def _with(r):
-    """Who an activity was done with (services/together.for_activity), for the apps (api 10)."""
+def _colour_name(var):
+    """'--c-blue' -> 'blue', '--accent' -> 'accent': a person's colour (whose.colours) as the apps name it."""
+    return var.removeprefix('--c-').removeprefix('--')
+
+
+def _with(r, everyone):
+    """Who an activity was done with (services/together.for_activity), for the apps (api 10), with their colours and tracks (api 11)."""
     from services import together
+    people = together.for_activity(get_db(), r['id'], own_s=r.get('movingTime') or r.get('elapsedTime'))
+    lines = together.tracks(get_db(), [w['activity_id'] for w in people]) if people else {}
     return [{'activity_id': w['activity_id'], 'rider_id': w['rider_id'], 'rider': w['name'], 'own': w['own'], 'shared_s': w['shared_s'],
-             'shared_m': round(w['shared_m']) if w['shared_m'] is not None else None, 'text': w['text']}
-            for w in together.for_activity(get_db(), r['id'], own_s=r.get('movingTime') or r.get('elapsedTime'))]
+             'shared_m': round(w['shared_m']) if w['shared_m'] is not None else None, 'text': w['text'],
+             'colour': _colour_name(whose.colour_of(w['rider_id'], everyone)), 'track': _downsample(lines.get(w['activity_id'], []), 700)}
+            for w in people]
+
+
+@bp.route('/activities/<rid>/together/<other>')
+def activity_together(rid, other):
+    """Two activities done together side by side (services/together.side_by_side), as the web's compare view (api 11). Either may be a
+    friend's: the first must be the rider's own or a friend's, as /activities/<id>; side_by_side keeps the second to those shown."""
+    from services import together
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    if not query_db(f'SELECT 1 FROM Activity WHERE id=? AND (riderId=? OR riderId IN ({FRIEND_RIDERS_SQL}))', [rid, rider['id']], one=True):
+        return jsonify({'error': 'not found'}), 404
+    data = together.side_by_side(get_db(), rid, other)
+    if not data:
+        return jsonify({'error': 'not done together'}), 404
+    everyone = whose.colours()
+    for p in data['people']:
+        p['rider'] = p.pop('name')
+        p.pop('avatar', None)
+        p['own'] = p['rider_id'] == rider['id']
+        p['colour'] = _colour_name(whose.colour_of(p['rider_id'], everyone))
+    return jsonify(data)
 
 
 def _findings(activity_id, rider_id):

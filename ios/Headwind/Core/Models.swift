@@ -525,6 +525,8 @@ struct ActivityDetail: Decodable {
     /// Who it was done with, longest together first (api 10): found from the tracks on the server (services/together.py). Nil from an older
     /// server.
     var with: [Companion]?
+    /// The colour of its athlete's line (api 11, PersonColour): "accent" for the owner's; nil from an older server.
+    var trackColour: String?
 
     /// Another athlete's activity done together with this one.
     struct Companion: Decodable, Identifiable {
@@ -537,6 +539,9 @@ struct ActivityDetail: Decodable {
         var sharedM: Double?
         /// "Together for 1 h 10 of 2 h 05" when only part of it was; nil when it was all of it.
         var text: String?
+        /// Their colour (api 11, PersonColour) and their track, drawn over this one's on its map.
+        var colour: String?
+        var track: [[Double]]?
         var id: String { activityId }
     }
 
@@ -721,5 +726,70 @@ struct HealthSummary: Decodable {
     struct Metric: Decodable {
         var last: String?
         var days: Int
+    }
+}
+
+
+/// Two activities done together side by side (GET /api/v1/activities/<id>/together/<other>, api 11; services/together.side_by_side), as the
+/// web's compare view: every second on the first one's clock (0 at its start; clockS is that start's second of the local day).
+struct Together: Decodable {
+    var stretches: [Stretch]
+    var clockS: Double
+    /// The moments the speed and heart rate are given at.
+    var grid: [Double]
+    /// How speed reads: "speed", "pace" or "swim" (Units.rate(metresPerSecond:style:)).
+    var style: String?
+    /// This activity's athlete, then the other's.
+    var people: [Person]
+
+    struct Stretch: Decodable {
+        var fromS: Double
+        var toS: Double
+        var secs: Double
+    }
+
+    struct Person: Decodable, Identifiable {
+        var activityId: String
+        var activityName: String?
+        var sport: String?
+        var riderId: Int?
+        var rider: String?
+        var own: Bool?
+        var colour: String?
+        var track: [[Double]]
+        var trackS: [Double]
+        /// Metres a second at each grid moment, nil where they weren't recording.
+        var speed: [Double?]
+        /// Beats a minute at each grid moment; nil without a heart rate.
+        var hr: [Double?]?
+        /// Over the stretches together.
+        var distM: Double?
+        var secs: Double?
+        var avgMps: Double?
+        var avgHr: Double?
+        var maxHr: Double?
+        var id: String { activityId }
+    }
+
+    var sharedS: Double { stretches.reduce(0) { $0 + $1.secs } }
+
+    func together(_ s: Double) -> Bool { stretches.contains { s >= $0.fromS && s <= $0.toS } }
+
+    /// The times in the charts' range when they were apart: before, between and after the stretches.
+    var apart: [(Double, Double)] {
+        guard let first = grid.first, let last = grid.last else { return [] }
+        var out: [(Double, Double)] = [], prev = first
+        for w in stretches {
+            if w.fromS > prev { out.append((prev, w.fromS)) }
+            prev = max(prev, w.toS)
+        }
+        if prev < last { out.append((prev, last)) }
+        return out
+    }
+
+    /// "10:42": second s on the clock.
+    func clock(_ s: Double) -> String {
+        let c = ((Int(clockS + s.rounded()) % 86400) + 86400) % 86400
+        return String(format: "%02d:%02d", c / 3600, (c % 3600) / 60)
     }
 }

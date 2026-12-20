@@ -17,6 +17,7 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
 | A climb that looks wrong against the map: the two climbs, the stretches, fix them, use the map's heights, keep what was recorded, go back | ✓ | ✓ *untried* |
 | Done together: who an activity was done with ("With Sam", how long together), opening theirs, and "with Sam" in the list | ✓ | ✓ *untried* |
+| Done together: their tracks on the activity's map in their colours, and Compare: the two side by side (map, numbers, speed and heart rate charts) | ✓ | ✓ *untried* |
 | Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ *untried* |
 | Weight trend | ✓ | ✓ *untried* |
 | Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |
