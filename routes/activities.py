@@ -192,6 +192,8 @@ def detail(rid):
             streams = json.loads(activity['streams'])
         except Exception:
             log.warning('Activity streams are not valid JSON', exc_info=True)
+    from services import sensor_distance
+    recorded, streams = streams, sensor_distance.for_display(streams, activity['sportType'])   # without what a faulty speed sensor made up, as the distance is
 
     # Prefer the raw latlng GPS stream — it's the same source the segment
     # matching algorithm uses, so segment snap coordinates are always consistent.
@@ -215,6 +217,7 @@ def detail(rid):
 
     from services import units, activity_detail
     detail = activity_detail.for_activity(activity, streams)      # splits, pool lengths, ski runs, laps: what fits the sport
+    detail['laps'] = sensor_distance.checked_laps(detail['laps'], recorded, streams)
     view = detail['view']
     by_pace = view in ('foot', 'swim')                            # pace (faster at the top), not speed
     charts = {

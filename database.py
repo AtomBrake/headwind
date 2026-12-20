@@ -167,7 +167,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
                  'movingTimePausedDone', 'bestEffortsCleanDone', 'sensorTopSpeedDone', 'mmDistancesDone', 'stravaManualDone', 'sanityAllSportsDone',
                  'liveParkedFixDone', 'strandedParkedFixDone', 'segmentClimbFloorDone', 'ebikeSportDone', 'segmentStopsDone',
                  'segmentRouteDone', 'segmentLapsDone', 'dupMatchFixDone')
-_REPAIR_FLAGS = _STEP_1_FLAGS + ('bestEffortsKmDone', 'upstreamExtrasDone')
+_REPAIR_FLAGS = _STEP_1_FLAGS + ('bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1000,6 +1000,17 @@ def _every_start(db):
                       + '; '.join(f"{f[1] or f[0]} ({_units.fmt_dist(f[2], places=0)} → {_units.fmt_dist(f[3])})" for f in res[:5])
                       + ('…' if len(res) > 5 else '') + '.')
         db.commit()
+    from services.max_stats import fix_sensor_distance as _fix_sensor_distance
+    res = _fix_sensor_distance(db)              # before the duplicate checks too
+    if res:
+        from services import units as _units
+        _tasks.record(db, 'startup:sensor_distance', 'Distance a faulty speed sensor made up',
+                      f"{len(res)} activit{'y' if len(res) == 1 else 'ies'} whose speed sensor logged distance at speeds no one goes, far beyond what "
+                      "the GPS shows, now take those stretches from the GPS: "
+                      + '; '.join(f"{f[1] or f[0]} ({_units.fmt_dist(f[2])} → {_units.fmt_dist(f[3])})"
+                                  for f in sorted(res, key=lambda f: f[3] - f[2])[:5])
+                      + ('…' if len(res) > 5 else '') + '.')
+        db.commit()
     from services import strava_manual as _strava_manual
     res = _strava_manual.fix(db)                # also before the duplicate checks: a manual entry is never a recording, nor a whole with pieces
     if res and (res['marked'] or res['restored']):
@@ -1266,6 +1277,26 @@ def _every_start(db):
                       + (f"Ride records that changed: {moved}." if moved else 'No ride record changed.'))
         db.commit()
     from services import sport_records as _sport_records
+    spread = db.execute('SELECT bestEffortsSpreadDone FROM Settings WHERE id=1').fetchone()
+    if spread is not None and not spread[0]:
+        rider = owner[0] if owner else None
+        sport_before = {k: {m: r['elapsedSecs'] for m, r in _sport_records.bests(db, rider, k).items()} for k in _sport_records.DISTANCES}
+        res = _rescan_clean(db, rider, flag='bestEffortsSpreadDone')
+        _sport_records.ensure(db)
+        if res.get('ran'):
+            from services import units as _units
+            labels = {k: dict(_sport_records.DISTANCES[k]) for k in _sport_records.DISTANCES}
+            moved = [f"{_units.localise(f'{mi:g} miles')} ride: {_mmss(old)} → {_mmss(new)}" for mi, old, new in res['changed'] if old and new]
+            for k in _sport_records.DISTANCES:
+                after = {m: r['elapsedSecs'] for m, r in _sport_records.bests(db, rider, k).items()}
+                moved += [f"{labels[k].get(m, f'{m:g} m')} {k}: {_mmss(sport_before[k][m])} → {_mmss(after[m])}"
+                          for m in sorted(set(sport_before[k]) & set(after)) if sport_before[k][m] != after[m]]
+            _tasks.record(db, 'startup:best_efforts_spread', 'Best times from a distance written now and then',
+                          f"Best times worked out again for {res['scanned']:,} rides and every run and swim, reading the device's distance from one "
+                          "change to the next: a watch that writes it every 30 seconds or so lost most of it to the GPS check, and a pool swim's, "
+                          "written a length at a time, let a best time take in a length it didn't swim. "
+                          + (f"Records that changed: {'; '.join(moved[:8])}{'…' if len(moved) > 8 else ''}." if moved else 'No record changed.'))
+            db.commit()
     done = db.execute('SELECT sportEffortsDone FROM Settings WHERE id=1').fetchone()
     n_efforts = _sport_records.ensure(db)              # every start: anything that came in without its best times; the first time, every run and swim
     if done is not None and not done[0]:
@@ -1983,6 +2014,26 @@ def _step_40(db):
         db.execute('ALTER TABLE Settings ADD COLUMN terrainKeepRecent INTEGER NOT NULL DEFAULT 10')
 
 
+def _step_41(db):
+    """Settings.sensorDistanceDone: the flag of the once-only repair that takes out the distance a faulty speed sensor made up
+    (services/max_stats.fix_sensor_distance). Set done where there are no activities to repair."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'sensorDistanceDone' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN sensorDistanceDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET sensorDistanceDone=1')
+
+
+def _step_42(db):
+    """Settings.bestEffortsSpreadDone: the flag of the once-only repair that works every best time out again with the device's distance read
+    from one change to the next (services/best_efforts.effort_series). Set done where there are no activities to repair."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'bestEffortsSpreadDone' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN bestEffortsSpreadDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET bestEffortsSpreadDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2065,6 +2116,8 @@ STEPS = (
     (_step_38, False),
     (_step_39, False),
     (_step_40, False),
+    (_step_41, False),
+    (_step_42, False),
 )
 LATEST = len(STEPS)
 
