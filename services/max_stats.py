@@ -72,8 +72,8 @@ def fix_spiky_max_speed(db):
 
 
 def fix_sensor_top_speed(db):
-    """Run once (Settings.sensorTopSpeedDone): every activity whose device distance ran well ahead of its GPS (a speed sensor gone wrong:
-    parser.sensor_fault) gets a top speed no faster than its GPS shows, which is what imports now do. Commits. Returns [(id, name, old, new)] in m/s."""
+    """Run once (Settings.sensorTopSpeedDone): every activity whose speed sensor made distance up (parser.sensor_fault) gets a top speed no
+    faster than its GPS shows, which is what imports now do. Commits. Returns [(id, name, old, new)] in m/s."""
     from services.parser import extremes_from_streams, sensor_fault
     s = db.execute('SELECT sensorTopSpeedDone FROM Settings WHERE id=1').fetchone()
     if not s or s['sensorTopSpeedDone']:
@@ -82,17 +82,57 @@ def fix_sensor_top_speed(db):
     ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql(key='distance')} AND {_streams.has_sql(key='latlng')}")]
     for i in range(0, len(ids), 50):
         chunk = ids[i:i + 50]
-        for r in db.execute(f"SELECT id, name, maxSpeed, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
+        for r in db.execute(f"SELECT id, name, sportType, maxSpeed, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             try:
                 streams = json.loads(r['streams'] or '{}')
             except (TypeError, ValueError):
                 continue
-            if not sensor_fault(streams):
+            if not sensor_fault(streams, r['sportType']):
                 continue
-            new = extremes_from_streams(streams).get('maxSpeed')
+            new = extremes_from_streams(streams, r['sportType']).get('maxSpeed')
             if new and new < (r['maxSpeed'] or 0) - 0.01:                       # only ever lower: a noisy GPS can overstate
                 db.execute('UPDATE Activity SET maxSpeed=? WHERE id=?', [new, r['id']])
                 fixed.append((r['id'], r['name'], r['maxSpeed'], new))
     db.execute('UPDATE Settings SET sensorTopSpeedDone=1 WHERE id=1')
     db.commit()
+    return fixed
+
+
+def fix_sensor_distance(db):
+    """Run once (Settings.sensorDistanceDone): every activity whose speed sensor made up distance (services/sensor_distance) gets the distance
+    its track shows, which is what imports now do: its device's total less what was made up, when the distance saved still has that in it
+    (kept_by; Strava's, cropped or put right there, is left). Average speed follows; the "looks wrong" check runs again. Commits.
+    Returns [(id, name, old metres, new metres)], or None when it has run before."""
+    from services import sanity
+    from services.sensor_distance import kept_by, made_up_m
+    s = db.execute('SELECT sensorDistanceDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['sensorDistanceDone']:
+        return None
+    fixed = []
+    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql(key='distance')} AND {_streams.has_sql(key='latlng')}")]
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        for r in db.execute(f"SELECT id, name, sportType, distance, movingTime, {_streams.sql()} FROM Activity "
+                            f"WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
+            try:
+                streams = json.loads(r['streams'] or '{}')
+            except (TypeError, ValueError):
+                continue
+            cut = made_up_m(streams, r['sportType'])
+            if not cut or not r['distance']:
+                continue
+            d = (streams.get('distance') or {}).get('data') or []
+            device = next((v for v in reversed(d) if v is not None), 0)
+            new = round(device - cut, 1)
+            if new <= 0 or not kept_by(r['distance'], new, cut):
+                continue
+            avg = round(new / r['movingTime'], 4) if r['movingTime'] else None
+            db.execute("UPDATE Activity SET distance=?, averageSpeed=COALESCE(?, averageSpeed), updatedAt=datetime('now') WHERE id=?",
+                       [new, avg, r['id']])
+            sanity.flag(db, r['id'])
+            fixed.append((r['id'], r['name'], r['distance'], new))
+    db.execute('UPDATE Settings SET sensorDistanceDone=1 WHERE id=1')
+    db.commit()
+    if fixed:
+        log.warning('Distance taken from the GPS for %d activit%s whose speed sensor made some up', len(fixed), 'y' if len(fixed) == 1 else 'ies')
     return fixed

@@ -71,34 +71,19 @@ CEILING_MPS = {'ride': 30.0, 'run': 10.0, 'swim': 2.5}
 AHEAD_M = 20            # the device's distance may run this far ahead of the GPS in one step (and half as much again) before the GPS is believed
 
 
-SENSOR_FAULT_M = 500   # this much distance the device logged beyond the GPS, over the whole activity, is a speed sensor gone wrong
-
-
-def sensor_excess_m(streams):
-    """Metres the device's distance ran ahead of the GPS, counting only the steps where it ran well ahead (more than half as much again, plus
-    AHEAD_M). 0 when there is no device distance or no GPS to hold it against."""
-    t = (streams.get('time') or {}).get('data') or []
-    d = (streams.get('distance') or {}).get('data') or []
-    ll = (streams.get('latlng') or {}).get('data') or []
-    if not d or len(d) != len(t) or len(ll) != len(t):
-        return 0.0
-    excess = 0.0
-    for i in range(1, len(d)):
-        a, b = ll[i - 1], ll[i]
-        if not (a and b and a[0] is not None and b[0] is not None) or d[i] is None or d[i - 1] is None:
-            continue
-        step, gps = d[i] - d[i - 1], _haversine(a[0], a[1], b[0], b[1])
-        if step > gps * 1.5 + AHEAD_M:
-            excess += step - gps
-    return excess
+SENSOR_FAULT_M = 500   # this much distance a speed sensor made up, over the whole activity, is one gone wrong (services/sensor_distance)
 
 
 def effort_series(streams, ceiling):
     """(distance, time) for the best-time search, or (None, None): the cumulative distance with the stretches that can't be real taken out.
 
-    The distance is the device's (a wheel sensor, or the watch's own), else measured along the GPS. A step where the device's distance runs well
-    ahead of the GPS takes the GPS's instead: an Edge's speed sensor that went wrong logged 134 km/h for five minutes, adding 10 km and a 5-mile
-    best of 3:35 to a ride the GPS shows was 33 km. Then any step faster than `ceiling` counts for nothing, so a GPS jump can't make a best time."""
+    The distance is the device's (a wheel sensor, or the watch's own), else measured along the GPS. It's read from one change of the device's
+    distance to the next, spread evenly over the time between: many watches write it only every 30 seconds or so, held in between, and a pool
+    swim's goes up a length at a time. Read point by point, a walk's 37 m in one second after 29 of nothing was a GPS-checked 1 m (a 5.4 km
+    walk counted 4.3 km), and a window could start just before a length was written and end just after another (a 100 m of 73 s that took 82).
+    A stretch where the device's distance runs well ahead of the GPS takes the GPS's path instead: an Edge's speed sensor that went wrong logged
+    134 km/h for five minutes, adding 10 km and a 5-mile best of 3:35 to a ride the GPS shows was 33 km. Then any stretch faster than `ceiling`
+    counts for nothing, so a GPS jump can't make a best time."""
     t = (streams.get('time') or {}).get('data') or []
     d = (streams.get('distance') or {}).get('data') or []
     ll = (streams.get('latlng') or {}).get('data') or []
@@ -108,17 +93,20 @@ def effort_series(streams, ceiling):
         gps_ok = False                                    # it is the GPS already
     if not d or not t or len(d) != len(t) or len(d) < 2:
         return None, None
-    out = [0.0]
+    out, last, gps = [0.0] * len(d), 0, 0.0              # last: where the device's distance last changed; gps: the path since
     for i in range(1, len(d)):
-        step = (d[i] or 0) - (d[i - 1] or 0)
         if gps_ok:
-            gps = _haversine(ll[i - 1][0], ll[i - 1][1], ll[i][0], ll[i][1])
-            if step > gps * 1.5 + AHEAD_M:
-                step = gps
-        dt = t[i] - t[i - 1]
+            gps += _haversine(ll[i - 1][0], ll[i - 1][1], ll[i][0], ll[i][1])
+        if (d[i] is None or d[i] == d[last]) and i < len(d) - 1:
+            continue
+        step, dt = (d[i] or 0) - (d[last] or 0), t[i] - t[last]
+        if gps_ok and step > gps * 1.5 + AHEAD_M:
+            step = gps
         if step < 0 or dt <= 0 or step / dt > ceiling:
             step = 0.0
-        out.append(out[-1] + step)
+        for k in range(last + 1, i + 1):
+            out[k] = out[last] + step * (t[k] - t[last]) / dt if dt > 0 else out[last]
+        last, gps = i, 0.0
     return out, t
 
 
@@ -232,13 +220,15 @@ def scan_all_best_efforts(db, on_batch=None):
     return len(ids)
 
 
-def rescan_clean(db, rider_id):
+def rescan_clean(db, rider_id, flag='bestEffortsCleanDone'):
     """Run once (Settings.bestEffortsCleanDone): every ride's best times worked out again with the impossible stretches left out (effort_series),
-    and every run's and swim's left to be worked out again (services/sport_records.ensure, which runs next). Commits.
+    and every run's and swim's left to be worked out again (services/sport_records.ensure, which runs next). Commits. Run once more under
+    Settings.bestEffortsSpreadDone, when effort_series came to read the device's distance from one change to the next.
     Returns {'ran', 'scanned', 'changed': [(miles, old secs, new secs)]}: rider_id's records that moved, per bracket (the start-up step gives the
     owner: friends' riders have their own records, not news here)."""
-    s = db.execute('SELECT bestEffortsCleanDone FROM Settings WHERE id=1').fetchone()
-    if not s or s['bestEffortsCleanDone']:
+    assert flag in ('bestEffortsCleanDone', 'bestEffortsSpreadDone')
+    s = db.execute('SELECT bestEffortsCleanDone, bestEffortsSpreadDone FROM Settings WHERE id=1').fetchone()
+    if not s or s[flag]:
         return {'ran': False}
     before = {(r[2], r[0]): r[1] for r in db.execute(
         'SELECT e.distanceMi, MIN(e.elapsedSecs), a.riderId FROM BestEffort e JOIN Ride a ON a.id = e.activityId GROUP BY a.riderId, e.distanceMi')}
@@ -251,7 +241,7 @@ def rescan_clean(db, rider_id):
     after = {(r[2], r[0]): r[1] for r in db.execute(
         'SELECT e.distanceMi, MIN(e.elapsedSecs), a.riderId FROM BestEffort e JOIN Ride a ON a.id = e.activityId GROUP BY a.riderId, e.distanceMi')}
     db.execute('DELETE FROM SportEffort')
-    db.execute('UPDATE Settings SET bestEffortsCleanDone=1 WHERE id=1')
+    db.execute(f'UPDATE Settings SET {flag}=1, bestEffortsSpreadDone=1 WHERE id=1')     # either way, worked out as effort_series reads now
     db.commit()
     changed = sorted(((k[1], before.get(k), after.get(k)) for k in set(before) | set(after)
                       if before.get(k) != after.get(k) and (rider_id is None or k[0] == rider_id)),

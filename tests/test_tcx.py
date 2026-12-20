@@ -55,7 +55,7 @@ def test_totals_come_from_the_laps():
 
 
 def test_a_broken_lap_distance_gives_way_to_the_trackpoints():
-    pts = [_tp(s, lat=50.65 + s * 0.001, dist=s * 1000.0) for s in range(5)]
+    pts = [_tp(s, lat=50.65 + s * 0.009, dist=s * 1000.0) for s in range(5)]        # 1 km apart: the GPS agrees with the distance
     assert parse_tcx(_tcx([('2013-11-13T17:54:00Z', 4, 42.5, 5, 0, 0, pts)]))['distance'] == 4000.0
 
 

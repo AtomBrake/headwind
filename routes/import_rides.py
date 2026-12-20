@@ -965,7 +965,8 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
         # Strava's own distance and moving time win over the file's: they carry the rider's crops and "correct distance" on Strava, its moving
         # time from the track, and a ski day's distance without the lifts. The file's are what the device wrote (a speed sensor gone wrong,
-        # auto-pause off). The track itself is kept as the file has it.
+        # auto-pause off), but for a speed sensor that made distance up, which Strava keeps too (services/sensor_distance). The track itself
+        # is kept as the file has it.
         strava_moving, strava_dist = csv_num('Moving Time'), _strava_csv_distance_m(row)
         if strava_moving:
             act['movingTime'] = int(strava_moving)
@@ -976,6 +977,13 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             t = csv_num('Elapsed Time')
             if t:
                 act['movingTime'] = int(t)
+        if strava_dist and act.get('distance') and strava_dist > act['distance'] and act.get('streams'):
+            from services import sensor_distance        # Strava kept what a faulty speed sensor made up; the file's distance has it taken out
+            try:
+                if sensor_distance.kept_by(strava_dist, act['distance'], sensor_distance.made_up_m(json.loads(act['streams']), act.get('sportType'))):
+                    strava_dist = act['distance']
+            except (TypeError, ValueError):
+                pass
         if strava_dist:
             act['distance'] = round(strava_dist, 1)
         if (strava_moving or strava_dist) and act.get('distance') and act.get('movingTime'):
