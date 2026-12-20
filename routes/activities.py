@@ -332,29 +332,30 @@ def detail(rid):
     from services import garmin_changes
     from services import auto_analyse as _auto_analyse
     avg_mps = activity['averageSpeed'] or ((activity['distance'] or 0) / activity['movingTime'] if activity['movingTime'] else None)   # a phone walk stores none
-    try:                                                # a Strava export's climb taken in place of the file's impossible one (import_rides._strava_climb_if_impossible)
-        raw = json.loads(activity['rawData'] or '{}')
-        file_climb = raw.get('fileClimb') if raw.get('fileClimb') is not None and activity['elevationSource'] == 'recorded' and \
-            activity['totalElevationGain'] == raw.get('stravaClimb') else None
-        file_moving = raw.get('fileMoving') if activity['movingTime'] == activity['elapsedTime'] else None     # "Use the elapsed time" (sanity.use_elapsed_time)
-    except (ValueError, TypeError, AttributeError):
-        file_climb = file_moving = None
-    from services import sanity as _sanity
-    elapsed_fix = _sanity.elapsed_fix(activity) if activity['flagReason'] and not activity['flagDismissed'] else None
-    future_start = ('' if not activity['flagReason'] else 'future' if _sanity.future_start(activity)      # a clock that was wrong: give the real date
-                    else 'early' if _sanity.early_start(activity) else '')
+    from services.checks import looks_wrong as _looks_wrong    # what the file said where "looks wrong"'s answer put a figure right (its history)
+    file_said = {} if friend else _looks_wrong.file_said(get_db(), activity)
+    file_moving = file_said.get('movingTime')
+    file_climb = file_said.get('totalElevationGain')
+    if file_climb is None:                              # a Strava export's climb taken in place of the file's impossible one (import_rides._strava_climb_if_impossible)
+        try:
+            raw = json.loads(activity['rawData'] or '{}')
+            file_climb = raw.get('fileClimb') if raw.get('fileClimb') is not None and activity['elevationSource'] == 'recorded' and \
+                activity['totalElevationGain'] == raw.get('stravaClimb') else None
+        except (ValueError, TypeError, AttributeError):
+            file_climb = None
     from services import sport_guess as _sport_guess
     from services import uplift as _uplift
     sport_guess = None if friend else _sport_guess.for_activity(get_db(), activity['id'])    # an upload whose file didn't say it was a run
     from services import checks as _checks                 # what the checks found waiting for an answer, and what they changed (docs/CHECKS-PLAN.md)
-    checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId']) if f['waiting']],
+    checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId'], web=True, inputs=True)
+                                                if f['waiting']],
                                        'changes': _checks.history(get_db(), activity['id'])}
     uplift_page = None if friend else _uplift.page(get_db(), activity, streams)
     if uplift_page:                                     # asked in To check while it waits: the card further down is for the rest
         uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])
     photo_rows = _photos.for_activity(get_db(), activity['id'])
     return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
-                           file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
+                           file_climb=file_climb, file_moving=file_moving, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
                            rode_with=rode_with, with_tracks=with_tracks, track_colour=track_colour, seg_rivals=seg_rivals,
@@ -429,59 +430,6 @@ def set_weather(rid):
     db.commit()
     row = db.execute('SELECT weatherCode, weatherSummary, weatherSource FROM Activity WHERE id=?', [rid]).fetchone()
     return jsonify(ok=True, condition=weather.bucket(row['weatherCode']), summary=row['weatherSummary'], manual=row['weatherSource'] == 'manual')
-
-
-@bp.route('/<rid>/flag/dismiss', methods=['POST'])
-def dismiss_flag(rid):
-    """The rider says a flagged ride is right after all: clear the flag for good (it is counted in the analytics again)."""
-    from services import sanity
-    db = get_db()
-    if not db.execute('SELECT 1 FROM Activity WHERE id=?', [rid]).fetchone():
-        return ('Not found', 404)
-    sanity.dismiss(db, rid)
-    db.commit()
-    return ('', 204)
-
-
-@bp.route('/<rid>/climb/strava', methods=['POST'])
-def use_strava_climb(rid):
-    """A flagged ride from a Strava export takes Strava's climb in place of the file's (services/sanity.use_strava_climb)."""
-    from flask import jsonify
-    from services import sanity
-    db = get_db()
-    if not sanity.use_strava_climb(db, rid):
-        return ('No climb from Strava for this ride', 404)
-    db.commit()
-    row = db.execute('SELECT flagReason FROM Activity WHERE id=?', [rid]).fetchone()
-    return jsonify(ok=True, flagged=bool(row and row['flagReason']))
-
-
-@bp.route('/<rid>/moving/elapsed', methods=['POST'])
-def use_elapsed_time(rid):
-    """A flagged activity whose file made its moving time seconds takes the elapsed time in its place (services/sanity.use_elapsed_time)."""
-    from flask import jsonify
-    from services import sanity
-    db = get_db()
-    if not sanity.use_elapsed_time(db, rid):
-        return ('The elapsed time does not put this activity right', 404)
-    db.commit()
-    row = db.execute('SELECT flagReason FROM Activity WHERE id=?', [rid]).fetchone()
-    return jsonify(ok=True, flagged=bool(row and row['flagReason']))
-
-
-@bp.route('/<rid>/start', methods=['POST'])
-def set_start(rid):
-    """The real start for an activity whose device clock was wrong (services/sanity.set_start). Returns the id it's kept under: on the right day it
-    may turn out to be a copy of another."""
-    from flask import jsonify
-    from services import sanity
-    db = get_db()
-    err = sanity.set_start(db, rid, request.form.get('start'))
-    if err:
-        return jsonify(error=err), 400
-    db.commit()
-    parked = db.execute("SELECT primaryId FROM ActivityDuplicate WHERE id=? AND status='parked'", [rid]).fetchone()
-    return jsonify(ok=True, id=parked['primaryId'] if parked else rid)
 
 
 @bp.route('/<rid>/notes', methods=['POST'])
@@ -729,8 +677,7 @@ def bulk():
     except Exception:
         log.warning('Home Assistant update after a bulk edit failed', exc_info=True)
     verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on',
-            'rename': 'Renamed', 'dismiss': 'Cleared the flag on', 'commute': 'Marked', 'climb': "Used Strava's climb on",
-            'elapsed': 'Used the elapsed time on', 'uplift': 'Marked'}[action]
+            'rename': 'Renamed', 'commute': 'Marked', 'uplift': 'Marked'}[action]
     n = res['done']
     msg = f"{verb} {n} activit{'y' if n == 1 else 'ies'}"
     if action == 'commute':
@@ -741,8 +688,6 @@ def bulk():
     others, friends, no_lifts = res['skipped'] - res['friends'] - res['no_lifts'], res['friends'], res['no_lifts']
     if others:
         msg += f" {others} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
-                                                  'climb': ' (no climb from Strava to use)',
-                                                  'elapsed': ' (the elapsed time does not put them right)',
                                                   'uplift': ' (only rides outdoors and ski days can be uplift days)'}.get(action, '') + '.'
     if no_lifts:
         msg += (f" {no_lifts} had no climb that looks like a lift's: open {'it' if no_lifts == 1 else 'them'} to tick the climbs a lift or van "

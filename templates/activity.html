@@ -73,26 +73,7 @@
   · {{ 'Compare with' if rode_with | length > 1 else 'Compare' }} {% for w in rode_with %}<a href="{{ url_for('activities.compare_together', rid=activity.id, other=w.activity_id) }}">{{ 'speed and heart rate' if loop.length == 1 else w.name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
 {% endif %}
 
-{% if not friend and activity.flagReason and not activity.flagDismissed %}
-<div class="card" id="flagBanner" style="margin-bottom:1rem; padding:0.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
-  <div style="font-weight:600; margin-bottom:0.25rem;">This {{ 'activity' if is_workout else 'ride' }} looks wrong</div>
-  <div class="hint">{{ activity.flagReason }}. It is left out of the speed and weather analytics until you decide.{% if future_start == 'future' %} Friends you share with won't see it until its date is fixed.{% endif %}</div>
-  <div style="margin-top:0.6rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
-    {% if elapsed_fix %}<button class="btn btn-secondary" data-click="useElapsedTime()"
-      title="The file's timestamps are broken; start to finish gives {{ (activity.distance / elapsed_fix) | fmt_rate(activity.sportType) }}">Use the elapsed time ({{ elapsed_fix | fmt_duration }})</button>{% endif %}
-    {% if future_start %}<form id="startForm" data-submit="setStart(event)" style="margin:0; display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
-      <label for="startWhen" class="hint" style="margin:0;">When did it really start?</label>
-      <input type="datetime-local" id="startWhen" name="start" required>
-      <button class="btn btn-secondary" type="submit" title="The track, laps and charts move with it">Set the date</button>
-      <span id="startMsg" class="hint" role="status"></span>
-    </form>{% else %}
-    <button class="btn btn-secondary" data-click="dismissFlag()">It's right, keep it</button>{% endif %}
-    <form method="POST" action="/activities/{{ activity.id }}/delete" data-confirm="Delete this activity? It goes to Recently deleted on the Import page for 30 days, to restore from there, and no sync brings it back." style="margin:0;"><button class="btn btn-danger-quiet" type="submit">Delete the {{ 'activity' if is_workout else 'ride' }}</button></form>
-  </div>
-</div>
-{% endif %}
-
-{% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): a climb against the map, an uplift day #}
+{% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): looks wrong, a climb against the map, an uplift day #}
 
 {% if friend %}
 <div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">

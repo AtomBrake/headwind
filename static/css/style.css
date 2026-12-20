@@ -864,6 +864,7 @@ details[open] > .tree-month-summary::before { transform: rotate(90deg); }
 .act-tag.uplift { color: var(--text-muted); }
 .act-tag.import, .act-tag.recovered { color: var(--c-gold); }
 .act-meta { margin-top: 0.15rem; font-size: 0.775rem; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-flag { color: var(--warning); white-space: normal; }        /* why a row looks wrong (services/sanity), under its figures */
 .act-dist { color: var(--text); }
 .act-end { position: relative; z-index: 1; flex-shrink: 0; display: flex; align-items: center; gap: 0.4rem; }
 .act-end form { margin: 0; }

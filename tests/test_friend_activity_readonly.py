@@ -81,7 +81,7 @@ def test_your_own_ride_page_still_has_every_control(client):
     ('/activities/f1_r1/commute', {'commute': '1'}),
     ('/activities/f1_r1/notes', {'notes': 'mine now'}),
     ('/activities/f1_r1/weather', {'condition': 'Rain'}),
-    ('/activities/f1_r1/flag/dismiss', {}),
+    ('/activities/f1_r1/checks/looks_wrong/keep', {}),
     ('/activities/f1_r1/scan', {}),
     ('/activities/f1_r1/photos', {}),
     ('/activities/f1_r1/photos/order', {'id': ['1']}),

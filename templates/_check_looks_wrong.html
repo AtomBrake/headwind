@@ -1,0 +1,15 @@
+{# "Looks wrong", in the To check card (_checks.html), after its reasons: what each fix would give, and the date to set for a start the device's
+   clock got wrong, whose field belongs to the "Set the date" answer's form (answer-looks_wrong-set_start). From its finding
+   (services/checks/looks_wrong.finding), which the phone apps get the same answers from. #}
+{% set lw = f.looks_wrong %}
+{% if lw.elapsed_s %}<p class="hint" style="margin:0.4rem 0 0;">The file's timestamps are broken.
+  Its elapsed time, {{ lw.elapsed_s | fmt_duration }}, gives {{ (activity.distance / lw.elapsed_s) | fmt_rate(activity.sportType) }} from start to finish.</p>{% endif %}
+{% if lw.strava_climb_m is not none %}<p class="hint" style="margin:0.4rem 0 0;">Strava worked the climb out again as {{ lw.strava_climb_m | fmt_elev }}:
+  the altitude in the file can't be real.</p>{% endif %}
+{% if f.answers | selectattr('id', 'equalto', 'set_start') | list %}
+<p style="margin:0.5rem 0 0; display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+  <label for="startWhen" class="hint" style="margin:0;">When did it really start?</label>
+  <input type="datetime-local" id="startWhen" name="input" form="answer-looks_wrong-set_start" required>
+  <span class="hint">The track, laps and charts move with it.</span>
+</p>
+{% endif %}

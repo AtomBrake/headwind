@@ -215,7 +215,7 @@ def _activities(where, params, order='a.startDateLocal DESC', limit=None, offset
     rows = query_db(f'''
         SELECT a.id, a.name, a.sportType, a.startDateLocal, a.distance, a.movingTime,
                a.totalElevationGain, {speed_sql('a.')} AS averageSpeed, a.averageWatts, a.averageHeartrate,
-               a.city, a.country, a.aiKudos, a.uplift,
+               a.city, a.country, a.aiKudos, a.uplift, a.flagReason, a.flagDismissed,
                r.name AS riderName, r.avatarPath AS riderAvatar, r.isDefault AS riderIsDefault,
                r.id AS riderId
         FROM Activity a
@@ -528,7 +528,7 @@ def dashboard():
                                year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
-    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, to_check, flagged, flag_groups = [], 0, 0, 0, 0, [], [], []
+    gear_due, gear_merged, sport_merged, sport_fixes, sport_guesses, to_check, blips = [], 0, 0, 0, 0, [], 0
     if not friend_rides.is_friend_rider(get_db(), rid):
         if features.on('maintenance'):                 # the due list is maintenance's; the merged-gear prompt is Gear's
             try:
@@ -546,13 +546,9 @@ def dashboard():
         sport_guesses = len(sport_guess.pending(get_db(), rid))     # uploads saved as rides that moved like runs
         from services import checks
         to_check = checks.counts(get_db(), rid)             # what the checks moved onto services/checks found and is waiting for an answer
-
-        try:
+        if any(c['kind'] == 'looks_wrong' for c in to_check):
             from services import sanity
-            flagged = sanity.flagged(get_db(), rid)
-            flag_groups = sanity.group_counts(flagged)     # to pick every one with the same reason
-        except Exception:
-            flagged, flag_groups = [], []
+            blips = len(sanity.blip_ids(get_db(), rid))     # "looks wrong"'s line offers to delete them all
 
     from services import challenges, goals
     rider_goals = goals.goals(get_db(), rid) if features.on('goals') else []
@@ -563,7 +559,7 @@ def dashboard():
     return render_template(
         'dashboard.html',
         gear_due=gear_due,
-        flagged=flagged, flag_groups=flag_groups,
+        blips=blips,
         gear_merged=gear_merged, sport_merged=sport_merged, sport_fixes=sport_fixes, sport_guesses=sport_guesses,
         to_check=to_check,
         rider_goals=rider_goals,

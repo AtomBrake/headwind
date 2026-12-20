@@ -37,6 +37,10 @@ def _do(client, sql, args=()):
 def _blip(client, aid, rider):
     _do(client, "INSERT INTO Activity (id, name, sportType, type, riderId, startDateLocal, startDate, distance, movingTime, elapsedTime, rawData, flagReason) "
                 "VALUES (?, 'Blip', 'Ride', 'Ride', ?, '2026-10-02T08:00:00', '2026-10-02T08:00:00Z', 50, 20, 20, '{}', 'only 50 m')", [aid, rider])
+    with client.application.app_context():
+        from services import sanity
+        sanity.flag(database.get_db(), aid)                          # its "looks wrong" finding, as every save makes
+        database.get_db().commit()
 
 
 def test_delete_all_blips_takes_the_owners_whatever_the_form_says(client):

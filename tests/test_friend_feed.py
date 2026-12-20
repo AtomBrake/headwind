@@ -95,8 +95,9 @@ def test_dismissing_the_flag_doesnt_share_it(future):
     from services import sanity
     with future.application.app_context():
         d = database.get_db()
+        from services.checks import looks_wrong
         sanity.flag(d, 'avinox')
-        sanity.dismiss(d, 'avinox')
+        looks_wrong.keep(d, 'avinox')
         d.commit()
     assert 'avinox' not in _rides(future.get('/api/feed', headers={'X-Feed-Token': TOKEN}))
 

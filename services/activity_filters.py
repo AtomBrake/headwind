@@ -1,8 +1,9 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
 (power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, and the order of the
-list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, check=uplift, climb=map, sort=distance, page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
+list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, check=uplift, check=looks_wrong&why=speed, climb=map, sort=distance,
+page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
-from services import checks, sports
+from services import checks, sanity, sports
 from services.sport_filter import speed_sql
 
 # (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without
@@ -27,6 +28,15 @@ CLIMB = (('map', 'Heights from the map', "a.elevationSource IN ('ground', 'patch
 CHECK = tuple((k, m.LIST_LABEL, checks.open_sql('a', k)) for k, m in checks.kinds().items()) + (
     ('fixed', 'Fixed after a check', checks.status_sql('a', (checks.FIXED,))),
     ('kept', 'Kept as recorded', checks.status_sql('a', (checks.KEPT,))))
+
+
+def _why(key):
+    return (f"EXISTS (SELECT 1 FROM ActivityCheck c, json_each(c.detail, '$.groups') g WHERE c.activityId = a.id AND c.kind = 'looks_wrong' "
+            f"AND c.status = 'open' AND g.value = '{key}')")
+
+
+# Why it looks wrong (services/sanity.GROUPS), a choice inside check=looks_wrong: the reason groups the dashboard's card picked by before
+WHY = tuple((key, label, _why(key)) for key, _, label in sanity.GROUPS)
 SORTS = (('newest', 'Newest first', 'a.startDateLocal DESC'),
          ('oldest', 'Oldest first', 'a.startDateLocal'),
          ('distance', 'Distance', 'a.distance DESC, a.startDateLocal DESC'),
@@ -37,10 +47,14 @@ PAGE = 100
 # The filters' old names, from links and bookmarks made before they moved onto services/checks: {(arg, value): (arg, value)}, sent on by the
 # lists (routes/dashboard._old_filter)
 OLD_ARGS = {('climb', 'check'): ('check', 'climb'), ('uplift', 'maybe'): ('check', 'uplift')}
+# What a list filtered to one kind of check offers to answer for the rows picked (the selection bar, routes/checks.answer_many): [(id, label,
+# confirm with {n} for how many are picked)] from the kind's MANY. The uplift day's are the bar's own Uplift… choice, on every list.
+_UPLIFT_BAR = 'uplift'
 
 
 class ActivityFilters:
-    data_choices, place_choices, source_choices, uplift_choices, check_choices, climb_choices, sort_choices = DATA, PLACES, SOURCES, UPLIFT, CHECK, CLIMB, SORTS
+    data_choices, place_choices, source_choices, uplift_choices, check_choices, why_choices, climb_choices, sort_choices = \
+        DATA, PLACES, SOURCES, UPLIFT, CHECK, WHY, CLIMB, SORTS
 
     def __init__(self, args):
         self.data = {k: args.get(k) for k, _, _ in DATA if args.get(k) in ('1', '0')}
@@ -51,6 +65,7 @@ class ActivityFilters:
         for (k, v), (_, now) in OLD_ARGS.items():                     # a filter's old name (the lists redirect it, but not every caller is a list)
             if not self.check and args.get(k) == v:
                 self.check = now
+        self.why = args.get('why') if self.check == 'looks_wrong' and args.get('why') in dict((k, l) for k, l, _ in WHY) else ''
         self.climb = args.get('climb') if args.get('climb') in dict((k, l) for k, l, _ in CLIMB) else ''
         self.sort = args.get('sort') if args.get('sort') in dict((k, l) for k, l, _ in SORTS) else 'newest'
         try:
@@ -73,8 +88,14 @@ class ActivityFilters:
         conds = [(sql if self.data[k] == '1' else f'NOT COALESCE({sql}, 0)') for k, _, sql in DATA if k in self.data]
         conds += [sql for k, _, sql in PLACES if k == self.place] + [sql for k, _, sql in SOURCES if k == self.source]
         conds += [sql for k, _, sql in UPLIFT if k == self.uplift] + [sql for k, _, sql in CHECK if k == self.check]
-        conds += [sql for k, _, sql in CLIMB if k == self.climb]
+        conds += [sql for k, _, sql in WHY if k == self.why] + [sql for k, _, sql in CLIMB if k == self.climb]
         return conds
+
+    @property
+    def answers(self):
+        """The selection bar's answers for the kind of check this list is filtered to: [(kind, id, label, confirm)], [] for none."""
+        m = checks.kind(self.check) if self.check != _UPLIFT_BAR else None
+        return [(self.check, a, label, confirm) for a, label, confirm in getattr(m, 'MANY', ())]
 
     @property
     def order(self):
@@ -83,5 +104,5 @@ class ActivityFilters:
     def args(self):
         """The query args that keep these filters and the order on links (not the page)."""
         return list(self.data.items()) + [(k, v) for k, v in (('place', self.place), ('source', self.source), ('uplift', self.uplift), ('check', self.check),
-                                                                ('climb', self.climb)) if v] + \
+                                                                ('why', self.why), ('climb', self.climb)) if v] + \
             ([('sort', self.sort)] if self.sort != 'newest' else [])

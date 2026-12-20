@@ -20,6 +20,7 @@
       {%- if a.averageSpeed %} · {{ a.averageSpeed | fmt_rate(sport) }}{% endif %}
       {%- if a.totalElevationGain and sport | has_climbing %} · {{ a.totalElevationGain | fmt_elev }}{% endif %}
       {%- for m in more if m %} · {{ m }}{% endfor %}</div>
+    {%- if a.flagReason and not a.flagDismissed %}<div class="act-meta act-flag">Looks wrong: {{ a.flagReason }}</div>{% endif %}
   </div>
   {%- set withs = rode_with(a.id) %}
   {%- if a.riderName or caller or withs %}

@@ -199,13 +199,10 @@ def reasons(r, system=None):
 
 
 def flag(db, act_id):
-    """Check one activity and record the verdict. One the rider has dismissed keeps its all-clear. Returns the reason text or None. Does not commit."""
-    r = db.execute(f'SELECT {COLS} FROM Activity WHERE id=?', [act_id]).fetchone()
-    if not r or r['flagDismissed']:
-        return None
-    why = '; '.join(reasons(r)) or None
-    db.execute('UPDATE Activity SET flagReason=? WHERE id=?', [why, act_id])
-    return why
+    """Check one activity and record the verdict: its "looks wrong" finding and flagReason with it (services/checks/looks_wrong.note). One the
+    rider kept as it is keeps its all-clear. Returns the reason text or None. Does not commit."""
+    from services.checks import looks_wrong
+    return looks_wrong.note(db, act_id)
 
 
 def scan_all(db, riders=None):
@@ -245,11 +242,6 @@ def scan_every_sport(db):
     return {'flagged': new, 'ran': True}
 
 
-def dismiss(db, act_id):
-    """"It is right": clear the flag for good. Does not commit."""
-    db.execute('UPDATE Activity SET flagDismissed=1, flagReason=NULL WHERE id=?', [act_id])
-
-
 def elapsed_fix(r):
     """The elapsed time, in seconds, when it can stand in for a moving time a broken file made seconds, or None. A GPX whose timestamps bunch at
     the start and the end (11.8 km "moving" for 9 s of a 70-minute run) leaves the track no use, so the moving-time repairs (services/moving_time)
@@ -265,56 +257,78 @@ def elapsed_fix(r):
 
 def use_elapsed_time(db, act_id):
     """"Use the elapsed time" on a flagged activity (elapsed_fix): the elapsed time as its moving time, and the average speed that goes with it.
-    The file's moving time is kept in rawData.fileMoving. Checked again. Returns False when it isn't offered. Does not commit."""
-    import json
-    r = db.execute(f'SELECT {COLS}, rawData FROM Activity WHERE id=?', [act_id]).fetchone()
+    Returns (before, after), the two columns as they were and are, for its history (services/checks/looks_wrong.use_elapsed, which checks it
+    again), or None when it isn't offered. Does not commit."""
+    r = db.execute(f'SELECT {COLS} FROM Activity WHERE id=?', [act_id]).fetchone()
     secs = elapsed_fix(r) if r else None
     if secs is None:
-        return False
-    raw = json.loads(r['rawData'] or '{}') or {}
-    raw.setdefault('fileMoving', r['movingTime'])
-    db.execute("UPDATE Activity SET movingTime=?, averageSpeed=?, rawData=?, updatedAt=datetime('now') WHERE id=?",
-               [secs, round(float(r['distance']) / secs, 4), json.dumps(raw), act_id])
-    from services import uplift
-    uplift.refresh(db, act_id, ('movingTime', 'averageSpeed'))     # an uplift day: this is its recorded moving time, worked out again without the lifts
-    flag(db, act_id)
-    return True
+        return None
+    before = {'movingTime': r['movingTime'], 'averageSpeed': r['averageSpeed']}
+    after = {'movingTime': secs, 'averageSpeed': round(float(r['distance']) / secs, 4)}
+    db.execute("UPDATE Activity SET movingTime=?, averageSpeed=?, updatedAt=datetime('now') WHERE id=?", [*after.values(), act_id])
+    return before, after
 
 
-def set_start(db, act_id, local):
+def _zone(r):
+    from services import tz
+    from services.weather import origin
+    lat, lng = origin(r)
+    return tz.of(r) or tz.zone_at(lat, lng, r['sportType'])          # the zone kept with it, else where it started
+
+
+def set_start(db, act_id, local, on_moved=None):
     """The real start for an activity whose device clock was wrong (future_start, early_start): `local` is the rider's 'YYYY-MM-DDTHH:MM', the clock where it
     started. Its UTC start follows from the time zone there, and the day kept with its best and segment times goes with it (start_times.move_local);
-    the streams and laps are seconds from the start, so they need nothing. The file's start is kept in rawData.fileStart. Then checked again, and
-    for duplicates: on the right day it may meet a copy that had it right. Returns an error text, or None when done. Does not commit."""
-    import json
+    the streams and laps are seconds from the start, so they need nothing. on_moved(before, after), the start's columns as they were and are,
+    once it has moved (its history: services/checks/looks_wrong.set_start). Then checked again, and for duplicates: on the right day it may meet
+    a copy that had it right. Returns an error text, or None when done. Does not commit."""
     from datetime import datetime, timezone
-    from services import duplicates, tz
+    from services import duplicates
     from services.start_times import move_local
-    from services.weather import origin
     try:
         when = datetime.fromisoformat(str(local or '').strip()[:16])
     except ValueError:
         return 'Give the date and time it started.'
-    r = db.execute(f'SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType, {_streams.sql()}, rawData FROM Activity WHERE id=?',
+    r = db.execute(f'SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType, {_streams.sql()} FROM Activity WHERE id=?',
                    [act_id]).fetchone()
     if not r:
         return 'No such activity.'
-    lat, lng = origin(r)
-    zone = tz.of(r) or tz.zone_at(lat, lng, r['sportType'])          # the zone kept with it, else where it started
+    zone = _zone(r)
     utc = when.replace(tzinfo=zone).astimezone(timezone.utc)
     if future_start({'id': r['id'], 'startDate': utc.strftime('%Y-%m-%dT%H:%M:%S'), 'startDateLocal': None}):
         return "That's in the future too."
     from services.dates import EARLIEST_ACTIVITY
     if when.date() < EARLIEST_ACTIVITY:
         return f"That's before {EARLIEST_ACTIVITY.year} too."
-    raw = json.loads(r['rawData'] or '{}') or {}
-    raw.setdefault('fileStart', r['startDateLocal'])
-    db.execute('UPDATE Activity SET rawData=? WHERE id=?', [json.dumps(raw), act_id])
+    before = {'startDateLocal': r['startDateLocal'], 'startDate': r['startDate'], 'timezone': r['timezone']}
     move_local(db, act_id, r['startDateLocal'], when.strftime('%Y-%m-%dT%H:%M:%S'), utc.strftime('%Y-%m-%dT%H:%M:%S'), zone.key)
     db.execute("UPDATE Activity SET updatedAt=datetime('now') WHERE id=?", [act_id])
+    if on_moved:
+        now = db.execute('SELECT startDateLocal, startDate, timezone FROM Activity WHERE id=?', [act_id]).fetchone()
+        on_moved(before, dict(now))
     res = duplicates.resolve(db, act_id)
     flag(db, (res or {}).get('kept', act_id))
     return None
+
+
+def move_start(db, act_id, before):
+    """Undo set_start: back to the start the file said (`before`: its startDateLocal, and its startDate and timezone when kept; an answer from
+    before they were has only the local start, so the UTC one is worked out from the zone as set_start does). Does not commit."""
+    from datetime import datetime, timezone
+    from services.start_times import move_local
+    r = db.execute(f'SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType, {_streams.sql()} FROM Activity WHERE id=?',
+                   [act_id]).fetchone()
+    if not r or not before.get('startDateLocal'):
+        return
+    local = str(before['startDateLocal'])[:19]
+    utc = before.get('startDate')
+    zone = before.get('timezone') or r['timezone']
+    if not utc:
+        z = _zone(r)
+        utc = datetime.fromisoformat(local).replace(tzinfo=z).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')
+        zone = zone or z.key
+    move_local(db, act_id, r['startDateLocal'], local, utc, zone)
+    db.execute("UPDATE Activity SET updatedAt=datetime('now') WHERE id=?", [act_id])
 
 
 def reason_groups(flag_reason):
@@ -372,33 +386,30 @@ def flagged(db, rider_id):
     return out
 
 
-def use_strava_climb(db, act_id):
-    """"Use Strava's climb" on a flagged ride: Strava's figure in place of the file's, and the altitude stream dropped when it can't be real
-    (services/parser.altitude_broken), so no profile or segment climb is read from it. Checked again, and its best and segment efforts rebuilt.
-    Returns False when there's no Strava figure. Does not commit."""
+def use_strava_climb(db, act_id, keep_as=None):
+    """"Use Strava's climb" on a flagged activity: Strava's figure in place of the file's, and the altitude stream dropped when it can't be
+    real (services/parser.altitude_broken), so no profile or segment climb is read from it (kept under the streams' `keep_as` key, for an
+    undo, when given). Returns (before, after, dropped): the climb as it was and is, and whether the altitude went, for its history
+    (services/checks/looks_wrong.use_strava_climb, which checks it again and rebuilds its efforts); None when there's no Strava figure. Does
+    not commit."""
     import json
     from services.parser import altitude_broken
     r = db.execute(f'SELECT id, totalElevationGain, {_streams.sql()}, rawData FROM Activity WHERE id=?', [act_id]).fetchone()
     sc = strava_climb(r) if r else None
     if sc is None:
-        return False
-    raw = json.loads(r['rawData'] or '{}')
-    raw.setdefault('fileClimb', r['totalElevationGain'])
-    sets = {'totalElevationGain': sc}
+        return None
     try:
         streams = json.loads(r['streams'] or '{}')
     except ValueError:
         streams = {}
-    if altitude_broken(streams):
-        streams.pop('altitude', None)
+    dropped = bool(streams.get('altitude')) and altitude_broken(streams)
+    if dropped:
+        alt = streams.pop('altitude')
+        if keep_as:
+            streams[keep_as] = alt
         _streams.save(db, act_id, streams)
-        raw['altitudeDropped'] = True
-    sets['rawData'] = json.dumps(raw)
-    db.execute(f"UPDATE Activity SET {', '.join(f'{k}=?' for k in sets)}, updatedAt=datetime('now') WHERE id=?", [*sets.values(), act_id])
-    flag(db, act_id)
-    from services import duplicates
-    duplicates.rebuild_derived(db, act_id)
-    return True
+    db.execute("UPDATE Activity SET totalElevationGain=?, updatedAt=datetime('now') WHERE id=?", [sc, act_id])
+    return {'totalElevationGain': r['totalElevationGain']}, {'totalElevationGain': sc}, dropped
 
 
 def blip_ids(db, rider_id):

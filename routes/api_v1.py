@@ -24,12 +24,19 @@
                             what its kind adds: kind 'climb' (services/elevation.finding: the climb against the map's, and the
                             stretches where the recording left the ground) (api 9), and kind 'uplift' (services/checks/uplift.finding:
                             uplift {snow, climbs}), whose 'uplift' answer has an input, {type: 'lifts', label, options: [{t0, t1,
-                            gain_m, ticked}]}, the climbs to tick as lifts, seconds into the activity (api 12)
+                            gain_m, ticked}]}, the climbs to tick as lifts, seconds into the activity (api 12), and kind 'looks_wrong'
+                            (services/checks/looks_wrong.finding: looks_wrong {reasons, groups, elapsed_s, strava_climb_m, future,
+                            early, blip}), first, which keeps an activity out of the speed and weather analytics until answered (api
+                            13). ?inputs=1 lists the answers that need an input and have no default: 'looks_wrong''s 'set_start',
+                            {type: 'datetime', label, value}, sent back as {"input": "YYYY-MM-DDTHH:MM"}, the local start (api 13)
   POST /api/v1/activities/<id>/findings/<kind>/<answer>   answer one, an id from its answers: for 'climb', 'stretches' (the ground's
                             heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
                             'revert' or 'undo' (back to the recorded heights); for 'uplift', 'uplift' (count it as an uplift day: with
                             JSON {"input": [{t0, t1, ticked}]} the lifts ticked, with none the ones found), 'keep' (not one, never asked
-                            again) and 'undo' (back to the figures as recorded, asked again) (api 12). Replies {id, elev_m, findings};
+                            again) and 'undo' (back to the figures as recorded, asked again) (api 12); for 'looks_wrong', 'elapsed'
+                            (the elapsed time as the moving time), 'strava_climb' (Strava's climb), 'set_start' (with its input),
+                            'keep' (it's right, never asked again) and 'undo' (back to what the file said, asked again) (api 13).
+                            Replies {id, elev_m, findings}, id the one it is kept under now (a date set may find it a copy of another);
                             409 {error} when it isn't waiting for that answer, as the web page's buttons (api 9; services/checks.answer,
                             which every kind of check moved onto it answers through)
                             The detail's with is who it was done with, found from the tracks (services/together.py), longest together
@@ -105,8 +112,9 @@ def ping():
     # /activities/<id>/matched. 9: findings in /activities/<id>, and POST /activities/<id>/findings/<kind>/<answer>. 10: with, who an
     # activity was done with, in /activities/<id> and each item of /activities. 11: with's colour and track, the detail's track_colour, and
     # GET /activities/<id>/together/<other>. 12: findings of kind 'uplift', and an answer's input ({type: 'lifts', ...}), sent back as
-    # {"input": ...} in the answer's POST.
-    return jsonify({'ok': True, 'api': 12,
+    # {"input": ...} in the answer's POST. 13: findings of kind 'looks_wrong', first, and ?inputs=1 on /activities/<id> and the answer's POST
+    # for the answers whose input has no default ({type: 'datetime', ...}).
+    return jsonify({'ok': True, 'api': 13,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -802,7 +810,7 @@ def activity_detail(rid):
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _photo_list(r['id']),
-        'findings': [] if friend else _findings(r['id'], rider['id']),
+        'findings': [] if friend else _findings(r['id'], rider['id'], inputs=request.args.get('inputs') == '1'),
         'with': _with(r, everyone),
         'track_colour': _colour_name(whose.colour_of(r['riderId'], everyone)),
         **_segments_json(r, coords),
@@ -848,12 +856,14 @@ def activity_together(rid, other):
     return jsonify(data)
 
 
-def _findings(activity_id, rider_id):
+def _findings(activity_id, rider_id, inputs=False):
     """What was checked on one of the rider's activities that wants an answer or can be undone (services/checks.findings): a list, so the other
-    checks (looks wrong, the sport) join it with the same shape and answers as they move onto services/checks, and the apps need no change for
-    each. The climb against the map and the uplift day, so far."""
+    checks (the sport) join it with the same shape and answers as they move onto services/checks, and the apps need no change for each.
+    Looks wrong, the climb against the map and the uplift day, so far. inputs: the app can give an input that has no default (?inputs=1),
+    so those answers are listed; an older app is never shown a button it can't send. "Looks wrong"'s Delete is the web page's only: the apps
+    delete an activity from its menu."""
     from services import checks
-    return checks.findings(get_db(), activity_id, rider_id)
+    return checks.findings(get_db(), activity_id, rider_id, inputs=inputs)
 
 
 @bp.route('/activities/<rid>/findings/<kind>/<answer>', methods=['POST'])
@@ -869,8 +879,10 @@ def answer_finding(rid, kind, answer):
         return jsonify({'error': 'not found'}), 404
     db = get_db()
     given = (request.get_json(silent=True) or {}).get('input')
+    if kind == 'looks_wrong' and answer == 'delete':
+        return jsonify({'error': 'Delete the activity itself: DELETE /api/v1/activities/<id>'}), 404
     try:
-        checks.answer(db, rid, rider['id'], kind, answer, given)
+        kept = checks.answer(db, rid, rider['id'], kind, answer, given)
     except LookupError:
         return jsonify({'error': f'There is no answer {answer!r} for {kind!r}'}), 404
     except checks.NotWaiting as exc:
@@ -878,8 +890,10 @@ def answer_finding(rid, kind, answer):
     except ValueError as exc:
         db.rollback()
         return jsonify({'error': str(exc)}), 409
-    row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [rid]).fetchone()
-    return jsonify({'id': str(rid), 'elev_m': None if row[0] is None else round(row[0]), 'findings': _findings(rid, rider['id'])})
+    now = kept if isinstance(kept, str) else rid
+    row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [now]).fetchone()
+    return jsonify({'id': str(now), 'elev_m': None if not row or row[0] is None else round(row[0]),
+                    'findings': _findings(now, rider['id'], inputs=request.args.get('inputs') == '1')})
 
 
 @bp.route('/activities/<rid>/matched')

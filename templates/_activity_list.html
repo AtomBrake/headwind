@@ -80,6 +80,15 @@
           {% for key, label, _ in af.check_choices %}<option value="{{ key }}" {{ 'selected' if af.check == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
+      {% if af.check == 'looks_wrong' %}{# why it looks wrong: the reasons' groups (services/sanity.GROUPS) #}
+      <div class="form-group-sm">
+        <label for="f-why">Why</label>
+        <select name="why" id="f-why">
+          <option value="">Any reason</option>
+          {% for key, label, _ in af.why_choices %}<option value="{{ key }}" {{ 'selected' if af.why == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
       <div class="form-group-sm">
         <label for="f-climb">Climb</label>
         <select name="climb" id="f-climb">

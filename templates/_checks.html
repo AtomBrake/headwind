@@ -1,7 +1,8 @@
-{# The activity page's To check card (services/checks.findings, docs/CHECKS-PLAN.md): every finding waiting for an answer, each with its kind's
-   own part (_check_<kind>.html), the words the phone apps show too, and its answers, the first the one suggested. At the top of the page
-   with "This ride looks wrong", in its style, until that moves here too. An answer posts to routes/checks.answer; each answer's form has the
-   id answer-<kind>-<answer>, so a kind's part can put an answer's input in it from where it stands (the uplift day's lifts: form=). #}
+{# The activity page's To check card (services/checks.findings, docs/CHECKS-PLAN.md): every finding waiting for an answer, "looks wrong" first,
+   each with its kind's own part (_check_<kind>.html), the words the phone apps show too, and its answers, the first the one suggested and
+   Delete quiet and red. "Looks wrong" says its reasons before its part, the others after. An answer posts to routes/checks.answer; each
+   answer's form has the id answer-<kind>-<answer>, so a kind's part can put an answer's input in it from where it stands (the uplift day's
+   lifts, the date to set: form=). #}
 {% set waiting = checks_page.open if checks_page else [] %}
 {% if waiting %}
 <div class="card" id="checksCard" style="margin-bottom:1rem; padding:0.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
@@ -9,13 +10,15 @@
   {% for f in waiting %}
   <section id="check-{{ f.kind }}"{% if not loop.first %} style="margin-top:0.9rem; padding-top:0.8rem; border-top:1px solid var(--warning-line);"{% endif %}>
     <div style="font-weight:600; margin-bottom:0.25rem;">{{ f.title }}</div>
+    {% set text_first = f.kind == 'looks_wrong' %}
+    {% if f.text and text_first %}<p class="hint" style="margin:0;">{{ f.text }}</p>{% endif %}
     {% include '_check_' ~ f.kind ~ '.html' ignore missing %}
-    {% if f.text %}<p class="hint" style="margin:0.4rem 0 0;">{{ f.text }}</p>{% endif %}
+    {% if f.text and not text_first %}<p class="hint" style="margin:0.4rem 0 0;">{{ f.text }}</p>{% endif %}
     {% if f.answers %}
     <div style="margin-top:0.6rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
       {% for a in f.answers %}
       <form method="POST" action="{{ url_for('checks.answer', rid=activity.id, kind=f.kind, answer=a.id) }}" id="answer-{{ f.kind }}-{{ a.id }}" style="margin:0;"{% if a.confirm %} data-confirm="{{ a.confirm }}"{% endif %}>
-        <button class="btn {{ 'btn-primary' if loop.first else 'btn-secondary' }}" data-answer="{{ a.id }}">{{ a.label }}</button>
+        <button class="btn {{ 'btn-danger-quiet' if a.id == 'delete' else 'btn-primary' if loop.first else 'btn-secondary' }}" data-answer="{{ a.id }}">{{ a.label }}</button>
       </form>
       {% endfor %}
     </div>

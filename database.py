@@ -1344,6 +1344,8 @@ def _every_start(db):
                       + ('…' if n > 5 else '.'))
     cleared = [r[1] for r in db.execute('SELECT id, name FROM Activity WHERE flagReason IS NOT NULL AND COALESCE(flagDismissed, 0) = 0').fetchall()
                if _sanity.flag(db, r[0]) is None]
+    from services.checks import looks_wrong as _looks_wrong
+    _looks_wrong.fill(db)                               # any activity not checked yet: one swapped in for its copy by a repair above, say
     if cleared:
         _tasks.record(db, 'startup:stale_flags', 'Rides that no longer look wrong',
                       f"{len(cleared)} ride{'s' if len(cleared) != 1 else ''} flagged before a repair put {'them' if len(cleared) != 1 else 'it'} right "
@@ -2087,6 +2089,18 @@ def _step_46(db):
     uplift.migrate(db)
 
 
+def _step_47(db):
+    """"Looks wrong" moves onto services/checks (docs/CHECKS-PLAN.md, step 3): flagReason and flagDismissed become ActivityCheck rows (open,
+    kept, or fine), the answer kept in each one's history, and the file's moving time and start that "Use the elapsed time" and "Set the date"
+    kept in rawData (fileMoving, fileStart) become history entries that undo to them (services/checks/looks_wrong.migrate). flagReason and
+    flagDismissed stay, as the mirror the analytics read, so an older Headwind still finds what was flagged and kept; it loses only the small
+    "the file said" line under a moving time put right."""
+    from services import checks
+    from services.checks import looks_wrong
+    checks.ensure_schema(db)
+    looks_wrong.migrate(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2175,6 +2189,7 @@ STEPS = (
     (_step_44, False),
     (_step_45, True),        # an older Headwind has lost the climb checks' answers
     (_step_46, True),        # an older Headwind no longer finds the uplift days waiting for an answer until it has looked again
+    (_step_47, False),
 )
 LATEST = len(STEPS)
 

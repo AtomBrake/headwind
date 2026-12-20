@@ -11,6 +11,10 @@ LIST_LABEL = 'Climb looks wrong against the map'        # the activity lists' ch
 VERSION = 1
 READS = frozenset({'track', 'heights', 'sport'})
 ANSWER_IDS = ('stretches', 'ground', 'keep', 'revert', 'undo')       # 'revert' is the phone API's word for 'undo' since api 9
+# The selection bar's answers on a list filtered to this kind (services/activity_filters.ActivityFilters.answers): (id, label, confirm)
+MANY = (('stretches', 'Fix where it left the ground', "Use the ground's heights where the recording left it, on {n}? What was recorded is kept."),
+        ('ground', "Use the ground's heights", "Use the ground's heights throughout {n}? What was recorded is kept."),
+        ('keep', 'Keep what was recorded', 'Keep what was recorded on {n}, and not ask again?'))
 STATUS_FROM_OLD = {'review': 'open', 'checked': 'fine', 'dismissed': 'kept', 'applied': 'fixed', 'error': 'failed', 'skipped': 'skipped'}
 WHAT = {'ground': "Heights from the map, in place of the recording's",
         'stretches': 'Heights from the map where the recording left the ground',
@@ -27,7 +31,7 @@ def count_text(n):
             'the map.')
 
 
-def finding(db, act_id, rider_id):
+def finding(db, act_id, rider_id, web=False, inputs=False):
     from services import elevation
     return elevation.finding(db, act_id, rider_id)
 

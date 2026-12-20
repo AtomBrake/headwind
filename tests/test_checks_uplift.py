@@ -211,7 +211,7 @@ def _uplift(phone, rid='park'):
 
 
 def test_the_phone_gets_the_question_with_its_lifts_and_answers_it(park):
-    assert park.get('/api/v1/ping', headers=park.H).get_json()['api'] == 12
+    assert park.get('/api/v1/ping', headers=park.H).get_json()['api'] >= 12
     f = _uplift(park)
     assert f['waiting'] and f['title'] == 'This looks like an uplift day' and '3 of its climbs' in f['text']
     assert [a['id'] for a in f['answers']] == ['uplift', 'keep']

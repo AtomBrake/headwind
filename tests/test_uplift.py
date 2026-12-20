@@ -289,7 +289,10 @@ def test_the_athlete_picks_the_lifts(client, app):
     with app.app_context():
         r = _row(database.get_db(), 'park')
         assert r['uplift'] == 1 and json.loads(r['upliftSpans']) == [] and r['distance'] == json.loads(r['upliftRaw'])['distance']
-    assert client.post(COUNT, data={'input': 'up-down'}).status_code == 409
+    r = client.post(COUNT, data={'input': 'up-down'})                          # an input that makes no sense: said on the page
+    assert r.status_code == 302 and r.headers['Location'].endswith('#checksCard')
+    with client.session_transaction() as sess:
+        assert any(kind == 'error' for kind, _ in sess.pop('_flashes'))
 
 
 def test_the_dashboard_lists_the_ones_to_check(client, app):

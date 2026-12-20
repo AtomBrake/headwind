@@ -25,6 +25,7 @@ HOW = {'page': 'on its page',
        'phone': 'in the phone app',
        'list': 'picked on an activity list',
        'blips': 'with Delete all blips (under 160 m, or nothing recorded)',
+       'check': 'from its "looks wrong" question',
        'garmin': 'here after it was deleted in Garmin'}
 
 

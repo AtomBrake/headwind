@@ -391,24 +391,6 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _p
   ] : []) });
 })();
 
-function useElapsedTime() {
-  fetch('/activities/' + PAGE.id + '/moving/elapsed', { method: 'POST' }).then(function(r) { if (r.ok) location.reload(); });
-}
-
-function setStart(e) {
-  e.preventDefault();
-  var m = document.getElementById('startMsg');
-  fetch('/activities/' + PAGE.id + '/start', { method: 'POST', body: new URLSearchParams(new FormData(e.target)) })
-    .then(function(r) { return r.json(); })
-    .then(function(d) { if (d.error) { m.textContent = d.error; return; } location.href = '/activities/' + encodeURIComponent(d.id); })
-    .catch(function() { m.textContent = 'Could not save it.'; });
-  return false;
-}
-
-function dismissFlag() {
-  fetch('/activities/' + PAGE.id + '/flag/dismiss', { method: 'POST' }).then(function(r) { if (r.ok) { var b = document.getElementById('flagBanner'); if (b) b.remove(); } });
-}
-
 function setWeather(v) {
   var m = document.getElementById('wxMsg');
   var body = new URLSearchParams({ condition: v });

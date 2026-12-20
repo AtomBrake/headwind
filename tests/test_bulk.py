@@ -88,8 +88,9 @@ def test_change_type_bike_rename_and_flags(client):
     bulk(client, 'rename', ['r2', 'r3'], name='  Commute  ')
     assert {x[0] for x in q(client, "SELECT name FROM Activity WHERE id IN ('r2','r3')")} == {'Commute'}
 
-    bulk(client, 'dismiss', ['r4'])
-    assert tuple(q(client, "SELECT flagReason, flagDismissed FROM Activity WHERE id='r4'")[0]) == (None, 1)
+    bulk(client, 'dismiss', ['r4'])                                                                   # an answer now: routes/checks.answer_many
+    with client.session_transaction() as s:
+        assert 'unknown action' in str(s.get('_flashes'))
 
 
 def test_the_one_gear_picker_sets_a_bike_on_rides_and_kit_on_the_rest(client):
@@ -174,35 +175,49 @@ def flashes(client):
         return [m for _, m in s.pop('_flashes', [])]
 
 
-def test_its_right_clears_a_flag_on_any_sport(client):
+def many(client, kind, answer, ids, back='/activities'):
+    """The selection bar's answer for one kind of check (routes/checks.answer_many)."""
+    return client.post(f'/checks/{kind}/{answer}', data={'id': ids, 'back': back})
+
+
+def test_its_right_keeps_those_that_look_wrong_of_any_sport(client):
     flag_some(client)
-    bulk(client, 'dismiss', ['r4', 'run1', 'wk2'])
+    r = many(client, 'looks_wrong', 'keep', ['r4', 'run1', 'wk2', 'r1'])
+    assert r.status_code == 302 and r.headers['Location'].endswith('/activities')
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE flagReason IS NOT NULL")[0][0] == 0
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE flagDismissed=1")[0][0] == 3
-    assert flashes(client) == ['Cleared the flag on 3 activities.']
+    assert q(client, "SELECT COUNT(*) FROM ActivityCheck WHERE kind='looks_wrong' AND status='kept'")[0][0] == 3
+    assert flashes(client) == ["It's right: 3 activities. 1 was left as it was: the answer doesn't fit it, or it was answered already."]
 
 
 def test_the_fixes_go_on_those_they_fit_and_count_the_rest(client):
     flag_some(client)
-    bulk(client, 'elapsed', ['run1', 'r4', 'wk2'])
+    many(client, 'looks_wrong', 'elapsed', ['run1', 'r4', 'wk2'])
     assert tuple(q(client, "SELECT movingTime, flagReason FROM Activity WHERE id='run1'")[0]) == (4200, None)
-    assert flashes(client) == ['Used the elapsed time on 1 activity. 2 could not be changed (the elapsed time does not put them right).']
-    bulk(client, 'climb', ['r4'])
-    assert flashes(client) == ["Used Strava's climb on 0 activities. 1 could not be changed (no climb from Strava to use)."]
+    assert flashes(client) == ["Use the elapsed time: 1 activity. 2 were left as they were: the answer doesn't fit them, or they were "
+                               "answered already."]
+    many(client, 'looks_wrong', 'strava_climb', ['r4'])
+    assert flashes(client) == ["Use Strava's climb: 0 activities. 1 was left as it was: the answer doesn't fit it, or it was answered already."]
+    assert many(client, 'looks_wrong', 'delete', ['r4']).status_code == 404         # not given to many: the bar has Delete
+    assert many(client, 'looks_wrong', 'set_start', ['r4']).status_code == 404      # nor one that needs a date for each
 
 
-def test_the_flagged_card_is_a_list_of_its_own_to_pick_from(client):
-    """Its rows are picked apart from the activity list's, which can show the same activity (static/js/bulk.js keeps a selection to the list
-    whose Select was pressed): the card is a [data-pick-list] of its own, with its own Select, and says which fix each row can take."""
+def test_a_list_filtered_to_one_kind_has_its_answers_in_the_bar(client):
+    """check=looks_wrong lists those waiting, each with why, and the bar has that kind's answers in place of the plain "It's right"; why=
+    picks by reason, as the dashboard's card did."""
     from services import sanity
     flag_some(client)
-    html = client.get('/dashboard').get_data(as_text=True)
-    card = html[html.index('id="flaggedCard"'):html.index('id="ride-history"')]
-    assert 'data-pick-list' in card and 'data-pick-toggle' in card
-    assert 'data-pick="run1" data-groups="speed moving" data-fixes="elapsed" data-kind="workout"' in card
-    assert 'data-pick="wk2" data-groups="nothing" data-fixes=""' in card
-    assert 'data-pick-group="nothing">No distance and no time (1)</button>' in card
-    assert 'data-bulk="elapsed" data-fix hidden' in html and html.count('id="bulkBar"') == 1
+    plain = client.get('/activities').get_data(as_text=True)
+    assert 'data-check="looks_wrong" data-answer="keep"' in plain and 'data-answer="elapsed"' not in plain
+    html = client.get('/activities?check=looks_wrong').get_data(as_text=True)
+    for a in ('keep', 'elapsed', 'strava_climb'):
+        assert f'data-check="looks_wrong" data-answer="{a}"' in html
+    assert 'data-pick="run1"' in html and 'data-pick="r1"' not in html and 'Looks wrong: only 45 m long' in html
+    assert 'name="why"' in html and '>Moving time of seconds</option>' in html
+    picked = client.get('/activities?check=looks_wrong&why=nothing').get_data(as_text=True)
+    assert 'data-pick="wk2"' in picked and 'data-pick="run1"' not in picked
+    assert 'name="why"' not in client.get('/activities?check=climb').get_data(as_text=True)
+    assert 'data-check="climb" data-answer="ground"' in client.get('/activities?check=climb').get_data(as_text=True)
     with client.application.app_context():
         assert sorted(sanity.blip_ids(database.get_db(), 1)) == ['r4', 'wk2']
 

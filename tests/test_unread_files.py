@@ -368,9 +368,19 @@ def test_use_stravas_climb_on_a_flagged_ride(app, client):
         sanity.flag(db, 'w')
         db.commit()
         assert sanity.flagged(db, 1)[0]['stravaClimb'] == 2714
-    assert "Use Strava's climb (8,904 ft)" in client.get('/dashboard').get_data(as_text=True)
-    assert client.post('/activities/w/climb/strava').get_json() == {'ok': True, 'flagged': False}
+    assert "Use Strava&#39;s climb (8,904 ft)" in client.get('/activities/w').get_data(as_text=True)
+    assert client.post('/activities/w/checks/looks_wrong/strava_climb').status_code == 302
     with app.app_context():
-        r = database.get_db().execute(f"SELECT totalElevationGain, {stream_store.sql()}, rawData FROM Activity WHERE id='w'").fetchone()
-        assert r['totalElevationGain'] == 2714 and 'altitude' not in json.loads(r['streams']) and json.loads(r['rawData'])['fileClimb'] == 41539
-    assert client.post('/activities/nope/climb/strava').status_code == 404
+        db = database.get_db()
+        r = db.execute(f"SELECT totalElevationGain, flagReason, {stream_store.sql()} FROM Activity WHERE id='w'").fetchone()
+        assert r['totalElevationGain'] == 2714 and r['flagReason'] is None and 'altitude' not in json.loads(r['streams'])
+        assert json.loads(r['streams'])['altitudeFile']                                    # kept, for the undo
+    assert "Strava's figure: the file said 136,283 ft" in client.get('/activities/w').get_data(as_text=True)
+    assert client.post('/activities/nope/checks/looks_wrong/strava_climb').status_code == 409
+    with app.app_context():
+        from services import checks
+        db = database.get_db()
+        checks.undo(db, 'w', 1, checks.history(db, 'w')[0]['id'])
+        r = db.execute(f"SELECT totalElevationGain, flagReason, {stream_store.sql()} FROM Activity WHERE id='w'").fetchone()
+        assert r['totalElevationGain'] == 41539 and r['flagReason'] and json.loads(r['streams'])['altitude']['data'][0] == _broken(0)
+        assert 'altitudeFile' not in json.loads(r['streams'])
