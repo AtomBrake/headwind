@@ -241,6 +241,9 @@
     {% elif terrain_state.review %}{{ terrain_state.review }} activit{{ 'ies' if terrain_state.review != 1 else 'y' }} with a climb far from the ground's.
     {% elif terrain_state.remaining %}{{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }} not checked yet.
     {% else %}Every activity with a GPS track has been checked.{% endif %}
+    {% if terrain_state.zones_again and not terrain_state.running %}{{ '{:,}'.format(terrain_state.zones_again) }}
+    activit{{ 'ies' if terrain_state.zones_again != 1 else 'y' }} checked before without the stretches in your privacy zones will be
+    checked again with them, keeping any answer you gave.{% endif %}
     {% if terrain_state.skipped %}{{ terrain_state.skipped }} couldn't be checked (a track too short, or all in your privacy zones).{% endif %}
     {% if terrain_state.stopped and not terrain_state.running %}<span style="color:var(--danger);">The last check stopped: {{ terrain_state.stopped.rstrip('.') }}.</span>{% endif %}
     {% if terrain_state.source == 'glo30' %}Checking looks up a point every 90 m or so of each track in the terrain on this server,

@@ -399,7 +399,9 @@ def patch_stretches(distances, recorded, ground, stretches):
     return out
 
 
-def _terrain_report(streams, hider, db=None):
+def _terrain_report(streams, hider, db=None, keep_stretches=None):
+    """(result, ground): the check's figures, and the ground's height at every point of the track. keep_stretches: those an earlier check
+    fixed, used when this one finds none (inspect, checking a patched activity again)."""
     coords = _coordinates(streams)
     if len(coords) < 2 or any(not isinstance(p, (list, tuple)) or len(p) < 2 for p in coords):
         raise NotComparable('No usable GPS track')
@@ -457,6 +459,9 @@ def _terrain_report(streams, hider, db=None):
             stretches = bad_stretches([samples[k][0] for k in on], [recorded_at_samples[k] for k in on], [terrain_at_samples[k] for k in on])
             if stretches:
                 reasons.append('recording_left_the_ground')
+            else:
+                stretches = list(keep_stretches or [])
+            if stretches:
                 patched = patch_stretches(distances, recorded, ground, stretches)
                 patched_points = list(zip(distances, patched))
                 patched_gain, patched_loss = _gain_loss([_interpolate(d, patched_points) for d, _ in samples])
@@ -471,6 +476,7 @@ def _terrain_report(streams, hider, db=None):
         'ground_loss_m': ground_loss,
         'median_offset_m': median_offset,
         'sample_count': len(samples),
+        'zone_sample_count': len(samples) - len(visible),  # left out for the privacy zones: checked again from the squares (_pending_rows)
         'terrain_sample_count': len(known),
         'terrain_coverage_pct': round(coverage * 100),
         'reasons': list(dict.fromkeys(reasons)),
@@ -486,7 +492,7 @@ def _eligible_sport(sport):
 def inspect(db, activity_id, rider_id):
     """Compare one owned activity with terrain; saves the ground profile separately and does not change recorded values."""
     from services import privacy_zones
-    row = db.execute(f'''SELECT a.id, a.riderId, a.sportType, {_streams.sql('a')}
+    row = db.execute(f'''SELECT a.id, a.riderId, a.sportType, a.elevationSource, {_streams.sql('a')}
                          FROM Activity a WHERE a.id=? AND a.riderId=?''', [activity_id, rider_id]).fetchone()
     if not row:
         return None
@@ -497,21 +503,35 @@ def inspect(db, activity_id, rider_id):
         hider = None
     else:
         hider = privacy_zones.Hider(db.execute('SELECT lat, lng, radiusM, bearing, shift FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchall())
+    before = db.execute('SELECT status, result FROM ActivityElevationCheck WHERE activityId=?', [activity_id]).fetchone()
+    answered = before['status'] if before and before['status'] in ANSWERED else None
+    source = row['elevationSource'] or 'recorded'
+    compared = streams
+    if source in FROM_THE_MAP:              # heights an earlier check put in: compare the recording, as that check did
+        compared = {k: v for k, v in streams.items() if k != 'altitude'}
+        if 'altitudeRecorded' in streams:
+            compared['altitude'] = streams['altitudeRecorded']
+    kept = json.loads(before['result'] or '{}').get('stretches') if answered == 'applied' and source == 'patched' else None
     try:
-        result, ground = _terrain_report(streams, hider, db=db)
+        result, ground = _terrain_report(compared, hider, db=db, keep_stretches=kept)
     except ElevationQuotaExceeded:
         raise
     except (ElevationLookupError, NotComparable) as exc:
         # 'error' (the lookup failed) is tried again by the next check; 'skipped' (this track can't be compared) isn't
         _record_failure(db, activity_id, 'skipped' if isinstance(exc, NotComparable) else 'error', str(exc))
         raise
-    status = 'review' if result['reasons'] else 'checked'
-    if status == 'review':
-        streams['altitudeGround'] = {'data': [round(v, 1) for v in ground]}
-        _streams.save(db, activity_id, streams)
-    elif streams.pop('altitudeGround', None) is not None:                  # from an earlier check that flagged it
-        _streams.save(db, activity_id, streams)
-    _guess_uplift(db, activity_id)
+    ground = [round(v, 1) for v in ground]
+    if answered:                                                        # checked again with the privacy zones: the answer stands
+        status = answered
+        _keep_answer(db, activity_id, rider_id, answered, source, streams, result, ground)
+    else:
+        status = 'review' if result['reasons'] else 'checked'
+        if status == 'review':
+            streams['altitudeGround'] = {'data': ground}
+            _streams.save(db, activity_id, streams)
+        elif streams.pop('altitudeGround', None) is not None:              # from an earlier check that flagged it
+            _streams.save(db, activity_id, streams)
+        _guess_uplift(db, activity_id)
     db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
                   VALUES (?, ?, ?, NULL, datetime('now'))
                   ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=excluded.result, error=NULL, checkedAt=excluded.checkedAt''',
@@ -520,7 +540,52 @@ def inspect(db, activity_id, rider_id):
     return {'status': status, **result}
 
 
+ANSWERED = ('dismissed', 'applied')             # a check the athlete has answered: kept as recorded, or fixed from the map
+FROM_THE_MAP = ('ground', 'patched')            # Activity.elevationSource once fixed: altitudeRecorded holds the recording
+
+
+def _keep_answer(db, activity_id, rider_id, status, source, streams, result, ground):
+    """A check made again (the stretches in the privacy zones an Open-Meteo check left out, _pending_rows) of an activity the athlete has
+    answered: the answer stands, with the new ground. Kept as recorded, nothing changes but the figures. Fixed from the map, the heights
+    are the new ground's: all of them ('ground'), or the recording with the stretches the new check finds replaced ('patched'; those
+    fixed before if it finds none), and the climb with them, the recording still kept for undo. Does not commit."""
+    if status == 'dismissed':
+        if streams.pop('altitudeGround', None) is not None:
+            _streams.save(db, activity_id, streams)
+            _guess_uplift(db, activity_id)
+        return
+    if source == 'ground':
+        heights, climb = ground, result['ground_gain_m']
+    elif source == 'patched':
+        recorded = (streams.get('altitudeRecorded') or {}).get('data') or []
+        coords = _coordinates(streams)
+        if not result['stretches'] or result['patched_gain_m'] is None or len(recorded) != len(ground) or len(coords) != len(ground):
+            return                                                      # nothing to patch with: the heights fixed before stay
+        distances = _distances([(float(p[0]), float(p[1])) for p in coords], streams)
+        heights, climb = patch_stretches(distances, [float(v) for v in recorded], ground, result['stretches']), result['patched_gain_m']
+        streams['altitudeGround'] = {'data': ground}                    # kept beside a patch, for undo
+    else:
+        return                                                          # applied to heights that weren't the recording's: left as they are
+    streams['altitude'] = {**(streams.get('altitude') or {}), 'data': heights}
+    _streams.save(db, activity_id, streams)
+    db.execute('UPDATE Activity SET totalElevationGain=? WHERE id=? AND riderId=?', [climb, activity_id, rider_id])
+    _heights_changed(db, activity_id)
+    from services import duplicates
+    duplicates.rebuild_derived(db, activity_id)
+
+
 def _record_failure(db, activity_id, status, error):
+    """A check that failed. One made again of an activity checked before (the stretches in the privacy zones, _pending_rows) leaves the
+    earlier check standing, answered or not: failed lookups are tried again by the next check, and a track the squares can't compare
+    either is marked so it isn't asked again."""
+    before = db.execute('SELECT status, result FROM ActivityElevationCheck WHERE activityId=?', [activity_id]).fetchone()
+    if before and before['result'] and before['status'] in ('review', 'checked') + ANSWERED:
+        if status == 'skipped':
+            result = json.loads(before['result'])
+            result['zones_not_checked'] = error
+            db.execute('UPDATE ActivityElevationCheck SET result=? WHERE activityId=?', [json.dumps(result), activity_id])
+        db.commit()
+        return
     db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
                   VALUES (?, ?, NULL, ?, datetime('now'))
                   ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=NULL, error=excluded.error, checkedAt=excluded.checkedAt''',
@@ -530,9 +595,18 @@ def _record_failure(db, activity_id, status, error):
 
 IN_ZONES = 'The whole track is inside your privacy zones'      # NotComparable for Open-Meteo; checked again with the squares here
 
+# A check whose result left out points in the privacy zones (Open-Meteo's, which drew the ground straight across them): made again from
+# the squares here. Those from before zone_sample_count was kept count the points with no terrain instead, the sea's too, so such a check
+# is made again once. One the squares can't compare either is marked zones_not_checked (_record_failure), not to be asked again.
+ZONES_LEFT_OUT_SQL = '''(c.result IS NOT NULL AND json_extract(c.result, '$.zones_not_checked') IS NULL
+                         AND COALESCE(json_extract(c.result, '$.zone_sample_count'),
+                                      json_extract(c.result, '$.sample_count') - json_extract(c.result, '$.terrain_sample_count')) > 0)'''
+
 
 def _pending_rows(db, rider_id, new_days=None):
-    """The rider's activities still to be checked, newest first; with new_days, only those that started in the last new_days days."""
+    """The rider's activities still to be checked, newest first; with new_days, only those that started in the last new_days days. From the
+    squares here, that includes those Open-Meteo checked without the points in the privacy zones: skipped as all inside them (IN_ZONES), or
+    checked without them (ZONES_LEFT_OUT_SQL), answered or not; inspect keeps the answer."""
     retry_zones = 1 if terrain_source(db) == 'glo30' else 0
     since = f"AND a.startDate >= strftime('%Y-%m-%dT%H:%M:%S', 'now', '-{int(new_days)} days')" if new_days else ''
     candidates = db.execute(f'''SELECT a.id, a.sportType, a.startDateLocal, a.name, a.riderId
@@ -542,7 +616,7 @@ def _pending_rows(db, rider_id, new_days=None):
                                            AND {_streams.has_sql('a', 'latlng')}))
                                   AND NOT EXISTS (SELECT 1 FROM ActivityElevationCheck c
                                                   WHERE c.activityId=a.id AND c.status!='error'
-                                                    AND NOT (? AND c.status='skipped' AND c.error=?))
+                                                    AND NOT (? AND ((c.status='skipped' AND c.error=?) OR {ZONES_LEFT_OUT_SQL})))
                                   {since}
                                 ORDER BY a.startDateLocal DESC''', [rider_id, retry_zones, IN_ZONES]).fetchall()
     return [r for r in candidates if _eligible_sport(r['sportType'])]
@@ -564,7 +638,9 @@ def backfill_state(db, rider_id):
     usage = db.execute('SELECT requests FROM ElevationRequestDay WHERE day=?', [today]).fetchone()
     requests_today = usage['requests'] if usage else 0
     local = terrain_source(db) == 'glo30'                               # no daily budget
-    return {'remaining': remaining, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
+    again = db.execute(f'''SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
+                           WHERE a.riderId=? AND c.status!='error' AND {ZONES_LEFT_OUT_SQL}''', [rider_id]).fetchone()[0] if remaining and local else 0
+    return {'remaining': remaining, 'zones_again': again, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
             'requests_today': requests_today, 'quota_reached': not local and requests_today >= MAX_DAILY_REQUESTS, 'source': terrain_source(db),
             'keep': terrain_keep(db), 'keep_recent': terrain_keep_recent(db), 'stopped': job['error'] if job and job['state'] == 'failed' else None,
             'failed': progress.get('failed', 0), 'running': bool(job and job['state'] in ('queued', 'running'))}
