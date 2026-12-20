@@ -91,6 +91,12 @@ import kotlin.math.tan
 
 @Composable
 fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (String) -> Unit) {
+    // Another athlete's activity done together with this one, opened from the With card: in place of this one until Back
+    var opened by remember(item.id) { mutableStateOf<ActivityItem?>(null) }
+    opened?.let { other ->
+        ActivityDetailScreen(other, onBack = { opened = null }, onDeleted = { opened = null })
+        return
+    }
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
     var detail by remember(item.id) { mutableStateOf<ActivityDetail?>(null) }
@@ -178,6 +184,9 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                     }
                 },
                 onRefresh = { scope.launch { load() } },
+                onOpenWith = { w ->
+                    opened = ActivityItem(id = w.activityId, sport = detail?.sport, date = detail?.date ?: item.date, rider = w.rider, own = w.own)
+                },
                 onAnswer = { finding, answer -> if (answer.confirm == null) sendAnswer(finding, answer) else asking = finding to answer },
             )
         }
@@ -265,6 +274,7 @@ private fun ActivityBody(
     onDeletePhoto: (ActivityDetail.Photo) -> Unit,
     onMovePhoto: (Int, Int) -> Unit,
     onRefresh: () -> Unit,
+    onOpenWith: (ActivityDetail.DoneWith) -> Unit,
     onAnswer: (Finding, Finding.Answer) -> Unit,
 ) {
     val own = detail.own ?: item.isOwn
@@ -275,6 +285,16 @@ private fun ActivityBody(
             Text("${detail.rider ?: item.rider ?: "A friend"}'s activity · synced ${detail.synced.orEmpty()}")
             Text("It's shown as recorded. Changes are made on their Headwind and arrive with the next sync.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        detail.with?.takeIf { it.isNotEmpty() }?.let { people ->      // who it was done with, under the title on the web; a row opens theirs
+            CardContent("Done together") {
+                people.forEach { w ->
+                    Column(Modifier.fillMaxWidth().clickable { onOpenWith(w) }.padding(vertical = 4.dp)) {
+                        Text("With ${w.rider ?: "a friend"}", style = MaterialTheme.typography.titleSmall)
+                        w.text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
         }
         detail.findings.orEmpty().filter { it.waiting }.forEach { FindingCard(it, units, busy, onAnswer) }   // a question, at the top as on the web
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {

@@ -234,6 +234,7 @@ private struct ActivityRow: View {
         if let d = item.distanceM, d > 0 { parts.append(sport.map { units.distance(metres: d, sport: $0) } ?? units.distance(metres: d)) }
         if let t = item.movingS, t > 0 { parts.append(Units.duration(seconds: t)) }
         if item.group == "ride" || item.group == "foot", let e = item.elevM, e > 0 { parts.append(units.elevation(metres: e)) }
+        if let with = item.with, !with.isEmpty { parts.append("with " + ListFormatter.localizedString(byJoining: with)) }    // api 10
         return parts
     }
 }

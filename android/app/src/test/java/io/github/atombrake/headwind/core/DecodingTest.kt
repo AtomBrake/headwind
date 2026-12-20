@@ -94,6 +94,20 @@ class DecodingTest {
         assertEquals("Sam", detail.segments?.single()?.rivals?.single()?.name)
     }
 
+    @Test fun decodesWhoAnActivityWasDoneWith() {
+        val detail = decode<ActivityDetail>(
+            """{"id":"mine","own":true,"with":[{"activity_id":"f1_r1","rider_id":2,"rider":"Sam","own":false,"shared_s":1815,
+               "shared_m":10083,"text":"Together for 30 min of 2 h 00"}]}"""
+        )
+        val w = detail.with!!.single()
+        assertEquals("f1_r1", w.activityId)
+        assertEquals("Together for 30 min of 2 h 00", w.text)
+        assertEquals(1815.0, w.sharedS)
+        assertNull(decode<ActivityDetail>("""{"id":"a"}""").with)
+        val item = decode<ActivityItem>("""{"id":"a","date":"2026-06-06T10:00:00","with":["Sam"]}""")
+        assertEquals(listOf("Sam"), item.with)
+    }
+
     @Test fun decodesWeightHistoryAndItsTrendPoints() {
         val history = decode<WeightHistory>(
             """{"unit":"kg","raw":[{"date":"2026-10-20","kg":78.2,"trend_kg":78.1}],

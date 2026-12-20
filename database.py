@@ -963,6 +963,8 @@ def _every_start(db):
     _uplift_schema(db)                                  # which activities might be uplift days, with triggers on Activity
     from services.trail import ensure_schema as _trail_schema
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
+    from services.together import ensure_schema as _together_schema
+    _together_schema(db)                                # activities done together: their triggers on Activity and ActivityStream
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
     _drop_dead_secrets(db)
@@ -2034,6 +2036,15 @@ def _step_42(db):
         db.execute('UPDATE Settings SET bestEffortsSpreadDone=1')
 
 
+def _step_43(db):
+    """Activities done together (services/together.py): RodeWith, one row each way round for two athletes' activities found together from
+    their tracks, with the time together and each one's distance in it, and RodeWithChecked, the activities compared so far. Both are worked
+    out from the activities, so the start-up pass fills them; their triggers on Activity are made at every start. An older Headwind ignores
+    them."""
+    from services import together
+    together.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2118,6 +2129,7 @@ STEPS = (
     (_step_40, False),
     (_step_41, False),
     (_step_42, False),
+    (_step_43, False),
 )
 LATEST = len(STEPS)
 

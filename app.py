@@ -51,7 +51,8 @@ def _track_summaries(app):
     """Once after start-up: the track summaries (services/tracks.py) of activities that have none, so the heatmap and the first new segment don't
     wait for them. After an upgrade that is every activity, reading each one's streams once; after that, only what arrived without one. Then,
     in the same thread so they never write at once, the km best efforts rides saved before there were any lack (services/best_efforts.fill_km),
-    and whether each ride and ski day might be an uplift day (services/uplift.fill), for the activity lists' filter."""
+    whether each ride and ski day might be an uplift day (services/uplift.fill), for the activity lists' filter, and which activities were
+    done together with a friend (services/together.fill)."""
     time.sleep(20)                              # let the app finish starting up
     try:
         with app.app_context():
@@ -94,6 +95,21 @@ def _track_summaries(app):
                 tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} looked at: {n:,} might be uplift days")
     except Exception as e:
         log.warning('Uplift guesses: %s', e)
+    try:                                        # then which activities were done together with a friend (services/together.py): every one
+        with app.app_context():                 # after the update that brought it, after that only what arrived without being compared
+            from database import get_db
+            from services import tasks, together
+            db = get_db()
+            todo = together.missing(db)
+            if todo:
+                task_id = tasks.start(db, 'rode_with', 'Looking for activities done together')
+                tasks.progress(db, task_id, 0, todo)
+                db.commit()
+                n = together.fill(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
+                tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} compared with friends': "
+                                          f"{n:,} done together")
+    except Exception as e:
+        log.warning('Activities done together: %s', e)
 
 
 def _ensure_default_avatar(app):
@@ -762,6 +778,20 @@ def create_app():
         """The optional map keys for static/js/maps.js (templates/_maps.html), only on pages with a map."""
         from services import map_tiles
         return map_tiles.keys(get_db())
+
+    @app.template_global()
+    def rode_with(activity_id):
+        """Who an activity was done with, for a list's row (templates/_activity_row.html): [{rider_id, name, avatar}], read for every
+        activity once a request (services/together.by_activity)."""
+        from flask import g
+        if 'rode_with' not in g:
+            try:
+                from services import together
+                g.rode_with = together.by_activity(get_db())
+            except Exception:
+                log.warning('Activities done together for a list', exc_info=True)
+                g.rode_with = {}
+        return g.rode_with.get(str(activity_id), [])
 
     @app.context_processor
     def inject_demo():

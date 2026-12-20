@@ -238,15 +238,9 @@ def detail(rid):
     has_history = _context.has_history(activity)            # earlier activities of this kind for the coach to compare it with, analysed or not
     coach = _coach_profile(activity['sportType'])
 
-    # Other riders who rode on the same calendar day
-    co_riders = query_db(f'''
-        SELECT DISTINCT r.id, r.name, r.avatarPath
-        FROM Ride a
-        JOIN Rider r ON r.id = a.riderId
-        WHERE date(a.startDateLocal) = date(?)
-          AND a.riderId != ?
-          AND {whose.shown('a.riderId')}
-    ''', [activity['startDateLocal'], activity['riderId'] or -1])
+    # Who it was done with: other athletes' activities found together with it from the tracks (services/together.py), not just the same day
+    from services import together
+    rode_with = together.for_activity(get_db(), activity['id'], own_s=activity['movingTime'] or activity['elapsedTime'])
 
     table = segment_table(activity)
     seg_efforts, seg_laps, seg_rivals, seg_trends, rival_trends, seg_class = (table[k] for k in (
@@ -351,7 +345,7 @@ def detail(rid):
                            file_climb=file_climb, file_moving=file_moving, elapsed_fix=elapsed_fix, future_start=future_start, sport_guess=sport_guess, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
-                           co_riders=co_riders, seg_rivals=seg_rivals,
+                           rode_with=rode_with, seg_rivals=seg_rivals,
                            seg_trends=seg_trends, rival_trends=rival_trends, seg_laps=seg_laps,
                            race_ticks=race_ticks, race_class=race_class, race_max=segment_race.MAX_SEGMENTS,
                            elev_loss_m=elev_loss_m, uplift=None if friend else _uplift.page(get_db(), activity, streams),

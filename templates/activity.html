@@ -15,12 +15,12 @@
       {% endif %}
     </a>
   {% endif %}
-  {% for r in co_riders %}
-    <a href="{{ url_for('riders.detail', rid=r.id) }}" title="{{ r.name }}" style="display:inline-flex;align-items:center;text-decoration:none;">
-      {% if r.avatarPath %}
-        <img src="{{ url_for('static', filename='avatars/' + r.avatarPath) }}" alt="{{ r.name }}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid var(--border);">
+  {% for w in rode_with %}{# done together (services/together.py): opens their activity #}
+    <a href="{{ url_for('activities.detail', rid=w.activity_id) }}" title="With {{ w.name }}{% if w.text %}: {{ w.text | lower }}{% endif %}" class="with-face" style="display:inline-flex;align-items:center;text-decoration:none;">
+      {% if w.avatar %}
+        <img src="{{ url_for('static', filename='avatars/' + w.avatar) }}" alt="With {{ w.name }}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid var(--border);">
       {% else %}
-        <span class="rider-initial" style="width:28px;height:28px;font-size:0.75rem;">{{ r.name[0] | upper }}</span>
+        <span class="rider-initial" style="width:28px;height:28px;font-size:0.75rem;">{{ w.name[0] | upper }}</span>
       {% endif %}
     </a>
   {% endfor %}
@@ -68,6 +68,9 @@
 {% endblock %}
 
 {% block content %}
+{% if rode_with %}{# who it was done with (services/together.py): here rather than in the title, which is one line cut short on a phone #}
+<p class="with-line">With {% for w in rode_with %}<a href="{{ url_for('activities.detail', rid=w.activity_id) }}">{{ w.name }}</a>{% if w.text %} ({{ w.text | lower }}){% endif %}{{ ' and ' if loop.revindex == 2 else ', ' if not loop.last }}{% endfor %}</p>
+{% endif %}
 
 {% if not friend and activity.flagReason and not activity.flagDismissed %}
 <div class="card" id="flagBanner" style="margin-bottom:1rem; padding:0.8rem 1rem; border-color:var(--warning-line); background:var(--warning-soft);">
@@ -949,13 +952,13 @@
               {% endif %}
               <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">{% if e.approx %}<span title="Close match: the time is estimated" style="font-weight:400; color:var(--text-muted);">≈</span>{% endif %}{{ e.elapsedSecs | fmt_duration }}</span>
             </span>
-            {# Other riders' times on the same day #}
+            {# Other riders' times on the same day: "With Sam" for one this activity was done with #}
             {% for rival in seg_rivals.get(e.seg_id, []) %}
             <span style="display:inline-flex; align-items:center; gap:0.3rem;">
               {% if rival.rider_avatar %}
-                <img src="{{ url_for('static', filename='avatars/' + rival.rider_avatar) }}" alt="{{ rival.rider_name }}" title="{{ rival.rider_name }}" data-rider-id="{{ rival.rider_id }}" style="width:16px;height:16px;border-radius:50%;object-fit:cover;cursor:pointer;">
+                <img src="{{ url_for('static', filename='avatars/' + rival.rider_avatar) }}" alt="{{ rival.rider_name }}" title="{{ 'With ' if rival.rider_id in rode_with | map(attribute='rider_id') | list }}{{ rival.rider_name }}" data-rider-id="{{ rival.rider_id }}" style="width:16px;height:16px;border-radius:50%;object-fit:cover;cursor:pointer;">
               {% else %}
-                <span style="width:16px;height:16px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:700;">{{ rival.rider_name[0] | upper }}</span>
+                <span title="{{ 'With ' if rival.rider_id in rode_with | map(attribute='rider_id') | list }}{{ rival.rider_name }}" style="width:16px;height:16px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:700;">{{ rival.rider_name[0] | upper }}</span>
               {% endif %}
               <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if rival.elapsedSecs < e.elapsedSecs %}var(--success){% elif rival.elapsedSecs > e.elapsedSecs %}var(--danger){% else %}var(--text-muted){% endif %};">{{ rival.elapsedSecs | fmt_duration }}</span>
               {% if rival.isPR %}<span style="font-size:0.7rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}

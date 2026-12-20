@@ -26,6 +26,8 @@ def after_ride_added(db, act_id):
     auto_analyse.queue_ride(db, act_id)         # analysed in the background once the import has committed it
     from services import elevation
     elevation.queue_new(db, act_id)             # its climb checked against the map, when that's on, likewise
+    from services import together
+    together.note(db, act_id)                   # done with a friend: their activity at the same time and place
 
 
 def after_ride_removed():

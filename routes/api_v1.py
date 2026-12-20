@@ -27,6 +27,10 @@
                             heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
                             'revert' (back to the recorded heights). Replies {id, elev_m, findings}; 409 {error} when it isn't waiting for
                             that answer, as the web page's buttons (api 9)
+                            The detail's with is who it was done with, found from the tracks (services/together.py), longest together
+                            first: [{activity_id, rider_id, rider, own, shared_s, shared_m, text}], own true for the phone's athlete
+                            (on a friend's activity), text "Together for 1 h 10 of 2 h 05" when only part of it was, else null; each
+                            item of the list has with: [names], empty when done alone (api 10)
   POST /api/v1/activities/<id>/bike   change a ride's bike (JSON {bike_id: id or null}); .../kit the shoes or other kit of anything else
                             (JSON {kit_id: id or null}, api 8); .../sport, .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
@@ -84,8 +88,9 @@ def ping():
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
     # path or key an app needs is added, not when an old one is taken away. 4: GET /goals, and /today's activity_goals and challenges.
     # 5: GET /weight. 6: GET /segments/<id>. 7: GET /routes and /routes/<id>. 8: kit in /ping, kit_id on uploads, /activities/<id>/kit and
-    # /activities/<id>/matched. 9: findings in /activities/<id>, and POST /activities/<id>/findings/<kind>/<answer>.
-    return jsonify({'ok': True, 'api': 9,
+    # /activities/<id>/matched. 9: findings in /activities/<id>, and POST /activities/<id>/findings/<kind>/<answer>. 10: with, who an
+    # activity was done with, in /activities/<id> and each item of /activities.
+    return jsonify({'ok': True, 'api': 10,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -539,13 +544,15 @@ def activity_list():
         except Exception:
             return []
 
-    from services import sports as sp
+    from services import sports as sp, together
+    withs = together.by_activity(get_db()) if rows else {}          # who each was done with (api 10)
     items = [{'id': r['id'], 'preview': preview(r), 'name': r['name'], 'sport': r['sport'],
               'label': sp.label(r['sport']), 'group': sp.stat_group(r['sport']), 'date': str(r['startDateLocal'])[:19],
               'distance_m': round(r['distance'] or 0), 'moving_s': int(r['movingTime'] or 0), 'elev_m': round(r['elev'] or 0),
               'avg_speed_mps': round(r['spd'] or 0, 2), 'avg_hr': round(r['hr']) if r['hr'] else None,
               'calories': round(r['calories']) if r['calories'] else None, 'city': r['city'],
-              'rider': riders.get(r['riderId']), 'own': r['riderId'] == rider['id']} for r in rows]
+              'rider': riders.get(r['riderId']), 'own': r['riderId'] == rider['id'],
+              'with': [w['name'] for w in withs.get(r['id'], [])]} for r in rows]
     return jsonify({'total': total, 'offset': offset, 'items': items})
 
 
@@ -779,8 +786,17 @@ def activity_detail(rid):
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _photo_list(r['id']),
         'findings': [] if friend else _findings(r['id'], rider['id']),
+        'with': _with(r),
         **_segments_json(r, coords),
     })
+
+
+def _with(r):
+    """Who an activity was done with (services/together.for_activity), for the apps (api 10)."""
+    from services import together
+    return [{'activity_id': w['activity_id'], 'rider_id': w['rider_id'], 'rider': w['name'], 'own': w['own'], 'shared_s': w['shared_s'],
+             'shared_m': round(w['shared_m']) if w['shared_m'] is not None else None, 'text': w['text']}
+            for w in together.for_activity(get_db(), r['id'], own_s=r.get('movingTime') or r.get('elapsedTime'))]
 
 
 def _findings(activity_id, rider_id):

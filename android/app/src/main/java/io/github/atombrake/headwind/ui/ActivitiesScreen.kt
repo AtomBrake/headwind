@@ -311,12 +311,13 @@ private fun ActivityRow(item: ActivityItem, units: Units, showWhose: Boolean, on
     }
 }
 
-/** The row's second line: whose (under Everyone), distance, moving time, and climbing for rides and on foot. */
+/** The row's second line: whose (under Everyone), distance, moving time, climbing for rides and on foot, and who it was done with. */
 internal fun details(item: ActivityItem, units: Units, showWhose: Boolean): List<String> = buildList {
     if (showWhose && !item.isOwn) item.rider?.let(::add)
     item.distanceM?.takeIf { it > 0 }?.let { d -> add(Sport.of(item.sport)?.let { units.distance(d, it) } ?: units.distance(d)) }
     item.movingS?.takeIf { it > 0 }?.let { add(Units.duration(it)) }
     if (item.group == "ride" || item.group == "foot") item.elevM?.takeIf { it > 0 }?.let { add(units.elevation(it)) }
+    item.with?.takeIf { it.isNotEmpty() }?.let { add("with " + it.joinToString(", ")) }       // done together (api 10)
 }
 
 @Composable
