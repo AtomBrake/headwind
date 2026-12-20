@@ -244,6 +244,8 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Trail challenges: the profile and being passed** (the rest of the trail challenges entry, built 2026-11-29: `services/trail.py`). The trail's elevation profile on its page (`templates/challenge_trail.html`), with each rider's done stretches shaded (`ChallengeTrail.line` keeps the heights, to a metre; `trail.progress` gives each rider's `runs` in metres along it). And a notification when a friend passes you on distance covered, once each time, as `services/goal_news.py` does for a total challenge's overtakes; finishing is already sent (`trail.note_finishers`).
 
+- [ ] **Send a friend only the segments that changed.** Why does every sync send every segment, not just those that changed? `/api/feed` (`routes/friends.py`) sends every segment line, with all its points, at every sync except for `?ids=`. The friend's Headwind then checks each one in `_store_segment`, and it uses the full list to drop the ones that weren't sent (`segment_sources.forget_unsent`). Only new and changed segments get matched again (`matchPending`), so the waste is in sending them and checking them. Maybe do what rides already do: put `[id, updatedAt]` for each segment in the manifest, fetch only the missing or changed ones, and tell a removed segment by its absence from the manifest. Keep the full list for a friend on an older version.
+
 - [ ] **Ride photos for friends.** Photos are on the activity page with EXIF stripped (`services/photos.py`), but the friends feed (`/api/feed`, `routes/friends.py`) doesn't carry them. Send each photo's id and caption with the ride, and serve the thumbnail and full size with the `X-Feed-Token` check, for rides that token can see.
 
 ### Routes and maps
