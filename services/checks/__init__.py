@@ -11,7 +11,9 @@ was changed and why.
   the phone API call (finding, answer, undo, count_text). The checks' own logic stays where it was (services/elevation.py for the climb); the
   kind's module is how it meets everything else.
 - changed(db, act_id, facets) after an answer or a fix wrote some of an activity's facets (FACETS): every check that reads them looks again,
-  the ones not moved onto ActivityCheck yet too ("looks wrong", _RERUN).
+  "looks wrong" last, as it reads everything.
+- The dashboard, the Import page and the activity page list the kinds by SHOWN ("looks wrong" first, as it keeps activities out of the
+  analytics), not in re-run order.
 - A kind that is cheap to work out again (REFILL: the uplift day) is kept fresh by triggers: a change to an activity's streams or sport marks
   its unanswered row stale (version NULL), which counts as not checked yet, until the kind's note() or fill() works it out again. An
   answered row is never touched.
@@ -34,8 +36,14 @@ _COLUMNS = {'heights': ('totalElevationGain',),                         # the Ac
 
 def kinds():
     """The kinds moved onto ActivityCheck, in re-run order: {kind: module}."""
-    from services.checks import climb, uplift
-    return {m.KIND: m for m in (climb, uplift)}
+    from services.checks import climb, looks_wrong, uplift
+    return {m.KIND: m for m in (climb, uplift, looks_wrong)}
+
+
+def shown():
+    """The kinds in the order the athlete meets them (SHOWN, then re-run order): {kind: module}."""
+    order = list(kinds().items())
+    return dict(sorted(order, key=lambda km: (getattr(km[1], 'SHOWN', 50), order.index(km))))
 
 
 def kind(name):
@@ -184,16 +192,18 @@ def counts(db, rider_id):
                             [rider_id]).fetchall())
     except sqlite3.OperationalError:                   # a bare database with no ActivityCheck table yet
         return []
-    return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in kinds().items() if n.get(k)]
+    return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in shown().items() if n.get(k)]
 
 
-def findings(db, act_id, rider_id):
-    """What was checked on one of the rider's activities that wants an answer or can be undone, in KINDS order: [{kind, waiting, can_revert,
-    title, text, answers: [{id, label, confirm}], ... what the kind adds}], the phone API's `findings` and the activity page's To check card.
-    [] for an activity that isn't the rider's."""
+def findings(db, act_id, rider_id, web=False, inputs=False):
+    """What was checked on one of the rider's activities that wants an answer or can be undone, in SHOWN order: [{kind, waiting, can_revert,
+    title, text, answers: [{id, label, confirm, input (when it takes one)}], ... what the kind adds}], the phone API's `findings` and the
+    activity page's To check card. web: for the web page, which offers what the apps don't yet ("looks wrong"'s Delete); inputs: the asker
+    can give an answer's input when it has no default ("looks wrong"'s date, the API's ?inputs=1), so those answers are listed. [] for an
+    activity that isn't the rider's."""
     out = []
-    for m in kinds().values():
-        got = m.finding(db, act_id, rider_id)
+    for m in shown().values():
+        got = m.finding(db, act_id, rider_id, web=web, inputs=inputs)
         if got:
             out.append(got)
     return out
@@ -279,7 +289,7 @@ def history(db, act_id):
 
 # The columns a change's figures show, before → after (templates/_changes.html formats each in the athlete's units; the API gives them in
 # metres, seconds and metres a second)
-FIGURE_COLUMNS = ('distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'totalElevationGain', 'calories')
+FIGURE_COLUMNS = ('distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'totalElevationGain', 'calories', 'startDateLocal')
 
 
 def undo(db, act_id, rider_id, change_id):
@@ -301,31 +311,20 @@ def columns_of(facets):
     return tuple(c for f in facets for c in _COLUMNS.get(f, ()))
 
 
-def _rerun_looks_wrong(db, act_id, facets):
-    from services import sanity
-    sanity.flag(db, act_id)
-
-
-# The checks not moved onto ActivityCheck yet, with what they read, in the order they look again after the kinds here
-_RERUN = ((frozenset(FACETS), _rerun_looks_wrong),)
-
-
-def changed(db, act_id, facets, derived=False, by=None):
-    """Something wrote these facets (FACETS) of an activity: every check that reads one of them looks again, in order, each kind here
-    (its rerun, for those that have one) and then the checks not moved here yet (_RERUN), "looks wrong" last as it reads everything. A check
-    only ever looks again at a finding not yet answered, so nothing goes round in a loop. by: the kind whose answer wrote them, which doesn't
-    look again at its own figures (an uplift day would take its figures without the lifts for the recorded ones). derived: its best and
-    segment efforts worked out again too, once. Does not commit."""
+def changed(db, act_id, facets, derived=False, by=None, columns=None):
+    """Something wrote these facets (FACETS) of an activity: every check that reads one of them looks again, in order, each kind here (its
+    rerun, for those that have one), "looks wrong" last as it reads everything. A check only ever looks again at a finding not yet answered,
+    so nothing goes round in a loop. by: the kind whose answer wrote them, which doesn't look again at its own figures (an uplift day would
+    take its figures without the lifts for the recorded ones). columns: the Activity columns written, when fewer than the facets stand for
+    (columns_of): an uplift day takes only those as newly recorded ("Use the elapsed time" writes the moving time and the speed, not the
+    distance). derived: its best and segment efforts worked out again too, once. Does not commit."""
     facets = frozenset(facets)
     unknown = facets - set(FACETS)
     if unknown:
         raise ValueError(f'unknown facets {sorted(unknown)}')
     for k, m in kinds().items():
         if k != by and hasattr(m, 'rerun') and facets & m.READS:
-            m.rerun(db, act_id, facets)
-    for reads, fn in _RERUN:
-        if facets & reads:
-            fn(db, act_id, facets)
+            m.rerun(db, act_id, facets, columns)
     if derived and facets & {'track', 'heights', 'figures', 'sport'}:
         from services import duplicates
         duplicates.rebuild_derived(db, act_id)

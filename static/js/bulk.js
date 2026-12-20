@@ -1,7 +1,7 @@
 // Select mode for activity lists (templates/_bulk_bar.html). In select mode a click on a row picks it instead of opening it; shift-click picks
-// everything between the last pick and this one. The bar at the bottom of the screen acts on the picked activities through POST /activities/bulk.
-// Select mode is for one list at a time, the one whose Select was pressed (the dashboard has two: its flagged card and its activity list, which
-// can show the same activity): its rows are the ones picked, and All picks only those.
+// everything between the last pick and this one. The bar at the bottom of the screen acts on the picked activities through POST /activities/bulk,
+// and answers a kind of check for them through POST /checks/<kind>/<answer> (routes/checks.answer_many). Select mode is for one list at a time,
+// the one whose Select was pressed: its rows are the ones picked, and All picks only those.
 (function () {
   var bar = document.getElementById('bulkBar');
   if (!bar) return;
@@ -9,8 +9,6 @@
   var slice = function (q) { return Array.prototype.slice.call(q); };
   var rows = function () { return list ? slice(list.querySelectorAll('[data-pick]')) : []; };
   var visible = function () { return rows().filter(function (r) { return r.offsetParent !== null; }); };
-  var has = function (r, attr, word) { return (r.dataset[attr] || '').split(' ').indexOf(word) >= 0; };
-  var pickedWith = function (fix) { return rows().filter(function (r) { return picked.has(r.dataset.pick) && has(r, 'fixes', fix); }).length; };
 
   function render() {
     slice(document.querySelectorAll('[data-pick-list] [data-pick]')).forEach(function (r) {
@@ -23,7 +21,6 @@
     bar.querySelector('.bulk-count').textContent = n + ' picked';
     bar.querySelectorAll('select, .btn').forEach(function (el) { el.disabled = n === 0; });
     fitGear();
-    bar.querySelectorAll('[data-fix]').forEach(function (b) { b.hidden = !pickedWith(b.dataset.bulk); });   // a fix only some flagged rows have
   }
 
   function setMode(v, l) {
@@ -110,19 +107,6 @@
       else setMode(true, l);                       // on another list, its picks are dropped
     });
   });
-  // "Pick by reason": every row of the list with that reason; again, and they're unpicked
-  document.querySelectorAll('[data-pick-group]').forEach(function (b) {
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      var l = b.closest('[data-pick-list]');
-      if (!on || list !== l) setMode(true, l);
-      var key = b.dataset.pickGroup, like = visible().filter(function (r) { return has(r, 'groups', key); });
-      var all = like.every(function (r) { return picked.has(r.dataset.pick); });
-      like.forEach(function (r) { all ? picked.delete(r.dataset.pick) : picked.add(r.dataset.pick); });
-      render();
-    });
-  });
-
   function submit(action, extra) {
     var ids = bar.querySelector('.bulk-ids');
     ids.replaceChildren();
@@ -132,7 +116,7 @@
       ids.appendChild(i);
     });
     bar.querySelector('[name=action]').value = action;
-    bar.action = action === 'download' ? '/activities/bulk/download' : '/activities/bulk';
+    bar.action = action === 'download' ? '/activities/bulk/download' : action.indexOf('/checks/') === 0 ? action : '/activities/bulk';
     if (extra) extra();
     bar.submit();
   }
@@ -147,10 +131,9 @@
     if (act === 'done') return setMode(false);
     if (!n) return;
     if (act === 'delete' && !confirm('Delete ' + plural(n) + '? They go to Recently deleted on the Import page for 30 days, to restore from there.')) return;
-    if (act === 'dismiss' && !confirm('Mark ' + plural(n) + ' as right? Flagged ones count in the speed and weather analytics again.')) return;
-    if (act === 'climb' || act === 'elapsed') {
-      var k = pickedWith(act), what = act === 'climb' ? 'Use Strava’s climb on ' : 'Use the elapsed time as the moving time of ';
-      if (!confirm(what + plural(k) + '?' + (k < n ? ' The other ' + (n - k) + ' picked have none to use and stay as they are.' : ''))) return;
+    if (act === 'answer') {                        // one kind of check's answer (data-check, data-answer), for those it fits
+      if (!confirm((b.dataset.confirmMany || 'Answer {n}?').replace('{n}', plural(n)))) return;
+      return submit('/checks/' + encodeURIComponent(b.dataset.check) + '/' + encodeURIComponent(b.dataset.answer));
     }
     if (act === 'rename') {
       var name = prompt('New name for ' + plural(n) + ':');

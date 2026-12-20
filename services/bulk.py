@@ -2,7 +2,7 @@
 so derived data stays right: deletes leave tombstones and re-pick segment PRs, a type change between a ride and a workout drops or rebuilds what only a ride has, and so on.
 Nothing here commits; the caller commits once."""
 MAX_IDS = 5000
-ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'dismiss', 'commute', 'climb', 'elapsed', 'uplift')
+ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'commute', 'uplift')     # a kind of check's answers: routes/checks.answer_many
 
 
 def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list', uplift_day=None):
@@ -10,7 +10,7 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
     climb that looks like a lift, 'kinds': {'ride', 'workout'} touched}. Raises ValueError for a bad action or missing parameter. how: for a
     delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
     day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one."""
-    from services import convert, duplicates, friend_rides, gear, kit, sanity, uplift, workouts
+    from services import convert, duplicates, friend_rides, gear, kit, uplift, workouts
     from services.checks import uplift as uplift_check
     from services import streams as stream_store
     from services.sports import kind_of
@@ -63,13 +63,6 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
             elif action == 'commute':                       # 0, not NULL, for "not a commute": a Strava import then leaves it alone (routes/activities.set_commute)
                 db.execute('UPDATE Activity SET commute=? WHERE id=?', [int(commute), act_id])
                 gear.regear(db, act_id)                      # a bike or shoes given automatically follow the tick (the commute default)
-            elif action == 'dismiss':                       # "It's right", for any sport: sanity flags runs, walks and swims too
-                sanity.dismiss(db, act_id)
-            elif action in ('climb', 'elapsed'):            # the dashboard's fixes for a flagged activity, where they fit
-                fix = sanity.use_strava_climb if action == 'climb' else sanity.use_elapsed_time
-                if not fix(db, act_id):
-                    skipped += 1
-                    continue
             elif action == 'uplift':                        # the uplift check's answers (services/checks/uplift.py), as the To check card gives them
                 row = db.execute('SELECT sportType, uplift FROM Activity WHERE id=?', [act_id]).fetchone()
                 if not uplift.applies(row['sportType']):

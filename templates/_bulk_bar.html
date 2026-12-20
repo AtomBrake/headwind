@@ -1,8 +1,9 @@
 {# The selection bar for activity lists. Include once on a page whose rows carry data-pick="<activity id>" (a ride or a workout) inside an element
    with data-pick-list; a button with data-pick-toggle in it turns select mode on for that list alone (a page can have more than one, as the
    dashboard has its "Activities that look wrong" card). A button with data-pick-group="<key>" picks every row of its list whose data-groups has the
-   key; a row's data-kind ("ride" or "workout") lets the Gear picker grey out bikes or kit that fit none of the picked rows; a row's data-fixes ("climb", "elapsed") shows the bar's button for that fix while it's picked. static/js/bulk.js does the rest;
-   routes/activities.py bulk* does the work. #}
+   key; a row's data-kind ("ride" or "workout") lets the Gear picker grey out bikes or kit that fit none of the picked rows. On a list filtered to
+   one kind of check (check=<kind>, `af.answers`), the bar has that kind's answers, each sent to routes/checks.answer_many; on any other list,
+   "It's right" for those that look wrong. static/js/bulk.js does the rest; routes/activities.py bulk* and routes/checks.py do the work. #}
 <form method="POST" action="{{ url_for('activities.bulk') }}" id="bulkBar" class="bulk-bar" hidden>
   <input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
   <input type="hidden" name="action" value="">
@@ -16,9 +17,12 @@
   <select name="commute" aria-label="Set commute"><option value="">Commute…</option><option value="1">Commute</option><option value="0">Not a commute</option></select>
   <select name="uplift" aria-label="Count as uplift days"><option value="">Uplift…</option><option value="1">Uplift day</option><option value="0">Not an uplift day</option></select>
   <button type="button" class="btn btn-secondary" data-bulk="rename">Rename</button>
-  <button type="button" class="btn btn-secondary" data-bulk="dismiss" title="Clear the &quot;looks wrong&quot; flag">It's right</button>
-  <button type="button" class="btn btn-secondary" data-bulk="climb" data-fix hidden title="Strava's climb in place of the file's, on those that have one">Use Strava's climb</button>
-  <button type="button" class="btn btn-secondary" data-bulk="elapsed" data-fix hidden title="The elapsed time in place of a moving time the file broke, on those it puts right">Use the elapsed time</button>
+  {% set kind_answers = af.answers if af is defined and af else [] %}
+  {% for kind, id, label, confirm in kind_answers %}{# the answers of the kind of check the list is filtered to (routes/checks.answer_many) #}
+  <button type="button" class="btn btn-secondary" data-bulk="answer" data-check="{{ kind }}" data-answer="{{ id }}" data-confirm-many="{{ confirm }}">{{ label }}</button>
+  {% else %}
+  <button type="button" class="btn btn-secondary" data-bulk="answer" data-check="looks_wrong" data-answer="keep" data-confirm-many="Mark {n} as right? Those that look wrong count in the speed and weather analytics again." title="Keep the ones that look wrong as they are">It's right</button>
+  {% endfor %}
   <button type="button" class="btn btn-secondary" data-bulk="download" title="A zip: GPX of each with GPS, TCX of each without, and a CSV listing them all">Download</button>
   <button type="button" class="btn btn-danger-quiet bulk-delete" data-bulk="delete">Delete</button>
   <span class="bulk-sep bulk-sep-done"></span>

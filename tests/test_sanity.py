@@ -3,7 +3,9 @@ import pytest
 from flask import Flask
 
 import database
+from services import checks
 from services import sanity
+from services.checks import looks_wrong
 from services.parser import _gain_smoothed, parse_gpx
 from services import streams as _streams
 
@@ -69,14 +71,14 @@ def test_dismissing_is_permanent_and_charts_see_the_ride_again(db):
     sanity.flag(db, 'bad'); db.commit()
     assert [f['id'] for f in sanity.flagged(db, 1)] == ['bad']
     assert db.execute('SELECT COUNT(*) FROM Activity WHERE ' + sanity.SANE_SQL).fetchone()[0] == 0
-    sanity.dismiss(db, 'bad'); db.commit()
+    looks_wrong.keep(db, 'bad'); db.commit()
     assert sanity.flagged(db, 1) == [] and sanity.flag(db, 'bad') is None          # never flagged again
     assert db.execute('SELECT COUNT(*) FROM Activity WHERE ' + sanity.SANE_SQL).fetchone()[0] == 1
 
 
 def test_scan_all_flags_old_data_but_leaves_dismissed_alone(db):
     ride(db, 'a', avg=1133.0); ride(db, 'b', avg=900.0); ride(db, 'c')
-    sanity.dismiss(db, 'b'); db.commit()
+    looks_wrong.keep(db, 'b'); db.commit()
     assert sanity.scan_all(db) == 1
     assert [f['id'] for f in sanity.flagged(db, 1)] == ['a']
 
@@ -110,7 +112,7 @@ def test_flagged_activities_of_every_sport_are_listed_and_left_out_of_the_charts
     assert sorted(listed) == ['blip', 'swim', 'walk'] and [i for i, f in listed.items() if f['isBlip']] == ['blip']
     assert sanity.blip_ids(db, 1) == ['blip']
     assert db.execute('SELECT COUNT(*) FROM Activity WHERE ' + sanity.SANE_SQL).fetchone()[0] == 0
-    sanity.dismiss(db, 'walk')
+    looks_wrong.keep(db, 'walk')
     assert db.execute('SELECT id FROM Activity WHERE ' + sanity.SANE_SQL).fetchall()[0][0] == 'walk'
 
 
@@ -119,10 +121,11 @@ def test_a_broken_moving_time_can_take_the_elapsed_time(db):
     ride(db, 'gpx', sport='Run', dist=11779.9, moving=9, elapsed=4200, avg=1308.8778, top=0, gain=0, kcal=1399)    # timestamps bunched at both ends
     assert 'moving time of 9 s' in sanity.flag(db, 'gpx')
     assert sanity.flagged(db, 1)[0]['elapsedFix'] == 4200
-    assert sanity.use_elapsed_time(db, 'gpx')
+    assert looks_wrong.use_elapsed(db, 'gpx')
     r = db.execute("SELECT movingTime, averageSpeed, flagReason, rawData FROM Activity WHERE id='gpx'").fetchone()
-    assert (r['movingTime'], r['averageSpeed'], r['flagReason']) == (4200, 2.8047, None) and json.loads(r['rawData'])['fileMoving'] == 9
-    assert not sanity.use_elapsed_time(db, 'gpx')                                  # nothing left to put right
+    assert (r['movingTime'], r['averageSpeed'], r['flagReason']) == (4200, 2.8047, None) and 'fileMoving' not in json.loads(r['rawData'])
+    assert [f['before'] for f in checks.history(db, 'gpx')[0]['figures'] if f['column'] == 'movingTime'] == [9]     # the file's, to undo to
+    assert not looks_wrong.use_elapsed(db, 'gpx')                                  # nothing left to put right
 
 
 @pytest.mark.parametrize('kw', [
@@ -134,7 +137,7 @@ def test_a_broken_moving_time_can_take_the_elapsed_time(db):
 def test_the_elapsed_time_is_not_offered_when_it_does_not_put_it_right(db, kw):
     ride(db, 'bad', **kw)
     assert sanity.flag(db, 'bad')
-    assert sanity.flagged(db, 1)[0]['elapsedFix'] is None and not sanity.use_elapsed_time(db, 'bad')
+    assert sanity.flagged(db, 1)[0]['elapsedFix'] is None and not looks_wrong.use_elapsed(db, 'bad')
 
 
 def test_changing_the_sport_checks_it_against_the_new_one(db):
@@ -168,12 +171,15 @@ def test_the_real_start_can_be_given(db):
     db.execute("UPDATE Activity SET startLat=51.5, startLng=-0.12, weatherSummary='Sunny', weatherTempC=9 WHERE id='avinox'")
     db.execute("INSERT INTO BestEffort (activityId, activityDate, distanceMi, elapsedSecs) VALUES ('avinox', '2106-02-08', 1, 180)")
     sanity.flag(db, 'avinox')
-    assert sanity.set_start(db, 'avinox', 'not a date') and sanity.set_start(db, 'avinox', '2107-01-01T10:00')     # refused
-    assert sanity.set_start(db, 'avinox', '2025-04-21T14:30') is None
+    for refused in ('not a date', '2107-01-01T10:00'):
+        with pytest.raises(ValueError):
+            looks_wrong.set_start(db, 'avinox', refused)
+    assert looks_wrong.set_start(db, 'avinox', '2025-04-21T14:30') == 'avinox'
     r = db.execute("SELECT startDate, startDateLocal, flagReason, weatherSummary, rawData FROM Activity WHERE id='avinox'").fetchone()
     assert (r['startDateLocal'], r['startDate']) == ('2025-04-21T14:30:00', '2025-04-21T13:30:00')       # London in summer time
     assert r['flagReason'] is None and r['weatherSummary'] is None                                       # looked up again for the real hour
-    assert json.loads(r['rawData'])['fileStart'] == '2106-02-08T23:46:37'
+    assert 'fileStart' not in json.loads(r['rawData'])
+    assert [(f['before'], f['after']) for f in checks.history(db, 'avinox')[0]['figures']] == [('2106-02-08T23:46:37', '2025-04-21T14:30:00')]
     assert db.execute("SELECT activityDate FROM BestEffort WHERE activityId='avinox'").fetchone()[0] == '2025-04-21'
 
 

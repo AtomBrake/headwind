@@ -80,12 +80,16 @@ def test_nothing_on_the_friends_list_can_be_changed(client):
 def test_one_friends_dashboard_offers_nothing_to_fix(client):
     """A friend's activities are changed on their Headwind: their flagged ones aren't offered to keep or delete here. Yours still are."""
     with client.application.app_context():
-        database.get_db().execute("UPDATE Activity SET flagReason='only 127 m long' WHERE id IN ('s1', 'r1')")
-        database.get_db().commit()
+        from services import sanity
+        d = database.get_db()
+        d.execute("UPDATE Activity SET distance=127 WHERE id IN ('s1', 'r1')")
+        for aid in ('s1', 'r1'):
+            sanity.flag(d, aid)
+        d.commit()
     page = client.get('/dashboard?rider=2').get_data(as_text=True)
-    assert 'id="flaggedCard"' not in page and 'dismissFlagged' not in page
+    assert 'data-kind="looks_wrong"' not in page and 'delete-blips' not in page
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'id="flaggedCard"' in page and "dismissFlagged('r1')" in page
+    assert 'data-kind="looks_wrong"' in page and '1 activity looks wrong' in page
 
 
 def test_a_search_and_its_totals_cover_the_friends_together(client):

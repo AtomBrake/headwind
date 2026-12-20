@@ -134,15 +134,16 @@ def fill(db, on_batch=None, seconds=None):
     return 0
 
 
-def rerun(db, act_id, facets):
-    """Something else wrote these facets (services/checks.changed): a day counted as an uplift day has its figures worked out again, the
-    new ones now the recorded ones (uplift.refresh); one not answered is worked out again (note). Does not commit."""
+def rerun(db, act_id, facets, columns=None):
+    """Something else wrote these facets (services/checks.changed; `columns`, the columns written when given): a day counted as an uplift
+    day has its figures worked out again, the new ones now the recorded ones (uplift.refresh); one not answered is worked out again (note).
+    Does not commit."""
     from services import checks, uplift
     r = db.execute('SELECT uplift FROM Activity WHERE id=?', [act_id]).fetchone()
     if not r:
         return
     if r['uplift'] == 1 and facets & {'heights', 'figures'}:
-        uplift.refresh(db, act_id, fresh=checks.columns_of(facets))
+        uplift.refresh(db, act_id, fresh=columns if columns is not None else checks.columns_of(facets))
     note(db, act_id)
 
 
@@ -163,7 +164,7 @@ def _climbs(db, act_id, sport, check):
     return found if fresh or uplift.suggest(found, sport) else None
 
 
-def finding(db, act_id, rider_id):
+def finding(db, act_id, rider_id, web=False, inputs=False):
     """The uplift day as one of an activity's findings (the activity page's To check card, the phone API's findings): {kind: 'uplift',
     waiting, can_revert, title, text, answers, uplift: {snow, climbs: [{t0, t1, gain_m, secs, vam, why, lift, ticked}]}}. While it waits the
     answers are 'uplift' (count it, with the lifts ticked: its `input` is {type: 'lifts', label, options: [{t0, t1, gain_m, ticked}]}, and

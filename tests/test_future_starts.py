@@ -56,9 +56,14 @@ def test_the_page_asks_for_the_real_date_and_takes_it(app, client):
         database.migrate_db()
     html = client.get('/activities/imp_avinox').get_data(as_text=True)
     assert 'When did it really start?' in html and "It's right, keep it" not in html
-    assert client.post('/activities/imp_avinox/start', data={'start': '2107-01-01T10:00'}).status_code == 400
-    r = client.post('/activities/imp_avinox/start', data={'start': '2025-04-21T14:30'})
-    assert r.status_code == 200 and r.get_json()['id'] in ('imp_avinox', 'imp_twin')    # on the right day it meets its copy
+    assert 'form="answer-looks_wrong-set_start" required' in html and 'id="answer-looks_wrong-set_start"' in html
+    url = '/activities/imp_avinox/checks/looks_wrong/set_start'
+    r = client.post(url, data={'input': '2107-01-01T10:00'})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/activities/imp_avinox#checksCard')     # said on the page
+    with client.session_transaction() as s:
+        assert ('error', "That's in the future too.") in s.pop('_flashes')
+    r = client.post(url, data={'input': '2025-04-21T14:30'})
+    assert r.status_code == 302 and r.headers['Location'].split('#')[0].rsplit('/', 1)[1] in ('imp_avinox', 'imp_twin')   # it may meet its copy
     with app.app_context():
         db = database.get_db()
         assert db.execute("SELECT COUNT(*) FROM Activity WHERE flagReason IS NOT NULL").fetchone()[0] == 0
@@ -70,7 +75,7 @@ def test_it_says_friends_wont_see_it_until_its_date_is_fixed(app, client):
         database.migrate_db()
     note = "Friends you share with won't see it until its date is fixed"
     assert note in client.get('/activities/imp_avinox').get_data(as_text=True).replace('&#39;', "'")
-    assert note in client.get('/dashboard').get_data(as_text=True).replace('&#39;', "'"), "and in the dashboard's list of ones that look wrong"
+    assert "1 activity looks wrong" in client.get('/dashboard').get_data(as_text=True), "and in the dashboard's To check"
     with app.app_context():
         db = database.get_db()
         db.execute("UPDATE Activity SET averageSpeed=40 WHERE id='ok'")       # wrong another way: friends still see it

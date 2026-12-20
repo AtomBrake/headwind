@@ -109,7 +109,7 @@ def test_a_change_to_the_heights_looks_again_at_an_uplift_day_and_the_limits(db,
     add_activity(db, 'a')
     seen = []
     monkeypatch.setattr('services.checks.uplift.note', lambda d, aid: seen.append(('uplift', aid)))
-    monkeypatch.setattr('services.sanity.flag', lambda d, aid: seen.append(('sanity', aid)))
+    monkeypatch.setattr('services.checks.looks_wrong.note', lambda d, aid: seen.append(('sanity', aid)))
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda d, aid: seen.append(('derived', aid)))
     checks.changed(db, 'a', {'heights'})
     assert seen == [('uplift', 'a'), ('sanity', 'a')]

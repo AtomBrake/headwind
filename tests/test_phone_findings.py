@@ -19,8 +19,8 @@ def flagged(phone, monkeypatch):
         d = database.get_db()
         d.execute("INSERT INTO Friend (id, name, url, token, riderId) VALUES (1, 'Sam', 'https://sam.example', 't', 2)")
         for aid, rider in (('s', 1), ('sam', 2)):
-            d.execute('''INSERT INTO Activity (id, name, sportType, startDateLocal, totalElevationGain, riderId)
-                         VALUES (?, 'Spiky ride', 'Ride', '2021-04-18T12:00:00', 900, ?)''', [aid, rider])
+            d.execute('''INSERT INTO Activity (id, name, sportType, startDateLocal, totalElevationGain, riderId, distance, movingTime, elapsedTime)
+                         VALUES (?, 'Spiky ride', 'Ride', '2021-04-18T12:00:00', 900, ?, 30000, 5400, 6000)''', [aid, rider])
             _streams.save(d, aid, streams)
         d.commit()
         checks = {aid: elevation.inspect(d, aid, rider) for aid, rider in (('s', 1), ('sam', 2))}

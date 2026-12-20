@@ -128,7 +128,7 @@ def test_blips_go_in_one_click_and_the_rest_stay_flagged(client):
             sanity.flag(db, aid)
         db.commit()
     html, _, _ = _page(client)
-    assert 'Delete all 2 blips (under 160 m, or nothing recorded)' in html
+    assert '3 activities look wrong' in html and 'Delete all 2 blips' in html       # on "looks wrong"'s line in To check
     assert client.post('/activities/flagged/delete-blips').status_code == 302
     with client.application.app_context():
         left = {f['id'] for f in sanity.flagged(database.get_db(), 1)}
@@ -144,12 +144,21 @@ def test_a_run_whose_file_made_its_moving_time_seconds_takes_the_elapsed_time(cl
         sanity.flag(db, 'gpx')
         db.commit()
     html, _, _ = _page(client)
-    assert "fixFlagged('gpx', 'moving/elapsed')" in html and 'Use the elapsed time (1:10:00)' in html and 'gives 9:34 /mi' in html
-    assert 'Use the elapsed time (1:10:00)' in client.get('/activities/gpx').get_data(as_text=True)
-    assert client.post('/activities/gpx/moving/elapsed').get_json() == {'ok': True, 'flagged': False}
+    assert '1 activity looks wrong' in html and 'check=looks_wrong' in html
+    page = client.get('/activities/gpx').get_data(as_text=True)
+    assert 'Use the elapsed time (1:10:00)' in page and 'gives 9:34 /mi' in page
+    url = '/activities/gpx/checks/looks_wrong/elapsed'
+    assert client.post(url).headers['Location'].endswith('/activities/gpx#changesCard')
     page = client.get('/activities/gpx').get_data(as_text=True)
     assert 'looks wrong' not in page and 'Elapsed time: the file said 0:09' in page
-    assert client.post('/activities/gpx/moving/elapsed').status_code == 404 and client.post('/activities/nope/moving/elapsed').status_code == 404
+    assert 'id="changesCard"' in page and 'Moving time 0:09 → 1:10:00' in page
+    assert client.post(url).status_code == 409 and client.post('/activities/nope/checks/looks_wrong/elapsed').status_code == 409
+    with client.application.app_context():
+        from services import checks
+        change = checks.history(database.get_db(), 'gpx')[0]
+    assert client.post(f"/activities/gpx/changes/{change['id']}/undo").status_code == 302      # back to the file's: asked again
+    page = client.get('/activities/gpx').get_data(as_text=True)
+    assert 'This activity looks wrong' in page and 'Use the elapsed time (1:10:00)' in page and 'Elapsed time: the file said' not in page
 
 
 def test_activity_type_review_page_lists_pending_changes(client):
