@@ -1,0 +1,306 @@
+"""One way for every kind of check (docs/CHECKS-PLAN.md): what a check found about an activity, whether the athlete has answered it, and what
+was changed and why.
+
+- A finding is what one kind of check found about one activity, one row of ActivityCheck per kind: `fine` (checked, nothing found), `open`
+  (waiting for the athlete), `fixed` (the athlete chose a fix), `kept` (the athlete said the recording was right, or undid a fix made without
+  asking), `auto` (put right without asking), `skipped` (can't be checked, and asking again won't change that) or `failed` (tried again later).
+  An answer is never asked again; undoing the athlete's fix puts the question back (open). No row: not checked yet.
+- ActivityChange is an activity's history: each change a check made, by the athlete's answer or without asking, with the columns as they were,
+  for undo, and each answer that changed nothing ("kept as recorded"). Only the newest change to a set of columns can be undone (can_undo).
+- KINDS, in the order changed() re-runs them, each a module in this package with KIND, LABEL, READS and the functions the page, the lists and
+  the phone API call (finding, answer, undo, count_text). The checks' own logic stays where it was (services/elevation.py for the climb); the
+  kind's module is how it meets everything else.
+- changed(db, act_id, facets) after an answer or a fix wrote some of an activity's facets (FACETS): every check that reads them looks again,
+  the ones not moved onto ActivityCheck yet too (the uplift day and "looks wrong", _RERUN).
+
+Both tables keep their rows while the activity is in Recently deleted or set aside as another recording (ActivityDuplicate), so they come back
+with it; prune() drops those whose activity is gone for good. An activity's new id takes them along (the triggers)."""
+import json
+import logging
+import sqlite3
+
+log = logging.getLogger(__name__)
+
+FINE, OPEN, FIXED, KEPT, AUTO, SKIPPED, FAILED = 'fine', 'open', 'fixed', 'kept', 'auto', 'skipped', 'failed'
+ANSWERED = (FIXED, KEPT, AUTO)                 # settled: never asked again, whatever a check finds next time
+# What an answer or a fix can write, and so what a check can read: changed() re-runs the checks that read what was written
+FACETS = ('sport', 'track', 'heights', 'figures', 'start', 'body')
+_COLUMNS = {'heights': ('totalElevationGain',),                         # the Activity columns each facet stands for (uplift.refresh's `fresh`)
+            'figures': ('distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'calories', 'caloriesRaw')}
+
+
+def kinds():
+    """The kinds moved onto ActivityCheck, in re-run order: {kind: module}."""
+    from services.checks import climb
+    return {m.KIND: m for m in (climb,)}
+
+
+def kind(name):
+    return kinds().get(name)
+
+
+def ensure_schema(db):
+    """ActivityCheck and ActivityChange, and the triggers that move their rows to an activity's new id. Does not commit."""
+    db.execute('''CREATE TABLE IF NOT EXISTS ActivityCheck (
+        activityId TEXT NOT NULL,
+        kind       TEXT NOT NULL,            -- KINDS: climb, ...
+        status     TEXT NOT NULL,            -- fine | open | fixed | kept | auto | skipped | failed
+        answer     TEXT,                     -- the answer that settled it: 'stretches', 'ground', 'keep', ...
+        detail     TEXT,                     -- JSON, what was found: the kind's own (for a climb, the comparison's figures and stretches)
+        version    INTEGER,                  -- the kind's VERSION when it was worked out
+        sport      TEXT,                     -- the activity's sportType then
+        error      TEXT,
+        checkedAt  TEXT DEFAULT (datetime('now')),
+        answeredAt TEXT,
+        PRIMARY KEY (activityId, kind)
+    )''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_activitycheck_status ON ActivityCheck(status, kind)')
+    db.execute('''CREATE TABLE IF NOT EXISTS ActivityChange (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        activityId TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        answer     TEXT,                     -- the answer given, or NULL for a fix made without asking
+        byAthlete  INTEGER NOT NULL,         -- 1: the athlete chose it; 0: put right without asking
+        at         TEXT NOT NULL DEFAULT (datetime('now')),
+        what       TEXT NOT NULL,            -- the sentence the history shows
+        before     TEXT,                     -- JSON {Activity column: value} as it was; NULL for an answer that changed nothing
+        after      TEXT,                     -- JSON, the same columns after
+        streamKey  TEXT,                     -- where the streams keep what was replaced ('altitudeRecorded')
+        undoneAt   TEXT
+    )''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_activitychange_activity ON ActivityChange(activityId, id)')
+    for table in ('ActivityCheck', 'ActivityChange'):
+        db.execute(f'''CREATE TRIGGER IF NOT EXISTS {table}_renamed AFTER UPDATE OF id ON Activity WHEN NEW.id IS NOT OLD.id
+                       BEGIN UPDATE {table} SET activityId=NEW.id WHERE activityId=OLD.id; END''')
+
+
+def prune(db):
+    """Drop the rows of activities gone for good: not saved, not in Recently deleted (a bare tombstone keeps none), not set aside behind another
+    recording. Every start (database._every_start). Does not commit. Returns how many went."""
+    gone = '''activityId NOT IN (SELECT id FROM Activity)
+              AND activityId NOT IN (SELECT id FROM ActivityDuplicate WHERE COALESCE(rowJson, '{}') <> '{}')'''
+    try:
+        return sum(db.execute(f'DELETE FROM {t} WHERE {gone}').rowcount for t in ('ActivityCheck', 'ActivityChange'))
+    except sqlite3.OperationalError:                   # a bare database with no ActivityDuplicate table yet
+        return 0
+
+
+# ---------- findings ----------
+
+def row(db, act_id, kind_name):
+    """The ActivityCheck row of one kind for one activity, detail read, or None."""
+    r = db.execute('SELECT * FROM ActivityCheck WHERE activityId=? AND kind=?', [act_id, kind_name]).fetchone()
+    if not r:
+        return None
+    out = dict(r)
+    out['detail'] = json.loads(out['detail']) if out['detail'] else {}
+    return out
+
+
+def save(db, act_id, kind_name, status, detail=None, error=None, version=None, sport=None):
+    """Write what a check found (status, detail) or why it couldn't look (error): the answer goes, as this is a new verdict (an answer that has
+    to stand is the kind's to keep, as the climb's _keep_answer does). Does not commit."""
+    db.execute('''INSERT INTO ActivityCheck (activityId, kind, status, answer, detail, version, sport, error, checkedAt, answeredAt)
+                  VALUES (?, ?, ?, NULL, ?, ?, ?, ?, datetime('now'), NULL)
+                  ON CONFLICT(activityId, kind) DO UPDATE SET status=excluded.status, answer=NULL, detail=excluded.detail,
+                      version=excluded.version, sport=excluded.sport, error=excluded.error, checkedAt=excluded.checkedAt, answeredAt=NULL''',
+               [act_id, kind_name, status, None if detail is None else json.dumps(detail), version, sport, error])
+
+
+def save_detail(db, act_id, kind_name, detail, status=None):
+    """A check made again whose answer stands: its new detail (and status, when given), the answer kept. Does not commit."""
+    db.execute("UPDATE ActivityCheck SET detail=?, status=COALESCE(?, status), error=NULL, checkedAt=datetime('now') WHERE activityId=? AND kind=?",
+               [json.dumps(detail), status, act_id, kind_name])
+
+
+def set_status(db, act_id, kind_name, status, answer=None, only_from=None):
+    """An answer to a finding: its status (and the answer that settled it). only_from: only while its status is one of these. Returns True when
+    it changed. Does not commit."""
+    sql = '''UPDATE ActivityCheck SET status=?, answer=?, answeredAt=CASE WHEN ? IS NULL THEN NULL ELSE datetime('now') END
+             WHERE activityId=? AND kind=?'''
+    args = [status, answer, answer, act_id, kind_name]
+    if only_from:
+        sql += f" AND status IN ({','.join('?' * len(only_from))})"
+        args += list(only_from)
+    return db.execute(sql, args).rowcount == 1
+
+
+def open_sql(alias='a', kind_name=None):
+    """SQL true for an activity with a finding waiting for an answer: of one kind, or any kind moved here."""
+    if kind_name is not None and kind_name not in kinds():
+        raise ValueError(f'unknown kind {kind_name!r}')
+    return status_sql(alias, (OPEN,), kind_name)
+
+
+def status_sql(alias='a', statuses=(OPEN,), kind_name=None):
+    """SQL true for an activity with a finding in one of these statuses (of one kind, or any). The values are this module's own, never a
+    request's."""
+    if any(s not in (FINE, OPEN, FIXED, KEPT, AUTO, SKIPPED, FAILED) for s in statuses):
+        raise ValueError(f'unknown status in {statuses!r}')
+    kind_cond = f" AND c.kind = '{kind_name}'" if kind_name else ''
+    return (f"EXISTS (SELECT 1 FROM ActivityCheck c WHERE c.activityId = {alias}.id AND c.status IN "
+            f"({', '.join(repr(s) for s in statuses)}){kind_cond})")
+
+
+def counts(db, rider_id):
+    """[{kind, n, text}] for the rider's findings waiting for an answer, in KINDS order, none for a kind with none: the dashboard's and the
+    Import page's "To check"."""
+    try:
+        n = dict(db.execute('''SELECT c.kind, COUNT(*) FROM ActivityCheck c JOIN Activity a ON a.id = c.activityId
+                               WHERE c.status = 'open' AND a.riderId = ? GROUP BY c.kind''', [rider_id]).fetchall())
+    except sqlite3.OperationalError:                   # a bare database with no ActivityCheck table yet
+        return []
+    return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in kinds().items() if n.get(k)]
+
+
+def findings(db, act_id, rider_id):
+    """What was checked on one of the rider's activities that wants an answer or can be undone, in KINDS order: [{kind, waiting, can_revert,
+    title, text, answers: [{id, label, confirm}], ... what the kind adds}], the phone API's `findings` and the activity page's To check card.
+    [] for an activity that isn't the rider's."""
+    out = []
+    for m in kinds().values():
+        got = m.finding(db, act_id, rider_id)
+        if got:
+            out.append(got)
+    return out
+
+
+class NotWaiting(Exception):
+    """The answer doesn't fit the finding as it is now: answered already, never found, or not the athlete's. Its text says which."""
+
+
+def answer(db, act_id, rider_id, kind_name, answer_id, given=None):
+    """Answer one of an activity's findings with an id from its answers (`given`: an answer's input, when it takes one). Raises NotWaiting when
+    it can't be answered so, ValueError when the check's data no longer fits the activity (a profile that no longer fits its track), and
+    LookupError for a kind or answer there isn't. Commits."""
+    m = kind(kind_name)
+    if not m or answer_id not in m.ANSWER_IDS:
+        raise LookupError(f'There is no answer {answer_id!r} for {kind_name!r}')
+    return m.answer(db, act_id, rider_id, answer_id, given)
+
+
+def answer_many(db, act_ids, rider_id, kind_name, answer_id):
+    """The same answer for several activities' findings of one kind, each done and committed on its own. Returns {'done', 'not_waiting',
+    'failed'} and whatever more the kind counts."""
+    m = kind(kind_name)
+    if not m or answer_id not in m.ANSWER_IDS:
+        raise LookupError(f'There is no answer {answer_id!r} for {kind_name!r}')
+    if hasattr(m, 'answer_many'):
+        return m.answer_many(db, act_ids, rider_id, answer_id)
+    counts_ = {'done': 0, 'not_waiting': 0, 'failed': 0}
+    for act_id in dict.fromkeys(act_ids):
+        try:
+            m.answer(db, act_id, rider_id, answer_id, None)
+            counts_['done'] += 1
+        except NotWaiting:
+            counts_['not_waiting'] += 1
+        except ValueError:
+            log.warning('%s answer %s for %s not made', kind_name, answer_id, act_id, exc_info=True)
+            db.rollback()
+            counts_['failed'] += 1
+    return counts_
+
+
+# ---------- history ----------
+
+def record(db, act_id, kind_name, what, answer_id=None, by_athlete=True, before=None, after=None, stream_key=None, at=None):
+    """Write one change, or one answer that changed nothing (before and after None), to the activity's history. Returns its id. Does not
+    commit."""
+    cur = db.execute('''INSERT INTO ActivityChange (activityId, kind, answer, byAthlete, at, what, before, after, streamKey)
+                        VALUES (?, ?, ?, ?, COALESCE(?, datetime('now')), ?, ?, ?, ?)''',
+                     [act_id, kind_name, answer_id, 1 if by_athlete else 0, at, what,
+                      None if before is None else json.dumps(before), None if after is None else json.dumps(after), stream_key])
+    return cur.lastrowid
+
+
+def mark_undone(db, act_id, kind_name):
+    """The newest change of this kind that can be undone has been: marked so. Does not commit. Returns its id or None."""
+    r = db.execute('''SELECT id FROM ActivityChange WHERE activityId=? AND kind=? AND undoneAt IS NULL AND after IS NOT NULL
+                      ORDER BY id DESC LIMIT 1''', [act_id, kind_name]).fetchone()
+    if not r:
+        return None
+    db.execute("UPDATE ActivityChange SET undoneAt=datetime('now') WHERE id=?", [r[0]])
+    return r[0]
+
+
+def history(db, act_id):
+    """The activity's history, newest first: [{id, kind, answer, byAthlete, at, what, undone (when), can_undo, blocked_by (the later change in
+    the way)}]. [] with no ActivityChange table (a bare database)."""
+    try:
+        rows = [dict(r) for r in db.execute('SELECT * FROM ActivityChange WHERE activityId=? ORDER BY id DESC', [act_id])]
+    except sqlite3.OperationalError:
+        return []
+    out = []
+    for i, r in enumerate(rows):
+        before, after = json.loads(r['before'] or '{}') or {}, json.loads(r['after'] or '{}') or {}
+        later = next((x for x in rows[:i] if not x['undoneAt'] and x['after'] and set(after) & set(json.loads(x['after']))), None)
+        m = kind(r['kind'])
+        undoable = bool(after) and not r['undoneAt'] and m is not None and m.can_undo(db, act_id, r)
+        out.append({'id': r['id'], 'kind': r['kind'], 'answer': r['answer'], 'byAthlete': bool(r['byAthlete']), 'at': r['at'], 'what': r['what'],
+                    'figures': [{'column': c, 'before': before.get(c), 'after': v} for c, v in after.items() if c in FIGURE_COLUMNS],
+                    'undone': r['undoneAt'], 'can_undo': undoable and later is None, 'blocked_by': later['what'] if undoable and later else None})
+    return out
+
+
+# The columns a change's figures show, before → after (templates/_changes.html formats each in the athlete's units; the API gives them in
+# metres, seconds and metres a second)
+FIGURE_COLUMNS = ('distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'totalElevationGain', 'calories')
+
+
+def undo(db, act_id, rider_id, change_id):
+    """Undo one change in the activity's history (history: can_undo). Raises NotWaiting when it can't be. Commits."""
+    got = next((h for h in history(db, act_id) if h['id'] == change_id), None)
+    if got is None:
+        raise NotWaiting('There is no such change to this activity')
+    if got['blocked_by']:
+        raise NotWaiting(f'Undo the later change first: {got["blocked_by"]}')
+    if not got['can_undo']:
+        raise NotWaiting('That change has been undone already' if got['undone'] else "That change can't be undone")
+    kind(got['kind']).undo(db, act_id, rider_id, got)
+
+
+# ---------- what re-runs what ----------
+
+def _rerun_uplift(db, act_id, facets):
+    """An uplift day (services/uplift.py, not moved here yet) reads the track, the heights and the figures: one counted as an uplift day has its
+    figures worked out again from the new ones, which are now the recorded ones (refresh); and whether it might be one is guessed again."""
+    from services import uplift
+    r = db.execute('SELECT uplift FROM Activity WHERE id=?', [act_id]).fetchone()
+    if not r:
+        return
+    if r['uplift'] == 1 and facets & {'heights', 'figures'}:
+        uplift.refresh(db, act_id, fresh=tuple(c for f in facets for c in _COLUMNS.get(f, ())))
+    try:
+        uplift.note(db, act_id)
+    except sqlite3.OperationalError:                   # a bare database with no UpliftGuess table
+        pass
+
+
+def _rerun_looks_wrong(db, act_id, facets):
+    from services import sanity
+    sanity.flag(db, act_id)
+
+
+# The checks not moved onto ActivityCheck yet, with what they read, in the order they look again after the kinds here
+_RERUN = ((frozenset({'track', 'heights', 'figures', 'sport'}), _rerun_uplift),
+          (frozenset(FACETS), _rerun_looks_wrong))
+
+
+def changed(db, act_id, facets, derived=False):
+    """Something wrote these facets (FACETS) of an activity: every check that reads one of them looks again, in order, each kind here
+    (its rerun, for those that have one) and then the checks not moved here yet (_RERUN), "looks wrong" last as it reads everything. A check
+    only ever looks again at a finding not yet answered, so nothing goes round in a loop. derived: its best and segment efforts worked out
+    again too, once. Does not commit."""
+    facets = frozenset(facets)
+    unknown = facets - set(FACETS)
+    if unknown:
+        raise ValueError(f'unknown facets {sorted(unknown)}')
+    for m in kinds().values():
+        if hasattr(m, 'rerun') and facets & m.READS:
+            m.rerun(db, act_id, facets)
+    for reads, fn in _RERUN:
+        if facets & reads:
+            fn(db, act_id, facets)
+    if derived and facets & {'track', 'heights', 'figures', 'sport'}:
+        from services import duplicates
+        duplicates.rebuild_derived(db, act_id)

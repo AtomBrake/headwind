@@ -855,6 +855,8 @@ def create_app():
     app.register_blueprint(phones_bp)
     from routes.tasks import bp as tasks_bp
     app.register_blueprint(tasks_bp)
+    from routes.checks import bp as checks_bp
+    app.register_blueprint(checks_bp)                   # answering what was checked on an activity, and undoing a change (services/checks)
     from routes.goals import bp as goals_bp
     app.register_blueprint(goals_bp)
     from routes.challenges import bp as challenges_bp

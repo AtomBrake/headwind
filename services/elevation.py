@@ -9,10 +9,12 @@ A check that finds nothing keeps nothing but its row. A flagged one keeps the te
 again. Neither extra stream goes to
 friends (EXTRA_STREAMS, routes/friends.py feed).
 
-A climb waiting for an answer is warned of as uplift days are: the dashboard's "Climbs to check" (review_count), the activity lists' Climb
-filter (review_sql, services/activity_filters) and a question at the top of the activity's page. Once its heights change (apply, revert),
-the activity is looked at again for an uplift day (services/uplift) and against the "looks wrong" limits (services/sanity), which both read
-them: _heights_changed."""
+What each check found is kept as every kind of check's is (services/checks, kind 'climb', services/checks/climb.py): ActivityCheck's row,
+open while it waits for an answer (the dashboard's To check, the activity lists' check=climb, the To check card at the top of the activity's
+page), fine, kept (the recorded heights), fixed (from the map), skipped or failed; its detail is the comparison's figures and stretches,
+never coordinates. An answer that changes the heights goes in the activity's history (ActivityChange), with the climb before and after.
+Once its heights change (apply, revert), the activity is looked at again for an uplift day (services/uplift) and against the "looks wrong"
+limits (services/sanity), which both read them: checks.changed."""
 import json
 import logging
 import math
@@ -74,23 +76,23 @@ def without_extra_streams(streams_json):
     return json.dumps(streams, separators=(',', ':'))
 
 
+KIND = 'climb'                          # its rows in ActivityCheck and ActivityChange (services/checks)
+
+
 def ensure_schema(db):
-    db.execute('''CREATE TABLE IF NOT EXISTS ActivityElevationCheck (
-        activityId TEXT PRIMARY KEY,
-        status     TEXT NOT NULL,              -- review | checked | dismissed | applied | error (retried) | skipped (can't be compared)
-        result     TEXT,                       -- comparison metrics and reasons, not coordinates
-        error      TEXT,
-        checkedAt  TEXT DEFAULT (datetime('now'))
-    )''')
-    db.execute('CREATE INDEX IF NOT EXISTS idx_elevationcheck_status ON ActivityElevationCheck(status)')
+    """What the checks find (services/checks: ActivityCheck, ActivityChange) and the day's request count. Does not commit."""
+    from services import checks
+    checks.ensure_schema(db)
     db.execute('''CREATE TABLE IF NOT EXISTS ElevationRequestDay (
         day     TEXT PRIMARY KEY,
         requests INTEGER NOT NULL
     )''')
-    db.execute('''CREATE TRIGGER IF NOT EXISTS ActivityElevationCheck_gone AFTER DELETE ON Activity
-                  BEGIN DELETE FROM ActivityElevationCheck WHERE activityId=OLD.id; END''')
-    db.execute('''CREATE TRIGGER IF NOT EXISTS ActivityElevationCheck_renamed AFTER UPDATE OF id ON Activity WHEN NEW.id IS NOT OLD.id
-                  BEGIN UPDATE ActivityElevationCheck SET activityId=NEW.id WHERE activityId=OLD.id; END''')
+
+
+def _check(db, activity_id):
+    """The climb's ActivityCheck row: {status, detail, error, answer}, or None."""
+    from services import checks
+    return checks.row(db, activity_id, KIND)
 
 
 def _reserve_request(db):
@@ -503,7 +505,7 @@ def inspect(db, activity_id, rider_id):
         hider = None
     else:
         hider = privacy_zones.Hider(db.execute('SELECT lat, lng, radiusM, bearing, shift FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchall())
-    before = db.execute('SELECT status, result FROM ActivityElevationCheck WHERE activityId=?', [activity_id]).fetchone()
+    before = _check(db, activity_id)
     answered = before['status'] if before and before['status'] in ANSWERED else None
     source = row['elevationSource'] or 'recorded'
     compared = streams
@@ -511,36 +513,36 @@ def inspect(db, activity_id, rider_id):
         compared = {k: v for k, v in streams.items() if k != 'altitude'}
         if 'altitudeRecorded' in streams:
             compared['altitude'] = streams['altitudeRecorded']
-    kept = json.loads(before['result'] or '{}').get('stretches') if answered == 'applied' and source == 'patched' else None
+    kept = before['detail'].get('stretches') if answered == 'fixed' and source == 'patched' else None
     try:
         result, ground = _terrain_report(compared, hider, db=db, keep_stretches=kept)
     except ElevationQuotaExceeded:
         raise
     except (ElevationLookupError, NotComparable) as exc:
-        # 'error' (the lookup failed) is tried again by the next check; 'skipped' (this track can't be compared) isn't
-        _record_failure(db, activity_id, 'skipped' if isinstance(exc, NotComparable) else 'error', str(exc))
+        # 'failed' (the lookup failed) is tried again by the next check; 'skipped' (this track can't be compared) isn't
+        _record_failure(db, activity_id, 'skipped' if isinstance(exc, NotComparable) else 'failed', str(exc))
         raise
+    from services import checks
+    from services.checks import climb as kind
     ground = [round(v, 1) for v in ground]
     if answered:                                                        # checked again with the privacy zones: the answer stands
         status = answered
         _keep_answer(db, activity_id, rider_id, answered, source, streams, result, ground)
+        checks.save_detail(db, activity_id, KIND, result)
     else:
-        status = 'review' if result['reasons'] else 'checked'
-        if status == 'review':
+        status = 'open' if result['reasons'] else 'fine'
+        if status == 'open':
             streams['altitudeGround'] = {'data': ground}
             _streams.save(db, activity_id, streams)
         elif streams.pop('altitudeGround', None) is not None:              # from an earlier check that flagged it
             _streams.save(db, activity_id, streams)
         _guess_uplift(db, activity_id)
-    db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
-                  VALUES (?, ?, ?, NULL, datetime('now'))
-                  ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=excluded.result, error=NULL, checkedAt=excluded.checkedAt''',
-               [activity_id, status, json.dumps(result)])
+        checks.save(db, activity_id, KIND, status, result, version=kind.VERSION, sport=row['sportType'])
     db.commit()
     return {'status': status, **result}
 
 
-ANSWERED = ('dismissed', 'applied')             # a check the athlete has answered: kept as recorded, or fixed from the map
+ANSWERED = ('kept', 'fixed')                    # a check the athlete has answered: kept as recorded, or fixed from the map
 FROM_THE_MAP = ('ground', 'patched')            # Activity.elevationSource once fixed: altitudeRecorded holds the recording
 
 
@@ -549,7 +551,7 @@ def _keep_answer(db, activity_id, rider_id, status, source, streams, result, gro
     answered: the answer stands, with the new ground. Kept as recorded, nothing changes but the figures. Fixed from the map, the heights
     are the new ground's: all of them ('ground'), or the recording with the stretches the new check finds replaced ('patched'; those
     fixed before if it finds none), and the climb with them, the recording still kept for undo. Does not commit."""
-    if status == 'dismissed':
+    if status == 'kept':
         if streams.pop('altitudeGround', None) is not None:
             _streams.save(db, activity_id, streams)
             _guess_uplift(db, activity_id)
@@ -569,6 +571,10 @@ def _keep_answer(db, activity_id, rider_id, status, source, streams, result, gro
     streams['altitude'] = {**(streams.get('altitude') or {}), 'data': heights}
     _streams.save(db, activity_id, streams)
     db.execute('UPDATE Activity SET totalElevationGain=? WHERE id=? AND riderId=?', [climb, activity_id, rider_id])
+    # the history's fix from the map ends at the new climb: undoing it still goes back to the recording
+    db.execute('''UPDATE ActivityChange SET after=json_set(COALESCE(after, '{}'), '$.totalElevationGain', ?)
+                  WHERE id=(SELECT MAX(id) FROM ActivityChange WHERE activityId=? AND kind=? AND undoneAt IS NULL AND after IS NOT NULL)''',
+               [climb, activity_id, KIND])
     _heights_changed(db, activity_id)
     from services import duplicates
     duplicates.rebuild_derived(db, activity_id)
@@ -578,18 +584,15 @@ def _record_failure(db, activity_id, status, error):
     """A check that failed. One made again of an activity checked before (the stretches in the privacy zones, _pending_rows) leaves the
     earlier check standing, answered or not: failed lookups are tried again by the next check, and a track the squares can't compare
     either is marked so it isn't asked again."""
-    before = db.execute('SELECT status, result FROM ActivityElevationCheck WHERE activityId=?', [activity_id]).fetchone()
-    if before and before['result'] and before['status'] in ('review', 'checked') + ANSWERED:
+    from services import checks
+    before = _check(db, activity_id)
+    if before and before['detail'] and before['status'] in ('open', 'fine') + ANSWERED:
         if status == 'skipped':
-            result = json.loads(before['result'])
-            result['zones_not_checked'] = error
-            db.execute('UPDATE ActivityElevationCheck SET result=? WHERE activityId=?', [json.dumps(result), activity_id])
+            detail = dict(before['detail'], zones_not_checked=error)
+            db.execute('UPDATE ActivityCheck SET detail=? WHERE activityId=? AND kind=?', [json.dumps(detail), activity_id, KIND])
         db.commit()
         return
-    db.execute('''INSERT INTO ActivityElevationCheck (activityId, status, result, error, checkedAt)
-                  VALUES (?, ?, NULL, ?, datetime('now'))
-                  ON CONFLICT(activityId) DO UPDATE SET status=excluded.status, result=NULL, error=excluded.error, checkedAt=excluded.checkedAt''',
-               [activity_id, status, error])
+    checks.save(db, activity_id, KIND, status, None, error=error)
     db.commit()
 
 
@@ -598,9 +601,9 @@ IN_ZONES = 'The whole track is inside your privacy zones'      # NotComparable f
 # A check whose result left out points in the privacy zones (Open-Meteo's, which drew the ground straight across them): made again from
 # the squares here. Those from before zone_sample_count was kept count the points with no terrain instead, the sea's too, so such a check
 # is made again once. One the squares can't compare either is marked zones_not_checked (_record_failure), not to be asked again.
-ZONES_LEFT_OUT_SQL = '''(c.result IS NOT NULL AND json_extract(c.result, '$.zones_not_checked') IS NULL
-                         AND COALESCE(json_extract(c.result, '$.zone_sample_count'),
-                                      json_extract(c.result, '$.sample_count') - json_extract(c.result, '$.terrain_sample_count')) > 0)'''
+ZONES_LEFT_OUT_SQL = '''(c.detail IS NOT NULL AND json_extract(c.detail, '$.zones_not_checked') IS NULL
+                         AND COALESCE(json_extract(c.detail, '$.zone_sample_count'),
+                                      json_extract(c.detail, '$.sample_count') - json_extract(c.detail, '$.terrain_sample_count')) > 0)'''
 
 
 def _pending_rows(db, rider_id, new_days=None):
@@ -614,8 +617,8 @@ def _pending_rows(db, rider_id, new_days=None):
                                 WHERE a.riderId=? AND (EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id AND t.minLat IS NOT NULL)
                                        OR (NOT EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId=a.id)
                                            AND {_streams.has_sql('a', 'latlng')}))
-                                  AND NOT EXISTS (SELECT 1 FROM ActivityElevationCheck c
-                                                  WHERE c.activityId=a.id AND c.status!='error'
+                                  AND NOT EXISTS (SELECT 1 FROM ActivityCheck c
+                                                  WHERE c.activityId=a.id AND c.kind='climb' AND c.status!='failed'
                                                     AND NOT (? AND ((c.status='skipped' AND c.error=?) OR {ZONES_LEFT_OUT_SQL})))
                                   {since}
                                 ORDER BY a.startDateLocal DESC''', [rider_id, retry_zones, IN_ZONES]).fetchall()
@@ -628,18 +631,15 @@ def backfill_state(db, rider_id):
     remaining = len(_pending_rows(db, rider_id)) if setting and setting['elevationCheckOptIn'] else 0
     job = jobs.active(db, 'elevation_backfill') or jobs.last(db, 'elevation_backfill')
     progress = (job or {}).get('progress') or {}
-    review = db.execute("SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId WHERE a.riderId=? AND c.status='review'",
-                        [rider_id]).fetchone()[0]
-    errors = db.execute("SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId WHERE a.riderId=? AND c.status='error'",
-                        [rider_id]).fetchone()[0]
-    skipped = db.execute("SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId WHERE a.riderId=? AND c.status='skipped'",
-                         [rider_id]).fetchone()[0]
+    by_status = dict(db.execute('''SELECT c.status, COUNT(*) FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
+                                   WHERE a.riderId=? AND c.kind='climb' GROUP BY c.status''', [rider_id]).fetchall())
+    review, errors, skipped = by_status.get('open', 0), by_status.get('failed', 0), by_status.get('skipped', 0)
     today = datetime.now(timezone.utc).date().isoformat()
     usage = db.execute('SELECT requests FROM ElevationRequestDay WHERE day=?', [today]).fetchone()
     requests_today = usage['requests'] if usage else 0
     local = terrain_source(db) == 'glo30'                               # no daily budget
-    again = db.execute(f'''SELECT COUNT(*) FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
-                           WHERE a.riderId=? AND c.status!='error' AND {ZONES_LEFT_OUT_SQL}''', [rider_id]).fetchone()[0] if remaining and local else 0
+    again = db.execute(f'''SELECT COUNT(*) FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
+                           WHERE a.riderId=? AND c.kind='climb' AND c.status!='failed' AND {ZONES_LEFT_OUT_SQL}''', [rider_id]).fetchone()[0] if remaining and local else 0
     return {'remaining': remaining, 'zones_again': again, 'review': review, 'errors': errors, 'skipped': skipped, 'done': progress.get('done', 0),
             'requests_today': requests_today, 'quota_reached': not local and requests_today >= MAX_DAILY_REQUESTS, 'source': terrain_source(db),
             'keep': terrain_keep(db), 'keep_recent': terrain_keep_recent(db), 'stopped': job['error'] if job and job['state'] == 'failed' else None,
@@ -738,7 +738,7 @@ def _backfill_by_square(db, rider_id, on_each=None, new_days=None):
     def give_up(aids, error):
         nonlocal failed
         for aid in aids:
-            _record_failure(db, aid, 'error', error)
+            _record_failure(db, aid, 'failed', error)
             left.pop(aid, None)
             failed += 1
         if on_each and aids:
@@ -815,20 +815,6 @@ def _backfill_by_square(db, rider_id, on_each=None, new_days=None):
     return done, failed
 
 
-def review_sql(alias='a'):
-    """SQL true for an activity whose climb looks wrong against the map and hasn't been answered (fixed, or kept as recorded)."""
-    return f"EXISTS (SELECT 1 FROM ActivityElevationCheck c WHERE c.activityId = {alias}.id AND c.status = 'review')"
-
-
-def review_count(db, rider_id):
-    """How many of the rider's activities have a climb waiting for an answer: the dashboard's "Climbs to check"."""
-    import sqlite3
-    try:
-        return db.execute(f'SELECT COUNT(*) FROM Activity a WHERE a.riderId = ? AND {review_sql("a")}', [rider_id]).fetchone()[0]
-    except sqlite3.OperationalError:                   # a bare database with no ActivityElevationCheck table yet
-        return 0
-
-
 def _guess_uplift(db, activity_id):
     """Saving an activity's streams drops its uplift guess (services/uplift UpliftGuess triggers): make it again from the streams as they are
     now, so it stays on the dashboard's "Uplift days to check" (or comes off it) without waiting for the next start. Does not commit."""
@@ -841,26 +827,22 @@ def _guess_uplift(db, activity_id):
 
 
 def _heights_changed(db, activity_id):
-    """The heights in use are new (apply, revert), and with them the climb (Activity.totalElevationGain, written as the recorded one): the
-    activity is looked at again for an uplift day, and against the "looks wrong" limits, which both read them. An uplift day keeps the lifts
-    the athlete ticked, and its figures are worked out again from the new heights (uplift.refresh); one not yet answered is guessed again, so a
-    barometer's spike that climbed like a lift no longer offers it, and a real lift the spike hid does. Does not commit."""
-    from services import sanity, uplift
-    row = db.execute('SELECT uplift FROM Activity WHERE id=?', [activity_id]).fetchone()
-    if not row:
-        return
-    if row['uplift'] == 1:
-        uplift.refresh(db, activity_id, fresh=('totalElevationGain',))
-    _guess_uplift(db, activity_id)
-    sanity.flag(db, activity_id)
+    """The heights in use are new (apply, revert), and with them the climb (Activity.totalElevationGain, written as the recorded one): every
+    check that reads them looks again (services/checks.changed): an uplift day keeps the lifts the athlete ticked, and its figures are worked
+    out again from the new heights (uplift.refresh); one not yet answered is guessed again, so a barometer's spike that climbed like a lift no
+    longer offers it, and a real lift the spike hid does; and the "looks wrong" limits. Does not commit."""
+    from services import checks
+    checks.changed(db, activity_id, {'heights'})
 
 
 def pending(db, rider_id):
-    rows = db.execute('''SELECT c.activityId, c.status, c.result, c.error, c.checkedAt, a.name, a.sportType, a.startDateLocal,
+    """The rider's climbs waiting for an answer, then those whose check failed (to be tried again), each newest first: the Import page's list.
+    `result` is the check's detail."""
+    rows = db.execute('''SELECT c.activityId, c.status, c.detail AS result, c.error, c.checkedAt, a.name, a.sportType, a.startDateLocal,
                                 a.totalElevationGain, a.elevationSource
-                         FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
-                         WHERE a.riderId=? AND c.status IN ('review', 'error')
-                         ORDER BY c.status, a.startDateLocal DESC''', [rider_id]).fetchall()
+                         FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
+                         WHERE a.riderId=? AND c.kind='climb' AND c.status IN ('open', 'failed')
+                         ORDER BY c.status = 'failed', a.startDateLocal DESC''', [rider_id]).fetchall()
     out = []
     for row in rows:
         item = dict(row)
@@ -870,15 +852,15 @@ def pending(db, rider_id):
 
 
 def for_activity(db, activity_id, rider_id):
-    row = db.execute('''SELECT c.status, c.result, c.error, a.elevationSource, a.elevationGainRecorded
-                        FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
-                        WHERE c.activityId=? AND a.riderId=?''', [activity_id, rider_id]).fetchone()
+    row = db.execute('''SELECT c.status, c.detail AS result, c.error, a.elevationSource, a.elevationGainRecorded
+                        FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
+                        WHERE c.activityId=? AND c.kind='climb' AND a.riderId=?''', [activity_id, rider_id]).fetchone()
     if not row:
         return None
     return {**dict(row), 'result': json.loads(row['result']) if row['result'] else {}}
 
 
-REASON_TEXT = {                                # why a climb was flagged, as the activity page's card says it (templates/_elevation.html)
+REASON_TEXT = {                                # why a climb was flagged, as the To check card and the phone apps say it (finding)
     'missing_recorded_altitude': 'it recorded no heights',
     'recorded_altitude_flat': 'its heights barely change',
     'recorded_altitude_all_zero': 'its heights are all zero',
@@ -900,10 +882,10 @@ def finding(db, activity_id, rider_id):
     while it waits (ANSWERS, as the Import page's), 'revert' once fixed. recorded_m is the recording's climb: as the check measured it while
     it waits, as it was saved once fixed (elevationGainRecorded). stretches are where the recording left the ground, by distance."""
     check = for_activity(db, activity_id, rider_id)
-    if not check or check['status'] not in ('review', 'applied'):
+    if not check or check['status'] not in ('open', 'fixed'):
         return None
     result, source = check['result'], check['elevationSource'] or 'recorded'
-    waiting, can_revert = check['status'] == 'review', source in ('ground', 'patched')
+    waiting, can_revert = check['status'] == 'open', source in ('ground', 'patched')
     stretches = [{k: s.get(k) for k in ('start_m', 'end_m', 'peak_m', 'extra_m')} for s in result.get('stretches') or []]
     if waiting:
         reasons = [REASON_TEXT.get(r, r) for r in result.get('reasons') or []]
@@ -932,11 +914,14 @@ def finding(db, activity_id, rider_id):
 
 
 def dismiss(db, activity_id, rider_id):
-    """Keep the recorded elevation: the check is answered and its terrain profile dropped. Commits."""
-    if db.execute("""UPDATE ActivityElevationCheck SET status='dismissed' WHERE activityId=?
-                     AND EXISTS (SELECT 1 FROM Activity WHERE id=? AND riderId=?) AND status='review'""",
-                  [activity_id, activity_id, rider_id]).rowcount != 1:
+    """Keep the recorded elevation: the check is answered (kept), its terrain profile dropped, and the answer goes in the activity's history.
+    Commits."""
+    from services import checks
+    from services.checks import climb as kind
+    if not db.execute('SELECT 1 FROM Activity WHERE id=? AND riderId=?', [activity_id, rider_id]).fetchone() or \
+            not checks.set_status(db, activity_id, KIND, checks.KEPT, 'keep', only_from=(checks.OPEN,)):
         return False
+    checks.record(db, activity_id, KIND, kind.WHAT['keep'], 'keep')
     streams = _streams.load(db, activity_id)
     if streams.pop('altitudeGround', None) is not None:
         _streams.save(db, activity_id, streams)
@@ -948,10 +933,12 @@ def dismiss(db, activity_id, rider_id):
 def apply(db, activity_id, rider_id, stretches_only=False):
     """Use the ground's heights: all of them ('ground'), or with stretches_only only where the recording left the ground ('patched', the rest
     as recorded). What was recorded is kept in altitudeRecorded, and its climb in elevationGainRecorded, for revert. Commits."""
-    check = db.execute('''SELECT c.result, c.status, a.totalElevationGain, a.elevationSource
-                          FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
-                          WHERE c.activityId=? AND a.riderId=?''', [activity_id, rider_id]).fetchone()
-    if not check or check['status'] != 'review':
+    from services import checks
+    from services.checks import climb as kind
+    check = db.execute('''SELECT c.detail AS result, c.status, a.totalElevationGain, a.elevationSource
+                          FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
+                          WHERE c.activityId=? AND c.kind='climb' AND a.riderId=?''', [activity_id, rider_id]).fetchone()
+    if not check or check['status'] != 'open':
         return False
     streams = _streams.load(db, activity_id)
     ground = (streams.get('altitudeGround') or {}).get('data') or []
@@ -983,8 +970,11 @@ def apply(db, activity_id, rider_id, stretches_only=False):
         was = uplift.recorded(db.execute('SELECT * FROM Activity WHERE id=?', [activity_id]).fetchone())['totalElevationGain']
         db.execute("""UPDATE Activity SET elevationGainRecorded=?, totalElevationGain=?, elevationSource=?
                       WHERE id=? AND riderId=?""", [was, climb, source, activity_id, rider_id])     # an uplift day's as recorded, lifts and all
+        answer_id = 'ground' if source == 'ground' else 'stretches'
+        checks.record(db, activity_id, KIND, kind.WHAT[answer_id], answer_id, before={'totalElevationGain': was},
+                      after={'totalElevationGain': climb}, stream_key='altitudeRecorded')
         _heights_changed(db, activity_id)
-    db.execute("UPDATE ActivityElevationCheck SET status='applied' WHERE activityId=?", [activity_id])
+    checks.set_status(db, activity_id, KIND, checks.FIXED, 'stretches' if stretches_only else 'ground')
     from services import duplicates
     duplicates.rebuild_derived(db, activity_id)
     db.commit()
@@ -1004,8 +994,8 @@ def answer_many(db, activity_ids, rider_id, how):
     counts = {'done': 0, 'no_stretches': 0, 'not_waiting': 0, 'failed': 0}
     for activity_id in dict.fromkeys(activity_ids):                     # each once, in the order given
         if how == 'stretches':
-            row = db.execute('''SELECT c.result FROM ActivityElevationCheck c JOIN Activity a ON a.id=c.activityId
-                                WHERE c.activityId=? AND a.riderId=? AND c.status='review' ''', [activity_id, rider_id]).fetchone()
+            row = db.execute('''SELECT c.detail AS result FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
+                                WHERE c.activityId=? AND c.kind='climb' AND a.riderId=? AND c.status='open' ''', [activity_id, rider_id]).fetchone()
             if row and not json.loads(row['result'] or '{}').get('stretches'):
                 counts['no_stretches'] += 1
                 continue
@@ -1022,7 +1012,9 @@ def answer_many(db, activity_ids, rider_id, how):
 
 
 def revert(db, activity_id, rider_id):
-    """Back to the recorded heights and climb; the suggestion stands again, to apply either way or dismiss. Commits."""
+    """Back to the recorded heights and climb; the suggestion stands again (open), to apply either way or keep, and the fix is marked undone in
+    the activity's history. Commits."""
+    from services import checks
     row = db.execute('''SELECT elevationSource, elevationGainRecorded FROM Activity
                         WHERE id=? AND riderId=?''', [activity_id, rider_id]).fetchone()
     if not row or row['elevationSource'] not in ('ground', 'patched'):
@@ -1037,8 +1029,9 @@ def revert(db, activity_id, rider_id):
     _streams.save(db, activity_id, streams)
     db.execute("""UPDATE Activity SET totalElevationGain=elevationGainRecorded, elevationGainRecorded=NULL, elevationSource='recorded'
                   WHERE id=? AND riderId=?""", [activity_id, rider_id])
+    checks.mark_undone(db, activity_id, KIND)
     _heights_changed(db, activity_id)
-    db.execute("UPDATE ActivityElevationCheck SET status='review' WHERE activityId=?", [activity_id])
+    checks.set_status(db, activity_id, KIND, checks.OPEN)
     from services import duplicates
     duplicates.rebuild_derived(db, activity_id)
     db.commit()
@@ -1046,7 +1039,8 @@ def revert(db, activity_id, rider_id):
 
 
 def reset_import_correction(db, activity_id, incoming_streams=None):
-    """A rider-approved replacement import makes the file the source again; drop a now-stale terrain profile and review."""
+    """A rider-approved replacement import makes the file the source again; drop a now-stale terrain profile and check (the history stays: a
+    fix from the map there can't be undone any more, as the heights aren't the map's)."""
     if incoming_streams is not None:
         replacement = json.loads(incoming_streams) if isinstance(incoming_streams, str) else dict(incoming_streams)
         replacement.pop('altitudeGround', None)
@@ -1062,5 +1056,5 @@ def reset_import_correction(db, activity_id, incoming_streams=None):
         streams.pop('altitudeGround', None)
         _streams.save(db, activity_id, streams)
     db.execute("UPDATE Activity SET elevationSource='recorded', elevationGainRecorded=NULL WHERE id=?", [activity_id])
-    db.execute('DELETE FROM ActivityElevationCheck WHERE activityId=?', [activity_id])
+    db.execute("DELETE FROM ActivityCheck WHERE activityId=? AND kind='climb'", [activity_id])
     return incoming_streams

@@ -1,0 +1,25 @@
+{# The activity page's Changes card (services/checks.history, docs/CHECKS-PLAN.md): what the checks changed on this activity and what the athlete
+   answered, newest first, each with its figures before and after in the athlete's units, and Undo on the one that can be (routes/checks.undo):
+   only the newest change to the same figures. #}
+{% set changes = checks_page.changes if checks_page else [] %}
+{% if changes %}
+{% set labels = {'distance': 'Distance', 'movingTime': 'Moving time', 'elapsedTime': 'Elapsed time', 'averageSpeed': 'Average speed',
+                 'maxSpeed': 'Top speed', 'totalElevationGain': 'Climb', 'calories': 'Calories'} %}
+{% macro figure(col, v) %}{% if v is none %}none{% elif col == 'totalElevationGain' %}{{ v | fmt_elev }}{% elif col == 'distance' %}{{ v | fmt_dist }}{% elif col in ('movingTime', 'elapsedTime') %}{{ v | fmt_duration }}{% elif col in ('averageSpeed', 'maxSpeed') %}{{ v | fmt_speed }}{% else %}{{ '{:,.0f}'.format(v) }}{% endif %}{% endmacro %}
+<div class="card" id="changesCard" style="margin:0 0 1.5rem;">
+  <div class="card-title">Changes</div>
+  {% for c in changes %}
+  <div style="display:flex; gap:0.8rem; align-items:center; flex-wrap:wrap;{% if not loop.first %} margin-top:0.7rem; padding-top:0.7rem; border-top:1px solid var(--border);{% endif %}" data-change-id="{{ c.id }}">
+    <div style="flex:1 1 18rem;{% if c.undone %} color:var(--text-muted);{% endif %}">
+      <div>{{ c.what }}{% for x in c.figures %}{{ ': ' if loop.first else ', ' }}{{ labels.get(x.column, x.column) | lower if not loop.first else labels.get(x.column, x.column) }} {{ figure(x.column, x.before) }} → {{ figure(x.column, x.after) }}{% endfor %}</div>
+      <div class="hint">{{ 'You chose this' if c.byAthlete else 'Done automatically' }}, {{ c.at | fmt_when }}{% if c.undone %} · undone {{ c.undone | fmt_when }}{% endif %}</div>
+    </div>
+    {% if c.can_undo %}
+    <form method="POST" action="{{ url_for('checks.undo', rid=activity.id, change_id=c.id) }}" style="margin:0;">
+      <button class="btn btn-secondary btn-sm">Undo</button>
+    </form>
+    {% elif c.blocked_by %}<span class="hint">Undo “{{ c.blocked_by }}” first</span>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

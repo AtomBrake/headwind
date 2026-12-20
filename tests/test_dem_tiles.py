@@ -281,7 +281,7 @@ def test_the_check_reads_squares_here_and_spends_no_daily_budget(db, cache, monk
     monkeypatch.setattr(elevation.requests, 'get', lambda *a, **kw: pytest.fail('Open-Meteo was asked'))
     monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
     result = elevation.inspect(db, 'a', 1)
-    assert result['status'] == 'review' and 'recorded_altitude_flat' in result['reasons']
+    assert result['status'] == 'open' and 'recorded_altitude_flat' in result['reasons']
     assert result['ground_gain_m'] == pytest.approx(40 * 0.001 * 36 * 10 - 0.036 * 10, abs=15)   # ~14 m a sample of 111 m
     state = elevation.backfill_state(db, 1)
     assert state['requests_today'] == 0 and state['source'] == 'glo30' and not state['quota_reached']
@@ -295,7 +295,7 @@ def test_the_check_downloads_a_square_it_needs_and_fails_softly_when_it_cant(db,
     monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: Response(503, b'', {}))
     with pytest.raises(elevation.ElevationLookupError):
         elevation.inspect(db, 'a', 1)
-    assert db.execute("SELECT status FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0] == 'error'   # tried again next time
+    assert db.execute("SELECT status FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()[0] == 'failed'   # tried again next time
 
     dem_tiles._failed.clear()
     host.files['N50_00_W004_00'] = write_cog(tmp_path / 'src.tif', slope, 51, -4)
@@ -350,7 +350,7 @@ def test_needed_squares_come_from_the_tracks_privacy_zones_too(db):
     db.execute('''INSERT INTO PrivacyZone (riderId, name, lat, lng, radiusM, bearing, shift, createdAt)
                   VALUES (1, 'Home', 52.56, 1.55, 12000, 0, 0, 0)''')                                    # all of 'b' and 'c'
     assert dem_tiles.needed(db, 1) == ['N52_00_E001_00', 'N50_00_W004_00']           # looked up here: the zone hides nothing
-    db.execute("INSERT INTO ActivityElevationCheck (activityId, status) VALUES ('a', 'checked')")      # done: not needed
+    db.execute("INSERT INTO ActivityCheck (activityId, kind, status) VALUES ('a', 'climb', 'fine')")      # done: not needed
     assert dem_tiles.needed(db, 1) == ['N52_00_E001_00']
 
 
@@ -440,7 +440,7 @@ def test_not_keeping_checks_the_busiest_square_first_and_deletes_each_once_done(
     assert all(url.startswith(dem_tiles.HOST) for url, _ in host.calls) and asked(host) == keys
     assert seen == [[], ['N52_00_E001_00'], []]
     assert dem_tiles.on_disk() == set() and dem_tiles.status()['count'] == 0
-    assert db.execute("SELECT COUNT(*) FROM ActivityElevationCheck WHERE status='review'").fetchone()[0] == 4
+    assert db.execute("SELECT COUNT(*) FROM ActivityCheck WHERE kind='climb' AND status='open'").fetchone()[0] == 4
 
 
 def test_keeping_leaves_them_here(db, tmp_path, monkeypatch):
@@ -465,7 +465,7 @@ def test_a_download_never_leaves_the_disk_short(db, tmp_path, monkeypatch):
     assert not host.calls                                               # not even asked for
     with pytest.raises(dem_tiles.NoRoom):
         elevation.backfill_missing(db, 1, pause=0)                      # keeping: the run stops, nothing recorded against the activity
-    assert not db.execute('SELECT 1 FROM ActivityElevationCheck').fetchone()
+    assert not db.execute("SELECT 1 FROM ActivityCheck WHERE kind='climb'").fetchone()
     assert not host.calls
 
     monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: (1 << 30) + dem_tiles.SQUARE_MAX)     # room again: not held against the host
@@ -494,9 +494,9 @@ def test_short_of_room_not_keeping_makes_room_and_gives_up_only_on_what_cant_fit
     # room for one square at a time
     monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: int(dem_tiles.SQUARE_MAX * (1.5 - len(dem_tiles.on_disk()))))
     assert elevation.backfill_missing(db, 1, pause=0) == (3, 1)
-    status = dict(db.execute('SELECT activityId, status FROM ActivityElevationCheck').fetchall())
-    assert status == {'n1': 'review', 'n2': 'review', 'west': 'review', 'cross': 'error'}
-    assert 'at once' in db.execute("SELECT error FROM ActivityElevationCheck WHERE activityId='cross'").fetchone()[0]
+    status = dict(db.execute("SELECT activityId, status FROM ActivityCheck WHERE kind='climb'").fetchall())
+    assert status == {'n1': 'open', 'n2': 'open', 'west': 'open', 'cross': 'failed'}
+    assert 'at once' in db.execute("SELECT error FROM ActivityCheck WHERE activityId='cross' AND kind='climb'").fetchone()[0]
     assert asked(host) == ['N52_00_E001_00', 'N50_00_W004_00']          # N51 never fetched for nothing
     assert dem_tiles.on_disk() == set()
 
@@ -515,7 +515,7 @@ def test_with_the_squares_here_the_privacy_zones_are_checked_too(db, cache, monk
     assert elevation.backfill_state(db, 1)['remaining'] == 1             # skipped for the zone: checked again from here
     monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
     assert elevation.backfill_missing(db, 1, pause=0) == (1, 0)
-    result = json.loads(db.execute("SELECT result FROM ActivityElevationCheck WHERE activityId='a'").fetchone()[0])
+    result = json.loads(db.execute("SELECT detail FROM ActivityCheck WHERE activityId='a' AND kind='climb'").fetchone()[0])
     assert result['terrain_sample_count'] == result['sample_count']
 
 
@@ -542,8 +542,8 @@ def checked_as_open_meteo_did(db, monkeypatch, ids):
 
 
 def check_of(db, aid):
-    row = db.execute('SELECT status, result FROM ActivityElevationCheck WHERE activityId=?', [aid]).fetchone()
-    return row['status'], json.loads(row['result'] or '{}')
+    row = db.execute("SELECT status, detail FROM ActivityCheck WHERE activityId=? AND kind='climb'", [aid]).fetchone()
+    return row['status'], json.loads(row['detail'] or '{}')
 
 
 def test_checks_made_without_the_privacy_zones_are_made_again_from_the_squares_keeping_the_answers(db, cache, monkeypatch):
@@ -555,7 +555,7 @@ def test_checks_made_without_the_privacy_zones_are_made_again_from_the_squares_k
     add_ride(db, 'kept', altitude=[5.0] * 40)                           # recorded flat, kept as recorded
     checked_as_open_meteo_did(db, monkeypatch, ['right', 'ground', 'patched', 'kept'])
     status, before = check_of(db, 'right')
-    assert status == 'review' and 'large_climb_difference' in before['reasons']     # the hill looked made up: the ground had none
+    assert status == 'open' and 'large_climb_difference' in before['reasons']     # the hill looked made up: the ground had none
     assert 0 < before['zone_sample_count'] and before['terrain_sample_count'] < before['sample_count']
     assert elevation.apply(db, 'ground', 1)
     assert elevation.apply(db, 'patched', 1, stretches_only=True)
@@ -574,13 +574,13 @@ def test_checks_made_without_the_privacy_zones_are_made_again_from_the_squares_k
     for aid in ('right', 'ground', 'patched', 'kept'):
         result = check_of(db, aid)[1]
         assert result['zone_sample_count'] == 0 and result['terrain_sample_count'] == result['sample_count'], aid
-    assert check_of(db, 'right')[0] == 'checked'                        # the hill is on the map after all
+    assert check_of(db, 'right')[0] == 'fine'                        # the hill is on the map after all
     assert 'altitudeGround' not in _streams.load(db, 'right')
 
     status, result = check_of(db, 'ground')
     saved = _streams.load(db, 'ground')
     row = db.execute("SELECT totalElevationGain, elevationGainRecorded, elevationSource FROM Activity WHERE id='ground'").fetchone()
-    assert status == 'applied' and row['elevationSource'] == 'ground' and row['elevationGainRecorded'] == 10
+    assert status == 'fixed' and row['elevationSource'] == 'ground' and row['elevationGainRecorded'] == 10
     ground = saved['altitude']['data']
     assert all(ground[i] > straight[i] + 40 for i in top) and max(abs(g - t) for g, t in zip(ground, truth)) < 25    # hill and all
     assert row['totalElevationGain'] == result['ground_gain_m'] > before['ground_gain_m'] + 40
@@ -588,13 +588,13 @@ def test_checks_made_without_the_privacy_zones_are_made_again_from_the_squares_k
 
     status, result = check_of(db, 'patched')
     saved = _streams.load(db, 'patched')
-    assert status == 'applied' and len(result['stretches']) == 1
+    assert status == 'fixed' and len(result['stretches']) == 1
     assert saved['altitude']['data'][10:] == spiky[10:]                  # the recording through the zone, as before
     assert max(saved['altitude']['data'][3:8]) < max(truth) + 10        # the spike still gone
     assert saved['altitudeGround']['data'] == ground and saved['altitudeRecorded']['data'] == spiky
     assert db.execute("SELECT totalElevationGain FROM Activity WHERE id='patched'").fetchone()[0] == result['patched_gain_m']
 
-    assert check_of(db, 'kept')[0] == 'dismissed' and 'altitudeGround' not in _streams.load(db, 'kept')
+    assert check_of(db, 'kept')[0] == 'kept' and 'altitudeGround' not in _streams.load(db, 'kept')
     assert db.execute("SELECT totalElevationGain FROM Activity WHERE id='kept'").fetchone()[0] == 10
 
     assert elevation.backfill_state(db, 1)['remaining'] == 0             # once is enough
@@ -614,13 +614,13 @@ def test_a_check_made_again_that_fails_leaves_the_earlier_one(db, cache, monkeyp
     monkeypatch.setattr(dem_tiles, 'download', lambda key: (_ for _ in ()).throw(dem_tiles.TileError('the bucket said no')))
     dem_tiles.remove(dem_tiles.on_disk())
     assert elevation.backfill_missing(db, 1, pause=0) == (0, 2)
-    assert check_of(db, 'ground')[0] == 'applied' and check_of(db, 'kept')[0] == 'dismissed'
+    assert check_of(db, 'ground')[0] == 'fixed' and check_of(db, 'kept')[0] == 'kept'
     assert _streams.load(db, 'ground') == applied
     assert elevation.backfill_state(db, 1)['remaining'] == 2             # tried again next time
 
     elevation._record_failure(db, 'kept', 'skipped', 'There is no terrain data for this track')
     status, result = check_of(db, 'kept')                               # the squares can't compare it either: not asked again
-    assert status == 'dismissed' and result['zones_not_checked'] and result['ground_gain_m'] is not None
+    assert status == 'kept' and result['zones_not_checked'] and result['ground_gain_m'] is not None
     assert elevation.backfill_state(db, 1)['remaining'] == 1
 
 def test_choosing_not_to_keep_them_deletes_those_here_and_queues_no_download(app, client, cache, monkeypatch):
@@ -780,7 +780,7 @@ def test_a_new_activity_is_checked_after_its_import_and_the_backlog_left_to_chec
     jobs.run_queued(app)
     with app.app_context():
         d = database.get_db()
-        checked = dict(d.execute('SELECT activityId, status FROM ActivityElevationCheck').fetchall())
+        checked = dict(d.execute("SELECT activityId, status FROM ActivityCheck WHERE kind='climb'").fetchall())
         assert set(checked) == {new}                                    # the fixture's older run is left for the Import page's Check
-        assert checked[new] in ('checked', 'review')
+        assert checked[new] in ('fine', 'open')
     assert dem_tiles.on_disk() == {'N51_00_W001_00'}                    # the latest activity's square: kept

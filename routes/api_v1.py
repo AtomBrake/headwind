@@ -25,8 +25,9 @@
                             the stretches where the recording left the ground) (api 9)
   POST /api/v1/activities/<id>/findings/<kind>/<answer>   answer one, an id from its answers: for 'climb', 'stretches' (the ground's
                             heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
-                            'revert' (back to the recorded heights). Replies {id, elev_m, findings}; 409 {error} when it isn't waiting for
-                            that answer, as the web page's buttons (api 9)
+                            'revert' or 'undo' (back to the recorded heights). Replies {id, elev_m, findings}; 409 {error} when it isn't
+                            waiting for that answer, as the web page's buttons (api 9; services/checks.answer, which every kind of check
+                            moved onto it answers through)
                             The detail's with is who it was done with, found from the tracks (services/together.py), longest together
                             first: [{activity_id, rider_id, rider, own, shared_s, shared_m, text}], own true for the phone's athlete
                             (on a friend's activity), text "Together for 1 h 10 of 2 h 05" when only part of it was, else null; each
@@ -843,40 +844,34 @@ def activity_together(rid, other):
 
 
 def _findings(activity_id, rider_id):
-    """What was checked on one of the rider's activities that wants an answer or can be undone: a list, so the other checks (looks wrong, an
-    uplift day, the sport) can join it with the same shape and answers, and the apps need no change for each. The climb against the map only,
-    so far (services/elevation.finding)."""
-    from services import elevation
-    got = elevation.finding(get_db(), activity_id, rider_id)
-    return [got] if got else []
+    """What was checked on one of the rider's activities that wants an answer or can be undone (services/checks.findings): a list, so the other
+    checks (looks wrong, an uplift day, the sport) join it with the same shape and answers as they move onto services/checks, and the apps need
+    no change for each. The climb against the map only, so far."""
+    from services import checks
+    return checks.findings(get_db(), activity_id, rider_id)
 
 
 @bp.route('/activities/<rid>/findings/<kind>/<answer>', methods=['POST'])
 def answer_finding(rid, kind, answer):
-    """Answer one of an activity's findings with an id from its answers. 'climb': 'stretches' and 'ground' (elevation.apply, only where the
-    recording left the ground or throughout), 'keep' (elevation.dismiss) and 'revert' (elevation.revert), with the web page's 409s (routes/
-    activities apply_elevation, keep_elevation, revert_elevation). 404 for an activity that isn't the rider's, or a kind or answer there
-    isn't. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
-    from services import elevation
+    """Answer one of an activity's findings with an id from its answers (services/checks.answer, as the web page's To check card does). 'climb':
+    'stretches' and 'ground' (the ground's heights only where the recording left it, or throughout), 'keep' (as recorded), and 'undo' or
+    'revert' (back to the recorded heights). 404 for an activity that isn't the rider's, or a kind or answer there isn't; 409 when it isn't
+    waiting for that answer. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
+    from services import checks
     rider = whose.rider()
     if not rider or not _own_activity(rid):
         return jsonify({'error': 'not found'}), 404
-    if kind != 'climb' or answer not in (*elevation.ANSWERS, 'revert'):
-        return jsonify({'error': f'There is no answer {answer!r} for {kind!r}'}), 404
     db = get_db()
+    given = (request.get_json(silent=True) or {}).get('input')
     try:
-        if answer == 'keep':
-            done = elevation.dismiss(db, rid, rider['id'])
-        elif answer == 'revert':
-            done = elevation.revert(db, rid, rider['id'])
-        else:
-            done = elevation.apply(db, rid, rider['id'], stretches_only=answer == 'stretches')
+        checks.answer(db, rid, rider['id'], kind, answer, given)
+    except LookupError:
+        return jsonify({'error': f'There is no answer {answer!r} for {kind!r}'}), 404
+    except checks.NotWaiting as exc:
+        return jsonify({'error': str(exc)}), 409
     except ValueError as exc:
         db.rollback()
         return jsonify({'error': str(exc)}), 409
-    if not done:
-        return jsonify({'error': 'This activity already has its recorded heights' if answer == 'revert' else
-                        'There is no map climb waiting for an answer'}), 409
     row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [rid]).fetchone()
     return jsonify({'id': str(rid), 'elev_m': None if row[0] is None else round(row[0]), 'findings': _findings(rid, rider['id'])})
 

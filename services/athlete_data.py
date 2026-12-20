@@ -53,7 +53,8 @@ OWNED = {
     'ActivityDuplicate': _by(),                      # copies set aside, Recently deleted and the tombstones that keep a deleted id from coming back
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
-    'ActivityElevationCheck': (_ACT,),              # terrain lookup and review for an activity (services/elevation.py)
+    'ActivityCheck': (_ACT, _BIN),                   # what each kind of check found and its answer (services/checks), kept through the bin
+    'ActivityChange': (_ACT, _BIN),                  # an activity's history of what the checks changed
     'ActivityPhoto': (_ACT, _BIN),
     'ActivityOriginal': (_ACT, _BIN),                # the file it came in (services/originals.py)
     'BestEffort': (_ACT,),

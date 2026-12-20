@@ -1,0 +1,288 @@
+# One way for every kind of check: design
+
+**Status:** step 1 (the frame, with the climb moved onto it) built 2026-12-20; steps 2–6 to come. The open questions at the end were settled as recommended. Where step 1 differs from the design below, **Step 1 as built** says so. The TODO item is **Tidy up how activities are sense-checked, warned about and put right** (TODO.md, Multi-sport). Line numbers drift: the function names are the stable reference.
+
+The checks grew one at a time. Each keeps its findings in its own place, asks in its own places and answers in its own way, and only some can be undone. This file sets out what there is today, one model for all of them, and the order to move them onto it. Each step keeps the answers athletes have already given.
+
+## What there is today
+
+### The checks the TODO names
+
+| | Looks wrong | Uplift day | Climb against the map | Sport guess | Sensor distance | Top speed |
+|---|---|---|---|---|---|---|
+| Code | `services/sanity.py` | `services/uplift.py` | `services/elevation.py` | `services/sport_guess.py` | `services/sensor_distance.py`, `max_stats.fix_sensor_distance` | `max_stats.fix_spiky_max_speed`, `fix_sensor_top_speed`, `parser.sensor_fault` |
+| When it runs | every save (`ingest.after_ride_added`, Garmin, friends' sync); every start for early dates (`flag_early`); once for every sport (`scan_every_sport`) | every save (`note`); start-up and the list filter fill the rest (`fill`) | on save when opted in and newer than `NEW_DAYS`; history from the Import page's Check (a job) | an upload whose file says no sport or "Biking" (`note`) | as the file is read; once for what was saved (`sensorDistanceDone`) | as the file is read; every start (spiky); once (`sensorTopSpeedDone`) |
+| Sports | every sport, friends' too; limits of their own for rides, runs, walks and swims | outdoor rides, downhill snow | not water, swims or virtual | uploads saved as rides | every sport with distance and GPS | rides (spiky); every sport (sensor) |
+| Kept in | `Activity.flagReason`, `flagDismissed` | `UpliftGuess`; `Activity.uplift`, `upliftSpans`, `upliftRaw` | `ActivityElevationCheck`; `streams['altitudeGround']`, `['altitudeRecorded']`; `Activity.elevationSource`, `elevationGainRecorded` | `SportGuess` | nothing: the streams keep the device's distance | nothing |
+| Asked? | yes | yes | yes | yes | no | no |
+| Dashboard | its own card, with reason groups, Select and "delete the blips" | "Uplift days to check" | "Climbs to check" | "Sports to check" | no | no |
+| Import page | no | no | `#terrain-elevation`, which answers many at once | `#sport-guess`, which answers all at once | no | no |
+| List filter | none | `uplift=maybe` | `climb=check` | none | none | none |
+| Activity page | banner at the top | question at the top, a card lower down once answered | question at the top, a card lower down once applied | inside the type card | the charts show the checked distance (`for_display`) | nothing |
+| Phone API | no | no | `findings`, kind `climb` | no | no | no |
+| Answers | It's right, Delete, Use the elapsed time, Set the date, Use Strava's climb | apply with the lifts ticked, Not an uplift day | Fix the stretches, Use the ground's, Keep | Use the guess, Keep | none | none |
+| Kept to undo | `rawData.fileMoving`, `fileStart`, `fileClimb`, `altitudeDropped`, but nothing offers an undo; "It's right" can't be taken back | `upliftRaw`; clear or change the lifts ticked | `altitudeRecorded`, `elevationGainRecorded`; Use the recorded heights | nothing; change the sport back by hand | the device's distance in the streams; no undo | nothing |
+| Re-runs | after the elapsed time: `uplift.refresh`; after setting the start: `duplicates.resolve` | after apply or clear: `segments.rescan_activity` | after apply or revert: `_heights_changed` runs uplift and sanity, then `rebuild_derived` | `convert.change_sport` runs sanity and clears an uplift day | sanity | sanity |
+
+### Other fixes made without asking
+
+- **Strava's climb in place of an impossible one** (`routes/import_rides._strava_climb_if_impossible`). The activity page shows it under the climb ("Strava's figure: the file said …"), but it can't be undone.
+- **Moving time from the track** when the device's is seconds long or counts every stop (`parser.pick_moving_time`, `moving_time.repair`, `repair_paused`).
+- **Sport of a ride in Zwift's made-up worlds** (`sport_fix.fix_misfiled`).
+- **Strava's spellings** renamed to Headwind's (`sport_fix.fix_spellings`). This is a rename, not a correction, and stays out of the model.
+
+The start-up repairs write one Tasks page row each, naming five of the activities they changed. No activity keeps a record of what was done to it.
+
+### Questions about an activity that the TODO doesn't name
+
+- **Garmin's type differs** (`services/sport_fix.py`, `SportFix`): the dashboard's "Sports to check", and the Import and Garmin pages.
+- **The two merged recordings disagree about the sport** (`services/merged_sport.py`, `ActivityDuplicate.sportChecked`) **or the gear** (`services/merged_gear.py`, `gearChecked`): the dashboard, the Import or Gear page, and the activity's "also recorded by another device" card.
+- **Changed or deleted in Garmin Connect** (`services/garmin_changes.py`) and **a re-import that differs** (`services/reimport.py`, `ImportChange`): the Import page and the activity page.
+- **A Strava segment done on foot and by bike** (`segment_choice`) and **Strava bikes to match** (`strava_gear`): these are about a segment and gear, not an activity.
+
+### How much there is
+
+A real 3,425-activity history, with every activity checked against the terrain squares, has about **525 activities waiting**: 393 climbs, 129–147 possible uplift days and 6 that look wrong, with a few on more than one list. So the one list has to be filterable by kind and answerable many at a time, as the climb card on the Import page and the dashboard's flagged card are today.
+
+## The model
+
+### A finding
+
+A finding is **what one kind of check found about one activity**. Each activity has at most one per kind, which is already how the apps key a finding (`Finding.id` is `kind`). A finding with several reasons, such as a ride that looks wrong for both speed and heart rate, is one finding that lists them.
+
+Every finding is in one of these states:
+
+| State | Meaning | Counted in "to check" | Shown on the activity page |
+|---|---|---|---|
+| `fine` | checked, nothing found | no | no |
+| `open` | found something, waiting for the athlete | **yes** | the question card, at the top |
+| `fixed` | the athlete chose a fix | no | history, with Undo |
+| `kept` | the athlete said the recording is right, or undid an automatic fix | no | history: "You kept it as recorded" |
+| `auto` | put right without asking | no (it has its own list filter) | history, with Undo |
+| `skipped` | can't be checked, and asking again won't change that (the climb's `NotComparable`) | no | no |
+| `failed` | the check went wrong; tried again later (the climb's `error`) | no | no |
+
+The rules:
+- **The state is the check's current verdict; history holds what was done.** If one answer puts right part of a finding (the elapsed time cures the speed, but the heart rate is still impossible), the finding stays `open` with fewer reasons, and the change goes into history.
+- **An answer is never asked again.** `fixed`, `kept` and `auto` findings survive a change in the check's version and a re-run. Today's `flagDismissed` already works this way.
+- **Undo puts the question back.** Undoing an athlete's fix sets the finding to `open`, as the climb's revert does now. Undoing an automatic fix sets it to `kept`: the athlete has said the recording is right, so it isn't fixed again.
+- **No row means not checked yet**, at this version. That replaces `uplift._todo`, the climb's `_pending_rows` and the `Settings.*Done` once-only flags (below).
+
+### Where it is kept
+
+One table, `ActivityCheck`, which is `ActivityElevationCheck` made general (that table already has this shape):
+
+```sql
+CREATE TABLE ActivityCheck (
+    activityId TEXT NOT NULL,
+    kind       TEXT NOT NULL,            -- looks_wrong | climb | uplift | sport | distance | top_speed | ... (the registry)
+    status     TEXT NOT NULL,            -- fine | open | fixed | kept | auto | skipped | failed
+    answer     TEXT,                     -- the answer id that settled it: 'stretches', 'elapsed', 'keep', ...
+    detail     TEXT,                     -- JSON: what was found, the kind's own (reasons, figures, the guess, the stretches, the lifts)
+    version    INTEGER,                  -- the kind's VERSION when worked out; NULL once what it read has changed (stale)
+    sport      TEXT,                     -- the sportType it was worked out for (UpliftGuess's way of noticing a new sport)
+    error      TEXT,
+    checkedAt  TEXT,
+    answeredAt TEXT,
+    PRIMARY KEY (activityId, kind)
+);
+CREATE INDEX idx_activitycheck_open ON ActivityCheck(status, kind);
+```
+
+A kind's bulky data stays where it is read:
+- the climb's terrain profile and the recording stay in the streams (`altitudeGround`, `altitudeRecorded`);
+- an uplift day's columns stay on `Activity` (`uplift`, `upliftSpans`, `upliftRaw`), because segments, the page and `uplift=yes` read them;
+- **`Activity.flagReason` and `flagDismissed` stay as a mirror** of the looks-wrong finding. `SANE_SQL` (the speed and weather analytics in `routes/data.py`), a friend's activity page and the Recently deleted list read them. Only the looks-wrong kind writes them, in the same step as its row. Making the analytics read `ActivityCheck` directly can come later, as a separate change.
+
+### What is kept to undo, and the history
+
+A second table, `ActivityChange`, records each change a check made to an activity, and each answer:
+
+```sql
+CREATE TABLE ActivityChange (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    activityId TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    answer     TEXT,                     -- the answer id, or NULL for an automatic fix
+    byAthlete  INTEGER NOT NULL,         -- 1: the athlete chose it; 0: put right without asking
+    at         TEXT NOT NULL,
+    what       TEXT NOT NULL,            -- the sentence history shows: "Distance taken from the GPS where the speed sensor made it up: 44.1 → 33.0 km"
+    before     TEXT,                     -- JSON {Activity column: value} as it was; NULL for an answer that changed nothing ("keep")
+    after      TEXT,                     -- JSON, the same columns after
+    streamKey  TEXT,                     -- where the streams keep what was replaced: 'altitudeRecorded', or 'distance' (the device's)
+    undoneAt   TEXT
+);
+CREATE INDEX idx_activitychange_act ON ActivityChange(activityId, id);
+```
+
+- **Undo goes through the kind** (`undo(db, change)`), never a blind write of `before`. Derived data has to follow: segments, best efforts, an uplift day worked out again.
+- **Only the newest change to a set of columns can be undone.** If a later change touched the same columns (the elapsed time, and then an uplift day that scaled it), the older one says "Undo the later change first". This keeps undo correct without layering every fix.
+- **An uplift day stays a layer on top**, as it is now (`upliftRaw`, `refresh`): when a fix below it writes figures, `refresh` treats them as the recorded ones. The re-run hook below calls it.
+- `rawData.fileMoving`, `fileStart` and `fileClimb` move into `ActivityChange` rows and are dropped from `rawData`. `stravaClimb` and `stravaMoving` stay: they record what Strava said, not something to undo.
+
+Both tables follow the activity wherever it goes:
+- the id-rename trigger, as `ActivityElevationCheck` has;
+- moving an athlete (`services/athlete_data.py`, which lists `ActivityElevationCheck`, `SportGuess` and `UpliftGuess` today);
+- **Recently deleted**: rows stay under the id while the activity is in the bin and go when it is purged. Today a restored activity loses its climb answer, because the delete trigger drops `ActivityElevationCheck`;
+- a duplicate swap (`duplicates.swap`): findings belong to the recording they were found on, so they go with it.
+
+### Asked, or put right without asking
+
+Put right without asking only when all three hold:
+1. the fix is sure enough that asking would only be noise;
+2. what it replaces is kept, so it can be undone;
+3. it shows on the activity page and in history.
+
+Ask when the check is guessing, when more than one answer is reasonable, or when the fix throws something away.
+
+| Kind | Asked? | Why |
+|---|---|---|
+| `looks_wrong` | ask | the limits say "impossible", not what the right figure is |
+| `climb` | ask | the map is a surface model and misses narrow wooded valleys (`DEEP_M`) |
+| `uplift` | ask | a hard e-bike climb can look like a lift |
+| `sport` (guess from the pace) | ask | a slow ride beside a child moves like a run |
+| `garmin_sport` (`sport_fix`) | ask | Garmin's type may be the one that's wrong |
+| `merged_sport`, `merged_gear` | ask | either recording could be right |
+| `distance` (sensor) | **auto** | 150 km/h on a bike is never real, and the streams keep the device's distance |
+| `top_speed` | **auto** | the same; the spike's value is kept in `before` |
+| `file_climb` (Strava's, when the file's is impossible) | **auto** | the file's can't be real; `before` keeps it |
+| `moving_time` (from the track) | **auto**, logged only when it differs from the device's by more than half | a log line for every import's routine choice would be noise |
+| `zwift_sport` | **auto** | nobody rides out at sea |
+
+### What re-runs what
+
+Today the knock-on effects are wired by hand: `_heights_changed`, `use_elapsed_time` calling `uplift.refresh`, `set_start` calling `duplicates.resolve`, `convert.change_sport` calling sanity and `uplift.clear`, and `reimport` calling all three. In the model, each kind declares what it **reads**, and each answer or automatic fix declares what it **writes**, in a few broad facets:
+
+| Facet | What it covers |
+|---|---|
+| `sport` | `sportType` |
+| `track` | the streams: GPS, time, the device's distance |
+| `heights` | the altitude stream, `totalElevationGain` |
+| `figures` | distance, moving and elapsed time, average and top speed, calories |
+| `start` | `startDate`, `startDateLocal`, `timezone` |
+| `body` | heart rate |
+
+| Kind | Reads | Its fixes write |
+|---|---|---|
+| `sport`, `garmin_sport`, `merged_sport`, `zwift_sport` | sport, track | sport |
+| `distance` | track, sport | figures |
+| `top_speed` | track, sport | figures |
+| `moving_time` | track | figures |
+| `file_climb` | heights | heights |
+| `climb` | track, heights, sport | heights |
+| `uplift` | track, heights, figures, sport | figures, heights |
+| `looks_wrong` | figures, heights, start, body, sport | figures, heights, start |
+
+One function, `checks.changed(db, act_id, facets)`, re-runs every kind whose reads meet the facets written, in the order of the table above: the sport, then the automatic fixes, then the questions, with `looks_wrong` last because it reads everything. It then rebuilds the derived data (`duplicates.rebuild_derived`) once, if the track, heights or figures changed. A re-run only touches `fine`, `open` and stale rows, never an answer, so nothing loops. The single exception is an uplift day's `refresh`, which works its figures out again; that matches what happens today.
+
+As a safety net for any path that writes without calling `changed` (an import accepted, a repair, a sync), triggers mark the affected kinds' unanswered rows stale (`version = NULL`):
+- on `ActivityStream` changes, generalising `UpliftGuess`'s triggers;
+- on `UPDATE OF sportType, distance, movingTime, totalElevationGain, startDate` on `Activity`.
+
+The next pass works them out again.
+
+**Versions replace the once-only flags.** Each kind has a `VERSION`, as `uplift.GUESS_VERSION` does. When a check changes, its version goes up, and a background pass (`checks.fill`, a `services/jobs` job, in batches like `uplift.fill`) works out again every row at an older version, plus every activity with no row. `sensorDistanceDone`, `sensorTopSpeedDone` and `sanityAllSportsDone` then become version bumps. Each start-up repair's Tasks page notice stays, with a link to the list of what it changed. The climb check keeps its own opt-in job and request budget: its "fill" is that job.
+
+### The answers
+
+Every finding gives its answers in the shape the API already uses: `{id, label, confirm}`, the first being the one suggested. Three ids mean the same thing for every kind:
+- `keep`: the recording is right. Never asked again.
+- `undo`: the newest change goes back. The climb's `revert` stays as another name for it.
+- `delete`: delete the activity. Offered by `looks_wrong` only (a blip, a recording with nothing in it).
+
+The fixes are each kind's own: `stretches` and `ground` (climb), `elapsed`, `set_start` and `strava_climb` (looks wrong), `uplift` (uplift), and `use` (the sport kinds).
+
+**An answer that needs input** says so: `input: {type: 'datetime', label, value}` for `set_start`, or `{type: 'lifts', options: [{t0, t1, gain_m, ticked}]}` for `uplift`. Its POST takes `{"input": …}`.
+- Every answer that has a sensible default works without input. `uplift` with no input ticks the lifts the check found, which is what the page ticks first.
+- An answer that has no default, such as `set_start`, is listed only when the request asks with `?inputs=1`. Apps from api 11 send that. An older app never shows a button it can't send.
+
+**Answering many at once** works per kind, since the fixes differ: pick activities with one kind open, then choose one of that kind's answers. `keep` works across kinds. This takes over from `elevation.answer_many` (the Import page's climb card), the dashboard's flagged card with its reason groups, and the bulk bar's `dismiss`, `climb`, `elapsed` and `uplift` buttons.
+
+### The code
+
+```
+services/checks/__init__.py   the registry (KINDS, in re-run order), the schema, open_sql(kind), counts(db, rider_id),
+                              for_activity(db, act_id) -> [finding], answer(db, act_id, kind, answer, input), undo(db, change_id),
+                              changed(db, act_id, facets), record(db, ...) for ActivityChange, fill(db) for stale rows
+services/checks/<kind>.py     one adapter per kind: KIND, VERSION, ASK, READS, FRIENDS (looks_wrong only), applies(sport),
+                              find(db, row, streams) -> detail or None, finding(check, activity) -> {title, text, answers, extra},
+                              answer(db, act_id, answer, input) -> facets written, undo(db, change)
+```
+
+The checks' own logic stays where it is (`sanity.reasons`, `uplift.climbs`, `elevation.bad_stretches`, `sensor_distance.checked_stream`). Each adapter calls into it, which is what makes it possible to move one kind at a time.
+
+## Where the athlete meets them
+
+**The dashboard** gets one card, **To check**, in place of seven:
+- one line per kind with its count ("393 climbs far from the map's · 129 might be uplift days · 6 look wrong"), each linking to the list filtered to that kind;
+- "Looks wrong" first, because it keeps activities out of the analytics;
+- the "Delete the blips" shortcut stays on that line.
+
+Friends' activities never count.
+
+**The Import page** gets the same lines in its review section, in place of the climb card's answers, `#sport-guess`, `#garmin-sports` and `#sports`. The terrain card keeps its Check button and progress: that runs the climb check, it doesn't answer it.
+
+**One list filter**, `check=`, on the activity lists:
+- a kind (`looks_wrong`, `climb`, `uplift`, `sport`, …) or `any`;
+- `auto` for what was put right without asking, and `kept` for what was kept as recorded.
+
+It replaces `uplift=maybe` and `climb=check`; the old URLs go to the new filter. `uplift=yes` stays: it is a kind of activity, not a question. With a filter on, the bulk bar shows that kind's answers (the rows' `data-fixes` already does this for some).
+
+**The activity page:**
+- One **To check** card at the top lists each open finding: its title, its text, the kind's own part (the climb's figures and stretches, the uplift day's lifts to tick, the date to set) and its answers as buttons. Looks wrong comes first.
+- One **Changes** card further down is the activity's history, newest first: what was changed, when, whether "you" or "automatically", and Undo on each that can be undone.
+- The uplift day's runs view and the climb chart's "(from the map)" label stay: they show the activity, they don't ask anything.
+- The small "the file said …" lines under the stats come from the history.
+
+**The phone API:**
+- `findings` in `GET /api/v1/activities/<id>` lists every kind's open and undoable findings. The apps' `FindingCard` already draws a kind it doesn't know from the server's title, text and answers.
+- `changes` gives the history.
+- `POST …/findings/<kind>/<answer>` answers any kind, with `{"input": …}` when the answer has an input.
+- `GET /api/v1/findings?status=open&kind=` is the to-check list, for app parity.
+- The API version goes to 11 when the first kind beyond the climb joins.
+
+## The order of work
+
+Each step is a release on its own, with its CHANGELOG entry, README and `docs/UI.md` updates, and tests that the step's existing answers come through.
+
+1. **The frame, with the climb moved onto it.**
+   - Add `ActivityCheck` and `ActivityChange`, and copy `ActivityElevationCheck` across: `review`→`open`, `applied`→`fixed` (answer from `elevationSource`), `dismissed`→`kept`, `checked`→`fine`, `skipped` and `error`→`skipped` and `failed`. Write a `fixed` row's history from `elevationGainRecorded`, then drop the old table.
+   - Add the registry, `changed()` in place of `_heights_changed`, the To check and Changes cards on the activity page, the `check=` filter (with `climb=check` sent to it), the dashboard's To check card (climb line only), and the API's `_findings` from the registry.
+   - The climb is first because it already has this shape and is already in the API. The apps need no change.
+2. **Uplift days.**
+   - Copy them across: `UpliftGuess` with `suggest=1` and `uplift` NULL→`open`, `suggest=0`→`fine`, `uplift=1`→`fixed`, `uplift=0`→`kept`. An uplift day's history comes from `upliftRaw`.
+   - The question moves into the To check card; `uplift=maybe` goes to `check=uplift`; the dashboard line moves into the To check card.
+   - It joins the API with `uplift`, `keep` and `undo`, and api 11 with the `lifts` input.
+3. **Looks wrong.**
+   - Copy it across: `flagReason` set and not dismissed→`open` (the reason groups go into `detail`), `flagDismissed`→`kept`. `rawData.fileMoving`, `fileStart` and `fileClimb` become `ActivityChange` rows.
+   - The banner and the dashboard card become the To check card and the list. The reason groups become a choice inside `check=looks_wrong`.
+   - It joins the API with `datetime` for `set_start`. The mirror columns stay.
+4. **The sport questions**: the sport guess, Garmin's type and the merged recordings' sport, then the merged recordings' gear. This removes the dashboard's "Sports to check" and the merged-gear line.
+5. **The fixes made without asking**: the sensor distance, the top speed, Strava's climb, the moving time and Zwift's sport.
+   - Each becomes an `auto` kind with history and Undo.
+   - A one-off pass finds the activities already fixed, where it still can: the streams keep the device's distance, and `rawData` keeps the file's climb. It writes their rows.
+   - A top speed fixed before this has nothing kept of its spike, so its row says what was done but offers no Undo.
+6. **The apps**: the `datetime` and `lifts` inputs in `FindingCard` on iPhone and Android, the Changes list on the activity screen, and a To check list (`GET /api/v1/findings`).
+
+After step 1, a kind not yet moved keeps its old card and old filter until its own step.
+
+## Step 1 as built
+
+- `services/checks/__init__.py` holds the registry (`kinds()`), both tables, `counts`, `findings`, `answer`, `answer_many`, the history (`record`, `history`, `mark_undone`, `undo`) and `changed()`. `services/checks/climb.py` adapts the climb check in `services/elevation.py` to it and holds `migrate`, database step 45. The checks not moved yet are re-run by `changed()` through `_RERUN` (the uplift day, then "looks wrong").
+- There is no delete trigger. The rows stay while an activity is in Recently deleted or set aside behind another recording, and `prune()` drops those of activities gone for good at every start.
+- A history entry's `what` is words only. Its figures are kept in `before` and `after`, and `templates/_changes.html` formats them in the athlete's units of the day, so a change of units doesn't leave old entries in the old ones.
+- When a climb fixed from the map is checked again (the privacy-zone recheck, `elevation._keep_answer`), the history entry's `after` is updated in place, not given a second entry, so Undo still goes back to the recording.
+- The phone API's number is unchanged. `undo` is accepted beside `revert`, and nothing new is needed by the apps. `changes` (the history) and answers with an `input` join the API in the step that first needs them.
+- The Import page keeps its climb list, with Tick all, answering through `routes/checks.answer` and `back`. Answering many from the activity lists' selection bar comes with step 3, as the bar already has "looks wrong"'s buttons.
+- The old routes `/activities/<id>/elevation/apply`, `keep` and `revert`, and `templates/_elevation.html`, are gone. `climb=check` still finds the climbs waiting; `climb=map` stays, as a kind of activity, not a question.
+
+## Open questions
+
+These are the user's to decide before step 1. Each has a recommendation.
+
+1. **Scope.**
+   - Recommended in: the TODO's checks, and Garmin's type and the merged recordings' sport and gear (step 4). Otherwise an athlete still meets one question about the sport in three shapes.
+   - Recommended out: changes in Garmin Connect and re-import differences. These compare two copies field by field and can delete; they stay on the Import page as what came from the sources. Segment choices and Strava bikes are about segments and gear, not an activity.
+2. **Should what was put right without asking be listed** (`check=auto`) and not counted? Recommended: yes. A Tasks page notice links to it.
+3. **Is "kept" final** even when a check's limits change? Recommended: yes, as `flagDismissed` is today. A new reason found later is a new finding only if the kind's version bump says so explicitly.
+4. **Should history also record the athlete's own edits** (the sport, the start, the name, the bike)? Recommended: only the checks' changes and the answers at first. A sport changed by hand is recorded too, because it settles the sport kinds.

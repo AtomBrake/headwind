@@ -965,6 +965,9 @@ def _every_start(db):
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.together import ensure_schema as _together_schema
     _together_schema(db)                                # activities done together: their triggers on Activity and ActivityStream
+    from services import checks as _checks
+    _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity too
+    _checks.prune(db)                                   # ... and the rows of activities gone for good
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
     _drop_dead_secrets(db)
@@ -2065,6 +2068,17 @@ def _step_44(db):
         db.execute('UPDATE Settings SET appRouteFixDone=1')
 
 
+def _step_45(db):
+    """One way for every kind of check (services/checks, docs/CHECKS-PLAN.md): ActivityCheck, what each kind of check found about each
+    activity and whether the athlete answered it, and ActivityChange, each activity's history of what was changed and why. The climb checked
+    against the map moves onto them from ActivityElevationCheck, its answers with it (services/checks/climb.migrate), and the old table goes:
+    an older Headwind would make it again empty, so the climbs checked would be checked again and their answers asked again."""
+    from services import checks
+    from services.checks import climb
+    checks.ensure_schema(db)
+    climb.migrate(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2151,6 +2165,7 @@ STEPS = (
     (_step_42, False),
     (_step_43, False),
     (_step_44, False),
+    (_step_45, True),        # an older Headwind has lost the climb checks' answers
 )
 LATEST = len(STEPS)
 
