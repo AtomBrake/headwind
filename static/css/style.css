@@ -1236,6 +1236,13 @@ body.bulk-mode { padding-bottom: 6rem; }
 .also-name { font-weight: 600; }
 .link-request .form-actions { margin-top: 0.5rem; }
 .link-request .form-actions form { display: inline; margin: 0; }
+.suggestion { margin-bottom: 1rem; border-color: var(--accent); }
+.suggestion .form-actions { margin-top: 0.6rem; }
+.suggested-changes { list-style: none; margin: 0.3rem 0 0.5rem; padding: 0; }
+.suggested-changes li { padding: 0.1rem 0; overflow-wrap: anywhere; }
+.suggested-label { color: var(--text-muted); }
+.my-suggestion { margin: 0.6rem 0; }
+.my-suggestion form { margin: 0; }
 .goal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.45rem; }
 .goal-title { font-weight: 600; color: var(--text-strong); }
 .goal + .goal { margin-top: 0.9rem; }

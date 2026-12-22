@@ -148,7 +148,7 @@ def _reset(db, rid):
     for (fid,) in db.execute('SELECT id FROM Friend').fetchall():
         segment_sources.forget_friend(db, fid, keep=True)
         challenges.forget_friend(db, fid)
-    for table in ('ConnectRequest', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend'):
+    for table in ('ConnectRequest', 'ChallengeSuggestion', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend'):
         _empty(db, table)
     for table in athlete_data.INSTANCE:
         if table not in KEEP_TABLES and table not in ('Job', 'JobEvent'):

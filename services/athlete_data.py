@@ -110,6 +110,7 @@ OWNED = {
     'TrailCoverage': (_CHALLENGE, _ACT),
     'TrailExclude': (_CHALLENGE, _ACT),
     'ConnectRequest': (_CHALLENGE,),
+    'ChallengeSuggestion': (_CHALLENGE,),
 
     # Routes, live sharing, contacts, privacy, feed codes
     'PlannedRoute': _by(),

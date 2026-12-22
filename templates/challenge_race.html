@@ -5,6 +5,7 @@
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
 {% block head %}{% include '_maps.html' %}{% endblock %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
+{% from '_challenge_suggestions.html' import suggestion_boxes, my_suggestion, suggest_button %}
 
 {% macro rider(r) %}
 {% if r.avatar %}<img src="{{ url_for('static', filename='avatars/' + r.avatar) }}" class="rider-avatar" alt="" style="width:26px;height:26px;">{% else %}<span class="rider-initial" style="width:26px;height:26px;font-size:0.75rem;">{{ (r.name or '?')[0] | upper }}</span>{% endif %}
@@ -16,6 +17,8 @@
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {% if notice %}<div class="flash flash-success flash-auto">{{ notice }}</div>{% endif %}
 {{ request_boxes(link_requests, url_for('challenges.race', cid=c.id), outside) }}
+{{ suggestion_boxes(suggested, rid, url_for('challenges.race', cid=c.id)) }}
+{{ my_suggestion(c, rid, url_for('challenges.race', cid=c.id)) }}
 <div class="hint" style="margin-bottom:0.8rem;">
   {{ c.title }} · {{ c.start | fmt_date }} to {{ c.end | fmt_date }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
   {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %}
@@ -95,6 +98,7 @@
         data-confirm="Delete the race {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Delete</button></form>
   {% else %}
+  {{ suggest_button(c, rid, small=false) }}
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Leave</button></form>
   {% endif %}

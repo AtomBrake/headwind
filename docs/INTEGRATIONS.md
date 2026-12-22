@@ -48,6 +48,7 @@ Each Headwind is one person's, so friends are how two people's Headwinds connect
 3. Their activities and segments sync into your database; segments you both have appear on shared leaderboards, and their activities can be shown on the heatmap. Nothing inside your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones) is sent, nor a segment you've made private.
 4. To race, start a **challenge** on the **Challenges** page and invite them; it reaches them on the feed, within seconds when their Headwind can be reached.
 5. In a friend's challenge, someone you aren't linked with is listed under **Also in it**. **Ask to link** makes a code for them and sends it through the friend who started the challenge. The code reads nothing until they say yes. They see the request on their Challenges and Friends pages, with your address. **Link** sends their code straight to your Headwind, and each adds the other as a friend sharing activities and segments. **No thanks** tells your Headwind, which deletes the code. You can **Withdraw** a request until it's answered. Both of you need an https outside address, and all three Headwinds need this version: a friend on an older one can't pass a request on.
+6. To ask for a change to a friend's challenge you've joined, press **Suggest a change**. Your Headwind sends it to theirs at `POST /api/challenge-suggestion`, with the code they gave you. If theirs can't be reached, it goes on your feed until it has. Their feed says how it was answered.
 
 A code shares your own activities, never anyone else's: each Headwind is one person's. On a Headwind that once held several athletes, a code that shared only another athlete (or nobody) is **paused**: it shares nothing, and the Friends page says so beside it. The friend's Headwind keeps what it already had and gets nothing new. **Share mine** makes it share your activities from then on, or revoke it. The other athlete shares again by moving to a Headwind of their own (the notice on your **Profile**: [Moving an athlete to a Headwind of their own](MOVING.md#moving-an-athlete-to-a-headwind-of-their-own)) and linking with the friend from there.
 
@@ -63,6 +64,7 @@ Headwind tells you about things through **Home Assistant**: each message goes ou
 - a goal reached, the first time in each week, month or year
 - a friend overtaking you in a total challenge
 - someone finishing a trail challenge
+- a friend suggesting a change to a challenge you started
 
 Headwind can also send them through [ntfy](https://ntfy.sh), which needs no Home Assistant, to the ntfy app on your phone or a browser: give a topic's address under **Settings → Connections → Notifications (ntfy)**, such as `https://ntfy.sh/` and a name that's hard to guess (anyone who knows a topic's name on ntfy.sh can read it), or a topic on an ntfy server of your own, with an access token if its topics need one (it's kept encrypted, as the other keys are). **Send a test notification** tries what you've typed before you save it. Then subscribe to the same topic in the ntfy app. ntfy gets all of the above except the new activity, and also:
 

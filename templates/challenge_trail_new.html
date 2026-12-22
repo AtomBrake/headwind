@@ -2,17 +2,20 @@
 {% from '_sport_picker.html' import sport_picker %}
 {# Starting a trail challenge (routes/challenges.new_race, kind=trail, services/trail.py): a saved route that follows a line, the sports that
    count, the dates (both optional) and who to invite. Posts to challenges.start. Changing one started here (routes/challenges.edit, `edit`)
-   is the same page without the route, which stays. #}
-{% block title %}{% if edit %}Edit {{ edit.name }}{% else %}Start a trail challenge{% endif %}{% endblock %}
-{% block page_title %}{% if edit %}🧭 Edit {{ edit.name }}{% else %}🧭 Start a trail challenge{% endif %}{% endblock %}
+   is the same page without the route, which stays, and so is suggesting a change to a friend's (`edit.suggest`), without the invitations. #}
+{% from '_challenge_suggestions.html' import suggest_note %}
+{% block title %}{% if edit %}{{ edit.title }}{% else %}Start a trail challenge{% endif %}{% endblock %}
+{% block page_title %}{% if edit %}🧭 {{ edit.title }}{% else %}🧭 Start a trail challenge{% endif %}{% endblock %}
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
 {% block head %}{% include '_maps.html' %}{% endblock %}
 
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
-<form method="POST" action="{{ url_for('challenges.edit', cid=edit.id) if edit else url_for('challenges.start') }}">
+{{ suggest_note(edit) }}
+<form method="POST" action="{{ edit.url if edit else url_for('challenges.start') }}">
   <input type="hidden" name="rider" value="{{ rid }}">
   <input type="hidden" name="metric" value="trail">
+  {% if edit and edit.suggest %}<input type="hidden" name="seen" value="{{ edit.seen }}">{% endif %}
   {% if edit %}<input type="hidden" name="next" value="{{ url_for('challenges.race', cid=edit.id) }}">{% else %}<input type="hidden" name="from" value="trail">{% endif %}
 
   <div class="card" style="margin-bottom:1rem;">
@@ -43,7 +46,7 @@
       <label>First day (optional)<input type="date" name="startDate" value="{{ edit.start or '' if edit else '' }}"><span class="hint">Blank: what you’ve already done counts, from any date.</span></label>
       <label>Last day (optional)<input type="date" name="endDate" value="{{ edit.end or '' if edit else '' }}"><span class="hint">Blank: open until the trail is done.</span></label>
       <label class="wide">Name (optional)<input type="text" name="name" maxlength="80" value="{{ edit.name if edit else '' }}" placeholder="The route’s name"></label>
-      {% if tokens %}
+      {% if tokens and not (edit and edit.suggest) %}
       <fieldset class="wide">
         <legend>Invite (optional)</legend>
         <div class="checks">{% for t in tokens %}
@@ -56,9 +59,9 @@
       {% endif %}
     </div>
     <div class="form-actions" style="margin-top:0.8rem;">
-      <button class="btn btn-primary" type="submit"{{ ' disabled' if not edit and not routes }}>{{ 'Save' if edit else 'Start the challenge' }}</button>
+      <button class="btn btn-primary" type="submit"{{ ' disabled' if not edit and not routes }}>{{ ('Send the suggestion' if edit.suggest else 'Save') if edit else 'Start the challenge' }}</button>
       <a class="btn btn-secondary" href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Cancel</a>
-      <span class="hint">Every activity of these sports in these dates counts for the stretches of the trail it follows{% if edit %}. The friends in it get your changes with their next sync{% endif %}.</span>
+      <span class="hint">Every activity of these sports in these dates counts for the stretches of the trail it follows{% if edit and not edit.suggest %}. The friends in it get your changes with their next sync{% endif %}.</span>
     </div>
   </div>
 </form>

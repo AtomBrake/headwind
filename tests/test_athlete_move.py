@@ -20,7 +20,7 @@ from tests.test_athlete_data import FRIEND, OWNER, SAM, _counts, _fill, _NoThrea
 
 # OWNED tables the move empties though the rows are the athlete's (the module's docstring says why); ChallengeMember is a friend in one of
 # their challenges, which goes with the friends
-DROPPED = {'LiveShare', 'LivePoint', 'LiveReading', 'ContactSend', 'FeedTokenRider', 'ConnectRequest', 'ChallengeMember'}
+DROPPED = {'LiveShare', 'LivePoint', 'LiveReading', 'ContactSend', 'FeedTokenRider', 'ConnectRequest', 'ChallengeMember', 'ChallengeSuggestion'}
 MARKERS = ('alex-only-marker', 'sk-marker-0123456789')        # the owner's food, an API key: in no byte of the zip's database
 
 
