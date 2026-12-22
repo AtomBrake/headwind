@@ -348,7 +348,8 @@ def detail(rid):
     if uplift_page:                                     # asked in To check while it waits: the card further down is for the rest
         uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])
     photo_rows = _photos.for_activity(get_db(), activity['id'])
-    return render_template('activity.html', has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
+    can_crop = not friend and _can_crop(activity, streams)
+    return render_template('activity.html', can_crop=can_crop, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
@@ -796,6 +797,46 @@ def _recording(row, label, t0):
     return {'label': label, 'source': source_label(row), 'row': row, 'start': start, 'offset': offset, 'gps_points': len(coords),
             'coords': track, 'coord_t': track_t, 'series': series, 'streams': sorted(k for k in streams if k not in ('latlng', 'altitudeGround', 'altitudeRecorded')
                                                                            and not k.endswith('Recorded'))}
+
+
+def _can_crop(activity, streams):
+    """Whether the ⋯ menu offers the Crop page: it has a recording. One that can't be cropped for another reason is told why there."""
+    return len((streams.get('time') or {}).get('data') or []) > 2
+
+
+@bp.route('/<rid>/crop', methods=['GET', 'POST'])
+def crop_page(rid):
+    """Cut the start or the end off an activity (services/crop.py): its track and speed with two sliders, seconds into the recording. ?start= and
+    ?end= set them to begin with ("looks wrong"'s Choose where to crop it). POST start and end crops it, then goes to its page's Changes
+    card, where Undo is. What can't be cropped says why here."""
+    from services import crop, friend_rides
+    db = get_db()
+    row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [rid]).fetchone()
+    if not row or friend_rides.friend_of(db, rid):
+        abort(404)
+    if request.method == 'POST':
+        try:
+            start, end = float(request.form.get('start', '')), float(request.form.get('end', ''))
+        except ValueError:
+            abort(400)
+        try:
+            crop.apply(db, rid, start, end)
+        except crop.CantCrop as exc:
+            db.rollback()
+            flash(str(exc), 'error')
+            return redirect(url_for('activities.crop_page', rid=rid))
+        db.commit()
+        from services.ingest import after_ride_removed
+        after_ride_removed()                                # the Home Assistant totals follow its new figures
+        flash('Cropped. The whole recording is kept: Undo is here, under Changes.', 'success')
+        return redirect(url_for('activities.detail', rid=rid) + '#changesCard')
+    try:
+        streams = json.loads(row['streams'] or '{}') or {}
+    except ValueError:
+        streams = {}
+    why = crop.why_not(row, streams)
+    return render_template('crop.html', activity=row, why=why, page=None if why else crop.page(
+        row, streams, request.args.get('start', type=float), request.args.get('end', type=float)))
 
 
 @bp.route('/<rid>/together/<other>')

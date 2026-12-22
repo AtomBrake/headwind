@@ -9,7 +9,9 @@ right", answer 'keep': the old flagDismissed, never asked again) and fixed (an a
 A top speed or top heart rate it finds says where the readings behind it are (sanity.spikes, worked out from the streams when the finding is
 read: at what distance and time, and whether it's a spike or a stretch), and 'spike' ("Leave out the spike") leaves a spike's readings out of
 their stream and works the figure out again (sanity.leave_out_spikes); the stream as recorded is kept beside it (velocity_smoothRecorded,
-heartrateRecorded: the history entry's streamKey, comma-separated) for the undo.
+heartrateRecorded: the history entry's streamKey, comma-separated) for the undo. One that is real movement at the start or the end (a watch
+left on in the car) can't be left out, as the distance counted it: 'crop' cuts that end off (to_crop, services/crop.py). Its history entry
+and undo are the crop's own.
 An open row's detail is {reasons: [the readable reasons, in the athlete's units when found], groups: [sanity.GROUPS keys]}; a kept row keeps
 the reasons it had when it was kept. A fix that puts right only part of it (the elapsed time cures the speed, the heart rate is still a sensor
 fault) leaves it open with fewer reasons, the change in its history. A fixed one is flagged again if something later makes it look wrong (an
@@ -30,7 +32,7 @@ LIST_LABEL = 'Looks wrong'                              # the activity lists' ch
 SHOWN = 0                                                # first in To check (the dashboard, the page): it keeps activities out of the analytics
 VERSION = 1
 READS = frozenset({'figures', 'heights', 'start', 'body', 'sport'})
-ANSWER_IDS = ('keep', 'elapsed', 'strava_climb', 'spike', 'set_start', 'delete', 'undo')
+ANSWER_IDS = ('keep', 'elapsed', 'strava_climb', 'spike', 'crop', 'set_start', 'delete', 'undo')
 WHAT = {'keep': 'Kept as recorded, though it looked wrong',
         'elapsed': "The elapsed time as the moving time, in place of the file's broken one",
         'strava_climb': "Strava's climb in place of the file's, which can't be real",
@@ -40,6 +42,7 @@ DONE = {'keep': "Kept as it is, and counted in the speed and weather analytics a
         'elapsed': 'Using the elapsed time as the moving time. The file\'s is kept.',
         'strava_climb': "Using Strava's climb. The file's is kept.",
         'spike': 'Left out the spike. The recording is kept.',
+        'crop': 'Cropped. The whole recording is kept: Undo is under Changes.',
         'set_start': 'Moved to its real start. The track, laps and charts went with it.',
         'delete': "Deleted. It's in Recently deleted on the Import page for 30 days.",
         'undo': 'Back to what the file said.'}
@@ -185,6 +188,47 @@ def spikes(db, act_id, a, groups):
     return sanity.spikes(a, stream_store.load(db, act_id))
 
 
+CROP_END_S, CROP_END_SHARE = 600, 0.25      # how near the start or the end the readings must be to offer cutting it off there
+
+
+def to_crop(db, act_id, where):
+    """The part to keep when the readings behind its top speed (`where`: spikes()) are real movement at the start or the end, and cutting that off
+    puts the top speed right: {start_s, end_s, first_s, last_s (what goes from each end, 0 for none), words}, seconds into the recording; else
+    None."""
+    from services import crop, sanity
+    from services import streams as stream_store
+    runs = [r for s in where if s['kind'] == 'speed' and not s['fixable'] for r in s['runs']]
+    if not runs:
+        return None
+    a = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
+    streams = stream_store.load(db, act_id)
+    t = (streams.get('time') or {}).get('data') or []
+    if crop.why_not(a, streams) or runs[-1]['i1'] >= len(t):
+        return None
+    near = max(CROP_END_S, CROP_END_SHARE * (t[-1] - t[0]))
+    lo, hi = 0, len(t) - 1
+    for r in runs:
+        head, tail = t[r['i1']] - t[0], t[-1] - t[r['i0']]
+        if min(head, tail) > near:
+            return None
+        if head < tail:
+            lo = max(lo, r['i1'] + 1)
+        else:
+            hi = min(hi, r['i0'] - 1)
+    if hi <= lo or (t[hi] - t[lo]) * 2 < t[-1] - t[0]:
+        return None
+    try:
+        new, _, off, end = crop.cut(a, streams, t[lo], t[hi])
+    except crop.CantCrop:
+        return None
+    limit = sanity.top_limit(a['sportType'])
+    if limit and float(new.get('maxSpeed', a['maxSpeed']) or 0) > limit:
+        return None
+    last = max(0, max(t[-1], float(a['elapsedTime'] or 0)) - end)
+    words = ' and '.join(([f'the first {crop.clock(off)}'] if off else []) + ([f'the last {crop.clock(last)}'] if last else []))
+    return {'start_s': t[lo], 'end_s': t[hi], 'first_s': off, 'last_s': last, 'words': words}
+
+
 def _spike_label(found):
     from services import units
     tops = [(units.fmt_speed(s['top_after'], places=0) if s['kind'] == 'speed' else '%d bpm' % round(s['top_after']), s['kind'])
@@ -195,11 +239,12 @@ def _spike_label(found):
 
 def finding(db, act_id, rider_id, web=False, inputs=False):
     """"Looks wrong" as one of an activity's findings (the activity page's To check card, the phone API's findings): {kind: 'looks_wrong',
-    waiting, can_revert, title, text, answers, looks_wrong: {reasons, groups, elapsed_s, strava_climb_m, future, early, blip, spikes}}.
+    waiting, can_revert, title, text, answers, looks_wrong: {reasons, groups, elapsed_s, strava_climb_m, future, early, blip, spikes, crop}}.
     `spikes`: where the readings behind a top speed or top heart rate are (sanity.spikes: kind, stream, runs [{i0, i1, t, d, n, peak, end, at}],
     fixable, top_after, text), each one's text also in `text`, after the reasons, for the apps. While it waits the answers are, where they fit:
     'elapsed' (the elapsed time as the moving time, when that cures it), 'strava_climb' (Strava's climb, from a Strava export), 'spike' (Leave
-    out the spike, when one is: its label gives the figure it leaves), 'set_start' (a start the device's clock got wrong: its input is {type:
+    out the spike, when one is: its label gives the figure it leaves), 'crop' (cut off the start or the end, when that is where it is: `crop`,
+    to_crop's), 'set_start' (a start the device's clock got wrong: its input is {type:
     'datetime', label, value}, so it's listed only for an asker that can give one, `inputs`), 'keep' (it's right; not for a date that can't be:
     give it the real one) and, on the web page only, 'delete'. Once put right, 'undo' while the newest fix can be undone. None when there's
     nothing to ask or undo, or it isn't the rider's."""
@@ -218,7 +263,7 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
                 'text': f"{ch['what']}. It looked wrong: {'; '.join((check['detail'] or {}).get('reasons') or []) or 'see its changes'}.",
                 'answers': [{'id': 'undo', 'label': 'Use what the file said', 'confirm': None}],
                 'looks_wrong': {'reasons': [], 'groups': [], 'elapsed_s': None, 'strava_climb_m': None, 'future': False, 'early': False,
-                                'blip': False, 'spikes': []}}
+                                'blip': False, 'spikes': [], 'crop': None}}
     if not check or check['status'] != checks.OPEN or not a['flagReason']:
         return None
     detail = check['detail'] or {}
@@ -239,6 +284,9 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
         answers.append({'id': 'strava_climb', 'label': f"Use Strava's climb ({units.fmt_elev(sc)})", 'confirm': None})
     if fixable:
         answers.append({'id': 'spike', 'label': _spike_label(fixable), 'confirm': None})
+    cut = to_crop(db, act_id, where)
+    if cut:
+        answers.append({'id': 'crop', 'label': f"Crop off {cut['words']}", 'confirm': None})
     if (future or early) and inputs:
         answers.append({'id': 'set_start', 'label': 'Set the date', 'confirm': None,
                         'input': {'type': 'datetime', 'label': 'When did it really start?', 'value': None}})
@@ -248,12 +296,15 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
         answers.append({'id': 'delete', 'label': f'Delete the {noun}', 'confirm': DELETE_CONFIRM})
     text = '. '.join(r[:1].upper() + r[1:] for r in reasons) + '.'
     text += ''.join(' ' + s['text'] for s in where if s.get('text'))
+    if cut:
+        text += f" It's {'at the start and the end' if cut['first_s'] and cut['last_s'] else 'at the start' if cut['first_s'] else 'at the end'}, " \
+                f"so {cut['words']} can be cropped off; the whole recording is kept."
     text += ' It is left out of the speed and weather analytics until you decide.'
     if future:
         text += " Friends you share with won't see it until its date is fixed."
     return {'kind': KIND, 'waiting': True, 'can_revert': False, 'title': f'This {noun} looks wrong', 'text': text, 'answers': answers,
             'looks_wrong': {'reasons': reasons, 'groups': groups, 'elapsed_s': elapsed, 'strava_climb_m': sc, 'future': future, 'early': early,
-                            'blip': blip, 'spikes': where}}
+                            'blip': blip, 'spikes': where, 'crop': cut}}
 
 
 # ---------- answers ----------
@@ -327,6 +378,19 @@ def leave_out(db, act_id, detail=None):
     return True
 
 
+def crop_off(db, act_id, detail=None):
+    """"Crop off the last ...": the part to_crop finds cut off (services/crop.apply, whose history entry it is). False when there's none. Does not
+    commit."""
+    from services import crop, sanity
+    a = db.execute(f'SELECT {sanity.COLS}, flagReason FROM Activity WHERE id=?', [act_id]).fetchone()
+    cut = to_crop(db, act_id, spikes(db, act_id, a, sanity.reason_groups(a['flagReason'])))
+    if not cut:
+        return False
+    crop.apply(db, act_id, cut['start_s'], cut['end_s'])
+    _settle(db, act_id, 'crop', detail)
+    return True
+
+
 def _spike_facets(cols, kept):
     return ({'figures'} if 'maxSpeed' in cols else set()) | ({'body'} if 'maxHeartrate' in cols else set()) | ({'track'} if kept else set())
 
@@ -358,7 +422,7 @@ def delete(db, act_id):
 
 
 def answer(db, act_id, rider_id, answer_id, given=None):
-    """'keep', 'elapsed', 'strava_climb', 'spike', 'set_start' (given: the local start, 'YYYY-MM-DDTHH:MM') and 'delete' while it looks wrong; 'undo'
+    """'keep', 'elapsed', 'strava_climb', 'spike', 'crop', 'set_start' (given: the local start, 'YYYY-MM-DDTHH:MM') and 'delete' while it looks wrong; 'undo'
     takes the newest fix back. Returns the id the activity is kept under (set_start may find it a copy of another), None once deleted.
     Commits."""
     from services import checks, friend_rides, sanity
@@ -390,6 +454,9 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     elif answer_id == 'spike':
         if not leave_out(db, act_id, check['detail']):
             raise NotWaiting('There is no spike to leave out of this activity')
+    elif answer_id == 'crop':
+        if not crop_off(db, act_id, check['detail']):
+            raise NotWaiting("What looks wrong isn't at the start or the end of this activity")
     elif answer_id == 'set_start':
         if not (sanity.future_start(a) or sanity.early_start(a)):
             raise NotWaiting('Its date looks right')

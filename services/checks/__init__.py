@@ -53,6 +53,9 @@ def shown():
 
 
 def kind(name):
+    if name == 'crop':                                 # not a check: only its history and undo (services/checks/crop.py)
+        from services.checks import crop
+        return crop
     return kinds().get(name)
 
 
@@ -106,7 +109,9 @@ def ensure_schema(db):
         undoneAt   TEXT
     )''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_activitychange_activity ON ActivityChange(activityId, id)')
-    for table in ('ActivityCheck', 'ActivityChange'):
+    from services import crop
+    crop.ensure_schema(db)                             # the recordings kept by the history's crops
+    for table in ('ActivityCheck', 'ActivityChange', 'ActivityCrop'):
         db.execute(f'''CREATE TRIGGER IF NOT EXISTS {table}_renamed AFTER UPDATE OF id ON Activity WHEN NEW.id IS NOT OLD.id
                        BEGIN UPDATE {table} SET activityId=NEW.id WHERE activityId=OLD.id; END''')
     _stale_triggers(db)
@@ -144,7 +149,7 @@ def prune(db):
     gone = '''activityId NOT IN (SELECT id FROM Activity)
               AND activityId NOT IN (SELECT id FROM ActivityDuplicate WHERE COALESCE(rowJson, '{}') <> '{}')'''
     try:
-        return sum(db.execute(f'DELETE FROM {t} WHERE {gone}').rowcount for t in ('ActivityCheck', 'ActivityChange'))
+        return sum(db.execute(f'DELETE FROM {t} WHERE {gone}').rowcount for t in ('ActivityCheck', 'ActivityChange', 'ActivityCrop'))
     except sqlite3.OperationalError:                   # a bare database with no ActivityDuplicate table yet
         return 0
 
@@ -228,11 +233,14 @@ def findings(db, act_id, rider_id, web=False, inputs=False):
     activity page's To check card. web: for the web page, which offers what the apps don't yet ("looks wrong"'s Delete); inputs: the asker
     can give an answer's input when it has no default ("looks wrong"'s date, the API's ?inputs=1), so those answers are listed. [] for an
     activity that isn't the rider's."""
+    from services import crop
     out = []
     for m in shown().values():
         if not enabled(m, rider_id):
             continue
         got = m.finding(db, act_id, rider_id, web=web, inputs=inputs)
+        if got and got.get('can_revert') and not got.get('waiting') and crop.later_crop(db, act_id, got['kind']):
+            continue                                   # its undo waits for the crop's (the Changes card says so)
         if got:
             out.append(got)
     return out
@@ -249,6 +257,11 @@ def answer(db, act_id, rider_id, kind_name, answer_id, given=None):
     m = kind(kind_name)
     if not m or answer_id not in m.ANSWER_IDS or not enabled(m, rider_id):
         raise LookupError(f'There is no answer {answer_id!r} for {kind_name!r}')
+    if answer_id in ('undo', 'revert'):
+        from services import crop
+        what = crop.later_crop(db, act_id, kind_name)
+        if what:
+            raise NotWaiting(f'Undo the later change first: {what}')
     return m.answer(db, act_id, rider_id, answer_id, given)
 
 
@@ -320,7 +333,8 @@ def history(db, act_id):
         undoable = bool(after) and not r['undoneAt'] and m is not None and m.can_undo(db, act_id, r)
         out.append({'id': r['id'], 'kind': r['kind'], 'answer': r['answer'], 'byAthlete': bool(r['byAthlete']), 'at': r['at'], 'what': r['what'],
                     'figures': [{'column': c, 'before': before.get(c), 'after': v} for c, v in after.items()
-                                if c in FIGURE_COLUMNS and (c in before or not before) and before.get(c) != v],
+                                if c in FIGURE_COLUMNS and (c in before or not before) and before.get(c) != v
+                                and not (c == 'startDateLocal' and str(before.get(c))[:16] == str(v)[:16])],     # shown to the minute
                     'undone': r['undoneAt'], 'can_undo': undoable and later is None, 'blocked_by': later['what'] if undoable and later else None})
     return out
 

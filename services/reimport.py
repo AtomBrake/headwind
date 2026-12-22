@@ -205,6 +205,8 @@ def propose(db, saved, act, source):
             return False
     if act.get('laps') and _empty(saved['laps'] if 'laps' in saved.keys() else None):     # laps and pool lengths, read from files since 0.7.9:
         db.execute('UPDATE Activity SET laps=? WHERE id=?', [act['laps'], saved['id']])     # nothing the rider edits, so filled in, not offered
+    from services import crop
+    act = crop.as_here(db, saved, act)                      # cropped here since: compared over the same part
     diffs = differences(saved, act)
     if not diffs:
         return False
@@ -282,7 +284,8 @@ def resolve(db, ride_id, choice):
     saved = db.execute(f'SELECT *, {stream_store.sql()} FROM Activity WHERE id=?', [ride_id]).fetchone()
     if choice == 'keep' or not saved:
         return False
-    act = stream_store.together(row['act'], row['streams'])
+    from services import crop
+    act = crop.as_here(db, saved, stream_store.together(row['act'], row['streams']))     # cropped here while this waited
     sets = {}
     for col in COLUMNS:
         new = act.get(col)

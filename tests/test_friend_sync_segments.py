@@ -1,5 +1,6 @@
-"""Friend sync, end to end against a real feed on a second throwaway instance: only what is new is fetched and matched. Every sync sends every
-shared segment, but an unchanged one isn't matched against the owner's whole history again; a new or moved one is, from scratch. Rides: a
+"""Friend sync, end to end against a real feed on a second throwaway instance: only what is new is fetched and matched. Segments: the
+manifest lists each with a version, only new or changed ones are fetched, and only those are matched against the owner's whole history, from
+scratch; a friend on a version before that sends or gets every one. Rides: a
 manifest of every shared ride, then only the missing or changed ones by id, so a late upload, an edit and a deletion all arrive, and a sync
 that stops part way only counts as done when it is. A friend on a version before 0.7.6 gets the old ?since= request."""
 import io
@@ -358,6 +359,154 @@ def test_a_friend_on_an_older_version_gets_runs_too(db, tom):
     on_tom(tom, lambda d: [add_run(d, 'run1', day='2026-10-18'), add_ride(d, 'r1', day='2026-10-18')])
     body = tom.test_client().get('/api/feed?since=2026-10-10', headers={'X-Feed-Token': TOKEN}).get_data(as_text=True)
     assert sorted(o['id'] for o in map(json.loads, body.splitlines()) if o['type'] == 'ride') == ['r1', 'run1']
+
+
+# ── Only the segments that changed ───────────────────────────────
+
+def seg_fetches():
+    return [p.split('segids=')[1] for p in REQUESTS if 'segids=' in p]
+
+
+def seg_names(db):
+    return sorted(r[0] for r in db.execute('SELECT name FROM Segment'))
+
+
+def as_old_version(client):
+    """Tom's Headwind as before the segment manifest: it doesn't know ?segments=, and its lines have no version."""
+    def peer(url, headers, timeout):
+        path = url.split('tom.example', 1)[1]
+        REQUESTS.append(path)
+        lines = [json.loads(x) for x in client.get(path.replace('&segments=manifest', ''), headers=headers).data.splitlines()]
+        for o in lines:
+            o.pop('version', None)
+        return io.BytesIO(''.join(json.dumps(o) + '\n' for o in lines).encode())
+    return peer
+
+
+def test_only_new_and_changed_segments_are_fetched(db, tom):
+    a = on_tom(tom, lambda d: add_seg(d, name='A'))
+    b = on_tom(tom, lambda d: add_seg(d, 300, 900, name='B'))
+    assert sync(db) == (0, None)
+    assert seg_fetches() == [f'{a},{b}']
+    assert sync(db) == (0, None)
+    assert seg_fetches() == [] and len(REQUESTS) == 1
+    c = on_tom(tom, lambda d: add_seg(d, 200, 1100, name='C'))
+    on_tom(tom, lambda d: d.execute("UPDATE Segment SET name='B2' WHERE id=?", [b]))
+    assert sync(db) == (0, None)
+    assert seg_fetches() == [f'{b},{c}']
+    assert seg_names(db) == ['A', 'B2', 'C']
+    sync(db)
+    assert seg_fetches() == []
+
+
+def test_the_segment_manifest_comes_without_segment_lines(db, tom):
+    sid = on_tom(tom, add_seg)
+    on_tom(tom, lambda d: add_ride(d, 'r1'))
+    def lines(query):
+        return [json.loads(x) for x in tom.test_client().get('/api/feed?' + query, headers={'X-Feed-Token': TOKEN}).data.splitlines()]
+    got = lines('manifest=1&segments=manifest')
+    assert [o['type'] for o in got] == ['meta', 'manifest', 'end']
+    (listed, version), = got[1]['segments']
+    assert listed == sid
+    got = lines(f'segids={sid},999,x')
+    assert [o['type'] for o in got] == ['meta', 'segment', 'end'] and got[1]['version'] == version
+    assert [o['type'] for o in lines('segids=')] == ['meta', 'end']
+    got = lines('manifest=1')                                     # a friend from before it: every line, and no list
+    assert [o['type'] for o in got] == ['meta', 'segment', 'manifest', 'end'] and 'segments' not in got[2]
+
+
+def test_a_segment_asked_for_by_id_is_still_only_a_shared_one(db, tom):
+    sid = on_tom(tom, add_seg)
+    def types():
+        body = tom.test_client().get(f'/api/feed?segids={sid}', headers={'X-Feed-Token': TOKEN}).data
+        return [json.loads(x)['type'] for x in body.splitlines()]
+    assert 'segment' in types()
+    on_tom(tom, lambda d: d.execute('UPDATE Segment SET private=1'))
+    assert types() == ['meta', 'end']
+    on_tom(tom, lambda d: (d.execute('UPDATE Segment SET private=0'), d.execute('UPDATE FeedToken SET shareSegments=0')))
+    assert types() == ['meta', 'end']
+
+
+@pytest.mark.parametrize('change', ['DELETE FROM Segment', 'UPDATE Segment SET private=1', 'UPDATE FeedToken SET shareSegments=0'])
+def test_a_segment_gone_from_the_manifest_goes_here(db, tom, change):
+    on_tom(tom, add_seg)
+    sync(db)
+    assert efforts(db) == {'own1': 1}
+    on_tom(tom, lambda d: d.execute(change))
+    assert sync(db) == (0, None)
+    assert seg_names(db) == [] and efforts(db) == {} and seg_fetches() == []
+
+
+def test_a_segment_made_again_under_another_id_keeps_its_row_and_efforts(db, tom, monkeypatch):
+    old = on_tom(tom, add_seg)
+    on_tom(tom, lambda d: add_seg(d, 50, 1150, name='Other'))      # so the new one's id isn't the old one's
+    sync(db)
+    here = db.execute("SELECT id FROM Segment WHERE name='Hill'").fetchone()[0]
+    on_tom(tom, lambda d: d.execute('DELETE FROM Segment WHERE id=?', [old]))
+    on_tom(tom, add_seg)
+    calls = count_scans(monkeypatch)
+    assert sync(db) == (0, None)
+    assert db.execute("SELECT id FROM Segment WHERE name='Hill'").fetchone()[0] == here and calls == []
+
+
+def test_a_segment_deleted_here_is_fetched_again(db, tom):
+    on_tom(tom, add_seg)
+    sync(db)
+    db.execute('DELETE FROM Segment')
+    db.commit()
+    assert sync(db) == (0, None)
+    assert seg_names(db) == ['Hill'] and len(seg_fetches()) == 1
+
+
+def test_segments_that_stop_part_way_take_nothing_back_and_the_next_sync_gets_the_rest(db, tom, monkeypatch):
+    monkeypatch.setattr(friends, 'MAX_IDS', 1)
+    gone = on_tom(tom, lambda d: add_seg(d, name='Gone'))
+    sync(db)
+    on_tom(tom, lambda d: [add_seg(d, 300, 900, name='B'), add_seg(d, 200, 1100, name='C'), add_ride(d, 'r1')])
+    on_tom(tom, lambda d: d.execute('DELETE FROM Segment WHERE id=?', [gone]))
+    db.execute('UPDATE Friend SET lastSynced=NULL')
+    db.commit()
+    peer = friends.open_peer
+    calls = []
+
+    def flaky(url, headers, timeout):
+        calls.append(url)
+        if len(calls) == 3:                         # the manifest, one segment, then the network goes
+            raise OSError('connection reset')
+        return peer(url, headers, timeout)
+    monkeypatch.setattr(friends, 'open_peer', flaky)
+    n, err = sync(db)
+    assert n == 0 and err and len(calls) == 3
+    assert seg_names(db) == ['B', 'Gone']
+    assert db.execute('SELECT lastSynced FROM Friend').fetchone()[0] is None
+    monkeypatch.setattr(friends, 'open_peer', peer)
+    assert sync(db) == (1, None)
+    assert seg_names(db) == ['B', 'C'] and len(seg_fetches()) == 1
+    assert db.execute('SELECT COUNT(*) FROM Segment WHERE matchPending=1').fetchone()[0] == 0
+
+
+def test_a_friend_from_before_the_segment_manifest_still_sends_them_all(db, tom, monkeypatch):
+    sid = on_tom(tom, add_seg)
+    new = friends.open_peer
+    monkeypatch.setattr(friends, 'open_peer', as_old_version(tom.test_client()))
+    assert sync(db) == (0, None)
+    assert seg_names(db) == ['Hill'] and seg_fetches() == []
+    on_tom(tom, lambda d: (add_seg(d, 300, 900, name='B'), d.execute('DELETE FROM Segment WHERE id=?', [sid])))
+    assert sync(db) == (0, None)
+    assert seg_names(db) == ['B']
+    monkeypatch.setattr(friends, 'open_peer', new)             # they update: each is fetched once more, for its version, and not matched again
+    calls = count_scans(monkeypatch)
+    sync(db)
+    assert len(seg_fetches()) == 1 and calls == []
+    sync(db)
+    assert seg_fetches() == []
+
+
+def test_a_database_from_before_versions_gets_the_column(db):
+    from services import segment_sources
+    db.execute('ALTER TABLE SegmentSource DROP COLUMN version')
+    segment_sources.ensure_schema(db)
+    assert 'version' in {r[1] for r in db.execute('PRAGMA table_info(SegmentSource)')}
 
 
 # ── Segment families past rides and on foot ──────────────────────
