@@ -727,7 +727,8 @@ def _fmt_km(m):
 
 def progress(db, c, people_in, today=None):
     """Each rider's progress along a trail challenge's trail. c: its Challenge row; people_in: [(riderId, name, avatar, me)].
-    {name, distanceM, pieces, line ([[lat, lng], ...]), cum (metres along at each point), riders: [{rider_id, name, avatar, me, covered_m, pct,
+    {name, distanceM, pieces, line ([[lat, lng], ...]), cum (metres along at each point), ele (the height at each in metres, None
+    where it isn't known; None for a line with none at all), riders: [{rider_id, name, avatar, me, covered_m, pct,
     left_m, finished (date or None), runs ([[from_m, to_m], ...] done), gaps ([{from_m, to_m, m}]), activities [{id, name, date, sport,
     distance, added_m, trail_m}] oldest first (the ones that added to it), covers [{id, name, date, sport (its label), distance, runs}]
     oldest first (every one that counts, with the stretches it followed, for the map's click), place}], all_finished, excluded (the rider
@@ -786,8 +787,14 @@ def progress(db, c, people_in, today=None):
     for i, o in enumerate(table, 1):
         o['place'] = i
     return {'name': t['name'], 'distanceM': geom.length, 'pieces': geom.n, 'riders': table,
-            'line': [[p[0], p[1]] for p in geom.line], 'cum': [round(m) for m in geom.cum],
+            'line': [[p[0], p[1]] for p in geom.line], 'cum': [round(m) for m in geom.cum], 'ele': _heights(geom.line),
             'all_finished': bool(table) and all(o['finished'] for o in table), 'excluded': mine_out}
+
+
+def _heights(line):
+    """The height at each of a line's points, None where it isn't known; None when it's known at none of them."""
+    ele = [p[2] if len(p) > 2 else None for p in line]
+    return ele if any(e is not None for e in ele) else None
 
 
 def _stretches(geom, done):

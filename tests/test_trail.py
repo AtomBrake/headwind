@@ -488,6 +488,22 @@ def test_the_pages(client):
     assert [(a['id'], a['runs']) for a in data['riders'][0]['covers']] == [('w1', [[0, 1200]])]
     assert 'From 1.2 km to 5.0 km' in page                                   # the gap (the client is metric)
     assert data['id'] == c['id']
+    assert len(data['ele']) == len(data['line']) and data['ele'][0] == 100 and data['ele'][-1] == 150      # the elevation profile
+    assert 'id="trailProfileChart"' in page and 'chart.umd.js' in page
+    with app.app_context():
+        d = get_db()
+        line = json.loads(d.execute('SELECT line FROM ChallengeTrail').fetchone()[0])
+        d.execute('UPDATE ChallengeTrail SET line=?', [json.dumps([[p[0], p[1], None if i else p[2]] for i, p in enumerate(line)])])
+        d.commit()
+    data = page_data(client.get(f'/challenges/{c["id"]}').get_data(as_text=True), 'trailData')
+    assert data['ele'] == [100] + [None] * (len(line) - 1)                    # not known at some: sent as not known, never 0
+    with app.app_context():
+        d = get_db()
+        d.execute('UPDATE ChallengeTrail SET line=?', [json.dumps([[p[0], p[1], None] for p in line])])
+        d.commit()
+    page = client.get(f'/challenges/{c["id"]}').get_data(as_text=True)          # known at none: no profile, the map as before
+    assert page_data(page, 'trailData')['ele'] is None and 'trailProfileChart' not in page and 'chart.umd.js' not in page
+    assert 'id="trailMap"' in page
     whole = client.get(f'/challenges/{c["id"]}/trail-track?activity=w1')       # the whole track, for hovering over it in a stretch's list
     assert whole.status_code == 200 and whole.json['line'][0] == [round(x, 5) for x in at(0)] and len(whole.json['line']) >= 2
     assert client.get(f'/challenges/{c["id"]}/trail-track?activity=off').status_code == 404      # covers none of it
