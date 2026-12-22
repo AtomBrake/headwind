@@ -444,6 +444,7 @@ body {
 /* The two lines of the Elevation & Heart Rate chart, named in its title in their colours (static/js/activity.js makeElevHrChart) */
 .card-title .key-elev { color: var(--success); }
 .card-title .key-hr { color: var(--danger); }
+.card-title .key-ground { color: var(--c-purple); }
 /* Distance / Time above the charts (static/js/activity.js setChartAxis): its own row, the full width when the charts are a grid */
 .chart-axis-row { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; flex: none; grid-column: 1 / -1; }
 .chart-axis-label { font-size: 0.75rem; color: var(--text-muted); }

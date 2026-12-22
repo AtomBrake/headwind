@@ -401,6 +401,18 @@ def patch_stretches(distances, recorded, ground, stretches):
     return out
 
 
+def _far(climb, ground):
+    """Whether a climb (or descent) is far from the ground's: 50 m and more than a quarter apart."""
+    return abs(climb - ground) >= 50 and abs(climb - ground) / max(climb, ground, 1) > 0.25
+
+
+def _patch_falls_short(result):
+    """Whether the climb or descent would still be far from the ground's with only the stretches replaced: the ground's heights are then the
+    better answer."""
+    return any(result.get(f'patched_{k}_m') is not None and result.get(f'ground_{k}_m') is not None
+               and _far(result[f'patched_{k}_m'], result[f'ground_{k}_m']) for k in ('gain', 'loss'))
+
+
 def _terrain_report(streams, hider, db=None, keep_stretches=None):
     """(result, ground): the check's figures, and the ground's height at every point of the track. keep_stretches: those an earlier check
     fixed, used when this one finds none (inspect, checking a patched activity again)."""
@@ -448,11 +460,9 @@ def _terrain_report(streams, hider, db=None, keep_stretches=None):
             reasons.append('recorded_altitude_flat')
         if all(abs(v) <= 1 for v in recorded):
             reasons.append('recorded_altitude_all_zero')
-        if recorded_gain is not None and abs(recorded_gain - ground_gain) >= 50 and \
-                abs(recorded_gain - ground_gain) / max(recorded_gain, ground_gain, 1) > 0.25:
+        if recorded_gain is not None and _far(recorded_gain, ground_gain):
             reasons.append('large_climb_difference')
-        if recorded_loss is not None and abs(recorded_loss - ground_loss) >= 50 and \
-                abs(recorded_loss - ground_loss) / max(recorded_loss, ground_loss, 1) > 0.25:
+        if recorded_loss is not None and _far(recorded_loss, ground_loss):
             reasons.append('large_descent_difference')
         if not {'recorded_altitude_flat', 'recorded_altitude_all_zero'} & set(reasons):
             # on the samples with terrain only: a gap (a privacy zone) is interpolated on both sides, so it can't be a stretch
@@ -875,7 +885,8 @@ def finding(db, activity_id, rider_id):
     title, text, answers: [{id, label, confirm}], climb: {recorded_m, map_m, patched_m, source, stretches}}, the same words and choices as
     the activity page's card. None when there's nothing to show or answer: never checked, checked and fine, kept as recorded, or not the
     rider's. An answer's id is the path's last part (POST /api/v1/activities/<id>/findings/climb/<answer>): 'stretches', 'ground' and 'keep'
-    while it waits (ANSWERS, as the Import page's), 'revert' once fixed. recorded_m is the recording's climb: as the check measured it while
+    while it waits (ANSWERS, as the Import page's), the one suggested first ('ground' before 'stretches' when fixing only those would leave the
+    climb far from the ground's: _patch_falls_short), 'revert' once fixed. recorded_m is the recording's climb: as the check measured it while
     it waits, as it was saved once fixed (elevationGainRecorded). stretches are where the recording left the ground, by distance."""
     check = for_activity(db, activity_id, rider_id)
     if not check or check['status'] not in ('open', 'fixed'):
@@ -894,6 +905,8 @@ def finding(db, activity_id, rider_id):
         answers += [{'id': 'ground', 'label': "Use the ground's heights",
                      'confirm': "Use the ground's heights for this activity? What was recorded is kept, so you can go back to it."},
                     {'id': 'keep', 'label': 'Keep what was recorded', 'confirm': None}]
+        if answers[0]['id'] == 'stretches' and _patch_falls_short(result):
+            answers[0], answers[1] = answers[1], answers[0]         # the first is the one suggested
         recorded = result.get('recorded_gain_m')
     elif can_revert:
         title = f"Heights {'partly ' if source == 'patched' else ''}from the map"
