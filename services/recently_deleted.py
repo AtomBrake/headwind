@@ -40,6 +40,16 @@ def put(db, row, how='page'):
                [row['id'], apart[0] if apart else '', row['riderId'], 'deleted', how if how in HOW else 'page', 'deleted', *streams.apart(row)])
 
 
+def moment(db):
+    """Now, as the bin dates a delete: for deleted_at, so a delete of many is one bunch."""
+    return db.execute("SELECT datetime('now')").fetchone()[0]
+
+
+def deleted_at(db, act_id, at):
+    """Date a delete as the moment the one of many it's part of began: batches() groups by it, and a big one takes minutes. Does not commit."""
+    db.execute("UPDATE ActivityDuplicate SET parkedAt=? WHERE id=? AND status='deleted'", [at, act_id])
+
+
 def listing(db):
     """What's in the bin, most recently deleted first: id, riderId, riderName, deletedAt, until, how (HOW's words, '' when not recorded), and
     what it had, enough to tell whether it was meant to go: start, name, sport, distance, times, climb, heart rate, power, calories, steps,

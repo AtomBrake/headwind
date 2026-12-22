@@ -538,12 +538,12 @@ def undo(db, act_id, rider_id, change_):
     db.commit()
 
 
-def answer_many(db, act_ids, rider_id, answer_id):
+def answer_many(db, act_ids, rider_id, answer_id, on_each=None):
     """The same answer for many (the activity lists' selection): {'done', 'not_waiting', 'failed'}. 'use' changes only those whose sources
     agree; the others are left for their page. Each is committed on its own."""
-    from services.checks import NotWaiting
+    from services.checks import NotWaiting, each
     out = {'done': 0, 'not_waiting': 0, 'failed': 0}
-    for act_id in dict.fromkeys(act_ids):
+    for act_id in each(act_ids, on_each):
         try:
             answer(db, act_id, rider_id, answer_id)
             out['done'] += 1

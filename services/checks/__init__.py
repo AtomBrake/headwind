@@ -252,16 +252,25 @@ def answer(db, act_id, rider_id, kind_name, answer_id, given=None):
     return m.answer(db, act_id, rider_id, answer_id, given)
 
 
-def answer_many(db, act_ids, rider_id, kind_name, answer_id):
+def each(act_ids, on_each=None):
+    """The ids, each once and in order, for a loop that settles (commits or rolls back) one before it asks for the next: on_each(how many are
+    done) is called between them, as a background job says how far it has got (services/bulk_jobs.py), and may commit."""
+    for n, act_id in enumerate(dict.fromkeys(act_ids), 1):
+        yield act_id
+        if on_each:
+            on_each(n)
+
+
+def answer_many(db, act_ids, rider_id, kind_name, answer_id, on_each=None):
     """The same answer for several activities' findings of one kind, each done and committed on its own. Returns {'done', 'not_waiting',
-    'failed'} and whatever more the kind counts."""
+    'failed'} and whatever more the kind counts. on_each: see each()."""
     m = kind(kind_name)
     if not m or answer_id not in m.ANSWER_IDS or not enabled(m, rider_id):
         raise LookupError(f'There is no answer {answer_id!r} for {kind_name!r}')
     if hasattr(m, 'answer_many'):
-        return m.answer_many(db, act_ids, rider_id, answer_id)
+        return m.answer_many(db, act_ids, rider_id, answer_id, on_each)
     counts_ = {'done': 0, 'not_waiting': 0, 'failed': 0}
-    for act_id in dict.fromkeys(act_ids):
+    for act_id in each(act_ids, on_each):
         try:
             m.answer(db, act_id, rider_id, answer_id, None)
             counts_['done'] += 1

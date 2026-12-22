@@ -167,7 +167,7 @@ Please [open an issue](../../issues) for anything: a bug, something confusing, a
 - One login, for one person: there are no accounts or roles. A second person runs a [Headwind of their own](docs/INSTALL.md#a-headwind-for-a-second-person), and the two link as friends.
 - The arm64 image is new and lightly tested, and so is Docker Desktop on Windows.
 - Strava's live API is closed to new apps, so Strava is import-only (export zip).
-- Large imports and bulk AI analyses run in the background worker, and can still take a while on small hardware.
+- Large imports, changes to many activities and bulk AI analyses run in the background worker, and can still take a while on small hardware.
 
 **Roadmap (no promises)**
 - Per-device scopes.

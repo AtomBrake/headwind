@@ -321,6 +321,18 @@ def overview(db):
     except Exception:
         log.debug('Import card on the Tasks page failed', exc_info=True)
 
+    # A change to many activities at once, running or in the last day (services/bulk_jobs.py)
+    try:
+        from services import bulk_jobs
+        many = bulk_jobs.view(db)
+        if many and many['state'] == 'running':
+            jobs.append(_card('Change to many activities', 'running', f"{many['label']}: {many['done']:,} of {many['total']:,} done.",
+                              progress=(many['done'], many['total'])))
+        elif many:
+            jobs.append(_card('Change to many activities', many['state'], many['text'], many['finishedAt']))
+    except Exception:
+        log.debug('Card of a change to many activities on the Tasks page failed', exc_info=True)
+
     # The auto-import folder (services/import_folder.py), when HEADWIND_IMPORT_DIR sets one: a loop of the worker's looks in it every minute
     try:
         from services import import_folder

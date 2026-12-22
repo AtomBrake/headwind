@@ -332,15 +332,15 @@ def _undo(db, act_id, row):
     checks.changed(db, act_id, WRITES, by=KIND)
 
 
-def answer_many(db, act_ids, rider_id, answer_id):
+def answer_many(db, act_ids, rider_id, answer_id, on_each=None):
     """The same answer for many (the activity lists' selection): {'done', 'not_waiting', 'failed', 'no_lifts'}. 'uplift' counts each with the
     lifts found (one counted already keeps its own), and skips one with nothing that looks like a lift (no_lifts): counted so, it would only
     look like one. Each is committed on its own."""
     from services import uplift
-    from services.checks import NotWaiting
+    from services.checks import NotWaiting, each
     from services import streams as stream_store
     out = {'done': 0, 'not_waiting': 0, 'failed': 0, 'no_lifts': 0}
-    for act_id in dict.fromkeys(act_ids):
+    for act_id in each(act_ids, on_each):
         try:
             if answer_id == 'uplift':
                 row = db.execute('SELECT sportType, uplift FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone()

@@ -17,7 +17,7 @@ from database import get_db, query_db
 from services.parser import ACTIVITY_EXTENSIONS, parse_activity_file
 from services.limits import safe_gunzip, safe_zip_read, check_zip
 from services.sports import RIDES, canonical, label
-from services import jobs
+from services import bulk_jobs, jobs
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -97,23 +97,9 @@ def answer_elevations():
     if how not in elevation.ANSWERS or not ids or rider_id is None:
         flash('Tick the activities to answer first.', 'error')
         return back
-    counts = elevation.answer_many(get_db(), ids, rider_id, how)
-    done = counts['done']
-    said = {'stretches': 'Fixed where the recording left the ground on {}.', 'ground': 'Using the ground\'s heights on {}.',
-            'keep': 'Kept what was recorded on {}.'}[how].format(f'{done:,} activit{"y" if done == 1 else "ies"}')
-    if how != 'keep' and done:
-        said += ' What was recorded is kept, so each can go back on its own page.'
-    notes = []
-    if counts['no_stretches']:
-        n = counts['no_stretches']
-        notes.append(f'{n:,} had no stretches to fix and {"is" if n == 1 else "are"} still listed')
-    if counts['failed']:
-        n = counts['failed']
-        notes.append(f'{n:,} couldn\'t be changed: the map\'s heights no longer fit {"its" if n == 1 else "their"} track')
-    if counts['not_waiting']:
-        n = counts['not_waiting']
-        notes.append(f'{n:,} had been answered already')
-    flash(' '.join([said] + [s + '.' for s in notes]), 'error' if counts['failed'] or not done else 'success')
+    label = {'stretches': 'Fixing where the recording left the ground on ', 'ground': "Using the ground's heights on ",
+             'keep': 'Keeping what was recorded on '}[how] + bulk_jobs.n_text(len(set(ids)))
+    flash(*bulk_jobs.submit(get_db(), 'climb', {'ids': ids, 'rider': rider_id, 'how': how}, label, url_for('import_rides.index') + '#terrain-elevation'))
     return back
 
 
@@ -144,10 +130,11 @@ def deleted_resolve(act_id, choice):
             # server's timeout and stop part-way
             if not ids:
                 pass
-            elif jobs.enqueue(db, recently_deleted.RESTORE_JOB, {'ids': ids}):
+            elif jobs.enqueue(db, recently_deleted.RESTORE_JOB, {'ids': ids}, also=(bulk_jobs.KIND,)):
                 flash(f'Restoring {len(ids)} activit{"y" if len(ids) == 1 else "ies"}. You can leave this page.', 'success')
             else:
-                flash('Already restoring another bunch: try this one when that has finished.', 'error')
+                flash('Many activities are being changed: try this when that has finished.' if jobs.active(db, bulk_jobs.KIND) else
+                      'Already restoring another bunch: try this one when that has finished.', 'error')
         elif choice == 'empty':
             recently_deleted.empty(db, ids, current_app.config['DATABASE'])
             db.commit()
@@ -314,7 +301,7 @@ def import_again(rider_id):
 
 def _queue(args):
     from services import import_folder
-    job = jobs.enqueue(get_db(), 'import', args, also=(import_folder.HOLD,))     # nor while the import folder's files are being read
+    job = jobs.enqueue(get_db(), 'import', args, also=(import_folder.HOLD, bulk_jobs.KIND))     # nor while the import folder's files are being read
     if job is None:                                     # another got in first
         if args.get('upload'):
             _unlink(args['upload'])
@@ -327,12 +314,15 @@ def _active(db):
 
 
 def _busy(db):
-    """Why an import can't start now, or None: one from this page under way, or the import folder's files being read (Watcher.run)."""
+    """Why an import can't start now, or None: one from this page under way, or the import folder's files being read (Watcher.run),
+    or a change being made to many activities."""
     from services import import_folder
     if _active(db):
         return 'An import is already running'
     if jobs.active(db, import_folder.HOLD):
         return 'Files from the import folder are being imported: try again in a minute'
+    if jobs.active(db, bulk_jobs.KIND):
+        return 'Many activities are being changed: try again when that has finished'
     return None
 
 
