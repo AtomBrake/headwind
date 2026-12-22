@@ -5,7 +5,7 @@ import re
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from database import get_db
-from services import jobs, whose
+from services import bulk_jobs, jobs, whose
 
 bp = Blueprint('tasks', __name__)
 
@@ -173,7 +173,7 @@ def troubleshooting_copy_delete():
 @bp.route('/tasks/background')
 def background():
     """What the pill at the top of every page shows (templates/base.html): an import started on the Import page, and the files being made
-    to download (services/downloads.py), while they run and until their outcome is dismissed; and a long background run (services/tasks.progress)
+    to download (services/downloads.py) and a change to many activities (services/bulk_jobs.py), while they run and until their outcome is dismissed; and a long background run (services/tasks.progress)
     while it runs."""
     from routes import import_rides
     from services import downloads
@@ -189,6 +189,13 @@ def background():
     for r in get_db().execute("SELECT label, done, total FROM TaskLog WHERE status='running' AND total IS NOT NULL ORDER BY id"):
         items.append({'id': 'task', 'state': 'running', 'url': url_for('tasks.index'),      # a long run's progress (services/tasks.progress)
                       'text': f"{r['label']} · {r['done'] or 0:,} / {r['total']:,}", 'pct': round(100 * (r['done'] or 0) / r['total']) if r['total'] else 0})
+    many = bulk_jobs.view(get_db())
+    if many and not many['seen']:
+        done, total = many['done'], many['total']
+        items.append({'id': 'bulk', 'state': many['state'], 'text': f"{many['label']} · {done:,} / {total:,}" if many['state'] == 'running'
+                      else f"✓ {many['text']}" if many['state'] == 'done' else many['text'],
+                      'url': url_for('tasks.index') if many['state'] == 'running' else url_for('tasks.bulk_done', job_id=many['id']),
+                      'pct': round(100 * done / total) if many['state'] == 'running' and total else None})
     for kind, d in downloads.notices().items():
         state = {'ready': 'done'}.get(d['state'], d['state'])
         items.append({'id': f'download:{kind}', 'state': state, 'url': d['url'] if state == 'done' else d['page'] if state == 'running' else url_for('tasks.index'),
@@ -199,6 +206,18 @@ def background():
     return jsonify(items=items)
 
 
+@bp.route('/tasks/bulk/<int:job_id>')
+def bulk_done(job_id):
+    """Where the pill of a finished change to many activities goes: the page it was started from, saying what was done as that page would have."""
+    db = get_db()
+    many = bulk_jobs.view(db)
+    if not many or many['id'] != job_id or many['state'] == 'running':
+        return redirect(url_for('tasks.index'))
+    bulk_jobs.seen(db, job_id)
+    flash(many['text'], many['category'])
+    return redirect(many['back'])
+
+
 @bp.route('/tasks/background/dismiss', methods=['POST'])
 def background_dismiss():
     from routes import import_rides
@@ -206,6 +225,8 @@ def background_dismiss():
     item = request.form.get('id') or ''
     if item == 'import':
         import_rides.dismiss()
+    elif item == 'bulk':
+        bulk_jobs.seen(get_db())
     elif item.startswith('download:'):
         downloads.dismiss(item.split(':', 1)[1])
     return jsonify(ok=True)

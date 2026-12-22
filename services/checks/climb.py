@@ -54,12 +54,12 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     return True
 
 
-def answer_many(db, act_ids, rider_id, answer_id):
+def answer_many(db, act_ids, rider_id, answer_id, on_each=None):
     """The Import page's and the lists' answer for many: elevation.answer_many's counts."""
     from services import elevation
     if answer_id not in elevation.ANSWERS:
         raise LookupError(f'{answer_id!r} is not an answer for many climbs')
-    return elevation.answer_many(db, act_ids, rider_id, answer_id)
+    return elevation.answer_many(db, act_ids, rider_id, answer_id, on_each)
 
 
 def can_undo(db, act_id, change):

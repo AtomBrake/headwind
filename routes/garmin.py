@@ -289,28 +289,19 @@ def _bring_in_job(job):
 
 @bp.route('/garmin/changes/<path:ride_id>/<choice>', methods=['POST'])
 def changes_resolve(ride_id, choice):
-    """Settle activities changed in Garmin (services/garmin_changes.resolve). ride_id 'deleted' or 'edited' settles every one of that kind.
+    """Settle activities changed in Garmin (services/garmin_changes.resolve). ride_id 'deleted' or 'edited' settles every one of that kind
+    (in the background when there are more than a few: services/bulk_jobs.py).
     Back to the activity's page when it came from there (and still exists), else the Import page."""
     from flask import flash, redirect, url_for
-    from services import garmin_changes
-    from services.ingest import after_ride_removed
+    from services import bulk_jobs, garmin_changes
     db = get_db()
     pending = garmin_changes.pending(db)
     ids = [c['activityId'] for c in pending if c['kind'] == ride_id] if ride_id in ('deleted', 'edited') else [ride_id]
-    try:
-        done = [garmin_changes.resolve(db, i, choice) for i in ids]
-    except ValueError as e:
-        db.rollback()
-        flash(str(e), 'error')
-        return redirect(url_for('import_rides.index') + '#garmin-changes')
-    db.commit()
-    deleted, changed = done.count('deleted'), done.count('changed')
-    if deleted or changed:
-        after_ride_removed()                            # the Home Assistant totals drop what was deleted or became another sport
-    n = len(ids)
-    flash(f"Deleted {deleted} activit{'ies' if deleted != 1 else 'y'}." if choice == 'delete' else
-          f"Took Garmin's name or sport for {changed} activit{'ies' if changed != 1 else 'y'}." if choice == 'garmin' else
-          f"Kept {n} activit{'ies' if n != 1 else 'y'} as {'they are' if n != 1 else 'it is'} here.", 'success')
-    if request.form.get('back') == 'ride' and not deleted:
+    page = url_for('import_rides.index') + '#garmin-changes'
+    if not ids:
+        return redirect(page)
+    label = {'delete': 'Deleting ', 'garmin': "Taking Garmin's name or sport for "}.get(choice, 'Keeping ') + bulk_jobs.n_text(len(ids))
+    flash(*bulk_jobs.submit(db, 'garmin', {'ids': ids, 'choice': choice}, label, page, slow=choice != 'keep'))
+    if request.form.get('back') == 'ride' and db.execute('SELECT 1 FROM Activity WHERE id=?', [ride_id]).fetchone():
         return redirect(url_for('activities.detail', rid=ride_id))
-    return redirect(url_for('import_rides.index') + '#garmin-changes')
+    return redirect(page)

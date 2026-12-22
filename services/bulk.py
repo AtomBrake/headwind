@@ -1,20 +1,14 @@
 """Many activities at once, picked on an activity list (rides and workouts can be mixed). Every action goes through the code a single activity uses,
 so derived data stays right: deletes leave tombstones and re-pick segment PRs, a type change between a ride and a workout drops or rebuilds what only a ride has, and so on.
-Nothing here commits; the caller commits once."""
+Each activity is committed on its own: a long run doesn't keep a sync waiting to write, and one cut short keeps what it did.
+services/bulk_jobs.py runs it, in the background when there are many."""
 MAX_IDS = 5000
 ACTIONS = ('delete', 'sport', 'bike', 'kit', 'rename', 'commute', 'uplift')     # a kind of check's answers: routes/checks.answer_many
 
 
-def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list', uplift_day=None):
-    """Returns {'done': n, 'skipped': n, 'friends': n of those skipped as a friend's, 'no_lifts': n of those skipped as uplift days with no
-    climb that looks like a lift, 'kinds': {'ride', 'workout'} touched}. Raises ValueError for a bad action or missing parameter. how: for a
-    delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
-    day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one."""
-    from services import convert, duplicates, friend_rides, gear, kit, uplift, workouts
-    from services.checks import sport as sport_check
-    from services.checks import uplift as uplift_check
-    from services import streams as stream_store
-    from services.sports import kind_of
+def check(action, sport=None, bike_id=None, name=None, commute=None, kit_id=None, uplift_day=None):
+    """Raises ValueError for a bad action or a missing parameter."""
+    from services import convert
     if action not in ACTIONS:
         raise ValueError('unknown action')
     if action == 'sport' and sport not in convert.SPORTS:
@@ -25,9 +19,25 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
         raise ValueError('pick commute or not a commute')
     if action == 'uplift' and uplift_day not in ('0', '1'):
         raise ValueError('pick uplift day or not an uplift day')
-    done = skipped = friends = no_lifts = 0
+
+
+def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list', uplift_day=None, on_each=None):
+    """Returns {'done': n, 'skipped': n, 'friends': n of those skipped as a friend's, 'no_lifts': n of those skipped as uplift days with no
+    climb that looks like a lift, 'same': n of those skipped as that sport already, 'kinds': {'ride', 'workout'}
+    touched}. Raises ValueError for a bad action or missing parameter. how: for a delete, how it was asked for, as Recently deleted lists it (recently_deleted.HOW). uplift_day: for 'uplift', '1' to count each ride or ski
+    day as an uplift day with the lifts the activity page would tick (one already counted keeps the lifts it has), '0' for not one.
+    on_each: see services/checks.each."""
+    from services import duplicates, friend_rides, gear, kit, recently_deleted, uplift, workouts
+    from services.checks import each
+    from services.checks import sport as sport_check
+    from services.checks import uplift as uplift_check
+    from services import streams as stream_store
+    from services.sports import kind_of
+    check(action, sport, bike_id, name, commute, kit_id, uplift_day)
+    at = recently_deleted.moment(db)
+    done = skipped = friends = no_lifts = same = 0
     kinds = set()
-    for act_id in list(dict.fromkeys(ids))[:MAX_IDS]:
+    for act_id in each(list(dict.fromkeys(ids))[:MAX_IDS], on_each):
         kind = kind_of(db, act_id)
         if not kind:
             skipped += 1
@@ -43,11 +53,13 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                 else:
                     owner = db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()['riderId']
                     workouts.delete(db, act_id, owner, how)
+                recently_deleted.deleted_at(db, act_id, at)      # one bunch there, however long this takes
             elif action == 'sport':
                 res = sport_check.change(db, act_id, sport, kind=kind)     # kept in its history, settling its sport's question
                 kinds.add(res['kind'])
                 if not res.get('changed'):
                     skipped += 1
+                    same += 1
                     continue
             elif action == 'bike':
                 if kind != 'ride':
@@ -79,8 +91,10 @@ def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, ki
                         continue
                     uplift_check.count(db, act_id, spans)
         except ValueError:                                   # e.g. a bike that belongs to another rider, a ride with a duplicate parked under it
+            db.rollback()
             skipped += 1
             continue
+        db.commit()
         kinds.add(kind)
         done += 1
-    return {'done': done, 'skipped': skipped, 'friends': friends, 'no_lifts': no_lifts, 'kinds': kinds}
+    return {'done': done, 'skipped': skipped, 'friends': friends, 'no_lifts': no_lifts, 'same': same, 'kinds': kinds}

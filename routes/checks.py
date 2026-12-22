@@ -4,7 +4,7 @@ Changes card, and the same answer for many at once (the Import page, the activit
 from flask import Blueprint, abort, flash, redirect, request, session, url_for
 
 from database import get_db
-from services import checks, whose
+from services import bulk_jobs, checks, whose
 
 bp = Blueprint('checks', __name__)
 
@@ -65,7 +65,8 @@ def answer(rid, kind, answer):
 @bp.route('/checks/<kind>/<answer>', methods=['POST'])
 def answer_many(kind, answer):
     """The same answer for the activities picked on a list (the selection bar's answers for the kind the list is filtered to,
-    services/activity_filters.ActivityFilters.answers), each done on its own, then back to the list with what was done. 404 for a kind or
+    services/activity_filters.ActivityFilters.answers), each done on its own (in the background when there are
+    more than a few: services/bulk_jobs.py), then back to the list with what was done. 404 for a kind or
     answer there isn't, or one not given to many."""
     m = checks.kind(kind)
     if not m or answer not in [a for a, _, _ in getattr(m, 'MANY', ())]:
@@ -75,15 +76,8 @@ def answer_many(kind, answer):
     back = back if back.startswith('/') and not back.startswith('//') and '\\' not in back else url_for('dashboard.activities_page')
     if not ids:
         return redirect(back)
-    res = checks.answer_many(get_db(), ids, whose.rider_id(), kind, answer)
-    label = dict((a, lab) for a, lab, _ in m.MANY)[answer]
-    n = res.get('done', 0)
-    msg = f"{label}: {n} activit{'y' if n == 1 else 'ies'}."
-    left = len(dict.fromkeys(ids)) - n
-    if left:
-        msg += f" {left} {'was' if left == 1 else 'were'} left as {'it was' if left == 1 else 'they were'}: the answer doesn't fit " \
-               f"{'it' if left == 1 else 'them'}, or {'it was' if left == 1 else 'they were'} answered already."
-    flash(msg, 'success' if n else 'error')
+    args = {'ids': ids, 'rider': whose.rider_id(), 'kind': kind, 'answer': answer}
+    flash(*bulk_jobs.submit(get_db(), 'check', args, f'{bulk_jobs.answer_label(args)}: {bulk_jobs.n_text(len(set(ids)))}', back))
     return redirect(back)
 
 

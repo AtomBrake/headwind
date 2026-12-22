@@ -636,9 +636,8 @@ def _safe_back(default='/dashboard'):
 
 @bp.route('/bulk', methods=['POST'])
 def bulk():
-    """An action on activities picked on a list (services/bulk.py). Reports what happened with a flash message and goes back to the list."""
-    from flask import flash
-    from services import bulk as _bulk
+    """An action on activities picked on a list (services/bulk.py). Says what happened, or that it's being done in the
+    background, and goes back to the list."""
     action = request.form.get('action')
     ids = _bulk_ids()
     back = _safe_back()
@@ -652,44 +651,20 @@ def bulk():
             flash('pick a bike or other gear', 'error')
             return redirect(back)
         action, bike, kit = which, (gid if which == 'bike' else bike), (gid if which == 'kit' else kit)
-    db = get_db()
+    args = {'action': action, 'ids': ids, 'sport': request.form.get('sport'), 'bike_id': to_int(bike), 'name': request.form.get('name'),
+            'commute': request.form.get('commute'), 'kit_id': to_int(kit), 'uplift_day': request.form.get('uplift')}
+    return _change_many(args, back)
+
+
+def _change_many(args, back):
+    """Make a list's change to many (services/bulk.py), in the background when there are more than a few, say so and go back to `back`."""
+    from services import bulk_jobs
     try:
-        res = _bulk.apply(db, action, ids, sport=request.form.get('sport'), bike_id=to_int(bike),
-                          name=request.form.get('name'),
-                          commute=request.form.get('commute'), kit_id=to_int(kit), uplift_day=request.form.get('uplift'))
+        text, category = bulk_jobs.submit(get_db(), 'list', args, bulk_jobs.list_label(args), back,
+                                          slow=args['action'] in ('delete', 'sport', 'uplift'))       # the rest write a column or two each
     except ValueError as e:
-        db.rollback()
-        flash(str(e), 'error')
-        return redirect(back)
-    db.commit()
-    try:                                                # once for the whole batch, not per activity
-        from services.mqtt import push_later
-        if 'ride' in res['kinds'] or action == 'delete':
-            push_later()                                # the nutrition sensors too
-        elif 'workout' in res['kinds']:
-            push_later(nutrition_only=True)
-    except Exception:
-        log.warning('Home Assistant update after a bulk edit failed', exc_info=True)
-    verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on',
-            'rename': 'Renamed', 'commute': 'Marked', 'uplift': 'Marked'}[action]
-    n = res['done']
-    msg = f"{verb} {n} activit{'y' if n == 1 else 'ies'}"
-    if action == 'commute':
-        msg += ' as a commute' if request.form.get('commute') == '1' else ' as not a commute'
-    if action == 'uplift':
-        msg += ' as uplift days' if request.form.get('uplift') == '1' else ' as not uplift days'
-    msg += '.'
-    others, friends, no_lifts = res['skipped'] - res['friends'] - res['no_lifts'], res['friends'], res['no_lifts']
-    if others:
-        msg += f" {others} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
-                                                  'uplift': ' (only rides outdoors and ski days can be uplift days)'}.get(action, '') + '.'
-    if no_lifts:
-        msg += (f" {no_lifts} had no climb that looks like a lift's: open {'it' if no_lifts == 1 else 'them'} to tick the climbs a lift or van "
-                "did.")
-    if friends:
-        whose = "is a friend's activity" if friends == 1 else "are friends' activities"
-        msg += f' {friends} {whose}, changed only on their instance.'
-    flash(msg, 'success')
+        text, category = str(e), 'error'
+    flash(text, category)
     return redirect(back)
 
 
@@ -736,13 +711,10 @@ def bulk_download():
 def delete_blips():
     """Delete every flagged ride shorter than the sanity limit (an accidental start-stop), and every recording with nothing in it, of the owner's,
     each through the bulk delete (a ride's or a workout's own delete, into Recently deleted)."""
-    from services import bulk as _bulk, sanity
-    from services.ingest import after_ride_removed
-    db = get_db()
-    _bulk.apply(db, 'delete', sanity.blip_ids(db, whose.rider_id()), how='blips')     # the owner's: the only list that offers it
-    db.commit()
-    after_ride_removed()                                # every sensor, the day's burn too: a walk's calories leave it
-    return redirect(url_for('dashboard.dashboard'))
+    from services import sanity
+    ids = sanity.blip_ids(get_db(), whose.rider_id())   # the owner's: the only list that offers it
+    back = url_for('dashboard.dashboard')
+    return _change_many({'action': 'delete', 'ids': ids, 'how': 'blips'}, back) if ids else redirect(back)
 
 
 @bp.route('/<rid>/sport', methods=['POST'])
@@ -763,34 +735,10 @@ def change_sport(rid):
 
 @bp.route('/bulk-sport', methods=['POST'])
 def bulk_sport():
-    """Change the type of many activities at once (the results of a dashboard search): ids are comma-separated in `ids`. A ride that becomes another
-    sport loses its bike, and the other way gets the default bike. Each one is converted by the same code as the single-activity dropdown; one that cannot be changed is skipped and counted."""
-    from services import convert
-    from urllib.parse import quote
-    sport = request.form.get('sport')
-    ids = [i for i in (request.form.get('ids') or '').split(',') if i][:5000]
-    back = request.form.get('back') or '/dashboard'
-    if not back.startswith('/') or back.startswith('//'):
-        back = '/dashboard'
-    if sport not in convert.SPORTS or not ids:
-        return redirect(back)
-    db = get_db()
-    changed = skipped = 0
-    from services.checks import sport as sport_check
-    for i in ids:
-        try:
-            res = sport_check.change(db, i, sport)
-            changed += 1 if res.get('changed') else 0
-        except ValueError:
-            skipped += 1
-    db.commit()
-    try:
-        from services.mqtt import push_later
-        push_later()                                    # the nutrition sensors too
-    except Exception:
-        log.warning('Home Assistant update after a bulk change failed', exc_info=True)
-    sep = '&' if '?' in back else '?'
-    return redirect(back + sep + 'typed=' + quote(f'{changed}|{skipped}|{sport}'))
+    """Change the type of many activities at once (the results of a search): ids are comma-separated in `ids`. The selection bar's change of
+    type, for every activity the list found."""
+    ids, back = _bulk_ids(), _safe_back()
+    return _change_many({'action': 'sport', 'ids': ids, 'sport': request.form.get('sport')}, back) if ids else redirect(back)
 
 
 _DUP_SERIES = (('heartrate', 'Heart rate', 'bpm'), ('watts', 'Power', 'W'), ('cadence', 'Cadence', 'rpm'),

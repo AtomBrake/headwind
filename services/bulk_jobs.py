@@ -1,0 +1,238 @@
+"""A change to many activities at once, from any page that makes one: the activity lists' selection bar and "change the type of all results",
+the same answer to a check for many (the lists, the Import page's climbs), what Garmin deleted or changed, and the blips.
+
+Up to INLINE activities it's done while the page waits (as is one that only writes a column or two each, however many: slow=False). More than
+that it's a job for the worker (KIND, services/jobs.py): deleting, a new type or new heights each match the activity's segments again and
+rewrite its recording, so hundreds would keep the page waiting for minutes on a small machine. The pill at the top of every page
+(routes/tasks.background) and the Tasks page say how far it has got, then what it did, in the words the page would have said.
+
+Each activity is committed on its own either way, so a sync can write between two of them, and one cut short keeps what it did. One such job
+runs at a time, and not while an import or a restore does: both write the same activities."""
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+
+from services import jobs
+
+log = logging.getLogger(__name__)
+
+KIND = 'bulk_change'
+INLINE = 10             # activities a page waits for
+MAX_IDS = 5000
+KEEP_HOURS = 24         # how long a finished one is offered in the pill, unless it's opened or dismissed first
+
+
+def n_text(n):
+    return f"{n:,} activit{'y' if n == 1 else 'ies'}"
+
+
+def busy(db):
+    """Why one can't start now, or None."""
+    from services import import_folder, recently_deleted
+    if jobs.active(db, KIND):
+        return 'Another change to many activities is still being made: try this one again when it has finished.'
+    if jobs.active(db, ('import', import_folder.HOLD)):
+        return 'An import is running: try this again when it has finished.'
+    if jobs.active(db, recently_deleted.RESTORE_JOB):
+        return 'Deleted activities are being restored: try this again when they have been.'
+    return None
+
+
+def submit(db, what, args, label, back, slow=True):
+    """Make a change (what: one of DO's, args its own, with 'ids') now, or queue it when it's slow and there are more than INLINE. label: what it's
+    doing, in words ("Deleting 40 activities"); back: the page to return to when it's done. Returns (text, flash category). Raises ValueError
+    for args the change can't take, before anything is queued."""
+    from services import import_folder, recently_deleted
+    args = {**args, 'ids': list(dict.fromkeys(args['ids']))[:MAX_IDS]}
+    if what == 'list':
+        from services import bulk
+        bulk.check(**{k: v for k, v in args.items() if k not in ('ids', 'how')})
+    if not slow or len(args['ids']) <= INLINE:
+        return DO[what](db, args, None)
+    db.commit()                                         # so enqueue commits the job
+    also = ('import', import_folder.HOLD, recently_deleted.RESTORE_JOB)
+    if jobs.enqueue(db, KIND, {'what': what, 'args': args, 'label': label, 'back': back}, also=also) is None:
+        return busy(db) or 'Something else was changing activities: try this again.', 'error'
+    return (f"{label}. It's done in the background, so you can leave this page: the top of every page shows how far it has got, and what was "
+            'done once it has finished.'), 'success'
+
+
+@jobs.handler(KIND)
+def _job(job):
+    from database import get_db
+    from services import tasks
+    db, a = get_db(), job['args']
+    total = len(a['args']['ids'])
+    at = {'done': 0, 'said': time.monotonic()}
+    jobs.progress(db, job['id'], done=0, total=total)
+
+    def on_each(done):
+        at['done'] = done
+        if time.monotonic() - at['said'] >= 0.5:
+            jobs.progress(db, job['id'], done=done)
+            at['said'] = time.monotonic()
+    with tasks.run(db, KIND, a['label']) as t:
+        try:
+            text, category = DO[a['what']](db, a['args'], on_each)
+        except Exception:
+            db.rollback()                               # the one it stopped at: those before it are committed
+            jobs.progress(db, job['id'], done=at['done'])
+            raise
+        t.result = text
+    jobs.progress(db, job['id'], done=total, text=text, category=category)
+
+
+# ---------- the changes: each (db, args, on_each) -> (what was done, flash category) ----------
+
+def _push(nutrition_only=False):
+    """Once for the lot, not per activity."""
+    try:
+        from services.mqtt import push_later
+        push_later(nutrition_only=True) if nutrition_only else push_later()      # the nutrition sensors too
+    except Exception:
+        log.warning('Home Assistant update after a bulk change failed', exc_info=True)
+
+
+def _list(db, args, on_each):
+    """services/bulk.apply's actions."""
+    from services import bulk
+    action = args['action']
+    res = bulk.apply(db, **args, on_each=on_each)
+    db.commit()
+    if 'ride' in res['kinds'] or action == 'delete':
+        _push()
+    elif 'workout' in res['kinds']:
+        _push(nutrition_only=True)
+    verb = {'delete': 'Deleted', 'sport': 'Changed the type of', 'bike': 'Set the bike on', 'kit': 'Set the gear on',
+            'rename': 'Renamed', 'commute': 'Marked', 'uplift': 'Marked'}[action]
+    msg = f"{verb} {n_text(res['done'])}{_as(args)}."
+    friends, no_lifts, same = res['friends'], res['no_lifts'], res['same']
+    others = res['skipped'] - friends - no_lifts - same
+    if same:
+        msg += f" {same:,} {'was' if same == 1 else 'were'} that already."
+    if others:
+        msg += f" {others:,} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
+                                                    'uplift': ' (only rides outdoors and ski days can be uplift days)'}.get(action, '') + '.'
+    if no_lifts:
+        msg += (f" {no_lifts:,} had no climb that looks like a lift's: open {'it' if no_lifts == 1 else 'them'} to tick the climbs a lift or van "
+                "did.")
+    if friends:
+        whose = "is a friend's activity" if friends == 1 else "are friends' activities"
+        msg += f' {friends:,} {whose}, changed only on their instance.'
+    return msg, 'success'
+
+
+def _as(args):
+    if args['action'] == 'commute':
+        return ' as a commute' if args['commute'] == '1' else ' as not a commute'
+    if args['action'] == 'uplift':
+        return ' as uplift days' if args['uplift_day'] == '1' else ' as not uplift days'
+    return ''
+
+
+def list_label(args):
+    verb = {'delete': 'Deleting', 'sport': 'Changing the type of', 'uplift': 'Marking'}.get(args['action'], 'Changing')
+    return f"{verb} {n_text(len(set(args['ids'])))}{_as(args)}"
+
+
+def _check(db, args, on_each):
+    """The same answer to one kind of check (services/checks.answer_many). args: kind, answer, rider."""
+    from services import checks
+    ids = args['ids']
+    n = checks.answer_many(db, ids, args['rider'], args['kind'], args['answer'], on_each).get('done', 0)
+    msg = f'{answer_label(args)}: {n_text(n)}.'
+    left = len(ids) - n
+    if left:
+        msg += f" {left:,} {'was' if left == 1 else 'were'} left as {'it was' if left == 1 else 'they were'}: the answer doesn't fit " \
+               f"{'it' if left == 1 else 'them'}, or {'it was' if left == 1 else 'they were'} answered already."
+    return msg, 'success' if n else 'error'
+
+
+def answer_label(args):
+    from services import checks
+    return next(label for a, label, _ in checks.kind(args['kind']).MANY if a == args['answer'])
+
+
+def _climb(db, args, on_each):
+    """The Import page's answer to the climbs ticked (services/elevation.answer_many). args: how, rider."""
+    from services import elevation
+    how = args['how']
+    counts = elevation.answer_many(db, args['ids'], args['rider'], how, on_each)
+    done = counts['done']
+    said = {'stretches': 'Fixed where the recording left the ground on {}.', 'ground': 'Using the ground\'s heights on {}.',
+            'keep': 'Kept what was recorded on {}.'}[how].format(n_text(done))
+    if how != 'keep' and done:
+        said += ' What was recorded is kept, so each can go back on its own page.'
+    notes = []
+    if counts['no_stretches']:
+        n = counts['no_stretches']
+        notes.append(f'{n:,} had no stretches to fix and {"is" if n == 1 else "are"} still listed')
+    if counts['failed']:
+        n = counts['failed']
+        notes.append(f'{n:,} couldn\'t be changed: the map\'s heights no longer fit {"its" if n == 1 else "their"} track')
+    if counts['not_waiting']:
+        n = counts['not_waiting']
+        notes.append(f'{n:,} had been answered already')
+    return ' '.join([said] + [s + '.' for s in notes]), 'error' if counts['failed'] or not done else 'success'
+
+
+def _garmin(db, args, on_each):
+    """What Garmin Connect deleted or changed (services/garmin_changes.resolve). args: choice."""
+    from services import garmin_changes, recently_deleted
+    from services.checks import each
+    from services.ingest import after_ride_removed
+    choice, settled, why, failed = args['choice'], [], None, 0
+    at = recently_deleted.moment(db)
+    for act_id in each(args['ids'], on_each):
+        try:
+            did = garmin_changes.resolve(db, act_id, choice)
+            if did == 'deleted':
+                recently_deleted.deleted_at(db, act_id, at)
+            settled.append(did)
+            db.commit()
+        except ValueError as e:
+            db.rollback()
+            failed, why = failed + 1, str(e)
+    deleted, changed = settled.count('deleted'), settled.count('changed')
+    if deleted or changed:
+        after_ride_removed()                            # the Home Assistant totals drop what was deleted or became another sport
+    if failed and not settled:
+        return why, 'error'
+    msg = (f'Deleted {n_text(deleted)}.' if choice == 'delete' else
+           f"Took Garmin's name or sport for {n_text(changed)}." if choice == 'garmin' else
+           f"Kept {n_text(len(settled))} as {'they are' if len(settled) != 1 else 'it is'} here.")
+    if failed:
+        msg += f" {failed:,} could not be changed and {'is' if failed == 1 else 'are'} still listed: {why}."
+    return msg, 'error' if failed else 'success'
+
+
+DO = {'list': _list, 'check': _check, 'climb': _climb, 'garmin': _garmin}
+
+
+# ---------- what the pages show ----------
+
+def view(db):
+    """The newest one, for the pill and the Tasks page: {'id', 'state' ('running' | 'done' | 'failed'), 'label', 'done', 'total', 'text' (what it
+    did, or why it stopped), 'category', 'back', 'seen'}; None when there's none, or it finished over a day ago."""
+    job = jobs.last(db, KIND)
+    if not job:
+        return None
+    a, p = job['args'], job['progress'] or {}
+    total = p.get('total', len(a['args']['ids']))
+    out = {'id': job['id'], 'state': 'running', 'label': a['label'], 'done': p.get('done', 0), 'total': total, 'text': None, 'category': None,
+           'back': a['back'], 'seen': bool(p.get('seen')), 'finishedAt': job['finishedAt']}
+    if job['state'] in ('queued', 'running'):
+        return out
+    if (job['finishedAt'] or '') < (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).isoformat(timespec='seconds'):
+        return None
+    if job['state'] == 'failed':
+        return {**out, 'state': 'failed', 'category': 'error',
+                'text': f"{a['label']} stopped after about {out['done']:,} of {total:,}: {job['error']}. What it had done is kept; do it again for the rest."}
+    return {**out, 'state': 'done', 'text': p.get('text') or f"{a['label']}: done.", 'category': p.get('category') or 'success'}
+
+
+def seen(db, job_id=None):
+    """Its outcome has been read (or dismissed): the pill stops offering it. Commits."""
+    v = view(db)
+    if v and v['state'] != 'running' and job_id in (None, v['id']):
+        jobs.progress(db, v['id'], seen=True)

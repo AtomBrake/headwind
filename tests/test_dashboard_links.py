@@ -218,7 +218,7 @@ def test_an_activity_goes_back_to_the_list_with_its_filters(client):
     crumb = lambda: re.search(r'<span class="crumb"><a href="([^"]*)">(\w+)</a>', client.get('/activities/good').get_data(as_text=True)).groups()
     assert crumb() == ('/activities', 'Activities'), 'no list seen yet: the plain list'
 
-    client.get('/activities?q=goo&skip=Run&typed=1|0|Ride')
+    client.get('/activities?q=goo&skip=Run&error=no')
     assert crumb() == ('/activities?q=goo&amp;skip=Run', 'Activities'), 'the filters kept, the one-off notice not'
 
     client.get('/activities?sport=Run')

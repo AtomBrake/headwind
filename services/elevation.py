@@ -993,15 +993,16 @@ def apply(db, activity_id, rider_id, stretches_only=False):
 ANSWERS = ('stretches', 'ground', 'keep')
 
 
-def answer_many(db, activity_ids, rider_id, how):
+def answer_many(db, activity_ids, rider_id, how, on_each=None):
     """The Import page's answer for several flagged climbs at once. how: 'stretches' (fix only where the recording left the ground),
     'ground' (the ground's heights throughout) or 'keep' (what was recorded). Each is done and committed on its own, as apply and dismiss
     do one. Returns {'done', 'no_stretches' (for 'stretches': nothing found to fix, left as it is), 'not_waiting' (answered already, or not
     this athlete's), 'failed' (a profile that no longer fits the track)}."""
+    from services.checks import each
     if how not in ANSWERS:
         raise ValueError(f'unknown answer {how!r}')
     counts = {'done': 0, 'no_stretches': 0, 'not_waiting': 0, 'failed': 0}
-    for activity_id in dict.fromkeys(activity_ids):                     # each once, in the order given
+    for activity_id in each(activity_ids, on_each):                     # each once, in the order given
         if how == 'stretches':
             row = db.execute('''SELECT c.detail AS result FROM ActivityCheck c JOIN Activity a ON a.id=c.activityId
                                 WHERE c.activityId=? AND c.kind='climb' AND a.riderId=? AND c.status='open' ''', [activity_id, rider_id]).fetchone()
