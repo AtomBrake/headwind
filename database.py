@@ -2153,7 +2153,8 @@ def _compact(db):
 # end of STEPS, never an edit to an earlier one, which a database that has had it never runs again (tests/test_migrations.py checks). A step
 # runs in one transaction, so one that fails leaves the database as it was; one that moves a lot of data may commit in batches instead, and
 # must then carry on from wherever it stopped when it's run again. keep_copy: an older Headwind can't open the result, so the whole database
-# is copied beside itself first, as <database>.pre-<version>. Docker runs them before Gunicorn starts (`python -m database migrate`, from
+# is copied beside itself first, as <database>.pre-<version>, before the first of the steps an upgrade runs: a copy that had had some of them
+# would be too new for the Headwind being upgraded from. Docker runs them before Gunicorn starts (`python -m database migrate`, from
 # docker_entrypoint.py), so a long one isn't cut short by its worker timeout; create_app runs any still to do (`python app.py`).
 STEPS = (
     # (function, keep_copy)
@@ -2296,11 +2297,11 @@ def _migrate(db):
         raise SchemaTooNew(f'This database has been opened by a newer Headwind (it has had step {have} of its changes; Headwind {__version__} '
                            f'knows {LATEST}). Run the newer version, or restore a backup made before it.')
     new = not db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone()     # nothing in it to keep a copy of
+    if not new and any(keep_copy for _, keep_copy in STEPS[have:LATEST]):
+        _keep_copy(db, have + 1)
     for n in range(have + 1, LATEST + 1):
-        step, keep_copy = STEPS[n - 1]
+        step, _ = STEPS[n - 1]
         log.info('Database: step %d of %d, %s', n, LATEST, _first_sentence(step))
-        if keep_copy and not new:
-            _keep_copy(db, n)
         db.commit()
         db.execute('BEGIN IMMEDIATE')
         step(db)
