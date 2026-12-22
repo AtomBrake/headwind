@@ -220,3 +220,115 @@ def test_no_distance_and_no_time_is_a_blip_and_each_reason_has_a_group(db):
     assert sanity.group_counts(listed.values()) == [('speed', 'Impossible average speed', 1), ('top', 'Impossible top speed', 1),
                                                     ('nothing', 'No distance and no time', 1), ('hr', 'Heart rate sensor fault', 1)]
     assert sanity.reason_groups('lasts 80 hours; a reason an older version gave') == ['long']
+
+
+# ---------- where a top speed or heart rate came from (spikes), and leaving out a spike ----------
+
+def track(n=600, mps=3.0, hr=None):
+    """Streams of an activity going north at `mps`, one reading a second: time, distance, latlng, velocity_smooth (and heartrate)."""
+    out = {'time': {'data': list(range(n))}, 'distance': {'data': [round(i * mps, 1) for i in range(n)]},
+           'latlng': {'data': [[51.5 + i * mps / 111320, -0.12] for i in range(n)]}, 'velocity_smooth': {'data': [mps] * n}}
+    if hr:
+        out['heartrate'] = {'data': [hr] * n}
+    return out
+
+
+def act_row(sport='Run', top=28.33, hr_max=None):
+    return {'sportType': sport, 'maxSpeed': top, 'maxHeartrate': hr_max}
+
+
+def test_the_top_speed_limit_is_the_sports_own():
+    assert round(sanity.top_limit('Run'), 2) == round(sanity.top_limit('Hike'), 2) == 17.88       # 64 km/h on foot
+    assert round(sanity.top_limit('MountainBikeRide'), 2) == 35.76                                  # 129 km/h on a bike
+    assert sanity.top_limit('Swim') is None and sanity.top_limit('AlpineSki') is None
+
+
+def test_a_spike_as_the_gps_settles_is_found_where_it_is_and_can_be_left_out():
+    """A real run's: 102 km/h at 0:01 and 39 km/h after it, while the distance moved 3 m a second."""
+    s = track()
+    s['velocity_smooth']['data'][1:3] = [28.33, 10.8]
+    s['velocity_smooth']['data'][300] = 4.5                                 # its real fastest, at 15 km
+    (sp,) = sanity.spikes(act_row(), s, 'metric')
+    assert sp['kind'] == 'speed' and sp['stream'] == 'velocity_smooth' and sp['fixable']
+    assert [(r['i0'], r['i1'], r['t'], r['n']) for r in sp['runs']] == [(1, 2, 1, 2)]     # the 39 km/h is the same spike settling
+    assert sp['top_after'] == 4.5 and sp['counted_m'] == 6
+    assert sp['text'] == ("The 102 km/h is 2 readings at the start, 0:01 in; the distance moved only 6 m then, so it's the GPS jumping, "
+                          "not real speed.")
+
+
+def test_a_spike_mid_way_says_how_far_and_how_long_in():
+    s = track(n=2000)
+    s['velocity_smooth']['data'][1400] = 28.33
+    (sp,) = sanity.spikes(act_row(), s, 'metric')
+    assert sp['fixable'] and sp['text'].startswith('The 102 km/h is one reading at 4.2 km, 23:20 in;')
+
+
+def test_a_walk_that_ends_in_a_car_is_not_a_spike():
+    """A real walk's last 25 s: the watch left on in the car, 45 to 76 km/h, and the distance counted it."""
+    s = track(n=600, mps=1.4)
+    for k, i in enumerate(range(575, 600)):
+        v = 12.5 + k * 0.33
+        s['velocity_smooth']['data'][i] = v
+        s['distance']['data'][i] = s['distance']['data'][i - 1] + v
+    (sp,) = sanity.spikes(act_row('Walk', top=21.1), s, 'metric')
+    assert not sp['fixable'] and sp['runs'][0]['i0'] == 575 and sp['runs'][0]['end']    # from where the car set off, to the end
+    assert "that's real movement, faster than anyone on foot, not a GPS spike, so it can't just be left out" in sp['text']
+
+
+def test_minutes_over_the_limit_are_more_than_a_spike():
+    s = track()
+    s['velocity_smooth']['data'][100:300] = [28.0] * 200
+    (sp,) = sanity.spikes(act_row(top=28.0), s, 'metric')
+    assert not sp['fixable'] and 'over 3:20 in all: more than a spike' in sp['text']
+
+
+def test_a_heart_rate_spike_is_found_and_left_out_below_the_limit():
+    """A real ride's: 237 to 239 bpm for 4 readings at 6:36, strap contact."""
+    s = track(n=1200, mps=6.0, hr=150)
+    s['heartrate']['data'][396:400] = [239, 237, 237, 237]
+    s['heartrate']['data'][800] = 182
+    got = sanity.spikes(act_row('Ride', top=12.0, hr_max=243), s, 'metric')
+    assert [g['kind'] for g in got] == ['hr']                                # its top speed is fine
+    (sp,) = got
+    assert sp['fixable'] and sp['stream'] == 'heartrate' and sp['top_after'] == 182
+    assert sp['text'] == 'The 243 bpm is 4 readings at 2.4 km, 6:36 in, of up to 239 bpm: a strap that lost contact, not a heart.'
+
+
+def test_with_nothing_to_look_in_it_says_so_and_offers_nothing():
+    got = sanity.spikes(act_row('Ride', top=60.0, hr_max=260), {}, 'metric')
+    assert [(g['kind'], g['fixable']) for g in got] == [('speed', False), ('hr', False)]
+    assert got[0]['text'] == "There's no recorded speed or track to find where the 216 km/h came from, so it can't be left out."
+    assert got[1]['text'] == "There's no recorded heart rate to find where the 260 bpm came from, so it can't be left out."
+
+
+def test_a_device_top_speed_that_is_not_in_the_recording_takes_the_recordings():
+    (sp,) = sanity.spikes(act_row(top=28.33), track(), 'metric')
+    assert sp['fixable'] and sp['runs'] == [] and sp['top_after'] == 3.0
+    assert sp['text'] == "The recording's own top speed is 11 km/h: the device's 102 km/h isn't in it."
+
+
+def test_a_gps_jump_the_distance_counted_is_not_left_out():
+    """No speed stream (a GPX): the speeds between points, from the distance, which counted the jump."""
+    s = track()
+    del s['velocity_smooth']
+    for i in range(300, 600):
+        s['distance']['data'][i] += 600                                     # one point 300 m out and back
+    (sp,) = sanity.spikes(act_row(top=30.0), s, 'metric')
+    assert sp['stream'] is None and not sp['fixable'] and 'the distance counted' in sp['text']
+
+
+def test_leaving_out_a_spike_keeps_the_recording_and_puts_it_back(db):
+    ride(db, 'run', sport='Run', dist=1797, moving=600, elapsed=600, avg=3.0, top=28.33)
+    s = track()
+    s['velocity_smooth']['data'][1:3] = [28.33, 10.8]
+    _streams.save(db, 'run', s)
+    before, after, kept = sanity.leave_out_spikes(db, 'run')
+    assert before == {'maxSpeed': 28.33} and after == {'maxSpeed': 3.0} and kept == ['velocity_smoothRecorded']
+    now = _streams.load(db, 'run')
+    assert now['velocity_smooth']['data'][:4] == [3.0, 3.0, 3.0, 3.0]        # filled as a dropout is: the reading before
+    assert now['velocity_smoothRecorded'] == s['velocity_smooth'] and now['distance'] == s['distance']
+    assert db.execute("SELECT maxSpeed, distance, movingTime FROM Activity WHERE id='run'").fetchone()[:] == (3.0, 1797, 600)
+    sanity.put_back_spikes(db, 'run', before, kept)
+    assert _streams.load(db, 'run') == s and db.execute("SELECT maxSpeed FROM Activity WHERE id='run'").fetchone()[0] == 28.33
+    ride(db, 'none', sport='Run', top=28.33)
+    assert sanity.leave_out_spikes(db, 'none') is None                       # no streams: nothing to leave out

@@ -319,7 +319,7 @@ def history(db, act_id):
 # The columns a change's figures show, before → after (templates/_changes.html formats each in the athlete's units; the API gives them in
 # metres, seconds and metres a second)
 FIGURE_COLUMNS = ('sportType', 'distance', 'movingTime', 'elapsedTime', 'averageSpeed', 'maxSpeed', 'totalElevationGain', 'calories',
-                  'startDateLocal')
+                  'startDateLocal', 'maxHeartrate')
 
 
 def undo(db, act_id, rider_id, change_id):

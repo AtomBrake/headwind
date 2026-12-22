@@ -4,8 +4,9 @@
 {% set changes = checks_page.changes if checks_page else [] %}
 {% if changes %}
 {% set labels = {'sportType': 'Sport', 'distance': 'Distance', 'movingTime': 'Moving time', 'elapsedTime': 'Elapsed time', 'averageSpeed': 'Average speed',
-                 'maxSpeed': 'Top speed', 'totalElevationGain': 'Climb', 'calories': 'Calories', 'startDateLocal': 'Start'} %}
-{% macro figure(col, v) %}{% if v is none %}none{% elif col == 'sportType' %}{{ v | sport_label }}{% elif col == 'startDateLocal' %}{{ v | fmt_date }}, {{ v[11:16] }}{% elif col == 'totalElevationGain' %}{{ v | fmt_elev }}{% elif col == 'distance' %}{{ v | fmt_dist }}{% elif col in ('movingTime', 'elapsedTime') %}{{ v | fmt_duration }}{% elif col in ('averageSpeed', 'maxSpeed') %}{{ v | fmt_speed }}{% else %}{{ '{:,.0f}'.format(v) }}{% endif %}{% endmacro %}
+                 'maxSpeed': 'Top speed', 'totalElevationGain': 'Climb', 'calories': 'Calories', 'startDateLocal': 'Start',
+                 'maxHeartrate': 'Top heart rate'} %}
+{% macro figure(col, v) %}{% if v is none %}none{% elif col == 'sportType' %}{{ v | sport_label }}{% elif col == 'startDateLocal' %}{{ v | fmt_date }}, {{ v[11:16] }}{% elif col == 'totalElevationGain' %}{{ v | fmt_elev }}{% elif col == 'distance' %}{{ v | fmt_dist }}{% elif col in ('movingTime', 'elapsedTime') %}{{ v | fmt_duration }}{% elif col in ('averageSpeed', 'maxSpeed') %}{{ v | fmt_speed }}{% elif col == 'maxHeartrate' %}{{ '{:,.0f}'.format(v) }} bpm{% else %}{{ '{:,.0f}'.format(v) }}{% endif %}{% endmacro %}
 <div class="card" id="changesCard" style="margin:0 0 1.5rem;">
   <div class="card-title">Changes</div>
   {% for c in changes %}

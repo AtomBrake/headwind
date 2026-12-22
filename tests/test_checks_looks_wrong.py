@@ -8,7 +8,9 @@ import pytest
 import database
 from services import checks, sanity, uplift
 from services.checks import looks_wrong as check
+from services import streams as stream_store
 from tests.test_phone_sport_bike import phone  # noqa: F401  (a fixture)
+from tests.test_sanity import track
 from tests.test_uplift import UPLIFT_DAY, add, app, client  # noqa: F401  (a fixture)
 
 
@@ -227,7 +229,121 @@ def test_not_the_athletes_and_answers_there_arent(app):
             checks.answer(d, 'sams', 2, 'looks_wrong', 'shout')
 
 
+# ---------- where a spike is, and leaving it out ----------
+
+def spiky_run(d, aid='spiky', rider=1):
+    """A run like a real one: 102 km/h one second in, and 39 km/h after it, as the GPS settled; the distance never counted it."""
+    act(d, aid, dist=1797, moving=600, elapsed=600, top=28.33, rider=rider)
+    s = track()
+    s['velocity_smooth']['data'][1:3] = [28.33, 10.8]
+    stream_store.save(d, aid, s)
+    sanity.flag(d, aid)
+    return s
+
+
+def test_a_spike_is_found_left_out_and_undone(app):
+    with app.app_context():
+        d = database.get_db()
+        recorded = spiky_run(d)
+        (f,) = checks.findings(d, 'spiky', 1)
+        lw = f['looks_wrong']
+        assert [a['id'] for a in f['answers']] == ['spike', 'keep']           # the fix first
+        assert f['answers'][0]['label'].startswith('Leave out the spike (top speed ')
+        assert [(s['kind'], s['fixable'], [(r['i0'], r['i1']) for r in s['runs']]) for s in lw['spikes']] == [('speed', True, [(1, 2)])]
+        assert 'is 2 readings at the start, 0:01 in' in f['text'] and "it's the GPS jumping" in f['text']   # the apps' words too
+
+        checks.answer(d, 'spiky', 1, 'looks_wrong', 'spike')
+        assert _row(d, 'spiky')['maxSpeed'] == 3.0 and not _row(d, 'spiky')['flagReason'] and _status(d, 'spiky') == ('fixed', 'spike')
+        now = stream_store.load(d, 'spiky')
+        assert now['velocity_smoothRecorded'] == recorded['velocity_smooth'] and max(now['velocity_smooth']['data']) == 3.0
+        assert now['distance'] == recorded['distance'] and _row(d, 'spiky')['distance'] == 1797    # the track as recorded
+        (h,) = checks.history(d, 'spiky')
+        assert h['answer'] == 'spike' and h['can_undo'] and [(x['column'], x['before'], x['after']) for x in h['figures']] == \
+            [('maxSpeed', 28.33, 3.0)]
+        (f,) = checks.findings(d, 'spiky', 1)
+        assert not f['waiting'] and [a['id'] for a in f['answers']] == ['undo']
+
+        checks.answer(d, 'spiky', 1, 'looks_wrong', 'undo')
+        assert _row(d, 'spiky')['maxSpeed'] == 28.33 and stream_store.load(d, 'spiky') == recorded
+        assert _status(d, 'spiky') == ('open', None) and 'top speed of' in _row(d, 'spiky')['flagReason']
+
+
+def test_a_re_import_that_drops_the_recording_cannot_be_undone(app):
+    with app.app_context():
+        d = database.get_db()
+        recorded = spiky_run(d)
+        checks.answer(d, 'spiky', 1, 'looks_wrong', 'spike')
+        stream_store.save(d, 'spiky', {**recorded, 'velocity_smooth': {'data': [3.0] * 600}})     # new streams, no recording kept
+        (h,) = checks.history(d, 'spiky')
+        assert not h['can_undo'] and checks.findings(d, 'spiky', 1) == []
+
+
+def test_a_heart_rate_spike_on_a_ride_is_left_out(app):
+    with app.app_context():
+        d = database.get_db()
+        act(d, 'strap', sport='Ride', dist=7200, moving=1200, elapsed=1200, top=12.0, hr=150, hr_max=243)
+        s = track(n=1200, mps=6.0, hr=150)
+        s['heartrate']['data'][396:400] = [239, 237, 237, 237]
+        stream_store.save(d, 'strap', s)
+        sanity.flag(d, 'strap')
+        (f,) = checks.findings(d, 'strap', 1)
+        assert f['answers'][0]['label'] == 'Leave out the spike (top heart rate 150 bpm)'
+        checks.answer(d, 'strap', 1, 'looks_wrong', 'spike')
+        assert _row(d, 'strap')['maxHeartrate'] == 150 and _status(d, 'strap') == ('fixed', 'spike')
+        (h,) = checks.history(d, 'strap')
+        assert [(x['column'], x['before'], x['after']) for x in h['figures']] == [('maxHeartrate', 243, 150)]
+        assert stream_store.load(d, 'strap')['heartrateRecorded'] == s['heartrate']
+
+
+def test_no_fix_without_streams_or_for_a_stretch(app):
+    """A ride flagged and not fixed without asking (no streams), and a walk ending in a car: where it is, or why not, and no fix."""
+    with app.app_context():
+        d = database.get_db()
+        act(d, 'nostreams', sport='Ride', dist=30000, moving=5400, elapsed=6000, top=60.0)
+        act(d, 'car', sport='Walk', dist=1300, moving=600, elapsed=600, top=21.1)
+        s = track(n=600, mps=1.4)
+        for k, i in enumerate(range(575, 600)):
+            s['velocity_smooth']['data'][i] = 12.5 + k * 0.33
+            s['distance']['data'][i] = s['distance']['data'][i - 1] + 12.5 + k * 0.33
+        stream_store.save(d, 'car', s)
+        for a in ('nostreams', 'car'):
+            sanity.flag(d, a)
+        for a, words in (('nostreams', "There's no recorded speed or track to find where the"), ('car', "that's real movement")):
+            (f,) = checks.findings(d, a, 1)
+            assert 'spike' not in [x['id'] for x in f['answers']] and words in f['text']
+            with pytest.raises(checks.NotWaiting):
+                checks.answer(d, a, 1, 'looks_wrong', 'spike')
+
+
+def test_leaving_out_spikes_from_the_selection_bar(app):
+    with app.app_context():
+        d = database.get_db()
+        spiky_run(d, 'one')
+        spiky_run(d, 'two')
+        act(d, 'other', avg=10.0)
+        sanity.flag(d, 'other')
+        assert 'spike' in [m[0] for m in check.MANY]
+        got = checks.answer_many(d, ['one', 'two', 'other'], 1, 'looks_wrong', 'spike')
+        assert got == {'done': 2, 'not_waiting': 1, 'failed': 0}
+        assert [_status(d, a) for a in ('one', 'two', 'other')] == [('fixed', 'spike'), ('fixed', 'spike'), ('open', None)]
+
+
 # ---------- the page and the dashboard ----------
+
+def test_the_page_says_where_the_spike_is_and_leaves_it_out(app, client):
+    with app.app_context():
+        spiky_run(database.get_db())
+        database.get_db().commit()
+    html = client.get('/activities/spiky').get_data(as_text=True)
+    assert 'is 2 readings at the start, 0:01 in' in html and 'id="spikeSpots"' in html
+    assert 'data-click="showSpan(1, 2, this)"' in html and 'data-answer="spike">Leave out the spike (top speed' in html
+    r = client.post('/activities/spiky/checks/looks_wrong/spike')
+    assert r.status_code == 302
+    html = client.get('/activities/spiky').get_data(as_text=True)
+    assert 'id="changesCard"' in html and 'A spike left out, the recording kept: Top speed' in html
+
+
+
 
 def test_the_page_asks_and_deletes_into_recently_deleted(app, client):
     with app.app_context():
@@ -282,6 +398,16 @@ def test_the_phone_gets_it_first_and_answers_it(phone):
     r = phone.post('/api/v1/activities/gpx/findings/looks_wrong/elapsed', headers=phone.H)
     assert r.status_code == 200 and [a['id'] for a in r.get_json()['findings'][0]['answers']] == ['undo']
     assert phone.post('/api/v1/activities/gpx/findings/looks_wrong/undo', headers=phone.H).status_code == 200
+
+    with phone.app_.app_context():
+        spiky_run(database.get_db())
+        database.get_db().commit()
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] == 14     # nothing the apps can't draw already
+    f = phone.get('/api/v1/activities/spiky', headers=phone.H).get_json()['findings'][0]
+    assert [a['id'] for a in f['answers']] == ['spike', 'keep'] and 'at the start, 0:01 in' in f['text']
+    assert f['looks_wrong']['spikes'][0]['runs'][0]['t'] == 1
+    r = phone.post('/api/v1/activities/spiky/findings/looks_wrong/spike', headers=phone.H, json={})
+    assert r.status_code == 200 and [a['id'] for a in r.get_json()['findings'][0]['answers']] == ['undo']
 
     assert phone.get('/api/v1/activities/avinox', headers=phone.H).get_json()['findings'][0]['answers'] == []
     f = phone.get('/api/v1/activities/avinox?inputs=1', headers=phone.H).get_json()['findings'][0]
