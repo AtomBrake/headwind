@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import threading
@@ -21,7 +22,7 @@ from services import streams as _streams
 bp = Blueprint('friends', __name__)
 
 BATCH = 50
-MAX_IDS = 100        # rides asked for by id in one request (?ids=): a short URL, and an interrupted request loses little
+MAX_IDS = 100        # rides (?ids=) or segments (?segids=) asked for by id in one request: a short URL, and an interrupted request loses little
 NOW_MS = "strftime('%Y-%m-%d %H:%M:%f', 'now')"     # a friend activity's createdAt, to the millisecond: a sync a second after another tells its own apart
 
 def _feed_token():
@@ -109,6 +110,23 @@ def avatar():
                     headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
+def _segment_lines(db, zones, known):
+    """(id, version, line) of each segment a code that shares segments sends: ours, not private, not here only for a race, not one that starts or
+    ends in a privacy zone, and of a family the friend's Headwind knows. The version is a hash of the line, so it changes when anything a
+    friend would get does, and only then: there's nothing to keep up to date here, and a restored backup or a wrong clock can't hide a change."""
+    for s in db.execute('SELECT id, name, startLat, startLng, endLat, endLng, '
+                        "distanceM, elevationGainM, polyline, COALESCE(sport, 'ride') AS family FROM Segment "
+                        "WHERE friendId IS NULL AND COALESCE(challengeOnly, 0) = 0 AND COALESCE(private, 0) = 0"):
+        if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
+            continue                    # one that starts or ends in a privacy zone would say where it is
+        if s['family'] not in known:
+            continue                    # a family the friend's Headwind doesn't have
+        # `sport` is what a friend on a version before 0.7.3 reads: 'run' for anything on foot, else 'ride'. `family` is the whole answer.
+        line = {'type': 'segment', **dict(s), 'sport': 'run' if s['family'] == 'foot' else 'ride'}
+        version = hashlib.sha256(json.dumps(line, sort_keys=True).encode()).hexdigest()[:16]
+        yield s['id'], version, {**line, 'version': version}
+
+
 @bp.route('/api/feed')
 def feed():
     """Token-authenticated NDJSON stream — no session required.
@@ -130,9 +148,11 @@ def feed():
     An activity starting more than a day ahead (sanity.future_start) is in none of it until its date is fixed.
     Nothing inside the rider's privacy zones goes out (services/privacy_zones.py): not a ride's positions or the samples taken there, its start
     point, or a segment that starts or ends in one. Nor a private segment (Segment.private), for any token.
-    Every segment line goes out at every sync (not for ?ids=), so a friend whose feed arrived whole drops one it no longer has
-    (services/segment_sources.forget_unsent). Only the ride and on-foot ones, unless the friend lists the families it knows (?families=ride,foot,
-    swim,...): a Headwind from before there were more would take any other for a ride segment.
+    A friend that also asks ?segments=manifest gets no segment lines with it: the manifest line has 'segments', [id, version] of every one it
+    may have (_segment_lines), and ?segids=<id>,<id>,... then sends just those (no rides, no challenges). One that doesn't ask, on a version
+    before that, gets every segment line at every sync. Either way a friend whose feed arrived whole knows every segment shared with it, and
+    drops one that no longer is (services/segment_sources.forget_unsent). Only the ride and on-foot ones, unless the friend lists the
+    families it knows (?families=ride,foot,swim,...): a Headwind from before there were more would take any other for a ride segment.
     """
     scope = dict(_feed_token())
     owner = _owner()
@@ -141,6 +161,8 @@ def feed():
     rider_name = request.args.get('rider')
     manifest = request.args.get('manifest') == '1'
     ids = [i for i in (request.args.get('ids') or '').split(',') if i][:MAX_IDS] if 'ids' in request.args else None
+    seg_manifest = manifest and request.args.get('segments') == 'manifest'
+    seg_ids = {i for i in request.args['segids'].split(',')[:MAX_IDS] if i} if 'segids' in request.args else None
     known = set((request.args.get('families') or '').split(',')) | {'ride', 'foot'}     # the segment families the friend's Headwind has
 
     def generate():
@@ -159,16 +181,13 @@ def feed():
         yield json.dumps({'type': 'meta', 'name': rider['name'], 'avatar': friend_avatars.version(rider)}) + '\n'
         share_rides = scope['shareActivities']
 
-        if scope['shareSegments'] and ids is None:
-            for s in db.execute('SELECT id, name, startLat, startLng, endLat, endLng, '
-                                "distanceM, elevationGainM, polyline, COALESCE(sport, 'ride') AS family FROM Segment "
-                                "WHERE friendId IS NULL AND COALESCE(challengeOnly, 0) = 0 AND COALESCE(private, 0) = 0"):
-                # `sport` is what a friend on a version before 0.7.3 reads: 'run' for anything on foot, else 'ride'. `family` is the whole answer.
-                if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
-                    continue                    # one that starts or ends in a privacy zone would say where it is
-                if s['family'] not in known:
-                    continue                    # a family the friend's Headwind doesn't have
-                yield json.dumps({'type': 'segment', **dict(s), 'sport': 'run' if s['family'] == 'foot' else 'ride'}) + '\n'
+        if scope['shareSegments'] and ids is None and not seg_manifest:
+            for sid, _, line in _segment_lines(db, zones, known):
+                if seg_ids is None or str(sid) in seg_ids:
+                    yield json.dumps(line) + '\n'
+        if seg_ids is not None:
+            yield json.dumps({'type': 'end'}) + '\n'
+            return
 
         owner_id = rider['id']
         if share_rides and ids is None:
@@ -197,7 +216,10 @@ def feed():
             # Rides no longer shared (Activities unticked): an empty manifest, so they go
             rides = db.execute(f"SELECT id, COALESCE(updatedAt, createdAt, '') FROM Activity WHERE {' AND '.join(where)}", args).fetchall() \
                 if share_rides else []
-            yield json.dumps({'type': 'manifest', 'rides': [[r[0], r[1]] for r in rides]}) + '\n'
+            line = {'type': 'manifest', 'rides': [[r[0], r[1]] for r in rides]}
+            if seg_manifest:                    # an empty list when the code doesn't share segments, so they go
+                line['segments'] = [[sid, v] for sid, v, _ in _segment_lines(db, zones, known)] if scope['shareSegments'] else []
+            yield json.dumps(line) + '\n'
         elif share_rides:
             if ids is not None:
                 where.append('id IN ({})'.format(','.join('?' * len(ids)) or "''"))
@@ -846,6 +868,7 @@ class _Pull:
         self.segments = 0
         self.sent_segments = set()   # the ids there of every segment line: what a complete sync keeps (segment_sources.forget_unsent)
         self.manifest = None     # remote id -> updatedAt, every ride the friend shares (0.7.6 on)
+        self.seg_manifest = None # segment id there -> version, every segment the friend shares; None from a version that sends every line
         self.challenges = set()  # uids of the challenges the friend is in (0.7.20 on)
         self.connects = set()    # rids of the link requests the friend passes on to us (services/connect.py)
         self.complete = False    # the feed said 'end'
@@ -936,6 +959,9 @@ def _read_feed(db, pull, resp):
 
             elif t == 'manifest':
                 pull.manifest = {str(r[0]): r[1] or '' for r in obj.get('rides') or [] if isinstance(r, list) and len(r) == 2}
+                if isinstance(obj.get('segments'), list):
+                    pull.seg_manifest = {r[0]: r[1] for r in obj['segments'] if isinstance(r, list) and len(r) == 2
+                                         and isinstance(r[0], int) and not isinstance(r[0], bool)}
 
             elif t == 'end':
                 pull.complete = True
@@ -1017,9 +1043,24 @@ def _chunks(items, n):
         yield items[i:i + n]
 
 
+def _fetch(db, pull, friend, want, params):
+    """Ask the friend's feed for the ids in want, MAX_IDS at a time (params(ids): the query), storing each as it lands. Stops at the first
+    request that fails or ends early. Returns an error text, or None."""
+    for ids in _chunks(want, MAX_IDS):
+        resp, err = _open_feed(friend, params(ids))
+        if err:
+            return err
+        pull.complete = False
+        err = _read_feed(db, pull, resp)
+        if err or not pull.complete:
+            return err or 'feed ended early'
+    return None
+
+
 def _do_ride_sync(friend_id):
-    """Segments and rides from one friend. From a friend on 0.7.6 or later: the segments and a manifest of every ride they share, then just the
-    rides missing here or changed there, MAX_IDS at a time; a ride they no longer share goes. A friend on an older version gets the old request
+    """Segments and rides from one friend. From a friend on 0.7.6 or later: a manifest of every ride they share, then just the rides missing here
+    or changed there, MAX_IDS at a time; a ride they no longer share goes. The segments the same way, from a friend whose manifest lists them;
+    one on a version before that sends them all, before the manifest. A friend on an older version gets the old request
     and sends the rides that started since the day of the last sync. The sync only counts as done (lastSynced) when everything arrived.
     Returns how many rides are new or changed here (not the ones that came again as they were), and an error text or None."""
     friend = query_db('SELECT * FROM Friend WHERE id=?', [friend_id], one=True)
@@ -1030,7 +1071,7 @@ def _do_ride_sync(friend_id):
     rider = ['rider=' + urllib.parse.quote(friend['riderName'])] if friend['riderName'] else []
     # What a friend before 0.7.6 reads (it ignores manifest=1): trimmed to the date so we don't miss rides added on the same day as last sync
     since = ['since=' + friend['lastSynced'][:10]] if friend['lastSynced'] else []
-    resp, err = _open_feed(friend, rider + since + ['manifest=1', 'families=' + ','.join(sports.SEGMENT_FAMILIES)])
+    resp, err = _open_feed(friend, rider + since + ['manifest=1', 'segments=manifest', 'families=' + ','.join(sports.SEGMENT_FAMILIES)])
     if err:
         return 0, err
 
@@ -1047,9 +1088,18 @@ def _do_ride_sync(friend_id):
         from services import connect
         connect.forget_missing(db, friend_id, pull.connects)           # and a request it no longer passes on was withdrawn
         from services import segment_sources
-        taken = segment_sources.forget_unsent(db, friend_id, pull.sent_segments)    # and a segment it no longer sends, they took back
-        if taken:
-            log.info('Friends sync: %d segments no longer shared by "%s" removed', len(taken), pull.name)
+        if pull.seg_manifest is not None:
+            want = segment_sources.outdated(db, friend_id, pull.seg_manifest)
+            if want:
+                log.info('Friends sync: fetching %d new or changed segments from "%s"', len(want), pull.name)
+            families = ['families=' + ','.join(sports.SEGMENT_FAMILIES)]
+            err = _fetch(db, pull, friend, want, lambda ids: rider + families + ['segids=' + ','.join(map(str, ids))])
+        if not err:
+            # A segment it no longer shares, they took back. After the new ones are in: one they made again, the same under another id, then
+            # keeps its row and its efforts. Not when those didn't all come: the next sync does it.
+            taken = segment_sources.forget_unsent(db, friend_id, pull.sent_segments if pull.seg_manifest is None else pull.seg_manifest)
+            if taken:
+                log.info('Friends sync: %d segments no longer shared by "%s" removed', len(taken), pull.name)
         db.commit()
         prefix = f'f{friend_id}_'
         remote = {prefix + k: u for k, u in pull.manifest.items()}
@@ -1075,17 +1125,9 @@ def _do_ride_sync(friend_id):
                 want.append(aid[len(prefix):])
         db.executemany('UPDATE Activity SET srcUpdatedAt=? WHERE id=?', settle)
         db.commit()
-        if want:
+        if want and not err:                    # the segments stopped part-way: the rides wait for the next sync too
             log.info('Friends sync: fetching %d new or changed activities from "%s"', len(want), pull.name)
-        for ids in _chunks(want, MAX_IDS):
-            resp, err = _open_feed(friend, rider + ['ids='+ ','.join(urllib.parse.quote(i, safe='') for i in ids)])
-            if not err:
-                pull.complete = False
-                err = _read_feed(db, pull, resp)
-                if not err and not pull.complete:
-                    err = 'feed ended early'
-            if err:
-                break
+            err = _fetch(db, pull, friend, want, lambda ids: rider + ['ids=' + ','.join(urllib.parse.quote(i, safe='') for i in ids)])
 
     log.info('Friends sync: received %d activities (%d new, %d changed), %d segments from "%s"',
              len(pull.rides), pull.new, pull.changed, pull.segments, pull.name)

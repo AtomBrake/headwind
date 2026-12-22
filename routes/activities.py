@@ -340,6 +340,10 @@ def detail(rid):
     checks_page = None if friend else {'open': [f for f in _checks.findings(get_db(), activity['id'], activity['riderId'], web=True, inputs=True)
                                                 if f['waiting']],
                                        'changes': _checks.history(get_db(), activity['id'])}
+    if charts['elevation'] and checks_page and any(f['kind'] == 'climb' for f in checks_page['open']):
+        ground = (streams.get('altitudeGround') or {}).get('data') or []       # drawn beside the recording while the climb waits
+        if len(ground) == len((streams.get('altitude') or {}).get('data') or []):
+            charts['ground'] = _stream_series(streams, 'altitudeGround', transform=lambda v: round(units.elev(v)))
     uplift_page = None if friend else _uplift.page(get_db(), activity, streams)
     if uplift_page:                                     # asked in To check while it waits: the card further down is for the rest
         uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])

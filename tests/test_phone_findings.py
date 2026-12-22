@@ -120,3 +120,46 @@ def test_unknown_kinds_answers_and_activities_are_404(phone, flagged):
     assert _answer(phone, 's', 'delete').status_code == 404
     assert _answer(phone, 'nope', 'keep').status_code == 404
     assert phone.post('/api/v1/activities/s/findings/climb/keep').status_code == 401                   # the device token is needed
+
+
+def _page(phone, rid):
+    """The activity page's HTML and its page data, as its owner sees it."""
+    import json
+    import re
+
+    from services import credentials
+    web = phone.app_.test_client()
+    with phone.app_.app_context():
+        av = credentials.auth_version()
+    with web.session_transaction() as sess:
+        sess['logged_in'], sess['av'] = True, av
+    html = web.get(f'/activities/{rid}').get_data(as_text=True)
+    return html, json.loads(re.search(r'id="rideData">(.*?)</script>', html, re.S).group(1))
+
+
+def test_the_page_shows_each_stretch_on_the_map_and_the_ground_on_the_chart_while_it_waits(phone, flagged):
+    html, data = _page(phone, 's')
+    st = flagged['stretches'][0]
+    assert f'showStretch({st["start_m"]}, {st["end_m"]}, this)' in html
+    ground, elevation_ = data['charts']['ground'], data['charts']['elevation']
+    assert ground['idx'] == elevation_['idx'] and max(elevation_['values']) > max(ground['values'])
+    assert 'key-ground' in html
+    _answer(phone, 's', 'stretches')
+    html, data = _page(phone, 's')
+    assert not data['charts'].get('ground') and 'showStretch(' not in html and 'key-ground' not in html
+
+
+@pytest.mark.parametrize('figures, first', [
+    ({}, 'stretches'),
+    ({'patched_gain_m': 278.0, 'ground_gain_m': 33.0}, 'ground'),
+    ({'patched_loss_m': 278.0, 'ground_loss_m': 33.0}, 'ground'),
+    ({'patched_gain_m': 278.0, 'ground_gain_m': 250.0}, 'stretches'),
+])
+def test_the_grounds_heights_are_suggested_first_when_fixing_the_stretches_leaves_the_climb_far_out(phone, flagged, figures, first):
+    from services import checks
+    with phone.app_.app_context():
+        d = database.get_db()
+        checks.save_detail(d, 's', 'climb', {**{k: v for k, v in flagged.items() if k != 'status'}, **figures})
+        d.commit()
+    answers = [a['id'] for a in _detail(phone, 's')['findings'][0]['answers']]
+    assert answers[0] == first and sorted(answers) == ['ground', 'keep', 'stretches'] and answers[-1] == 'keep'
