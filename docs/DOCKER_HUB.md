@@ -43,7 +43,7 @@ docker compose up -d
 docker logs headwind 2>&1 | grep -A3 "generated one"
 ```
 
-Open **http://localhost:5001** and sign in as `admin` with the password the log printed. It's printed only once. A setup wizard then asks you to choose your own password, pick your units and, if you like, connect Garmin and Home Assistant.
+Open **http://localhost:5001** and sign in as `admin` with the password the log printed. It's printed only once. A setup wizard then asks you to choose your username (from your name) and, if you like, your own password, pick your units and, if you like, connect Garmin and Home Assistant.
 
 Or with `docker run`:
 
@@ -88,7 +88,7 @@ You only need these if you want to change the defaults. Everything else, includi
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | `/data/bike.db` | Where the database lives. |
-| `APP_USERNAME` | `admin` | Login username. |
+| `APP_USERNAME` | `admin` | The first login's username. The setup wizard replaces it with yours; set it here only to choose it before the first start. |
 | `APP_PASSWORD` | generated | Login password. If you leave it blank, Headwind generates one and prints it once in the log. |
 | `SECRET_KEY` | generated | The key that signs sessions. If you leave it blank, Headwind generates one and keeps it in `/data`. |
 | `TZ` | UTC | Default time zone. You can override it in the app. |

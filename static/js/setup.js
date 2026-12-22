@@ -272,3 +272,28 @@ if (document.getElementById('haUrl')) {
   document.getElementById('haWeatherSearch').oninput = haRenderWeatherEnts;
   document.getElementById('haWeatherPickerClose').onclick = () => haCloseOverlay('haWeatherPicker');
 }
+
+// Step 1: the Username field follows the name as it's typed, until it's changed by hand (or it started with the operator's own).
+// usernameFromName is services/credentials.username_from_name.
+function usernameFromName(name) {
+  var out = '';
+  Array.from(name.toLowerCase().normalize('NFKD')).forEach(function (c) {
+    if (/\p{M}/u.test(c)) {
+      if (!(out && /[\x00-\x7f]$/.test(out))) out += c;
+    } else if (/[\p{L}\p{N}._-]/u.test(c)) {
+      out += c;
+    }
+  });
+  return out.normalize('NFC').replace(/^[._-]+|[._-]+$/g, '');
+}
+var usernameFollows = (function () {
+  var u = document.getElementById('setupUsername'), n = document.getElementById('setupName');
+  return !!u && (u.value === '' || u.value === usernameFromName(n ? n.value : ''));
+})();
+function nameTyped() {
+  var u = document.getElementById('setupUsername');
+  if (u && usernameFollows) u.value = usernameFromName(document.getElementById('setupName').value);
+}
+function usernameTyped() {
+  usernameFollows = document.getElementById('setupUsername').value === '';
+}

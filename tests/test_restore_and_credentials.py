@@ -314,9 +314,9 @@ def test_setup_wizard_offers_an_own_password_only_while_the_generated_one_is_in_
     assert 'at least 10 characters' in r.get_data(as_text=True) and credentials.check('admin', pw)
     with a.app_context():
         assert database.query_db('SELECT COUNT(*) FROM Rider', one=True)[0] == 0      # nothing half-done
-    r = c.post('/setup', data={'riders[]': 'Alex', 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
+    r = c.post('/setup', data={'riders[]': 'Alex', 'username': 'alex', 'newPassword': 'my-own-password', 'confirmPassword': 'my-own-password'})
     assert r.headers['Location'].endswith('/setup?step=2')
-    assert credentials.check('admin', 'my-own-password') and not credentials.admin_login().generated
+    assert credentials.check('alex', 'my-own-password') and not credentials.admin_login().generated
     assert c.get('/setup?step=2').status_code == 200        # still signed in
 
 

@@ -287,6 +287,12 @@
     {% endfor %}
   </div>
 
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+  <div class="flash flash-{{ category }}">{{ message }}</div>
+  {% endfor %}
+  {% endwith %}
+
   {% if step == '1' %}
   <div class="step-label">Step 1 of 6 — You</div>
 
@@ -317,14 +323,33 @@
         <input
           type="text"
           name="riders[]"
+          id="setupName"
           required
           autofocus
           placeholder="e.g. Alex"
-          autocomplete="off">
+          autocomplete="off"
+          value="{{ typed_name }}"
+          data-input="nameTyped()">
       </div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0.3rem 0 0;">
         You can connect Garmin for automatic sync, or import activities from FIT, GPX or TCX files — or both.
       </p>
+    </div>
+
+    <!-- The username they'll sign in with, in place of admin -->
+    <div style="margin:1.25rem 0;">
+      <div class="section-label">Your username</div>
+      <p style="font-size:0.75rem; color:var(--text-muted); margin:0 0 0.5rem;">
+        You signed in as <strong style="color:var(--text);">{{ signed_in_as }}</strong>. This is the username you'll sign in with from
+        now on: it starts as your name, and you can change it here or later under Settings.
+      </p>
+      {% if username_error %}
+      <div class="flash flash-error">{{ username_error }}</div>
+      {% endif %}
+      <div class="rider-row">
+        <input type="text" name="username" id="setupUsername" required autocomplete="username" autocapitalize="none"
+               spellcheck="false" placeholder="Username" value="{{ username_value }}" data-input="usernameTyped()">
+      </div>
     </div>
 
     {% if generated_login %}
@@ -334,8 +359,8 @@
         Your password <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span>
       </div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0 0 0.5rem;">
-        You signed in with a generated password. Choose your own here (at least {{ min_password }} characters), or later
-        under Settings. Headwind keeps only a hash of it.
+        You signed in with a generated password. Choose your own here (at least {{ min_password }} characters), or keep it and change it
+        later under Settings. Headwind keeps only a hash of it.
       </p>
       {% if password_error %}
       <div class="flash flash-error">{{ password_error }}</div>
@@ -349,6 +374,8 @@
                placeholder="Confirm password">
       </div>
     </div>
+    {% elif password_error %}
+    <div class="flash flash-error">{{ password_error }}</div>
     {% endif %}
     <button type="submit" class="btn btn-primary submit-btn">Continue →</button>
   </form>

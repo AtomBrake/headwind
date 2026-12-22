@@ -61,7 +61,7 @@ Open **http://localhost:5001**. On the first start Headwind generates a random s
 docker logs headwind 2>&1 | grep -A3 "generated one"
 ```
 
-Sign in with `admin` and that password, then choose your own (at least 10 characters) in the setup wizard or under **Settings**; the generated one stops working then. Headwind keeps only a hash of the password, so it can't show it to you again. To choose your own credentials instead, copy `.env.example` to `.env` and set `SECRET_KEY`, `APP_USERNAME` and `APP_PASSWORD` *before* the first `docker compose up`.
+Sign in with `admin` and that password. The setup wizard then asks for your own username (it starts as your name, lower-case with no spaces) and, if you like, your own password (at least 10 characters); you can change either later under **Settings**. The generated password stops working once you choose your own, and `admin` once you have your username: update your browser's saved login. Headwind keeps only a hash of the password, so it can't show it to you again. To choose your own credentials instead, copy `.env.example` to `.env` and set `SECRET_KEY`, `APP_USERNAME` and `APP_PASSWORD` *before* the first `docker compose up`: the wizard then offers your `APP_USERNAME` as it is.
 
 Data lives in `./data` (database, avatars, food photos, the saved login) and `./garmin_tokens`, next to your `docker-compose.yml`, so it survives restarts and upgrades.
 

@@ -129,7 +129,7 @@ docker compose up -d
 docker logs headwind 2>&1 | grep -A3 "generated one"
 ```
 
-Open **http://localhost:5001** and sign in as `admin` with the password the log printed. It's printed only once. A setup wizard then asks you to choose your own password and your units and, if you like, to connect Garmin and Home Assistant. To update, run `docker compose pull && docker compose up -d`.
+Open **http://localhost:5001** and sign in as `admin` with the password the log printed. It's printed only once. A setup wizard then asks you to choose your username (from your name) and, if you like, your own password, then your units and, if you like, to connect Garmin and Home Assistant. To update, run `docker compose pull && docker compose up -d`.
 
 [Install](docs/INSTALL.md) has the rest: each platform, Docker Desktop without Compose, which image tag to run, and a second Headwind for someone else. Coming from the original Headwind or the old Windows app? See [Moving to Headwind](docs/MOVING.md).
 
