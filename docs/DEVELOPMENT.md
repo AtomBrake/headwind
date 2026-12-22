@@ -26,7 +26,7 @@ Other smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `
   docker run --rm -v "$PWD":/src -w /src python:3.14-slim sh -c "pip install -q pip-tools && pip-compile --upgrade --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.lock requirements.txt"
   ```
   Leave out `--upgrade` to keep the current pins and only add what `requirements.txt` changed. CI runs `pip-audit` against the lock on every push.
-- **Branches and releases:** work lands on `dev`, which builds the `:dev` image at each push; `main` holds only released code, and moves only when a release is cut from `dev` (`scripts/release.py`). Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable.
+- **Branches and releases:** work lands on `dev`, which builds the `:dev` image at each push (not one that only changes files the image leaves out, such as `docs/`, `ios/` and `CHANGELOG.md`); `main` holds only released code, and moves only when a release is cut from `dev` (`scripts/release.py`). Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable.
 - Contributions are welcome — open an issue first for anything big. Pull requests go against `dev`, not `main`. Please include a test or a smoke check with behaviour changes.
 
 ## From source

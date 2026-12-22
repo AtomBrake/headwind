@@ -41,7 +41,7 @@ which runs the tests and a smoke test of the image first. `scripts/image_tags.py
 | `:1`, `:1.0` | The newest stable of that major or minor version. | The same. A fix to an older line moves only its own `:1.0`. |
 | `:beta` | The newest release, beta or stable, so nobody on it is left behind once a stable comes out. | Any `v*` tag that's the newest of all. |
 | `:<version>` | That one release. | Its `v*` tag. |
-| `:dev` | What's coming in the next release. It can break. | Each push to `dev`. |
+| `:dev` | What's coming in the next release. It can break. | Each push to `dev`, unless it only changes files the image leaves out, such as `docs/`, `ios/` and `CHANGELOG.md` (`paths-ignore` in `docker.yml`). |
 | `:sha-<commit>` | One `dev` build. | The same. |
 
 The image's labels (`org.opencontainers.image.version`, `.revision`, `.source`) say the version (or `dev`), the commit and this repository.
