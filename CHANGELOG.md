@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0-beta.3] - 2026-12-22
 
 **The main changes**
 - **Activities done with friends:** found from the GPS tracks, named on the activity's page and in the lists, with both tracks on one map and a side-by-side comparison.
