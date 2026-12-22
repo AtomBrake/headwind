@@ -84,22 +84,31 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      # The tags from scripts/image_tags.py. The same tags go to both registries: Docker Hub is where Docker Desktop's search looks.
+      # The tags from scripts/image_tags.py. Both registries get the same, except that a dev build's :sha-<commit> goes to ghcr.io only:
+      # Docker Hub is where Docker Desktop's search looks, and its list of tags is for choosing a version.
       # The labels (org.opencontainers.image.version, .revision, .source) come from the ref: the version for a tag, dev for the branch.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
         with:
-          images: |
-            ghcr.io/${{ github.repository }}
-            docker.io/atombrake/headwind
+          images: ghcr.io/${{ github.repository }}
           flavor: latest=false
           tags: ${{ steps.which.outputs.tags }}
+      # skipped with no tags for it (a manual run on a branch): given none, the action would tag the image with the branch's name
+      - id: hub
+        if: steps.which.outputs.hub_tags != ''
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: docker.io/atombrake/headwind
+          flavor: latest=false
+          tags: ${{ steps.which.outputs.hub_tags }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: |
+            ${{ steps.meta.outputs.tags }}
+            ${{ steps.hub.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           pull: true
           build-args: |

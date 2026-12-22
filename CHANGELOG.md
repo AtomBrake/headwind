@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **Docker Hub lists only versions, `beta` and `dev`.** The image of each single `dev` commit (`:sha-<commit>`) is now published to `ghcr.io` only.
+
 ## [1.0.0-beta.3] - 2026-12-22
 
 **The main changes**

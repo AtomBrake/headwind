@@ -35,6 +35,23 @@ def test_dev_gets_dev_and_its_commit():
     assert tags('refs/heads/some-branch') == ('dev', ['type=sha'])
 
 
+def test_docker_hub_gets_every_tag_but_the_commits(tmp_path, monkeypatch, capsys):
+    out = tmp_path / 'out'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(out))
+
+    def written(ref):
+        out.write_text('', encoding='utf-8')
+        image_tags.main([ref])
+        return out.read_text(encoding='utf-8')
+
+    assert written('refs/heads/dev') == ('kind=dev\ntags<<EOF_TAGS\ntype=raw,value=dev\ntype=sha\nEOF_TAGS\n'
+                                         'hub_tags<<EOF_TAGS\ntype=raw,value=dev\nEOF_TAGS\n')
+    assert written('refs/heads/some-branch').endswith('hub_tags<<EOF_TAGS\nEOF_TAGS\n')      # none, so docker.yml skips Docker Hub
+    release_lines = 'type=raw,value=1.0.0-beta.1\ntype=raw,value=beta\n'
+    assert written('refs/tags/v1.0.0-beta.1') == (f'kind=release\ntags<<EOF_TAGS\n{release_lines}EOF_TAGS\n'
+                                                  f'hub_tags<<EOF_TAGS\n{release_lines}EOF_TAGS\n')
+
+
 def test_a_beta_gets_beta_while_its_the_newest():
     assert values('refs/tags/v1.0.0-beta.2', ['v1.0.0-beta.1']) == ['1.0.0-beta.2', 'beta']
     assert values('refs/tags/v1.0.0-beta.2', ['v1.0.0-beta.1', 'v1.0.0-beta.10']) == ['1.0.0-beta.2']      # built again after a newer one
