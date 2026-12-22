@@ -6,8 +6,10 @@ that it's a job for the worker (KIND, services/jobs.py): deleting, a new type or
 rewrite its recording, so hundreds would keep the page waiting for minutes on a small machine. The pill at the top of every page
 (routes/tasks.background) and the Tasks page say how far it has got, then what it did, in the words the page would have said.
 
-Each activity is committed on its own either way, so a sync can write between two of them, and one cut short keeps what it did. One such job
-runs at a time, and not while an import or a restore does: both write the same activities."""
+Each activity is committed on its own either way, so a sync can write between two of them, and one cut short keeps what it did. They're
+made one at a time, in the order they were asked for, and take turns with imports and restores, which write the same activities
+(jobs.IN_TURN)."""
+import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
@@ -26,35 +28,37 @@ def n_text(n):
     return f"{n:,} activit{'y' if n == 1 else 'ies'}"
 
 
-def busy(db):
-    """Why one can't start now, or None."""
-    from services import import_folder, recently_deleted
-    if jobs.active(db, KIND):
-        return 'Another change to many activities is still being made: try this one again when it has finished.'
-    if jobs.active(db, ('import', import_folder.HOLD)):
-        return 'An import is running: try this again when it has finished.'
-    if jobs.active(db, recently_deleted.RESTORE_JOB):
-        return 'Deleted activities are being restored: try this again when they have been.'
-    return None
+WAITS_FOR = {'import': 'the import', 'import_folder': 'the import folder', 'bin_restore': 'the restore', KIND: 'a change to many activities'}
+
+
+def waits_for(db, job_id=None):
+    """In words, what a queued job that takes its turn (jobs.IN_TURN) waits for, or None. job_id: see jobs.ahead."""
+    return WAITS_FOR.get(jobs.ahead(db, job_id))
+
+
+def _overlaps(db, ids):
+    """Whether a change still to be made has any of these activities: a later one to them has to come after it, however few they are."""
+    ids = set(ids)
+    return any(ids & set(json.loads(r[0])['args']['ids'])
+               for r in db.execute("SELECT args FROM Job WHERE kind=? AND state IN ('queued', 'running')", [KIND]))
 
 
 def submit(db, what, args, label, back, slow=True):
-    """Make a change (what: one of DO's, args its own, with 'ids') now, or queue it when it's slow and there are more than INLINE. label: what it's
-    doing, in words ("Deleting 40 activities"); back: the page to return to when it's done. Returns (text, flash category). Raises ValueError
+    """Make a change (what: one of DO's, args its own, with 'ids') now, or queue it when it's slow and there are more than INLINE (or one
+    still to be made has any of the same activities: it goes after that). label: what it's doing, in words ("Deleting 40 activities"); back: the page to return to when it's done. Returns (text, flash category). Raises ValueError
     for args the change can't take, before anything is queued."""
-    from services import import_folder, recently_deleted
     args = {**args, 'ids': list(dict.fromkeys(args['ids']))[:MAX_IDS]}
     if what == 'list':
         from services import bulk
         bulk.check(**{k: v for k, v in args.items() if k not in ('ids', 'how')})
-    if not slow or len(args['ids']) <= INLINE:
+    if (not slow or len(args['ids']) <= INLINE) and not _overlaps(db, args['ids']):
         return DO[what](db, args, None)
     db.commit()                                         # so enqueue commits the job
-    also = ('import', import_folder.HOLD, recently_deleted.RESTORE_JOB)
-    if jobs.enqueue(db, KIND, {'what': what, 'args': args, 'label': label, 'back': back}, also=also) is None:
-        return busy(db) or 'Something else was changing activities: try this again.', 'error'
-    return (f"{label}. It's done in the background, so you can leave this page: the top of every page shows how far it has got, and what was "
-            'done once it has finished.'), 'success'
+    after = waits_for(db)
+    jobs.enqueue(db, KIND, {'what': what, 'args': args, 'label': label, 'back': back}, once=False)
+    start = f"It's done in the background{f', once {after} has finished' if after else ''}"
+    return (f'{label}. {start}, so you can leave this page: the top of every page shows how far it has got, and what was done once it has '
+            'finished.'), 'success'
 
 
 @jobs.handler(KIND)
@@ -211,28 +215,36 @@ DO = {'list': _list, 'check': _check, 'climb': _climb, 'garmin': _garmin}
 
 # ---------- what the pages show ----------
 
-def view(db):
-    """The newest one, for the pill and the Tasks page: {'id', 'state' ('running' | 'done' | 'failed'), 'label', 'done', 'total', 'text' (what it
-    did, or why it stopped), 'category', 'back', 'seen'}; None when there's none, or it finished over a day ago."""
-    job = jobs.last(db, KIND)
-    if not job:
-        return None
+def views(db):
+    """Those to show, oldest first: running, waiting their turn, and finished in the last day. Each {'id', 'state' ('running' | 'waiting' | 'done' |
+    'failed'), 'label', 'done', 'total', 'text' (what it did, why it stopped, or what it waits for), 'category', 'back', 'seen', 'finishedAt'}."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).isoformat(timespec='seconds')
+    ids = db.execute("SELECT id FROM Job WHERE kind=? AND (state IN ('queued', 'running') OR finishedAt >= ?) ORDER BY id", [KIND, since]).fetchall()
+    return [_view(db, jobs.get(db, r[0])) for r in ids]
+
+
+def view(db, job_id):
+    return next((v for v in views(db) if v['id'] == job_id), None)
+
+
+def _view(db, job):
     a, p = job['args'], job['progress'] or {}
     total = p.get('total', len(a['args']['ids']))
     out = {'id': job['id'], 'state': 'running', 'label': a['label'], 'done': p.get('done', 0), 'total': total, 'text': None, 'category': None,
            'back': a['back'], 'seen': bool(p.get('seen')), 'finishedAt': job['finishedAt']}
-    if job['state'] in ('queued', 'running'):
+    if job['state'] == 'queued':
+        after = waits_for(db, job['id'])                # None: next, within a second
+        return {**out, 'state': 'waiting', 'text': f'waiting for {after}'} if after else out
+    if job['state'] == 'running':
         return out
-    if (job['finishedAt'] or '') < (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).isoformat(timespec='seconds'):
-        return None
     if job['state'] == 'failed':
         return {**out, 'state': 'failed', 'category': 'error',
                 'text': f"{a['label']} stopped after about {out['done']:,} of {total:,}: {job['error']}. What it had done is kept; do it again for the rest."}
     return {**out, 'state': 'done', 'text': p.get('text') or f"{a['label']}: done.", 'category': p.get('category') or 'success'}
 
 
-def seen(db, job_id=None):
+def seen(db, job_id):
     """Its outcome has been read (or dismissed): the pill stops offering it. Commits."""
-    v = view(db)
-    if v and v['state'] != 'running' and job_id in (None, v['id']):
-        jobs.progress(db, v['id'], seen=True)
+    v = view(db, job_id)
+    if v and v['state'] in ('done', 'failed'):
+        jobs.progress(db, job_id, seen=True)

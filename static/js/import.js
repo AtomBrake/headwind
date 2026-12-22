@@ -64,18 +64,20 @@ async function importAgain(riderId, btn) {
   if (!d.job) return;
   uploadBtn.disabled = true;
   document.getElementById('progressCard').style.display = 'block';
-  watch(d.job);
+  watch(d.job, d.waiting);
 })();
 
 // {job} from the server: follow it to the end. {error}: say so.
 async function follow(resp) {
   let d;
   try { d = await resp.json(); } catch { d = { error: 'Could not start the import (' + resp.status + ')' }; }
-  if (d.job) watch(d.job);
+  if (d.job) watch(d.job, d.waiting);
   else handleEvent(d);
 }
 
-function watch(id) {
+// waiting: what it waits its turn behind, in words, if anything (services/bulk_jobs.waits_for)
+function watch(id, waiting) {
+  if (waiting) document.getElementById('progressLabel').textContent = `Waiting for ${waiting} to finish. You can leave this page.`;
   let said = false;
   followJob(id, d => { said = said || !!d.error; handleEvent(d); }, (state, error) => {
     if (state === 'lost') return handleEvent({ error: 'Lost touch with Headwind: the import goes on there. Reload to see how it\'s getting on.' });

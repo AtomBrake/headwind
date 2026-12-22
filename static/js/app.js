@@ -269,7 +269,8 @@ function fmtMonth(ym) {
   function dismiss(id, pill) {
     pill.remove();
     fetch('/tasks/background/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                                         body: new URLSearchParams({ id: id }) }).catch(function () {});
+                                         body: new URLSearchParams({ id: id }) })
+      .then(function () { if (id.indexOf('bulk:') === 0) poll(); }).catch(function () {});       // the next one finished, if any
   }
   function poll() {
     fetch('/tasks/background').then(function (r) { return r.json(); }).then(function (d) {

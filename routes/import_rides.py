@@ -130,11 +130,11 @@ def deleted_resolve(act_id, choice):
             # server's timeout and stop part-way
             if not ids:
                 pass
-            elif jobs.enqueue(db, recently_deleted.RESTORE_JOB, {'ids': ids}, also=(bulk_jobs.KIND,)):
-                flash(f'Restoring {len(ids)} activit{"y" if len(ids) == 1 else "ies"}. You can leave this page.', 'success')
+            elif job := jobs.enqueue(db, recently_deleted.RESTORE_JOB, {'ids': ids}):
+                after = bulk_jobs.waits_for(db, job)
+                flash(f'Restoring {bulk_jobs.n_text(len(ids))}{f", once {after} has finished" if after else ""}. You can leave this page.', 'success')
             else:
-                flash('Many activities are being changed: try this when that has finished.' if jobs.active(db, bulk_jobs.KIND) else
-                      'Already restoring another bunch: try this one when that has finished.', 'error')
+                flash('Already restoring another bunch: try this one when that has finished.', 'error')
         elif choice == 'empty':
             recently_deleted.empty(db, ids, current_app.config['DATABASE'])
             db.commit()
@@ -188,7 +188,8 @@ def deleted_restoring():
     if not job:
         return jsonify({'state': 'done'})
     p = job['progress'] or {}
-    return jsonify({'state': 'running', 'progress': f"{p['done']:,} of {p['total']:,}" if 'total' in p else 'starting'})
+    after = _waiting(job).get('waiting')
+    return jsonify({'state': 'running', 'progress': f"{p['done']:,} of {p['total']:,}" if 'total' in p else f'waiting for {after}' if after else 'starting'})
 
 
 @bp.route('/import/segment-choice/<which>/<choice>', methods=['POST'])
@@ -301,12 +302,18 @@ def import_again(rider_id):
 
 def _queue(args):
     from services import import_folder
-    job = jobs.enqueue(get_db(), 'import', args, also=(import_folder.HOLD, bulk_jobs.KIND))     # nor while the import folder's files are being read
+    job = jobs.enqueue(get_db(), 'import', args, also=(import_folder.HOLD,))     # nor while the import folder's files are being read
     if job is None:                                     # another got in first
         if args.get('upload'):
             _unlink(args['upload'])
         return jsonify(error=_busy(get_db()) or 'An import is already running')
-    return jsonify(job=job)
+    return jsonify(job=job, **_waiting(jobs.get(get_db(), job)))
+
+
+def _waiting(job):
+    """{'waiting': what a queued job waits its turn behind, in words}, or {} when it isn't waiting."""
+    after = bulk_jobs.waits_for(get_db(), job['id']) if job['state'] == 'queued' else None
+    return {'waiting': after} if after else {}
 
 
 def _active(db):
@@ -314,15 +321,13 @@ def _active(db):
 
 
 def _busy(db):
-    """Why an import can't start now, or None: one from this page under way, or the import folder's files being read (Watcher.run),
-    or a change being made to many activities."""
+    """Why an import can't start now, or None: one from this page under way, or the import folder's files being read (Watcher.run).
+    One waits its turn behind a change to many activities or a restore (jobs.IN_TURN)."""
     from services import import_folder
     if _active(db):
         return 'An import is already running'
     if jobs.active(db, import_folder.HOLD):
         return 'Files from the import folder are being imported: try again in a minute'
-    if jobs.active(db, bulk_jobs.KIND):
-        return 'Many activities are being changed: try again when that has finished'
     return None
 
 
@@ -480,7 +485,7 @@ def status():
     """{job} of the import still running after the page was left, or of one that finished while nobody was watching, shown once; {} when
     there is neither. The page follows it as it does one it started."""
     job = _latest(get_db())
-    return jsonify(job=job['id']) if job else jsonify({})
+    return jsonify(job=job['id'], **_waiting(job)) if job else jsonify({})
 
 
 @bp.route('/import/progress')
@@ -492,7 +497,7 @@ def progress():
     state = {k: v for k, v in (job['progress'] or {}).items() if k != 'delivered'}
     if job['state'] == 'failed' and not state.get('error'):
         state['error'] = job['error']                   # cut short by a restart (jobs.fail_orphans), or failed before it said why
-    return dict(state, running=job['state'] in ('queued', 'running'))
+    return dict(state, running=job['state'] in ('queued', 'running'), **_waiting(job))
 
 
 @bp.route('/import/progress/dismiss', methods=['POST'])

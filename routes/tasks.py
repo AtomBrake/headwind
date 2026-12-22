@@ -170,10 +170,30 @@ def troubleshooting_copy_delete():
     return redirect(url_for('tasks.index') + '#copy')
 
 
+def _bulk_items(db):
+    """The changes to many activities, in two pills at most, as the header has no room for one each: the one being made (or next), with how
+    many wait behind it, and a finished one (one that failed first), with how many more there are to read once it's opened or dismissed."""
+    many = [m for m in bulk_jobs.views(db) if not m['seen']]
+    going = [m for m in many if m['state'] in ('running', 'waiting')]
+    over = sorted((m for m in many if m not in going), key=lambda m: m['state'] != 'failed')
+    items = []
+    if going:
+        m, rest = going[0], len(going) - 1
+        items.append({'id': f"bulk:{m['id']}", 'state': 'running', 'url': url_for('tasks.index'),
+                      'text': f"{m['label']} · " + (f"{m['done']:,} / {m['total']:,}" if m['state'] == 'running' else m['text'])
+                      + (f' · {rest} more waiting' if rest else ''),
+                      'pct': round(100 * m['done'] / m['total']) if m['total'] else None})
+    if over:
+        m, rest = over[0], len(over) - 1
+        items.append({'id': f"bulk:{m['id']}", 'state': m['state'], 'url': url_for('tasks.bulk_done', job_id=m['id']), 'pct': None,
+                      'text': (f'(1 of {rest + 1}) ' if rest else '') + ('✓ ' if m['state'] == 'done' else '') + m['text']})
+    return items
+
+
 @bp.route('/tasks/background')
 def background():
     """What the pill at the top of every page shows (templates/base.html): an import started on the Import page, and the files being made
-    to download (services/downloads.py) and a change to many activities (services/bulk_jobs.py), while they run and until their outcome is dismissed; and a long background run (services/tasks.progress)
+    to download (services/downloads.py) and the changes to many activities (services/bulk_jobs.py), while they run and until their outcome is dismissed; and a long background run (services/tasks.progress)
     while it runs."""
     from routes import import_rides
     from services import downloads
@@ -183,19 +203,14 @@ def background():
         state = 'failed' if imp.get('error') else 'running' if imp['running'] else 'done'
         items.append({'id': 'import', 'state': state, 'url': url_for('import_rides.index'),
                       'text': f"Import failed: {imp['error']}" if state == 'failed'
-                      else (f"Importing {imp.get('done') or 0} / {imp['total']}" if imp.get('total') else 'Importing…') if state == 'running'
+                      else (f"Importing {imp.get('done') or 0} / {imp['total']}" if imp.get('total') else f"Import · waiting for {imp['waiting']}" if imp.get('waiting')
+                            else 'Importing…') if state == 'running'
                       else f"✓ Import done · {imp.get('imported') or 0} imported",
                       'pct': round((imp.get('done') or 0) / imp['total'] * 100) if state == 'running' and imp.get('total') else None})
     for r in get_db().execute("SELECT label, done, total FROM TaskLog WHERE status='running' AND total IS NOT NULL ORDER BY id"):
         items.append({'id': 'task', 'state': 'running', 'url': url_for('tasks.index'),      # a long run's progress (services/tasks.progress)
                       'text': f"{r['label']} · {r['done'] or 0:,} / {r['total']:,}", 'pct': round(100 * (r['done'] or 0) / r['total']) if r['total'] else 0})
-    many = bulk_jobs.view(get_db())
-    if many and not many['seen']:
-        done, total = many['done'], many['total']
-        items.append({'id': 'bulk', 'state': many['state'], 'text': f"{many['label']} · {done:,} / {total:,}" if many['state'] == 'running'
-                      else f"✓ {many['text']}" if many['state'] == 'done' else many['text'],
-                      'url': url_for('tasks.index') if many['state'] == 'running' else url_for('tasks.bulk_done', job_id=many['id']),
-                      'pct': round(100 * done / total) if many['state'] == 'running' and total else None})
+    items += _bulk_items(get_db())
     for kind, d in downloads.notices().items():
         state = {'ready': 'done'}.get(d['state'], d['state'])
         items.append({'id': f'download:{kind}', 'state': state, 'url': d['url'] if state == 'done' else d['page'] if state == 'running' else url_for('tasks.index'),
@@ -210,8 +225,8 @@ def background():
 def bulk_done(job_id):
     """Where the pill of a finished change to many activities goes: the page it was started from, saying what was done as that page would have."""
     db = get_db()
-    many = bulk_jobs.view(db)
-    if not many or many['id'] != job_id or many['state'] == 'running':
+    many = bulk_jobs.view(db, job_id)
+    if not many or many['state'] in ('running', 'waiting'):
         return redirect(url_for('tasks.index'))
     bulk_jobs.seen(db, job_id)
     flash(many['text'], many['category'])
@@ -225,8 +240,8 @@ def background_dismiss():
     item = request.form.get('id') or ''
     if item == 'import':
         import_rides.dismiss()
-    elif item == 'bulk':
-        bulk_jobs.seen(get_db())
+    elif item.startswith('bulk:') and item[5:].isdigit():
+        bulk_jobs.seen(get_db(), int(item[5:]))
     elif item.startswith('download:'):
         downloads.dismiss(item.split(':', 1)[1])
     return jsonify(ok=True)
