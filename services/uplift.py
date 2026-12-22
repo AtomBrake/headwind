@@ -372,6 +372,16 @@ def refresh(db, act_id, fresh=None):
     _write(db, act_id, _figures(raw, shares(stream_store.load(db, act_id), spans)), upliftRaw=json.dumps(raw))
 
 
+def put_top_speed(db, act_id, top, streams):
+    """A top speed put right in an uplift day's recording (services/max_stats.fix_average_top_speed): the recorded one is now `top`, and the
+    day's own is that without the lifts. Its other figures aren't touched. Does not commit. Returns the day's own."""
+    row = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
+    raw = {**_raw(row), 'maxSpeed': top}
+    own = _figures(raw, shares(streams, load_spans(row['upliftSpans'])))['maxSpeed']
+    db.execute('UPDATE Activity SET maxSpeed=?, upliftRaw=? WHERE id=?', [own, json.dumps(raw), act_id])
+    return own
+
+
 def runs(streams, spans, efforts=()):
     """The day between its lifts: {'runs': [{n, t, secs (moving), drop_m, dist_m, mps, top_mps, i0, i1, trail, segment, best}], 'lift_secs'
     (on the lifts, from the bottom of each to its top), 'ride_secs' (moving off them), 'drop_m', 'lifts'}. A run is the stretch between two

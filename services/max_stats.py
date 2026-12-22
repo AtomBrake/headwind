@@ -7,7 +7,7 @@ import json
 import logging
 import sqlite3
 
-from services.parser import extremes_from_streams
+from services.parser import _MAX_PLAUSIBLE, _windowed_max_speed, extremes_from_streams
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -155,4 +155,83 @@ def fix_sensor_distance(db):
     db.commit()
     if fixed:
         log.warning('Distance taken from the GPS for %d activit%s whose speed sensor made some up', len(fixed), 'y' if len(fixed) == 1 else 'ies')
+    return fixed
+
+
+_SAME_MPS = 0.001            # a top speed no more than this above the average is the average
+
+
+def _is_average(top, avg):
+    """True for a top speed that can't be one: none, or no higher than the average speed."""
+    return not top or top <= 0 or top <= (avg or 0) + _SAME_MPS
+
+
+def _top_from_streams(streams, sport, avg):
+    """The top speed the streams show, as an import reads it, but no faster than the sport's limit ("looks wrong" would only flag it), and with
+    no speed stream, not from a stretch with a GPS jump in it. None when there's none, or it's under the average speed."""
+    from services.sanity import top_limit
+    cap = min(top_limit(sport) or _MAX_PLAUSIBLE['speed'], _MAX_PLAUSIBLE['speed'])
+    top = extremes_from_streams(streams, sport, limits={'speed': cap}).get('maxSpeed')
+    if top is None or top < (avg or 0):
+        return None
+    if not any((streams.get('velocity_smooth') or {}).get('data') or []):
+        smooth = _windowed_max_speed(streams, cap=cap, skip_jumps=True)
+        if smooth and smooth >= (avg or 0):          # else the device wrote its distance now and then, and every update looks like a jump
+            top = min(top, round(smooth, 3))
+    return top
+
+
+def fix_average_top_speed(db):
+    """Run once (Settings.averageTopSpeedDone): every activity here with no top speed, or one no higher than its average speed, gets the one its
+    streams show. File imports from before ef4ca33 saved the average as the top speed; the average has often gone up since, as moving times
+    were put right, so it's now below it. Only a top speed at least the average is written; one with no streams that show a speed, or that the
+    athlete keeps as recorded, is left. Each is in its history (services/checks/top_speed.py). An uplift day is judged and put right as
+    recorded, and its own top speed follows (uplift.put_top_speed).
+
+    Not a friend's activities: their own Headwind makes this repair and sends them again, and until it does, the next change to one there would
+    write the old figure over ours. Streams are read only for the activities picked, a batch at a time. Commits. Returns [(id, name, old, new)]
+    in m/s (the recorded ones), or None when it has run before."""
+    from services import sanity, uplift
+    from services.checks import auto, top_speed
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    s = db.execute('SELECT averageTopSpeedDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['averageTopSpeedDone']:
+        return None
+    kept = auto.kept_ids(db, 'top_speed')
+    todo = {}                                            # id -> (name, sport, uplift day, top speed, average speed), as recorded
+    for r in db.execute(f"""SELECT id, name, sportType, uplift, upliftRaw, {', '.join(uplift.COLUMNS)} FROM Activity
+                            WHERE (maxSpeed IS NULL OR maxSpeed <= COALESCE(averageSpeed, 0) + ? OR uplift = 1)
+                              AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL}) AND {_streams.has_sql()}""", [_SAME_MPS]).fetchall():
+        rec = uplift.recorded(r)
+        if r['id'] not in kept and _is_average(rec.get('maxSpeed'), rec.get('averageSpeed')):
+            todo[r['id']] = (r['name'], r['sportType'], r['uplift'] == 1, rec.get('maxSpeed'), rec.get('averageSpeed'))
+    fixed = []
+    ids = list(todo)
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        for r in db.execute(f"SELECT id, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
+            name, sport, day, old, avg = todo[r['id']]
+            try:
+                streams = json.loads(r['streams'] or '{}')
+                new = _top_from_streams(streams, sport, avg)
+            except (TypeError, ValueError, AttributeError, IndexError):      # streams too odd to read
+                log.info('No top speed worked out for %s', r['id'], exc_info=True)
+                continue
+            if new is None or new <= (old or 0) + _SAME_MPS:
+                continue
+            what = top_speed.WHAT_AVERAGE if old else top_speed.WHAT_NONE
+            if day:
+                if uplift.put_top_speed(db, r['id'], new, streams) != new:
+                    what += top_speed.WITH_LIFTS
+            else:
+                db.execute('UPDATE Activity SET maxSpeed=? WHERE id=?', [new, r['id']])
+            auto.note(db, r['id'], 'top_speed', {'maxSpeed': old}, {'maxSpeed': new}, what=what)
+            sanity.flag(db, r['id'])
+            fixed.append((r['id'], name, old, new))
+        db.commit()
+    db.execute('UPDATE Settings SET averageTopSpeedDone=1 WHERE id=1')
+    db.commit()
+    if fixed:
+        log.warning('Top speed worked out from the recording for %d activit%s that had none, or the average', len(fixed),
+                    'y' if len(fixed) == 1 else 'ies')
     return fixed

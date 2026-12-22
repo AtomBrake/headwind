@@ -168,7 +168,8 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
                  'liveParkedFixDone', 'strandedParkedFixDone', 'segmentClimbFloorDone', 'ebikeSportDone', 'segmentStopsDone',
                  'segmentRouteDone', 'segmentLapsDone', 'dupMatchFixDone')
 # sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
-_REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + ('bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone')
+_REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
+    'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1251,6 +1252,12 @@ def _every_start(db):
                            f"{'its' if small == 1 else 'their'} history" if small else '') + '.')
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
     _fix_sensor_top_speed(db)
+    from services.max_stats import fix_average_top_speed as _fix_average_top_speed
+    res = _fix_average_top_speed(db)                    # after the moving times above, which the average speed follows
+    if res:
+        n, none = len(res), sum(not f[2] for f in res)
+        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} from an old import had no top speed, or the average speed as the top speed"
+                        f"{f' ({none:,} had none)' if none else ''}, and now {'has' if n == 1 else 'have'} the one the recording shows.")
     _auto.notice(db, auto_since, auto_why)              # the last of the fixes made without asking: one notice for them, linked to check=auto
     db.commit()
     from services.best_efforts import rescan_clean as _rescan_clean
@@ -2121,6 +2128,16 @@ def _step_50(db):
     checks.ensure_schema(db)
 
 
+def _step_51(db):
+    """Settings.averageTopSpeedDone: the flag of the once-only repair that works out the top speed of activities an old import saved with none,
+    or with their average speed as it (services/max_stats.fix_average_top_speed). Set done where there are no activities to repair."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'averageTopSpeedDone' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN averageTopSpeedDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET averageTopSpeedDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2214,6 +2231,7 @@ STEPS = (
     (_step_48, True),        # an older Headwind makes SportGuess and SportFix again, empty, and asks again what was answered
     (_step_49, False),
     (_step_50, False),
+    (_step_51, False),
 )
 LATEST = len(STEPS)
 

@@ -365,6 +365,17 @@ def can_undo(db, act_id, change):
     return bool(r) and r['uplift'] == 1
 
 
+def under(db, act_id, change):
+    """True when a later change was made to the recording under a day counted as one (a top speed put right since): what it wrote is in the
+    figures as recorded, so undoing the day keeps it, and needn't wait for it to be undone (services/checks.history)."""
+    from services import uplift
+    r = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
+    if not r or r['uplift'] != 1 or change['byAthlete']:
+        return False
+    after, recorded = json.loads(change['after'] or '{}') or {}, uplift.recorded(r)
+    return bool(after) and all(c in recorded and recorded[c] == v for c, v in after.items())
+
+
 def undo(db, act_id, rider_id, change):
     answer(db, act_id, rider_id, 'undo')
 
