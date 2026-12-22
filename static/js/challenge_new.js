@@ -26,6 +26,7 @@ function rpFamily() { return RP.classFamily[rpClassNow()]; }
 
 // The riders in the race whose efforts are known here: the rider, and each invited friend whose feed we follow (paired by name, server side)
 function rpRacers() {
+  if (RP.racers) return RP.racers.map(String);                  // a friend's race, a change to it being suggested: those in it
   var out = [String(RP.me)];
   document.querySelectorAll('input[name=tokens]:checked').forEach(function (b) {
     var t = RP.tokens.find(function (t) { return String(t.id) === b.value; });
@@ -515,7 +516,7 @@ function rpSummary() {
   document.querySelectorAll('input[name=tokens]:checked').forEach(function (b) { who.push(b.dataset.name); });
   var opt = document.getElementById('rpClass');
   document.getElementById('rpWho').textContent = opt.options[opt.selectedIndex].textContent.trim() + ' · ' +
-    (who.length ? 'with ' + who.join(', ') : 'on your own: nobody invited');
+    (RP.racers ? 'a suggestion for ' + RP.starter : who.length ? 'with ' + who.join(', ') : 'on your own: nobody invited');
 }
 
 // Only the segments of the class's family; a pick of the other family is let go

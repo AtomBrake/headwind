@@ -6,6 +6,7 @@
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
 {% block head %}{% include '_maps.html' %}{% endblock %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
+{% from '_challenge_suggestions.html' import suggestion_boxes, my_suggestion, suggest_button %}
 {% from '_goals.html' import challenge_dates, challenge_chip %}
 
 {% macro rider(r) %}
@@ -44,6 +45,8 @@
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {% if notice %}<div class="flash flash-success flash-auto">{{ notice }}</div>{% endif %}
 {{ request_boxes(link_requests, url_for('challenges.race', cid=c.id), outside) }}
+{{ suggestion_boxes(suggested, rid, url_for('challenges.race', cid=c.id)) }}
+{{ my_suggestion(c, rid, url_for('challenges.race', cid=c.id)) }}
 <div class="hint" style="margin-bottom:0.8rem;">
   {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
   {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %} · {{ challenge_chip(c) }}
@@ -136,6 +139,7 @@
         data-confirm="Delete {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Delete</button></form>
   {% else %}
+  {{ suggest_button(c, rid, small=false) }}
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Leave</button></form>
   {% endif %}

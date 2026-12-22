@@ -13,7 +13,8 @@ To add a trigger, one line where the change is made, before its commit (the nudg
 Where the change removes the rows that say whom to tell (leaving, deleting), read the ids first: a queued nudge keeps them itself.
 
 Only something a person did here, or an activity that arrived here, sends one. A sync of a friend never may (routes/friends._do_ride_sync and what
-it calls: challenges.store_from_friend, connect.store_from_friend, ...), or two Headwinds could nudge each other for ever.
+it calls: challenges.store_from_friend, connect.store_from_friend, suggestions.receive, ...), or two Headwinds could nudge each other for
+ever.
 
 Which friend holds which code is FeedToken.friendId (services/feed_tokens.tie). A code not tied yet, or a friend's on an older Headwind, gets no
 nudge, and one that can't be delivered isn't tried again: the timed sync brings the change, as it did before there were any.

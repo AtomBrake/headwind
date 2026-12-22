@@ -1,0 +1,71 @@
+{# Changes suggested to a challenge (services/suggestions.py), on the Challenges page and a race's or trail's own page. `back`: the page to come
+   back to after a form. #}
+
+{# What a suggestion changes: "Last day: 31 Oct 2026 → 7 Nov 2026", or the segments of a race it adds, takes out or puts in another order. #}
+{% macro changes(list) %}
+<ul class="suggested-changes">
+  {% for ch in list %}
+  <li><span class="suggested-label">{{ ch.label }}:</span>
+    {% if 'items' in ch -%}
+      {% for s in ch['items'] %}{{ loop.index ~ '. ' if ch.ordered }}{{ s.name }}{% if not ch.ordered %} <span class="hint">({{ s.dist }})</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+    {%- else %}<span class="suggested-was">{{ ch.was }}</span> <span role="img" aria-label="to">→</span> <strong>{{ ch.now }}</strong>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{# For the one who started it: each suggestion waiting, against the challenge as it is now. #}
+{% macro suggestion_boxes(list, rid, back) %}
+{% for s in list %}
+<div class="card suggestion">
+  <div class="goal-head"><span class="goal-title">✏️ {{ s.from }} suggests a change to {{ s.challenge }}</span></div>
+  {{ changes(s.changes) }}
+  {% if s.error %}<p class="hint">It can’t be accepted as the challenge is now: {{ s.error }} You can change the challenge yourself with <a href="{{ url_for('challenges.edit', cid=s.challengeId, rider=rid) }}">Edit</a>, or turn the suggestion down.</p>
+  {% else %}<p class="hint">Accepting changes only this, and everyone in the challenge gets it.</p>{% endif %}
+  <div class="form-actions">
+    {% if not s.error %}
+    <form method="POST" action="{{ url_for('challenges.answer_suggestion', sid=s.id, action='accept') }}">
+      <input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}"><input type="hidden" name="seen" value="{{ s.seen }}">
+      <button type="submit" class="btn btn-primary btn-sm">Accept</button></form>
+    {% endif %}
+    <form method="POST" action="{{ url_for('challenges.answer_suggestion', sid=s.id, action='decline') }}">
+      <input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Turn down</button></form>
+  </div>
+</div>
+{% endfor %}
+{% endmacro %}
+
+{# For the one who suggested: what they asked for, and where it stands. #}
+{% macro my_suggestion(c, rid, back) %}
+{% set s = c.suggestion %}
+{% if s %}
+<div class="my-suggestion">
+  <div>
+    {%- if s.status == 'accepted' %}<span class="chip ok">Accepted</span> {{ s.to }} accepted the change you suggested:
+    {%- elif s.status == 'made' %}<span class="chip ok">Made</span> {{ s.to }} made the change you suggested:
+    {%- elif s.status == 'declined' %}<span class="chip">Turned down</span> {{ s.to }} turned down the change you suggested:
+    {%- elif s.status == 'gone' %}<span class="chip">No answer</span> {% if s.starter_in %}{{ s.to }}’s Headwind no longer has the change you suggested. You can suggest it again:{% else %}{{ s.to }} is no longer in this challenge, so nobody can answer the change you suggested:{% endif %}
+    {%- elif s.status == 'unsent' %}<span class="chip soon">Not there yet</span> {{ s.to }}’s Headwind couldn’t be reached. The change you suggested gets there with its next sync of you:
+    {%- else %}<span class="chip accent">Waiting</span> The change you suggested, for {{ s.to }} to accept or turn down:
+    {%- endif %}</div>
+  {{ changes(s.changes) }}
+  {% if s.status in ('open', 'unsent') %}
+  <form method="POST" action="{{ url_for('challenges.answer_suggestion', sid=s.id, action='withdraw') }}">
+    <input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}">
+    <button type="submit" class="btn btn-secondary btn-sm">Withdraw</button></form>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro suggest_button(c, rid, small=true) %}
+{% if c.can_suggest %}<a class="btn btn-secondary{{ ' btn-sm' if small }}" href="{{ url_for('challenges.suggest', cid=c.id, rider=rid) }}">Suggest a change</a>{% endif %}
+{% endmacro %}
+
+{# On the edit form, when it's a suggestion: what sending it does. #}
+{% macro suggest_note(edit) %}
+{% if edit and edit.suggest %}
+<div class="flash">{{ edit.to }} started this challenge, so only they can change it. Change what you’d like here and send it to them: nothing changes unless they accept it.
+  {%- if edit.pending %} You have a suggestion waiting already, and sending this one replaces it.{% endif %}</div>
+{% endif %}
+{% endmacro %}

@@ -1,12 +1,14 @@
 {% extends 'base.html' %}
 {% from '_goals.html' import standings, challenge_dates, challenge_chip %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
+{% from '_challenge_suggestions.html' import suggestion_boxes, my_suggestion, suggest_button %}
 {% block title %}Challenges{% endblock %}
 {% block page_title %}Challenges{% endblock %}
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {% if notice %}<div class="flash flash-success flash-auto">{{ notice }}</div>{% endif %}
 {{ request_boxes(link_requests, url_for('challenges.index'), outside) }}
+{{ suggestion_boxes(suggested, rid, '') }}
 <div class="card race-draft" id="raceDraft" style="margin-bottom:1rem;" hidden></div>
 
 {% macro rider_field() %}<input type="hidden" name="rider" value="{{ rid }}">{% endmacro %}
@@ -39,6 +41,7 @@
     {{ standings(c) }}
     {% if c.busy %}<p class="hint">Still working out the stretches already done…</p>{% endif %}
     {{ also_in(c, rid, '', outside) }}
+    {{ my_suggestion(c, rid, '') }}
     {% if c.race %}{{ race_segments(c) }}{% endif %}
     <div class="form-actions" style="margin-top:0.6rem;">
       {% if c.race or c.trail %}<a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.race', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">{{ 'Open the trail' if c.trail else 'Open the race' }}</a>{% endif %}
@@ -51,6 +54,7 @@
             data-confirm="Delete the challenge {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
         {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
       {% else %}
+      {{ suggest_button(c, rid) }}
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"
             data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
         {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Leave</button></form>
@@ -112,6 +116,8 @@
     {{ standings(c) }}
     {% if c.race %}{{ race_segments(c) }}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the boards</a></p>{% endif %}
     {% if c.trail %}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the trail</a></p>{% endif %}
+    {{ my_suggestion(c, rid, '') }}
+    {% if c.can_suggest %}<div class="form-actions">{{ suggest_button(c, rid) }}</div>{% endif %}
     {% if c.mine %}
     <div class="form-actions">
       <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>

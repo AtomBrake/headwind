@@ -59,7 +59,7 @@ ALLOWED_WRITES = {
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.avatar', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
-    'friends.connect_relay', 'friends.connect_answer', 'friends.nudged', 'friends.out_now', 'friends.out_now_friends',
+    'friends.connect_relay', 'friends.connect_answer', 'friends.challenge_suggestion', 'friends.nudged', 'friends.out_now', 'friends.out_now_friends',
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
@@ -77,7 +77,7 @@ SAFE_READS = {
     'api_v1.goals_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
-    'challenges.index', 'challenges.race', 'challenges.new_race', 'challenges.edit',   # its POST is a write, so off like starting one
+    'challenges.index', 'challenges.race', 'challenges.new_race', 'challenges.edit', 'challenges.suggest',   # its POST is a write, so off like starting one
     'challenges.trail_track',       # the track of an activity on a trail challenge's map, as its own page and GPX show it
     'dashboard.activities_page', 'dashboard.dashboard', 'dashboard.history', 'dashboard.index', 'dashboard.workouts_page',
     'data.day', 'data.index',      # data.day: one day of the heatmap, the activities the page's own calendar counts

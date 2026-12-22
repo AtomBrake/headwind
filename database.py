@@ -2148,6 +2148,13 @@ def _step_52(db):
         db.execute('ALTER TABLE FeedToken ADD COLUMN friendId INTEGER')
 
 
+def _step_53(db):
+    """ChallengeSuggestion, the changes suggested to friends' challenges from here, and by friends to those started here
+    (services/suggestions.py). An older Headwind ignores it."""
+    from services import suggestions
+    suggestions.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2243,6 +2250,7 @@ STEPS = (
     (_step_50, False),
     (_step_51, False),
     (_step_52, False),
+    (_step_53, False),
 )
 LATEST = len(STEPS)
 
