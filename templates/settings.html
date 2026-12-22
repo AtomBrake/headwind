@@ -584,7 +584,7 @@
       <label class="check"><input type="radio" name="terrainKeep" value="2"{{ ' checked' if terrain.mode == 2 }}>
         <span><strong>Keep those of my latest
         <input type="number" name="terrainKeepRecent" value="{{ terrain.recent }}" min="1" max="{{ terrain.recent_max }}" step="1"
-               aria-label="How many of your latest activities keep their squares" style="width:4.5rem; display:inline-block;">
+               aria-label="How many of your latest activities keep their squares">
         activities</strong>: <strong>Check</strong> downloads the squares it needs and deletes them once their activities are checked,
         but for those your latest activities pass through, so a new one in the same places needs no download. Usually one to a few
         squares, up to 45 MB each.</span></label>
