@@ -449,9 +449,10 @@ function segmentFromRun(i0, i1) {
 }
 
 // ── A stretch of the day on the map ──────────────────────────────
-// An uplift day's lift or run (templates/_uplift.html): its time in the table is a button that draws that stretch over the track, fits the
-// map to it and shades it on the charts beside the map. Again, or another, takes it away. Only offered when the map's points are the time
-// stream's (PAGE.time), so a run's i0/i1 are the map's indices and a climb's t0/t1 are found in it.
+// An uplift day's lift or run (templates/_uplift.html), or where a recording left the ground (templates/_check_climb.html): a button that
+// draws that stretch over the track, fits the map to it and shades it on the charts beside the map. Again, or another, takes it away. In a
+// table its row is lit too. Only offered when the map's points are the streams' (and, by time, the time stream's: PAGE.time), so a run's
+// i0/i1 are the map's indices; a climb's t0/t1 are found by time (showClimb), a stretch in metres along the track by distance (showStretch).
 var _span = { line: null, btn: null };
 
 function timeToCoord(s) {                 // the first point at or after `s` seconds of the time stream
@@ -460,9 +461,14 @@ function timeToCoord(s) {                 // the first point at or after `s` sec
   return lo;
 }
 
+function lightRow(btn, on) {
+  var row = btn.closest('tr');
+  if (row) row.classList.toggle('span-on', on);
+}
+
 function clearSpan() {
   if (_span.line) window._rideMap.removeLayer(_span.line);
-  if (_span.btn) { _span.btn.setAttribute('aria-pressed', 'false'); _span.btn.closest('tr').classList.remove('span-on'); }
+  if (_span.btn) { _span.btn.setAttribute('aria-pressed', 'false'); lightRow(_span.btn, false); }
   _span = { line: null, btn: null };
   _linkedCharts.forEach(function (l) { l.chart.$span = null; l.chart.update('none'); });
 }
@@ -484,7 +490,7 @@ function showSpan(i0, i1, btn) {
   ]).addTo(map);
   _span.btn = btn;
   btn.setAttribute('aria-pressed', 'true');
-  btn.closest('tr').classList.add('span-on');
+  lightRow(btn, true);
   _linkedCharts.forEach(function (l) {
     var j0 = coordToChart(l.data, i0), j1 = coordToChart(l.data, i1);
     l.chart.$span = j0 < 0 || j1 < 0 ? null : [j0, j1];
@@ -495,6 +501,14 @@ function showSpan(i0, i1, btn) {
 }
 
 function showClimb(t0, t1, btn) { showSpan(timeToCoord(t0), timeToCoord(t1), btn); }
+
+function distToCoord(m) {                 // the first point at or after `m` metres along the track
+  var d = window._rideDist || [], lo = 0, hi = d.length - 1, mid;
+  while (lo < hi) { mid = (lo + hi) >> 1; if (d[mid] < m) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+function showStretch(d0, d1, btn) { showSpan(distToCoord(d0), distToCoord(d1), btn); }
 
 if (window.Chart) Chart.register({ id: 'span', beforeDatasetsDraw: function (chart) {     // showSpan's stretch, shaded behind the lines
   var s = chart.$span, pts = s && chart.getDatasetMeta(0).data;
