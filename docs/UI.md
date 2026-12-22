@@ -181,7 +181,7 @@ One layout: the label above the field, a `.hint` below it, and an error in a `.f
 ```
 
 - `.form-grid` lays several fields side by side, as many as fit, sharing out the whole width, and one to a row on a phone. Its fields are `.form-group`s, or a `<label>` wrapping its field (`<label>Brand<input name="brand"></label>`); `.wide` takes a whole row. Such a label is a flex column, so label words with markup inside go in one `<span>` (`<label><span>Target (<span data-unit-for="…">km</span>)</span><input …></label>`), or each piece stacks on its own line.
-- `.check` is a checkbox or radio with its words beside it: `<label class="check"><input type="checkbox"> Commute</label>`. Several in a row go in `.checks`; a group with a heading is a `<fieldset>` with a `<legend>`.
+- `.check` is a checkbox or radio with its words beside it: `<label class="check"><input type="checkbox"> Commute</label>`. Several in a row go in `.checks`; a group with a heading is a `<fieldset>` with a `<legend>`. A field inside its words (`Keep those of my latest <input type="number"> activities`) goes inside the words' `<span>`, not beside the box: `.check` makes it one line high on the words' baseline, 4.5rem wide, so the box stays level with the first line. Give it an `aria-label`, and no inline size or display.
 - `.form-actions` is the row of buttons at the end: the one primary action first, then Cancel and a hint.
 - `details.gcard` is a card that opens, for a form that's needed now and then ("+ Add a part").
 - The toolbar above a list (`.toolbar`, `.form-group-sm`) is the one smaller layout, for search and filter fields.
