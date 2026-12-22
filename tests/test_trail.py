@@ -402,6 +402,221 @@ def test_a_friends_walk_counts_once_it_syncs_and_their_untick_reaches_us(pair):
     assert listed[0]['excluded'] and listed[0]['by'] == 'Alex' and not listed[0]['can_toggle']
 
 
+def _news(monkeypatch):
+    """What is sent from here on: [(title, body, page)]."""
+    from services import mqtt, notify
+    sent = []
+    monkeypatch.setattr(notify, 'send_notification', lambda title, body, url=None: None)
+    monkeypatch.setattr(mqtt, 'push_news', lambda title, body, page, *a, **kw: sent.append((title, body, page)))
+    return sent
+
+
+def _both_in(tom, alex, **form):
+    """Tom starts the trail challenge and Alex joins, each side synced and every job run."""
+    assert start(tom, **form) is None
+    sync(alex)
+    on(alex, lambda d: challenges.set_joined(d, cid(alex), True))
+    jobs.run_queued(alex)
+    _to(tom)
+
+
+def _to(tom):
+    sync(tom)
+    jobs.run_queued(tom)
+
+
+def _ahead(tom):
+    from services import goal_news
+    return on(tom, lambda d: goal_news.notes(d, trail.AHEAD))
+
+
+def test_a_friend_passing_is_news_once_each_time(pair, monkeypatch):
+    from services import goal_news
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 2000)))
+    _both_in(tom, alex)
+    c = cid(tom)
+    on(alex, lambda d: walk(d, 'a1', '2026-04-01', along(0, 1000)))
+    _to(tom)
+    assert sent == [] and _ahead(tom) == {str(c): {'2': 1000}}
+    on(alex, lambda d: walk(d, 'a2', '2026-04-02', along(1000, 2000)))             # level: neither ahead nor behind
+    _to(tom)
+    assert sent == [] and _ahead(tom) == {str(c): {}}
+    on(tom, lambda d: walk(d, 't2', '2026-04-03', along(2000, 2500)))
+    settle(tom)
+    on(alex, lambda d: walk(d, 'a3', '2026-04-04', along(2000, 3700)))
+    _to(tom)
+    assert sent == [('Lakes Way: Alex overtook you', 'Alex 2.3 mi, you 1.6 mi.', f'/challenges/{c}')]
+    _to(tom)
+    on(tom, lambda d: goal_news.check(d))                                         # which forgets only its own notes
+    assert len(sent) == 1 and str(c) in _ahead(tom)
+    on(tom, lambda d: walk(d, 't3', '2026-04-05', along(2500, 4000)))              # ahead again ...
+    settle(tom)
+    assert len(sent) == 1
+    on(alex, lambda d: walk(d, 'a4', '2026-04-06', along(3700, 4500)))             # ... and passed again
+    _to(tom)
+    assert [t for t, _, _ in sent] == ['Lakes Way: Alex overtook you'] * 2
+
+
+def test_passing_says_the_days_left_and_tells_close_distances_apart(pair, monkeypatch):
+    from datetime import timedelta
+    from services import tz
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    end = tz.today() + timedelta(days=9)
+    _both_in(tom, alex, startDate='2026-01-01', endDate=end.isoformat())
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 1000)))
+    settle(tom)
+    on(alex, lambda d: walk(d, 'a1', '2026-04-01', along(0, 500)))
+    _to(tom)
+    on(alex, lambda d: walk(d, 'a2', '2026-04-02', along(500, 1100)))              # 0.6 and 0.7 mi
+    _to(tom)
+    assert [b for _, b, _ in sent] == ['Alex 0.7 mi, you 0.6 mi. 10 days left.']
+    on(tom, lambda d: walk(d, 't2', '2026-04-03', along(1000, 1700)))
+    settle(tom)
+    on(alex, lambda d: walk(d, 'a3', '2026-04-04', along(1100, 1800)))             # both 1.1 mi to one place
+    _to(tom)
+    assert sent[1][1] == 'Alex 1.12 mi, you 1.06 mi. 10 days left.'
+
+
+def test_a_friends_old_activities_after_joining_arent_a_pass(pair, monkeypatch):
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 1000)))
+    on(alex, lambda d: walk(d, 'a1', '2025-04-01', along(0, 3000)))                # years of them, here before Alex joins
+    sync(tom)
+    jobs.run_queued(tom)
+    start(tom)
+    sync(alex)
+    on(alex, lambda d: challenges.set_joined(d, cid(alex), True))
+    jobs.run_queued(alex)
+    sync(tom)                                                                      # Alex is in it: the backfill waits its turn
+    on(tom, lambda d: walk(d, 't2', '2026-05-01', along(1000, 1200)))              # an import before it: Alex noted as behind
+    on(tom, lambda d: trail.settle(d))
+    assert _ahead(tom) == {str(cid(tom)): {'2': 0}}
+    jobs.run_queued(tom)                                                           # and ahead after it
+    assert mine(tom) == {'Alex': (3.0, None), 'Tom': (1.2, None)}
+    assert sent == [] and _ahead(tom) == {str(cid(tom)): {}}
+
+
+def test_a_friend_whose_first_sync_is_still_coming_isnt_noted(pair, monkeypatch):
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 1000)))
+    _both_in(tom, alex)
+    on(tom, lambda d: d.execute('UPDATE Friend SET lastSynced=NULL'))              # as while its first sync brings their history
+    on(tom, lambda d: walk(d, 't2', '2026-03-12', along(0, 500)))
+    settle(tom)
+    assert _ahead(tom) == {str(cid(tom)): {}}
+    on(alex, lambda d: walk(d, 'a1', '2025-04-01', along(0, 3000)))
+    _to(tom)
+    on(tom, lambda d: walk(d, 't3', '2026-03-13', along(0, 500)))
+    settle(tom)
+    assert sent == [] and mine(tom)['Alex'] == (3.0, None)
+
+
+def test_finishing_and_passing_at_once_is_only_finishing(pair, monkeypatch):
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 2000)))
+    _both_in(tom, alex)
+    on(alex, lambda d: walk(d, 'a1', '2026-04-01', along(0, 5000)))
+    _to(tom)
+    assert [t for t, _, _ in sent] == ['Lakes Way: Alex finished the trail'] and _ahead(tom) == {str(cid(tom)): {}}
+    _to(tom)
+    assert len(sent) == 1
+
+
+def test_falling_behind_by_leaving_out_or_deleting_isnt_being_passed(pair, monkeypatch):
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    for i in range(3):
+        on(tom, lambda d, i=i: walk(d, f't{i}', '2026-03-11', along(1000 * i, 1000 * i + 1000)))
+    _both_in(tom, alex)
+    c = cid(tom)
+    on(alex, lambda d: walk(d, 'a1', '2026-04-01', along(0, 1500)))
+    _to(tom)
+    assert _ahead(tom) == {str(c): {'2': 1500}}
+    on(tom, lambda d: trail.set_excluded(d, c, 't1', True))                         # 2 km: still ahead
+    on(tom, lambda d: trail.set_excluded(d, c, 't2', True))                         # 1 km: behind, though nobody passed
+    assert sent == [] and _ahead(tom) == {str(c): {}}
+    on(alex, lambda d: walk(d, 'a2', '2026-04-02', along(1500, 1800)))
+    _to(tom)
+    assert sent == []                                                              # Alex was ahead already
+    on(tom, lambda d: trail.set_excluded(d, c, 't1', False))                        # put back: ahead again, 2 km to 1.8
+    assert _ahead(tom) == {str(c): {'2': 1800}}
+    on(tom, lambda d: d.execute("DELETE FROM Activity WHERE id='t1'"))              # deleted, which nothing notes until something else comes
+    on(alex, lambda d: walk(d, 'a3', '2026-04-03', along(1800, 1900)))
+    _to(tom)
+    assert sent == [] and _ahead(tom) == {str(c): {}}
+    on(tom, lambda d: trail.set_excluded(d, c, 't2', False))                        # 2 km again
+    on(alex, lambda d: walk(d, 'a4', '2026-04-04', along(1900, 2500)))
+    _to(tom)
+    assert [t for t, _, _ in sent] == ['Lakes Way: Alex overtook you']              # a real one
+
+
+def test_a_friends_untick_is_noted_so_their_next_pass_is_news(pair, monkeypatch):
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 1000)))
+    on(alex, lambda d: walk(d, 'a1', '2026-04-01', along(0, 1500)))
+    _both_in(tom, alex)
+    assert _ahead(tom) == {str(cid(tom)): {}}                                      # ahead from the start
+    on(alex, lambda d: trail.set_excluded(d, cid(alex), 'a1', True))
+    _to(tom)                                                                       # no activity came with it
+    assert _ahead(tom) == {str(cid(tom)): {'2': 0}} and sent == []
+    on(alex, lambda d: walk(d, 'a2', '2026-04-02', along(0, 2000)))
+    _to(tom)
+    assert [t for t, _, _ in sent] == ['Lakes Way: Alex overtook you']
+
+
+def test_what_is_noted_without_sending_and_what_isnt_looked_at(pair, monkeypatch):
+    from services import features, goal_news
+    tom, alex = pair
+    sent = _news(monkeypatch)
+    on(tom, lambda d: walk(d, 't1', '2026-03-11', along(0, 1000)))
+    _both_in(tom, alex)
+    c = cid(tom)
+    behind = {'2': 0}
+
+    def again(**kw):
+        """Alex, 2 km on, looked at as when the note had them behind; what note_news says of it."""
+        on(tom, lambda d: goal_news.note(d, trail.AHEAD, c, behind))
+        return on(tom, lambda d: trail.note_news(d, **kw))
+    on(alex, lambda d: walk(d, 'a1', '2026-04-01', along(0, 2000)))
+    _to(tom)
+    sent.clear()
+    said = ['Lakes Way: Alex overtook you']
+    assert again(send=False) == said and sent == [] and _ahead(tom) == {str(c): {}}     # noted, not sent
+    with monkeypatch.context() as m:
+        m.setattr(features, 'off', lambda rid: {'challenges'})
+        assert again() == said and sent == [] and _ahead(tom) == {str(c): {}}
+    assert again() == said and len(sent) == 1                                      # and as it is otherwise
+    on(tom, lambda d: goal_news.forget(d, trail.AHEAD, [c]))
+    assert on(tom, lambda d: trail.note_news(d)) == [] and _ahead(tom) == {str(c): {}}  # the first look only notes
+    for change, back in (("joined=0", "joined=1"), ("dismissed=1", "dismissed=0"), ("endDate='2026-05-01'", "endDate=NULL"),
+                         ("startDate='2099-01-01'", "startDate=NULL"), ("riderId=9", "riderId=1")):        # 9: a leftover athlete's
+        on(tom, lambda d: d.execute("INSERT OR IGNORE INTO Rider (id, name, isDefault) VALUES (9, 'Lee', 0)"))
+        on(tom, lambda d: d.execute(f'UPDATE Challenge SET {change}'))
+        assert again() == [] and _ahead(tom) == {}, change                         # not looked at, and its note forgotten
+        on(tom, lambda d: d.execute(f'UPDATE Challenge SET {back}'))
+    again()
+    on(tom, lambda d: challenges.delete_challenge(d, c))
+    assert _ahead(tom) == {}
+    monkeypatch.setattr(trail, 'progress', lambda *a, **kw: 1 / 0)                  # never raises
+    assert on(tom, lambda d: trail.note_news(d)) == []
+
+
+def test_finishing_and_passing_read_the_progress_once(pair, monkeypatch):
+    tom, alex = pair
+    _both_in(tom, alex)
+    calls, real = [], trail.progress
+    monkeypatch.setattr(trail, 'progress', lambda *a, **kw: calls.append(1) or real(*a, **kw))
+    on(tom, lambda d: trail.note_news(d))
+    assert calls == [1]
+
+
 def test_the_line_on_the_feed(pair):
     tom, alex = pair
     start(tom, startDate='2026-01-01')
@@ -488,6 +703,22 @@ def test_the_pages(client):
     assert [(a['id'], a['runs']) for a in data['riders'][0]['covers']] == [('w1', [[0, 1200]])]
     assert 'From 1.2 km to 5.0 km' in page                                   # the gap (the client is metric)
     assert data['id'] == c['id']
+    assert len(data['ele']) == len(data['line']) and data['ele'][0] == 100 and data['ele'][-1] == 150      # the elevation profile
+    assert 'id="trailProfileChart"' in page and 'chart.umd.js' in page
+    with app.app_context():
+        d = get_db()
+        line = json.loads(d.execute('SELECT line FROM ChallengeTrail').fetchone()[0])
+        d.execute('UPDATE ChallengeTrail SET line=?', [json.dumps([[p[0], p[1], None if i else p[2]] for i, p in enumerate(line)])])
+        d.commit()
+    data = page_data(client.get(f'/challenges/{c["id"]}').get_data(as_text=True), 'trailData')
+    assert data['ele'] == [100] + [None] * (len(line) - 1)                    # not known at some: sent as not known, never 0
+    with app.app_context():
+        d = get_db()
+        d.execute('UPDATE ChallengeTrail SET line=?', [json.dumps([[p[0], p[1], None] for p in line])])
+        d.commit()
+    page = client.get(f'/challenges/{c["id"]}').get_data(as_text=True)          # known at none: no profile, the map as before
+    assert page_data(page, 'trailData')['ele'] is None and 'trailProfileChart' not in page and 'chart.umd.js' not in page
+    assert 'id="trailMap"' in page
     whole = client.get(f'/challenges/{c["id"]}/trail-track?activity=w1')       # the whole track, for hovering over it in a stretch's list
     assert whole.status_code == 200 and whole.json['line'][0] == [round(x, 5) for x in at(0)] and len(whole.json['line']) >= 2
     assert client.get(f'/challenges/{c["id"]}/trail-track?activity=off').status_code == 404      # covers none of it

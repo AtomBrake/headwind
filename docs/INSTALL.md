@@ -69,7 +69,7 @@ Data lives in `./data` (database, avatars, food photos, the saved login) and `./
 
 **There's no shell inside.** The image holds Python, the app and the libraries they load, on Google's [distroless](https://github.com/GoogleContainerTools/distroless) Debian 13 base, and no shell, package manager or other tools. So `docker exec -it headwind sh` (or `bash`) doesn't work. To look inside, use Python: `docker exec -it headwind python` in the running container, or `docker run --rm -it --entrypoint python atombrake/headwind:beta` for a container of its own (add your `-v` folders to see your data). Where Docker Desktop offers it, `docker debug headwind` opens a shell with the usual tools beside the container, without changing the image.
 
-**Health check.** The image checks `/login` every 30 seconds, and `docker ps` shows `healthy` once it answers. The first start on a new version brings the database up to date before the web server starts, which can take minutes on a big one, so the container shows `starting` for up to 10 minutes before a failed check counts. A database a newer Headwind has opened is refused, with the reason in `docker logs`, rather than changed.
+**Health check.** The image checks `/login` every 30 seconds, and `docker ps` shows `healthy` once it answers. The first start on a new version brings the database up to date before the web server starts, which can take minutes on a big one, so the container shows `starting` for up to 30 minutes before a failed check counts. Don't restart it meanwhile: the data is safe if you do, but some of the work starts again. A database a newer Headwind has opened is refused, with the reason in `docker logs`, rather than changed.
 
 ## Docker Desktop without Compose
 

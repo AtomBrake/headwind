@@ -8,9 +8,11 @@ a 37 m step in one second on a walk is then 30 seconds of walking, which the GPS
 (services/parser), against Strava's distance on a Strava export (routes/import_rides), for the charts and splits (routes/activities, the API's
 activity), and once for what's already saved (services/max_stats.fix_sensor_distance). The streams keep the device's distance as recorded:
 services/parser.sensor_fault reads it to keep the faulty sensor's top speed out."""
+import json
 from bisect import bisect_left
 
 from services import sports
+from services import streams as _streams
 from services.best_efforts import AHEAD_M, CEILING_MPS, SENSOR_FAULT_M, _haversine
 
 OTHER_CEILING_MPS = 30.0      # any other sport (a ski, a paddle): 108 km/h, as the top speed's limit
@@ -46,8 +48,42 @@ def checked_stream(streams, sport):
     return [round(v, 1) if v is not None else None for v in out] if cut > SENSOR_FAULT_M else None
 
 
+def _over_ceiling_m(streams, sport):
+    """The most checked_stream could cut, read without the GPS: every stretch it cuts is over the sport's ceiling and more than AHEAD_M long, and
+    is cut by its length less the GPS's (never less than nothing). At SENSOR_FAULT_M or less, as nearly every activity is, it cuts nothing."""
+    t = (streams.get('time') or {}).get('data') or []
+    d = (streams.get('distance') or {}).get('data') or []
+    if len(d) < 2 or len(d) != len(t):
+        return 0.0
+    top, over, last, was = ceiling(sport), 0.0, 0, d[0]
+    for i, now in enumerate(d):
+        if now is None or now == was:
+            if was is None:
+                last = i
+            continue
+        if was is not None and now - was > AHEAD_M:
+            dt = t[i] - t[last]
+            if dt <= 0 or (now - was) / dt > top:
+                over += now - was
+        last, was = i, now
+    return over
+
+
+def made_up_in(text, sport):
+    """(made_up_m, the streams parsed, or None when that's 0) from the streams' JSON text, for a repair that reads every activity: the GPS is
+    parsed only for one that might have a fault."""
+    streams, part = _streams.parse_some(text, ('time', 'distance'))
+    if _over_ceiling_m(streams, sport) <= SENSOR_FAULT_M:
+        return 0.0, None
+    streams = json.loads(text) if part else streams
+    cut = made_up_m(streams, sport)
+    return cut, streams if cut else None
+
+
 def made_up_m(streams, sport):
     """Metres the sensor made up (checked_stream), or 0."""
+    if _over_ceiling_m(streams, sport) <= SENSOR_FAULT_M:
+        return 0.0
     fixed = checked_stream(streams, sport)
     if not fixed:
         return 0.0

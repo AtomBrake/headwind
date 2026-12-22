@@ -72,9 +72,9 @@ def _track_summaries(app):
     try:                                        # then, once after the update that brought them, every ride's best efforts in km
         with app.app_context():
             from database import get_db
-            from services import best_efforts, tasks
+            from services import best_efforts, best_times_redo, tasks
             db = get_db()
-            if not db.execute('SELECT bestEffortsKmDone FROM Settings WHERE id=1').fetchone()[0]:
+            if not db.execute('SELECT bestEffortsKmDone FROM Settings WHERE id=1').fetchone()[0] and not best_times_redo.due(db):     # it does the km too
                 task_id = tasks.start(db, 'best_efforts_km', 'Best efforts in kilometres')
                 n = best_efforts.fill_km(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
                 tasks.finish(db, task_id, f"Worked out for {n:,} ride{'' if n == 1 else 's'}: 5 to 160 km, shown when the units are metric")

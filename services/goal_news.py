@@ -5,6 +5,7 @@ Nothing about goals or challenges is stored but what they are (services/goals, s
 read), so what has been said already is kept here, in GoalNews:
   ('goal', <Goal.id>)        {"p": the period's first day, "hit": reached then}: the last time the goal was looked at.
   ('ahead', <Challenge.id>)  [riderId, ...]: the friends we were strictly ahead of when last looked.
+  ('trail_ahead', <Challenge.id>)  {riderId: metres}: the same for a trail challenge, kept by services/trail.note_news.
   ('ha', <uid>)              a Home Assistant entity published for a goal or a challenge (services/mqtt._progress_sensors), so one whose
                              goal or challenge has gone is taken down, even after a restart.
 
@@ -14,7 +15,8 @@ or 28 days, which moves every day) when it goes from not reached to reached. A f
 (level isn't behind, so everyone on nothing at the start says nothing) and are now strictly ahead.
 
 check() runs after our own imports (services/ingest.after_ride_added), after a friend sync (routes/friends.py) and on the Home Assistant
-heartbeat (app.py), which keeps the notes up to date between activities. A segment race tells its own news (segment_race.notify_leaders).
+heartbeat (app.py), which keeps the notes up to date between activities. A segment race tells its own news (segment_race.notify_leaders),
+and so does a trail challenge (trail.note_news), whose standings follow its coverage, worked out at other times than these, some in the worker.
 """
 import json
 import logging
@@ -27,7 +29,7 @@ TOTALS = ('distance', 'climb', 'time', 'count')         # services/goals.METRICS
 
 def ensure_schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS GoalNews (
-        kind  TEXT NOT NULL,                  -- 'goal', 'ahead' or 'ha' (the module's docstring)
+        kind  TEXT NOT NULL,                  -- 'goal', 'ahead', 'trail_ahead' or 'ha' (the module's docstring)
         ref   TEXT NOT NULL,                  -- a Goal.id, a Challenge.id or an entity's uid
         value TEXT,                           -- JSON
         PRIMARY KEY (kind, ref)
