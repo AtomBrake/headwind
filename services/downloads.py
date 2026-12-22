@@ -207,6 +207,20 @@ def discard(kind):
         _remove(job)
 
 
+def forget_unfinished(db):
+    """Out of a copy of the database (a backup, or one being restored): the files still being made when it was copied, the backup itself among
+    them. Their files aren't in the copy, so once restored they'd show as failed, "stopped when Headwind restarted", or be made again unasked.
+    Other work cut short stays, to be shown as that. `db` may lack the tables (an old backup). Does not commit."""
+    have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'Job' in have:
+        unfinished = "substr(kind, 1, 9)='download:' AND state IN ('queued', 'running')"
+        if 'JobEvent' in have:
+            db.execute(f'DELETE FROM JobEvent WHERE jobId IN (SELECT id FROM Job WHERE {unfinished})')
+        db.execute(f'DELETE FROM Job WHERE {unfinished}')
+    if 'TaskLog' in have:
+        db.execute("DELETE FROM TaskLog WHERE substr(task, 1, 9)='download:' AND status='running'")
+
+
 def clear(db, database):
     """When the worker starts: what's in the folder that no finished job offers (half-made files of one cut short, ones of a day ago). Only
     the worker writes there, so a web process starting while it makes one leaves it alone."""
