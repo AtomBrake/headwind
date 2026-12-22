@@ -240,7 +240,8 @@ def _generate(username, replace=True):
             else "It couldn't be saved, so it works until Headwind restarts.")
     _generated = pw
     log.warning('\n%s\n  No admin password configured — generated one for first login:\n    username: %s\n    password: %s\n'
-                '  Change it under Settings; this one stops working then. %s\n%s', '=' * 64, username, pw, kept, '=' * 64,
+                '  The setup wizard then asks for your own username, and your own password if you like (or change it later under Settings);\n'
+                '  this one stops working once you choose one. %s\n%s', '=' * 64, username, pw, kept, '=' * 64,
                 extra={'console_only': True})         # shown in `docker logs` as is, never written to the log file (services/logs.py)
     return Login(username, d['password_hash'], None, True, None)
 
@@ -261,6 +262,26 @@ def check(username, password):
     ok_u = hmac.compare_digest(username.encode(), admin_login().username.encode())
     ok_p = check_password(password)      # checked whatever the username, so a wrong one takes as long
     return ok_u and ok_p
+
+
+def clean_username(typed):
+    """A username as typed in Settings or the setup wizard: anything but blank, with the spaces around it dropped. '' is none given."""
+    return (typed or '').strip()
+
+
+def username_from_name(name):
+    """The username the setup wizard offers for an athlete's name: lower-case, with no spaces, only letters, digits, '.', '_' and '-', and
+    accents taken off Latin letters so it's easy to type ("Zoë O'Brien" is zoeobrien; other scripts keep their marks). '' when nothing is
+    left (a name of emoji or punctuation): the wizard asks for one then. static/js/setup.js (usernameFromName) does the same as it's typed."""
+    import unicodedata
+    out = []
+    for c in unicodedata.normalize('NFKD', (name or '').lower()):
+        if unicodedata.category(c).startswith('M'):
+            if not (out and out[-1].isascii()):
+                out.append(c)
+        elif c.isalnum() or c in '._-':
+            out.append(c)
+    return unicodedata.normalize('NFC', ''.join(out)).strip('._-')
 
 
 def save_login(username, password):

@@ -9,7 +9,7 @@ Set these in a `.env` file next to `docker-compose.yml` (Compose reads it automa
 | Variable | Default | What it does |
 |---|---|---|
 | `SECRET_KEY` | generated | Session signing key. If blank or a known placeholder, a random one is generated and stored in the data folder. |
-| `APP_USERNAME` | `admin` | Login username. |
+| `APP_USERNAME` | `admin` | The first login's username. The setup wizard replaces it with your own (from your name, or as you type it), kept in `.admin_login` with the password; set it here only to choose it before the first start, and the wizard offers it as it is. Unset, blank and `admin` are the same login. |
 | `APP_PASSWORD` | generated | Login password. If blank or a known placeholder, a random one is generated and printed once in the logs. A password changed in **Settings** is kept (as a hash, in `.admin_login`) across container recreation until you edit this value: then this one wins, which is the way back in if you forget yours. Headwind never writes it to `.env`. |
 | `APP_URL` | `http://localhost:5001` | The address others (and your phone) reach this instance at, used until one is saved under **Settings → Outside address**, which is the easier place to set it: no restart, and the setup wizard asks for it. |
 | `DATABASE_URL` | `/data/bike.db` (Docker) | Path to the SQLite database. |

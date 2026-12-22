@@ -38,10 +38,13 @@ def wizard():
             name = next((n.strip() for n in request.form.getlist('riders[]') if n.strip()), None)   # one person per Headwind: the first name
             if not name:
                 return _page('1')
-            problem = _choose_password(request.form.get('newPassword', '').strip(),
-                                       request.form.get('confirmPassword', '').strip())
+            typed = request.form.get('username')
+            problem = _choose_login(name, typed, request.form.get('newPassword', '').strip(),
+                                    request.form.get('confirmPassword', '').strip())
             if problem:
-                return _page('1', password_error=problem)
+                field, text = problem
+                return _page('1', username_error=text if field == 'username' else None,
+                             password_error=text if field == 'password' else None, typed_name=name, typed_username=typed)
             db = get_db()
             db.execute("INSERT INTO Rider (name, avatarPath, isDefault) VALUES (?, 'custard_cream.svg', 1)", [name])
             db.commit()
@@ -74,28 +77,41 @@ def wizard():
     return _page(step)
 
 
-def _choose_password(new_pw, confirm_pw):
-    """Step 1's optional own password, in place of the generated one it signed in with. Returns what's wrong, or None."""
-    if not new_pw:
-        return None
+def _choose_login(name, typed_username, new_pw, confirm_pw):
+    """Step 1's login: the username they'll sign in with (as typed, as Settings takes it, or made from their name when left blank), and an
+    optional own password in place of the generated one it signed in with. The first sign-in is admin; the athlete's own name replaces it
+    here even when they keep the password. Saved once, with this session kept signed in. Returns (the field, what's wrong), or None."""
     from services import credentials
-    if new_pw != confirm_pw:
-        return 'The passwords do not match.'
-    if len(new_pw) < credentials.MIN_PASSWORD:
-        return f'Choose a password of at least {credentials.MIN_PASSWORD} characters.'
+    cur = credentials.admin_login()
+    username = credentials.clean_username(typed_username) or credentials.username_from_name(name)
+    if not username:
+        return 'username', "Choose a username: your name has no letters or numbers to make one from."
+    if new_pw and new_pw != confirm_pw:
+        return 'password', 'The passwords do not match.'
+    if new_pw and len(new_pw) < credentials.MIN_PASSWORD:
+        return 'password', f'Choose a password of at least {credentials.MIN_PASSWORD} characters.'
+    renamed = username != cur.username
+    if not new_pw and not renamed:
+        return None
     try:
-        credentials.save_login(None, new_pw)
+        credentials.save_login(username, new_pw)
     except OSError:
         log.exception('Could not save the login')
-        return "Couldn't save the password: Headwind can't write to its data folder. Keep the generated one for now."
+        return ('password' if new_pw else 'username',
+                "Couldn't save your login: Headwind can't write to its data folder. Keep signing in as "
+                f"{cur.username} with the password you used, and change it later under Settings.")
     session['av'] = credentials.auth_version()   # keep this session signed in
+    if renamed:
+        flash(f"Your username is now {username}: sign in with it from now on. If your browser saved your login as {cur.username}, "
+              "update it there.", 'success')
     return None
 
 
-def _page(step, error=None, password_error=None):
+def _page(step, error=None, password_error=None, username_error=None, typed_name='', typed_username=None):
     """The wizard at `step`, with everything its template reads (the Home Assistant step's script is on every step)."""
     from services import credentials
     s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
+    login = credentials.admin_login()
     try:
         ha_mappings = json.loads((s['haEntityMap'] if s else None) or '[]')
     except ValueError:
@@ -104,7 +120,11 @@ def _page(step, error=None, password_error=None):
     return render_template(
         'setup.html', step=step, s=s, error=error, password_error=password_error,
         address=external_url.https(), saved_address=external_url.saved(), browser_url=request.host_url.rstrip('/'),
-        generated_login=step == '1' and credentials.admin_login().generated, min_password=credentials.MIN_PASSWORD,
+        generated_login=step == '1' and login.generated, min_password=credentials.MIN_PASSWORD,
+        username_error=username_error, typed_name=typed_name, signed_in_as=login.username,
+        # what the Username field starts with: as typed when the page comes back with a problem; the username the operator chose in .env;
+        # else nothing, and setup.js fills it in from the name (data-follow)
+        username_value=typed_username if typed_username is not None else ('' if login.username == 'admin' else login.username),
         ha_targets=ha.TARGETS, ha_mappings=ha_mappings,
         ha_has_token=bool(s and s['haToken']),
         ha_weather_entity=(s['haWeatherEntity'] if s else None) or '',

@@ -830,11 +830,11 @@ def calorie_adjust_history():
 def change_password():
     """Saved hashed in .admin_login only, never in .env: the environment's APP_PASSWORD stays the operator's way back in."""
     current_pw  = request.form.get('currentPassword', '')
-    new_username = request.form.get('newUsername', '').strip()
+    from services import credentials
+    new_username = credentials.clean_username(request.form.get('newUsername'))
     new_pw      = request.form.get('newPassword', '').strip()
     confirm_pw  = request.form.get('confirmPassword', '').strip()
 
-    from services import credentials
     if not credentials.check_password(current_pw):
         flash('Current password is incorrect.', 'error')
         return redirect('/settings')
