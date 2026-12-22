@@ -1184,6 +1184,9 @@ def sync_garmin_activities(rider_id, api=None):
             break
         offset += limit
 
+    if imported:
+        from services import nudge
+        nudge.activities(db, rider_id)               # once, after the last
     db.commit()
     _notify_new(db, fresh)
 

@@ -31,7 +31,7 @@ import re
 import secrets
 from datetime import date
 
-from services import favourites, feed_tokens, segment_race, trail, units
+from services import favourites, feed_tokens, nudge, segment_race, trail, units
 from services.goals import GROUP_ICONS, check, describe, fmt, to_stored, total, unit_label
 
 _UID = re.compile(r'^[0-9a-f]{8,40}$')
@@ -211,20 +211,31 @@ def start_challenge(db, rider_id, form):
         name, line, route_id = f['trail']
         trail.set_trail(db, cur.lastrowid, name, line, route_id)
         trail.queue(db, cur.lastrowid)                  # the parts already done, from the activities here (in the worker)
+    nudge.send(db, _concerned(db, cur.lastrowid))
     db.commit()
     return None
 
 
+def _concerned(db, challenge_id):
+    """The friends (Friend.id) whose Headwinds are waiting on news of a challenge: whoever started it, those in it, and for one started here
+    those invited. Read before a change that removes the rows saying so."""
+    c = db.execute('SELECT viaFriendId FROM Challenge WHERE id=?', [challenge_id]).fetchone()
+    return {r[0] for r in db.execute('SELECT friendId FROM ChallengeMember WHERE challengeId=?', [challenge_id])} \
+        | set(nudge.holding(db, [r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [challenge_id])])) \
+        | ({c['viaFriendId']} if c and c['viaFriendId'] else set())
+
+
 def edit_challenge(db, challenge_id, rider_id, form):
-    """Change a challenge started here, from its edit page: the start form's fields. Friends get the change on their next sync, as the line of
-    the one who started it (store_from_friend); a friend no longer invited who hadn't joined loses the invitation on their next complete sync,
-    and one who had joined keeps racing it. Returns an error text, or None. Commits."""
+    """Change a challenge started here, from its edit page: the start form's fields. Friends are nudged to sync (services/nudge.py) and get the
+    change as the line of the one who started it (store_from_friend); a friend no longer invited who hadn't joined loses the invitation on
+    their next complete sync, and one who had joined keeps racing it. Returns an error text, or None. Commits."""
     row = db.execute('SELECT * FROM Challenge WHERE id=? AND mine=1 AND riderId IS ?', [challenge_id, rider_id]).fetchone()
     if row is None:
         return 'That challenge isn’t one you started.'
     f = _read_form(db, rider_id, form, row)
     if isinstance(f, str):
         return f
+    before = _concerned(db, challenge_id)               # one whose invitation this takes back too
     db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, segClass=?, sports=? WHERE id=?',
                [f['name'], f['metric'], f['sport'], f['first'], f['last'], f['target'], f['seg_class'], f['sports'], challenge_id])
     db.execute('DELETE FROM ChallengeInvite WHERE challengeId=?', [challenge_id])
@@ -236,15 +247,18 @@ def edit_challenge(db, challenge_id, rider_id, form):
         segment_race.notify_leaders(db, send=False, challenge_id=challenge_id)
     if f['metric'] == TRAIL and (row['startDate'], row['endDate'], row['sports']) != (f['first'], f['last'], f['sports']):
         trail.queue(db, challenge_id)                   # other dates or sports: other activities count
+    nudge.send(db, before | _concerned(db, challenge_id))
     db.commit()
     return None
 
 
 def set_joined(db, challenge_id, joined):
     """Join an invitation, leave a friend's challenge, or turn an invitation down (joined False on one never joined). Commits."""
-    c = db.execute('SELECT mine, joined FROM Challenge WHERE id=?', [challenge_id]).fetchone()
+    c = db.execute('SELECT mine, joined, viaFriendId FROM Challenge WHERE id=?', [challenge_id]).fetchone()
     if not c or c['mine']:
         return
+    # Joining or leaving changes our line, which everyone in it reads; an invitation turned down concerns only whoever sent it
+    tell = _concerned(db, challenge_id) if joined or c['joined'] else {c['viaFriendId']}
     db.execute('UPDATE Challenge SET joined=?, dismissed=? WHERE id=?', [1 if joined else 0, 0 if joined else 1, challenge_id])
     if joined:
         segment_race.resolve(db, challenge_id)            # its segments went while it was turned down (segment_race.drop_orphans)
@@ -252,15 +266,19 @@ def set_joined(db, challenge_id, joined):
         if db.execute('SELECT 1 FROM ChallengeTrail WHERE challengeId=?', [challenge_id]).fetchone():
             trail.queue(db, challenge_id)                 # our own activities on it now
     _tidy(db)
+    nudge.send(db, tell)
     db.commit()
 
 
 def delete_challenge(db, challenge_id):
     """Only one started here: friends drop it from their lists on their next sync (or keep it, if they've joined, without us). Commits."""
+    mine = db.execute('SELECT 1 FROM Challenge WHERE id=? AND mine=1', [challenge_id]).fetchone()
+    tell = _concerned(db, challenge_id) if mine else ()
     for table in ('ChallengeMember', 'ChallengeInvite'):
         db.execute(f'DELETE FROM {table} WHERE challengeId IN (SELECT id FROM Challenge WHERE id=? AND mine=1)', [challenge_id])
     db.execute('DELETE FROM Challenge WHERE id=? AND mine=1', [challenge_id])
     _tidy(db)
+    nudge.send(db, tell)
     db.commit()
 
 

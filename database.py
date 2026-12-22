@@ -2138,6 +2138,16 @@ def _step_51(db):
         db.execute('UPDATE Settings SET averageTopSpeedDone=1')
 
 
+def _step_52(db):
+    """FeedToken.friendId: which friend holds a code we gave out, learnt from their feed (services/feed_tokens.tie), so a change here can tell
+    their Headwind to sync now, and we know whom to sync when theirs tells us (services/nudge.py). Empty until each friend's next sync. An older
+    Headwind ignores it."""
+    from services import feed_tokens
+    feed_tokens.ensure_schema(db)
+    if 'friendId' not in {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}:
+        db.execute('ALTER TABLE FeedToken ADD COLUMN friendId INTEGER')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2232,6 +2242,7 @@ STEPS = (
     (_step_49, False),
     (_step_50, False),
     (_step_51, False),
+    (_step_52, False),
 )
 LATEST = len(STEPS)
 

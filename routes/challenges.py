@@ -170,7 +170,7 @@ def edit(cid):
             else:
                 args.pop('segment', None)
             return redirect(url_for('challenges.edit', cid=cid, **args, error=error))
-        return _back(rid, notice='Saved. Your friends get the changes with their next sync.')
+        return _back(rid, notice='Saved. Your friends get the changes within seconds, or with their next timed sync.')
     _, active_rider, rid = _riders(request.args)
     db = get_db()
     row = db.execute('SELECT * FROM Challenge WHERE id=? AND mine=1 AND riderId IS ?', [cid, rid]).fetchone()
@@ -296,7 +296,7 @@ def ask_link(cid):
     ref = request.form.get('ref') or ''
     name = query_db('SELECT name FROM ChallengePerson WHERE challengeId=? AND ref=?', [cid, ref], one=True)
     err = connect.ask(db, cid, ref, share_url())
-    return _back(rid, err, None if err else f"Asked {name['name']}. They'll see it after their Headwind next syncs the friend who started it.")
+    return _back(rid, err, None if err else f"Asked {name['name']}. They'll see it within seconds, or after their Headwind's next timed sync.")
 
 
 @bp.route('/challenges/link/<int:req_id>/withdraw', methods=['POST'])

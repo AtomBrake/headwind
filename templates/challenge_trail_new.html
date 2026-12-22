@@ -51,7 +51,7 @@
           <label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if edit and t.id in edit.invited }}{{ ' disabled' if joined }}>
             {%- if joined %}<input type="hidden" name="tokens" value="{{ t.id }}">{% endif %} {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}</label>
         {% endfor %}</div>
-        <p class="hint">Do it on your own, or with friends: each of them sees the invitation after their next sync, and their progress shows here once you follow their feed too{% if not friends %} (you don’t follow anyone yet){% endif %}.</p>
+        <p class="hint">Do it on your own, or with friends: each of them sees the invitation within seconds, or after their next timed sync, and their progress shows here once you follow their feed too{% if not friends %} (you don’t follow anyone yet){% endif %}.</p>
       </fieldset>
       {% endif %}
     </div>

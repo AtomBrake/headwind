@@ -104,7 +104,7 @@ def _files(app):
 
 def test_no_picture_of_their_own_shows_an_initial(alex, tom, peer):
     meta = json.loads(tom.test_client().get('/api/feed?manifest=1', headers={'X-Feed-Token': TOKEN}).data.decode().splitlines()[0])
-    assert meta == {'type': 'meta', 'name': 'Tom', 'avatar': None}     # the custard cream is everyone's: not sent
+    assert {k: meta[k] for k in ('type', 'name', 'avatar')} == {'type': 'meta', 'name': 'Tom', 'avatar': None}     # the custard cream is everyone's: not sent
     assert _sync(alex)[1] is None
     assert peer.fetches == 0
 

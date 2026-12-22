@@ -38,6 +38,8 @@ def put(db, row, how='page'):
     apart = db.execute("SELECT primaryId FROM ActivityDuplicate WHERE id=? AND status='kept_both'", [row['id']]).fetchone()
     db.execute("INSERT OR REPLACE INTO ActivityDuplicate (id, primaryId, riderId, source, reason, status, rowJson, streams) VALUES (?,?,?,?,?,?,?,?)",
                [row['id'], apart[0] if apart else '', row['riderId'], 'deleted', how if how in HOW else 'page', 'deleted', *streams.apart(row)])
+    from services import nudge
+    nudge.activities(db, row['riderId'])                # friends drop their copy
 
 
 def moment(db):
@@ -143,6 +145,8 @@ def restore(db, act_id):
     kept = (dup or {}).get('kept', act_id)
     gear.on_ride_added(db, kept, stamp=lost)            # also attaches a phone's sensor recording, let go of when it was deleted
     ingest.after_ride_added(db, kept)
+    from services import nudge
+    nudge.activities(db, row.get('riderId'))
     db.commit()
     log.warning('Recently deleted: %s restored%s', act_id, f', set aside behind {kept}, the same session' if kept != act_id else '')
     return kept

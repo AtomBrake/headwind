@@ -87,7 +87,7 @@
     <fieldset class="wide">
       <legend>Invite</legend>
       <div class="checks">{% for t in invitable %}<label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if invitable | length == 1 }}> {{ t.name }}</label>{% endfor %}</div>
-      <p class="hint">The friends you've given a feed token that shares your activities. Each sees the invitation after their next sync.</p>
+      <p class="hint">The friends you've given a feed token that shares your activities. Each sees the invitation within seconds, or after their next timed sync.</p>
     </fieldset>
     {% endif %}
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Start challenge</button>

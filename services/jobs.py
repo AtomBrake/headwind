@@ -22,6 +22,7 @@ HANDLERS = {}           # kind -> fn(job): runs inside an app context; job is th
 # folder's is a hold(), not a job of the worker's
 IN_TURN = ('import', 'import_folder', 'bin_restore', 'bulk_change')
 QUICK = set()           # kinds a page waits for (wait): the worker runs them even when it already has MAX_AT_ONCE going
+AFTER_TURN = set()      # kinds that wait while any IN_TURN one runs, without being one: news of what it did (services/nudge.py)
 _database = None        # the database's path, for Wake outside an app context (bind)
 
 
@@ -50,13 +51,15 @@ def ensure_schema(db):
     db.execute('CREATE TABLE IF NOT EXISTS Wake (name TEXT PRIMARY KEY, at TEXT NOT NULL)')
 
 
-def handler(kind, quick=False):
+def handler(kind, quick=False, after_turn=False):
     """@jobs.handler('garmin_sports_check') def fn(job): ... — what the worker runs for a job of this kind. quick: a few seconds' work that a
-    page waits for (wait), run however busy the worker is."""
+    page waits for (wait), run however busy the worker is. after_turn: not while an import or another of IN_TURN runs."""
     def register(fn):
         HANDLERS[kind] = fn
         if quick:
             QUICK.add(kind)
+        if after_turn:
+            AFTER_TURN.add(kind)
         return fn
     return register
 
@@ -136,7 +139,7 @@ def progress(db, job_id, **fields):
 
 def claim(db, skip_kinds=(), only=None):
     """The oldest queued job not of these kinds (and of the kinds in only, when given), now running, as a dict; None when there is none.
-    Those IN_TURN are left while one of them runs. Commits."""
+    Those IN_TURN, and AFTER_TURN, are left while one IN_TURN runs. Commits."""
     skip = list(skip_kinds)
     where = f" AND kind NOT IN ({','.join('?' * len(skip))})" if skip else ''
     if only is not None:
@@ -146,8 +149,9 @@ def claim(db, skip_kinds=(), only=None):
     db.execute('BEGIN IMMEDIATE')
     turn = ','.join('?' * len(IN_TURN))
     if db.execute(f"SELECT 1 FROM Job WHERE state='running' AND kind IN ({turn})", IN_TURN).fetchone():
-        where += f' AND kind NOT IN ({turn})'
-        only = (only or []) + list(IN_TURN)
+        held = [*IN_TURN, *sorted(AFTER_TURN)]
+        where += f" AND kind NOT IN ({','.join('?' * len(held))})"
+        only = (only or []) + held
     r = db.execute(f"SELECT id FROM Job WHERE state='queued'{where} ORDER BY id LIMIT 1", skip + (only or [])).fetchone()
     if r:
         db.execute("UPDATE Job SET state='running', startedAt=? WHERE id=?", [now(), r[0]])

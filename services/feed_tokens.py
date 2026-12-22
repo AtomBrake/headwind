@@ -16,6 +16,13 @@ headwind://friend link in a QR code for their phone app to open. The code is as 
 
 A token can be pending (services/connect.py): made for someone asked to link through a challenge, its code sent on through the friend who
 started it. It reads nothing until they say yes (activate); until then the only thing it opens is the answer (lookup_pending).
+
+Which friend holds a code (FeedToken.friendId, database step 52): a code is one we gave out, a Friend is one we follow, and nothing the owner
+types ties the two, so the Headwinds work it out. The feed's meta line carries `links`, a key (link_key) for each friend's code its Headwind holds,
+made from that code's hash and the hash of the code the feed is read with. We keep the hash of every code we gave, so when we sync a friend and
+one of ours matches, they hold it (tie). It's what a challenge's inviteKey does (services/challenges.invite_key), without the challenge. A key
+tells anyone who hasn't given out that code nothing, and differs for each reader, so two friends can't compare theirs. Once their code is tied,
+a reader is sent only their own. services/nudge.py uses it both ways: whose Headwind to tell, and who is telling us.
 """
 import base64
 import hashlib
@@ -57,7 +64,8 @@ def ensure_schema(db):
             revokedAt     TEXT,
             pending       INTEGER NOT NULL DEFAULT 0,    -- 1: made for a link request not answered yet (services/connect.py); reads nothing
             paused        INTEGER NOT NULL DEFAULT 0,    -- 1: shares nothing, but answers (database step 28): see the docstring
-            shareOutNow   INTEGER NOT NULL DEFAULT 0     -- 1: told the owner is out now, with their live link (database step 34)
+            shareOutNow   INTEGER NOT NULL DEFAULT 0,    -- 1: told the owner is out now, with their live link (database step 34)
+            friendId      INTEGER                        -- the Friend who holds it, once their feed has shown it (tie; database step 52)
         )
     ''')
     if not vault.present(db, 'Settings', ['feedToken']):       # dropped once moved (database._drop_dead_secrets)
@@ -155,6 +163,41 @@ def lookup_pending(token):
     if not token:
         return None
     return query_db('SELECT * FROM FeedToken WHERE tokenHash=? AND revokedAt IS NULL AND pending=1', [_hash(token)], one=True)
+
+
+def link_key(held_hash, reader_hash):
+    """The feed's proof that its Headwind holds a code, by the hashes of that code and of the one the feed is read with."""
+    return hashlib.sha256(f'link:{held_hash}:{reader_hash}'.encode()).hexdigest()
+
+
+MAX_LINKS = 200
+
+
+def links(db, token_row):
+    """The meta line's `links` for a feed read with this token: a key for the code of the friend it's tied to, or for every friend's until it is."""
+    held = db.execute('SELECT id, token FROM Friend').fetchall()
+    mine = [f for f in held if f['id'] == token_row['friendId']] or held
+    return [link_key(_hash(f['token']), token_row['tokenHash']) for f in mine if f['token']][:MAX_LINKS]
+
+
+def tie(db, friend, sent):
+    """A friend's feed said which codes they hold (`links`): the ones of ours are theirs. Does not commit."""
+    if not isinstance(sent, list) or not friend['token']:
+        return
+    keys, reader = {k for k in sent[:MAX_LINKS] if isinstance(k, str)}, _hash(friend['token'])
+    for t in db.execute('SELECT id, tokenHash, friendId FROM FeedToken WHERE revokedAt IS NULL AND pending=0').fetchall():
+        if t['friendId'] != friend['id'] and link_key(t['tokenHash'], reader) in keys:
+            belongs_to(db, t['id'], friend['id'])
+
+
+def belongs_to(db, token_id, friend_id):
+    """This code is held by this friend. Does not commit."""
+    db.execute('UPDATE FeedToken SET friendId=? WHERE id=?', [friend_id, token_id])
+
+
+def forget_friend(db, friend_id):
+    """A friend removed: their code stays, tied to nobody. Does not commit."""
+    db.execute('UPDATE FeedToken SET friendId=NULL WHERE friendId=?', [friend_id])
 
 
 def share_code(url, token):
