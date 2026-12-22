@@ -1,0 +1,88 @@
+{# Friends inviting friends to a challenge (services/challenge_invites.py), on the Challenges page, a race's or trail's own page and the forms that
+   start and change one. `back`: the page to come back to after a form. #}
+
+{# The starter's switch, on the start and edit forms. #}
+{% macro friends_switch(on=false) %}
+<label class="check"><input type="checkbox" name="friendsInvite" value="1"{{ ' checked' if on }}> Friends can invite others</label>
+<p class="hint">Anyone in it can invite friends of theirs. Someone you aren’t linked with asks to link with you first, and isn’t in it unless you say yes. Turning this off later stops new invitations: people already in it stay, and invitations already sent can still be accepted.</p>
+{% endmacro %}
+
+{% macro names(list) %}{% for n in list %}{{ n }}{{ '' if loop.last else (' and ' if loop.revindex == 2 else ', ') }}{% endfor %}{% endmacro %}
+
+{# For the one invited: who invites, who started it, and what accepting does; or how their yes stands. #}
+{% macro invite_note(c) %}
+{% set i = c.friend_invite %}
+{% if i %}
+<div class="friend-invite">
+  {% if i.by %}<p><strong>{{ names(i.by) }}</strong> invited you{% if i.invited %}, and so did {{ i.starter }}, who started it{% else %}. <strong>{{ i.starter }}</strong> started it{% endif %}.</p>{% endif %}
+  {% if i.request and i.request.status == 'asked' %}
+  <p><span class="chip accent">Waiting</span> You said yes. You’re in it once {{ i.starter }} agrees to link with you.</p>
+  {% elif i.request and i.request.status == 'declined' %}
+  <p><span class="chip">Not joining</span> {{ i.starter }} said no to linking with you, so you can’t join this one.</p>
+  {% elif i.request and i.request.status == 'gone' %}
+  <p><span class="chip">No answer</span> Your request to {{ i.starter }} came to nothing: the challenge was deleted, or the friend who invited you can’t pass it on any more.</p>
+  {% elif not i.linked and c.status != 'finished' %}
+  <p class="hint">You aren’t linked with {{ i.starter }}. Accepting also asks {{ i.starter }} to link with you, and gives them your Headwind’s address. If they say yes, you share your activities and segments with each other, as with any friend, and you’re in the challenge. You can change what you share on the Friends page.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{# The buttons that answer an invitation, whoever sent it. #}
+{% macro answer_buttons(c, rid, back, outside, small=true) %}
+{% set i = c.friend_invite %}
+{% set size = ' btn-sm' if small else '' %}
+{% set req = i.request if i else none %}
+{% macro hidden() %}<input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}">{% endmacro %}
+{% if req and req.status == 'asked' %}
+<form method="POST" action="{{ url_for('challenges.withdraw_link', req_id=req.id) }}">{{ hidden() }}<button class="btn btn-secondary{{ size }}" type="submit">Withdraw</button></form>
+{% elif req and (req.status == 'declined' or not i.by) %}
+<form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-secondary{{ size }}" type="submit">Remove it</button></form>
+{% else %}
+{% if c.status != 'finished' %}
+<form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}">{{ hidden() }}<button class="btn btn-primary{{ size }}" type="submit">{{ ('Accept' if i.linked else 'Accept and ask to link') if i else 'Join' }}</button></form>
+{% endif %}
+<form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-secondary{{ size }}" type="submit">Not this time</button></form>
+{% if i and not i.linked and not outside and c.status != 'finished' %}
+<p class="hint">No https outside address is set, so {{ i.starter }}’s Headwind may not reach yours to answer. Set it under <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a> first.</p>
+{% endif %}
+{% endif %}
+{% endmacro %}
+
+{# For the starter: who invited whom. For someone in it: the friends they've invited, and those they can. #}
+{% macro invited(c, rid, back) %}
+{% if c.invited_by_friends %}
+<div class="also-in">
+  <div class="hint">Invited by friends:</div>
+  <ul>{% for p in c.invited_by_friends %}
+    <li><span class="also-name">{{ p.name }}</span> <span class="hint">by {{ p.by }} · {{ {'open': 'no answer yet', 'asked': 'said yes, waiting for you to link', 'joined': 'accepted', 'declined': 'you said no to linking'}[p.status] }}</span></li>
+  {% endfor %}</ul>
+</div>
+{% endif %}
+{% set v = c.inviting %}
+{% if v %}
+<details class="invite-friends">
+  <summary>Invite friends{% if v.sent %} ({{ v.sent | length }} invited){% endif %}</summary>
+  {% if v.sent %}
+  <div class="also-in"><ul>{% for p in v.sent %}
+    <li><span class="also-name">{{ p.name }}</span> <span class="hint">{{ {'open': 'no answer yet', 'asked': 'said yes, waiting for ' ~ (c.creator or 'the starter') ~ ' to link', 'declined': 'isn’t joining'}[p.status] }}</span>
+      {% if p.status == 'open' %}<form method="POST" action="{{ url_for('challenges.take_back', iid=p.id) }}">
+        <input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}">
+        <button type="submit" class="btn btn-secondary btn-sm">Take back</button></form>{% endif %}</li>
+  {% endfor %}</ul></div>
+  {% endif %}
+  {% if v.can and v.friends %}
+  <form method="POST" action="{{ url_for('challenges.invite', cid=c.id) }}">
+    <input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}">
+    <div class="checks">{% for f in v.friends %}<label class="check"><input type="checkbox" name="friends" value="{{ f.id }}"> {{ f.name }}</label>{% endfor %}</div>
+    <p class="hint">{{ c.creator or 'The starter' }} sees who you invite. Someone not linked with {{ c.creator or 'them' }} asks to link with them to join.</p>
+    <button type="submit" class="btn btn-secondary btn-sm">Invite</button>
+  </form>
+  {% elif v.can %}
+  <p class="hint">No friend left to invite. A friend shows here once they have a code from you that shares activities and your Headwinds have synced.</p>
+  {% else %}
+  <p class="hint">Nobody else can be invited now. The invitations already sent still stand.</p>
+  {% endif %}
+</details>
+{% endif %}
+{% endmacro %}

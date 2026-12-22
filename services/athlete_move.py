@@ -10,7 +10,7 @@ database and its files are never changed: the work is done on a copy.
        friends     Friend, SharedFood, SegmentSource. The segments friends brought become the new Headwind's own first (segment_sources
                    keep_all), so the athlete's times on them stay; the challenges forget them as removing a friend does.
        links       feed codes (FeedToken and FeedTokenRider), paired phones (DeviceToken), challenge link requests (ConnectRequest, whose
-                   codes are for friends' Headwinds).
+                   codes are for friends' Headwinds) and friends' invitations to challenges (ChallengeInvitation).
        live        LiveShare, LivePoint and LiveReading: a live link is an address on this Headwind, posted to by phones paired here.
                    ContactSend, whom each link was emailed to, goes with them. The athlete's Contact list stays: it's theirs.
        Garmin      the garmin* columns in Settings, GarminDaily, GarminSeen and GarminFailure. Its token file is beside this Headwind's
@@ -148,7 +148,7 @@ def _reset(db, rid):
     for (fid,) in db.execute('SELECT id FROM Friend').fetchall():
         segment_sources.forget_friend(db, fid, keep=True)
         challenges.forget_friend(db, fid)
-    for table in ('ConnectRequest', 'ChallengeSuggestion', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend'):
+    for table in ('ConnectRequest', 'ChallengeSuggestion', 'ChallengeInvitation', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend'):
         _empty(db, table)
     for table in athlete_data.INSTANCE:
         if table not in KEEP_TABLES and table not in ('Job', 'JobEvent'):

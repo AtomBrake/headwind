@@ -1243,6 +1243,11 @@ body.bulk-mode { padding-bottom: 6rem; }
 .suggested-label { color: var(--text-muted); }
 .my-suggestion { margin: 0.6rem 0; }
 .my-suggestion form { margin: 0; }
+.friend-invite { margin: 0 0 0.6rem; }
+.friend-invite p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.invite-friends { margin: 0.6rem 0; }
+.invite-friends > summary { cursor: pointer; }
+.invite-friends form { margin: 0.4rem 0 0; }
 .goal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.45rem; }
 .goal-title { font-weight: 600; color: var(--text-strong); }
 .goal + .goal { margin-top: 0.9rem; }

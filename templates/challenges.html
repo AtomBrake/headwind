@@ -2,6 +2,7 @@
 {% from '_goals.html' import standings, challenge_dates, challenge_chip %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
 {% from '_challenge_suggestions.html' import suggestion_boxes, my_suggestion, suggest_button %}
+{% from '_challenge_invites.html' import friends_switch, invite_note, answer_buttons, invited %}
 {% block title %}Challenges{% endblock %}
 {% block page_title %}Challenges{% endblock %}
 {% block content %}
@@ -38,16 +39,17 @@
       {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
       {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %}
     </div>
+    {{ invite_note(c) }}
     {{ standings(c) }}
     {% if c.busy %}<p class="hint">Still working out the stretches already done…</p>{% endif %}
     {{ also_in(c, rid, '', outside) }}
+    {{ invited(c, rid, '') }}
     {{ my_suggestion(c, rid, '') }}
     {% if c.race %}{{ race_segments(c) }}{% endif %}
     <div class="form-actions" style="margin-top:0.6rem;">
       {% if c.race or c.trail %}<a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.race', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">{{ 'Open the trail' if c.trail else 'Open the race' }}</a>{% endif %}
       {% if c.invitation %}
-      <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}">{{ rider_field() }}<button class="btn btn-primary btn-sm" type="submit">Join</button></form>
-      <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}">{{ rider_field() }}<button class="btn btn-secondary btn-sm" type="submit">Not this time</button></form>
+      {{ answer_buttons(c, rid, '', outside) }}
       {% elif c.mine %}
       <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
@@ -92,6 +94,7 @@
       <legend>Invite</legend>
       <div class="checks">{% for t in invitable %}<label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if invitable | length == 1 }}> {{ t.name }}</label>{% endfor %}</div>
       <p class="hint">The friends you've given a feed token that shares your activities. Each sees the invitation within seconds, or after their next timed sync.</p>
+      {{ friends_switch() }}
     </fieldset>
     {% endif %}
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Start challenge</button>
@@ -116,6 +119,8 @@
     {{ standings(c) }}
     {% if c.race %}{{ race_segments(c) }}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the boards</a></p>{% endif %}
     {% if c.trail %}<p><a href="{{ url_for('challenges.race', cid=c.id) }}">See the trail</a></p>{% endif %}
+    {{ invite_note(c) }}{{ invited(c, rid, '') }}
+    {% if c.friend_invite %}<div class="form-actions">{{ answer_buttons(c, rid, '', outside) }}</div>{% endif %}
     {{ my_suggestion(c, rid, '') }}
     {% if c.can_suggest %}<div class="form-actions">{{ suggest_button(c, rid) }}</div>{% endif %}
     {% if c.mine %}
