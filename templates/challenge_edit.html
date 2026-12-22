@@ -31,7 +31,7 @@
     <div class="wide form-actions">
       <button class="btn btn-primary" type="submit">Save</button>
       <a class="btn btn-secondary" href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Cancel</a>
-      <span class="hint">The friends in it get your changes with their next sync.</span>
+      <span class="hint">The friends in it get your changes within seconds, or with their next timed sync.</span>
     </div>
   </form>
 </div>

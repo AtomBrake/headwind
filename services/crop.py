@@ -336,6 +336,8 @@ def _move_stretches(db, act_id, climb, whole, off, end):
 def _changed(db, act_id):
     from services import checks
     checks.changed(db, act_id, {'track', 'heights', 'figures', 'start', 'body'}, derived=True, by=KIND)
+    from services import nudge
+    nudge.activities(db, db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()[0])
 
 
 def _move_start(db, act_id, row, local, utc):

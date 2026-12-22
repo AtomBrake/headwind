@@ -4,7 +4,7 @@ import logging
 from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, segment_race, segment_sources, whose
+from services import features, jobs, nudge, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
@@ -460,6 +460,8 @@ def set_private(sid):
     if not seg or not segment_sources.ours(seg) or request.form.get('private') not in ('0', '1'):
         abort(400)
     db.execute('UPDATE Segment SET private=? WHERE id=?', [int(request.form['private']), sid])
+    if request.form['private'] == '1':
+        nudge.send(db, nudge.sharing(db, 'shareSegments'))      # friends' Headwinds drop their copy now
     db.commit()
     return redirect(url_for('segments.detail', sid=sid))
 

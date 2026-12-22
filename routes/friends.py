@@ -15,7 +15,7 @@ from database import get_db, query_db
 from services.segments import scan_activity_against_segments, scan_all_activities, _refresh_prs, siblings_of
 from services.limits import LimitExceeded, bounded_lines
 from services.peer_http import open_peer
-from services import elevation, feed_tokens, jobs, logs, privacy_zones, qr, sanity, sports, vault
+from services import elevation, feed_tokens, jobs, logs, nudge, privacy_zones, qr, sanity, sports, vault
 from services.whose import owner_rider_id
 from services import streams as _streams
 
@@ -134,7 +134,9 @@ def feed():
     A 'ride' is any of the rider's activities, of any sport (rides only before 0.7.6; the line keeps its name for older friends).
     A 'challenge' (0.7.20 on) is one the rider started and invited this token's friend to, or joined from a friend (services/challenges.feed_lines);
     older friends ignore the line. A 'connect' is a request to link from someone else in a challenge started here, passed on to this token's
-    friend (services/connect.py).
+    friend (services/connect.py). When any of this changes in a way a friend is waiting on, we POST /api/nudge to their Headwind (nudged, below)
+    and it reads this feed again: the nudge itself carries nothing.
+    The meta line's `links` prove which friends' codes we hold, so the reader can tie the code they gave us to us (services/feed_tokens.tie).
     shareActivities on the token: share the activities, and the challenges (a race needs the activities).
     Accepts ?since=YYYY-MM-DD and ?rider=<name>. The feed is the owner's, the one athlete a code shares; ?rider= is what a friend's Headwind
     sends with the name it chose from /api/riders when it could choose among several. The token decides whether segments and rides are sent
@@ -178,7 +180,10 @@ def feed():
         zones = privacy_zones.hider(db, rider['id'])     # cut out of all of it (services/privacy_zones.py)
         from services import friend_avatars
         # 'avatar' (1.0 on): the version of their picture, for the friend's Headwind to fetch from /api/avatar when it changes; null for none
-        yield json.dumps({'type': 'meta', 'name': rider['name'], 'avatar': friend_avatars.version(rider)}) + '\n'
+        meta = {'type': 'meta', 'name': rider['name'], 'avatar': friend_avatars.version(rider)}
+        if manifest:                                     # the first request of a sync
+            meta['links'] = feed_tokens.links(db, scope)
+        yield json.dumps(meta) + '\n'
         share_rides = scope['shareActivities']
 
         if scope['shareSegments'] and ids is None and not seg_manifest:
@@ -367,6 +372,20 @@ def connect_answer():
         abort(403)
     status, answer = connect.answer(get_db(), row, _connect_json())
     return jsonify(answer), status
+
+
+@bp.route('/api/nudge', methods=['POST'])
+def nudged():
+    """A friend's Headwind says "sync me now": something changed there that we're waiting on (services/nudge.py). Token-authenticated, like the
+    feed, with a live code only: a revoked, pending or paused one is a 403. The body is ignored; it only queues our normal sync of that friend.
+    200 {"ok": true} whether or not a sync was needed (one is queued already, timed sync is off here, or we don't follow them), so it tells them
+    nothing about us; 429 when that friend's nudges have started nudge.LIMIT syncs in nudge.WINDOW_MIN minutes. A Headwind from before it
+    answers 404."""
+    row = _feed_token()
+    if row['paused']:
+        abort(403)
+    status = nudge.receive(get_db(), row)
+    return jsonify({'ok': True} if status == 200 else {'error': 'Too many: the next timed sync will do.'}), status
 
 
 @bp.route('/friends/connect/<int:req_id>/<action>', methods=['POST'])
@@ -656,7 +675,9 @@ def _autosync_job(job):
         try:
             res = _do_sync(f['id'])                   # (activities new or changed here, error text or None)
             results[str(f['id'])] = list(res)
-            if res[1]:
+            if res[1] == ALREADY:                         # their nudge or the page's Sync has them: nothing failed
+                results[str(f['id'])] = [0, None]
+            elif res[1]:
                 failed.append(f"{f['name']}: {str(res[1])[:80]}")
             else:
                 rides += res[0] or 0
@@ -778,6 +799,7 @@ def delete(fid):
     from services import segment_sources
     segment_sources.forget_friend(db, fid, keep=request.form.get('keepSegments') == '1')
     from services import challenges
+    feed_tokens.forget_friend(db, fid)
     challenges.forget_friend(db, fid)                  # after their segments: a race on one of them finds or adds it again
     db.execute('DELETE FROM Friend WHERE id=?', [fid])
     db.commit()
@@ -808,6 +830,9 @@ _syncing = set()                 # friend ids with a sync running in this proces
 _syncing_lock = threading.Lock()
 
 
+ALREADY = 'Already syncing'
+
+
 def _claim(friend_id):
     with _syncing_lock:
         if friend_id in _syncing:
@@ -819,7 +844,7 @@ def _claim(friend_id):
 def _do_sync(friend_id):
     """Rides + segments, then the friend's shared foods. A foods problem never fails the ride sync."""
     if not _claim(friend_id):
-        return 0, 'Already syncing'
+        return 0, ALREADY
     return _run_claimed(friend_id)
 
 
@@ -920,6 +945,7 @@ def _read_feed(db, pull, resp):
                 pull.name = sent or pull.friend['name']
                 if 'avatar' in obj:
                     pull.avatar = obj['avatar']
+                feed_tokens.tie(db, pull.friend, obj.get('links'))
                 if not pull.rider_id:
                     db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [pull.name])
                     pull.rider_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]

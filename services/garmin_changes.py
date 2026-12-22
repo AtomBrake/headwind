@@ -387,6 +387,7 @@ def bring_in(db, api, garmin_ids):
     from services import garmin, garmin_failures, recently_deleted
     ensure_schema(db)
     done = failed = 0
+    saved_for = None
     for gid in garmin_ids:
         r = db.execute('SELECT * FROM GarminMissing WHERE garminId=?', [str(gid)]).fetchone()
         if not r:
@@ -404,9 +405,13 @@ def bring_in(db, api, garmin_ids):
             failed += 1
         else:
             db.execute("DELETE FROM ActivityDuplicate WHERE id=? AND status='deleted'", [f'garmin_{gid}'])     # brought back on purpose
+            saved_for = r['riderId']
             db.execute('DELETE FROM GarminMissing WHERE garminId=?', [str(gid)])
             done += 1
         db.commit()
+    if saved_for is not None:
+        from services import nudge
+        nudge.activities(db, saved_for)                  # once, after the last
     return done, failed
 
 

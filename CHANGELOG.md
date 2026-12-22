@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Friends' Headwinds sync within seconds when it matters.** An invitation, an answer or a change used to wait for the friend's next timed sync, up to 15 minutes at each step. Now your Headwind tells theirs to sync you straight away (`POST /api/nudge`, which says only that): when you start, change, join, leave or delete a challenge, or turn one down; when **Ask to link** passes through your Headwind to the person asked; when an activity arrives, is cropped or is deleted (one message after an import or a Garmin sync, not one each); and when you make a segment private, or add or enlarge a privacy zone. It's sent in the background, and changes close together go as one. A friend who is offline or on an older version gets the change with their timed sync, as before. A friend can start at most 6 syncs of yours in 10 minutes, only with a live code, and none while your automatic sync is off. Both Headwinds need this version, and each needs one ordinary sync of the other after updating, to learn whose code is whose (database step 52, `FeedToken.friendId`).
+
 ### Changed
 - **Docker Hub lists only versions, `beta` and `dev`.** The image of each single `dev` commit (`:sha-<commit>`) is now published to `ghcr.io` only.
 

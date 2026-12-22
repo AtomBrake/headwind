@@ -652,6 +652,8 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         elevation.queue_new(db, kept)                   # its climb checked against the map, when that's on
         from services import together
         together.note(db, kept)                         # done with a friend: their activity at the same time and place
+        from services import nudge
+        nudge.activities(db, rider_id)
         db.commit()
         try:
             from services.mqtt import push_update
@@ -1027,6 +1029,9 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
         except Exception as e:
             log.error('Strava import: could not put rides on their bikes (%s)', e)
             db.rollback()
+    if imported:
+        from services import nudge
+        nudge.activities(db, rider_id)                  # friends told once, when the import job is over (jobs.AFTER_TURN)
     log.info('Strava import done — imported=%d set aside as duplicates=%d skipped=%d (unchanged since the last import, not read: %d) changed=%d '
              'errors=%d files not read=%d photos=%d (not in the zip: %d) videos=%d (not in the zip: %d) commutes=%d bikes=%s',
              imported, len(parked), skipped, unchanged, changed, errors, len(unread), n_photos, missing['photo'], n_videos, missing['video'],
@@ -1212,6 +1217,9 @@ def _process_generic_zip(zf, names, rider_id=None):
 
         yield _progress(i + 1, total, imported, skipped, errors)
 
+    if imported:
+        from services import nudge
+        nudge.activities(db, rider_id)                  # friends told once, when the import job is over (jobs.AFTER_TURN)
     log.info('Generic import done — imported=%d set aside as duplicates=%d skipped=%d (unchanged since the last import, not read: %d) '
              'files not read=%d errors=%d', imported, len(parked), skipped, unchanged, len(unread), errors)
     yield _event({'complete': True, 'imported': imported, 'skipped': skipped, 'unchanged': unchanged, 'changed': changed, 'errors': errors,

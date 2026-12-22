@@ -302,6 +302,8 @@ def add(db, rider_id, name, lat, lng, radius=DEFAULT_RADIUS, now=None, rng=rando
                      [rider_id, name, lat, lng, radius, rng.uniform(0, 360), rng.uniform(*SHIFT), time.time() if now is None else now])
     row = _row(db, rider_id, cur.lastrowid)
     touch_near(db, rider_id, [row])
+    from services import nudge
+    nudge.send(db, nudge.sharing(db, 'shareActivities', 'shareSegments'))       # friends' copies are cut now
     db.commit()
     return _public(row)
 
@@ -318,6 +320,9 @@ def update(db, rider_id, zone_id, name=None, radius=None):
     row = _row(db, rider_id, zone_id)
     if radius != was['radiusM']:
         touch_near(db, rider_id, [was, row])
+        if radius > was['radiusM']:                     # hides more than it did, as a new one does
+            from services import nudge
+            nudge.send(db, nudge.sharing(db, 'shareActivities', 'shareSegments'))
     db.commit()
     return _public(row)
 

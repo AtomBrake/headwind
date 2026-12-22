@@ -45,7 +45,7 @@
           {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}{% if not t.rider %} <span class="hint">· their activities aren’t here, so the list can’t say what they’ve done</span>{% endif %}</label>
         {% endfor %}
       </div>
-      <p class="hint">The friends you’ve given a feed token that shares your activities. Each sees the invitation after their next sync. Knowing who races lets the next step put first the segments you’ve all done. A friend on a Headwind from before segment races doesn’t see the invitation (nor, for a race of all rides, one from before those).{% if edit %} Someone who has joined stays in it; a friend you untick who hasn’t joined loses the invitation with their next sync.{% endif %}</p>
+      <p class="hint">The friends you’ve given a feed token that shares your activities. Each sees the invitation within seconds, or after their next timed sync. Knowing who races lets the next step put first the segments you’ve all done. A friend on a Headwind from before segment races doesn’t see the invitation (nor, for a race of all rides, one from before those).{% if edit %} Someone who has joined stays in it; a friend you untick who hasn’t joined loses the invitation with their next sync.{% endif %}</p>
       {% else %}
       <p class="hint">Nobody reads your feed yet: give a friend a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page so they can be invited. You can still start a race to try it on your own.</p>
       {% endif %}

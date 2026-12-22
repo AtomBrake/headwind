@@ -11,7 +11,7 @@ import math
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from services import duplicates
+from services import duplicates, nudge
 from services import tz
 from services.sports import INDOOR_RUN, NO_DISTANCE, ON_FOOT, RIDES, is_ride
 
@@ -106,6 +106,7 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
         dup = duplicates.resolve(db, aid)                # already recorded by a device? the recording wins over typed-in numbers
         from services import gear
         gear.on_ride_added(db, (dup or {}).get('kept', aid))     # the rider's default shoes or other kit for the sport, as for a ride's bike
+        nudge.activities(db, rider_id)
         db.commit()
         return {'kind': 'workout', 'id': (dup or {}).get('kept', aid), 'created': (dup or {}).get('parked') != aid, 'duplicate': dup}
 
@@ -129,5 +130,6 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
     except Exception:
         db.rollback()
         raise
+    nudge.activities(db, rider_id)
     db.commit()
     return {'kind': 'ride', 'id': (dup or {}).get('kept', aid), 'created': (dup or {}).get('parked') != aid, 'duplicate': dup}

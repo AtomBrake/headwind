@@ -7,7 +7,8 @@ weren't given, and the request only ever goes through the friend who started the
    yet (services/feed_tokens.py). It POSTs the request to Alice's /api/connect with the token Alice gave Tom: the challenge's uid, Carol's ref
    (from Alice's `people`) and Tom's share code (his address and the pending token).
 2. Alice's Headwind checks that Tom and Carol are both in a challenge she started, and keeps the request (a 'relay' row: relay). Her feed,
-   read with Carol's token, carries it as a 'connect' line (feed_lines), naming Tom as her Headwind knows him, not as Tom says.
+   read with Carol's token, carries it as a 'connect' line (feed_lines), naming Tom as her Headwind knows him, not as Tom says. It nudges
+   Carol's to sync now (services/nudge.py).
 3. Carol's Headwind stores the line as a request for her (an 'in' row: store_from_friend), only from the friend who started that challenge and
    only for one she has joined. She sees it on the Challenges and Friends pages, with Tom's address.
 4. Carol says yes (approve): her Headwind makes a feed token for Tom and POSTs its share code straight to Tom's /api/connect/answer, with the
@@ -26,7 +27,7 @@ import logging
 import re
 import secrets
 
-from services import feed_tokens, jobs, vault
+from services import feed_tokens, jobs, nudge, vault
 
 log = logging.getLogger(__name__)
 
@@ -171,6 +172,7 @@ def answer(db, token_row, payload):
         feed_tokens.activate(db, r['tokenId'])
         from routes.friends import add_friend
         friend_id = add_friend(r['name'], url, token, None)        # commits, and starts their first sync
+        feed_tokens.belongs_to(db, r['tokenId'], friend_id)
         db.execute("UPDATE ConnectRequest SET status='linked', friendId=?, answeredAt=datetime('now') WHERE id=?", [friend_id, r['id']])
         log.info('Connect: %s said yes; linked with %s', r['name'], url)
     else:
@@ -218,6 +220,7 @@ def relay(db, token_row, payload):
         return 429, {'error': f'{MAX_RELAYS} requests are waiting already: withdraw one, or wait for an answer.'}
     db.execute('''INSERT OR IGNORE INTO ConnectRequest (rid, kind, challengeId, name, fromTokenId, forTokenId, shareCode)
                   VALUES (?,'relay',?,?,?,?,?)''', [rid, c['id'], asker['name'], token_row['id'], target['tokenId'], vault.seal(payload['code'])])
+    nudge.send(db, [target['friendId']])            # the one asked: their Headwind fetches it from our feed now
     db.commit()
     log.info('Connect: passing on a request from %s to %s', asker['name'], target['name'])
     return 200, {'ok': True}
@@ -299,6 +302,7 @@ def approve(db, request_id, my_url, my_name):
         return err, r['name']
     from routes.friends import add_friend
     friend_id = add_friend(r['name'], url, their_token, None)
+    feed_tokens.belongs_to(db, token_id, friend_id)
     db.execute("UPDATE ConnectRequest SET status='linked', tokenId=?, friendId=?, error=NULL, shareCode=NULL, answeredAt=datetime('now') WHERE id=?",
                [token_id, friend_id, request_id])
     db.commit()
