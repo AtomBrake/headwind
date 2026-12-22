@@ -15,7 +15,10 @@ and that isn't ours; otherwise their source comes off and is placed again, as a 
 (split) undoes a wrong guess: the source comes off as a segment of its own and is matched from scratch, and stays apart, being found by its
 source from then on. Removing a friend removes only their sources: a segment with nobody left that isn't ours goes, with its efforts.
 
-A friend's feed sends every segment they share at every sync, so one it stops sending (they made it private or deleted it, unticked Segments
+A friend's feed lists every segment they share at every sync, by its id there and a version (a hash of its line, routes/friends._segment_lines),
+and only the ones new or different here are fetched (outdated); a friend on a version before that sends every line. SegmentSource.version is
+the one we last stored, NULL from such a friend. A change to how a line is read here (clean_line) that the segments already stored need too
+has to set it to NULL, or they stay as they were read. One the feed stops listing (they made it private or deleted it, unticked Segments
 on our code, or put a privacy zone round it) is taken back after a sync that arrived whole (forget_unsent): their source goes, and the segment
 is settled as when they're removed. One we kept is ours and stays; one in a race stays for the race only (challengeOnly), with its efforts.
 
@@ -46,8 +49,11 @@ def ensure_schema(db):
         polyline       TEXT,
         family         TEXT NOT NULL,
         createdAt      TEXT DEFAULT (datetime('now')),
+        version        TEXT,                        -- the version their feed gave that line (outdated); NULL: not known, so fetched again
         PRIMARY KEY (friendId, sourceSegId)
     )''')
+    if 'version' not in {r[1] for r in db.execute('PRAGMA table_info(SegmentSource)').fetchall()}:
+        db.execute('ALTER TABLE SegmentSource ADD COLUMN version TEXT')
     db.execute('CREATE INDEX IF NOT EXISTS idx_segsource_segment ON SegmentSource(segmentId)')
 
 
@@ -72,9 +78,9 @@ def clean_line(obj):
     if not s or not e or not isinstance(src, int) or isinstance(src, bool) or fam is None:
         return None                                     # fam None: a family a newer Headwind has and this one doesn't
     shape = clean_polyline(obj.get('polyline'))
-    name = obj.get('name')
-    return {'id': src, 'name': str(name)[:200] if name is not None else None, 'startLat': s[0], 'startLng': s[1], 'endLat': e[0],
-            'endLng': e[1], 'distanceM': _num(obj.get('distanceM')), 'elevationGainM': _num(obj.get('elevationGainM')),
+    name, version = obj.get('name'), obj.get('version')
+    return {'id': src, 'version': version if isinstance(version, str) else None,
+            'name': str(name)[:200] if name is not None else None, 'startLat': s[0], 'startLng': s[1], 'endLat': e[0], 'endLng': e[1], 'distanceM': _num(obj.get('distanceM')), 'elevationGainM': _num(obj.get('elevationGainM')),
             'polyline': json.dumps(shape) if shape else None, 'family': fam}
 
 
@@ -101,9 +107,9 @@ def find_same(db, s, skip=()):
 
 
 def _save_source(db, friend_id, s, segment_id):
-    db.execute(f'''INSERT INTO SegmentSource (friendId, sourceSegId, segmentId, {', '.join(FIELDS)}) VALUES (?,?,?,{','.join('?' * len(FIELDS))})
-                   ON CONFLICT(friendId, sourceSegId) DO UPDATE SET segmentId=excluded.segmentId,
-                   {', '.join(f'{k}=excluded.{k}' for k in FIELDS)}''', [friend_id, s['id'], segment_id, *(s[k] for k in FIELDS)])
+    db.execute(f'''INSERT INTO SegmentSource (friendId, sourceSegId, segmentId, version, {', '.join(FIELDS)}) VALUES (?,?,?,?,{','.join('?' * len(FIELDS))})
+                   ON CONFLICT(friendId, sourceSegId) DO UPDATE SET segmentId=excluded.segmentId, version=excluded.version,
+                   {', '.join(f'{k}=excluded.{k}' for k in FIELDS)}''', [friend_id, s['id'], segment_id, s['version'], *(s[k] for k in FIELDS)])
 
 
 def _new_segment(db, friend_id, s):
@@ -134,8 +140,16 @@ def _lead_on(db, sid):
     return True
 
 
+def outdated(db, friend_id, listed):
+    """Which of the segments a friend's manifest lists ({id there: version}) to fetch: the ones with no source here (new, or deleted here), whose
+    segment here has gone, or whose version isn't the one stored."""
+    have = {r[0]: r[1] for r in db.execute('SELECT x.sourceSegId, x.version FROM SegmentSource x JOIN Segment s ON s.id = x.segmentId '
+                                           'WHERE x.friendId=?', [friend_id])}
+    return [i for i, v in listed.items() if have.get(i) is None or have[i] != v]
+
+
 def store(db, friend_id, obj):
-    """routes/friends._store_segment: one of the friend's 'segment' lines (every sync sends every one). Returns the id of the segment here it
+    """routes/friends._store_segment: one of the friend's 'segment' lines. Returns the id of the segment here it
     is, or None for one that is ignored. A row that is new or moved is marked matchPending, and only those are matched again; a source added
     to a segment already here needs nothing matched. Does not commit."""
     s = clean_line(obj)
@@ -204,8 +218,8 @@ def forget_friend(db, friend_id, keep=False):
 
 def forget_unsent(db, friend_id, sent):
     """After a sync whose feed arrived whole (its 'end' line): the friend's segments it didn't send are theirs no longer. sent: the ids (on
-    their instance) of every segment line it had. Their sources for the rest go, and each segment is settled as when the friend is removed
-    (_lead_on): another friend who sends it leads it now, one we kept is ours and stays, and one with nobody left goes with its efforts, unless
+    their instance) of every segment it listed, or of every line from a friend that sends them all. Their sources for the
+    rest go, and each segment is settled as when the friend is removed (_lead_on): another friend who sends it leads it now, one we kept is ours and stays, and one with nobody left goes with its efforts, unless
     a race still has it: then it stays for the race only (challengeOnly), with its efforts, as the race keeps the shape it was started with.
     Never call it after a sync that stopped early: a segment line not reached isn't one taken back. Returns the ids of the segments that
     went. Does not commit."""
