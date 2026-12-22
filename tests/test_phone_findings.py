@@ -147,3 +147,19 @@ def test_the_page_shows_each_stretch_on_the_map_and_the_ground_on_the_chart_whil
     _answer(phone, 's', 'stretches')
     html, data = _page(phone, 's')
     assert not data['charts'].get('ground') and 'showStretch(' not in html and 'key-ground' not in html
+
+
+@pytest.mark.parametrize('figures, first', [
+    ({}, 'stretches'),
+    ({'patched_gain_m': 278.0, 'ground_gain_m': 33.0}, 'ground'),
+    ({'patched_loss_m': 278.0, 'ground_loss_m': 33.0}, 'ground'),
+    ({'patched_gain_m': 278.0, 'ground_gain_m': 250.0}, 'stretches'),
+])
+def test_the_grounds_heights_are_suggested_first_when_fixing_the_stretches_leaves_the_climb_far_out(phone, flagged, figures, first):
+    from services import checks
+    with phone.app_.app_context():
+        d = database.get_db()
+        checks.save_detail(d, 's', 'climb', {**{k: v for k, v in flagged.items() if k != 'status'}, **figures})
+        d.commit()
+    answers = [a['id'] for a in _detail(phone, 's')['findings'][0]['answers']]
+    assert answers[0] == first and sorted(answers) == ['ground', 'keep', 'stretches'] and answers[-1] == 'keep'
