@@ -486,7 +486,7 @@ function showSpan(i0, i1, btn) {
   _span.line = L.featureGroup([
     L.polyline(pts, { color: cssVar('--card-bg'), weight: 9, opacity: 0.9, interactive: false }),
     L.polyline(pts, { color: cssVar('--c-purple'), weight: 5, opacity: 1, interactive: false }),
-    L.circleMarker(pts[0], { radius: 5, weight: 2, color: cssVar('--card-bg'), fillColor: cssVar('--c-purple'), fillOpacity: 1, interactive: false })
+    L.circleMarker(pts[0], { radius: i0 === i1 ? 8 : 5, weight: 2, color: cssVar('--card-bg'), fillColor: cssVar('--c-purple'), fillOpacity: 1, interactive: false })
   ]).addTo(map);
   _span.btn = btn;
   btn.setAttribute('aria-pressed', 'true');
@@ -513,7 +513,8 @@ function showStretch(d0, d1, btn) { showSpan(distToCoord(d0), distToCoord(d1), b
 if (window.Chart) Chart.register({ id: 'span', beforeDatasetsDraw: function (chart) {     // showSpan's stretch, shaded behind the lines
   var s = chart.$span, pts = s && chart.getDatasetMeta(0).data;
   if (!s || !pts[s[0]] || !pts[s[1]]) return;
-  var a = chart.chartArea, x0 = pts[s[0]].x, x1 = Math.max(pts[s[1]].x, x0 + 2), ctx = chart.ctx;
+  var a = chart.chartArea, x0 = pts[s[0]].x, x1 = pts[s[1]].x, ctx = chart.ctx;
+  if (x1 - x0 < 5) { x0 = (x0 + x1) / 2 - 2.5; x1 = x0 + 5; }                             // one bad reading is still seen
   ctx.save();
   ctx.fillStyle = cssVar('--c-purple', 0.16);
   ctx.fillRect(x0, a.top, x1 - x0, a.bottom - a.top);
