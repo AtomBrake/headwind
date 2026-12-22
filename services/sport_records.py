@@ -13,7 +13,7 @@ import json
 import logging
 
 from services import sports
-from services.best_efforts import CEILING_MPS, effort_series, fastest
+from services.best_efforts import CEILING_MPS, effort_series, fastest, rising
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -73,9 +73,9 @@ def compute(streams_json, k):
     d, t = effort_series(streams, CEILING_MPS[k])
     if not d:
         return []
-    out = []
+    out, skip = [], rising(t)
     for target, _label in DISTANCES[k]:
-        best = fastest(d, t, target)
+        best = fastest(d, t, target, skip)
         if best is None:
             if d[-1] - d[0] < target:
                 break
@@ -86,12 +86,19 @@ def compute(streams_json, k):
 
 def index(db, act_id, act_date, sport, streams_json):
     """Work out one activity's best times again (replacing any it had). An activity of no kind just loses its rows. Does not commit."""
+    k = kind(sport)
+    return write(db, act_id, act_date, sport, compute(streams_json, k) if k else None)
+
+
+def write(db, act_id, act_date, sport, found):
+    """Store what compute() found for one activity, in place of any it had: only writes (best_times_redo works a batch out first). Does not
+    commit."""
     db.execute('DELETE FROM SportEffort WHERE activityId=?', [act_id])
     k = kind(sport)
     if not k:
         return 0
     day = str(act_date or '')[:10]
-    rows = compute(streams_json, k) or [(0.0, 0)]
+    rows = found or [(0.0, 0)]
     db.executemany('INSERT OR REPLACE INTO SportEffort (activityId, activityDate, kind, distanceM, elapsedSecs) VALUES (?,?,?,?,?)',
                    [(act_id, day, k, dist, secs) for dist, secs in rows])
     return len(rows)

@@ -7,6 +7,8 @@
 
 ### Changed
 - **Docker Hub lists only versions, `beta` and `dev`.** The image of each single `dev` commit (`:sha-<commit>`) is now published to `ghcr.io` only.
+- **Updating from 1.0.0-beta.2 or earlier keeps the pages closed for much less time.** The first start read every activity's recording three times before a page would open, which took 11 minutes or more on a small server with 6,000 activities (friends' count too). Two of those looked for the same thing and are now one, which needs far less work, and best times are worked out again in the background once pages are open, yours first and then your friends'. Until that's done, some best times are the old ones; its progress is on the **Tasks** page, and what changed is listed there afterwards. If Headwind is stopped partway, it starts that again by itself. The results are the same as before. Already on beta 3? This work is done, and isn't done again.
+- **Docker waits longer before calling a first start unhealthy:** 30 minutes, not 10, so a tool that restarts unhealthy containers doesn't cut a long update short.
 
 ### Fixed
 - **A restored backup no longer says the backup failed.** A backup holds a copy of the database taken while it was being made, so once restored, the Tasks page showed that backup as **Failed**, "stopped when Headwind restarted", though nothing had gone wrong. Backups now leave their own unfinished job out, and restoring one made before this clears it too.
