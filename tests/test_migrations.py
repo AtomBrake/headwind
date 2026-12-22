@@ -216,6 +216,31 @@ def test_a_step_that_cant_be_undone_keeps_a_copy_first(fresh, monkeypatch):
     assert 'OneWay' in _schema(fresh)[0]
 
 
+def test_the_copy_is_from_before_the_first_step_so_the_older_headwind_can_open_it(fresh, monkeypatch):
+    from version import __version__
+
+    def adds(db):
+        db.execute('CREATE TABLE Added (x)')
+
+    def one_way(db):
+        db.execute('CREATE TABLE OneWay (x)')
+
+    was = database.LATEST
+    monkeypatch.setattr(database, 'STEPS', database.STEPS + ((adds, False), (one_way, True)))
+    monkeypatch.setattr(database, 'LATEST', was + 2)
+    _migrate(fresh)
+    tables, _, version = _schema(Path(f'{fresh}.pre-{__version__}'))
+    assert version == was and not {'Added', 'OneWay'} & set(tables)
+    assert _schema(fresh)[2] == was + 2
+
+
+def test_steps_an_older_headwind_can_live_with_keep_no_copy(fresh, monkeypatch):
+    monkeypatch.setattr(database, 'STEPS', database.STEPS + ((lambda db: db.execute('CREATE TABLE Added (x)'), False),))
+    monkeypatch.setattr(database, 'LATEST', database.LATEST + 1)
+    _migrate(fresh)
+    assert not list(Path(fresh).parent.glob('*.pre-*'))
+
+
 def test_the_command_migrates_and_refuses_a_newer_database(tmp_path, monkeypatch):
     path = tmp_path / 'cmd.db'
     monkeypatch.setattr(config.Config, 'DATABASE', str(path))
