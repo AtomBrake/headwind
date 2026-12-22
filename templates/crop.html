@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{# Cut the start or the end off an activity (routes/activities.crop_page, services/crop.py) #}
+{% set name = activity.name or (activity.sportType | sport_label) %}
+{% block title %}Crop {{ name }}{% endblock %}
+{% block page_title %}Crop {{ name }}{% endblock %}
+{% block parent %}<a href="{{ url_for('activities.detail', rid=activity.id) }}">{{ name }}</a>{% endblock %}
+
+{% block head %}
+{% if page %}
+  <script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>
+  {% if page.ll %}{% include '_maps.html' %}{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if why %}
+<div class="card"><div style="font-weight:600; margin-bottom:0.3rem;">This activity can't be cropped</div><p class="hint" style="margin:0;">{{ why }}</p></div>
+{% else %}
+{% macro end_of(which, label, value) %}
+<div class="crop-end">
+  <label for="crop-{{ which }}">{{ label }} <strong id="crop-{{ which }}-at"></strong></label>
+  <input type="range" id="crop-{{ which }}" min="{{ page.first }}" max="{{ page.last }}" step="1" value="{{ value }}" data-input="cropMoved('{{ which }}')">
+  <div class="crop-nudge">
+    {% for s, words in ((-10, '10 seconds earlier'), (-1, '1 second earlier'), (1, '1 second later'), (10, '10 seconds later')) %}
+    <button type="button" class="btn btn-secondary btn-sm" data-click="cropNudge('{{ which }}', {{ s }})" title="{{ words }}" aria-label="{{ label }}: {{ words }}">{{ '+' if s > 0 else '−' }}{{ s | abs }} s</button>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+<div class="card crop-card">
+  <p class="hint" style="margin:0 0 1rem;">Move the sliders to where the activity really started and finished. What's {{ 'dashed on the map and shaded on the chart' if page.ll and (page.v or page.hr) else 'dashed on the map' if page.ll else 'shaded on the chart' }} is cut off, and its figures, laps, best times and
+    segments are worked out again from what's left. The whole recording is kept, so you can undo it from the activity's page.</p>
+  {% if page.ll %}<div id="cropMap" class="crop-map"></div>{% endif %}
+  {% if page.v or page.hr %}<div class="crop-chart"><canvas id="cropChart"></canvas></div>{% endif %}
+  <div class="crop-ends">
+    {{ end_of('start', 'Starts at', page.start) }}
+    {{ end_of('end', 'Finishes at', page.end) }}
+  </div>
+  <p id="cropKeeps" role="status" style="margin:1rem 0;"></p>
+  <form method="POST" style="display:flex; gap:0.6rem; flex-wrap:wrap; margin:0;">
+    <input type="hidden" name="start" id="cropStartField"><input type="hidden" name="end" id="cropEndField">
+    <button class="btn btn-primary" id="cropGo" disabled>Crop</button>
+    <a class="btn btn-secondary" href="{{ url_for('activities.detail', rid=activity.id) }}">Cancel</a>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if page %}
+<script type="application/json" id="cropData">{{ page | tojson }}</script>
+<script src="{{ url_for('static', filename='js/crop.js') }}"></script>
+{% endif %}
+{% endblock %}

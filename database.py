@@ -2115,6 +2115,12 @@ def _step_49(db):
         db.execute('UPDATE Settings SET sanityAllSportsDone=1 WHERE id=1')
 
 
+def _step_50(db):
+    """ActivityCrop, the whole recording of each activity cropped here, for its undo (services/crop.py)."""
+    from services import checks
+    checks.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2206,6 +2212,7 @@ STEPS = (
     (_step_47, False),
     (_step_48, True),        # an older Headwind makes SportGuess and SportFix again, empty, and asks again what was answered
     (_step_49, False),
+    (_step_50, False),
 )
 LATEST = len(STEPS)
 

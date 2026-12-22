@@ -538,11 +538,13 @@ def find_duplicates(db, row, exclude_ids=(), fragments=True):
                        [row['riderId'], lo, hi, row['id']]).fetchall()
     skip = set(exclude_ids) | _kept_both_partners(db, row['id'])
     found = []
+    from services import crop
+    row = crop.as_recorded(db, row)                      # one cropped here is still the recording it was
     for c in cands:
-        if c['id'] in skip or not same_ride(row, c, fragments):
+        if c['id'] in skip or not same_ride(row, crop.as_recorded(db, c), fragments):
             continue
         full = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [c['id']]).fetchone()
-        if full and same_ride(row, full, fragments):
+        if full and same_ride(row, crop.as_recorded(db, full), fragments):
             found.append(full)
     return found
 
@@ -619,6 +621,16 @@ def park(db, loser_id, primary_id, reason):
     return True
 
 
+def _cropped_wins(db, existing, new):
+    """pick_winner's answer when the athlete cropped one of the two here (services/crop.py): that one stays, or None."""
+    from services import crop
+    a, b = bool(crop.first(db, existing['id'])), bool(crop.first(db, new['id']))
+    if a == b:
+        return None
+    winner, loser = (existing, new) if a else (new, existing)
+    return winner, loser, 'Kept the ' + source_label(winner) + ' recording (you cropped it here).'
+
+
 def resolve(db, new_id):
     """Call after a ride (and its best efforts / segments) has been stored. If it duplicates an existing ride, keeps the better recording
     and parks the other. Returns {'kept': id, 'parked': id, 'reason': text} or None. Does not commit."""
@@ -633,7 +645,7 @@ def resolve(db, new_id):
     current = new
     result = None
     for other in dups:                                  # normally exactly one
-        winner, loser, reason = pick_winner(other, current)
+        winner, loser, reason = _cropped_wins(db, other, current) or pick_winner(other, current)
         take_start = clock_shift(winner, loser) and not _zone_known(winner) and _zone_known(loser)
         if take_start:
             reason += ' Its start was out by a time zone or clock mistake: it now has the other recording\'s, whose time zone is known.'
@@ -810,6 +822,8 @@ def recheck_parked(db, primary_id, only=None):
     kept = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [primary_id]).fetchone()
     if not kept or only is not None and not only:
         return []
+    from services import crop
+    kept = crop.as_recorded(db, kept)
     back = []
     for d in db.execute("SELECT id, reason, rowJson, streams FROM ActivityDuplicate WHERE primaryId=? AND status='parked'", [primary_id]).fetchall():
         if d['reason'] == CHOSEN or only is not None and d['id'] not in only:
