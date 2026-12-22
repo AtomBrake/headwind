@@ -55,6 +55,7 @@ OWNED = {
     'ActivityTrack': (_ACT,),
     'ActivityCheck': (_ACT, _BIN),                   # what each kind of check found and its answer (services/checks), kept through the bin
     'ActivityChange': (_ACT, _BIN),                  # an activity's history of what the checks changed
+    'ActivityCrop': (_ACT, _BIN),                    # the whole recording of an activity cropped here, for its undo (services/crop.py)
     'ActivityPhoto': (_ACT, _BIN),
     'ActivityOriginal': (_ACT, _BIN),                # the file it came in (services/originals.py)
     'BestEffort': (_ACT,),

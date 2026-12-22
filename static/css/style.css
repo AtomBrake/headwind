@@ -1358,6 +1358,15 @@ body.bulk-mode { padding-bottom: 6rem; }
 .race-boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
 .race-boards > .card { margin: 0; }
 
+/* ── Crop an activity (templates/crop.html) ── */
+.crop-map { height: 380px; margin-bottom: 1rem; border-radius: 8px; }
+path.crop-off { stroke: var(--white); }
+path.crop-off-case { stroke: var(--black); }
+.crop-chart { position: relative; height: 160px; margin-bottom: 1rem; }
+.crop-ends { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 2rem; }
+.crop-end input[type="range"] { width: 100%; margin: .4rem 0; accent-color: var(--accent); }
+.crop-nudge { display: flex; gap: .4rem; flex-wrap: wrap; }
+
 /* ── Done together, side by side (templates/together.html) ── */
 .together-head, .together-table-card, .together-map-card { margin-bottom: 1.25rem; }
 .together-table-card { overflow-x: auto; }

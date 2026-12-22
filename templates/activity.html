@@ -44,6 +44,7 @@
       {% if has_time %}<a href="{{ url_for('activities.export_tcx', rid=activity.id) }}" title="With the laps, and without GPS for an indoor activity">Download TCX</a>{% endif %}{# any recording; none for one typed in #}
       {% if original %}<a href="{{ url_for('activities.export_original', rid=activity.id) }}"
          title="{{ {'kept': 'The file it came in, as it was', 'garmin': 'The file it came in, fetched from Garmin', 'strava': 'The file it came in, from the Strava export Headwind kept'}[original.where] }}{% if original.changed is none %}: changes made here since aren't in it{% endif %}">Download original{% if original.format %} {{ original.format }}{% endif %}{% if original.changed %}<span style="display:block; font-size:0.75rem; color:var(--text-muted);">Changed here since: {{ original.changed | join(', ') }}</span>{% endif %}</a>{% endif %}
+      {% if can_crop %}<a href="{{ url_for('activities.crop_page', rid=activity.id) }}" title="Cut off the start or the end: a watch left on in the car, or started too soon">Crop the start or end</a>{% endif %}
       {% if can_route %}
       <form method="POST" action="{{ url_for('route_builder.from_activity', rid=activity.id) }}">
         <button type="submit">Save as route</button>

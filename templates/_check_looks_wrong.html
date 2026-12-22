@@ -8,6 +8,7 @@
 {% if spots and coords_from_stream %}<p class="hint" style="margin:0.4rem 0 0;" id="spikeSpots">Show on the map:
   {% for kind, r in spots if r.i1 < coords | length %}<button type="button" class="span-pick" data-click="showSpan({{ r.i0 }}, {{ r.i1 }}, this)" aria-pressed="false"
     title="Pick out {{ 'these readings' if r.n > 1 else 'this reading' }} on the map and the charts">{{ 'the heart rate ' if kind == 'hr' and spots | length > 1 }}{{ r.at }}</button>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if lw.crop %}<p class="hint" style="margin:0.4rem 0 0;">Not quite there? <a href="{{ url_for('activities.crop_page', rid=activity.id, start=lw.crop.start_s, end=lw.crop.end_s) }}">Choose where to crop it</a>.</p>{% endif %}
 {% if lw.elapsed_s %}<p class="hint" style="margin:0.4rem 0 0;">The file's timestamps are broken.
   Its elapsed time, {{ lw.elapsed_s | fmt_duration }}, gives {{ (activity.distance / lw.elapsed_s) | fmt_rate(activity.sportType) }} from start to finish.</p>{% endif %}
 {% if lw.strava_climb_m is not none %}<p class="hint" style="margin:0.4rem 0 0;">Strava worked the climb out again as {{ lw.strava_climb_m | fmt_elev }}:
