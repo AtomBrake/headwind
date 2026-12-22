@@ -7,6 +7,7 @@
 
 ### Fixed
 - **A restored backup no longer says the backup failed.** A backup holds a copy of the database taken while it was being made, so once restored, the Tasks page showed that backup as **Failed**, "stopped when Headwind restarted", though nothing had gone wrong. Backups now leave their own unfinished job out, and restoring one made before this clears it too.
+- **Top speeds that were really the average speed.** File imports in early versions saved an activity's average speed as its top speed, or left it at zero. Imports have been right since, but what was already saved never was, and once moving times were put right the top speed could even be below the average. The first start after the update works these out again from each recording, once: every activity of yours with no top speed, or one no higher than its average. One with no recorded speed or track to work from is left, as is one whose top speed you chose to keep. A jump in the GPS is never taken for a top speed. An uplift day is put right both with and without its lifts, so its top speed is right if you undo it too. Each fix is in the activity's **Changes** card with **Undo**, and the **Tasks** page says how many there were. A friend's activities are put right by their own Headwind once it's updated, and arrive with the next sync: that sync fetches each of those activities again, so it can take longer than usual. On a history of 1,680 activities, 570 top speeds were put right in about 5 seconds. Database step 51 adds `Settings.averageTopSpeedDone`.
 
 ## [1.0.0-beta.3] - 2026-12-22
 

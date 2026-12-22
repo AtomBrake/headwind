@@ -131,10 +131,11 @@ def _guessed(unsure, file_sport, streams):
 _MAX_PLAUSIBLE = {'speed': 30.0, 'hr': 250, 'watts': 2500, 'cadence': 250}   # m/s (108 km/h), bpm, W, rpm — beyond this is sensor/GPS noise
 
 
-def _windowed_max_speed(streams, window_s=10, cap=None):
+def _windowed_max_speed(streams, window_s=10, cap=None, skip_jumps=False):
     """Max speed (m/s) for files with no speed stream (GPX): distance over >= window_s seconds, so a single GPS
     jump can't create a 90 mph "max". Distance comes from the stream or, failing that, from the GPS trace. cap: the fastest a window may be
-    (_MAX_PLAUSIBLE's, unless given)."""
+    (_MAX_PLAUSIBLE's, unless given). skip_jumps: a window with any step in it faster than _MAX_PLAUSIBLE's is skipped too, however slow the
+    window as a whole: a jump of 250 m in one over 10 s is 90 km/h (services/max_stats.fix_average_top_speed)."""
     cap = _MAX_PLAUSIBLE['speed'] if cap is None else cap
     t = (streams.get('time') or {}).get('data') or []
     d = (streams.get('distance') or {}).get('data') or []
@@ -147,12 +148,14 @@ def _windowed_max_speed(streams, window_s=10, cap=None):
                 d.append(acc)
     if len(t) < 3 or len(d) != len(t):
         return None
-    best, lo = 0.0, 0
+    best, lo, jump = 0.0, 0, 0
     for hi in range(1, len(t)):
+        if skip_jumps and d[hi] - d[hi - 1] > _MAX_PLAUSIBLE['speed'] * max(t[hi] - t[hi - 1], 1):
+            jump = hi
         while lo < hi - 1 and t[hi] - t[lo + 1] >= window_s:
             lo += 1
         dt = t[hi] - t[lo]
-        if dt >= window_s:
+        if dt >= window_s and jump <= lo:
             v = (d[hi] - d[lo]) / dt
             if v <= cap:                          # a window containing a GPS jump is skipped, not allowed to set the max
                 best = max(best, v)

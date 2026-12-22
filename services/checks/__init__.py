@@ -328,8 +328,9 @@ def history(db, act_id):
     out = []
     for i, r in enumerate(rows):
         before, after = json.loads(r['before'] or '{}') or {}, json.loads(r['after'] or '{}') or {}
-        later = next((x for x in rows[:i] if not x['undoneAt'] and x['after'] and set(after) & set(json.loads(x['after']))), None)
         m = kind(r['kind'])
+        later = next((x for x in rows[:i] if not x['undoneAt'] and x['after'] and set(after) & set(json.loads(x['after']))
+                      and not (hasattr(m, 'under') and m.under(db, act_id, x))), None)
         undoable = bool(after) and not r['undoneAt'] and m is not None and m.can_undo(db, act_id, r)
         out.append({'id': r['id'], 'kind': r['kind'], 'answer': r['answer'], 'byAthlete': bool(r['byAthlete']), 'at': r['at'], 'what': r['what'],
                     'figures': [{'column': c, 'before': before.get(c), 'after': v} for c, v in after.items()

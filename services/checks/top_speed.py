@@ -1,14 +1,19 @@
 """A top speed put right without asking: one GPS spike (services/max_stats.fix_spiky_max_speed, every start, rides over 108 km/h), or a speed
 sensor that made distance up (services/parser.sensor_fault: the top speed no faster than the GPS shows, as a file is read, and once for what was
-saved before, max_stats.fix_sensor_top_speed). The spike's value goes in the history entry's `before`, for Undo; kept, the top speed is never
-put right again.
+saved before, max_stats.fix_sensor_top_speed), or none at all, or the average speed, which is what imports once saved as the top speed (once,
+max_stats.fix_average_top_speed). What was replaced goes in the history entry's `before`, for Undo; kept, the top speed is never put right again.
+
+On an uplift day the last of these is a fix to the recording under the day: its entry has the recorded top speeds, lifts included, so it can be
+undone whether or not the day still counts as one, and doesn't stand in the way of undoing the day (services/checks/uplift.under).
 
 A top speed fixed before step 5 kept nothing of what it replaced: the one-off pass (found) finds those a faulty sensor's were taken from, from
 the streams, and their history says what was done, with no Undo."""
+import json
+
 from services.checks import auto as _auto
 
 KIND = 'top_speed'
-LIST_LABEL = 'Top speed from a spike or a faulty sensor'
+LIST_LABEL = 'Top speed from a spike, a faulty sensor or an old import'
 ASK = False
 SHOWN = 91
 VERSION = 1
@@ -17,12 +22,15 @@ WRITES = frozenset({'figures'})
 ANSWER_IDS = ('undo',)
 COLUMNS = ('maxSpeed',)
 WHAT = "Top speed from the GPS, in place of a spike or a faulty speed sensor's"
+WHAT_AVERAGE = 'Top speed from the recording, in place of the average speed, which an old import saved as the top speed'
+WHAT_NONE = 'Top speed from the recording, as none was saved'
+WITH_LIFTS = ' (lifts included: the uplift day leaves them out)'
 WHAT_BEFORE = "Top speed from the GPS, as the speed sensor made distance up (fixed before what it replaced was kept)"
 DONE = {'undo': "Back to the top speed recorded, and kept as recorded: it won't be put right again."}
 
 
 def count_text(n):
-    return f"{n:,} top speed{'' if n == 1 else 's'} from a GPS spike or a faulty speed sensor, taken from the GPS"
+    return f"{n:,} top speed{'' if n == 1 else 's'} from a GPS spike, a faulty speed sensor or an old import, worked out again from the recording"
 
 
 def finding(db, act_id, rider_id, web=False, inputs=False):
@@ -30,6 +38,12 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
 
 
 def can_undo(db, act_id, change):
+    """While the top speed is still the one put right: on an uplift day, the recorded one."""
+    r = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
+    if r and 'uplift' in r.keys() and r['uplift'] == 1:
+        from services import uplift
+        before, after = (json.loads(v or '{}') or {} if not isinstance(v, dict) else v for v in (change['before'], change['after']))
+        return bool(before) and 'maxSpeed' in after and uplift.recorded(r)['maxSpeed'] == after['maxSpeed']
     return _auto.can_undo(db, act_id, change, COLUMNS)
 
 
