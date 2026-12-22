@@ -131,9 +131,11 @@ def _guessed(unsure, file_sport, streams):
 _MAX_PLAUSIBLE = {'speed': 30.0, 'hr': 250, 'watts': 2500, 'cadence': 250}   # m/s (108 km/h), bpm, W, rpm — beyond this is sensor/GPS noise
 
 
-def _windowed_max_speed(streams, window_s=10):
+def _windowed_max_speed(streams, window_s=10, cap=None):
     """Max speed (m/s) for files with no speed stream (GPX): distance over >= window_s seconds, so a single GPS
-    jump can't create a 90 mph "max". Distance comes from the stream or, failing that, from the GPS trace."""
+    jump can't create a 90 mph "max". Distance comes from the stream or, failing that, from the GPS trace. cap: the fastest a window may be
+    (_MAX_PLAUSIBLE's, unless given)."""
+    cap = _MAX_PLAUSIBLE['speed'] if cap is None else cap
     t = (streams.get('time') or {}).get('data') or []
     d = (streams.get('distance') or {}).get('data') or []
     if len(d) != len(t):
@@ -152,7 +154,7 @@ def _windowed_max_speed(streams, window_s=10):
         dt = t[hi] - t[lo]
         if dt >= window_s:
             v = (d[hi] - d[lo]) / dt
-            if v <= _MAX_PLAUSIBLE['speed']:      # a window containing a GPS jump is skipped, not allowed to set the max
+            if v <= cap:                          # a window containing a GPS jump is skipped, not allowed to set the max
                 best = max(best, v)
     return best if best > 0 else None
 
@@ -168,21 +170,23 @@ def sensor_fault(streams, sport=None):
     return made_up_m(streams, sport) > 0
 
 
-def extremes_from_streams(streams, sport=None, fault=None):
+def extremes_from_streams(streams, sport=None, fault=None, limits=None):
     """Max speed / heart rate / power / cadence from the streams, ignoring impossible spikes. Missing -> absent keys. The sport says what
     speed a faulty sensor's is (sensor_fault). fault: whether the speed sensor went wrong, when the caller knows (False: the sensor's speed as
-    it logged it, for what a fix replaced)."""
+    it logged it, for what a fix replaced). limits: {'speed': m/s, 'hr': bpm} in place of _MAX_PLAUSIBLE's, for one sport's own
+    (services/sanity.top_limit: "looks wrong"'s Leave out the spike on a run takes no reading over 64 km/h); imports keep _MAX_PLAUSIBLE's."""
     out = {}
+    caps = {**_MAX_PLAUSIBLE, **(limits or {})}
     def mx(key, cap):
         vals = [v for v in ((streams.get(key) or {}).get('data') or []) if v is not None and 0 < v <= cap]
         return max(vals) if vals else None
-    spd = mx('velocity_smooth', _MAX_PLAUSIBLE['speed'])
+    spd = mx('velocity_smooth', caps['speed'])
     if sensor_fault(streams, sport) if fault is None else fault:           # the speed sensor went wrong: no faster than the GPS shows (never faster: a noisy GPS overstates)
-        gps = _windowed_max_speed({k: v for k, v in streams.items() if k in ('time', 'latlng')})
+        gps = _windowed_max_speed({k: v for k, v in streams.items() if k in ('time', 'latlng')}, cap=caps['speed'])
         spd = min(v for v in (spd, gps) if v is not None) if (spd is not None or gps is not None) else None
     if spd is None:
-        spd = _windowed_max_speed(streams)
-    for name, val in (('maxSpeed', spd), ('maxHeartrate', mx('heartrate', _MAX_PLAUSIBLE['hr'])),
+        spd = _windowed_max_speed(streams, cap=caps['speed'])
+    for name, val in (('maxSpeed', spd), ('maxHeartrate', mx('heartrate', caps['hr'])),
                       ('maxWatts', mx('watts', _MAX_PLAUSIBLE['watts'])), ('maxCadence', mx('cadence', _MAX_PLAUSIBLE['cadence']))):
         if val is not None:
             out[name] = round(float(val), 3) if name == 'maxSpeed' else round(float(val), 1)

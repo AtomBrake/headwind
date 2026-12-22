@@ -842,7 +842,8 @@ def _recording(row, label, t0):
         span = times[-1] if times else row.get('elapsedTime') or 0
         track_t = [round((offset + span * k / max(1, len(track) - 1)) / 60, 2) for k in range(len(track))]
     return {'label': label, 'source': source_label(row), 'row': row, 'start': start, 'offset': offset, 'gps_points': len(coords),
-            'coords': track, 'coord_t': track_t, 'series': series, 'streams': sorted(k for k in streams if k not in ('latlng', 'altitudeGround', 'altitudeRecorded'))}
+            'coords': track, 'coord_t': track_t, 'series': series, 'streams': sorted(k for k in streams if k not in ('latlng', 'altitudeGround', 'altitudeRecorded')
+                                                                           and not k.endswith('Recorded'))}
 
 
 @bp.route('/<rid>/together/<other>')

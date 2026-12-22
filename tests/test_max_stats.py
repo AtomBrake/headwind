@@ -152,3 +152,24 @@ def test_backfill_fixes_only_the_bug_signature(db):
     assert db.execute("select maxSpeed, maxHeartrate from Activity where id='buggy'").fetchone()[:] == (12.0, 160.0)
     assert db.execute("select maxSpeed from Activity where id='good'").fetchone()[0] == 11.0                            # untouched
     assert backfill(db, apply=True)['maxSpeed'] == 0                                                                    # idempotent
+
+
+# ---------- one sport's limits ("looks wrong"'s Leave out the spike) ----------
+def test_a_sports_own_limit_leaves_out_what_imports_keep():
+    st = {'velocity_smooth': {'data': [3.0, 28.3, 10.8, 4.0]}, 'heartrate': {'data': [150, 239, 237, 180]}}
+    assert parser.extremes_from_streams(st) == {'maxSpeed': 28.3, 'maxHeartrate': 239.0}                  # an import's: up to 108 km/h, 250 bpm
+    assert parser.extremes_from_streams(st, 'Run', limits={'speed': 17.88, 'hr': 230}) == {'maxSpeed': 10.8, 'maxHeartrate': 180.0}
+    gpx = {'time': {'data': list(range(40))}, 'distance': {'data': [i * 3.0 + (200 if 10 <= i < 20 else 0) for i in range(40)]}}
+    assert parser.extremes_from_streams(gpx)['maxSpeed'] == 23.0                                        # a 10 s window over the jump: 83 km/h
+    assert parser.extremes_from_streams(gpx, 'Run', limits={'speed': 17.88})['maxSpeed'] == 3.0         # skipped on foot
+
+
+def test_the_spiky_ride_fix_leaves_a_run_to_be_asked(db):
+    """The automatic fix is rides' only: a run's 102 km/h is asked about ("looks wrong"'s Leave out the spike), not put right unasked."""
+    from services.max_stats import fix_spiky_max_speed
+    st = {'time': {'data': [0, 1, 2, 3]}, 'velocity_smooth': {'data': [3.0, 33.0, 3.0, 3.0]}, 'distance': {'data': [0, 3, 6, 9]}}
+    _ins(db, 'ride', 3.0, 33.0, st)
+    _ins(db, 'run', 3.0, 33.0, st)
+    db.execute("UPDATE Activity SET type='Run', sportType='Run' WHERE id='run'")
+    assert fix_spiky_max_speed(db) == 1
+    assert [r[0] for r in db.execute("SELECT maxSpeed FROM Activity ORDER BY id")] == [3.0, 33.0]

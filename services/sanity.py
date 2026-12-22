@@ -198,6 +198,249 @@ def reasons(r, system=None):
     return out
 
 
+# ---------- where a top speed or top heart rate came from, and leaving out a spike ----------
+
+SPIKE_MAX_S = 60          # what's over the limit lasts no longer than this in all, or it's a stretch (a drive), not a spike
+SPIKE_SLACK_M = 50        # a speed spike's readings whose distance moved less than this, or less than half what they claim, never happened
+# A reading beside one over the limit is the same spike when it is this far above the rest of the activity: a speed 3 times the median
+# (a run's 39 km/h after its 102 km/h; a car's 45 km/h before its 76 km/h on a walk), a heart rate 1.15 times the 99th percentile
+SPIKE_NEAR = {'speed': ('median', 3.0), 'hr': ('p99', 1.15)}
+SPIKE_KEPT = 'Recorded'   # the stream a spike was left out of keeps the recording under its key + this (velocity_smoothRecorded, heartrateRecorded)
+SPIKE_COLUMN = {'speed': 'maxSpeed', 'hr': 'maxHeartrate'}
+
+
+def top_limit(sport):
+    """The fastest an instant can be in this sport, in m/s: the top speed reasons' limit (a ride's MAX_TOP_MPH, on foot MAX_FOOT_TOP_MPH),
+    or None for a sport with no top speed limit (a swim, a ski day, ...)."""
+    return {'ride': MAX_TOP_MPH, 'run': MAX_FOOT_TOP_MPH, 'walk': MAX_FOOT_TOP_MPH}.get(_family(sport), 0) / 2.23694 or None
+
+
+def _clock(secs):
+    secs = int(secs or 0)
+    h, rem = divmod(secs, 3600)
+    m, s = divmod(rem, 60)
+    return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
+
+
+def _centile(vals, q):
+    vals = sorted(v for v in vals if v is not None and v > 0)
+    return vals[min(len(vals) - 1, int(len(vals) * q))] if vals else 0
+
+
+def _runs(bad):
+    """Indices as [[first, last]] runs of consecutive ones."""
+    out = []
+    for i in bad:
+        if out and i == out[-1][1] + 1:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return out
+
+
+def _spike(what, vals, t, d, limit, top, fam, system):
+    """One reason's spike in `vals` (the speed stream, or the speeds between GPS points, or the heart rate), each reading at the same place
+    as t and d: see spikes()."""
+    from services import units
+    fmt = (lambda v: units.fmt_speed(v, system, places=0)) if what == 'speed' else (lambda v: '%d bpm' % round(v))
+    n = len(vals)
+    bad = [i for i, v in enumerate(vals) if v is not None and v > limit]
+    out = {'kind': what, 'runs': [], 'fixable': False, 'top_after': None, 'peak': top}
+    if not bad:
+        return out
+    rest = [v for v in vals if v is not None and v <= limit]
+    how, times = SPIKE_NEAR[what]
+    near = times * _centile(rest, 0.5 if how == 'median' else 0.99)
+    runs = _runs(bad)
+    for r in runs:                                        # the readings either side still far above the rest: the same spike settling
+        while r[0] > 0 and vals[r[0] - 1] is not None and vals[r[0] - 1] > near:
+            r[0] -= 1
+        while r[1] < n - 1 and vals[r[1] + 1] is not None and vals[r[1] + 1] > near:
+            r[1] += 1
+    merged = []
+    for r in runs:
+        if merged and r[0] <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], r[1])
+        else:
+            merged.append(r)
+    has_d = len(d) == n and all(d[i] is not None for r in merged for i in (max(r[0] - 1, 0), r[1]))
+    secs = counted = 0
+    real = False                                          # the distance moved with it: a drive, or a GPS jump the distance counted
+    for i0, i1 in merged:
+        b = max(i0 - 1, 0)
+        dt = (t[i1] - t[b]) if t[i1] is not None and t[b] is not None else 0
+        secs += max(dt, 1)
+        if has_d:
+            moved = d[i1] - d[b]
+            counted += moved
+            claimed = sum((vals[i] or 0) * max((t[i] - t[i - 1]) if i and None not in (t[i], t[i - 1]) else 1, 1) for i in range(i0, i1 + 1))
+            real |= moved > SPIKE_SLACK_M and moved >= claimed / 2
+        peak_i = max(range(i0, i1 + 1), key=lambda i: vals[i] or 0)
+        out['runs'].append({'i0': i0, 'i1': i1, 't': t[i0], 'd': d[i0] if len(d) == n else None, 'n': i1 - i0 + 1,
+                            'peak': vals[peak_i], 'end': i1 == n - 1})
+    readings = sum(r['n'] for r in out['runs'])
+    out.update(secs=secs, readings=readings, counted_m=round(counted) if has_d else None)
+    first = out['runs'][0]
+
+    def at(r):
+        if r['t'] is not None and r['t'] <= 30 and (r['d'] or 0) < 100:
+            return f"at the start, {_clock(r['t'])} in"
+        place = f"at {units.fmt_dist(r['d'], system)}, " if r['d'] is not None else 'at '
+        return place + f"{_clock(r['t'])} in" + (', to the end' if r['end'] else '')
+    for r in out['runs']:
+        r['at'] = at(r)                                   # the page's button for it says the same
+    places = '; '.join(r['at'] for r in out['runs'][:3]) + (f" and {len(out['runs']) - 3} more" if len(out['runs']) > 3 else '')
+    count = 'one reading' if readings == 1 else f'{readings} readings'
+    lead = f'The {fmt(top)} is {count} {places}'
+    if len(out['runs']) == 1 and abs(first['peak'] - top) > (0.5 if what == 'hr' else 0.15):    # the device's top isn't the stream's
+        lead += f', of up to {fmt(first["peak"])}'
+    if secs > SPIKE_MAX_S:
+        out['text'] = f'{lead}, over {_clock(secs)} in all: more than a spike, so it can\'t just be left out.'
+    elif what == 'speed' and real:
+        who = 'any bike' if fam == 'ride' else 'anyone on foot'
+        out['text'] = (f'{lead}, and the distance counted {units.fmt_dist(counted, system)} of it: that\'s real movement, faster than {who}, '
+                       f'not a GPS spike, so it can\'t just be left out.')
+    else:
+        out['fixable'] = True
+        if what == 'speed':
+            moved = f'the distance moved only {round(counted)} m then' if has_d else 'the distance hardly moved then'
+            out['text'] = f"{lead}; {moved}, so it's the GPS jumping, not real speed."
+        else:
+            out['text'] = f'{lead}: a strap that lost contact, not a heart.'
+    return out
+
+
+def spikes(r, streams, system=None):
+    """Where the readings behind an activity's top speed and top heart rate reasons are, in its streams: [{kind: 'speed' or 'hr', stream (the
+    one they're in: velocity_smooth, heartrate, or None for the speeds between GPS points), runs: [{i0, i1 (indices in the streams), t (seconds
+    in), d (metres along), n, peak, end, at (where, in words)}], readings, secs, counted_m (how far the device's distance moved across them),
+    fixable, top_after (the figure without them, under the sport's limit), text (where, in words)}], one per reason; [] when neither applies.
+
+    A spike is readings over the limit (top_limit, MAX_HR), widened to those beside them still far above the rest of the activity (SPIKE_NEAR:
+    a run's 102 km/h at 0:01 was followed by 39 km/h at 0:02), lasting SPIKE_MAX_S in all at most and, for a speed, with the device's distance
+    not moving with it (SPIKE_SLACK_M): on real data every spike on foot was one reading as the GPS settled, which the distance never counted,
+    while a walk ending in a car, whose distance counted it, is a stretch to crop, not a spike. Only a spike is fixable (Leave out the spike:
+    leave_out_spikes). A top figure that isn't in the streams at all (the device's own) is fixable with no readings to leave out; with no
+    streams to look in, `text` says so and it isn't. `r` is a mapping with the COLS columns."""
+    from services import units
+    from services.parser import _MAX_PLAUSIBLE, extremes_from_streams
+    streams = streams or {}
+    fam = _family(r['sportType'])
+    t = (streams.get('time') or {}).get('data') or []
+    d = (streams.get('distance') or {}).get('data') or []
+    out = []
+    limit = top_limit(r['sportType'])
+    top = float(r['maxSpeed'] or 0)
+    if limit and top > limit:
+        v = (streams.get('velocity_smooth') or {}).get('data') or []
+        key = 'velocity_smooth'
+        if not (v and len(v) == len(t)):
+            key, v = None, []
+            if len(d) == len(t) > 1:                          # no speed stream (a GPX): the speeds between GPS points, from the distance
+                v = [0.0] + [((d[i] - d[i - 1]) / (t[i] - t[i - 1])) if None not in (d[i], d[i - 1], t[i], t[i - 1]) and t[i] > t[i - 1]
+                             else 0.0 for i in range(1, len(t))]
+        if not v:
+            out.append({'kind': 'speed', 'stream': None, 'runs': [], 'fixable': False, 'top_after': None, 'peak': top,
+                        'text': f"There's no recorded speed or track to find where the {units.fmt_speed(top, system, places=0)} came from, "
+                                f"so it can't be left out."})
+        else:
+            s = _spike('speed', v, t, d, limit, top, fam, system)
+            s['stream'] = key
+            out.append(s)
+    hr_top = float(_get(r, 'maxHeartrate') or 0)
+    if hr_top > MAX_HR:
+        hr = (streams.get('heartrate') or {}).get('data') or []
+        if not hr:
+            out.append({'kind': 'hr', 'stream': None, 'runs': [], 'fixable': False, 'top_after': None, 'peak': hr_top,
+                        'text': f"There's no recorded heart rate to find where the {round(hr_top)} bpm came from, so it can't be left out."})
+        else:
+            tt = t if len(t) == len(hr) else list(range(len(hr)))
+            s = _spike('hr', hr, tt, d if len(d) == len(hr) else [], MAX_HR, hr_top, fam, system)
+            s['stream'] = 'heartrate'
+            out.append(s)
+    for s in out:                                             # the figure without the spike, and with none found: the streams' own
+        if s['stream'] is None and not s['runs'] and s.get('text'):
+            continue
+        cleaned = _without(streams, s) if s['runs'] else streams
+        lim = {'hr': MAX_HR, **({'speed': min(limit, _MAX_PLAUSIBLE['speed'])} if limit else {})}     # a ride's as the automatic fix's: 108 km/h
+        got = extremes_from_streams(cleaned, r['sportType'], limits=lim).get(SPIKE_COLUMN[s['kind']])
+        s['top_after'] = got
+        if not s['runs']:
+            if got:
+                s['fixable'] = True
+                fmt = units.fmt_speed(got, system, places=0) if s['kind'] == 'speed' else '%d bpm' % round(got)
+                was = units.fmt_speed(top, system, places=0) if s['kind'] == 'speed' else '%d bpm' % round(hr_top)
+                what = 'speed' if s['kind'] == 'speed' else 'heart rate'
+                s['text'] = f"The recording's own top {what} is {fmt}: the device's {was} isn't in it."
+            else:
+                s['text'] = (f"The recording has no {'speed' if s['kind'] == 'speed' else 'heart rate'} under the limit to use instead, "
+                             f"so it can't be left out.")
+        elif s['fixable'] and not got:
+            s['fixable'] = False
+            s['text'] += ' But nothing is left once it is, so it can\'t be.'
+    return out
+
+
+def _without(streams, spike):
+    """The streams with a spike's readings left out of its stream, filled as a sensor's dropout is (parser._carried: the reading before,
+    or at the start the first after). The rest is untouched: the track, its distance and the moving time stay as recorded."""
+    from services.parser import _carried
+    key = spike.get('stream')
+    data = list((streams.get(key) or {}).get('data') or []) if key else []
+    if not data:
+        return streams
+    for r in spike['runs']:
+        for i in range(r['i0'], r['i1'] + 1):
+            data[i] = None
+    if all(v is None for v in data):
+        return {k: v for k, v in streams.items() if k != key}
+    return {**streams, key: {**streams[key], 'data': _carried(data)}}
+
+
+def leave_out_spikes(db, act_id):
+    """"Leave out the spike" on a flagged activity: each spike that's fixable (spikes()) left out of its stream, the stream as recorded kept
+    under its key + SPIKE_KEPT for the undo (an earlier recording kept there stays: it's the recording), and the top speed and top heart rate
+    worked out again without it. Returns (before, after, kept: the stream keys keeping the recording) for its history
+    (services/checks/looks_wrong.leave_out, which checks it again), or None when there's nothing to leave out. Does not commit."""
+    import json
+    r = db.execute(f'SELECT {COLS}, {_streams.sql()} FROM Activity WHERE id=?', [act_id]).fetchone()
+    if not r:
+        return None
+    try:
+        streams = json.loads(r['streams'] or '{}') or {}
+    except ValueError:
+        streams = {}
+    found = [s for s in spikes(r, streams) if s['fixable'] and s['top_after']]
+    if not found:
+        return None
+    before, after, kept = {}, {}, []
+    for s in found:
+        col = SPIKE_COLUMN[s['kind']]
+        if s['runs'] and s['stream']:
+            keep = s['stream'] + SPIKE_KEPT
+            if keep not in streams:
+                streams[keep] = streams[s['stream']]
+            streams = _without(streams, s)
+            kept.append(keep)
+        before[col], after[col] = r[col], s['top_after']
+    if kept:
+        _streams.save(db, act_id, streams)
+    db.execute(f"UPDATE Activity SET {', '.join(f'{c}=?' for c in after)}, updatedAt=datetime('now') WHERE id=?", [*after.values(), act_id])
+    return before, after, kept
+
+
+def put_back_spikes(db, act_id, before, kept):
+    """Undo leave_out_spikes: the recorded streams back in place of the ones the spike was left out of, and the figures as they were. Does
+    not commit."""
+    if kept:
+        streams = _streams.load(db, act_id)
+        for keep in kept:
+            if keep in streams:
+                streams[keep[:-len(SPIKE_KEPT)]] = streams.pop(keep)
+        _streams.save(db, act_id, streams)
+    db.execute(f"UPDATE Activity SET {', '.join(f'{c}=?' for c in before)}, updatedAt=datetime('now') WHERE id=?", [*before.values(), act_id])
+
+
 def flag(db, act_id):
     """Check one activity and record the verdict: its "looks wrong" finding and flagReason with it (services/checks/looks_wrong.note). One the
     rider kept as it is keeps its all-clear. Returns the reason text or None. Does not commit."""

@@ -26,8 +26,9 @@
                             uplift {snow, climbs}), whose 'uplift' answer has an input, {type: 'lifts', label, options: [{t0, t1,
                             gain_m, ticked}]}, the climbs to tick as lifts, seconds into the activity (api 12), and kind 'looks_wrong'
                             (services/checks/looks_wrong.finding: looks_wrong {reasons, groups, elapsed_s, strava_climb_m, future,
-                            early, blip}), first, which keeps an activity out of the speed and weather analytics until answered (api
-                            13). ?inputs=1 lists the answers that need an input and have no default: 'looks_wrong''s 'set_start',
+                            early, blip, spikes}), first, which keeps an activity out of the speed and weather analytics until answered (api
+                            13); spikes: where the readings behind a top speed or top heart rate are, [{kind: 'speed'|'hr', stream, runs:
+                            [{i0, i1, t, d, n, peak, end, at}], fixable, top_after, text}], each text in the finding's text too (api 14). ?inputs=1 lists the answers that need an input and have no default: 'looks_wrong''s 'set_start',
                             {type: 'datetime', label, value}, sent back as {"input": "YYYY-MM-DDTHH:MM"}, the local start (api 13).
                             Kind 'sport' (services/checks/sport.finding: sport {saved, says: [{by: 'pace'|'garmin'|'other', sport,
                             ...}], suggested: [sports]}), after looks_wrong: its pace, Garmin's type or the other recording says
@@ -38,7 +39,8 @@
                             'revert' or 'undo' (back to the recorded heights); for 'uplift', 'uplift' (count it as an uplift day: with
                             JSON {"input": [{t0, t1, ticked}]} the lifts ticked, with none the ones found), 'keep' (not one, never asked
                             again) and 'undo' (back to the figures as recorded, asked again) (api 12); for 'looks_wrong', 'elapsed'
-                            (the elapsed time as the moving time), 'strava_climb' (Strava's climb), 'set_start' (with its input),
+                            (the elapsed time as the moving time), 'strava_climb' (Strava's climb), 'spike' (leave out the spike in
+                            the top speed or heart rate, the recording kept; api 14), 'set_start' (with its input),
                             'keep' (it's right, never asked again) and 'undo' (back to what the file said, asked again) (api 13);
                             for 'sport', 'use' (the sport suggested, when the sources agree) or a source's id, 'garmin', 'other' or
                             'pace' (its sport), 'keep' (the sport it has is right) and 'undo' (back to the sport it had, asked again);
