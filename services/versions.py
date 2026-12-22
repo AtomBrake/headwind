@@ -5,7 +5,7 @@ rule: the numbers as numbers, a release after any pre-release of it, and a dotte
 before text ones, so beta.2 comes before beta.10 and beta before beta.2. The old 0.7.x-beta tags read the same way.
 
 Three channels. Stable is the versions without a suffix, the :latest image; beta is every version, the :beta image, which follows whichever
-is newest, beta or stable; dev is the :dev image, built from each push to the dev branch: the version in version.py plus the commits after it.
+is newest, beta or stable; dev is the :dev image, built from pushes to the dev branch: the version in version.py plus the commits after it.
 The update check (services/update_check.py) compares stable and beta by version, and dev by commit.
 
 Nothing here imports Flask, so the release script (scripts/release.py) and the workflows' tag logic (scripts/image_tags.py) share it.

@@ -1,11 +1,22 @@
 name: Docker image
 
 # A release is a v* tag on main (scripts/release.py, docs/RELEASING.md): :<version>, and :beta, :latest, :1.0 and :1 where it's the newest
-# (scripts/image_tags.py), then its GitHub Release. Each push to dev builds :dev, what's coming in the next release.
+# (scripts/image_tags.py), then its GitHub Release. Each push to dev builds :dev, what's coming in the next release,
+# unless all it changed is files the image leaves out.
 on:
   push:
     tags: ['v*']
     branches: [dev]
+    # Only files .dockerignore keeps out of the image; GitHub doesn't apply this to tags, so a release always builds. Not tests/: code whose
+    # tests failed got no image, and the push that fixes only the test has to build it.
+    paths-ignore:
+      - 'docs/**'
+      - 'ios/**'
+      - '*.md'
+      - 'logo.png'
+      - 'docker-compose*.yml'
+      - '.env.example'
+      - '.github/workflows/tests.yml'
   workflow_dispatch:
 
 permissions:
