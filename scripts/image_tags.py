@@ -2,8 +2,9 @@
 
     python3 scripts/image_tags.py <git ref> [<existing v* tag> ...]
 
-Prints docker/metadata-action `tags:` lines. With GITHUB_OUTPUT set, also writes them there as `tags`, and `kind` (dev or release) for the
-image's build stamp (services/versions.build).
+Prints docker/metadata-action `tags:` lines. With GITHUB_OUTPUT set, also writes them there as `tags` (ghcr.io's), `hub_tags` (Docker Hub's:
+the same less :sha-<short>, which nothing there would ever clear out; empty for a build with no other tag), and `kind` (dev or release) for
+the image's build stamp (services/versions.build).
 
 - refs/heads/dev: :dev and :sha-<short>.
 - refs/tags/v<version>: :<version>, plus the moving tags it's the newest for. :beta follows the newest of every version, beta or stable, so
@@ -46,6 +47,11 @@ def tags_for(ref, existing):
     return 'release', lines
 
 
+def hub_tags(lines):
+    """The tag lines Docker Hub gets: all but the commit's."""
+    return [line for line in lines if line != 'type=sha']
+
+
 def main(argv):
     if not argv:
         raise SystemExit(__doc__)
@@ -54,7 +60,9 @@ def main(argv):
     out = os.environ.get('GITHUB_OUTPUT')
     if out:
         with open(out, 'a', encoding='utf-8') as f:
-            f.write(f'kind={kind}\ntags<<EOF_TAGS\n' + '\n'.join(lines) + '\nEOF_TAGS\n')
+            f.write(f'kind={kind}\n')
+            for name, some in (('tags', lines), ('hub_tags', hub_tags(lines))):
+                f.write(f'{name}<<EOF_TAGS\n' + ''.join(line + '\n' for line in some) + 'EOF_TAGS\n')
 
 
 if __name__ == '__main__':
