@@ -930,6 +930,24 @@ function yScale(extra) {
   return Object.assign({ ticks: { color: cssVar('--text-muted'), font: { size: 10 } }, grid: { color: cssVar('--border') } }, extra || {});
 }
 
+// The ground's heights under the recording's, dashed, while a climb the map disagrees with waits for an answer (PAGE.charts.ground)
+function groundSet(ground, axisId) {
+  var style = { label: 'Ground (' + UNITS.elev + ')', borderColor: cssVar('--c-purple'), borderDash: [5, 4], fill: false };
+  if (axisId) style.yAxisID = axisId;
+  return { series: ground, values: ground.values, style: style };
+}
+
+function makeElevGroundChart(id, elevData, ground) {
+  axisChart(id, [
+    { series: elevData, values: elevData.values, style: { label: 'Recorded (' + UNITS.elev + ')', borderColor: cssVar('--success'), fill: true,
+      backgroundColor: cssVar('--success', 0.08) } },
+    groundSet(ground)
+  ], {
+    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+    scales: { y: yScale() }
+  });
+}
+
 function makeChart(id, data, colour) {     // colour: a variable from style.css, e.g. '--success'
   axisChart(id, [{ series: data, values: data.values,
                    style: { borderColor: cssVar(colour), fill: true, backgroundColor: cssVar(colour, 0.08) } }], {
@@ -950,12 +968,12 @@ function makePaceChart(id, data, colour) {
   });
 }
 
-function makeElevHrChart(id, elevData, hrData) {
+function makeElevHrChart(id, elevData, hrData, ground) {
   axisChart(id, [
     { series: elevData, values: elevData.values, style: { label: 'Elev (' + UNITS.elev + ')', borderColor: cssVar('--success'), fill: true,
       backgroundColor: cssVar('--success', 0.08), yAxisID: 'yElev' } },
     { series: hrData, values: hrData.values, style: { label: 'HR (bpm)', borderColor: cssVar('--danger'), fill: false, yAxisID: 'yHr' } }
-  ], {
+  ].concat(ground ? [groundSet(ground, 'yElev')] : []), {
     plugins: {
       legend: { display: false },     // the card's title names each line in its colour (templates/activity.html): a legend took the plot's height
       tooltip: { mode: 'index', intersect: false }
@@ -971,7 +989,8 @@ function makeElevHrChart(id, elevData, hrData) {
   var c = PAGE.charts;           // each a series or null (routes/activities.py)
   _chartAxis = chartAxis();
   showChartAxis(_chartAxis);
-  if (c.elevation && c.heartrate) makeElevHrChart('elevChart', c.elevation, c.heartrate);
+  if (c.elevation && c.heartrate) makeElevHrChart('elevChart', c.elevation, c.heartrate, c.ground);
+  else if (c.elevation && c.ground) makeElevGroundChart('elevChart', c.elevation, c.ground);
   else if (c.elevation) makeChart('elevChart', c.elevation, '--success');
   if (c.speed) makeChart('speedChart', c.speed, '--c-sky');
   if (c.pace) makePaceChart('paceChart', c.pace, '--c-sky');
