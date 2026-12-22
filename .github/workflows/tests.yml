@@ -45,4 +45,6 @@ jobs:
       - name: Install pip-audit
         run: pip install pip-audit
       - name: Audit requirements.lock
-        run: pip-audit --requirement requirements.lock --require-hashes --progress-spinner off
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow's ImageMath crashes on one division. Nothing here uses ImageMath, and no release has
+        # the fix yet: take the exception out once requirements.lock has Pillow 13.1.0 (due 2 January 2027).
+        run: pip-audit --requirement requirements.lock --require-hashes --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
