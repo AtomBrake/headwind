@@ -496,7 +496,7 @@ def _step_1(db):
         ('segmentMatchFixDone',    'INTEGER DEFAULT 0'), # 0.7.7's matching fixes: loops cut again, tracks realigned, every segment matched again (services/segments.repair_matching)
         ('sportEffortsDone',       'INTEGER DEFAULT 0'), # best times worked out for every run and swim already saved (services/sport_records.ensure)
         ('movingTimePausedDone',   'INTEGER DEFAULT 0'), # moving times that counted the stops (auto-pause off) taken from the track (services/moving_time.repair_paused)
-        ('bestEffortsCleanDone',   'INTEGER DEFAULT 0'), # best times worked out again without GPS jumps and speed-sensor faults (services/best_efforts.rescan_clean)
+        ('bestEffortsCleanDone',   'INTEGER DEFAULT 0'), # best times worked out again without GPS jumps and speed-sensor faults (services/best_times_redo.py)
         ('sensorTopSpeedDone',     'INTEGER DEFAULT 0'), # top speeds from the GPS where the speed sensor went wrong (services/max_stats.fix_sensor_top_speed)
         ('mmDistancesDone',        'INTEGER DEFAULT 0'), # distances an old Strava import stored in mm, of every sport (services/mm_distances.fix)
         ('stravaManualDone',       'INTEGER DEFAULT 0'), # manual entries an old Strava import saved unmarked, marked and brought back (services/strava_manual.fix)
@@ -952,8 +952,10 @@ def _views_and_triggers(db):
 
 def _every_start(db):
     """After the steps, at every start: the services' tables, the views and triggers, the large columns put last, the secrets nothing reads
-    dropped, then the repairs, each once-only one guarded by its flag in Settings. (What a stopped process left running is closed by the worker as
-    it starts, services/worker.py: a web server starting again mustn't fail the jobs the worker is running.) Commits."""
+    dropped, then the repairs, each once-only one guarded by its flag in Settings. Pages don't open until this is done, so a repair that
+    reads every activity's streams and that nothing here depends on goes to the worker (services/best_times_redo.py). (What a stopped
+    process left running is closed by the worker as it starts, services/worker.py: a web server starting again mustn't fail the jobs the worker
+    is running.) Commits."""
     _ensure_service_tables(db)
     _views_and_triggers(db)
     db.commit()
@@ -1009,7 +1011,7 @@ def _every_start(db):
                       + ('…' if len(res) > 5 else '') + '.')
         db.commit()
     from services.max_stats import fix_sensor_distance as _fix_sensor_distance
-    _fix_sensor_distance(db)                    # before the duplicate checks too; in the notice for what was fixed without asking
+    _fix_sensor_distance(db, _auto.faults_found(db))        # before the duplicate checks too; in the notice for what was fixed without asking
     from services import strava_manual as _strava_manual
     res = _strava_manual.fix(db)                # also before the duplicate checks: a manual entry is never a recording, nor a whole with pieces
     if res and (res['marked'] or res['restored']):
@@ -1260,38 +1262,9 @@ def _every_start(db):
                         f"{f' ({none:,} had none)' if none else ''}, and now {'has' if n == 1 else 'have'} the one the recording shows.")
     _auto.notice(db, auto_since, auto_why)              # the last of the fixes made without asking: one notice for them, linked to check=auto
     db.commit()
-    from services.best_efforts import rescan_clean as _rescan_clean
-    owner = db.execute('SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1').fetchone()
-    res = _rescan_clean(db, owner[0] if owner else None)
-    if res.get('ran') and res['scanned']:
-        from services import units as _units
-        moved = '; '.join(f"{_units.localise(f'{mi:g} miles')}: {_mmss(old)} → {_mmss(new)}" for mi, old, new in res['changed'][:7])
-        _tasks.record(db, 'startup:best_efforts_clean', 'Best times without GPS jumps',
-                      f"Best times worked out again for {res['scanned']:,} rides, and for every run and swim, leaving out the stretches that can't be "
-                      "real (faster than 108 km/h on a bike, or the speed sensor's distance far ahead of the GPS). "
-                      + (f"Ride records that changed: {moved}." if moved else 'No ride record changed.'))
-        db.commit()
+    from services import best_times_redo as _best_times_redo
+    _best_times_redo.queue(db)                                 # every best time worked out again, once: in the worker, as pages needn't wait for it
     from services import sport_records as _sport_records
-    spread = db.execute('SELECT bestEffortsSpreadDone FROM Settings WHERE id=1').fetchone()
-    if spread is not None and not spread[0]:
-        rider = owner[0] if owner else None
-        sport_before = {k: {m: r['elapsedSecs'] for m, r in _sport_records.bests(db, rider, k).items()} for k in _sport_records.DISTANCES}
-        res = _rescan_clean(db, rider, flag='bestEffortsSpreadDone')
-        _sport_records.ensure(db)
-        if res.get('ran'):
-            from services import units as _units
-            labels = {k: dict(_sport_records.DISTANCES[k]) for k in _sport_records.DISTANCES}
-            moved = [f"{_units.localise(f'{mi:g} miles')} ride: {_mmss(old)} → {_mmss(new)}" for mi, old, new in res['changed'] if old and new]
-            for k in _sport_records.DISTANCES:
-                after = {m: r['elapsedSecs'] for m, r in _sport_records.bests(db, rider, k).items()}
-                moved += [f"{labels[k].get(m, f'{m:g} m')} {k}: {_mmss(sport_before[k][m])} → {_mmss(after[m])}"
-                          for m in sorted(set(sport_before[k]) & set(after)) if sport_before[k][m] != after[m]]
-            _tasks.record(db, 'startup:best_efforts_spread', 'Best times from a distance written now and then',
-                          f"Best times worked out again for {res['scanned']:,} rides and every run and swim, reading the device's distance from one "
-                          "change to the next: a watch that writes it every 30 seconds or so lost most of it to the GPS check, and a pool swim's, "
-                          "written a length at a time, let a best time take in a length it didn't swim. "
-                          + (f"Records that changed: {'; '.join(moved[:8])}{'…' if len(moved) > 8 else ''}." if moved else 'No record changed.'))
-            db.commit()
     done = db.execute('SELECT sportEffortsDone FROM Settings WHERE id=1').fetchone()
     n_efforts = _sport_records.ensure(db)              # every start: anything that came in without its best times; the first time, every run and swim
     if done is not None and not done[0]:

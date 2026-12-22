@@ -82,6 +82,32 @@ def load(db, activity_id):
     return json.loads(text) if text else {}
 
 
+def _numbers(text, key):
+    """One stream of plain numbers out of the streams' JSON text, as {'data': [...]}; None when there's none. ValueError when it isn't
+    written the way json.dumps writes ours, or the key is in there more than once: then the whole text has to be parsed."""
+    start = f'"{key}": {{"data": ['
+    at = text.find(start)
+    if text.count(f'"{key}"') != (at >= 0):
+        raise ValueError(key)
+    if at < 0:
+        return None
+    end = text.find(']', at)
+    data = json.loads(text[at + len(start) - 1:end + 1])        # a list in the list ends early, and doesn't parse
+    if text[end + 1:end + 2] not in ('}', ','):
+        raise ValueError(key)
+    return {'data': data}
+
+
+def parse_some(text, keys):
+    """(the streams with these keys, whether that's all that was read): a stream of plain numbers is found in the text and parsed alone, which
+    leaves out the slow part, a long track's points. Anything unusual about the text and all of it is parsed."""
+    try:
+        got = {k: _numbers(text, k) for k in keys}
+        return {k: v for k, v in got.items() if v is not None}, True
+    except ValueError:
+        return json.loads(text), False
+
+
 def save(db, activity_id, streams):
     """Store an activity's streams (a dict or its JSON text), replacing any it had; empty ones delete them. Does not commit."""
     data = pack(streams)

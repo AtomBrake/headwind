@@ -1,5 +1,5 @@
 """Best times read the device's distance from one change to the next (services/best_efforts.effort_series): a watch that writes it every 30
-seconds or so, and a pool swim's that goes up a length at a time. Worked out again once at start-up (Settings.bestEffortsSpreadDone)."""
+seconds or so, and a pool swim's that goes up a length at a time. Worked out again once after an update, in the worker (best_times_redo)."""
 import json
 
 import pytest
@@ -7,7 +7,7 @@ import pytest
 import app as app_module
 import config
 import database
-from services import best_efforts, sport_records
+from services import best_efforts, best_times_redo, jobs, sport_records
 from services import streams as _streams
 from services.best_efforts import CEILING_MPS, effort_series, fastest
 
@@ -74,9 +74,12 @@ def test_saved_best_times_are_worked_out_again_once(app, monkeypatch):
         db.execute('UPDATE Settings SET bestEffortsSpreadDone=0')
         db.commit()
         database.migrate_db()
+        assert not sport_records.bests(db, 1, 'run') and jobs.active(db, best_times_redo.JOB)       # start-up only queues it
+    assert jobs.run_queued(app) == 1
+    with app.app_context():
         db = database.get_db()
         assert abs(sport_records.bests(db, 1, 'run')[5000.0]['elapsedSecs'] - 1667) <= 2
         row = db.execute("SELECT result FROM TaskLog WHERE task='startup:best_efforts_spread'").fetchone()
         assert row and 'rides and every run and swim' in row[0]
         assert db.execute('SELECT bestEffortsSpreadDone FROM Settings').fetchone()[0] == 1
-        assert best_efforts.rescan_clean(db, 1, flag='bestEffortsSpreadDone') == {'ran': False}
+        assert best_times_redo.redo(db, 1) is None and best_times_redo.queue(db) is None
