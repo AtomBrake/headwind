@@ -135,7 +135,7 @@ def _without_friends(db, tables):
     if 'SharedFood' in tables:
         db.execute('DELETE FROM SharedFood WHERE friendId IS NOT NULL')
     if 'Challenge' in tables:
-        db.execute("UPDATE Challenge SET creatorName='Friend ' || viaFriendId WHERE viaFriendId IS NOT NULL")
+        db.execute("UPDATE Challenge SET creatorName=COALESCE('Friend ' || viaFriendId, 'Someone') WHERE creatorName IS NOT NULL")
     db.execute("UPDATE Friend SET name='Friend ' || id, url='', token=NULL" + (", riderName='Friend ' || id" if 'riderName' in _cols(db, 'Friend') else ''))
     db.execute('DROP TABLE _theirs')
     db.execute('DROP TABLE _gone')
@@ -451,9 +451,9 @@ def strip(db, no_gps=False, no_streams=False):
             db.execute(f"UPDATE {t} SET name='{label} ' || id, tokenHash='removed-' || id")
     # the addresses of failed sign-ins, where a rider was a moment ago, the people their live links go to, their privacy zones (home), and the
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
-    # suggested changes (friends' segments, services/suggestions.py)
+    # suggested changes (friends' segments, services/suggestions.py), and who invited whom to a challenge (services/challenge_invites.py)
     for t in ('SignInFail', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
-              'ChallengeSuggestion'):
+              'ChallengeSuggestion', 'ChallengeInvitation'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
     _without_friends(db, tables)

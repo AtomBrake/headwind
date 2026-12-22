@@ -21,6 +21,11 @@ Both new tokens share activities and segments, of the instance's default rider, 
 token. Tom's code passes through Alice's Headwind: she could read his feed with it, as she can now, but not before Carol answers, as it's pending
 until then. A friend on an older Headwind can't relay (its /api/connect is a 404) and the asker is told so.
 
+Someone a friend invited to a challenge asks its starter to link in the same way, through that friend (services/challenge_invites.py, which says
+who learns what). Those rows are `joining`, with the invitation's rid in `invite`: 'out' on the invited one's Headwind, 'relay' on the inviter's
+and 'in' on the starter's. approve and answer do both; what differs is that the starter's code counts as invited to the challenge, and that the
+one invited answers the yes with a new code, so the one that was passed on never reads anything.
+
 The instance's owner (whose.owner_rider_id) asks and answers, as with challenge invitations, until each user has their own friends.
 """
 import logging
@@ -57,6 +62,8 @@ def ensure_schema(db):
         error       TEXT,                          -- in: why the last yes didn't reach them
         createdAt   TEXT DEFAULT (datetime('now')),
         answeredAt  TEXT,
+        joining     INTEGER NOT NULL DEFAULT 0,    -- 1: from someone a friend invited to the challenge, to its starter (database step 54)
+        invite      TEXT,                          -- joining: that invitation's rid (ChallengeInvitation.rid)
         UNIQUE (kind, rid)
     )''')
 
@@ -123,6 +130,9 @@ def withdraw(db, request_id):
         feed_tokens.discard(db, r['tokenId'])
     db.execute('DELETE FROM ConnectRequest WHERE id=?', [request_id])
     _over(db, r)
+    if r['joining']:
+        from services import challenge_invites
+        challenge_invites.unwanted(db, r['challengeId'])        # its invitation was taken back meanwhile
     db.commit()
 
 
@@ -154,13 +164,14 @@ def _over_job(job):
 def asked(db, challenge_id):
     """The requests asked from here in a challenge, by ref: {ref: {id, status}}."""
     return {r['ref']: {'id': r['id'], 'status': r['status']} for r in
-            db.execute("SELECT id, ref, status FROM ConnectRequest WHERE kind='out' AND challengeId=?", [challenge_id])}
+            db.execute("SELECT id, ref, status FROM ConnectRequest WHERE kind='out' AND joining=0 AND challengeId=?", [challenge_id])}
 
 
 def answer(db, token_row, payload):
     """POST /api/connect/answer from the one asked, with the pending token we made for them: yes (with their share code) or no. Returns
-    (HTTP status, JSON). Commits."""
-    rid = str(payload.get('rid') or '')
+    (HTTP status, JSON); a yes to joining a challenge gets the new code for them in it. Commits."""
+    from services import challenge_invites
+    rid, out = str(payload.get('rid') or ''), {'ok': True}
     r = db.execute("SELECT * FROM ConnectRequest WHERE kind='out' AND rid=? AND tokenId=? AND status='asked'", [rid, token_row['id']]).fetchone()
     if not r:
         return 404, {'error': 'No such request: it was withdrawn.'}
@@ -169,19 +180,29 @@ def answer(db, token_row, payload):
         if not shared:
             return 400, {'error': "That isn't a friend code from Headwind."}
         url, token = shared
-        feed_tokens.activate(db, r['tokenId'])
+        token_id = r['tokenId']
+        if r['joining']:                                           # the one passed on is never live: they get one nobody else has seen
+            out['token'], token_id = feed_tokens.create(r['name'], SHARES)
+            feed_tokens.discard(db, r['tokenId'])
+        else:
+            feed_tokens.activate(db, token_id)
         from routes.friends import add_friend
         friend_id = add_friend(r['name'], url, token, None)        # commits, and starts their first sync
-        feed_tokens.belongs_to(db, r['tokenId'], friend_id)
-        db.execute("UPDATE ConnectRequest SET status='linked', friendId=?, answeredAt=datetime('now') WHERE id=?", [friend_id, r['id']])
+        feed_tokens.belongs_to(db, token_id, friend_id)
+        db.execute("UPDATE ConnectRequest SET status='linked', tokenId=?, friendId=?, answeredAt=datetime('now') WHERE id=?",
+                   [token_id, friend_id, r['id']])
+        if r['joining']:
+            challenge_invites.linked(db, r, friend_id)
         log.info('Connect: %s said yes; linked with %s', r['name'], url)
     else:
         feed_tokens.discard(db, r['tokenId'])
         db.execute("UPDATE ConnectRequest SET status='declined', answeredAt=datetime('now') WHERE id=?", [r['id']])
         log.info('Connect: %s said no', r['name'])
+        if r['joining']:
+            challenge_invites.refused(db, r)
     _over(db, r)
     db.commit()
-    return 200, {'ok': True}
+    return 200, out
 
 
 # ── Passing it on (Alice) ─────────────────────────────────────────────
@@ -227,7 +248,7 @@ def relay(db, token_row, payload):
 
 
 def _expire(db):
-    db.execute(f"DELETE FROM ConnectRequest WHERE kind='relay' AND createdAt < datetime('now', '-{RELAY_DAYS} days')")
+    db.execute(f"DELETE FROM ConnectRequest WHERE kind='relay' AND joining=0 AND createdAt < datetime('now', '-{RELAY_DAYS} days')")
 
 
 def feed_lines(db, token_id):
@@ -269,16 +290,19 @@ def forget_missing(db, friend_id, seen):
 
 
 def waiting(db):
-    """The requests for us not answered yet, newest first: [{id, name, url, via, challenge, challengeId, error}]."""
+    """The requests for us not answered yet, newest first: [{id, name, url, via, challenge, challengeId, error, joining (a friend invited them to a
+    challenge started here: via is who)}]."""
     return [dict(r) for r in db.execute('''
-        SELECT r.id, r.name, r.url, r.error, r.challengeId, c.name AS challenge, COALESCE(fr.name, f.name) AS via
+        SELECT r.id, r.name, r.url, r.error, r.challengeId, r.joining, c.name AS challenge, COALESCE(fr.name, f.name, v.byName) AS via
         FROM ConnectRequest r JOIN Challenge c ON c.id = r.challengeId LEFT JOIN Friend f ON f.id = r.viaFriendId LEFT JOIN Rider fr ON fr.id = f.riderId
+        LEFT JOIN ChallengeInvitation v ON v.kind='vouched' AND v.rid = r.invite
         WHERE r.kind='in' AND r.status='asked' ORDER BY r.id DESC''')]
 
 
 def approve(db, request_id, my_url, my_name):
     """Yes to a request: a token for the asker, its code sent straight to their Headwind, then the asker added as a friend. Returns (an error
     text or None, the asker's name). Commits."""
+    from services import challenge_invites
     from services.peer_http import post_peer
     r = db.execute("SELECT * FROM ConnectRequest WHERE id=? AND kind='in' AND status='asked'", [request_id]).fetchone()
     if not r:
@@ -287,12 +311,25 @@ def approve(db, request_id, my_url, my_name):
     if not shared:
         return "The request's code can't be read here (a backup from another server?).", r['name']
     url, their_token = shared
+    if r['joining']:
+        done = _linked_already(db, r, url)
+        if done:
+            return done[0], r['name']
     # Live, and committed, before they hear: their Headwind starts syncing ours as soon as it has the code. No write lock held meanwhile.
     token, token_id = feed_tokens.create(r['name'], SHARES)
-    status, err = _answer(post_peer, url, their_token, {'rid': r['rid'], 'answer': 'yes', 'code': feed_tokens.share_code(my_url, token),
+    if r['joining']:
+        challenge_invites.let_in(db, r['invite'], r['challengeId'], token_id)
+        db.commit()
+    status, err, answer_ = _answer(post_peer, url, their_token, {'rid': r['rid'], 'answer': 'yes', 'code': feed_tokens.share_code(my_url, token),
                                                         'name': my_name})
+    if status == 200 and r['joining']:
+        their_token = answer_.get('token')
+        if not isinstance(their_token, str) or not feed_tokens.parse_share_code(feed_tokens.share_code(url, their_token)):
+            status, err = 0, "Their Headwind's answer had no code for yours in it."
     if status != 200:
         feed_tokens.discard(db, token_id, unused=True)
+        if r['joining']:
+            challenge_invites.not_let_in(db, r['invite'], r['challengeId'], token_id)
         if status in (403, 404):                 # they withdrew it: the token or the request has gone there
             db.execute('DELETE FROM ConnectRequest WHERE id=?', [request_id])
             db.commit()
@@ -310,6 +347,27 @@ def approve(db, request_id, my_url, my_name):
     return None, r['name']
 
 
+def _linked_already(db, r, url):
+    """Yes to someone a friend invited who is a friend here already, at the same address (we linked after the invitation, or they have a new code
+    from us): the challenge goes to them by the code they have, with no second link. Returns None when they aren't one, else (an error text or
+    None,). Commits."""
+    from services import challenge_invites
+    f = next((f for f in db.execute('SELECT id, url FROM Friend').fetchall() if (f['url'] or '').rstrip('/').casefold() == url.casefold()), None)
+    if not f:
+        return None
+    t = db.execute('SELECT id FROM FeedToken WHERE friendId=? AND revokedAt IS NULL AND pending=0 AND paused=0 AND shareActivities=1 '
+                   'ORDER BY COALESCE(lastUsedAt, createdAt) DESC', [f['id']]).fetchone()
+    if not t:
+        return (f"You follow {r['name']} already, but have no code out to them that shares activities, which a challenge needs. Tick Activities for "
+                'theirs on the Friends page, or give them a new one, then say yes again.',)
+    challenge_invites.let_in(db, r['invite'], r['challengeId'], t['id'])
+    db.execute("UPDATE ConnectRequest SET status='linked', tokenId=?, friendId=?, error=NULL, shareCode=NULL, answeredAt=datetime('now') WHERE id=?",
+               [t['id'], f['id'], r['id']])
+    nudge.send(db, [f['id']])
+    db.commit()
+    return (None,)
+
+
 def decline(db, request_id):
     """No to a request. The asker's Headwind is told (best effort), so their pending token goes. Commits."""
     from services.peer_http import post_peer
@@ -317,6 +375,9 @@ def decline(db, request_id):
     if not r:
         return
     db.execute("UPDATE ConnectRequest SET status='declined', shareCode=NULL, answeredAt=datetime('now') WHERE id=?", [request_id])
+    if r['joining']:
+        from services import challenge_invites
+        challenge_invites.turned_away(db, r['invite'])
     db.commit()
     shared = feed_tokens.parse_share_code(r['shareCode'])
     if shared:
@@ -324,23 +385,25 @@ def decline(db, request_id):
 
 
 def _answer(post, url, token, payload):
-    """(HTTP status, an error text or None) from the asker's /api/connect/answer; status 0 when it couldn't be reached."""
+    """(HTTP status, an error text or None, their answer) from the asker's /api/connect/answer; status 0 when it couldn't be reached."""
     try:
         status, answer_ = post(url.rstrip('/') + '/api/connect/answer', {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': token}, payload, timeout=15)
     except ValueError as e:
-        return 0, str(e)
+        return 0, str(e), {}
     except Exception:
         log.warning('Connect: %s did not answer', url, exc_info=True)
-        return 0, f"Their Headwind at {url} didn't answer. Try again later."
+        return 0, f"Their Headwind at {url} didn't answer. Try again later.", {}
     if status == 200:
-        return 200, None
-    return status, answer_.get('error') or f'Their Headwind refused it (HTTP {status}).'
+        return 200, None, answer_
+    return status, answer_.get('error') or f'Their Headwind refused it (HTTP {status}).', answer_
 
 
 # ── Tidying ───────────────────────────────────────────────────────────
 
 def forget_friend(db, friend_id):
-    """A friend removed: the requests that went through them, unanswered, go (a pending token with its own). Does not commit."""
+    """A friend removed: the requests that went through them, unanswered, go (a pending token with its own). Not one to join a challenge: the two it's
+    between need the friend who passed it on no more. Does not commit."""
+    db.execute("UPDATE ConnectRequest SET viaFriendId=NULL WHERE kind IN ('out', 'in') AND joining=1 AND viaFriendId=?", [friend_id])
     for (tid,) in db.execute("SELECT tokenId FROM ConnectRequest WHERE kind='out' AND status='asked' AND viaFriendId=?", [friend_id]).fetchall():
         feed_tokens.discard(db, tid)
     db.execute("DELETE FROM ConnectRequest WHERE kind IN ('out', 'in') AND status='asked' AND viaFriendId=?", [friend_id])
@@ -348,7 +411,13 @@ def forget_friend(db, friend_id):
 
 def forget_token(db, token_id):
     """A pending token revoked on the Friends page: its request is over (the asked can't answer with it now). Does not commit."""
-    db.execute("DELETE FROM ConnectRequest WHERE kind='out' AND status='asked' AND tokenId=?", [token_id])
+    r = db.execute("SELECT id, challengeId, joining FROM ConnectRequest WHERE kind='out' AND status='asked' AND tokenId=?", [token_id]).fetchone()
+    if not r:
+        return
+    db.execute('DELETE FROM ConnectRequest WHERE id=?', [r['id']])
+    if r['joining']:
+        from services import challenge_invites
+        challenge_invites.unwanted(db, r['challengeId'])
 
 
 def tidy(db):

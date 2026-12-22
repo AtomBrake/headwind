@@ -12,6 +12,10 @@ deleted the one they started) loses them on their next complete sync. The one wh
 carries the change, which a friend's instance takes from the starter's line only. Someone who has joined can suggest a change, which the
 starter accepts or turns down (services/suggestions.py).
 
+When the starter allows it (friendsInvite, on their line, off until ticked), someone in it can invite friends of theirs: their line then carries an
+`invite` in the feed read by the friend they picked, and in no other, which makes it an invitation there too (services/challenge_invites.py). Such a
+challenge has no viaFriendId until the one invited is linked with its starter and in it.
+
 So someone in a challenge who isn't linked with us is in nobody's race here, and before database step 20 nothing said they were in it. Now the starter's line
 lists who is in it (`people`, each with a `ref` and the `key` below) for each friend it goes to, leaving that friend out, and the card here names
 the ones who aren't on its board: "Also in it". A member's own line carries `inviteKey`, a hash of the challenge's uid and the hash of the token
@@ -57,7 +61,8 @@ CHALLENGE_SQL = '''CREATE TABLE {exists}{name} (
         viaFriendId  INTEGER REFERENCES Friend(id),-- whose feed brought it (NULL: started here)
         createdAt    TEXT DEFAULT (datetime('now')),
         segClass     TEXT,                         -- a segment race's class (services/segment_race.CLASS_FAMILY): 'bike', 'ebike', 'ride', 'foot', 'snow', ...; else NULL
-        sports       TEXT                          -- a trail's sports: services/favourites.parse_set keys as JSON; NULL every sport
+        sports       TEXT,                         -- a trail's sports: services/favourites.parse_set keys as JSON; NULL every sport
+        friendsInvite INTEGER NOT NULL DEFAULT 0   -- 1: those in it may invite friends of theirs, the starter says (database step 54)
     )'''
 
 
@@ -85,6 +90,8 @@ def ensure_schema(db):
     )''')
     segment_race.ensure_schema(db)
     trail.ensure_schema(db)
+    from services import challenge_invites
+    challenge_invites.ensure_schema(db)
 
 
 SEGMENTS = 'segments'                              # Challenge.metric of a segment race
@@ -132,6 +139,16 @@ def invitable(db):
     return [dict(r) for r in db.execute('SELECT id, name FROM FeedToken WHERE revokedAt IS NULL AND pending=0 AND shareActivities=1 ORDER BY name')]
 
 
+def member_by_code(db, token_row, uid):
+    """(the challenge, the friend's id) for a request about a challenge the owner started here from the friend who reads us with this code, or (None,
+    None) when they aren't in it: the one whose own line said they read us with it (ChallengeMember.tokenId), or who is known to hold it
+    (FeedToken.friendId), as after a new code."""
+    from services.whose import owner_rider_id
+    r = db.execute('''SELECT m.friendId, c.id FROM ChallengeMember m JOIN Challenge c ON c.id = m.challengeId WHERE c.uid=? AND c.mine=1 AND c.riderId=?
+                      AND (m.tokenId=? OR m.friendId=?)''', [uid if isinstance(uid, str) else '', owner_rider_id(), token_row['id'], token_row['friendId']]).fetchone()
+    return (db.execute('SELECT * FROM Challenge WHERE id=?', [r['id']]).fetchone(), r['friendId']) if r else (None, None)
+
+
 def joined_tokens(db, challenge_id):
     """Our invite tokens of the friends who have joined a challenge started here, as far as their lines tell (ChallengeMember.tokenId): an
     edit can't take them off it."""
@@ -139,12 +156,12 @@ def joined_tokens(db, challenge_id):
 
 
 def read_form(db, rider_id, form, row=None, suggest=False):
-    """The start or edit form's fields, checked: {name, metric, sport, sports, first, last, target, seg_class, shapes, trail, tokens}, or an
+    """The start or edit form's fields, checked: {name, metric, sport, sports, first, last, target, seg_class, shapes, trail, tokens, friends_invite}, or an
     error text. row: the challenge being changed. Its kind stays (a total, a segment race or a trail), its segments can stay though they aren't
     pickable now (segment_race.race_shapes), a trail's line stays as it is (its pieces are everyone's coverage), and so do its invitations to
     friends who have joined and to tokens the form doesn't offer (revoked, or no longer sharing activities), which the rider couldn't untick.
     A trail's dates are optional and it can be done alone, with nobody invited. suggest: row is a friend's, and the form a suggested change to it
-    (services/suggestions.py), which has no say in who is invited."""
+    (services/suggestions.py), which has no say in who is invited or may invite (no friends_invite)."""
     metric, sport = form.get('metric'), form.get('sport') or 'all'
     if row is not None and kind(metric) != kind(row['metric']):
         return 'A challenge keeps its kind: a total, a segment race or a trail.'
@@ -195,18 +212,19 @@ def read_form(db, rider_id, form, row=None, suggest=False):
         default = f"Race: {shapes[0]['name']}" if shapes else describe(metric, sport, target)
     name = (form.get('name') or '').strip()[:80] or default[:80]
     return {'name': name, 'metric': metric, 'sport': sport, 'sports': favourites.dump_set(keys) if metric == TRAIL else None, 'first': first,
-            'last': last, 'target': target, 'seg_class': seg_class, 'shapes': shapes, 'trail': path, 'tokens': tokens}
+            'last': last, 'target': target, 'seg_class': seg_class, 'shapes': shapes, 'trail': path, 'tokens': tokens,
+            **({} if suggest else {'friends_invite': 1 if form.get('friendsInvite') else 0})}
 
 
 def start_challenge(db, rider_id, form):
     """A challenge started here, from the Challenges page's form (name, metric, sport, startDate, endDate, target in the rider's units or blank,
-    and `tokens`: the ids of the friends' feed tokens it goes to). Returns an error text, or None. Commits."""
+    `tokens`: the ids of the friends' feed tokens it goes to, and `friendsInvite`: they may invite friends of theirs). Returns an error text, or None. Commits."""
     f = read_form(db, rider_id, form)
     if isinstance(f, str):
         return f
-    cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, mine, joined, segClass, sports)
-                        VALUES (?,?,?,?,?,?,?,?,1,1,?,?)''', [secrets.token_hex(8), rider_id, f['name'], f['metric'], f['sport'], f['first'], f['last'],
-                                                           f['target'], f['seg_class'], f['sports']])
+    cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, mine, joined, segClass, sports, friendsInvite)
+                        VALUES (?,?,?,?,?,?,?,?,1,1,?,?,?)''', [secrets.token_hex(8), rider_id, f['name'], f['metric'], f['sport'], f['first'], f['last'],
+                                                           f['target'], f['seg_class'], f['sports'], f['friends_invite']])
     db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(cur.lastrowid, t) for t in sorted(f['tokens'])])
     if f['shapes']:
         segment_race.set_segments(db, cur.lastrowid, f['shapes'])
@@ -222,10 +240,11 @@ def start_challenge(db, rider_id, form):
 
 def _concerned(db, challenge_id):
     """The friends (Friend.id) whose Headwinds are waiting on news of a challenge: whoever started it, those in it, and for one started here
-    those invited. Read before a change that removes the rows saying so."""
+    those invited; and those we invited to a friend's. Read before a change that removes the rows saying so."""
     c = db.execute('SELECT viaFriendId FROM Challenge WHERE id=?', [challenge_id]).fetchone()
     return {r[0] for r in db.execute('SELECT friendId FROM ChallengeMember WHERE challengeId=?', [challenge_id])} \
         | set(nudge.holding(db, [r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [challenge_id])])) \
+        | {r[0] for r in db.execute("SELECT friendId FROM ChallengeInvitation WHERE kind='out' AND status='open' AND challengeId=?", [challenge_id])} \
         | ({c['viaFriendId']} if c and c['viaFriendId'] else set())
 
 
@@ -251,6 +270,8 @@ def save(db, row, f):
     before = _concerned(db, challenge_id)               # one whose invitation this takes back too
     db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, segClass=?, sports=? WHERE id=?',
                [f['name'], f['metric'], f['sport'], f['first'], f['last'], f['target'], f['seg_class'], f['sports'], challenge_id])
+    if 'friends_invite' in f:                           # not in a suggestion's: the switch stays as it is
+        db.execute('UPDATE Challenge SET friendsInvite=? WHERE id=?', [f['friends_invite'], challenge_id])
     db.execute('DELETE FROM ChallengeInvite WHERE challengeId=?', [challenge_id])
     db.executemany('INSERT INTO ChallengeInvite (challengeId, tokenId) VALUES (?,?)', [(challenge_id, t) for t in sorted(f['tokens'])])
     if f['shapes']:
@@ -266,9 +287,11 @@ def save(db, row, f):
 
 
 def set_joined(db, challenge_id, joined):
-    """Join an invitation, leave a friend's challenge, or turn an invitation down (joined False on one never joined). Commits."""
+    """Join an invitation, leave a friend's challenge, or turn an invitation down (joined False on one never joined). One a friend of its starter
+    sent is accepted with challenge_invites.accept, not here. Commits."""
+    from services import challenge_invites
     c = db.execute('SELECT mine, joined, viaFriendId FROM Challenge WHERE id=?', [challenge_id]).fetchone()
-    if not c or c['mine']:
+    if not c or c['mine'] or (joined and challenge_invites.by_a_friend(db, challenge_id)):
         return
     # Joining or leaving changes our line, which everyone in it reads; an invitation turned down concerns only whoever sent it
     tell = _concerned(db, challenge_id) if joined or c['joined'] else {c['viaFriendId']}
@@ -281,6 +304,8 @@ def set_joined(db, challenge_id, joined):
     else:
         from services import suggestions
         suggestions.left(db, challenge_id)
+        if not c['joined']:
+            challenge_invites.turn_down(db, challenge_id)
     _tidy(db)
     nudge.send(db, tell)
     db.commit()
@@ -300,6 +325,8 @@ def delete_challenge(db, challenge_id):
 
 def _tidy(db):
     """The race parts of challenges that have gone, and the segments here only for races no race refers to now. Does not commit."""
+    from services import challenge_invites
+    challenge_invites.settle(db)
     for table in ('ChallengeSegment', 'ChallengeSeen', 'ChallengePerson'):
         db.execute(f'DELETE FROM {table} WHERE challengeId NOT IN (SELECT id FROM Challenge)')
     from services import connect, suggestions
@@ -326,9 +353,11 @@ def challenges(db, rider_id, today=None):
     the day they did)}] best first, leader (the name at the top when anyone has anything), friends_missing (friends in it who have no rider here
     yet: their first sync hasn't finished), race (a segment race's boards), trail (a trail's progress, services/trail.progress), sports
     (a trail's keys, None for every sport), busy (a trail's coverage is still being worked out), can_suggest (a change, to the friend who started
-    it), suggestion (the rider's own last one, services/suggestions.mine)}. Invitations turned down are left out. Those
+    it), suggestion (the rider's own last one, services/suggestions.mine), friend_invite (an invitation friends sent, challenge_invites.to_answer),
+    inviting (the friends the rider can invite and has, challenge_invites.inviting), friends_invite and invited_by_friends (one started here: the
+    switch, and who invited whom, challenge_invites.by_friends)}. Invitations turned down are left out. Those
     with no end come first, then by the last day."""
-    from services import suggestions
+    from services import challenge_invites, suggestions
     today = today or date.today()
     out = []
     for c in db.execute('SELECT * FROM Challenge WHERE riderId IS ? AND dismissed=0 ORDER BY endDate IS NULL DESC, endDate DESC, id DESC',
@@ -355,6 +384,8 @@ def challenges(db, rider_id, today=None):
             'friends_missing': [p[1] for p in people_in if not p[0]],
             'others': [] if c['mine'] else others(db, c, people_in),
             'can_suggest': suggestions.can_suggest(db, c), 'suggestion': None if c['mine'] else suggestions.mine(db, c),
+            'friend_invite': challenge_invites.to_answer(db, c), 'inviting': challenge_invites.inviting(db, c),
+            'friends_invite': bool(c['mine'] and c['friendsInvite']), 'invited_by_friends': challenge_invites.by_friends(db, c),
         })
     return out
 
@@ -441,8 +472,10 @@ def _measure(db, c, people_in, today):
 
 def feed_lines(db, rider, token_id, zones=None):
     """The 'challenge' lines for a rider's feed, as read with one friend's token: the challenges this rider started and invited that friend to,
-    and the ones they joined from a friend. `own` says whether this rider started it. A segment race's line has its class and its segments'
+    and the ones they joined from a friend. `own` says whether this rider started it, and `friendsInvite`, on those, whether the ones in it may
+    invite friends. `invite` is on one joined from a friend, for a friend the rider invited to it (challenge_invites.line_invite). A segment race's line has its class and its segments'
     shapes (segment_race.line_segments, leaving out any in the rider's privacy zones, `zones`); a race left with none isn't sent."""
+    from services import challenge_invites
     out = []
     for c in db.execute('''SELECT * FROM Challenge c WHERE riderId=? AND joined=1
                            AND (mine=0 OR EXISTS (SELECT 1 FROM ChallengeInvite i WHERE i.challengeId = c.id AND i.tokenId=?))''',
@@ -452,10 +485,14 @@ def feed_lines(db, rider, token_id, zones=None):
                 'creator': rider['name'] if c['mine'] else c['creatorName']}
         if c['mine']:
             line['people'] = _people_line(db, c, token_id)
+            line['friendsInvite'] = bool(c['friendsInvite'])
         else:
             key = _my_key(db, c)
             if key:
                 line['inviteKey'] = key
+            invite = challenge_invites.line_invite(db, c, token_id)
+            if invite:
+                line['invite'] = invite
         if c['metric'] == SEGMENTS:
             line['segClass'] = c['segClass']
             line['segments'] = segment_race.line_segments(db, c['id'], zones)
@@ -539,8 +576,10 @@ def sent_details(obj):
 
 def store_from_friend(db, friend_id, obj, rider_id):
     """One 'challenge' line from a friend's feed. A challenge we have gets the friend as a member; one we don't is an invitation for rider_id
-    (the friend sync gives the instance's owner), but only from the friend who started it (`own`): a friend in someone else's challenge invites nobody.
-    Details follow the friend who started it. Returns its uid, or None for a line that isn't valid or isn't for us. Does not commit."""
+    (the friend sync gives the instance's owner), but only from the friend who started it (`own`), or from one in it who picked us to invite
+    (`invite`, services/challenge_invites.py): any other line of a friend in someone else's challenge invites nobody. Details follow the friend who
+    started it, or the ones who invite us until we're in it. Returns its uid, or None for a line that isn't valid or isn't for us. Does not commit."""
+    from services import challenge_invites
     uid = str(obj.get('uid') or '')
     sent = sent_details(obj)
     if sent is None or not _UID.match(uid):
@@ -557,21 +596,28 @@ def store_from_friend(db, friend_id, obj, rider_id):
     default = path[0] if path else f"Race: {shapes[0]['name']}" if shapes else describe(metric, sport, target)
     name = sent['name'] or default[:80]
     creator = str(obj.get('creator') or '').strip()[:60] or None
-    row = db.execute('SELECT id, mine, viaFriendId, startDate, endDate, segClass, metric, sports FROM Challenge WHERE uid=?', [uid]).fetchone()
-    if row is None and not obj.get('own'):
+    own = bool(obj.get('own'))
+    invite = None if own else challenge_invites.clean(obj.get('invite'))
+    row = db.execute('SELECT id, mine, joined, viaFriendId, startDate, endDate, segClass, metric, sports FROM Challenge WHERE uid=?', [uid]).fetchone()
+    if row is None and not own and not (invite and challenge_invites.room(db, friend_id)):
         return None
     if row is not None and kind(row['metric']) != kind(metric):
         return None                                     # a challenge keeps its kind
     if row is None:
         cur = db.execute('''INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, target, creatorName, viaFriendId, segClass,
                                                    sports) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                         [uid, rider_id, name, metric, sport, first, last, target, creator, friend_id, seg_class, stored_keys])
+                         [uid, rider_id, name, metric, sport, first, last, target, creator, friend_id if own else None, seg_class, stored_keys])
         cid = cur.lastrowid
         if shapes:
             segment_race.set_segments(db, cid, shapes, friend_id)
     else:
         cid = row['id']
-        if obj.get('own') and not row['mine']:          # the one who started it changed it
+        via = row['viaFriendId']
+        if own and not row['mine'] and not row['joined'] and via is None and challenge_invites.adoptable(db, cid, friend_id):
+            via = friend_id                             # friends had invited us, and now its starter has too
+            db.execute('UPDATE Challenge SET viaFriendId=? WHERE id=?', [via, cid])
+            challenge_invites.drop_request(db, cid)
+        if (own or (invite and via is None and not row['joined'])) and not row['mine']:       # the one who started it changed it
             if shapes and (row['startDate'], row['endDate'], row['segClass']) != (first, last, seg_class):
                 segment_race.restart_marks(db, cid)     # other dates or class: other boards, which are no news
             db.execute('UPDATE Challenge SET name=?, metric=?, sport=?, startDate=?, endDate=?, target=?, creatorName=?, segClass=?, sports=? '
@@ -594,6 +640,9 @@ def store_from_friend(db, friend_id, obj, rider_id):
         if not db.execute('SELECT 1 FROM ChallengeTrail WHERE challengeId=?', [cid]).fetchone():
             trail.set_trail(db, cid, path[0], path[1])
         trail.store_excluded(db, cid, friend_id, obj.get('excluded'))     # their own unticks
+    if own and (row is None or (not row['mine'] and via == friend_id)):
+        db.execute('UPDATE Challenge SET friendsInvite=? WHERE id=?', [1 if obj.get('friendsInvite') is True else 0, cid])
+    challenge_invites.store(db, cid, friend_id, invite)
     joined_now = db.execute('INSERT OR IGNORE INTO ChallengeMember (challengeId, friendId, ref) VALUES (?,?,?)',
                             [cid, friend_id, secrets.token_hex(8)]).rowcount
     if path and joined_now:
@@ -608,7 +657,7 @@ def store_from_friend(db, friend_id, obj, rider_id):
         if token_id is None:
             token_id = _follow_new_token(db, cid, uid, friend_id, key)
     db.execute('UPDATE ChallengeMember SET inviteKey=?, tokenId=? WHERE challengeId=? AND friendId=?', [key, token_id, cid, friend_id])
-    if obj.get('own') and (row is None or (not row['mine'] and row['viaFriendId'] == friend_id)):
+    if own and (row is None or (not row['mine'] and via == friend_id)):
         _store_people(db, cid, obj.get('people'))       # who is in it, as the friend who started it says
     return uid
 
@@ -633,7 +682,9 @@ def _follow_new_token(db, cid, uid, friend_id, key):
 def forget_missing(db, friend_id, seen):
     """After a complete sync: the friend is out of every challenge their feed no longer lists, and an invitation that came only from them and was
     never joined goes. Does not commit."""
+    from services import challenge_invites
     seen = list(seen)
+    challenge_invites.unlisted(db, friend_id, seen)
     marks = ','.join('?' * len(seen)) or "''"
     db.execute(f'''DELETE FROM ChallengeMember WHERE friendId=? AND challengeId IN (SELECT id FROM Challenge WHERE uid NOT IN ({marks}))''',
                [friend_id, *seen])
@@ -644,7 +695,8 @@ def forget_missing(db, friend_id, seen):
 
 def forget_friend(db, friend_id):
     """A friend removed: out of every challenge, their invitations gone. Does not commit."""
-    from services import connect, suggestions
+    from services import challenge_invites, connect, suggestions
+    challenge_invites.forget_friend(db, friend_id)
     connect.forget_friend(db, friend_id)
     suggestions.forget_friend(db, friend_id)
     db.execute('DELETE FROM ChallengeMember WHERE friendId=?', [friend_id])

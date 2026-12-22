@@ -7,7 +7,7 @@ one. ?segment=<id> (more than one, in order) picks those first: the segment page
 segments in the order done), a race drafted with Add to a race (draft=1, static/js/race_draft.js) and the old /challenges?segment=<id>.
 Someone in a friend's challenge who isn't linked with us is listed under "Also in it", with Ask to link (services/connect.py).
 Someone in a friend's challenge can suggest a change to it, on the same forms at /challenges/<id>/suggest, for the one who started it to accept or
-turn down (services/suggestions.py).
+turn down (services/suggestions.py). When its starter allows it, they can invite friends of theirs too (invite, services/challenge_invites.py).
 A challenge started here can be changed on /challenges/<id>/edit: a segment race on the race picker, filled in; a total on a short form.
 A trail challenge (services/trail.py) is started on /challenges/new?kind=trail from a saved route, and has a page of its own too: the trail on a
 map with each rider's done stretches, the table, the gaps and the activities that counted. An activity is left out of one from its page
@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import challenges, connect, goals, place_search, segment_race, sports, suggestions, trail, whose
+from services import challenge_invites, challenges, connect, goals, place_search, segment_race, sports, suggestions, trail, whose
 
 bp = Blueprint('challenges', __name__)
 
@@ -148,7 +148,7 @@ def _race_page(active_rider, rid, row=None, suggest=False):
 
 
 def _editing(db, row, suggest=False):
-    """What an edit page fills in for a challenge started here: {id, name, start, end, target (as typed), invited and joined (token ids)}, or
+    """What an edit page fills in for a challenge started here: {id, name, start, end, target (as typed), invited and joined (token ids), friends_invite}, or
     None for a new one. suggest: a friend's instead, a change to it being suggested: also to (whom), pending (one is waiting already) and seen
     (the challenge the form is made from)."""
     if row is None:
@@ -163,7 +163,7 @@ def _editing(db, row, suggest=False):
     return {**more, 'id': row['id'], 'name': row['name'], 'start': row['startDate'], 'end': row['endDate'], 'metric': row['metric'], 'sport': row['sport'],
             'target': goals.to_typed(row['metric'], row['target']) if row['target'] is not None and row['metric'] != challenges.SEGMENTS else '',
             'invited': {r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [row['id']])},
-            'joined': challenges.joined_tokens(db, row['id'])}
+            'joined': challenges.joined_tokens(db, row['id']), 'friends_invite': bool(row['friendsInvite'])}
 
 
 @bp.route('/challenges/<int:cid>/edit', methods=['GET', 'POST'])
@@ -338,11 +338,28 @@ def start():
 @bp.route('/challenges/<int:cid>/<action>', methods=['POST'])
 def act(cid, action):
     rid = _rider_id()
+    if action == 'join' and challenge_invites.by_a_friend(get_db(), cid):
+        from routes.friends import share_url
+        return _back(rid, *challenge_invites.accept(get_db(), cid, rid, share_url()))
     if action in ('join', 'leave'):
         challenges.set_joined(get_db(), cid, action == 'join')
     elif action == 'delete':
         challenges.delete_challenge(get_db(), cid)
     return _back(rid)
+
+
+@bp.route('/challenges/<int:cid>/invite', methods=['POST'])
+def invite(cid):
+    """Invite the rider's own friends (`friends`, Friend ids) to a friend's challenge they're in (services/challenge_invites.invite)."""
+    rid = _rider_id()
+    return _back(rid, *challenge_invites.invite(get_db(), cid, rid, {int(f) for f in request.form.getlist('friends') if f.isdigit()}))
+
+
+@bp.route('/challenges/invitations/<int:iid>/take-back', methods=['POST'])
+def take_back(iid):
+    rid = _rider_id()
+    error = challenge_invites.take_back(get_db(), iid, rid)
+    return _back(rid, error, None if error else 'Taken back.')
 
 
 def _outside():

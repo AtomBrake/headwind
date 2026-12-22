@@ -4,6 +4,7 @@
    Changing a race started here (routes/challenges.edit, `edit`) is the same page, filled in, posting to challenges.edit, and so is
    suggesting a change to a friend's (`edit.suggest`), without the invitations. #}
 {% from '_challenge_suggestions.html' import suggest_note %}
+{% from '_challenge_invites.html' import friends_switch %}
 {% block title %}{% if edit %}{{ edit.title }}{% else %}Start a segment race{% endif %}{% endblock %}
 {% block page_title %}{% if edit %}🏁 {{ edit.title }}{% else %}🏁 Start a segment race{% endif %}{% endblock %}
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
@@ -54,6 +55,7 @@
       {% else %}
       <p class="hint">Nobody reads your feed yet: give a friend a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page so they can be invited. You can still start a race to try it on your own.</p>
       {% endif %}
+      {% if tokens or (edit and edit.friends_invite) %}{{ friends_switch(edit and edit.friends_invite) }}{% endif %}
     </div>
     {% endif %}
     <div class="rp-nav"><span class="hint"></span><button type="button" class="btn btn-primary" data-click="rpGo(2)">Next: segments</button></div>

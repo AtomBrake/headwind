@@ -4,6 +4,7 @@
    count, the dates (both optional) and who to invite. Posts to challenges.start. Changing one started here (routes/challenges.edit, `edit`)
    is the same page without the route, which stays, and so is suggesting a change to a friend's (`edit.suggest`), without the invitations. #}
 {% from '_challenge_suggestions.html' import suggest_note %}
+{% from '_challenge_invites.html' import friends_switch %}
 {% block title %}{% if edit %}{{ edit.title }}{% else %}Start a trail challenge{% endif %}{% endblock %}
 {% block page_title %}{% if edit %}🧭 {{ edit.title }}{% else %}🧭 Start a trail challenge{% endif %}{% endblock %}
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
@@ -46,7 +47,7 @@
       <label>First day (optional)<input type="date" name="startDate" value="{{ edit.start or '' if edit else '' }}"><span class="hint">Blank: what you’ve already done counts, from any date.</span></label>
       <label>Last day (optional)<input type="date" name="endDate" value="{{ edit.end or '' if edit else '' }}"><span class="hint">Blank: open until the trail is done.</span></label>
       <label class="wide">Name (optional)<input type="text" name="name" maxlength="80" value="{{ edit.name if edit else '' }}" placeholder="The route’s name"></label>
-      {% if tokens and not (edit and edit.suggest) %}
+      {% if (tokens or (edit and edit.friends_invite)) and not (edit and edit.suggest) %}
       <fieldset class="wide">
         <legend>Invite (optional)</legend>
         <div class="checks">{% for t in tokens %}
@@ -55,6 +56,7 @@
             {%- if joined %}<input type="hidden" name="tokens" value="{{ t.id }}">{% endif %} {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}</label>
         {% endfor %}</div>
         <p class="hint">Do it on your own, or with friends: each of them sees the invitation within seconds, or after their next timed sync, and their progress shows here once you follow their feed too{% if not friends %} (you don’t follow anyone yet){% endif %}.</p>
+        {{ friends_switch(edit and edit.friends_invite) }}
       </fieldset>
       {% endif %}
     </div>

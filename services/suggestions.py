@@ -380,14 +380,12 @@ def receive(db, friend_id, payload):
 
 
 def receive_posted(db, token_row, payload):
-    """POST /api/challenge-suggestion, from the friend who reads us with this token: the one in the challenge whose own line said they
-    read us with it (ChallengeMember.tokenId), or who is known to hold it (FeedToken.friendId), as after a new code. Returns (HTTP status, JSON).
+    """POST /api/challenge-suggestion, from the friend who reads us with this token (challenges.member_by_code). Returns (HTTP status, JSON).
     Commits."""
+    from services import challenges
     if not token_row['shareActivities'] or token_row['paused']:
         return 403, {'error': 'Your code there no longer shares activities, so it has no challenges.'}
-    m = db.execute('SELECT m.friendId FROM ChallengeMember m JOIN Challenge c ON c.id = m.challengeId WHERE c.uid=? AND c.mine=1 '
-                   'AND (m.tokenId=? OR m.friendId=?)', [str(payload.get('uid') or ''), token_row['id'], token_row['friendId']]).fetchone()
-    status, answer = receive(db, m['friendId'] if m else None, payload)
+    status, answer = receive(db, challenges.member_by_code(db, token_row, payload.get('uid'))[1], payload)
     db.commit()
     return status, answer
 

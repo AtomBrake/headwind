@@ -135,7 +135,8 @@ def feed():
     A 'challenge' (0.7.20 on) is one the rider started and invited this token's friend to, or joined from a friend (services/challenges.feed_lines);
     older friends ignore the line. A 'connect' is a request to link from someone else in a challenge started here, passed on to this token's
     friend (services/connect.py). 'suggestions', 'suggestion' and 'suggestionStatus' are about changes suggested to a challenge the one or the
-    other started (services/suggestions.feed_lines). When any of this changes in a way a friend is waiting on, we POST /api/nudge to their Headwind (nudged, below)
+    other started (services/suggestions.feed_lines). 'challengeInvites', 'challengeJoin' and 'joinRequests' are about friends invited to a challenge
+    by someone in it (services/challenge_invites.feed_lines). When any of this changes in a way a friend is waiting on, we POST /api/nudge to their Headwind (nudged, below)
     and it reads this feed again: the nudge itself carries nothing.
     The meta line's `links` prove which friends' codes we hold, so the reader can tie the code they gave us to us (services/feed_tokens.tie).
     shareActivities on the token: share the activities, and the challenges (a race needs the activities).
@@ -205,6 +206,9 @@ def feed():
                 yield json.dumps(line) + '\n'
             from services import suggestions
             for line in suggestions.feed_lines(db, scope['id'], zones):
+                yield json.dumps(line) + '\n'
+            from services import challenge_invites
+            for line in challenge_invites.feed_lines(db, scope['id']):
                 yield json.dumps(line) + '\n'
 
         where, args = ['riderId=?'], [owner_id]
@@ -351,7 +355,8 @@ def out_now_friends():
 
 
 def _connect_json():
-    """The JSON body of a link request (services/connect.py) or a suggested change (services/suggestions.py), or 400."""
+    """The JSON body of a link request (services/connect.py), a suggested change (services/suggestions.py) or an invitation
+    (services/challenge_invites.py), or 400."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         abort(400)
@@ -384,6 +389,15 @@ def challenge_suggestion():
     Headwind from before it answers 404."""
     from services import suggestions
     status, answer = suggestions.receive_posted(get_db(), _feed_token(), _connect_json())
+    return jsonify(answer), status
+
+
+@bp.route('/api/challenge-invite', methods=['POST'])
+def challenge_invite():
+    """A friend invites a friend to a challenge started here, says yes or no to an invitation of ours, or joins with one
+    (services/challenge_invites.receive). Token-authenticated, like the feed. A Headwind from before it answers 404."""
+    from services import challenge_invites
+    status, answer = challenge_invites.receive(get_db(), _feed_token(), _connect_json())
     return jsonify(answer), status
 
 
@@ -911,6 +925,8 @@ class _Pull:
         self.connects = set()    # rids of the link requests the friend passes on to us (services/connect.py)
         self.suggested = None    # rids of the changes they suggest to our challenges, None when the feed doesn't say (services/suggestions.py)
         self.stands = set()      # rids of ours to theirs that it says where they stand
+        self.invites = None      # rids of the friends they invite to our challenges, None when it doesn't say (services/challenge_invites.py)
+        self.passing = set()     # rids of our requests to join a challenge that they pass on to its starter
         self.complete = False    # the feed said 'end'
         self.avatar = _UNSENT    # the version of their picture the meta line sent (services/friend_avatars.py), None for none
         self.owner = owner_rider_id()   # whose a challenge invitation is: the instance's owner until each user has their own friends (release G)
@@ -1000,6 +1016,20 @@ def _read_feed(db, pull, resp):
                 rid = suggestions.store_status(db, friend_id, obj)
                 if rid:
                     pull.stands.add(rid)
+
+            elif t == 'challengeInvites':
+                from services import challenge_invites
+                pull.invites = challenge_invites.listed(obj)
+
+            elif t == 'challengeJoin':
+                from services import challenge_invites
+                rid = challenge_invites.store_join(db, friend_id, obj)
+                if rid:
+                    pull.connects.add(rid)
+
+            elif t == 'joinRequests':
+                from services import challenge_invites
+                pull.passing = challenge_invites.listed(obj)
 
             elif t == 'ride' and pull.rider_id:
                 aid, kind = _store_ride(db, friend_id, pull.rider_id, obj)
@@ -1144,6 +1174,8 @@ def _do_ride_sync(friend_id):
         connect.forget_missing(db, friend_id, pull.connects)           # and a request it no longer passes on was withdrawn
         from services import suggestions
         suggestions.forget_missing(db, friend_id, pull.suggested, pull.stands, began)
+        from services import challenge_invites
+        challenge_invites.forget_missing(db, friend_id, pull.invites, pull.passing, began)
         from services import segment_sources
         if pull.seg_manifest is not None:
             want = segment_sources.outdated(db, friend_id, pull.seg_manifest)

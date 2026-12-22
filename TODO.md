@@ -236,14 +236,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] "Scan QR code" in Add a Friend on the web (camera in the browser, via `BarcodeDetector` or a small JS decoder). Today the web takes a pasted code only; Safari and Firefox have no `BarcodeDetector`.
   - [ ] The Android app: make a code (with its **Out now** tick, `out_now` on `POST /api/v1/friends/tokens`), and add a friend from one.
 
-- [ ] **Friends can invite other friends to a challenge, if its creator allows it.** Today only the starter's invitations count: a member's line goes to all their friends but invites nobody (`own` in `challenges.store_from_friend`).
-  - [ ] A switch for the creator when starting a challenge, **Friends can invite others**, on all three forms (a total, a segment race, a trail) and their edit pages. Off by default, and off for the challenges there are now (a database step). The starter's line carries it.
-  - [ ] When it's on, **Invite friends** on a joined challenge, for picking which of your own friends to ask. The invitation says who sent it and who started the challenge.
-  - [ ] Nudge the person invited for an instant sync (`nudge.send`, `services/nudge.py`, one line before the commit).
-  - [ ] Someone not linked with the starter links with them as part of joining (decided 2026-12-22), since edits and the list of who's in it (`people`) come only from the starter's line, read with an invited code. **Accept** asks for the link, and they're in the challenge once it's made. `services/connect.py` passes link requests on through the starter, between two people already in the challenge; this one is with the starter, through the friend who invited them.
-  - [ ] Notify the person invited: who invited them, to which challenge, and, if they aren't linked with the starter, that accepting also means linking with them (by name). The invitation on the Challenges page says the same.
-  - [ ] Switching it off later stops new invitations; people already in the challenge stay in it, and invitations already sent still stand and can be accepted (decided 2026-12-22). The starter sees who invited whom.
-
 - [ ] **Ride photos for friends.** Photos are on the activity page with EXIF stripped (`services/photos.py`), but the friends feed (`/api/feed`, `routes/friends.py`) doesn't carry them. Send each photo's id and caption with the ride, and serve the thumbnail and full size with the `X-Feed-Token` check, for rides that token can see.
 
 ### Routes and maps

@@ -2128,6 +2128,21 @@ def _step_53(db):
     suggestions.ensure_schema(db)
 
 
+def _step_54(db):
+    """Friends inviting friends to a challenge (services/challenge_invites.py): Challenge.friendsInvite, the starter's switch, off for the
+    challenges there are; ChallengeInvitation; and ConnectRequest.joining and .invite, for a link request that comes of one. An older Headwind
+    ignores them."""
+    from services import challenges, connect
+    challenges.ensure_schema(db)
+    connect.ensure_schema(db)
+    for table, cols in (('Challenge', (('friendsInvite', 'INTEGER NOT NULL DEFAULT 0'),)),
+                        ('ConnectRequest', (('joining', 'INTEGER NOT NULL DEFAULT 0'), ('invite', 'TEXT')))):
+        have = {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}
+        for col, kind in cols:
+            if col not in have:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2224,6 +2239,7 @@ STEPS = (
     (_step_51, False),
     (_step_52, False),
     (_step_53, False),
+    (_step_54, False),
 )
 LATEST = len(STEPS)
 

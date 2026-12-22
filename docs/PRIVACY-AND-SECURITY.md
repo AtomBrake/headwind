@@ -20,7 +20,7 @@
 | Nominatim: OpenStreetMap's, or your own, or none (**Settings → Place search**) | Finding a place name typed in a "near" box, such as the race picker's | What you typed, from the server |
 | Your ntfy topic (if configured) | Notifications | Each notification's title and text, and a link back to the page on your outside address |
 | Your mail server (if configured) | Live tracking links and safety alerts emailed to your contacts | The email: the link, and who it's to; an alert also says how long you've been stopped, since when, and the phone's battery |
-| Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). To the friend who started a challenge you're in, a change you suggest to it: its name, dates, sports and target as you'd have them, and for a segment race the segments, with the line of each one you'd add (never a private one, or one that starts or ends in a privacy zone). To a code ticked **Out now**, while a live tracking link runs, the sport, when it started and the link itself. In a challenge you started, the names of the others in it, and their link requests to each other. When something they're waiting on changes, a request to sync you now, which says nothing about what changed |
+| Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). To the friend who started a challenge you're in, a change you suggest to it: its name, dates, sports and target as you'd have them, and for a segment race the segments, with the line of each one you'd add (never a private one, or one that starts or ends in a privacy zone). To a code ticked **Out now**, while a live tracking link runs, the sport, when it started and the link itself. In a challenge you started, the names of the others in it, and their link requests to each other. To the starter of a challenge you invite a friend to, that friend's name, and their request to join; to the friend, the challenge and the starter's name ([who learns what](#when-a-friend-invites-a-friend-to-a-challenge)). When something they're waiting on changes, a request to sync you now, which says nothing about what changed |
 
 **Nothing else.** Headwind sends no usage data, install pings or analytics anywhere, to its developers or anyone else.
 
@@ -36,6 +36,21 @@
 - in the heatmap's HD image.
 
 Your own pages still show every track whole. A zone hides at least the size you chose all round the place, and more on one side, moved a random way when you make it, so the cut ends of many tracks don't draw a circle round your door. Adding, resizing or removing a zone sends the activities near it to friends again, cut the new way. The copy for troubleshooting (Tasks page) leaves your zones out, and with GPS left in, cuts them out of everything it keeps: the tracks and the readings taken inside, start points, laps, planned routes, segments that go inside, and the other copies of an activity.
+
+### When a friend invites a friend to a challenge
+
+Say Alice starts a challenge with **Friends can invite others** ticked, Sam is in it, and Sam invites Carol, who isn't linked with Alice.
+
+| When | Who learns what |
+| --- | --- |
+| Sam invites Carol | Alice: that Sam invited Carol, by the name Sam's Headwind has for her. Carol: the challenge, that Sam invites her and that Alice started it. Neither gets the other's address. |
+| Carol accepts, having been told it means linking with Alice | Alice: Carol's address, passed on by Sam's Headwind, which knew it already. The code that goes with it reads nothing. |
+| Alice says yes | Carol: Alice's address and a code, straight from Alice's Headwind. Carol's gives a new code back the same way, so no working code ever passes through Sam's. From then on they share what any two friends do. |
+| Alice says no, or doesn't answer | Carol: that Alice said no, or that she's still waiting. Never Alice's address. Sam: only that Carol isn't joining. |
+
+If Carol and Alice are linked already, Carol's yes goes straight to Alice, and the challenge is all it changes. Carol's Headwind can tell that they are from a scrambled list Alice's sends with the invitation, which tells nobody else who Alice's friends are, or how many.
+
+As with any introduction, you rely on the friend who makes it: Sam's Headwind carries the request, so a dishonest one could take it to somebody else calling themselves Alice. The Friends page shows the address of everyone you're linked with.
 
 ## Security notes
 
@@ -54,6 +69,7 @@ Since then:
 - **The login password is stored as a hash** (scrypt, in `.admin_login`) and never written to `.env`; new passwords need at least 10 characters. A password saved in plain text by an older version is hashed at the next start, and browsers signed in then stay signed in.
 - **Feed tokens are per friend**, each sharing only you, and only what's ticked for it, sent in a header only and compared in constant time; `X-Forwarded-*` headers are only believed from a trusted proxy. A token made for a link request reads nothing until the request is accepted. A friend's Headwind passes a request on only between people in a challenge it started, at most 10 at a time from one friend, and names the person asking as it knows them.
 - **A friend can suggest a change to a challenge you started** (`POST /api/challenge-suggestion`, or on their feed), and it changes nothing until you accept it. Your Headwind takes one only from someone in that challenge, with a live code, checks it as it checks a challenge itself, and keeps one from each friend for each challenge, at most 10 in a day from one friend. What you accept is held to your own rules: a segment that's private here, or starts or ends in one of your privacy zones, is refused.
+- **Friends invite to your challenge only while you allow it.** With **Friends can invite others** ticked, your Headwind takes an invitation (`POST /api/challenge-invite`) only from someone in that challenge, with a live code, and keeps a record of it, so nobody can join with a made-up one, nor claim after you've turned it off that they were invited before. At most 20 invitations from one friend can wait at a time, and each lets in one person. Someone you aren't linked with never gets in, or gets your address or a code, unless you say yes.
 - **A friend's Headwind can ask yours to sync it now** (`POST /api/nudge`), and only that: it takes a live code (not revoked, paused or pending), its body is ignored, one friend can start at most 6 syncs in 10 minutes this way, and it does nothing with the automatic sync off.
 - **To know which friend holds which code**, the feed carries a hash for each friend's code your Headwind holds, made for the reader alone: it means nothing without the code itself. Until a friend's Headwind and yours have recognised each other, the number of hashes tells them how many friends you follow; after that they get only their own.
 - **A friend's activities can't be changed** on your instance.

@@ -6,6 +6,7 @@
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
 {% block head %}{% include '_maps.html' %}{% if c.trail and c.trail.ele %}<script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>{% endif %}{% endblock %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
+{% from '_challenge_invites.html' import invite_note, answer_buttons, invited %}
 {% from '_challenge_suggestions.html' import suggestion_boxes, my_suggestion, suggest_button %}
 {% from '_goals.html' import challenge_dates, challenge_chip %}
 
@@ -47,6 +48,7 @@
 {{ request_boxes(link_requests, url_for('challenges.race', cid=c.id), outside) }}
 {{ suggestion_boxes(suggested, rid, url_for('challenges.race', cid=c.id)) }}
 {{ my_suggestion(c, rid, url_for('challenges.race', cid=c.id)) }}
+{% if c.friend_invite %}<div class="card" style="margin-bottom:1rem;">{{ invite_note(c) }}</div>{% endif %}
 <div class="hint" style="margin-bottom:0.8rem;">
   {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
   {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %} · {{ challenge_chip(c) }}
@@ -94,6 +96,7 @@
   {% endif %}
   {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync hasn’t finished.</p>{% endif %}
   {{ also_in(c, rid, url_for('challenges.race', cid=c.id), outside) }}
+  {{ invited(c, rid, url_for('challenges.race', cid=c.id)) }}
 </div>
 
 {% if me %}
@@ -135,8 +138,7 @@
 
 <div class="form-actions" style="margin-top:1rem;">
   {% if c.invitation %}
-  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='join') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-primary" type="submit">Join</button></form>
-  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-secondary" type="submit">Not this time</button></form>
+  {{ answer_buttons(c, rid, url_for('challenges.race', cid=c.id), outside, small=false) }}
   {% elif c.mine %}
   <a class="btn btn-secondary" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
