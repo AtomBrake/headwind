@@ -78,7 +78,7 @@ def ensure_schema(db):
         distanceM   REAL NOT NULL,                -- worked out here from the line, not taken from a friend's line
         line        TEXT NOT NULL,                -- [[lat, lng, ele or null], ...] as sent: every instance cuts the same pieces from it
         routeId     INTEGER,                      -- the saved route it was made from, on the instance that started it
-        finishers   TEXT,                         -- JSON: the riders here noted as having finished (note_finishers); NULL: not looked yet
+        finishers   TEXT,                         -- JSON: the riders here noted as having finished (note_news); NULL: not looked yet
         matcher     INTEGER                       -- MATCHER its coverage was worked out with; another (NULL: before 0.7.71) is worked out again
     )''')
     if 'matcher' not in {r[1] for r in db.execute('PRAGMA table_info(ChallengeTrail)')}:
@@ -478,7 +478,7 @@ def _write(db, cid, act_id, pieces):
 
 def settle(db, send=True):
     """Work out the queued activities (TrailPending): INLINE_MAX or fewer in place, more in the worker. With no trail challenge here the queue
-    is simply emptied. Then the finishers are noted (note_finishers). Never raises; does not commit."""
+    is simply emptied. Then what's news is noted and sent (note_news). Never raises; does not commit."""
     try:
         pend = [r[0] for r in db.execute('SELECT activityId FROM TrailPending LIMIT ?', [INLINE_MAX + 1])]
         if not pend:
@@ -494,7 +494,7 @@ def settle(db, send=True):
         for aid in pend:
             cover_activity(db, aid, rows)
             db.execute('DELETE FROM TrailPending WHERE activityId=?', [aid])
-        note_finishers(db, send=send)
+        note_news(db, send=send)
     except Exception:
         log.warning('Working out trail coverage failed', exc_info=True)
 
@@ -519,7 +519,7 @@ def drain(db, on_batch=None):
         if on_batch:
             on_batch(done, max(total, done))
         db.commit()
-    note_finishers(db)
+    note_news(db)
     db.commit()
     return done
 
@@ -605,7 +605,7 @@ def backfill(db, cid, riders=None, on_batch=None):
         db.execute('DELETE FROM TrailCoverage WHERE challengeId=? AND activityId=?', [cid, aid])
     if not riders:
         db.execute('UPDATE ChallengeTrail SET matcher=? WHERE challengeId=?', [MATCHER, cid])
-    note_finishers(db, challenge_id=cid)
+    note_news(db, challenge_id=cid, passes=False)         # a friend put ahead by activities they had already hasn't passed us
     db.commit()
     return len(todo)
 
@@ -638,7 +638,7 @@ def excluded_ids(db, cid):
 
 def set_excluded(db, cid, act_id, out):
     """Leave one of the rider's own activities out of a trail challenge (out True), or put it back. Only an activity of the challenge's own
-    rider. Returns an error text or None. Commits."""
+    rider. Who that puts ahead is noted, not sent: nobody passed anybody. Returns an error text or None. Commits."""
     c = db.execute('SELECT riderId, metric FROM Challenge WHERE id=?', [cid]).fetchone()
     act = db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()
     if c is None or c['metric'] != TRAIL or act is None:
@@ -649,6 +649,7 @@ def set_excluded(db, cid, act_id, out):
         db.execute('INSERT OR REPLACE INTO TrailExclude (challengeId, activityId, friendId) VALUES (?,?,NULL)', [cid, act_id])
     else:
         db.execute('DELETE FROM TrailExclude WHERE challengeId=? AND activityId=? AND friendId IS NULL', [cid, act_id])
+    note_news(db, challenge_id=cid, passes=False)
     db.commit()
     return None
 
@@ -661,12 +662,14 @@ def line_excluded(db, cid):
 
 def store_excluded(db, cid, friend_id, sent):
     """A friend's unticks, from their line: their activity ids as this instance stores them (f<friend>_<id>, routes/friends._store_ride), in
-    place of the last ones. Does not commit."""
+    place of the last ones. One left out or counted again is queued, so the sync's settle() looks at who's ahead even when no activity came with
+    it. Does not commit."""
+    was = {r[0] for r in db.execute('SELECT activityId FROM TrailExclude WHERE challengeId=? AND friendId=?', [cid, friend_id])}
     db.execute('DELETE FROM TrailExclude WHERE challengeId=? AND friendId=?', [cid, friend_id])
-    if not isinstance(sent, list):
-        return
-    ids = {f'f{friend_id}_{i}' for i in sent[:MAX_EXCLUDED] if isinstance(i, (str, int)) and not isinstance(i, bool) and len(str(i)) <= 64}
+    ids = {f'f{friend_id}_{i}' for i in (sent[:MAX_EXCLUDED] if isinstance(sent, list) else ())
+           if isinstance(i, (str, int)) and not isinstance(i, bool) and len(str(i)) <= 64}
     db.executemany('INSERT OR IGNORE INTO TrailExclude (challengeId, activityId, friendId) VALUES (?,?,?)', [(cid, i, friend_id) for i in sorted(ids)])
+    db.executemany('INSERT OR IGNORE INTO TrailPending (activityId) SELECT id FROM Activity WHERE id=?', [(i,) for i in sorted(was ^ ids)])
 
 
 # ── Setting one up ──
@@ -888,46 +891,109 @@ def track_of(db, cid, act_id):
     return row['line'] if row and row['line'] else None
 
 
-# ── Finishing ──
+# ── News: finishing, and a friend passing ──
 
-def note_finishers(db, send=True, challenge_id=None):
-    """For each trail challenge the rider here is in: anyone in it who has finished since last looked is noted (ChallengeTrail.finishers) and,
-    with send, a notification sent, once. The first look at a challenge notes without sending. Never raises; does not commit."""
-    sent = []
+AHEAD = 'trail_ahead'      # the GoalNews kind of the notes of who we're ahead of (services/goal_news.py)
+
+
+def note_news(db, send=True, challenge_id=None, passes=True):
+    """For each trail challenge the rider here is in (or only this one), once its coverage is up to date: anyone who has finished since last
+    looked (_finished), and any friend who has passed us (_passed), each sent once, and the notes of both brought up to date. send False only
+    notes; passes False notes who's ahead without a word, sending only finishes. A friend who passes us by finishing is told of as finishing.
+    Returns the titles of what there was to say. Never raises; does not commit."""
+    said = []
     try:
-        from services import challenges
-        rows = db.execute('SELECT c.*, t.finishers FROM Challenge c JOIN ChallengeTrail t ON t.challengeId = c.id '
-                          'WHERE c.metric=? AND c.joined=1 AND c.dismissed=0 AND (? IS NULL OR c.id=?)', [TRAIL, challenge_id, challenge_id]).fetchall()
+        from services import challenges, tz, whose
+        today = tz.today()
+        rows = db.execute(f"""SELECT c.*, t.finishers, {whose.shown('c.riderId')} AS isShown
+                              FROM Challenge c JOIN ChallengeTrail t ON t.challengeId = c.id
+                              WHERE c.metric=? AND c.joined=1 AND c.dismissed=0""", [TRAIL]).fetchall()
+        from services import goal_news
+        racing = {c['id'] for c in rows if c['isShown'] and goal_news.under_way(c, today)}       # never a leftover athlete's
+        behind = goal_news.notes(db, AHEAD)
         for c in rows:
+            if challenge_id is not None and c['id'] != challenge_id:
+                continue
             race = progress(db, c, challenges.people(db, c))
             if race is None:
                 continue
-            now = {o['rider_id']: o for o in race['riders'] if o['finished']}
-            try:
-                was = set(json.loads(c['finishers'])) if c['finishers'] else None
-            except ValueError:
-                was = None
-            if was is not None and set(now) <= was:
-                continue
-            db.execute('UPDATE ChallengeTrail SET finishers=? WHERE challengeId=?', [json.dumps(sorted(now)), c['id']])
-            if was is None:
-                continue
-            for rid in set(now) - was:
-                sent.append((c, now[rid]))
-        if send and sent:
-            from services import features, goal_news
-            for c, o in sent:
-                if c['riderId'] is not None and 'challenges' in features.off(c['riderId']):
-                    continue                            # noted, but nothing sent with the feature off
-                who = 'You' if o['me'] else o['name']
-                goal_news._send(f'{c["name"]}: {who} finished the trail', o['note'] or f'{who} finished {c["name"]}.',      # ntfy and Home
-                                f'/challenges/{c["id"]}', c['riderId'], 'challenge')                                       # Assistant
+            done, news = _finished(db, c, race)
+            if c['id'] in racing:
+                news += _passed(db, c, race, behind.get(str(c['id'])), done, today, passes and not _filling(db, c['id']))
+            for title, body in news:
+                said.append(title)
+                if send and goal_news._on(c['riderId'], 'challenges'):     # noted, but nothing sent with the feature off
+                    goal_news._send(title, body, f'/challenges/{c["id"]}', c['riderId'], 'challenge')       # ntfy and Home Assistant
+        goal_news.forget(db, AHEAD, set(behind) - {str(cid) for cid in racing})      # challenges over, left or gone
     except Exception:
-        log.warning('Checking the trail challenges for finishers failed', exc_info=True)
-    return [f'{c["name"]}: {o["name"]} finished' for c, o in sent]
+        log.warning('Checking the trail challenges for news failed', exc_info=True)
+    return said
+
+
+def _finished(db, c, race):
+    """(the riders who have finished since last looked: {riderId}, what to say of them: [(title, body)]), noted in ChallengeTrail.finishers.
+    The first look at a challenge says nothing."""
+    now = {o['rider_id']: o for o in race['riders'] if o['finished']}
+    try:
+        was = set(json.loads(c['finishers'])) if c['finishers'] else None
+    except ValueError:
+        was = None
+    if was is not None and set(now) <= was:
+        return set(), []
+    db.execute('UPDATE ChallengeTrail SET finishers=? WHERE challengeId=?', [json.dumps(sorted(now)), c['id']])
+    if was is None:
+        return set(now), []
+    new = set(now) - was
+    news = []
+    for rid in new:
+        who = 'You' if now[rid]['me'] else now[rid]['name']
+        news.append((f'{c["name"]}: {who} finished the trail', now[rid]['note'] or f'{who} finished {c["name"]}.'))
+    return new, news
+
+
+def _passed(db, c, race, was, finished, today, tell):
+    """What to say ([(title, body)]) of the friends who have passed the rider here on distance covered since last looked: strictly behind then,
+    strictly ahead now. The note is {riderId: metres they had covered} of the friends behind us. Their distance is in it for when ours has
+    dropped since (an activity deleted, cropped or left out): one who was already further than we are now didn't pass us, we fell behind.
+    Not one who has just finished (`finished`), nor anyone with tell False, nor one whose first sync hasn't finished: their old activities
+    are still arriving, and they're noted from the first look after it."""
+    from services import goal_news
+    me = next((o for o in race['riders'] if o['me']), None)
+    if me is None:
+        return []
+    coming = {r[0] for r in db.execute('SELECT riderId FROM Friend WHERE riderId IS NOT NULL AND lastSynced IS NULL')}
+    mine = round(me['covered_m'])
+    others = {o['rider_id']: (round(o['covered_m']), o) for o in race['riders'] if not o['me'] and o['rider_id'] not in coming}
+    now = {str(rid): m for rid, (m, _) in others.items() if m < mine}
+    if was != now:
+        goal_news.note(db, AHEAD, c['id'], now)
+    if not tell or not isinstance(was, dict):
+        return []                                # the first look at a challenge says nothing
+    news = []
+    for rid, (m, o) in others.items():
+        if m <= mine or rid in finished or was.get(str(rid), mine) >= mine:
+            continue
+        theirs, ours = _fmt_km(m), _fmt_km(mine)
+        if theirs == ours:                       # a few hundred metres apart: enough places to tell them apart
+            from services import units
+            theirs, ours = units.fmt_dist(m, places=2), units.fmt_dist(mine, places=2)
+        body = f'{o["name"]} {theirs}, you {ours}.'
+        if c['endDate']:
+            left = (date.fromisoformat(c['endDate']) - today).days + 1
+            body += f" {left} day{'s' if left != 1 else ''} left."
+        news.append((f"{goal_news._who(db, c['riderId'], goal_news._owner())}{c['name']}: {o['name']} overtook you", body))
+    return news
+
+
+def _filling(db, cid):
+    """Is a challenge's coverage being worked out from the activities already here (backfill), or about to be? Who's ahead then is no news."""
+    return any(json.loads(r[0] or '{}').get('challenge') == cid
+               for r in db.execute("SELECT args FROM Job WHERE kind=? AND state IN ('queued', 'running')", [JOB]))
 
 
 def forget(db):
     """The trail parts of challenges that have gone. Does not commit."""
+    from services import goal_news
     for table in ('ChallengeTrail', 'TrailCoverage', 'TrailExclude'):
         db.execute(f'DELETE FROM {table} WHERE challengeId NOT IN (SELECT id FROM Challenge)')
+    goal_news.forget(db, AHEAD, set(goal_news.notes(db, AHEAD)) - {str(r[0]) for r in db.execute('SELECT id FROM Challenge')})

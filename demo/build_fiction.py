@@ -255,7 +255,7 @@ def make_trail(db, rider, friend_id, router):
     trail.set_trail(db, cid, name, line, route_id)
     db.execute('DELETE FROM TrailPending')
     trail.backfill(db, cid)                                         # the stretches already walked (commits)
-    trail.note_finishers(db, send=False, challenge_id=cid)
+    trail.note_news(db, send=False, challenge_id=cid)
     return round(trail.geometry(json.dumps(line, separators=(',', ':'))).length / 1000)
 
 
