@@ -54,8 +54,12 @@ def flashes(client):
         return [m for _, m in s.pop('_flashes', [])]
 
 
+def pills(client):
+    return [i for i in client.get('/tasks/background').get_json()['items'] if i['id'].startswith('bulk:')]
+
+
 def pill(client):
-    return next((i for i in client.get('/tasks/background').get_json()['items'] if i['id'] == 'bulk'), None)
+    return next(iter(pills(client)), None)
 
 
 def delete(client, ids=IDS):
@@ -92,10 +96,10 @@ def test_many_are_queued_followed_and_reported(client):
 
 def test_the_pill_can_be_dismissed(client):
     delete(client)
-    client.post('/tasks/background/dismiss', data={'id': 'bulk'})
+    client.post('/tasks/background/dismiss', data={'id': pill(client)['id']})
     assert pill(client)['state'] == 'running'                           # not while it runs
     run(client)
-    client.post('/tasks/background/dismiss', data={'id': 'bulk'})
+    client.post('/tasks/background/dismiss', data={'id': pill(client)['id']})
     assert pill(client) is None
 
 
@@ -141,18 +145,72 @@ def test_a_restart_cuts_one_short_and_the_pill_says_so(client):
     assert pill(client)['state'] == 'failed' and 'stopped when Headwind restarted' in pill(client)['text']
 
 
-def test_one_at_a_time_and_not_with_an_import(client):
-    delete(client)
-    flashes(client)
-    delete(client)
-    assert 'Another change to many activities' in flashes(client)[0]
-    assert 'Many activities are being changed' in client.post('/import/strava-export/1/again').get_json()['error']
-    run(client)
+def change(client, sport, ids=IDS):
+    client.post('/activities/bulk', data={'action': 'sport', 'sport': sport, 'id': ids})
+
+
+def claim(client):
+    with client.application.app_context():
+        return (jobs.claim(database.get_db()) or {}).get('kind')
+
+
+def test_a_second_waits_its_turn_and_they_are_made_in_order(client):
+    change(client, 'GravelRide')
+    change(client, 'MountainBikeRide')
+    assert 'once a change to many activities has finished' in flashes(client)[1]
+    assert claim(client) == bulk_jobs.KIND and claim(client) is None        # never two at once
+    label = f'Changing the type of {N} activities'
+    assert [p['text'] for p in pills(client)] == [f'{label} · 0 / {N} · 1 more waiting']      # one pill: the header has no room for each
+    assert f'{label}: waiting for a change to many activities.' in client.get('/tasks').get_data(as_text=True)
+    with client.application.app_context():
+        database.get_db().execute("UPDATE Job SET state='queued'").connection.commit()
+    assert run(client) == 2
+    assert q(client, 'SELECT DISTINCT sportType FROM Activity') == [('MountainBikeRide',)]
+    [p] = pills(client)                                                 # each says what it did, one after another
+    assert p['state'] == 'done' and p['text'].startswith('(1 of 2) ✓ Changed the type of')
+    client.get(p['url'])
+    [after] = pills(client)
+    assert after['id'] != p['id'] and after['text'].startswith('✓ Changed the type of')
+
+
+def test_a_few_that_a_waiting_change_has_go_after_it(client):
+    change(client, 'GravelRide')
+    change(client, 'MountainBikeRide', ['r1'])
+    client.post('/activities/bulk', data={'action': 'rename', 'name': 'Loop', 'id': ['other']})     # none of the same: at once
+    assert run(client) == 2
+    assert q(client, "SELECT sportType FROM Activity WHERE id IN ('r0', 'r1') ORDER BY id") == [('GravelRide',), ('MountainBikeRide',)]
+
+
+def test_one_waits_for_the_import_folder(client):
     with client.application.app_context():
         db = database.get_db()
-        assert jobs.hold(db, 'import_folder', also=('import', bulk_jobs.KIND))
-    client.post('/activities/bulk', data={'action': 'sport', 'sport': 'Run', 'id': [f'x{i}' for i in range(N)]})
-    assert flashes(client) == ['An import is running: try this again when it has finished.']
+        held = jobs.hold(db, 'import_folder', also=('import', bulk_jobs.KIND))
+    delete(client)
+    assert 'once the import folder has finished' in flashes(client)[0]
+    assert run(client) == 0 and left(client) == N and pill(client)['text'].endswith('waiting for the import folder')
+    with client.application.app_context():
+        jobs.finish(database.get_db(), held)
+    assert run(client) == 1 and left(client) == 0
+
+
+def test_an_import_and_a_restore_wait_for_one(client):
+    delete(client)
+    assert run(client) == 1
+    client.post('/activities/bulk', data={'action': 'delete', 'id': [f'x{i}' for i in range(N)]})
+    flashes(client)
+    client.post('/import/deleted/batch/restore', data={'ids': IDS})
+    assert flashes(client) == [f'Restoring {N} activities, once a change to many activities has finished. You can leave this page.']
+    assert client.get('/import/deleted/restoring').get_json() == {'state': 'running', 'progress': 'waiting for a change to many activities'}
+    import io
+    d = client.post('/import/upload', data={'zipfile': (io.BytesIO(b'<gpx/>'), 'a.gpx'), 'riderId': '1'}).get_json()
+    assert d['job'] and d['waiting'] == 'a change to many activities'
+    assert client.get('/import/status').get_json()['waiting'] == 'a change to many activities'
+    items = {i['id']: i['text'] for i in client.get('/tasks/background').get_json()['items']}
+    assert items['import'] == 'Import · waiting for a change to many activities'
+    assert claim(client) == bulk_jobs.KIND and claim(client) is None
+    with client.application.app_context():
+        database.get_db().execute("UPDATE Job SET state='queued' WHERE state='running'").connection.commit()
+    assert run(client) >= 3 and left(client) == N
 
 
 def test_renames_are_done_at_once_however_many(client):

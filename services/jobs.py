@@ -18,6 +18,9 @@ from datetime import datetime, timezone
 log = logging.getLogger(__name__)
 
 HANDLERS = {}           # kind -> fn(job): runs inside an app context; job is the Job row as a dict, args parsed
+# Kinds that write the same activities, so never two at once: a queued one waits, in its turn, while any of them runs (claim). The import
+# folder's is a hold(), not a job of the worker's
+IN_TURN = ('import', 'import_folder', 'bin_restore', 'bulk_change')
 QUICK = set()           # kinds a page waits for (wait): the worker runs them even when it already has MAX_AT_ONCE going
 _database = None        # the database's path, for Wake outside an app context (bind)
 
@@ -133,7 +136,7 @@ def progress(db, job_id, **fields):
 
 def claim(db, skip_kinds=(), only=None):
     """The oldest queued job not of these kinds (and of the kinds in only, when given), now running, as a dict; None when there is none.
-    Commits."""
+    Those IN_TURN are left while one of them runs. Commits."""
     skip = list(skip_kinds)
     where = f" AND kind NOT IN ({','.join('?' * len(skip))})" if skip else ''
     if only is not None:
@@ -141,11 +144,24 @@ def claim(db, skip_kinds=(), only=None):
         where += f" AND kind IN ({','.join('?' * len(only))})"
     db.commit()
     db.execute('BEGIN IMMEDIATE')
+    turn = ','.join('?' * len(IN_TURN))
+    if db.execute(f"SELECT 1 FROM Job WHERE state='running' AND kind IN ({turn})", IN_TURN).fetchone():
+        where += f' AND kind NOT IN ({turn})'
+        only = (only or []) + list(IN_TURN)
     r = db.execute(f"SELECT id FROM Job WHERE state='queued'{where} ORDER BY id LIMIT 1", skip + (only or [])).fetchone()
     if r:
         db.execute("UPDATE Job SET state='running', startedAt=? WHERE id=?", [now(), r[0]])
     db.commit()
     return get(db, r[0]) if r else None
+
+
+def ahead(db, job_id=None):
+    """What a queued job of IN_TURN waits for: the kind now running, else the oldest queued one's; None when nothing is ahead of it. job_id: a
+    job already queued; None for one about to be."""
+    r = db.execute(f"""SELECT kind FROM Job WHERE kind IN ({','.join('?' * len(IN_TURN))}) AND id IS NOT ?
+                       AND (state='running' OR (state='queued' AND (? IS NULL OR id < ?))) ORDER BY state='running' DESC, id LIMIT 1""",
+                   [*IN_TURN, job_id, job_id, job_id]).fetchone()
+    return r[0] if r else None
 
 
 def finish(db, job_id, error=None):

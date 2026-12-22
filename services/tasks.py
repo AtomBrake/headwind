@@ -306,12 +306,14 @@ def overview(db):
 
     # An import started on the Import page, running or in the last day (routes/import_rides: a job the worker runs)
     try:
-        from services import jobs as _jobs
+        from services import bulk_jobs, jobs as _jobs
         job = _jobs.last(db, 'import')
         if job is not None and (job['state'] in ('queued', 'running') or (job['finishedAt'] or '') >= (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec='seconds')):
             st = job['progress'] or {}
             if job['state'] in ('queued', 'running'):
-                jobs.append(_card('Import', 'running', f"{st.get('done', 0)} / {st.get('total', '?')} files", None, {'url': '/import', 'label': 'Open'},
+                after = bulk_jobs.waits_for(db, job['id']) if job['state'] == 'queued' else None
+                jobs.append(_card('Import', 'waiting' if after else 'running',
+                                  f'Waiting for {after}.' if after else f"{st.get('done', 0)} / {st.get('total', '?')} files", None, {'url': '/import', 'label': 'Open'},
                                   progress=(st.get('done', 0), st['total']) if isinstance(st.get('total'), int) else None))
             elif st.get('error') or job['state'] == 'failed':
                 jobs.append(_card('Import', 'failed', st.get('error') or job['error'], None, {'url': '/import', 'label': 'Open'}))
@@ -321,17 +323,20 @@ def overview(db):
     except Exception:
         log.debug('Import card on the Tasks page failed', exc_info=True)
 
-    # A change to many activities at once, running or in the last day (services/bulk_jobs.py)
+    # Changes to many activities at once (services/bulk_jobs.py): those running or waiting, and the last one done in a day. The rest are in the history
     try:
         from services import bulk_jobs
-        many = bulk_jobs.view(db)
-        if many and many['state'] == 'running':
-            jobs.append(_card('Change to many activities', 'running', f"{many['label']}: {many['done']:,} of {many['total']:,} done.",
-                              progress=(many['done'], many['total'])))
-        elif many:
-            jobs.append(_card('Change to many activities', many['state'], many['text'], many['finishedAt']))
+        many = bulk_jobs.views(db)
+        going = [m for m in many if m['state'] in ('running', 'waiting')]
+        for m in going + [m for m in many if m not in going][-1:]:
+            if m['state'] == 'running':
+                jobs.append(_card('Change to many activities', 'running', f"{m['label']}: {m['done']:,} of {m['total']:,} done.",
+                                  progress=(m['done'], m['total'])))
+            else:
+                jobs.append(_card('Change to many activities', m['state'], f"{m['label']}: {m['text']}." if m['state'] == 'waiting' else m['text'],
+                                  m['finishedAt']))
     except Exception:
-        log.debug('Card of a change to many activities on the Tasks page failed', exc_info=True)
+        log.debug('Cards of changes to many activities on the Tasks page failed', exc_info=True)
 
     # The auto-import folder (services/import_folder.py), when HEADWIND_IMPORT_DIR sets one: a loop of the worker's looks in it every minute
     try:
