@@ -1,5 +1,6 @@
 import json
 import logging
+from bisect import bisect_left
 from math import atan2, cos, radians, sin, sqrt
 from services import streams as _streams
 
@@ -87,41 +88,94 @@ def effort_series(streams, ceiling):
     t = (streams.get('time') or {}).get('data') or []
     d = (streams.get('distance') or {}).get('data') or []
     ll = (streams.get('latlng') or {}).get('data') or []
-    gps_ok = len(ll) == len(t) and all(isinstance(p, (list, tuple)) and len(p) >= 2 and p[0] is not None and p[1] is not None for p in ll)
-    if not d and gps_ok and t:
-        d = _dist_from_latlng(ll)
-        gps_ok = False                                    # it is the GPS already
+    if not d and t and _gps_ok(ll, t):
+        d, ll = _dist_from_latlng(ll), []                 # it is the GPS already
     if not d or not t or len(d) != len(t) or len(d) < 2:
         return None, None
-    out, last, gps = [0.0] * len(d), 0, 0.0              # last: where the device's distance last changed; gps: the path since
+    ok = None                                             # whether the GPS can be used: looked at when a step first needs it
+    out, last, was, t0, base, end = [0.0] * len(d), 0, d[0], t[0], 0.0, len(d) - 1    # last: where the device's distance last changed, was
     for i in range(1, len(d)):
-        if gps_ok:
-            gps += _haversine(ll[i - 1][0], ll[i - 1][1], ll[i][0], ll[i][1])
-        if (d[i] is None or d[i] == d[last]) and i < len(d) - 1:
+        if (d[i] is None or d[i] == was) and i < end:
             continue
-        step, dt = (d[i] or 0) - (d[last] or 0), t[i] - t[last]
-        if gps_ok and step > gps * 1.5 + AHEAD_M:
-            step = gps
+        step, dt = (d[i] or 0) - (was or 0), t[i] - t0
+        if step > AHEAD_M:                                # no shorter step can be ahead of the GPS, whose path is never under 0
+            if ok is None:
+                ok = _gps_ok(ll, t)
+            if ok:
+                gps = 0.0
+                for k in range(last + 1, i + 1):
+                    gps += _haversine(ll[k - 1][0], ll[k - 1][1], ll[k][0], ll[k][1])
+                if step > gps * 1.5 + AHEAD_M:
+                    step = gps
         if step < 0 or dt <= 0 or step / dt > ceiling:
             step = 0.0
         for k in range(last + 1, i + 1):
-            out[k] = out[last] + step * (t[k] - t[last]) / dt if dt > 0 else out[last]
-        last, gps = i, 0.0
+            out[k] = base + step * (t[k] - t0) / dt if dt > 0 else base
+        last, was, t0, base = i, d[i], t[i], out[i]
     return out, t
 
 
-def fastest(d, t, target):
-    """The fewest seconds any continuous stretch of `target` metres took, or None. A two-pointer sliding window over cumulative distance."""
+def _gps_ok(ll, t):
+    return len(ll) == len(t) and all(isinstance(p, (list, tuple)) and len(p) >= 2 and p[0] is not None and p[1] is not None for p in ll)
+
+
+def rising(t):
+    """True when each time is later than the one before, which lets fastest() skip what can't win."""
+    return all(a < b for a, b in zip(t, t[1:]))
+
+
+_BLOCK = 32
+
+
+def _last_start(d, hi, target, lo):
+    """The last point the stretch ending at hi can start from and still be `target` long, looking from lo, which is one."""
+    end = hi - 1
+    while lo < end:
+        mid = (lo + end + 1) // 2
+        if d[hi] - d[mid] >= target:
+            lo = mid
+        else:
+            end = mid - 1
+    return lo
+
+
+def fastest(d, t, target, skip=None):
+    """The fewest seconds any continuous stretch of `target` metres took, or None. A two-pointer sliding window over cumulative distance (never
+    falling, as effort_series gives it).
+
+    skip (rising(t), worked out here when not given): a first time comes from every _BLOCK-th point, then a block of points is passed over
+    when even the ground covered from `best` seconds before its first point to its last is short of the target: no stretch ending in it can
+    be quicker. The same answer as looking at every point, in about a third of the time."""
     if d[-1] - d[0] < target:
         return None
-    best, lo = None, 0
-    for hi in range(1, len(d)):
-        while lo + 1 < hi and d[hi] - d[lo + 1] >= target:
-            lo += 1
-        if d[hi] - d[lo] >= target:
+    n, best, lo = len(d), None, 0
+    if rising(t) if skip is None else skip:
+        for hi in range(_BLOCK, n, _BLOCK):
+            if d[hi] - d[lo] >= target:
+                lo = _last_start(d, hi, target, lo)
+                if best is None or t[hi] - t[lo] < best:
+                    best = t[hi] - t[lo]
+        lo = 0
+        skip = True
+    first = 1
+    while first < n:
+        stop = min(first + _BLOCK, n)
+        if skip and best is not None:
+            since = bisect_left(t, t[first] - best)
+            if d[stop - 1] - d[since] < target:
+                first = stop
+                continue
+            if since > lo and d[first] - d[since] >= target:
+                lo = since
+        for hi in range(first, stop):
+            if d[hi] - d[lo] < target:
+                continue
+            while lo + 1 < hi and d[hi] - d[lo + 1] >= target:
+                lo += 1
             e = t[hi] - t[lo]
             if e > 0 and (best is None or e < best):
                 best = e
+        first = stop
     return best
 
 
@@ -135,11 +189,12 @@ def compute_best_efforts(streams_json, sets='imperial'):
     except Exception:
         streams = {}
     d, t = effort_series(streams, CEILING_MPS['ride']) if streams else ([], [])
+    skip = rising(t) if d else None
     for k in (out if d else ()):
         es = SETS[k]
         for dist in es.brackets:
             target_m = es.metres(dist)
-            best_secs = fastest(d, t, target_m)
+            best_secs = fastest(d, t, target_m, skip)
             if best_secs is None:
                 if d[-1] - d[0] < target_m:
                     break
@@ -178,19 +233,33 @@ _BATCH = 50
 
 
 def _in_batches(db, ids, sets, on_batch=None):
-    """Every ride in ids worked out again in `sets`, _BATCH at a time: each batch's streams read and its efforts worked out before anything is
-    written, then written and committed at once, so the write lock is held for the writes alone (holding it through the work made a page's
-    save wait seconds). on_batch(done, total) before each commit. Returns how many efforts there are in miles (km when only those)."""
+    """Every ride in ids worked out again in `sets`, _BATCH at a time. Each batch's streams are read and worked out before anything is written,
+    then written and committed at once, so the write lock is held for the writes alone (holding it through the work made a page's save wait
+    seconds). One that was changed meanwhile (cropped, imported again, another sport or day) is worked out again from what's there now, and
+    one deleted is left.
+    on_batch(done, total) before each commit. Returns how many efforts there are in miles (km when only those)."""
+    return redo_batches(db, ids, lambda r: compute_best_efforts(_streams.unpack(r[3]), tuple(sets)),
+                         lambda r, found: write_best_efforts(db, r[0], r[1], found), on_batch)
+
+
+def redo_batches(db, ids, work, write, on_batch=None):
+    """_in_batches' loop, and services/best_times_redo's: work(row) for each activity, then write(row, what work gave) for the batch in one
+    transaction. A row is (id, startDateLocal, sportType, streams as stored, whether it's a ride). Returns the sum of what write returned."""
+    def read(chunk):
+        return {r[0]: tuple(r) for r in db.execute(
+            f"""SELECT a.id, a.startDateLocal, a.sportType, s.data, EXISTS (SELECT 1 FROM Ride r WHERE r.id = a.id)
+                FROM Activity a LEFT JOIN ActivityStream s ON s.activityId = a.id WHERE a.id IN ({','.join('?' * len(chunk))})""", chunk)}
     total = 0
     if on_batch:
         on_batch(0, len(ids))
-        db.commit()
+    db.commit()
     for i in range(0, len(ids), _BATCH):
         chunk = ids[i:i + _BATCH]
-        found = [(r['id'], r['startDateLocal'], compute_best_efforts(r['streams'], tuple(sets))) for r in
-                 db.execute(f"SELECT id, startDateLocal, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall()]
-        for aid, day, f in found:
-            total += write_best_efforts(db, aid, day, f)
+        rows = read(chunk)
+        found = {aid: work(r) for aid, r in rows.items()}
+        db.execute('BEGIN IMMEDIATE')
+        for aid, r in read(chunk).items():
+            total += write(r, found[aid] if rows.get(aid) == r else work(r)) or 0
         if on_batch:
             on_batch(i + len(chunk), len(ids))
         db.commit()
@@ -218,32 +287,3 @@ def scan_all_best_efforts(db, on_batch=None):
     total = _in_batches(db, ids, tuple(SETS), on_batch)
     log.warning('Best efforts scan — %d efforts across %d activities', total, len(ids))
     return len(ids)
-
-
-def rescan_clean(db, rider_id, flag='bestEffortsCleanDone'):
-    """Run once (Settings.bestEffortsCleanDone): every ride's best times worked out again with the impossible stretches left out (effort_series),
-    and every run's and swim's left to be worked out again (services/sport_records.ensure, which runs next). Commits. Run once more under
-    Settings.bestEffortsSpreadDone, when effort_series came to read the device's distance from one change to the next.
-    Returns {'ran', 'scanned', 'changed': [(miles, old secs, new secs)]}: rider_id's records that moved, per bracket (the start-up step gives the
-    owner: friends' riders have their own records, not news here)."""
-    assert flag in ('bestEffortsCleanDone', 'bestEffortsSpreadDone')
-    s = db.execute('SELECT bestEffortsCleanDone, bestEffortsSpreadDone FROM Settings WHERE id=1').fetchone()
-    if not s or s[flag]:
-        return {'ran': False}
-    before = {(r[2], r[0]): r[1] for r in db.execute(
-        'SELECT e.distanceMi, MIN(e.elapsedSecs), a.riderId FROM BestEffort e JOIN Ride a ON a.id = e.activityId GROUP BY a.riderId, e.distanceMi')}
-    ids = [r[0] for r in db.execute(f"SELECT id FROM Ride WHERE {_streams.has_sql('Ride')}")]
-    for i in range(0, len(ids), 50):
-        chunk = ids[i:i + 50]
-        for r in db.execute(f"SELECT id, startDateLocal, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
-            save_best_efforts(db, r['id'], r['startDateLocal'], r['streams'])
-        db.commit()
-    after = {(r[2], r[0]): r[1] for r in db.execute(
-        'SELECT e.distanceMi, MIN(e.elapsedSecs), a.riderId FROM BestEffort e JOIN Ride a ON a.id = e.activityId GROUP BY a.riderId, e.distanceMi')}
-    db.execute('DELETE FROM SportEffort')
-    db.execute(f'UPDATE Settings SET {flag}=1, bestEffortsSpreadDone=1 WHERE id=1')     # either way, worked out as effort_series reads now
-    db.commit()
-    changed = sorted(((k[1], before.get(k), after.get(k)) for k in set(before) | set(after)
-                      if before.get(k) != after.get(k) and (rider_id is None or k[0] == rider_id)),
-                     key=lambda c: c[0])            # by distance alone: a bracket new to a rider has no old time, and None can't be compared
-    return {'ran': True, 'scanned': len(ids), 'changed': changed}

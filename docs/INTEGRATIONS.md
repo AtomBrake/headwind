@@ -62,7 +62,7 @@ Headwind tells you about things through **Home Assistant**: each message goes ou
 - a new activity synced
 - a part or item of kit coming due, due or overdue
 - a goal reached, the first time in each week, month or year
-- a friend overtaking you in a total challenge
+- a friend overtaking you in a total or trail challenge
 - someone finishing a trail challenge
 - a friend suggesting a change to a challenge you started
 

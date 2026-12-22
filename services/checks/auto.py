@@ -234,25 +234,42 @@ def answer(db, act_id, rider_id, kind_name, answer_id):
 
 # ---------- the one-off pass over what was fixed before ----------
 
+_FAULTS = 'SensorFaultFound'         # a temporary table: this connection's only, so never another database's or an earlier start's
+
+
+def faults_found(db):
+    """The ids of the activities whose speed sensor made distance up, when migrate has just looked at every one on this connection, else None.
+    Once: forgotten as it's read, so it's never used after anything else has changed the streams."""
+    try:
+        ids = {r[0] for r in db.execute(f'SELECT activityId FROM temp.{_FAULTS}')}
+    except sqlite3.OperationalError:
+        return None
+    db.execute(f'DROP TABLE temp.{_FAULTS}')
+    return ids
+
+
 def migrate(db):
     """Database step 49's pass over every activity with a device's distance and a GPS track, each read once: the distance a speed sensor made
     up (distance.found) and a top speed taken from the GPS for it (top_speed.found), found from the streams, which keep the device's distance.
-    (rawData.fileClimb is file_climb.migrate's.) Does not commit. Returns {kind: how many}."""
+    (rawData.fileClimb is file_climb.migrate's.) The faults found are kept for the start-up repair that looks for the same ones
+    (faults_found). Does not commit. Returns {kind: how many}."""
     from services import sensor_distance
     from services import streams as _streams
     from services.checks import distance, top_speed
     out = {'distance': 0, 'top_speed': 0}
-    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql(key='distance')} AND {_streams.has_sql(key='latlng')}")]
+    db.execute(f'DROP TABLE IF EXISTS temp.{_FAULTS}')
+    db.execute(f'CREATE TEMP TABLE {_FAULTS} (activityId TEXT PRIMARY KEY)')
+    ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}")]
     for i in range(0, len(ids), 50):
         chunk = ids[i:i + 50]
         for r in db.execute(f"SELECT id, sportType, distance, maxSpeed, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})",
                             chunk).fetchall():
             try:
-                streams = json.loads(r['streams'] or '{}')
+                cut, streams = sensor_distance.made_up_in(r['streams'] or '{}', r['sportType'])
             except (TypeError, ValueError):
                 continue
-            cut = sensor_distance.made_up_m(streams, r['sportType'])
             if cut:
+                db.execute(f'INSERT INTO temp.{_FAULTS} (activityId) VALUES (?)', [r['id']])
                 out['distance'] += distance.found(db, r, streams, cut)
                 out['top_speed'] += top_speed.found(db, r, streams, cut)
     return out

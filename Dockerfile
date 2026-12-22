@@ -95,7 +95,7 @@ ENV APP_URL=http://localhost:5001
 
 # /login needs no sign-in. The start period covers a first start on a new version, which migrates the database before it
 # answers (minutes on a big one); a check that passes earlier ends it.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10m --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30m --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/login', timeout=8)"]
 
 ENTRYPOINT ["python", "/app/docker_entrypoint.py"]

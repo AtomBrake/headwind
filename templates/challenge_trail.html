@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
-{# A trail challenge (routes/challenges.race, services/trail.progress): the trail on a map with each rider's done stretches, the table, your
-   gaps as the next sections to plan, and the activities that counted. #}
+{# A trail challenge (routes/challenges.race, services/trail.progress): the trail on a map and its elevation profile with each rider's done
+   stretches, the table, your gaps as the next sections to plan, and the activities that counted. #}
 {% block title %}{{ c.name }}{% endblock %}
 {% block page_title %}{{ c.icon }} {{ c.name }}{% endblock %}
 {% block parent %}<a href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Challenges</a>{% endblock %}
-{% block head %}{% include '_maps.html' %}{% endblock %}
+{% block head %}{% include '_maps.html' %}{% if c.trail and c.trail.ele %}<script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>{% endif %}{% endblock %}
 {% from '_challenge_people.html' import also_in, request_boxes %}
 {% from '_challenge_suggestions.html' import suggestion_boxes, my_suggestion, suggest_button %}
 {% from '_goals.html' import challenge_dates, challenge_chip %}
@@ -64,6 +64,10 @@
   {% endif %}
   <div id="trailMap" style="height:420px;margin-top:0.4rem;"></div>
   <p class="hint">Grey: the trail. Each athlete’s done stretches in their own colour; click one for the activities that did it, and point at one of those to see its whole track. A start dot and the 🏁 finish.</p>
+  {% if path.ele %}
+  <div id="trailProfile" style="margin-top:0.75rem;"><canvas id="trailProfileChart" role="img" aria-label="The trail’s elevation profile, with the stretches done" style="touch-action:pan-y;"></canvas></div>
+  <p class="hint" style="margin-top:0.4rem;">The height along the trail.{% if path.riders | length > 1 %} Under it, a bar for each athlete with their done stretches in their colour, in the table’s order. Pick one in <strong>Show</strong> to shade theirs on the profile too.{% else %} The done stretches are shaded, and on the bar under it.{% endif %} Point at it for the distance and height, marked on the map.</p>
+  {% endif %}
 </div>
 
 <div class="card" style="margin-bottom:1rem;">
