@@ -236,9 +236,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] "Scan QR code" in Add a Friend on the web (camera in the browser, via `BarcodeDetector` or a small JS decoder). Today the web takes a pasted code only; Safari and Firefox have no `BarcodeDetector`.
   - [ ] The Android app: make a code (with its **Out now** tick, `out_now` on `POST /api/v1/friends/tokens`), and add a friend from one.
 
-- [ ] **Trail challenges: the profile and being passed** (the rest of the trail challenges entry, built 2026-11-29: `services/trail.py`). The trail's elevation profile on its page (`templates/challenge_trail.html`), with each rider's done stretches shaded (`ChallengeTrail.line` keeps the heights, to a metre; `trail.progress` gives each rider's `runs` in metres along it). And a notification when a friend passes you on distance covered, once each time, as `services/goal_news.py` does for a total challenge's overtakes; finishing is already sent (`trail.note_finishers`).
-
-
 - [ ] **Friends can suggest an edit to a challenge.** Only the one who started a challenge can change it (`challenges.edit_challenge`, and `store_from_friend` takes changes from the starter's line only), and a friend who has joined has no way to ask for one.
   - [ ] **Suggest a change** on a joined challenge's card and page, where the starter has **Edit**: the same form filled in (the race picker for a segment race), saved as a suggestion that changes nothing yet.
   - [ ] Send it to the starter's Headwind, only from someone in the challenge, as a link request goes (`services/connect.py`). A suggested segment the starter doesn't have needs its shape sent too.

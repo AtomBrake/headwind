@@ -61,7 +61,7 @@ Headwind tells you about things through **Home Assistant**: each message goes ou
 - a new activity synced
 - a part or item of kit coming due, due or overdue
 - a goal reached, the first time in each week, month or year
-- a friend overtaking you in a total challenge
+- a friend overtaking you in a total or trail challenge
 - someone finishing a trail challenge
 
 Headwind can also send them through [ntfy](https://ntfy.sh), which needs no Home Assistant, to the ntfy app on your phone or a browser: give a topic's address under **Settings → Connections → Notifications (ntfy)**, such as `https://ntfy.sh/` and a name that's hard to guess (anyone who knows a topic's name on ntfy.sh can read it), or a topic on an ntfy server of your own, with an access token if its topics need one (it's kept encrypted, as the other keys are). **Send a test notification** tries what you've typed before you save it. Then subscribe to the same topic in the ntfy app. ntfy gets all of the above except the new activity, and also:
