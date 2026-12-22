@@ -77,6 +77,7 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
     try:
         dst.execute('PRAGMA journal_mode = DELETE')     # one file, nothing left in a -wal beside it
         dst.execute('UPDATE Settings SET garminPassword=NULL')     # an older install's, not yet swapped for tokens (services/garmin._client)
+        downloads.forget_unfinished(dst)                # this backup's own job, still running in the copy
         dst.commit()
     finally:
         dst.close()
@@ -214,6 +215,7 @@ def prepare(staged_db):
             db = get_db()
             for q in SMOKE_QUERIES:
                 db.execute(q).fetchone()
+            downloads.forget_unfinished(db)     # one made before build() left its own unfinished job out
             db.commit()
     except Exception as e:
         raise BackupError(f'This backup is not compatible with this version of Headwind ({e}). Nothing was changed.')

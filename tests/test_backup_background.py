@@ -189,6 +189,56 @@ def test_the_secrets_key_goes_only_inside_the_zip_and_with_it(setup):
     assert _made(path) == []
 
 
+def _unfinished(db):
+    """What a restored copy would show as cut short: (its unfinished jobs, its running rows on the Tasks page)."""
+    return ([r[0] for r in db.execute("SELECT kind FROM Job WHERE state IN ('queued', 'running') ORDER BY kind")],
+            [r[0] for r in db.execute("SELECT task FROM TaskLog WHERE status='running' ORDER BY task")])
+
+
+def test_a_backup_leaves_out_its_own_unfinished_job(setup, tmp_path):
+    path, app = setup
+    c = _client(app)
+    with app.app_context():
+        d = database.get_db()
+        d.execute("INSERT INTO TaskLog (task, label, startedAt, status) VALUES ('friend_sync', 'Friend sync', '2026-12-01T10:00:00+00:00', 'running')")
+        d.commit()
+    c.post('/settings/backup/export')
+    jobs.run_queued(app)
+    z = zipfile.ZipFile(io.BytesIO(c.get(c.get('/settings/backup/status').get_json()['url']).data))
+    out = tmp_path / 'restored.db'
+    out.write_bytes(z.read('headwind.db'))
+    db = sqlite3.connect(out)
+    assert _unfinished(db) == ([], ['friend_sync'])              # other work under way is still said to have been cut short
+    db.close()
+    with app.app_context():                                      # and the server it was made on keeps its own record of it
+        assert database.get_db().execute("SELECT status FROM TaskLog WHERE task='download:backup'").fetchall()[0][0] == 'done'
+
+
+def test_restoring_an_older_backup_clears_the_job_it_was_made_by(setup, tmp_path):
+    path, app = setup
+    old = str(tmp_path / 'old.db')
+    src, db = sqlite3.connect(path), sqlite3.connect(old)
+    src.backup(db)
+    src.close()
+    at = '2026-12-22T13:39:18+00:00'
+    for i, (kind, state) in enumerate((('download:backup', 'done'), ('download:backup', 'running'), ('import', 'running')), 101):
+        db.execute('INSERT INTO Job (id, kind, state, createdAt) VALUES (?,?,?,?)', [i, kind, state, at])
+        db.execute("INSERT INTO JobEvent (jobId, n, data) VALUES (?, 1, '{}')", [i])
+        db.execute('INSERT INTO TaskLog (task, label, startedAt, status) VALUES (?,?,?,?)', [kind, kind, at, state])
+    db.commit()
+    db.close()
+    backup.prepare(old)
+    db = sqlite3.connect(old)
+    assert _unfinished(db) == (['import'], ['import'])
+    assert [r[0] for r in db.execute('SELECT jobId FROM JobEvent ORDER BY jobId')] == [101, 103]
+    assert db.execute("SELECT COUNT(*) FROM TaskLog WHERE task='download:backup' AND status='done'").fetchone()[0] == 1
+    db.close()
+
+
+def test_a_database_without_the_job_tables_is_left_alone():
+    downloads.forget_unfinished(sqlite3.connect(':memory:'))
+
+
 def test_earlier_backups_stay_out_of_the_next_one(setup, tmp_path):
     path, app = setup
     c = _client(app)

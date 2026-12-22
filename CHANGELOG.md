@@ -5,6 +5,9 @@
 ### Changed
 - **Docker Hub lists only versions, `beta` and `dev`.** The image of each single `dev` commit (`:sha-<commit>`) is now published to `ghcr.io` only.
 
+### Fixed
+- **A restored backup no longer says the backup failed.** A backup holds a copy of the database taken while it was being made, so once restored, the Tasks page showed that backup as **Failed**, "stopped when Headwind restarted", though nothing had gone wrong. Backups now leave their own unfinished job out, and restoring one made before this clears it too.
+
 ## [1.0.0-beta.3] - 2026-12-22
 
 **The main changes**
