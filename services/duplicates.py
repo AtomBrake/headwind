@@ -183,8 +183,12 @@ def _tracks_agree(part, whole, sp, sw, strict=False):
 
 
 def is_manual(row):
-    """Typed in by hand: Headwind's own manual entries ('man_' ids), and a Strava export's rows with no file (stored with source 'manual')."""
-    return str(_get(row, 'id', '')).startswith('man_') or _get(row, 'source') == 'manual'
+    """Typed in by hand: Headwind's own manual entries ('man_' ids), and a Strava export's rows with no file (stored with source 'manual'). A ride
+    timed on the phone has a 'man_' id too, which it keeps when its track arrives later: its source says it is the phone's recording from then on
+    (services/late_track.py)."""
+    if _get(row, 'source') == 'manual':
+        return True
+    return str(_get(row, 'id', '')).startswith('man_') and _get(row, 'source') not in ('ios', 'android', 'phone')
 
 
 def _sport_family(row):
