@@ -49,24 +49,98 @@ function toggleEdit(btn, id) {
   btn.textContent = row.hidden ? 'Edit' : 'Close';
 }
 
+// ── The code just made: shown once, works once, for 15 minutes ──
+var SHOWN = null;       // {id, name, shares, ends (Date.now() when it runs out)}
+
+function el(id) { return document.getElementById(id); }
+
+function postJson(url, body) {
+  return fetch(url, { method: 'POST', body: body, headers: { 'Accept': 'application/json' } }).then(function(r) {
+    return r.json().catch(function() { return {}; }).then(function(d) {
+      if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+      return d;
+    });
+  });
+}
+
+function showCode(d, name, shares) {
+  SHOWN = { id: d.id, name: name, shares: shares, ends: Date.now() + d.expires_in * 1000 };
+  el('new-token-name').textContent = name;
+  el('new-token-shares').textContent = shares;
+  el('new-token-qr').src = d.qr;
+  el('new-token-code').textContent = d.code;
+  el('new-token-expires').textContent = d.expires;
+  el('new-token-url').textContent = d.url;
+  el('new-token-warn').hidden = !homeOnly(d.url);
+  el('new-token-old').hidden = false;
+  el('new-token-plain-box').hidden = true;
+  el('new-token').style.display = 'flex';
+  codeWorks(true);
+  tickCode();
+}
+
+// The parts about a code that works, or the note that it has run out and the button for a new one
+function codeWorks(on) {
+  document.querySelectorAll('#new-token .fr-live-code').forEach(function(e) { e.hidden = !on; e.style.display = on ? '' : 'none'; });
+  el('new-token-over').hidden = el('new-token-again').hidden = on;
+}
+
+function tickCode() {
+  if (!SHOWN || !SHOWN.ends) return;
+  var secs = Math.ceil((SHOWN.ends - Date.now()) / 1000);
+  if (secs <= 0) {
+    SHOWN.ends = null;
+    codeWorks(false);
+    return;
+  }
+  el('new-token-left').textContent = secs >= 60 ? Math.ceil(secs / 60) + ' min left' : secs + ' s left';
+}
+setInterval(tickCode, 1000);
+
 document.getElementById('token-form').addEventListener('submit', function(e) {
   e.preventDefault();
   var form = this;
-  fetch(FRIENDS.createUrl, { method: 'POST', body: new FormData(form) })
-    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  postJson(FRIENDS.createUrl, new FormData(form))
     .then(function(d) {
-      document.getElementById('new-token-name').textContent = form.elements.name.value;
-      document.getElementById('new-token-shares').textContent = sharesText(form);
-      document.getElementById('new-token-qr').src = d.qr;
-      document.getElementById('new-token-code').textContent = d.code;
-      document.getElementById('new-token-url').textContent = d.url;
-      document.getElementById('new-token-addr').textContent = d.url;
-      document.getElementById('new-token-value').textContent = d.token;
-      document.getElementById('new-token-warn').hidden = !homeOnly(d.url);
-      document.getElementById('new-token').style.display = 'flex';
+      showCode(d, form.elements.name.value, sharesText(form));
       form.reset();
     })
-    .catch(function(err) { alert('Could not create the token: ' + err.message); });
+    .catch(function(err) { alert('Could not make the code: ' + err.message); });
+});
+
+// New code for one that ran out or got lost, sharing the same
+function renewCode(id, btn) {
+  btn.disabled = true;
+  makeAnother(id, btn.dataset.name, sharesText(document.querySelector('#edit-' + id + ' form')))
+    .then(function() { btn.disabled = false; el('new-token').scrollIntoView({ block: 'center' }); });
+}
+
+function renewShown() { makeAnother(SHOWN.id, SHOWN.name, SHOWN.shares); }
+
+function makeAnother(id, name, shares) {
+  return postJson(FRIENDS.createUrl + '/' + id + '/code')
+    .then(function(d) { showCode(d, name, shares); })
+    .catch(function(err) { alert(err.message); });
+}
+
+// For a friend whose Headwind is too old for a one-time code: the address and a real token, only when asked for
+function showPlainToken() {
+  if (!confirm('Make a token for ' + SHOWN.name + '? The code stops working. Anyone who sees the token can read what it shares until you revoke it.')) return;
+  postJson(FRIENDS.createUrl + '/' + SHOWN.id + '/plain')
+    .then(function(d) {
+      SHOWN.ends = null;
+      codeWorks(false);
+      el('new-token-over').hidden = el('new-token-again').hidden = el('new-token-old').hidden = true;
+      el('new-token-addr').textContent = d.url;
+      el('new-token-value').textContent = d.token;
+      el('new-token-plain-box').hidden = false;
+    })
+    .catch(function(err) { alert(err.message); });
+}
+
+// A code in the list that runs out while the page is open
+document.querySelectorAll('[data-code-secs]').forEach(function(s) {
+  setTimeout(function() { s.textContent = 'The code ran out before it was used'; }, s.dataset.codeSecs * 1000);
 });
 
 // What a token form shares, in words: "your activities, segments and foods", or "nothing"
@@ -143,7 +217,8 @@ function probeInstance(via) {
     };
 
     document.getElementById('form-url').value = data.url;
-    document.getElementById('form-token').value = data.token;
+    document.getElementById('form-token').value = data.token || '';
+    document.getElementById('form-code').value = data.code || '';      // a one-time code: used up by Add & Sync
     document.getElementById('add-form').style.display = 'block';
   })
   .catch(function(e) {
