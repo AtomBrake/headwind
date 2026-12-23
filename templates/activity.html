@@ -35,6 +35,8 @@
     <span class="btn btn-secondary" style="opacity:0.3;cursor:default;"><span class="wide-only">Next </span>›</span>
   {% endif %}
   {% set can_route = coords_from_stream and not is_virtual and feature('routes') %}{# a route from its own points, any sport; not a game world's #}
+  {% set can_share = coords_from_stream and not is_virtual and not friend %}{# its line, for anyone with the link (services/share_links.py) #}
+  {% if can_share %}<button class="btn btn-secondary" data-click="openShare()" title="The way it went, on a link anyone can open without Headwind">Share</button>{% endif %}
   {% if coords_from_stream or has_time or original or can_route or source_links or not friend or dups %}
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
@@ -1066,6 +1068,10 @@
 {% endblock %}
 
 {% block scripts %}
+{% if coords_from_stream and not is_virtual and not friend %}{# can_share, set in another block #}
+{% set share_kind, share_id, share_name = 'activity', activity.id, '' %}{# not its own name, which often says when and with whom #}
+{% include '_share.html' %}
+{% endif %}
 <script type="application/json" id="rideData">{{ {'id': activity.id, 'canEdit': not (demo_mode or friend),
   'coords': coords, 'alt': alt_raw, 'time': time_raw, 'dist': dist_raw, 'distance': activity.distance or 0,
   'coordsFromStream': coords_from_stream | default(false), 'zwiftWorld': zwift_world,

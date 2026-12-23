@@ -119,6 +119,7 @@ OWNED = {
     'LiveShare': _by(),
     'LivePoint': (_of('shareId', 'LiveShare'),),
     'LiveReading': _by(),
+    'SharedLink': _by(),                             # links to a route or an activity's track (services/share_links.py)
     'Contact': _by(),
     'ContactSend': (Link('riderId'), _of('contactId', 'Contact')),
     'ContactSettings': _by(),                        # how long stopped before a safety alert (services/contacts.py)

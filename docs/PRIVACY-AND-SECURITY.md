@@ -32,10 +32,17 @@
 
 - to friends' Headwinds: your activities' positions, and the heart rate, power and the rest recorded there, are taken out, the start point becomes the first one outside, a segment that starts or ends in a zone isn't shared, and nor is a photo taken in one, as far as Headwind knows: its pin, the time it was taken, or an activity that never left the zone. A photo with no place or time, as from a Strava export, can't be told apart, so it's sent to a code ticked **Photos**: delete it, or pin it on the map where it was taken, to keep it back;
 - on a live tracking link (its track, your position, and the route it follows);
+- on a link you share to a route or an activity (its line, heights, distance and climb, and its GPX file), including links sent before you made the zone;
 - to Home Assistant, in the latest ride's and run's tracks;
 - in the heatmap's HD image.
 
 Your own pages still show every track whole. A zone hides at least the size you chose all round the place, and more on one side, moved a random way when you make it, so the cut ends of many tracks don't draw a circle round your door. Adding, resizing or removing a zone sends the activities near it to friends again, cut the new way. The copy for troubleshooting (Tasks page) leaves your zones out, and with GPS left in, cuts them out of everything it keeps: the tracks and the readings taken inside, start points, laps, planned routes, segments that go inside, and the other copies of an activity.
+
+### Shared links
+
+**Share** on a route's or an activity's page makes a link that anyone who has it can open, without signing in. It shows the line on a map, the distance, climb and heights, the name you gave the link, and a GPX file of the same. It never carries an activity's date, times, speed, heart rate, photos, notes, sport or own name, or who you are, though the address of your Headwind is in the link. The points are thinned, since a recording has one a second and the gaps between them would give your speed.
+
+Your privacy zones are cut out each time the link is opened. With no zones, the whole line shows, its start and finish included, and the Share dialog says so. Switch a link off at any time, on the same page or under **Settings → Sharing → Shared links**, or give it an expiry when you make it. One that has ended looks the same as one that never existed. Anyone who has already downloaded the GPX file keeps it. The map's tiles come from Esri, which sees the viewer's IP address, as on any map.
 
 ### When a friend invites a friend to a challenge
 
@@ -73,6 +80,7 @@ Since then:
 - **Photos go only to a code ticked for them** (`GET /api/feed-photo/<id>`), and every request is checked again: the code is live and shares photos, the photo is on an activity it can see, and it isn't in a privacy zone or a video. Any other photo is a 404, as if it weren't there. A friend's Headwind stores the list, never the pictures, so deleting a photo or unticking **Photos** stops it at once; like anything on a screen, one they've already looked at could have been saved. Yours passes a friend's picture to your browser only if it's a JPEG, and as nothing else.
 - **A friend's Headwind can ask yours to sync it now** (`POST /api/nudge`), and only that: it takes a live code (not revoked, paused or pending), its body is ignored, one friend can start at most 6 syncs in 10 minutes this way, and it does nothing with the automatic sync off.
 - **To know which friend holds which code**, the feed carries a hash for each friend's code your Headwind holds, made for the reader alone: it means nothing without the code itself. Until a friend's Headwind and yours have recognised each other, the number of hashes tells them how many friends you follow; after that they get only their own.
+- **Shared links are looked up by a hash**, with the link itself kept encrypted, as live tracking links are, and opening them is limited to 60 requests a minute from one address.
 - **A friend's activities can't be changed** on your instance.
 - **Phone tokens not used for 90 days** are flagged on **Phones**, with a button to revoke them.
 - **MQTT can use TLS**, with your own CA certificate for a self-signed broker.

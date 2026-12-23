@@ -11,6 +11,7 @@ Where it's applied, each with the rider whose activity or link it is:
     point, segments that start or end inside, and photos taken inside, both the listing and the picture (services/friend_photos.hidden);
   - a live tracking link (services/live_share.view), besides the start of its own track and the ends of the route it follows: its track,
     position and route (Hider.pieces);
+  - a share link to a route or an activity's track (services/share_links.shown): its line, figures and GPX (Hider.pieces);
   - the tracks sent to Home Assistant (services/mqtt._ride_route_payloads, services/run_stats.payloads);
   - the heatmap's HD export (routes/heatmap.data with hd=1), whose lines are cut at a zone's edge into pieces (Hider.pieces);
   - the troubleshooting copy with GPS left in (services/troubleshooting_copy.py): every rider's zones cut out of every track it keeps.

@@ -6,7 +6,7 @@
 It fails when the demo has anything of the real database's in it:
   * a name: a rider's (a word of it, whole), an activity's, a segment's, a bike's, a kit item's, a planned route's, a friend's, a saved meal's;
   * an id: an activity's;
-  * a setting, secret or token: any text value of Settings, RiderSettings, Friend, FeedToken, DeviceToken, Contact or LiveShare;
+  * a setting, secret or token: any text value of Settings, RiderSettings, Friend, FeedToken, DeviceToken, Contact, LiveShare or SharedLink;
   * a place: a generated point (an activity's start, a sample of each track and of its map summary, a segment, a planned route, a trail
     challenge's line) within --radius
     of a place the real activities often start or finish at, or of a privacy zone. Only how far, never where, is printed.
@@ -180,7 +180,7 @@ def main():
         names |= {v.strip().lower() for v in column_values(src, table, cols) if isinstance(v, str) and len(v.strip()) >= MIN_NAME and not GENERIC.match(v.strip())}
     ids = {str(v) for v in column_values(src, 'Activity', ['id'])}
     secrets_ = set()
-    for table in ('Settings', 'RiderSettings', 'Friend', 'FeedToken', 'DeviceToken', 'Contact', 'LiveShare'):
+    for table in ('Settings', 'RiderSettings', 'Friend', 'FeedToken', 'DeviceToken', 'Contact', 'LiveShare', 'SharedLink'):
         if table not in tables(src):
             continue
         cols = [r[1] for r in src.execute(f'PRAGMA table_info({table})')]
@@ -245,7 +245,7 @@ def main():
     for r in demo.execute('SELECT url, token FROM Friend'):
         if r['token'] or not re.match(r'^https://[a-z0-9.-]*\.example\.org/?$', r['url'] or ''):
             bad.append('a friend in the demo has a token or a real address')
-    for t in ('DeviceToken', 'FeedToken', 'Contact', 'LiveShare'):
+    for t in ('DeviceToken', 'FeedToken', 'Contact', 'LiveShare', 'SharedLink'):
         if t in tables(demo) and demo.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]:
             bad.append(f'the demo has rows in {t}')
 
