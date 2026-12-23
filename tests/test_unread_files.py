@@ -8,7 +8,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fitparse.utils import FitParseError
+from fitdecode import FitHeaderError
 
 import app as app_module
 import config
@@ -103,7 +103,7 @@ def test_a_bin_file_is_only_sniffed_inside_a_strava_export():
 
 def test_a_fit_that_is_junk_from_the_first_byte_still_fails():
     junk = b'\x0e\x10' + b'\xff' * 400
-    with pytest.raises(FitParseError):
+    with pytest.raises(FitHeaderError):
         parser.parse_activity_file('a.fit', junk)
     assert parser.parse_activity_file('activities/1.bin', b'PK\x03\x04 not an activity', strava_export=True) is None
 
