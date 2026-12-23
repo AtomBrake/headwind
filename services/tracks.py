@@ -326,13 +326,14 @@ def store(db, activity_id, streams):
     db.execute(_INSERT, _row(activity_id, streams))
 
 
-def fill(db, on_batch=None):
+def fill(db, on_batch=None, where='1'):
     """Make the missing summaries, reading those activities' streams once. Returns how many it made. Commits. on_batch(done, total) is called
-    before each batch's commit (app._track_summaries: the Tasks page's progress bar).
+    before each batch's commit (app._track_summaries: the Tasks page's progress bar). where: SQL on Activity a, to make only some of them.
     Each batch is worked out before anything is written (about 12 ms a track), so the write lock is held only for the
     inserts: holding it through the work made every other write, a page's included, wait up to seconds while all were made again."""
     from services.streams import sql as streams_sql
-    todo = [r[0] for r in db.execute('SELECT a.id FROM Activity a LEFT JOIN ActivityTrack t ON t.activityId = a.id WHERE t.activityId IS NULL')]
+    todo = [r[0] for r in db.execute('SELECT a.id FROM Activity a LEFT JOIN ActivityTrack t ON t.activityId = a.id '
+                                   f'WHERE t.activityId IS NULL AND {where}')]
     for i in range(0, len(todo), _BATCH):
         ids = todo[i:i + _BATCH]
         rows = [_row(aid, streams) for aid, streams in

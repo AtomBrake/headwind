@@ -317,7 +317,7 @@ def _activity_list(args, list_path):
     a page at a time; otherwise it's the history tree. ?rider=friends lists every friend's activities together, each row with its rider's
     avatar: nothing on it can be changed here, so it has no Select bar, gear filter or "change the type of all results"."""
     from services import together
-    from services.activity_filters import PAGE, ActivityFilters
+    from services.activity_filters import PAGE, ActivityFilters, worlds_been_in
     all_riders, active_rider, rid = _riders(args, friends=True)
     ids       = _ids(active_rider, rid)
     q         = args.get('q', '').strip()
@@ -326,7 +326,8 @@ def _activity_list(args, list_path):
     min_dist, max_dist, min_m, max_m = dist_filters(args)
     sf        = SportFilter(get_db(), ids, args)     # the sports left in, for the totals, the chart and the list alike
     gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the history tree: a gear filter's list is paged by month
-    af        = ActivityFilters(args, together.people(get_db(), *_whose_sql(ids)))   # with= offers whoever these riders' activities were done with
+    theirs    = _whose_sql(ids)                      # with= and world= offer whoever these riders' activities were done with, and the Zwift worlds they were in
+    af        = ActivityFilters(args, together.people(get_db(), *theirs), worlds_been_in(get_db(), *theirs))
     uplift_left = 0
     if af.check == 'uplift':                            # the days the start-up pass and imports haven't worked out yet (services/checks/uplift.fill)
         from services.checks import uplift
@@ -336,7 +337,7 @@ def _activity_list(args, list_path):
         checks.refresh(get_db(), rid if isinstance(rid, int) else None, af.check)
     is_filtered = any([q, date_from, date_to, min_dist, max_dist]) or af.flat
 
-    whose, params = _whose_sql(ids)
+    whose, params = theirs[0], list(theirs[1])
     where  = [whose]
     if q:
         where.append('a.name LIKE ?');  params.append(f'%{q}%')

@@ -232,7 +232,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Zwift: routes and a world filter.** A virtual ride is matched to its Zwift world and drawn over its map (`services/zwift.py`), and the heatmap leaves Zwift rides out by default.
   - [ ] Show the route on the ride page, where it can be found: zwift-data's `routes.js` has each route's world, distance and climb, and ZwiftMap matches a ride to a route by its track.
-  - [ ] Let the activity list filter by world.
 
 - [ ] **Route planner: make it work, then show it again** (hidden 2026-11-20). Its sidebar link is in a Jinja comment in `templates/base.html` and its README section and screenshot (`docs/screenshots/route-planner.jpg`) were taken out; the page still works at `/planner` (`routes/route_builder.py`, `templates/route_builder.html`). Today it draws straight lines between clicked waypoints and exports them as a GPX `<rte>`.
   - [ ] Road routing: `routes/route_builder.py` only measures straight-line (haversine) distance between waypoints. Use a self-hosted BRouter (cycling profiles, runs on a Pi), with profiles for foot as well as bike.
