@@ -450,7 +450,6 @@ def real_parser(db, monkeypatch):
     monkeypatch.setattr('services.parser.parse_fit', REAL_PARSE_FIT)
 
 
-@pytest.mark.filterwarnings('ignore::DeprecationWarning')                          # fitparse's own utcfromtimestamp
 def test_a_file_with_nothing_in_it_is_saved_from_garmins_list(db, real_parser):
     """garmin_1430559984: Garmin's list has 500 m in 40 minutes and doesn't say it was typed in; its file reads as 0 m in 0 s."""
     assert REAL_PARSE_FIT(_session_only_fit())['distance'] == 0                     # read without an error, so it was saved
@@ -460,7 +459,6 @@ def test_a_file_with_nothing_in_it_is_saved_from_garmins_list(db, real_parser):
     assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'garmin', None)
 
 
-@pytest.mark.filterwarnings('ignore::DeprecationWarning')
 def test_a_file_with_nothing_in_it_and_nothing_in_the_list_is_still_flagged(db, real_parser):
     a = act(1, '2016-11-01', name='Swimming', key='swimming', dist=0, dur=0)
     assert garmin.save_activity(db, EmptyFileAPI([a]), a, 1) is None
