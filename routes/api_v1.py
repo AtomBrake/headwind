@@ -12,7 +12,8 @@
   GET  /api/v1/segments/<id>   one segment as its web page has it: its line, numbers, difficulty and every shown athlete's efforts, fastest
                             first, with ?only=bike|ebike on a ride segment (api 6)
   GET  /api/v1/weight      the weight trend for ?period= W, M, 3M, 6M, Y or ALL (default M), ending on ?end= (default today): the Weight
-                            page's graph (routes/nutrition.weight_graph) with the goal weight (api 5)
+                            page's graph (routes/nutrition.weight_graph) with the goal weight (api 5) and target, the dated target {kg,
+                            date, label, daysLeft, trendKg, diffKg} or null
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
                             with file=GPX for one with a track, JSON for a session with no track (strength, a pool swim, an indoor ride).
                             Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has, and with

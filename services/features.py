@@ -238,6 +238,7 @@ ENDPOINTS = {
     'nutrition.steps_delete': 'steps',
     # Weight
     'nutrition.weight_graph_page': 'weight', 'nutrition.weight_backfill_page': 'weight', 'nutrition.weight_graph_data': 'weight',
+    'nutrition.save_weight_target': 'weight', 'nutrition.delete_weight_target': 'weight',
     'nutrition.body_metrics': 'weight', 'nutrition.weight_backfill_preview': 'weight', 'nutrition.weight_backfill_confirm': 'weight',
     'nutrition.get_weight_settings': _WEIGHT_SHARED, 'nutrition.save_weight_settings': _WEIGHT_SHARED, 'nutrition.log_weight': _WEIGHT_SHARED,
     'nutrition.delete_weight': _WEIGHT_SHARED, 'nutrition.weight_refresh': _WEIGHT_SHARED,

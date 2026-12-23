@@ -66,6 +66,28 @@
   <div class="wg-empty" id="wgEmpty" style="display:none;">No weigh-ins in this period yet.</div>
 </div>
 
+<div class="card" id="wgTarget" style="margin-top:1rem;">
+  <div class="card-title">Target</div>
+  <div id="wgTargetView">
+    <p id="wgTargetText" style="margin:0 0 0.25rem;"></p>
+    <p class="hint" id="wgTargetHint" style="margin:0 0 0.75rem;"></p>
+    <button class="btn btn-secondary btn-sm" type="button" id="wgTargetEdit">Set a target</button>
+    <button class="btn btn-danger-quiet btn-sm" type="button" id="wgTargetRemove" style="display:none;">Remove</button>
+  </div>
+  <form id="wgTargetForm" style="display:none;">
+    <div class="form-grid">
+      <div class="form-group" id="wgTargetKgBox"><label for="wgTargetKg">Weight (kg)</label><input type="number" id="wgTargetKg" min="20" max="300" step="0.1" inputmode="decimal"></div>
+      <div class="form-group" id="wgTargetStBox"><label for="wgTargetSt">Weight (stone)</label><input type="number" id="wgTargetSt" min="0" step="1" inputmode="numeric"></div>
+      <div class="form-group" id="wgTargetLbBox"><label for="wgTargetLb">and lb</label><input type="number" id="wgTargetLb" min="0" max="13.9" step="0.1" inputmode="decimal"></div>
+      <div class="form-group"><label for="wgTargetDate">By</label><input type="date" id="wgTargetDate" min="2000-01-01" required></div>
+      <div class="form-group"><label for="wgTargetLabel">Label (optional)</label><input type="text" id="wgTargetLabel" maxlength="40" placeholder="e.g. Christmas"></div>
+    </div>
+    <p id="wgTargetError" role="alert" style="color:var(--danger); margin:0 0 0.75rem;" hidden></p>
+    <button class="btn btn-primary btn-sm" type="submit">Save</button>
+    <button class="btn btn-secondary btn-sm" type="button" id="wgTargetCancel">Cancel</button>
+  </form>
+</div>
+
 <div id="wgMetrics" style="display:none; margin-top:1rem;">
   <div class="hint" style="margin-bottom:0.5rem;">From the scale &middot; individual readings can be noisy, so watch the direction, not the number</div>
   <div id="wgMetricCards" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:0.6rem;"></div>

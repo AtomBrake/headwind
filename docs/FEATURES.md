@@ -178,7 +178,7 @@ Headwind can also email each new link itself to people you choose beforehand: ad
 - Edit any entry's weight and the macros rescale; scale a whole meal with one tap.
 - Calorie and macro goals, with an estimated daily burn that includes your activities and a fixed weekly allowance for exercise (**Typical exercise**, for the sports you tick, with a figure offered from their last 8 weeks); weekly view; "copy yesterday".
 - Hydration logging with a daily goal.
-- Weight tracking with a smoothed (EMA) trend, goal weight and projected finish, on its own **Weight** page under Health with a table of weigh-ins (Garmin weigh-ins count as scale readings). Lines at every stone or 5 kg lost can be switched off.
+- Weight tracking with a smoothed (EMA) trend, goal weight and projected finish, on its own **Weight** page under Health with a table of weigh-ins (Garmin weigh-ins count as scale readings). Lines at every stone or 5 kg lost can be switched off, and a dated target ("72 kg by Christmas") drawn beside them.
 - Optional **AI estimate of what you ate or drank** with your own key: from up to 4 photos sent together (the plate, the packet or label, the menu, the receipt), a description typed under **Describe** ("a pint of Guinness and a bag of salt and vinegar crisps"), or both. Drinks come with their volume, and alcohol with its strength and UK units, which count towards the week's units; water, tea, coffee and soft drinks can count towards the day's water. In the review, rename, re-weigh or remove each item, log them as one entry or each on its own, and save the result as a Go-To, in My Foods or as a saved meal for next time.
 - Optional **screenshot import** (e.g. from another food app) with your own key.
 - Installable as a PWA on a phone.
@@ -226,7 +226,7 @@ Headwind can also email each new link itself to people you choose beforehand: ad
 - **Saved meals / recipes:** save what you've logged as a meal, or build a recipe from ingredients; log it later at any scale.
 - **Your own foods:** override a wrong Open Food Facts entry per barcode (fix the macros once, keep the fix), or add custom foods.
 - **Goals:** set a target (e.g. a weekly loss rate) and Headwind works out a daily calorie goal from your profile, steps and rides; it adjusts for ride days. An estimated daily burn is shown alongside what you've eaten.
-- **Weight:** log by stone/lb or kg; a smoothed trend line separates real change from daily noise; backfill historic weights in bulk.
+- **Weight:** log by stone/lb or kg; a smoothed trend line separates real change from daily noise; backfill historic weights in bulk. **Set a target** under the graph draws a weight to reach by a date, with the days left and how far your trend is from it.
 - **Hydration** with a daily goal and one-tap +150/+250/+500 ml.
 - **Sharing foods:** foods you create can be shared with linked friends (only your own corrections and custom foods — never your diary).
 
