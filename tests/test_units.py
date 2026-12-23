@@ -79,6 +79,16 @@ def test_no_imperial_units_on_any_page_when_metric_is_chosen(client, url):
     assert not hits, f'{url} still shows imperial units: {hits}'
 
 
+def test_a_fixed_speed_in_a_page_follows_a_change_of_units(client):
+    """'a steady 18 mph' on Road Roughness is a number in the template: it kept the units of whoever opened the page first."""
+    for system, words in (('imperial', 'a steady 18 mph'), ('metric', 'a steady 29 km/h'), ('imperial', 'a steady 18 mph')):
+        with client.application.app_context():
+            db = database.get_db()
+            db.execute('UPDATE Settings SET units=? WHERE id=1', [system])
+            db.commit()
+        assert words in client.get('/roughness').get_data(as_text=True), system
+
+
 def test_the_ai_coach_is_given_metric_numbers_not_asked_to_convert(client, monkeypatch):
     from services import ai
     sent = {}
