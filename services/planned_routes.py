@@ -12,7 +12,7 @@ import html
 import json
 import math
 
-from services import garmin_courses
+from services import garmin_courses, tracks
 
 SOURCES = ('planner', 'gpx', 'activity', 'strava', 'garmin')
 MAX_NAME = 100
@@ -80,32 +80,15 @@ def clean(points):
 
 def simplify(track, tol_m=SIMPLIFY_M):
     """Douglas-Peucker: the indexes of the points to keep so that no point left out is more than tol_m from the straight line between the kept
-    points either side of it. Measured on a flat projection about the track's middle, near enough over a route's few tens of km."""
+    points either side of it (tracks.keep_indexes). Measured on a flat projection about the track's middle, near enough over a
+    route's few tens of km."""
     n = len(track)
     if n < 3:
         return list(range(n))
     lat0 = math.radians(sum(p[0] for p in track) / n)
     k = math.pi / 180 * _R
-    xy = [(p[1] * k * math.cos(lat0), p[0] * k) for p in track]
-    keep = [False] * n
-    keep[0] = keep[-1] = True
-    stack = [(0, n - 1)]
-    while stack:                                        # not recursive: a track has thousands of points
-        a, b = stack.pop()
-        (ax, ay), (bx, by) = xy[a], xy[b]
-        dx, dy = bx - ax, by - ay
-        seg = dx * dx + dy * dy
-        far, far_i = -1.0, None
-        for i in range(a + 1, b):
-            px, py = xy[i]
-            t = 0.0 if seg == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg))
-            d = math.hypot(px - ax - t * dx, py - ay - t * dy)
-            if d > far:
-                far, far_i = d, i
-        if far_i is not None and far > tol_m:
-            keep[far_i] = True
-            stack += [(a, far_i), (far_i, b)]
-    return [i for i in range(n) if keep[i]]
+    kx = k * math.cos(lat0)
+    return tracks.keep_indexes([p[1] * kx for p in track], [p[0] * k for p in track], tol_m)
 
 
 def as_waypoints(track, tol_m=SIMPLIFY_M):
