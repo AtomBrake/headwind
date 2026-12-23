@@ -12,6 +12,7 @@ Where it's applied, each with the rider whose activity or link it is:
   - a live tracking link (services/live_share.view), besides the start of its own track and the ends of the route it follows: its track,
     position and route (Hider.pieces);
   - a share link to a route or an activity's track (services/share_links.shown): its line, figures and GPX (Hider.pieces);
+  - a file of segments (services/segment_file): those whose line touches one are left out unless the athlete says otherwise (Hider.touches);
   - the tracks sent to Home Assistant (services/mqtt._ride_route_payloads, services/run_stats.payloads);
   - the heatmap's HD export (routes/heatmap.data with hd=1), whose lines are cut at a zone's edge into pieces (Hider.pieces);
   - the troubleshooting copy with GPS left in (services/troubleshooting_copy.py): every rider's zones cut out of every track it keeps.
@@ -152,6 +153,10 @@ class Hider:
             if ex * ex + ey * ey < (r + margin) ** 2:
                 return True
         return False
+
+    def touches(self, line):
+        """Whether any part of a [lat, lng] line, between its points too, is inside a zone."""
+        return any(self.inside(p[0], p[1]) for p in line) or any(self._near(a, b, 0) for a, b in zip(line, line[1:]))
 
     def pieces(self, line, step=STEP_M):
         """A [lat, lng] line (a simplified one, whose points can be far apart) as the pieces of it outside every zone. A stretch that comes

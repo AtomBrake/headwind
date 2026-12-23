@@ -185,9 +185,7 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] How a new source fits in: an id prefix of its own like `garmin_` (and a link on the ride page in `services/origin.py`), the duplicate check when the same ride also comes from Garmin or Strava (`services/duplicates.py`), and noticing edits and deletions as `services/garmin_changes.py` does for Garmin.
   - [ ] Write up what was found here and pick which to build first.
 
-- [ ] **Segment export and import as a file** — export all segments to one file that can be shared (email, chat, a forum post) and imported on another instance, so segments can be shared without linking instances.
-  - [ ] Reuse the friend feed's segment fields (`routes/friends.py` `feed`: name, start/end, distance, elevation, polyline, sport) and its import checks (`clean_polyline`, `valid_coord`). Export only our own segments (`friendId IS NULL`).
-  - [ ] Skip segments that are already there on import (same start, end and sport), and scan existing rides against the new ones, as the friend sync does for imported segments.
+- [ ] **Segment files: GPX and subscriptions** — segments go out as one file and come in from one (**Export or import** on the Segments page, `services/segment_file.py`). Left:
   - [ ] Optionally offer GPX too, one track per segment, for use in other apps.
   - [ ] **Publish to GitHub and subscribe**, so subscribers stay up to date as the sharer adds, removes and edits segments.
     - [ ] Publishing: push the same file to a GitHub repo (or gist) whenever our segments change, using a token stored with `services/credentials.py`. Give each segment a stable ID in the file so edits and removals can be told apart from new segments.
