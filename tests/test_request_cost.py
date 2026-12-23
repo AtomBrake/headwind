@@ -64,13 +64,13 @@ FRAME = ('FROM Rider r WHERE NOT EXISTS', 'FROM Rider WHERE isDefault=1 ORDER BY
 
 def test_a_page_pays_for_its_frame_with_one_statement(client, statements):
     client.get('/settings/')                    # the first request after start-up also checks a rider exists
-    for url, most in (('/settings/', 17), ('/friends', 7)):        # 7 and 9 before (2026-11-01); /friends lists the riders a code can share,
+    for url, most in (('/settings/', 18), ('/friends', 7)):        # 7 and 9 before (2026-11-01); /friends lists the riders a code can share,
         # and the link requests waiting for an answer (services/connect.waiting),
         # /settings/ the sports a favourite can be (services/favourites.choices), the contacts live links are emailed to
         # (services/contacts.listing) and how long stopped before their safety alert (contacts.safety_after_min, 2026-12-18), how the rider counts this week (services/periods.prefs), the zip of every activity being made
         # (services/activity_export, 2026-12-17) and the original files and photos its boxes would add (activity_export.extras, 2026-12-18), how
         # many original files are kept (services/originals.usage), the update check's last answer (services/update_check.state, 2026-12-19), the terrain squares' last download (routes/settings._terrain_state, 2026-12-19), the links shared
-        # (services/share_links.listing, 2026-12-23), and the privacy zones, the start places
+        # (services/share_links.listing, 2026-12-23), the tokens for backup scripts (services/backup_tokens.listing, 2026-12-23), and the privacy zones, the start places
         # to offer as one (services/privacy_zones.page) and the map keys for their map (templates/_maps.html); both read the background worker's jobs (a backup being made, a friend being synced), which every
         # process can see
         statements.clear()

@@ -180,7 +180,7 @@ def main():
         names |= {v.strip().lower() for v in column_values(src, table, cols) if isinstance(v, str) and len(v.strip()) >= MIN_NAME and not GENERIC.match(v.strip())}
     ids = {str(v) for v in column_values(src, 'Activity', ['id'])}
     secrets_ = set()
-    for table in ('Settings', 'RiderSettings', 'Friend', 'FeedToken', 'DeviceToken', 'Contact', 'LiveShare', 'SharedLink'):
+    for table in ('Settings', 'RiderSettings', 'Friend', 'FeedToken', 'DeviceToken', 'BackupToken', 'Contact', 'LiveShare', 'SharedLink'):
         if table not in tables(src):
             continue
         cols = [r[1] for r in src.execute(f'PRAGMA table_info({table})')]
@@ -245,7 +245,7 @@ def main():
     for r in demo.execute('SELECT url, token FROM Friend'):
         if r['token'] or not re.match(r'^https://[a-z0-9.-]*\.example\.org/?$', r['url'] or ''):
             bad.append('a friend in the demo has a token or a real address')
-    for t in ('DeviceToken', 'FeedToken', 'Contact', 'LiveShare', 'SharedLink'):
+    for t in ('DeviceToken', 'BackupToken', 'FeedToken', 'Contact', 'LiveShare', 'SharedLink'):
         if t in tables(demo) and demo.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]:
             bad.append(f'the demo has rows in {t}')
 

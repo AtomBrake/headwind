@@ -29,7 +29,7 @@ FILE_BYTES = 5 * 1024 * 1024
 FILE_COUNT = 5
 SLOW_REQUEST = 1.0          # seconds: a request slower than this is logged at INFO even when it's a plain GET
 SLOW_CALL = 3.0             # the same for an outbound call
-NOISY = ('urllib3', 'requests', 'garminconnect', 'garth', 'paho', 'PIL', 'fitparse', 'werkzeug')
+NOISY = ('urllib3', 'requests', 'garminconnect', 'garth', 'paho', 'PIL', 'fitdecode', 'werkzeug')
 
 _ctx = contextvars.ContextVar('headwind_log_id', default=None)
 _handlers = []              # the handlers setup() added, so a second call (a test's create_app) replaces them instead of doubling every line
@@ -62,6 +62,7 @@ _REDACT = [
     (re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+'), 'Bearer ***'),
     (re.compile(r'\bhw_[A-Za-z0-9_-]{16,}'), 'hw_***'),                         # phone app device tokens
     (re.compile(r'\bhwf_[A-Za-z0-9_-]{16,}'), 'hwf_***'),                       # friend feed tokens
+    (re.compile(r'\bhwb_[A-Za-z0-9_-]{16,}'), 'hwb_***'),                       # backup scripts' tokens
     (re.compile(r'\b(hwf[ci]_)[A-Za-z0-9_-]{16,}'), r'\1***'),                  # friend codes, and the one-time invites in them
     (re.compile(r'\bsk-[A-Za-z0-9_-]{16,}'), 'sk-***'),                         # OpenAI / Anthropic keys
     # name=value, name: value, "name": "value", ?name=value — garminPassword, claudeKey, access_token, X-Api-Key, appid, ...
