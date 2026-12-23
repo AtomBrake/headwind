@@ -77,10 +77,12 @@ _SCAN = 8 * _BLOCK      # and the longest stretch where looking at every point i
 _TIE = 1 + 1e-6         # and how much farther (squared) a point must be to be worth looking for
 
 
-def keep_indexes(xs, ys, tol_m):
+def keep_indexes(xs, ys, tol_m, upright=False):
     """Ramer-Douglas-Peucker on a line of flat x and y in metres: the indexes to keep, first and last included, so that no point left out is
     more than tol_m from the straight line between the kept points either side of it. simplify and planned_routes.simplify are this with their
     own projections. Iterative, so a long track can't overflow the stack.
+
+    upright: measured straight up and down instead, for a profile of heights (ys) against metres along (xs, never falling): live_share._profile.
 
     Looking at every point for the farthest one, at every split, takes time by the square of the length on a track that zigzags, where each
     split takes off only a point or two. So a long stretch is searched through boxes around each _BLOCK points, around each two of those, and
@@ -92,13 +94,14 @@ def keep_indexes(xs, ys, tol_m):
     keep[0] = keep[-1] = True
     tol2 = tol_m * tol_m
     levels = _boxes(xs, ys) if n > _SCAN else None
+    farthest, reach = (_farthest_upright, _reach_upright) if upright else (_farthest, _reach)
     todo = [(0, n - 1)]
     while todo:
         a, b = todo.pop()
         if b - a > _SCAN:
-            at = _farthest_boxed(xs, ys, levels, a, b, tol2)
+            at = _farthest_boxed(xs, ys, levels, a, b, tol2, farthest, reach(xs, ys, a, b))
         else:
-            at = _farthest(xs, ys, a, b, a + 1, b, tol2)[1]
+            at = farthest(xs, ys, a, b, a + 1, b, tol2)[1]
         if at is not None:
             keep[at] = True
             todo += [(a, at), (at, b)]
@@ -124,6 +127,59 @@ def _farthest(xs, ys, a, b, lo, hi, worst):
     return worst, at
 
 
+def _reach(xs, ys, a, b):
+    """A function giving the squared distance from the segment a-b to the farthest corner of a box: no point in it is farther."""
+    ax, ay, dx, dy = xs[a], ys[a], xs[b] - xs[a], ys[b] - ys[a]
+    ll = dx * dx + dy * dy
+
+    def reach(box):
+        x0, x1, y0, y1 = box
+        most = 0.0
+        for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1)):
+            px, py = x - ax, y - ay
+            t = (px * dx + py * dy) / ll if ll else 0.0
+            if t > 0.0:
+                if t > 1.0:
+                    t = 1.0
+                px -= t * dx
+                py -= t * dy
+            d2 = px * px + py * py
+            if d2 > most:
+                most = d2
+        return most
+    return reach
+
+
+def _farthest_upright(xs, ys, a, b, lo, hi, worst):
+    """_farthest, measured straight up and down to the line through a and b; from a's height when there is no distance between them."""
+    ax, ay, dx, dy = xs[a], ys[a], xs[b] - xs[a], ys[b] - ys[a]
+    if not dx:
+        dx, dy = 1.0, 0.0
+    at = None
+    for i in range(lo, hi):
+        d = ys[i] - ay - (xs[i] - ax) / dx * dy
+        d2 = d * d
+        if d2 > worst:
+            worst, at = d2, i
+    return worst, at
+
+
+def _reach_upright(xs, ys, a, b):
+    """_reach, measured as _farthest_upright does."""
+    ax, ay, dx, dy = xs[a], ys[a], xs[b] - xs[a], ys[b] - ys[a]
+    if not dx:
+        dx, dy = 1.0, 0.0
+
+    def reach(box):
+        x0, x1, y0, y1 = box
+        u0, u1 = (x0 - ax) / dx * dy, (x1 - ax) / dx * dy       # how far the line has climbed at either side of the box
+        if u0 > u1:
+            u0, u1 = u1, u0
+        d = max(y1 - ay - u0, u1 - (y0 - ay))
+        return d * d
+    return reach
+
+
 def _boxes(xs, ys):
     """[[(min x, max x, min y, max y), ...], ...]: the boxes around each _BLOCK points, then around each two boxes of the level before."""
     level = []
@@ -138,40 +194,22 @@ def _boxes(xs, ys):
     return levels
 
 
-def _farthest_boxed(xs, ys, levels, a, b, tol2):
+def _farthest_boxed(xs, ys, levels, a, b, tol2, farthest, reach):
     """The index of the point between a and b farthest from the segment a-b, or None when all are within the tolerance. Of points as far as each
-    other to a millionth, any one: on an even zigzag half the points are, and telling them apart would mean looking at them all."""
-    ax, ay, dx, dy = xs[a], ys[a], xs[b] - xs[a], ys[b] - ys[a]
-    ll = dx * dx + dy * dy
-
-    def reach(level, k):
-        x0, x1, y0, y1 = levels[level][k]
-        most = 0.0
-        for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1)):
-            px, py = x - ax, y - ay
-            t = (px * dx + py * dy) / ll if ll else 0.0
-            if t > 0.0:
-                if t > 1.0:
-                    t = 1.0
-                px -= t * dx
-                py -= t * dy
-            d2 = px * px + py * py
-            if d2 > most:
-                most = d2
-        return most
-
+    other to a millionth, any one: on an even zigzag half the points are, and telling them apart would mean looking at them all.
+    farthest and reach (for a-b) say how distance is measured."""
     lo, hi = a // _BLOCK + 1, b // _BLOCK               # the whole blocks between them; the points either side are looked at one by one
-    worst, at = _farthest(xs, ys, a, b, a + 1, lo * _BLOCK, tol2)
-    worst, i = _farthest(xs, ys, a, b, hi * _BLOCK, b, worst)
+    worst, at = farthest(xs, ys, a, b, a + 1, lo * _BLOCK, tol2)
+    worst, i = farthest(xs, ys, a, b, hi * _BLOCK, b, worst)
     at = at if i is None else i
     heap, level = [], 0
     while lo < hi:                                      # the fewest boxes that cover the blocks
         if lo & 1:
-            heap.append((-reach(level, lo), level, lo))
+            heap.append((-reach(levels[level][lo]), level, lo))
             lo += 1
         if hi & 1:
             hi -= 1
-            heap.append((-reach(level, hi), level, hi))
+            heap.append((-reach(levels[level][hi]), level, hi))
         lo, hi, level = lo // 2, hi // 2, level + 1
     heapify(heap)
     while heap:                                         # the box that reaches farthest first, until none can hold a farther point
@@ -180,9 +218,9 @@ def _farthest_boxed(xs, ys, levels, a, b, tol2):
             break
         if level:
             for c in (2 * k, 2 * k + 1):
-                heappush(heap, (-reach(level - 1, c), level - 1, c))
+                heappush(heap, (-reach(levels[level - 1][c]), level - 1, c))
         else:
-            worst, i = _farthest(xs, ys, a, b, k * _BLOCK, (k + 1) * _BLOCK, worst)
+            worst, i = farthest(xs, ys, a, b, k * _BLOCK, (k + 1) * _BLOCK, worst)
             at = at if i is None else i
     return at
 

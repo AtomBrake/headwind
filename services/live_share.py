@@ -53,7 +53,7 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
-from services import contacts, jobs, vault
+from services import contacts, jobs, tracks, vault
 
 PREFIX = 'hwl_'
 AFTER_END_S = 3600          # the link works for an hour after the recording ends
@@ -305,21 +305,8 @@ def _keep(pts, up, tol, climb_tol):
 
 def _profile(xs, ys, tol):
     """Douglas-Peucker on a profile: the indexes to keep so that no point left out is more than tol from the straight line between the kept
-    points either side of it, measured up and down (metres climbed, against metres along)."""
-    keep = {0, len(xs) - 1}
-    stack = [(0, len(xs) - 1)]
-    while stack:
-        a, b = stack.pop()
-        worst, far = tol, None
-        for i in range(a + 1, b):
-            t = (xs[i] - xs[a]) / (xs[b] - xs[a]) if xs[b] > xs[a] else 0.0
-            d = abs(ys[i] - (ys[a] + t * (ys[b] - ys[a])))
-            if d > worst:
-                worst, far = d, i
-        if far is not None:
-            keep.add(far)
-            stack += [(a, far), (far, b)]
-    return keep
+    points either side of it, measured up and down (metres climbed or height, against metres along)."""
+    return set(tracks.keep_indexes(xs, ys, tol, upright=True))
 
 
 def _climb_cost(db, rider_id, sport):
