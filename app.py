@@ -567,6 +567,7 @@ def create_app():
     from routes.nutrition      import bp as nutrition_bp
     from routes.route_builder  import bp as route_builder_bp
     from routes.saved_routes   import bp as saved_routes_bp
+    from routes.backup_api     import bp as backup_api_bp
 
     # ── Auth guard ───────────────────────────────────────────────
     _PUBLIC = {'login.login_page', 'login.logout', 'static', 'demo.counter', 'demo.health',
@@ -579,6 +580,7 @@ def create_app():
                'friends.out_now',                                     # whether we're out now, for a friend's Headwind (token-checked)
                'live_share.page', 'live_share.data',       # a live tracking link, for whoever the rider sent it to
                'share_links.page', 'share_links.page_gpx',  # a shared route, for whoever has its link (services/share_links.py)
+               'backup_api.start', 'backup_api.status', 'backup_api.file',      # a script's backup: checks its own token (services/backup_tokens.py)
                'root_icon'}                                # /favicon.ico and /apple-touch-icon*.png, asked for before any login
 
     # The phone app authenticates with a per-device Bearer token (services/device_auth.py) instead of a login session — accepted
@@ -854,6 +856,7 @@ def create_app():
     app.register_blueprint(nutrition_bp)
     app.register_blueprint(route_builder_bp)
     app.register_blueprint(saved_routes_bp)
+    app.register_blueprint(backup_api_bp)
     from routes.api_v1 import bp as api_v1_bp
     from routes.phones import bp as phones_bp
     app.register_blueprint(api_v1_bp)

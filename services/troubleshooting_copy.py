@@ -4,8 +4,8 @@
 Always taken out: every saved key, password and token (even encrypted), the Garmin email, addresses (Home Assistant, Ollama, ntfy, the
 MQTT broker and user, the mail server, friends' servers, failed sign-ins), a live ride's last reading, the contacts its link goes to and
 whom it was sent to, the privacy zones (services/privacy_zones.py: where home is), the install id, friends' names, their riders with
-everything of theirs (activities, photos, best times, weigh-ins, food), their segments and foods, the names of feed tokens and paired
-phones, and the Garmin account's name in Garmin's listings. No photo or avatar file goes in the zip. On request: GPS (tracks, start points, segments, planned routes, and the coordinates in
+everything of theirs (activities, photos, best times, weigh-ins, food), their segments and foods, the names of feed tokens, backup
+scripts' tokens and paired phones, and the Garmin account's name in Garmin's listings. No photo or avatar file goes in the zip. On request: GPS (tracks, start points, segments, planned routes, and the coordinates in
 the other copies of an activity), or the streams altogether (heart rate, power and the rest, and GPS with them).
 
 With GPS left in, the privacy zones (services/privacy_zones.py) are cut out of everything it keeps (_without_zones), every rider's zones
@@ -446,7 +446,7 @@ def strip(db, no_gps=False, no_streams=False):
                     clean = _URL.sub(r'\1<address>', diagnostics._clean(v)) if isinstance(v, str) else v
                     if clean != v:
                         db.execute(f'UPDATE "{t}" SET "{c}"=? WHERE rowid=?', [clean, rowid])
-    for t, label in (('FeedToken', 'Token'), ('DeviceToken', 'Phone')):      # hashes only, but a name says whose
+    for t, label in (('FeedToken', 'Token'), ('DeviceToken', 'Phone'), ('BackupToken', 'Script')):      # hashes only, but a name says whose
         if t in tables:
             db.execute(f"UPDATE {t} SET name='{label} ' || id, tokenHash='removed-' || id")
     # the addresses of failed sign-ins, where a rider was a moment ago, the people their live links go to, their privacy zones (home), and the

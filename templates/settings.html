@@ -933,6 +933,33 @@
       </form>
       {% endif %}
     </div>
+    <!-- Tokens for a script that fetches backups (services/backup_tokens.py, docs/BACKUPS.md) -->
+    <div style="border-top:1px solid var(--border); margin-top:1.25rem; padding-top:1rem;" id="backup-tokens">
+      <div style="font-weight:600; margin-bottom:0.35rem;">Backups from a script</div>
+      <p class="hint" style="margin-bottom:0.75rem;">A token lets a script on another computer make a backup and fetch it, every night say.
+        It does nothing else, but a backup holds everything in Headwind, so keep a token as safe as your password. A script never gets the
+        secrets key. <a href="https://github.com/AtomBrake/headwind/blob/main/docs/BACKUPS.md#backups-from-a-script" target="_blank" rel="noopener">A
+        script to use</a>.</p>
+      <form data-submit="makeBackupToken(event)" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0;">
+        <input id="backupTokenName" maxlength="60" placeholder="What it's for, e.g. NAS" aria-label="What the token is for" style="flex:0 1 16rem;">
+        <button class="btn btn-secondary">Make token</button>
+      </form>
+      <div id="backupTokenMade" style="margin-top:0.75rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" hidden>
+        <div style="margin-bottom:0.4rem;"><strong>Copy it now:</strong> it isn't shown again.</div>
+        <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
+          <input id="backupToken" readonly aria-label="The new token" style="flex:1 1 16rem; font-family:monospace;">
+          <button type="button" class="btn btn-secondary btn-sm" data-click="copyBackupToken(this)">Copy</button>
+        </div>
+      </div>
+      {% for t in backup_tokens %}
+      <div style="display:flex; gap:0.6rem; align-items:center; justify-content:space-between; margin-top:0.75rem;">
+        <div>{{ t.name }}
+          <div class="hint">Made {{ t.createdAt | fmt_when }}, {{ ('last used ' ~ (t.lastUsedAt | fmt_when)) if t.lastUsedAt else 'never used' }}</div></div>
+        <form method="POST" action="{{ url_for('settings.backup_token_revoke', token_id=t.id) }}" style="margin:0;"
+              data-confirm="Revoke the token {{ t.name }}? A script using it can't fetch backups any more."><button class="btn btn-danger-quiet btn-sm">Revoke</button></form>
+      </div>
+      {% endfor %}
+    </div>
     <div style="border-top:1px solid var(--border); margin-top:1.25rem; padding-top:1rem;" id="export-activities">
       <div style="font-weight:600; margin-bottom:0.35rem;">Every activity as files</div>
       <p class="hint" style="margin-bottom:0.75rem;">A backup only goes back into a Headwind. For another app, or to keep them yourself: a

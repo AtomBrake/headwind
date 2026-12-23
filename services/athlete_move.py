@@ -9,7 +9,7 @@ database and its files are never changed: the work is done on a copy.
                    activities, or race in a challenge of theirs. The rest are the other athletes' places, the private ones among them.
        friends     Friend, SharedFood, SegmentSource. The segments friends brought become the new Headwind's own first (segment_sources
                    keep_all), so the athlete's times on them stay; the challenges forget them as removing a friend does.
-       links       feed codes (FeedToken and FeedTokenRider), paired phones (DeviceToken), challenge link requests (ConnectRequest, whose
+       links       feed codes (FeedToken and FeedTokenRider), paired phones (DeviceToken), backup scripts' tokens (BackupToken), challenge link requests (ConnectRequest, whose
                    codes are for friends' Headwinds) and friends' invitations to challenges (ChallengeInvitation).
        live        LiveShare, LivePoint and LiveReading: a live link is an address on this Headwind, posted to by phones paired here.
                    SharedLink, a route's or an activity's share link, is one too.

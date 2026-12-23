@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+from datetime import datetime
 from services import downloads
 from services import streams as _streams
 
@@ -55,6 +56,28 @@ def files(database, avatar_dir, only=None, originals=True):
                 if pattern.match(f'{folder}/{name}') and os.path.isfile(path):
                     out.append((path, f'{folder}/{name}'))
     return out
+
+
+def start(database, avatar_dir, key=None, originals=True, script=None):
+    """Queue a backup, for Settings' Make backup and for a script (routes/backup_api.py), and return its job's id, or None when one is already
+    being made. key: the secrets key's path, to put it in. script: the name of the backup token that asked, or None; a script never gets the
+    key, and only a failure is notified for one, as it fetches the file itself."""
+    from flask import url_for
+    if script is not None and key:
+        raise ValueError('a script can\'t have the secrets key')
+    name = f"headwind-backup{'-with-secrets' if key else ''}-{datetime.now():%Y-%m-%d}.zip"
+    args = {'database': database, 'avatars': avatar_dir, 'key': key, 'originals': originals}
+    if script is not None:
+        args['script'] = script
+    return downloads.start(KIND, 'Backup', args, name, '/settings#backup', url_for('settings.backup_download', name=name),
+                           notify=True if script is None else 'failed')
+
+
+def by_script(db, job_id):
+    """Whether this job is a backup a script started: the only ones a script may see."""
+    from services import jobs
+    job = jobs.get(db, job_id)
+    return bool(job and job['kind'] == f'download:{KIND}' and job['args']['make'].get('script') is not None and not job['args']['make'].get('key'))
 
 
 @downloads.maker(KIND)
@@ -244,6 +267,8 @@ def apply(live_db, staged_db, assets, avatar_dest):
             os.makedirs(dest, exist_ok=True)
             for name in os.listdir(src_dir):
                 shutil.copy2(os.path.join(src_dir, name), os.path.join(dest, name))
+    from services import backup_tokens
+    backup_tokens.carry_over(live_db, staged_db)
     src = sqlite3.connect(f'file:{staged_db}?mode=ro', uri=True)
     dst = sqlite3.connect(live_db, timeout=60)
     try:
