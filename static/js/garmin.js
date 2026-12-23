@@ -13,7 +13,7 @@ function sparseLabels(data, every) {
   return data.map((_, i) => i % every === 0 ? tsToTime(data[i][0]) : '');
 }
 
-const intradayOpts = (yMin, yMax, yCallback) => ({
+const intradayOpts = (stream, yMin, yMax, yCallback) => ({
   maintainAspectRatio: false,
   animation: false,
   plugins: {
@@ -21,7 +21,7 @@ const intradayOpts = (yMin, yMax, yCallback) => ({
     tooltip: {
       callbacks: {
         label: ctx => yCallback(ctx.raw),
-        title: ctx => tsToTime(ctx[0].dataset.data[ctx[0].dataIndex][0]),
+        title: ctx => tsToTime(stream[ctx[0].dataIndex][0]),
       },
       mode: 'index',
       intersect: false,
@@ -56,7 +56,7 @@ if (hrIntraday.length > 0) {
         tension: 0.3,
       }],
     },
-    options: intradayOpts(30, 200, v => v + ' bpm'),
+    options: intradayOpts(hrIntraday, 30, 200, v => v + ' bpm'),
   });
 }
 
@@ -81,7 +81,7 @@ if (bbIntraday.length > 0) {
         tension: 0.3,
       }],
     },
-    options: intradayOpts(0, 100, v => v + '%'),
+    options: intradayOpts(bbIntraday, 0, 100, v => v + '%'),
   });
 }
 

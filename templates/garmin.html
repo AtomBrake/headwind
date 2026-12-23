@@ -29,28 +29,32 @@
 </div>
 {% else %}
 
-{% if today_hr_stream or today_bb_stream %}
+{% if hr_stream or bb_stream %}
 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:1rem; margin-bottom:1rem;">
 
+  {% if hr_stream %}
   <div class="card" style="margin:0;">
     <div class="card-title" style="display:flex; justify-content:space-between; align-items:baseline;">
       <span>Heart Rate</span>
-      {% if today_intraday_date %}<span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">{{ today_intraday_date | fmt_date }}</span>{% endif %}
+      <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">{{ hr_day | fmt_date }}</span>
     </div>
     <div style="height:200px; position:relative;">
       <canvas id="hrIntradayChart"></canvas>
     </div>
   </div>
+  {% endif %}
 
+  {% if bb_stream %}
   <div class="card" style="margin:0;">
     <div class="card-title" style="display:flex; justify-content:space-between; align-items:baseline;">
       <span>Body Battery</span>
-      {% if today_intraday_date %}<span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">{{ today_intraday_date | fmt_date }}</span>{% endif %}
+      <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">{{ bb_day | fmt_date }}</span>
     </div>
     <div style="height:200px; position:relative;">
       <canvas id="bbIntradayChart"></canvas>
     </div>
   </div>
+  {% endif %}
 
 </div>
 {% endif %}
@@ -203,8 +207,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="application/json" id="recoveryData">{{ {'hrIntraday': today_hr_stream,
-  'bbIntraday': today_bb_stream,
+<script type="application/json" id="recoveryData">{{ {'hrIntraday': hr_stream,
+  'bbIntraday': bb_stream,
   'labels': labels,
   'rhr': rhr,
   'battery': battery,
