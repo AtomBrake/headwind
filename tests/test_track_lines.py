@@ -9,7 +9,7 @@ import pytest
 from flask import Flask
 
 import database
-from services import tracks
+from services import live_share, tracks
 from services import streams as _streams
 
 LAT0, LNG0 = 51.5, -0.12
@@ -109,6 +109,48 @@ def test_a_long_zigzag_stays_within_the_tolerance():
             keep = tracks.keep_indexes(xs, ys, tol)
             assert keep[0] == 0 and keep[-1] == n - 1 and _strays(xs, ys, keep) <= tol + 1e-6
     assert tracks.keep_indexes([28.0 * (i % 2) for i in range(n)], ys, 40) == [0, n - 1]
+
+
+def _off_profile(xs, ys, a, b, i):
+    """Metres up or down from point i to the straight line between a and b; from a's height when there is no distance between them."""
+    t = (xs[i] - xs[a]) / (xs[b] - xs[a]) if xs[b] > xs[a] else 0.0
+    return abs(ys[i] - (ys[a] + t * (ys[b] - ys[a])))
+
+
+def _profile_strays(xs, ys, keep):
+    return max((_off_profile(xs, ys, a, b, i) for a, b in zip(keep, keep[1:]) for i in range(a + 1, b)), default=0.0)
+
+
+def test_a_profile_searched_by_boxes_keeps_the_same_points():
+    rnd = random.Random(11)
+    x, y, xs, ys = 0.0, 100.0, [], []
+    for i in range(3001):                               # not a whole number of boxes, and with stops: no distance between two points
+        x, y = x + rnd.choice((0.0, rnd.uniform(1, 40))) * (not 1000 < i < 1300), y + rnd.uniform(-6, 6)
+        xs.append(x)
+        ys.append(y)
+    for lo, hi in ((0, 3001), (1001, 1300), (0, 60)):   # all of it, a long stop alone, and too short for boxes
+        px, py = xs[lo:hi], ys[lo:hi]
+        for tol in (2, 10, 40):
+            plain, todo = {0, len(px) - 1}, [(0, len(px) - 1)]
+            while todo:
+                a, b = todo.pop()
+                far = max(range(a + 1, b), key=lambda i: _off_profile(px, py, a, b, i), default=None)
+                if far is not None and _off_profile(px, py, a, b, far) > tol:
+                    plain.add(far)
+                    todo += [(a, far), (far, b)]
+            keep = live_share._profile(px, py, tol)
+            assert keep == plain and _profile_strays(px, py, sorted(keep)) <= tol + 1e-6
+
+
+def test_a_long_sawtooth_profile_stays_within_the_tolerance():
+    """Many of its points are as far off as each other, so which are kept may differ, but none left out may stray."""
+    n = 5000
+    xs = [i * 25.0 for i in range(n)]
+    for ys in ([20.0 * (i % 2) for i in range(n)], [100.0 + i % 7 for i in range(n)], [3.0 * (i % 20) for i in range(n)]):
+        for tol in (2, 5, 15):
+            keep = sorted(live_share._profile(xs, ys, tol))
+            assert keep[0] == 0 and keep[-1] == n - 1 and _profile_strays(xs, ys, keep) <= tol + 1e-6
+    assert live_share._profile(xs, [20.0 * (i % 2) for i in range(n)], 20) == {0, n - 1}
 
 
 def test_even_spreads_points_by_distance():
