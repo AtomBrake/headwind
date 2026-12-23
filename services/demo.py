@@ -106,6 +106,7 @@ SAFE_READS = {
     'route_builder.get_route', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',
     'saved_routes.activities', 'saved_routes.done', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
     'segments.detail', 'segments.index', 'segments.lines',
+    'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
