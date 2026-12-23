@@ -419,6 +419,16 @@ def save_goal_profile():
         return jsonify({'error': 'loss rate must be between 0 and 2.5 lb (1.1 kg) a week'}), 400
     if rides is not None and not (0 <= rides <= 50000):
         return jsonify({'error': 'typical exercise must be between 0 and 50,000 kcal a week'}), 400
+    cut = None
+    if 'cut_kcal' in d:                                 # off the worked-out goal, from cut_from (services/goal_model.cut_of); 0 or empty: none
+        if _bad_numbers(d, ('cut_kcal',), hi=goal_model.MAX_CUT):
+            return jsonify({'error': f'the amount to take off must be between 0 and {goal_model.MAX_CUT:,} kcal a day'}), 400
+        if d.get('cut_from') and not _valid_date(d['cut_from']):
+            return jsonify({'error': 'the date to take it off from must be a real date'}), 400
+        kcal = int(round(float(d['cut_kcal'] or 0)))
+        had = goal_model.profile()['cut']
+        undated = had and not had['from']               # one from upstream's rewrite with no date stays so: the form sends what it was given
+        cut = (kcal, d.get('cut_from') or (None if undated else goal_model._today().isoformat())) if kcal else (None, None)
     from services import favourites
     if 'exercise_sports' in d:                          # a list of keys (services/favourites), or null for every sport; left alone when not sent
         keys = d['exercise_sports']
@@ -445,11 +455,19 @@ def save_goal_profile():
     elif age is not None and age != goal_model.profile()['age']:     # an age alone: 1 January of the year it gives, still to be confirmed
         y = goal_model._today().year - age
         db.execute('UPDATE Settings SET birthDate=?, birthDateGuessed=1, birthYear=? WHERE id=1', [f'{y:04d}-01-01', y])
-    db.commit()
-    _mqtt_nutrition()
     rid = whose.rider_id()
+    was = goal_model.cut_now(goal_model.profile(rid))
+    if cut:
+        db.execute('UPDATE Settings SET calGoalTrim=?, calGoalTrimFrom=? WHERE id=1', cut)
+    db.commit()
     p = goal_model.profile(rid)
-    return jsonify({'plan': goal_model.plan(rid), 'profile': p, 'exercise': _exercise(rid, p)})
+    pl = goal_model.plan(rid)
+    # With the goals updated automatically, a cut that starts, changes or stops now shows in them now, not at tomorrow's check
+    applied = p['auto'] and goal_model.cut_now(p) != was and 'error' not in pl and pl['goal'] != _get_goals().get('cal')
+    if applied:
+        goal_model.apply(pl)
+    _mqtt_nutrition()
+    return jsonify({'plan': pl, 'profile': p, 'exercise': _exercise(rid, p), 'applied': bool(applied)})
 
 
 @bp.route('/api/goal-plan/apply', methods=['POST'])

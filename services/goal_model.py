@@ -5,6 +5,7 @@
     + a FIXED allowance for exercise (a typical week's burn of the sports picked / 7 — a setting, not what you did this week)
   = estimated daily burn (TDEE)
     - deficit for the chosen loss rate (1 lb/week = 500 kcal/day)
+    - a set amount from a date, if there is one (cut_of)
   = calorie goal, held at 1.1 x BMR at the lowest so you are never asked to eat at resting burn.
 
 A heavy or missed training day never changes the goal; as weight falls, BMR falls and the goal steps down slowly.
@@ -15,6 +16,7 @@ import logging
 from datetime import date, datetime, timedelta
 
 from database import get_db, query_db
+from services.dates import day_month_year
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +75,11 @@ def cut_of(s):
     return {'kcal': s['calGoalTrim'], 'from': start.isoformat() if start else None, 'active': start is None or start <= _today()}
 
 
+def cut_now(p):
+    """The kcal a day a profile's cut takes off today: 0 without one, or before its date."""
+    return p['cut']['kcal'] if p['cut'] and p['cut']['active'] else 0
+
+
 def _or_default(v, default):
     """None means unset; an explicit 0 (maintenance, no-ride allowance) is a real value, not a default."""
     return default if v is None else v
@@ -85,8 +92,8 @@ def profile(rider_id=None):
     """The figures the calorie goals are worked out from. With rider_id, that rider's feature switches count: with Steps off
     (services/features.py) the goals count the exercise allowance only, so everyday movement is the sedentary multiplier, not one from the step goal, and
     steps_counted is False."""
-    s = query_db('SELECT sex, birthDate, birthDateGuessed, birthYear, heightCm, lossLbPerWeek, stepGoal, goalAuto, rideKcalWeek, exerciseSports '
-                 'FROM Settings WHERE id=1', one=True)
+    s = query_db('SELECT sex, birthDate, birthDateGuessed, birthYear, heightCm, lossLbPerWeek, stepGoal, goalAuto, rideKcalWeek, exerciseSports, '
+                 'calGoalTrim, calGoalTrimFrom FROM Settings WHERE id=1', one=True)
     s = dict(s) if s else {}
     from services import favourites
     steps = True
@@ -108,6 +115,7 @@ def profile(rider_id=None):
         'ride_kcal_week': _or_default(s.get('rideKcalWeek'), DEFAULT_RIDE_KCAL_WEEK),     # the typical week's exercise, whatever the sports
         'exercise_sports': favourites.parse_set(s.get('exerciseSports')),                 # None: every sport
         'auto': bool(s.get('goalAuto')),
+        'cut': cut_of(s),
     }
 
 
@@ -143,16 +151,43 @@ def bmr_mifflin(kg, cm, age, sex):
     return 10 * kg + 6.25 * cm - 5 * age + (5 if sex == 'male' else -161)
 
 
-def _working(kg, p):
-    """The calorie maths for one weight: (bmr, neat, ride/day, tdee, deficit, floor, goal)."""
+def _working(kg, p, cut=None):
+    """The calorie maths for one weight: (bmr, neat, ride/day, tdee, deficit, floor, goal). cut: the kcal a day off it, the one in force now
+    (cut_of) when None. deficit is the loss rate's alone."""
     bmr = bmr_mifflin(kg, p['height_cm'], p['age'], p['sex'])
     neat = bmr * p['activity']
     ride_per_day = p['ride_kcal_week'] / 7   # fixed allowance — training more or less this week does not move the goal
     tdee = neat + ride_per_day
     deficit = p['loss_lb_week'] * KCAL_PER_LB_WEEK
     floor = bmr * FLOOR_X_BMR
-    goal = int(round(max(floor, tdee - deficit) / 10.0) * 10)
+    if cut is None:
+        cut = cut_now(p)
+    goal = int(round(max(floor, tdee - deficit - cut) / 10.0) * 10)
     return bmr, neat, ride_per_day, tdee, deficit, floor, goal
+
+
+def _cut_working(kg, p):
+    """The cut (cut_of) with what it does at this weight, whether its date has come or not: taken, the kcal a day that really come off, limited
+    when the floor makes that less than was asked for, goal with it, and text, a sentence for the pages and Home Assistant. None without one."""
+    c = p['cut']
+    if not c:
+        return None
+    _, _, _, tdee, deficit, floor, goal = _working(kg, p, c['kcal'])
+    taken = max(floor, tdee - deficit) - max(floor, tdee - deficit - c['kcal'])
+    limited, taken = taken < c['kcal'] - 0.5, int(round(taken))
+    held = f'the goal is held at {floor:,.0f} kcal (1.1 × BMR)'
+    if not limited:
+        text = f"{c['kcal']:,} kcal a day comes off"
+    elif taken:
+        text = f"only {taken:,} of the {c['kcal']:,} kcal a day comes off, as {held}"
+    else:
+        text = f"none of the {c['kcal']:,} kcal a day comes off, as {held}"
+    on = day_month_year(date.fromisoformat(c['from'])) if c['from'] else None
+    if not c['active']:
+        text = f'From {on}, {text}, for a goal of {goal:,}.' + ('' if p['auto'] else ' Your goals don\'t update automatically, so use the new ones that day.')
+    else:
+        text = text[0].upper() + text[1:] + (f', since {on}.' if on and not limited else '.')
+    return {**c, 'taken': taken, 'limited': limited, 'goal': goal, 'text': text}
 
 
 def plan(rider_id):
@@ -164,13 +199,14 @@ def plan(rider_id):
         return {'error': 'Need ' + ', '.join(missing), 'profile': p}
 
     bmr, neat, ride_per_day, tdee, deficit, floor, goal = _working(kg, p)
+    cut = _cut_working(kg, p)
 
     protein = int(round(PROTEIN_G_PER_KG * kg / 5.0) * 5)
     fat = int(round(goal * FAT_SHARE / 9))
     carbs = max(0, int(round((goal - protein * 4 - fat * 9) / 4)))
     return {
         'weight_kg': round(kg, 1), 'bmr': round(bmr), 'neat': round(neat), 'rides_per_day': round(ride_per_day), 'rides_week': p['ride_kcal_week'], 'floor': round(floor),
-        'tdee': round(tdee), 'deficit': round(deficit), 'goal': goal, 'floored': tdee - deficit < floor,
+        'tdee': round(tdee), 'deficit': round(deficit), 'goal': goal, 'floored': tdee - deficit - cut_now(p) < floor, 'cut': cut,
         'protein': protein, 'carbs': carbs, 'fat': fat, 'profile': p,
     }
 
@@ -184,7 +220,8 @@ def apply(pl):
 
 
 def auto_update(rider_id):
-    """Daily: if 'adjust automatically' is on and the plan has drifted 20+ kcal from the saved goal, apply it. The heartbeat gives the rider."""
+    """Daily: if 'adjust automatically' is on and the plan has drifted 20+ kcal from the saved goal, apply it; by any amount on the first check
+    since the cut's date came (cut_of). The heartbeat gives the rider."""
     s = query_db('SELECT goalAuto, goalAutoLast, nutritionCalGoal FROM Settings WHERE id=1', one=True)
     if not s or not s['goalAuto']:
         return None
@@ -200,7 +237,9 @@ def auto_update(rider_id):
     pl = plan(rider_id)
     if 'error' in pl:
         return None
-    if abs(pl['goal'] - (s['nutritionCalGoal'] or 0)) >= 20:
+    cut = pl['cut']
+    begun = cut and cut['active'] and cut['from'] and s['goalAutoLast'] and s['goalAutoLast'] < cut['from']
+    if abs(pl['goal'] - (s['nutritionCalGoal'] or 0)) >= (1 if begun else APPLY_DRIFT):
         apply(pl)
         try:
             from services.mqtt import push_update_nutrition
@@ -279,7 +318,7 @@ def plan_status(rider_id):
         'status': 'ok', 'auto': p['auto'], 'saved_goal': saved, 'plan_goal': pl['goal'],
         'protein': s.get('nutritionProteinGoal'), 'carbs': s.get('nutritionCarbGoal'), 'fat': s.get('nutritionFatGoal'),
         'weight_lb': round(kg * LB, 1), 'bmr': pl['bmr'], 'neat': pl['neat'], 'rides_per_day': pl['rides_per_day'], 'rides_week': pl['rides_week'],
-        'tdee': pl['tdee'], 'deficit': pl['deficit'], 'floor': pl['floor'], 'floored': pl['floored'],
+        'tdee': pl['tdee'], 'deficit': pl['deficit'], 'floor': pl['floor'], 'floored': pl['floored'], 'cut': pl['cut'],
         'step_goal': p['step_goal'], 'activity': p['activity'], 'loss_lb_week': p['loss_lb_week'],
         'last_check': s.get('goalAutoLast'), 'rate_lb_wk': loss_lb_wk, 'drift': APPLY_DRIFT,
         'next_down': downs, 'next_up': ups[0] if ups else None,
