@@ -552,8 +552,8 @@
 
 <section class="page-section" id="sharing">
   <h2 class="section-head">Sharing</h2>
-  <p class="hint">The address your phone and your friends reach Headwind on, the places kept out of what you share, and who your live tracking
-    links are emailed to.</p>
+  <p class="hint">The address your phone and your friends reach Headwind on, the places kept out of what you share, the links you've
+    shared, and who your live tracking links are emailed to.</p>
 
   <!-- Climb checks (services/elevation.py); the terrain squares kept here (services/dem_tiles.py, routes/settings.py _terrain_state) -->
   <div class="card" id="terrain-elevation">
@@ -655,7 +655,7 @@
   <div class="card" id="privacy">
     <div class="card-title">Privacy zones</div>
     <p class="hint" style="margin:0 0 0.75rem;">Places such as home or work that are cut out of everything of yours that leaves Headwind: the
-      activities your friends' Headwinds sync, your live tracking links, the tracks sent to Home Assistant and the heatmap's HD image. Your
+      activities your friends' Headwinds sync, your live tracking links, the routes and activities you share by link, the tracks sent to Home Assistant and the heatmap's HD image. Your
       own pages still show the whole track. A zone hides at least the distance you choose all round the place, and more on one side, chosen
       at random, so the cut ends of your tracks don't point to the door. The shaded circles are what's hidden.</p>
     <div id="privacyMap" class="privacy-map"></div>
@@ -670,7 +670,7 @@
       <button class="btn btn-danger-quiet btn-sm" formaction="{{ url_for('settings.delete_privacy_zone', zone_id=z.id) }}" formnovalidate>Remove</button>
     </form>
     {% else %}
-    <p class="hint" style="margin:0 0 0.5rem;">No privacy zones yet: friends' Headwinds and your live links get your whole tracks.</p>
+    <p class="hint" style="margin:0 0 0.5rem;">No privacy zones yet: friends' Headwinds, your live links and your shared links get your whole tracks.</p>
     {% endfor %}
     {% if privacy.zones|length < privacy.max %}
     <form method="POST" action="{{ url_for('settings.add_privacy_zone') }}" class="privacy-add" data-busy>
@@ -691,6 +691,34 @@
   </div>
   <script type="application/json" id="privacyData">{{ {'zones': privacy.zones, 'suggest': privacy.suggest} | tojson }}</script>
   {% endif %}
+
+  <!-- Shared links (services/share_links.py): made with Share on a route's or an activity's page; listed and switched off here -->
+  <div class="card" id="shared-links">
+    <div class="card-title">Shared links</div>
+    <p class="hint" style="margin:0 0 0.75rem;">Links made with <strong>Share</strong> on a route's or an activity's page. Anyone with one sees
+      the line on a map, its distance, climb and heights, and can download it as GPX, and nothing else: no date, times, heart rate or photos,
+      nor who did it. Your privacy zones are cut out. A link that has ended stays listed for 30 days.</p>
+    {% if shared_links %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Link</th><th class="wide-only">Made</th><th>Works until</th><th></th></tr></thead>
+        <tbody>
+        {% for l in shared_links %}
+          <tr>
+            <td>{% if l.url %}<a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.name }}</a>{% else %}{{ l.name }}{% endif %}
+              <div class="hint">{{ 'Route' if l.kind == 'route' else 'Activity' }}{% if l.state == 'gone' %}, deleted{% else %}:
+                <a href="{{ url_for('saved_routes.route', route_id=l.targetId) if l.kind == 'route' else url_for('activities.detail', rid=l.targetId) }}">{{ l.title or 'open' }}</a>{% endif %}</div></td>
+            <td class="wide-only">{{ l.created | fmt_when }}</td>
+            <td>{% if l.state == 'off' %}Switched off {{ l.ended | fmt_when }}{% elif l.state == 'expired' %}Ended {{ l.expires | fmt_when }}{% elif l.state == 'gone' %}Doesn't open{% elif l.expires %}{{ l.expires | fmt_when }}{% else %}You switch it off{% endif %}</td>
+            <td class="num">{% if l.state in ('on', 'gone') %}<form method="POST" action="{{ url_for('share_links.switch_off', link_id=l.id) }}" style="margin:0;"
+                data-confirm="Switch off the link {{ l.name }}? Anyone who opens it will see that it has ended. This cannot be undone."><button class="btn btn-danger-quiet btn-sm">Switch off</button></form>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="hint" style="margin:0;">None yet.</p>{% endif %}
+  </div>
 
   <!-- Private segments (services/segment_sources.starts_private): whether new ones start private; each segment's page has the switch -->
   {% if feature('segments') and feature('friends') %}

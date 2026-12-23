@@ -92,9 +92,10 @@ def _home_only(host):
     return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip in ipaddress.ip_network('100.64.0.0/10')
 
 
-def link_base():
+def link_base(what='where you are'):
     """(address, None): the outside address the links start with (services/external_url.py). (None, why) when there's none anyone the rider
-    sends a link to could open: none saved, not https, or one that only works at home."""
+    sends a link to could open: none saved, not https, or one that only works at home. what: what a link would send, for
+    the words (services/share_links.py uses this too)."""
     from services import external_url
     url = external_url.get()
     if not url:
@@ -104,7 +105,7 @@ def link_base():
         return None, (f'The outside address ({host}) only works at home, so nobody you send the link to could open it. Set the address '
                       'Headwind is reached on from outside in Settings → Outside address.')
     if not url.startswith('https://'):
-        return None, ('The outside address is not https://, and a link to it would send where you are unencrypted. Set the https address in '
+        return None, (f'The outside address is not https://, and a link to it would send {what} unencrypted. Set the https address in '
                       'Settings → Outside address.')
     return url, None
 

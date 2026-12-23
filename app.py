@@ -578,6 +578,7 @@ def create_app():
                'friends.nudged',                                      # a friend's Headwind says sync me now (services/nudge.py)
                'friends.out_now',                                     # whether we're out now, for a friend's Headwind (token-checked)
                'live_share.page', 'live_share.data',       # a live tracking link, for whoever the rider sent it to
+               'share_links.page', 'share_links.page_gpx',  # a shared route, for whoever has its link (services/share_links.py)
                'root_icon'}                                # /favicon.ico and /apple-touch-icon*.png, asked for before any login
 
     # The phone app authenticates with a per-device Bearer token (services/device_auth.py) instead of a login session — accepted
@@ -869,6 +870,8 @@ def create_app():
     app.register_blueprint(matched_bp)
     from routes.live_share import bp as live_share_bp
     app.register_blueprint(live_share_bp)
+    from routes.share_links import bp as share_links_bp
+    app.register_blueprint(share_links_bp)
     from routes.places import bp as places_bp
     app.register_blueprint(places_bp)
 

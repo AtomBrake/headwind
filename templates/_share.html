@@ -1,0 +1,44 @@
+{# Share, on a route's and an activity's page (services/share_links.py): a link anyone can open, the links there are, and the GPX file itself for
+   the phone's share sheet. Set share_kind ('route' or 'activity'), share_id and share_name (what a new link is called to begin with) first,
+   and open it with data-click="openShare()". static/js/share.js. #}
+<dialog class="share-dialog" id="shareDialog" aria-labelledby="shareTitle">
+  <h2 id="shareTitle">Share {{ 'this route' if share_kind == 'route' else 'the way this went' }}</h2>
+  <p class="hint">Anyone with the link sees the line on a map, the distance, climb and heights, and can download it as GPX. They don't need
+    Headwind.{% if share_kind == 'activity' %} Nothing else about the activity is shared: no date, times, heart rate or photos, nor your name.{% endif %}</p>
+  <div class="flash flash-error" id="shareError" hidden></div>
+  <p class="hint" id="shareCut" hidden>What's inside your privacy zones is left out, of the link and the GPX file.</p>
+  <p class="hint" id="shareNoZones" hidden>Nothing is left out: check it doesn't start or end at home. <a href="{{ url_for('settings.index') }}#privacy">Privacy
+    zones</a> cut out places like that.</p>
+  <div id="shareAll">
+    <div class="form-group">
+      <label for="shareName">Name</label>
+      <input type="text" id="shareName" maxlength="100" value="{{ share_name }}" placeholder="Shared route" data-change="shareFile()">
+      <p class="hint">Everyone who opens it sees this.</p>
+    </div>
+    <form id="shareForm" data-submit="makeShare(event)">
+      <div class="form-group">
+        <label for="shareDays">Link works</label>
+        <select id="shareDays">
+          <option value="">Until you switch it off</option>
+          <option value="1">For a day</option>
+          <option value="7">For a week</option>
+          <option value="30">For 30 days</option>
+          <option value="90">For 90 days</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" id="shareMake" type="submit">Make a link</button>
+    </form>
+    <p class="hint" id="shareWhy" hidden><span></span> <a href="{{ url_for('settings.index') }}#address">Open Settings</a></p>
+    <div id="shareHave" hidden>
+      <h3>Links</h3>
+      <div id="shareLinks"></div>
+    </div>
+    <h3>Or send the GPX file</h3>
+    <button type="button" class="btn btn-secondary" id="shareFileSend" data-click="sendFile()" hidden>Share GPX file</button>
+    <a class="btn btn-secondary" id="shareFileGet" href="#">Download GPX file</a>
+  </div>
+  <div class="form-actions" style="margin-top:1.25rem; justify-content:flex-end;">
+    <button type="button" class="btn btn-secondary" data-click="closeShare()">Close</button>
+  </div>
+</dialog>
+<script src="{{ url_for('static', filename='js/share.js') }}" data-url="{{ url_for('share_links.links', kind=share_kind, target_id=share_id) }}"></script>
