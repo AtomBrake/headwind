@@ -1,5 +1,6 @@
 """The phone API the iPhone and Watch apps use beyond recording rides: every sport in the Overview, sessions with no track (strength, a pool swim),
 Apple Health's daily figures, photos, and the Watch's own token."""
+import json
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 
@@ -273,6 +274,34 @@ def test_apple_health_fills_the_recovery_page(phone):
     head, body = page[page.index('Daily Log'):page.index('</thead>')], page[page.index('<tbody>'):page.index('</tbody>')]
     assert '>Steps<' in head and '9,000' in body, 'one day with steps brings the column'
     assert body.count('<tr>') == 3 and '39' in body, 'a day with only an HRV is listed'
+
+
+def test_recovery_draws_a_days_chart_only_from_a_watch_still_worn(phone):
+    """A few minutes' readings weeks ago, from a Garmin since put away, drew a heart-rate chart above Apple Health's, beside an empty Body Battery."""
+    today = tz.today()
+    ago = lambda n: (today - timedelta(days=n)).isoformat()
+    worn = lambda n, value: json.dumps([[i * 600_000, value] for i in range(n)])          # a reading every 10 minutes
+
+    def garmin(day, hr=None, bb=None):
+        with phone.app_.app_context():
+            db = database.get_db()
+            db.execute('INSERT OR REPLACE INTO GarminDaily (date, hrStream, bodyBatteryStream) VALUES (?,?,?)', [day, hr, bb])
+            db.commit()
+
+    def shown():
+        page = phone.web.get('/recovery').get_data(as_text=True)
+        data = json.loads(page.split('id="recoveryData">')[1].split('</script>')[0])
+        return ('id="hrIntradayChart"' in page, 'id="bbIntradayChart"' in page), [v[0][1] if v else None for v in (data['hrIntraday'], data['bbIntraday'])]
+
+    post_health(phone, [{'date': ago(0), 'metric': 'resting_hr', 'value': 52}])
+    garmin(ago(20), worn(100, 61), worn(100, 41))
+    assert shown() == ((False, False), [None, None]), 'too long ago'
+    garmin(ago(0), worn(3, 72))
+    assert shown() == ((False, False), [None, None]), 'a few minutes today'
+    garmin(ago(1), worn(100, 62))
+    assert shown() == ((True, False), [62, None]), 'the last full day, with no empty Body Battery card'
+    garmin(ago(2), worn(100, 63), worn(100, 43))
+    assert shown() == ((True, True), [62, 43]), 'each chart has its own latest day'
 
 
 def test_forgetting_apple_health(phone):
