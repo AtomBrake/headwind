@@ -15,7 +15,9 @@
                             page's graph (routes/nutrition.weight_graph) with the goal weight (api 5)
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
                             with file=GPX for one with a track, JSON for a session with no track (strength, a pool swim, an indoor ride).
-                            Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has.
+                            Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has, and with
+                            {no_track: true} which of them have no track, so a route that reached Apple Health after its workout was
+                            sent can follow it: the same upload again, now with its file, puts the track on the activity (api 15).
   GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, with its segment efforts as the web
                             page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
                             same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
@@ -127,7 +129,8 @@ def ping():
     # {"input": ...} in the answer's POST. 13: findings of kind 'looks_wrong', first, and ?inputs=1 on /activities/<id> and the answer's POST
     # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
     # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
-    return jsonify({'ok': True, 'api': 14,
+    # 15: POST /activities/known takes no_track, and an upload with a track adds it to the activity its client_id was stored as without one.
+    return jsonify({'ok': True, 'api': 15,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1289,6 +1292,8 @@ def post_activity():
     duration_s, distance_m (not for Strength, HIIT or Yoga), elev_m?, calories?, avg_hr?, name?, notes?, client_id?, source? (manual, ios or
     android), bike_id?, kit_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default
     bike, and a kit_id that isn't one of theirs the default kit.
+    A client_id stored before without a track, sent now with one, has the track added to it (services/late_track.py): 'exists', with
+    track_added true.
     Replies {status 'created'|'exists', created, id, duplicate}, and sport_guess when the pace says another sport."""
     rider = whose.rider()
     if not rider:
@@ -1297,25 +1302,32 @@ def post_activity():
     if err:
         return err
     out = {k: res[k] for k in ('status', 'created', 'id', 'duplicate')}
-    if res.get('sport_guess'):
-        out['sport_guess'] = res['sport_guess']
+    for k in ('sport_guess', 'track_added'):
+        if res.get(k):
+            out[k] = res[k]
     return jsonify(out), (201 if res['created'] else 200)
 
 
 @bp.route('/activities/known', methods=['POST'])
 def known_activities():
     """Which of the phone's client ids the server has (JSON {client_ids: [...]}, at most services/uploads.MAX_KNOWN): live, set aside behind
-    another recording, or deleted. Apple Health's sync asks before reading a workout's route, and leaves those out. Replies {known: [...]}."""
-    from services import uploads
+    another recording, or deleted. Apple Health's sync asks before reading a workout's route, and leaves those out. Replies {known: [...]}.
+    With no_track true in the JSON (api 15), no_track lists those of them stored without a track that would take one now: not one deleted, or
+    set aside and discarded."""
+    from services import late_track, uploads
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
-    ids = (request.get_json(silent=True) or {}).get('client_ids')
+    body = request.get_json(silent=True) or {}
+    ids = body.get('client_ids')
     if not isinstance(ids, list):
         return jsonify({'error': 'client_ids must be a list'}), 400
     if len(ids) > uploads.MAX_KNOWN:
         return jsonify({'error': f'at most {uploads.MAX_KNOWN} client_ids at once'}), 400
-    return jsonify({'known': uploads.known(get_db(), rider['id'], ids)})
+    out = {'known': uploads.known(get_db(), rider['id'], ids)}
+    if body.get('no_track') is True:
+        out['no_track'] = late_track.trackless(get_db(), rider['id'], out['known'])
+    return jsonify(out)
 
 
 def _refresh_after_change(kind):

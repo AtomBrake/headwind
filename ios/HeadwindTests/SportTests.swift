@@ -531,6 +531,60 @@ struct HealthRouteTests {
     }
 }
 
+struct LateRouteTests {
+    private let now = Date(timeIntervalSince1970: 1_790_000_000)
+
+    private func workout(_ id: String = "ah_a", source: String = "com.apple.health.workout", sport: Sport? = .ride, daysAgo: Double = 1,
+                         duration: TimeInterval = 3600) -> WorkoutFacts {
+        WorkoutFacts(id: id, source: source, sport: sport, end: now.addingTimeInterval(-daysAgo * 86_400), duration: duration)
+    }
+
+    private func worth(_ w: WorkoutFacts, settled: Set<String> = []) -> Bool { HealthSync.worthARouteCheck(w, settled: settled, now: now) }
+
+    @Test func aRecentOutdoorWorkoutOfAnySportIsLookedAtAgain() {
+        for sport in [Sport.ride, .run, .walk, .hike, .openWaterSwim] { #expect(worth(workout(sport: sport))) }
+        #expect(worth(workout(daysAgo: 0)) && worth(workout(daysAgo: 29.9)))
+    }
+
+    @Test func oneThatNeverGetsARouteIsLeftAloneInTheEnd() {
+        #expect(!worth(workout(daysAgo: 30.1)))
+        #expect(!worth(workout(daysAgo: 400)))
+    }
+
+    @Test func indoorAndUnsupportedWorkoutsNeverAre() {
+        for sport in [Sport.indoorRide, .treadmill, .poolSwim, .strength, .hiit, .yoga] { #expect(!worth(workout(sport: sport))) }
+        #expect(!worth(workout(sport: nil)))
+    }
+
+    @Test func norAreHeadwindsOwnTooShortOnesOrThoseSettled() {
+        #expect(!worth(workout(source: HealthSync.ownBundlePrefix + ".watchkitapp")))
+        #expect(!worth(workout(duration: 30)))
+        #expect(!worth(workout("ah_a"), settled: ["ah_a"]) && worth(workout("ah_b"), settled: ["ah_a"]))
+    }
+
+    @Test func theServersAnswerSettlesThoseItHasATrackForOrDeleted() throws {
+        let had = try JSONDecoder.headwind.decode(SentWorkouts.self, from: Data(#"{"known": ["ah_track", "ah_none"], "no_track": ["ah_none"]}"#.utf8))
+        #expect(had.trackless == ["ah_none"])
+        #expect(HealthSync.settledRoutes(had) == ["ah_track"])      // and one it wasn't sent yet is neither
+    }
+
+    @Test func anOlderServerSettlesNothing() throws {
+        let had = try JSONDecoder.headwind.decode(SentWorkouts.self, from: Data(#"{"known": ["ah_a"]}"#.utf8))
+        #expect(had.known == ["ah_a"] && had.trackless == nil && HealthSync.settledRoutes(had).isEmpty)
+    }
+
+    @Test func routesAreObservedWithWorkoutsAndNothingElse() {
+        #expect(HealthMetric.workouts.observedTypes == [HKObjectType.workoutType(), HKSeriesType.workoutRoute()])
+        #expect(HealthMetric.steps.observedTypes == [HKQuantityType(.stepCount)])
+        for type in HealthMetric.workouts.observedTypes { #expect(HealthMetric.workouts.objectTypes.contains(type)) }     // asked for already
+    }
+
+    @Test func theLastLookSaysHowManyGotTheirRoute() {
+        #expect(WorkoutCheck(sources: ["Strava": 3], sent: 1, already: 1, routes: 1).summary
+                == "Strava 3: 1 sent, 1 given a route that came later, 1 already on the server")
+    }
+}
+
 struct WorkoutCheckTests {
     @Test func saysWhatCameFromWhere() {
         let check = WorkoutCheck(full: false, own: 4, sources: ["Strava": 3, "Peloton": 1], sent: 2, unsupported: 1, tooShort: 1)

@@ -402,7 +402,7 @@ def test_the_phone_gets_it_first_and_answers_it(phone):
     with phone.app_.app_context():
         spiky_run(database.get_db())
         database.get_db().commit()
-    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] == 14     # nothing the apps can't draw already
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 14     # nothing the apps can't draw already
     f = phone.get('/api/v1/activities/spiky', headers=phone.H).get_json()['findings'][0]
     assert [a['id'] for a in f['answers']] == ['spike', 'keep'] and 'at the start, 0:01 in' in f['text']
     assert f['looks_wrong']['spikes'][0]['runs'][0]['t'] == 1
