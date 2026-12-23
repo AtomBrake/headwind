@@ -225,7 +225,7 @@ Headwind can also email each new link itself to people you choose beforehand: ad
 - **Weights and portions:** every entry stores a weight. Change it and the macros scale proportionally; entries with no recorded weight take the first weight you type as their baseline. On any meal, **Smaller or bigger portion?** (½, ¾, 1¼, 1½, 2×) scales everything in the meal.
 - **Saved meals / recipes:** save what you've logged as a meal, or build a recipe from ingredients; log it later at any scale.
 - **Your own foods:** override a wrong Open Food Facts entry per barcode (fix the macros once, keep the fix), or add custom foods.
-- **Goals:** set a target (e.g. a weekly loss rate) and Headwind works out a daily calorie goal from your profile, steps and rides; it adjusts for ride days. An estimated daily burn is shown alongside what you've eaten.
+- **Goals:** set a target (e.g. a weekly loss rate) and Headwind works out a daily calorie goal from your profile, steps and rides; it adjusts for ride days. **Take off extra** lowers that worked-out goal by a set number of kcal a day from a date you choose, never below 1.1 × your resting burn, and never lowers a goal you typed in yourself. An estimated daily burn is shown alongside what you've eaten.
 - **Weight:** log by stone/lb or kg; a smoothed trend line separates real change from daily noise; backfill historic weights in bulk. **Set a target** under the graph draws a weight to reach by a date, with the days left and how far your trend is from it.
 - **Hydration** with a daily goal and one-tap +150/+250/+500 ml.
 - **Sharing foods:** foods you create can be shared with linked friends (only your own corrections and custom foods — never your diary).
