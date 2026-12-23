@@ -71,6 +71,46 @@ def test_every_point_stays_within_the_tolerance():
         assert max(off_line(p, out) for p in pts) <= tol + 0.01
 
 
+def _strays(xs, ys, keep):
+    """Metres from the farthest point left out to the straight line between the kept points either side of it."""
+    return max((tracks._farthest(xs, ys, a, b, a + 1, b, -1.0)[0] ** 0.5 for a, b in zip(keep, keep[1:]) if b - a > 1), default=0.0)
+
+
+def _by_looking_at_all(xs, ys, tol):
+    """keep_indexes without its boxes."""
+    keep, todo = {0, len(xs) - 1}, [(0, len(xs) - 1)]
+    while todo:
+        a, b = todo.pop()
+        at = tracks._farthest(xs, ys, a, b, a + 1, b, tol * tol)[1]
+        if at is not None:
+            keep.add(at)
+            todo += [(a, at), (at, b)]
+    return sorted(keep)
+
+
+def test_a_long_track_searched_by_boxes_keeps_the_same_points():
+    rnd = random.Random(7)
+    x, y, xs, ys = 0.0, 0.0, [], []
+    for _ in range(3001):                               # not a whole number of boxes
+        x, y = x + rnd.uniform(-8, 12), y + rnd.uniform(-10, 10)
+        xs.append(x)
+        ys.append(y)
+    for tol in (2, 10, 50):
+        keep = tracks.keep_indexes(xs, ys, tol)
+        assert keep == _by_looking_at_all(xs, ys, tol) and _strays(xs, ys, keep) <= tol + 1e-6
+
+
+def test_a_long_zigzag_stays_within_the_tolerance():
+    """Half its points are as far off as each other, so which are kept may differ, but none left out may stray."""
+    n = 5000
+    ys = [i * 20.0 for i in range(n)]
+    for xs in ([28.0 * (i % 2) for i in range(n)], [0.01 * i * (i % 2) for i in range(n)]):    # even, and widening
+        for tol in (5, 20, 40):
+            keep = tracks.keep_indexes(xs, ys, tol)
+            assert keep[0] == 0 and keep[-1] == n - 1 and _strays(xs, ys, keep) <= tol + 1e-6
+    assert tracks.keep_indexes([28.0 * (i % 2) for i in range(n)], ys, 40) == [0, n - 1]
+
+
 def test_even_spreads_points_by_distance():
     line = tracks.simplify(walk([(0, 1000), (3000, 0)]), 10)      # 3 points: one short leg, one long one
     out = tracks.even(line, 41)
