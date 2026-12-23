@@ -47,10 +47,16 @@ def maker(kind):
 
 def start(kind, label, args, download_name, page, url, notify=False):
     """Queue a file to be made: args go to its maker (@maker). download_name is what the browser saves it as; page is where its card is, url
-    where it's downloaded. notify: say through ntfy when it's ready or has failed. Returns False when one of this kind is already being made."""
+    where it's downloaded. notify: say through ntfy when it's ready or has failed, or 'failed' for only that. Returns the job's id, or None when
+    one of this kind is already being made: looked for and queued in one transaction, so of two asked for at once one is refused. Commits."""
     from database import get_db
-    return _jobs.enqueue(get_db(), f'download:{kind}', {'label': label, 'page': page, 'url': url, 'name': download_name, 'notify': notify,
-                                                       'make': args}) is not None
+    db = get_db()
+    db.commit()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        return _jobs.enqueue(db, f'download:{kind}', {'label': label, 'page': page, 'url': url, 'name': download_name, 'notify': notify, 'make': args})
+    finally:
+        db.commit()
 
 
 def _make(kind, make, job):
@@ -84,7 +90,7 @@ def _make(kind, make, job):
         raise
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
-    if a.get('notify'):
+    if a.get('notify') is True:
         _notify({**a, 'state': 'ready', 'size': size})
 
 
@@ -147,19 +153,23 @@ def _epoch(iso):
     return datetime.fromisoformat(iso).timestamp() if iso else None
 
 
-def _latest(kind):
+def _latest(kind, job_id=None):
+    """The latest job of this kind, or the one with this id."""
     from database import get_db
-    return _jobs.last(get_db(), f'download:{kind}')
+    if job_id is None:
+        return _jobs.last(get_db(), f'download:{kind}')
+    job = _jobs.get(get_db(), job_id)
+    return job if job and job['kind'] == f'download:{kind}' else None
 
 
 def _public(view):
     return {k: v for k, v in view.items() if k not in ('path', 'name', 'dismissed')}
 
 
-def status(kind):
+def status(kind, job_id=None):
     """{'state': 'none' | 'running' | 'ready' | 'failed', ...} for the page: progress while running, size in bytes (and as size_text) and
-    finished (epoch seconds) when ready."""
-    v = _view(_latest(kind))
+    finished (epoch seconds) when ready. Of the latest one, or the job given."""
+    v = _view(_latest(kind, job_id))
     return _public(v) if v else {'state': 'none'}
 
 
@@ -193,9 +203,9 @@ def dismiss(kind):
     _mark(kind, dismissed=True)
 
 
-def ready(kind):
-    """(path, download name) of the finished file, or None."""
-    v = _view(_latest(kind))
+def ready(kind, job_id=None):
+    """(path, download name) of the finished file, the latest or the job given's, or None."""
+    v = _view(_latest(kind, job_id))
     if not v or v['state'] != 'ready':
         return None
     return v['path'], v['name']

@@ -5,6 +5,7 @@ import math
 import sqlite3
 from types import SimpleNamespace
 
+import fitdecode
 import pytest
 from flask import Flask
 
@@ -54,17 +55,18 @@ def test_gpx_without_hr_has_no_hr_keys():
     assert 'maxHeartrate' not in a and 'maxWatts' not in a
 
 
-# ---------- FIT (fitparse stubbed: tests the field handling, not the binary decoder) ----------
+# ---------- FIT (fitdecode stubbed: tests the field handling, not the binary decoder) ----------
 class _Msg:
+    frame_type = fitdecode.FIT_FRAME_DATA
     def __init__(self, name, **fields):
         self.name = name; self._f = fields
-    def __iter__(self):
-        return iter(SimpleNamespace(name=k, value=v) for k, v in self._f.items())
+    @property
+    def fields(self):
+        return [SimpleNamespace(name=k, value=v) for k, v in self._f.items()]
 
 
 def _fit(monkeypatch, messages):
-    import fitparse
-    monkeypatch.setattr(fitparse, 'FitFile', lambda f, **kw: SimpleNamespace(get_messages=lambda: iter(messages)))
+    monkeypatch.setattr(fitdecode, 'FitReader', lambda f, **kw: iter(messages))
 
 
 def _records(n, **extra):

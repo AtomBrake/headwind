@@ -9,7 +9,7 @@ log = logging.getLogger(__name__)
 
 
 def _utc_iso(dt):
-    """A start time as an ISO string that says it is UTC. FIT timestamps are always UTC and GPX times are UTC by the spec, but fitparse (and gpxpy for
+    """A start time as an ISO string that says it is UTC. FIT timestamps are always UTC and GPX times are UTC by the spec, but _fit_messages (and gpxpy for
     a time without a 'Z') hand them back with no timezone, which the importer would then take for UK local time: an hour early all summer."""
     from datetime import timezone
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
@@ -454,30 +454,53 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
     }
 
 
+def _fit_messages(data: bytes):
+    """(name, {field: value}) for each message of a FIT file that parse_fit reads, in file order. Times are naive UTC: fitdecode's say they're
+    UTC, and _stable_id hashes the text of the start, so with '+00:00' in it every activity saved before would come in again under a new id."""
+    import fitdecode
+    from datetime import datetime, timezone
+
+    def value(v):
+        return v.astimezone(timezone.utc).replace(tzinfo=None) if isinstance(v, datetime) and v.tzinfo else v
+
+    if not data:                                         # fitdecode takes it for a file with no messages
+        raise ValueError('the file is empty')
+    if data[0] > 14 and data[8:12] == b'.FIT':           # a header longer than today's 14 bytes, which FIT allows and fitdecode can't read
+        data = b'\x0e' + data[1:14] + data[data[0]:]
+    # The CRC isn't checked: a file that ends without it (a device that stopped mid-write) holds the whole ride all the same
+    reader = fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED, error_handling=fitdecode.ErrorHandling.RAISE)
+    try:
+        for frame in reader:
+            if frame.frame_type == fitdecode.FIT_FRAME_DATA and frame.name in ('record', 'session', 'lap', 'length'):
+                yield frame.name, {f.name: value(f.value) for f in frame.fields}
+    except fitdecode.FitError:
+        raise
+    except Exception as e:                               # damage it doesn't check for stops it with a bare AssertionError, KeyError or struct.error
+        raise ValueError(f'damaged FIT file ({type(e).__name__}: {e})') from e
+
+
 def parse_fit(data: bytes):
-    from fitparse import FitFile
-    from fitparse.utils import FitEOFError
+    from fitdecode import FitEOFError, FitHeaderError
 
     if data.lstrip()[:2] == b'["':                       # a FIT saved as an escaped string in a Strava export (unescape_ruby_fit)
         data = unescape_ruby_fit(data)
-    # The CRC isn't checked: a file that ends without it (a device that stopped mid-write) holds the whole ride all the same
-    ff = FitFile(io.BytesIO(data), check_crc=False)
     records = []
     session_msg = None
 
     lap_msgs, length_msgs = [], []
     try:
-        for msg in ff.get_messages():
-            if msg.name == 'record':
-                records.append({f.name: f.value for f in msg})
-            elif msg.name == 'session':
-                session_msg = {f.name: f.value for f in msg}
-            elif msg.name == 'lap':
-                lap_msgs.append({f.name: f.value for f in msg})
-            elif msg.name == 'length':
-                length_msgs.append({f.name: f.value for f in msg})
-    except FitEOFError:
-        if not records:                                  # junk from the start: not a FIT file at all
+        for name, fields in _fit_messages(data):
+            if name == 'record':
+                records.append(fields)
+            elif name == 'session':
+                session_msg = fields
+            elif name == 'lap':
+                lap_msgs.append(fields)
+            elif name == 'length':
+                length_msgs.append(fields)
+    except (FitEOFError, FitHeaderError) as e:
+        ended = isinstance(e, FitEOFError) or isinstance(e.__context__, FitEOFError)     # the second: a few stray bytes after the end
+        if not records or not ended:                     # junk from the start: not a FIT file at all; or more after the end that isn't FIT
             raise
         log.warning('parse_fit: the file ends early, after %d records; keeping what came before', len(records))
 

@@ -1,8 +1,27 @@
-# Swapping fitparse for a faster FIT decoder: the evidence
+# The FIT decoder: why fitdecode
 
-Measured 2026-10-19/20 for the TODO entry **Decide whether to swap fitparse for a faster FIT decoder**.
+Headwind read FIT files with fitparse until December 2026, and has read them with [fitdecode](https://github.com/polyvertex/fitdecode) (MIT) since. garmin-fit-sdk is faster still, but its FIT Protocol License isn't an OSI licence, and it brings in device figures that need guarding first (below).
 
-- **Evidence.** Headwind's real `parse_fit`, unchanged, over all 2,315 FIT files of the test export (`~/headwind-local/strava-export.zip`, 403 MB), with each decoder underneath behind a stand-in `fitparse` module; every output field compared with fitparse's. Scripts, timings and the full reports are in `~/headwind-local/fit-decoder-bench/` (README.md says how to run it again). fitparse 1.2.0, fitdecode 0.11.0, garmin-fit-sdk 21.218.0, Python 3.13. The field comparison ran before `_map_sport` took the session's `sub_sport` (the sport fix under Bugs); the sport is checked separately below.
+## The switch (2026-12-23)
+
+`services/parser._fit_messages` is the only place that knows the library. What it takes care of:
+
+- **Times are made naive UTC.** fitdecode's say they're UTC; `_stable_id` hashes the text of the start, so with `+00:00` in it every activity saved from a file would come in again under a new id.
+- **Damaged files.** An empty file is an error (fitdecode takes it for a file with no messages). A file that ends early keeps the points before the end, and so does one with a few stray bytes after it. Damage fitdecode doesn't check for stops it with a bare `AssertionError` or `KeyError`, which becomes an error with a message. A header longer than 14 bytes, which FIT allows, is cut to 14, because fitdecode can't read one.
+- **One kind of damage is no longer read:** a header that gives the data as a few bytes shorter than it is, so that it ends inside the last message. fitparse read on; fitdecode stops, and the file is listed as one that couldn't be read. None of the 2,315 files is like that.
+
+Compared again on that day's `parse_fit`, before and after the switch, over the same 2,315 files (Python 3.13, fitparse 1.2.0, fitdecode 0.11.0; the scripts, `run.py` and `cmp2.py`, are in `~/headwind-local/fit-decoder-bench/2026-12-23/`):
+
+- **Every id is the same, and no file fails** with either. 2,093 files give identical output.
+- **129 files gain lap `strokes`** and nothing else: 94 rides, 24 paddles, 6 open-water swims and 5 pool swims. No page shows a lap's strokes (a pool swim's are its lengths').
+- **93 files get their sport:** 91 HIIT sessions and 2 padel games, which came in as Other (and were named "Other Activity"). fitparse's copy of Garmin's profile is from 2019 and gives their sports as bare numbers. In October all three decoders gave Other, as Headwind had yet to map those names from a FIT file.
+- **Time:** 1,111 s of CPU before, 631 s after (-43%), on a machine busy with other work. Every 40th file (58), twice each on a quieter one: 22.1 and 20.0 s before, 12.4 and 12.2 s after, about 40% less.
+- **Importing again:** the switch makes the next import read every file once more. 65 activities of the Strava export, imported over a copy of real data with each decoder, gave the same 43 offers on the Import page, to the letter, and changed nothing else. The sport isn't one of the things an import offers to change.
+- **Damaged files:** 60 files with 72 variants each (4,320 in all: cut short, bytes changed, zeroed or dropped, wrong sizes, things after the end) failed or were read alike with both, but for the header above and 15 that only fitdecode reads.
+
+## The evidence of October 2026
+
+- **How it was measured.** Headwind's real `parse_fit`, unchanged, over all 2,315 FIT files of the test export (`~/headwind-local/strava-export.zip`, 403 MB), with each decoder underneath behind a stand-in `fitparse` module; every output field compared with fitparse's. Scripts, timings and the full reports are in `~/headwind-local/fit-decoder-bench/` (README.md says how to run it again). fitparse 1.2.0, fitdecode 0.11.0, garmin-fit-sdk 21.218.0, Python 3.13. The field comparison ran before `_map_sport` took the session's `sub_sport` (the sport fix under Bugs); the sport is checked separately below.
   - **Time**, the whole of `parse_fit`: fitparse 657 s (median 0.138 s a file), fitdecode 434 s (0.094 s, −34%), garmin-fit-sdk 314 s (0.067 s, −52%). That's about 4 or 6 minutes off a full import of the export (about 16 minutes today), less than the decoders alone suggest (13.3 / 6.1 / 3.8 s on 40 files), because `parse_fit`'s own work stays. No errors with any of them; two fitparse runs gave identical output.
   - **Activity ids.** Both return UTC-aware datetimes, and `_stable_id` hashes `start.isoformat()`, so swapped in as they are, every FIT activity gets a new id ('+00:00' in the key) and would come in again beside itself. With the times made naive UTC, every id matches.
   - **fitdecode**: 2,186 of 2,315 files identical. The other 129 only gain a lap `strokes` on rides (it resolves `total_cycles` to the `total_strokes` subfield); the activity page only reads strokes for pool lengths. No stream or summary differences.
