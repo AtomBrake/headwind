@@ -60,12 +60,14 @@ ALLOWED_WRITES = {
 DENIED_ENDPOINTS = {
     'ai_page.bulk_analyse', 'friends.feed', 'friends.food_image', 'friends.avatar', 'friends.foods_feed', 'friends.riders_list', 'garmin.sync_activities', 'heatmap.tile_proxy',
     'friends.connect_relay', 'friends.connect_answer', 'friends.challenge_suggestion', 'friends.nudged', 'friends.out_now', 'friends.out_now_friends',
+    'friends.feed_photo', 'activities.friend_photo',
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
     'tasks.index', 'tasks.background', 'tasks.bulk_done', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
     'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.update_check_switch', 'settings.update_dismiss', 'settings.backup_status', 'api_v1.contacts_list', 'api_v1.contacts_safety', 'api_v1.friend_list', 'api_v1.live_share',
     'live_share.page', 'live_share.data', 'setup.wizard',
+    'share_links.page', 'share_links.page_gpx', 'share_links.links', 'share_links.target_gpx',     # share links: none can be made here
     'places.search',        # a typed place name goes to Nominatim (services/place_search.py); the page's own box says it's off here
 }
 # reads checked as safe to show anyone: pages and APIs over the demo's own made-up data. Add a new page here only after looking at what it shows.

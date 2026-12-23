@@ -35,6 +35,8 @@
     <span class="btn btn-secondary" style="opacity:0.3;cursor:default;"><span class="wide-only">Next </span>›</span>
   {% endif %}
   {% set can_route = coords_from_stream and not is_virtual and feature('routes') %}{# a route from its own points, any sport; not a game world's #}
+  {% set can_share = coords_from_stream and not is_virtual and not friend %}{# its line, for anyone with the link (services/share_links.py) #}
+  {% if can_share %}<button class="btn btn-secondary" data-click="openShare()" title="The way it went, on a link anyone can open without Headwind">Share</button>{% endif %}
   {% if coords_from_stream or has_time or original or can_route or source_links or not friend or dups %}
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
@@ -642,7 +644,7 @@
 
 {% if photos or not (demo_mode or friend) %}
 <div class="card" style="margin-top:1rem;" id="photosCard">
-  {% set media = namespace(videos=0) %}{% for p in photos if p.filename.endswith('.mp4') %}{% set media.videos = media.videos + 1 %}{% endfor %}
+  {% set media = namespace(videos=0) %}{% for p in photos if p.isVideo %}{% set media.videos = media.videos + 1 %}{% endfor %}
   <div class="card-title" style="display:flex; align-items:center; gap:0.5rem;">
     <span>Photos{{ ' and videos' if media.videos }}{% if photos %} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">· {{ photos | length }}</span>{% endif %}</span>
     {% if not (demo_mode or friend) %}
@@ -659,14 +661,14 @@
   <div id="photoGrid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:0.5rem;">
     {% for p in photos %}
     <figure style="margin:0; position:relative;" data-pid="{{ p.id }}">
-      {% set is_video = p.filename.endswith('.mp4') %}
-      <a href="{{ url_for('activities.photo', name=p.filename) }}" data-click="openPhoto(this)" data-caption="{{ p.caption or '' }}"{{ ' data-video' if is_video }}>
+      {% set is_video = p.isVideo %}
+      <a href="{{ p.url }}" data-click="openPhoto(this)" data-caption="{{ p.caption or '' }}"{{ ' data-video' if is_video }}>
         {% if is_video %}{# no thumbnail (services/photos.py): the browser shows a frame half a second in #}
-        <video src="{{ url_for('activities.photo', name=p.filename) }}#t=0.5" preload="metadata" muted playsinline aria-label="{{ p.caption or 'Video from this activity' }}"
+        <video src="{{ p.url }}#t=0.5" preload="metadata" muted playsinline aria-label="{{ p.caption or 'Video from this activity' }}"
                style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block; background:var(--overlay);"></video>
         <span class="photo-play" aria-hidden="true">▶</span>
         {% else %}
-        <img src="{{ url_for('activities.photo', name=p.filename[:-4] ~ '_t.jpg') }}" alt="{{ p.caption or 'Photo from this activity' }}" loading="lazy"
+        <img src="{{ p.thumb }}" alt="{{ p.caption or 'Photo from this activity' }}" loading="lazy"{% if friend %} data-error="photoMissing(this)"{% endif %}
              style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block;">
         {% endif %}
       </a>
@@ -709,6 +711,8 @@
 <style>
   #photoGrid .photo-btn { border:none; border-radius:50%; width:24px; height:24px; line-height:24px; padding:0; background:var(--overlay); color:var(--white); cursor:pointer; }
   #photoGrid .photo-earlier, #photoGrid .photo-later { position:absolute; top:calc(50% - 12px); }
+  #photoGrid .photo-missing { display:flex; align-items:center; justify-content:center; aspect-ratio:1; padding:0.5rem; border:1px dashed var(--border); border-radius:6px;
+    color:var(--text-muted); font-size:0.75rem; text-align:center; }
   #photoGrid .photo-play { position:absolute; left:calc(50% - 18px); top:calc(50% - 18px); width:36px; height:36px; line-height:36px; text-align:center;
     border-radius:50%; background:var(--overlay); color:var(--white); font-size:0.9rem; pointer-events:none; }
   #photoGrid figure:has(.photo-caption) .photo-play, #photoGrid figure:has(figcaption) .photo-play { top:calc(50% - 18px - 0.9rem); }
@@ -1064,12 +1068,16 @@
 {% endblock %}
 
 {% block scripts %}
+{% if coords_from_stream and not is_virtual and not friend %}{# can_share, set in another block #}
+{% set share_kind, share_id, share_name = 'activity', activity.id, '' %}{# not its own name, which often says when and with whom #}
+{% include '_share.html' %}
+{% endif %}
 <script type="application/json" id="rideData">{{ {'id': activity.id, 'canEdit': not (demo_mode or friend),
   'coords': coords, 'alt': alt_raw, 'time': time_raw, 'dist': dist_raw, 'distance': activity.distance or 0,
   'coordsFromStream': coords_from_stream | default(false), 'zwiftWorld': zwift_world,
   'windDir': activity.weatherWindDir, 'windKph': activity.weatherWindKph, 'charts': charts, 'chartAxes': chart_axes, 'pauses': chart_pauses,
   'sensors': {'series': phone_sensors.series, 'track': phone_sensors.track or [], 'pocket': phone_sensors.mount == 'pocket'} if phone_sensors else none,
-  'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photo_pins,
+  'matchedUrl': url_for('matched.card', rid=activity.id), 'photos': photos,
   'trackColour': track_colour, 'withTracks': with_tracks} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/activity.js') }}"></script>
 {% endblock %}

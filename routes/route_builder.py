@@ -40,22 +40,6 @@ def _build_gpx(name, waypoints, elevations):
     return '\n'.join(lines)
 
 
-def _track_gpx(name, track):
-    """A route that follows a line as a GPX <trk>, with the heights it came with: nothing to look up."""
-    lines = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<gpx version="1.1" creator="Headwind" xmlns="http://www.topografix.com/GPX/1/1">',
-        f'  <metadata><name>{_html.escape(name)}</name></metadata>',
-        '  <trk>',
-        f'    <name>{_html.escape(name)}</name>',
-        '    <trkseg>',
-    ]
-    for lat, lng, ele in track:
-        lines.append(f'      <trkpt lat="{lat}" lon="{lng}">' + (f'<ele>{ele:.1f}</ele>' if ele is not None else '') + '</trkpt>')
-    lines += ['    </trkseg>', '  </trk>', '</gpx>']
-    return '\n'.join(lines)
-
-
 def _gpx_response(name, gpx):
     safe = name.replace(' ', '_').replace('"', '')
     return Response(gpx, mimetype='application/gpx+xml', headers={'Content-Disposition': f'attachment; filename="{safe}.gpx"'})
@@ -219,7 +203,7 @@ def export_saved(route_id):
     if not row:
         abort(404)
     if row['track']:
-        return _gpx_response(row['name'], _track_gpx(row['name'], json.loads(row['track'])))
+        return _gpx_response(row['name'], planned_routes.track_gpx(row['name'], [json.loads(row['track'])]))
     waypoints = json.loads(row['waypoints'] or '[]')
     elevations = _fetch_elevation_m(waypoints)
     return _gpx_response(row['name'], _build_gpx(row['name'], waypoints, elevations))

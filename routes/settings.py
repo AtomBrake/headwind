@@ -212,7 +212,7 @@ def index():
     from services import activity_export, backup, downloads, garmin, originals, tasks
     kept_n, kept_bytes = originals.usage(get_db())           # the activities' original files, said on the Backup card
     last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
-    from services import contacts, favourites, features, mail, notify, periods, privacy_zones, whose
+    from services import contacts, favourites, features, mail, notify, periods, privacy_zones, share_links, whose
     rid = whose.rider_id()
     email_cfg = mail.config(get_db(), row=s)
     return render_template('settings.html', terrain=_terrain_state(s), s=s, openai_models=OPENAI_MODELS, zones=tz.names(), server_zone=tz.server_zone_name(),
@@ -232,6 +232,7 @@ def index():
                            safety_after=contacts.safety_after_min(get_db(), rid) if rid else contacts.SAFETY_DEFAULT_MIN,
                            safety_choices=contacts.SAFETY_CHOICES,
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
+                           shared_links=share_links.listing(get_db()),
                            feature_groups=features.groups(), features_set=features.stored(rid),
                            period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
                            mqtt_prefix=_mqtt_prefix_form(s),
