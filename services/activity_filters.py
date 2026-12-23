@@ -1,9 +1,9 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
-(power, heart rate, cadence, a GPS track), indoors or out, where it came from, uplift days, climbs checked against the map, who it was done with,
-and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, check=sport&why=garmin, check=auto&why=distance, climb=map, sort=distance,
+(power, heart rate, cadence, a GPS track), indoors or out, its Zwift world, where it came from, uplift days, climbs checked against the map, who it was done with,
+and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, world=watopia, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, check=sport&why=garmin, check=auto&why=distance, climb=map, sort=distance,
 page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
 paged list rather than the history tree of years and months, which only ever runs newest first."""
-from services import checks, sanity, sports, together
+from services import checks, sanity, sports, together, tracks, zwift
 from services.checks import auto
 from services.sport_filter import speed_sql
 
@@ -65,15 +65,46 @@ OLD_ARGS = {('climb', 'check'): ('check', 'climb'), ('uplift', 'maybe'): ('check
 _UPLIFT_BAR = 'uplift'
 
 
+# The Zwift world (services/zwift.py). Here rather than there: zwift.py is code that reads files (services/reimport.READER_MODULES), so any
+# change to it makes the next import read every file again.
+def world_case(t='t'):
+    """zwift.world_of as SQL on ActivityTrack t: the slug of the first world whose box, SLACK wider, holds the track's; NULL for none or no track."""
+    whens = []
+    for w in zwift.WORLDS:
+        s, n, west, east = w['box']
+        whens.append(f"WHEN {t}.minLat >= {s - zwift.SLACK!r} AND {t}.maxLat <= {n + zwift.SLACK!r} AND {t}.minLng >= {west - zwift.SLACK!r} "
+                     f"AND {t}.maxLng <= {east + zwift.SLACK!r} THEN '{w['slug']}'")
+    return f"CASE {' '.join(whens)} END"
+
+
+def world_sql(slug):
+    """SQL on Activity a: a virtual ride or run in this world (a slug of zwift.WORLDS), as its page has it. A real ride in London never is."""
+    return (f"({sports.virtual_sql('a.sportType')} AND EXISTS (SELECT 1 FROM ActivityTrack t WHERE t.activityId = a.id "
+            f"AND {world_case()} = '{zwift.BY_SLUG[slug]['slug']}'))")
+
+
+def worlds_been_in(db, where='1', params=()):
+    """[(slug, name)] of the worlds the virtual activities matching where (SQL on Activity a) were in, by name: the world= choices. Virtual
+    activities that have arrived since the tracks were last summarised are summarised first, so a new one counts straight away."""
+    virtual = sports.virtual_sql('a.sportType')
+    tracks.fill(db, where=virtual)
+    found = {r[0] for r in db.execute(f'SELECT DISTINCT {world_case()} FROM Activity a JOIN ActivityTrack t ON t.activityId = a.id '
+                                      f'WHERE {where} AND {virtual}', list(params))}
+    return sorted(((w['slug'], w['name']) for w in zwift.WORLDS if w['slug'] in found), key=lambda w: w[1])
+
+
 class ActivityFilters:
     data_choices, place_choices, source_choices, uplift_choices, check_choices, climb_choices, sort_choices = \
         DATA, PLACES, SOURCES, UPLIFT, CHECK, CLIMB, SORTS
 
-    def __init__(self, args, people=()):
-        """people: [(rider id, name)] the list's activities were done with (services/together.people), each a with= choice."""
+    def __init__(self, args, people=(), worlds=()):
+        """people: [(rider id, name)] the list's activities were done with (services/together.people), each a with= choice.
+        worlds: [(slug, name)] the Zwift worlds they were in (worlds_been_in), each a world= choice; any other is no filter."""
+        self.world_choices = tuple((slug, name, world_sql(slug)) for slug, name in worlds)
         self.with_choices = WITH + tuple((str(rid), name, together.with_sql(rid)) for rid, name in people)
         self.data = {k: args.get(k) for k, _, _ in DATA if args.get(k) in ('1', '0')}
         self.place = args.get('place') if args.get('place') in dict((k, l) for k, l, _ in PLACES) else ''
+        self.world = args.get('world') if args.get('world') in dict((k, l) for k, l, _ in self.world_choices) else ''
         self.source = args.get('source') if args.get('source') in dict((k, l) for k, l, _ in SOURCES) else ''
         self.uplift = args.get('uplift') if args.get('uplift') in dict((k, l) for k, l, _ in UPLIFT) else ''
         self.check = args.get('check') if args.get('check') in dict((k, l) for k, l, _ in CHECK) else ''
@@ -97,7 +128,7 @@ class ActivityFilters:
     @property
     def on(self):
         """How many of the filters here are on (the sort aside): the "More filters" count."""
-        return len(self.data) + bool(self.place) + bool(self.source) + bool(self.uplift) + bool(self.check) + bool(self.climb) + bool(self.with_)
+        return len(self.data) + sum(map(bool, (self.place, self.world, self.source, self.uplift, self.check, self.climb, self.with_)))
 
     @property
     def flat(self):
@@ -110,7 +141,7 @@ class ActivityFilters:
         conds += [sql for k, _, sql in PLACES if k == self.place] + [sql for k, _, sql in SOURCES if k == self.source]
         conds += [sql for k, _, sql in UPLIFT if k == self.uplift] + [sql for k, _, sql in CHECK if k == self.check]
         conds += [sql for k, _, sql in self.why_choices if k == self.why] + [sql for k, _, sql in CLIMB if k == self.climb]
-        conds += [sql for k, _, sql in self.with_choices if k == self.with_]
+        conds += [sql for k, _, sql in self.with_choices if k == self.with_] + [sql for k, _, sql in self.world_choices if k == self.world]
         return conds
 
     @property
@@ -125,6 +156,6 @@ class ActivityFilters:
 
     def args(self):
         """The query args that keep these filters and the order on links (not the page)."""
-        return list(self.data.items()) + [(k, v) for k, v in (('place', self.place), ('source', self.source), ('uplift', self.uplift), ('check', self.check),
-                                                                ('why', self.why), ('climb', self.climb), ('with', self.with_)) if v] + \
+        return list(self.data.items()) + [(k, v) for k, v in (('place', self.place), ('world', self.world), ('source', self.source), ('uplift', self.uplift),
+                                                                ('check', self.check), ('why', self.why), ('climb', self.climb), ('with', self.with_)) if v] + \
             ([('sort', self.sort)] if self.sort != 'newest' else [])

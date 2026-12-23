@@ -59,6 +59,15 @@
           {% for key, label, _ in af.place_choices %}<option value="{{ key }}" {{ 'selected' if af.place == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
+      {% if af.world_choices %}{# the Zwift worlds these activities were in (services/activity_filters.worlds_been_in) #}
+      <div class="form-group-sm">
+        <label for="f-world">Zwift world</label>
+        <select name="world" id="f-world">
+          <option value="">Any</option>
+          {% for key, label, _ in af.world_choices %}<option value="{{ key }}" {{ 'selected' if af.world == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
       <div class="form-group-sm">
         <label for="f-source">From</label>
         <select name="source" id="f-source">
