@@ -1,5 +1,6 @@
 """The phone API the iPhone and Watch apps use beyond recording rides: every sport in the Overview, sessions with no track (strength, a pool swim),
 Apple Health's daily figures, photos, and the Watch's own token."""
+import json
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 
@@ -9,6 +10,7 @@ import database
 from services import sports, tz
 from services import streams as _streams
 from tests.page_data import page_data
+from tests.friend_code import spend
 
 
 class _NoThread:
@@ -275,6 +277,34 @@ def test_apple_health_fills_the_recovery_page(phone):
     assert body.count('<tr>') == 3 and '39' in body, 'a day with only an HRV is listed'
 
 
+def test_recovery_draws_a_days_chart_only_from_a_watch_still_worn(phone):
+    """A few minutes' readings weeks ago, from a Garmin since put away, drew a heart-rate chart above Apple Health's, beside an empty Body Battery."""
+    today = tz.today()
+    ago = lambda n: (today - timedelta(days=n)).isoformat()
+    worn = lambda n, value: json.dumps([[i * 600_000, value] for i in range(n)])          # a reading every 10 minutes
+
+    def garmin(day, hr=None, bb=None):
+        with phone.app_.app_context():
+            db = database.get_db()
+            db.execute('INSERT OR REPLACE INTO GarminDaily (date, hrStream, bodyBatteryStream) VALUES (?,?,?)', [day, hr, bb])
+            db.commit()
+
+    def shown():
+        page = phone.web.get('/recovery').get_data(as_text=True)
+        data = json.loads(page.split('id="recoveryData">')[1].split('</script>')[0])
+        return ('id="hrIntradayChart"' in page, 'id="bbIntradayChart"' in page), [v[0][1] if v else None for v in (data['hrIntraday'], data['bbIntraday'])]
+
+    post_health(phone, [{'date': ago(0), 'metric': 'resting_hr', 'value': 52}])
+    garmin(ago(20), worn(100, 61), worn(100, 41))
+    assert shown() == ((False, False), [None, None]), 'too long ago'
+    garmin(ago(0), worn(3, 72))
+    assert shown() == ((False, False), [None, None]), 'a few minutes today'
+    garmin(ago(1), worn(100, 62))
+    assert shown() == ((True, False), [62, None]), 'the last full day, with no empty Body Battery card'
+    garmin(ago(2), worn(100, 63), worn(100, 43))
+    assert shown() == ((True, True), [62, 43]), 'each chart has its own latest day'
+
+
 def test_forgetting_apple_health(phone):
     d = tz.today().isoformat()
     post_health(phone, [{'date': d, 'metric': 'steps', 'value': 9000}, {'date': d, 'metric': 'weight_kg', 'value': 80}])
@@ -515,7 +545,9 @@ def test_the_app_makes_a_friend_code_for_its_own_address(phone):
     assert r.status_code == 201
     made = r.get_json()
     assert made['link'] == 'headwind://friend?c=' + made['code']
-    assert feed_tokens.parse_share_code(made['code']) == ('https://h.example', made['token'])
+    assert feed_tokens.read_code(made['code'])[:2] == ('https://h.example', None)
+    assert made['token'] == '' and made['expires_in'] == 900        # the key an app from before one-time codes can't do without
+    made = spend(phone, made)
     with phone.app_.app_context():
         row = feed_tokens.lookup(made['token'])
         assert (row['name'], row['shareActivities'], row['shareFoods'], row['sinceDate']) == ('Sam', 1, 0, '2026-01-01')

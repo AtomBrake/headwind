@@ -7,7 +7,8 @@ clientId: it is found by the id it was given from its client_id (workouts.track_
 
 What it goes through depends on what it is: a ride with a track, the single-file import (best efforts, segments, PRs, the bike, Home Assistant);
 another sport with a track, services/workouts (best times, foot segments, weather, calories); a session with no track, services/manual_activity.
-Each ends in the same check for the same session from another source (services/duplicates.resolve)."""
+Each ends in the same check for the same session from another source (services/duplicates.resolve). An upload with a track whose client_id was
+stored without one is a route that reached Apple Health late: the track goes on the activity already here (services/late_track.py)."""
 import logging
 import os
 import re
@@ -43,30 +44,43 @@ def _old_ids(rider_id, client_id):
 
 
 def find(db, rider_id, client_id):
-    """Where an upload with this client_id went: {'id': its own id, 'stands': the live activity that stands for it (its own, or the one it was
-    set aside behind), or None when it's deleted}, or None when it was never sent."""
+    """Where an upload with this client_id went: {'id': its own id, 'where': 'live', 'parked' (set aside behind another recording), 'discarded' (set
+    aside, then thrown away) or 'deleted', 'stands': the live activity that stands for it (its own, or the one it was set aside behind), or None
+    when that's deleted}, or None when it was never sent."""
     from services import duplicates
     duplicates.ensure_schema(db)
     row = db.execute('SELECT id FROM Activity WHERE riderId=? AND clientId=?', [rider_id, client_id]).fetchone()
     if row:
-        return {'id': row['id'], 'stands': row['id']}
+        return {'id': row['id'], 'where': 'live', 'stands': row['id']}
     old = _old_ids(rider_id, client_id)
     marks = ','.join('?' * len(old))
     row = db.execute(f'SELECT id FROM Activity WHERE riderId=? AND id IN ({marks})', [rider_id, *old]).fetchone()
     if row:
-        return {'id': row['id'], 'stands': row['id']}
-    d = db.execute(f"""SELECT id, primaryId, status FROM ActivityDuplicate WHERE riderId=? AND status IN ('parked', 'deleted')
-                       AND (id IN ({marks}) OR json_extract(rowJson, '$.clientId')=?) ORDER BY status='deleted' LIMIT 1""",
+        return {'id': row['id'], 'where': 'live', 'stands': row['id']}
+    d = db.execute(f"""SELECT id, primaryId, status FROM ActivityDuplicate WHERE riderId=? AND status IN ('parked', 'discarded', 'deleted')
+                       AND (id IN ({marks}) OR json_extract(rowJson, '$.clientId')=?)
+                       ORDER BY CASE status WHEN 'parked' THEN 0 WHEN 'discarded' THEN 1 ELSE 2 END LIMIT 1""",
                    [rider_id, *old, client_id]).fetchone()
     if not d:
         return None
-    live = d['status'] == 'parked' and db.execute('SELECT 1 FROM Activity WHERE id=?', [d['primaryId']]).fetchone()
-    return {'id': d['id'], 'stands': d['primaryId'] if live else None}
+    live = d['status'] != 'deleted' and db.execute('SELECT 1 FROM Activity WHERE id=?', [d['primaryId']]).fetchone()
+    return {'id': d['id'], 'where': d['status'], 'stands': d['primaryId'] if live else None}
+
+
+def _late(db, rider_id, client_id, had):
+    """Whether an upload with a track is a late route for one stored without: it was a session with no track (by its id, which outlives its data
+    in the bin), or what's kept of it has none."""
+    from services import late_track, manual_activity
+    if had['id'] in (manual_activity.session_id(rider_id, client_id, True), manual_activity.session_id(rider_id, client_id, False)):
+        return True
+    row = db.execute('SELECT rowJson, streams FROM ActivityDuplicate WHERE id=?', [had['id']]).fetchone()
+    from services import streams
+    return bool(row) and row['rowJson'] != '{}' and not late_track.has_track(streams.together(row['rowJson'], row['streams']).get('streams'))
 
 
 def known(db, rider_id, client_ids):
-    """Which of these client ids the server has: live, set aside behind another recording, or deleted (an automatic sync mustn't bring a
-    deleted one back). Those uploaded before clientId was kept are found by their old ids."""
+    """Which of these client ids the server has: live, set aside behind another recording (discarded since or not), or deleted (an automatic
+    sync mustn't bring a deleted one back). Those uploaded before clientId was kept are found by their old ids."""
     from services import duplicates
     duplicates.ensure_schema(db)
     ids = list(dict.fromkeys(c for c in map(clean_id, client_ids) if c))[:MAX_KNOWN]
@@ -82,7 +96,7 @@ def known(db, rider_id, client_ids):
     if by_old:
         marks = ','.join('?' * len(by_old))
         for r in db.execute(f"""SELECT id FROM Activity WHERE riderId=? AND id IN ({marks})
-                                UNION SELECT id FROM ActivityDuplicate WHERE riderId=? AND status IN ('parked', 'deleted') AND id IN ({marks})""",
+                                UNION SELECT id FROM ActivityDuplicate WHERE riderId=? AND status IN ('parked', 'discarded', 'deleted') AND id IN ({marks})""",
                             [rider_id, *by_old, rider_id, *by_old]):
             have.add(by_old[r[0]])
     return [c for c in ids if c in have]
@@ -111,16 +125,22 @@ def receive(db, rider_id, client_id=None, source=None, gpx=None, filename=None, 
     fields (manual_activity.create's: start, duration_s, distance_m, elev_m, calories, avg_hr, notes). The sport decides whether a track is a ride,
     or the file's own sport when none is given; `bike_id` is one of the rider's, already checked. Returns
     {status 'created'|'exists', created, kind, id (the activity that stands for it), via 'ride'|'track'|'session' (None when it was sent
-    before), duplicate, ...}: created is False when it was here already or was set aside behind another recording of the same session.
-    Raises Refused. Commits."""
+    before), duplicate, ...}: created is False when it was here already or was set aside behind another recording of the same session, and
+    track_added is True when it was here without a track and this one was put on it. Raises Refused. Commits."""
     client_id = clean_id(client_id)
     sport = canonical(sport) if sport else None
     if client_id:
         had = find(db, rider_id, client_id)
         if had and had['stands']:                      # sent before: a retry after a lost reply, or a sync going over the same workouts again
+            added = _add_track(db, rider_id, client_id, source, gpx, filename, calories) if gpx is not None else None
+            if added:
+                return _reply(db, added['id'], False, None, added['duplicate'], track_added=True)
+            had = find(db, rider_id, client_id) or had
             remember(db, had['id'], client_id)
             db.commit()
-            return _reply(db, had['stands'], False, None)
+            return _reply(db, had['stands'] or had['id'], False, None)
+        if had and gpx is not None and _late(db, rider_id, client_id, had):
+            return _reply(db, had['id'], False, None)   # deleted since it was sent without its route: a sync mustn't bring it back
     if gpx is None:
         return _session(db, rider_id, client_id, source, sport, name, bike_id, session or {})
     if _no_time(gpx):
@@ -130,6 +150,17 @@ def receive(db, rider_id, client_id=None, source=None, gpx=None, filename=None, 
     if ride:
         return _ride(db, rider_id, client_id, source, gpx, filename, bike_id)
     return _track(db, rider_id, client_id, source, gpx, sport, name, calories, steps)
+
+
+def _add_track(db, rider_id, client_id, source, gpx, filename, calories):
+    """services/late_track.add for a recording sent again, or None when it has no track to add (_no_time) or the activity has one."""
+    from services import late_track
+    if _no_time(gpx):
+        return None
+    try:
+        return late_track.add(db, rider_id, client_id, gpx, source, filename, calories)
+    except ValueError as e:
+        raise Refused(str(e))
 
 
 def _no_time(data):

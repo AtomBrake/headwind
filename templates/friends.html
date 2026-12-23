@@ -57,6 +57,8 @@
   .fr-new-token > div { flex:1 1 18rem; min-width:0; display:flex; flex-direction:column; gap:0.6rem; font-size:0.85rem; }
   .fr-copy { display:flex; align-items:center; gap:0.75rem; }
   .fr-copy code { background:var(--field-bg); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.9rem; font-size:0.8rem; flex:1; min-width:0; word-break:break-all; }
+  .fr-copy + .fr-copy { margin-top:0.5rem; }
+  .fr-new-token p { margin:0 0 0.5rem; }
   .fr-new-token details { font-size:0.8rem; }
   .fr-new-token details .fr-copy { margin-top:0.5rem; }
   .fr-new-token .flash { margin:0; }
@@ -208,7 +210,7 @@
   <div class="card-title">Who Can Read Your Feed</div>
   <p class="fr-intro">
     Give each friend their own code, so you can choose what they see and revoke one person without touching the others.
-    It holds your address and a token for them, and is shown once — lose it and make a new one.
+    A code works once, for 15 minutes, and is shown once: if it runs out or gets lost, make a new one from the list below.
   </p>
   <p class="hint fr-intro">
     {% if outside_address %}Codes connect to <code>{{ outside_address }}</code>. <a href="{{ url_for('settings.index') }}#address">Change in Settings</a>
@@ -242,27 +244,38 @@
   </form>
 
   <div id="new-token" class="fr-new-token" style="display:none;">
-    <img id="new-token-qr" alt="QR code for your friend">
+    <img id="new-token-qr" class="fr-live-code" alt="QR code for your friend">
     <div>
-      <div>Code for <b id="new-token-name"></b> — send it now, it won't be shown again. They scan the QR code with the Headwind
+      <div class="fr-live-code">Code for <b id="new-token-name"></b> — send it now, it won't be shown again. They scan the QR code with the Headwind
         app on their iPhone, or paste the code into Friends → Add a Friend on their Headwind.</div>
-      <div class="fr-copy">
+      <div class="fr-copy fr-live-code">
         <code id="new-token-code"></code>
         <button type="button" class="btn btn-secondary" data-click="copyFrom('new-token-code', this)">Copy</button>
       </div>
+      <div class="fr-live-code">It works once, until <b id="new-token-expires"></b> (<span id="new-token-left"></span>).</div>
+      <div id="new-token-over" class="flash flash-warning" role="status" hidden>This code has run out.</div>
+      <div id="new-token-again" hidden><button type="button" class="btn btn-primary" data-click="renewShown()">New code</button></div>
       <div>It shares <b id="new-token-shares"></b>.</div>
-      <div class="hint">It connects to <code id="new-token-url"></code>. Anyone with the code can read what it shares, so send it privately.</div>
+      <div class="hint fr-live-code">It connects to <code id="new-token-url"></code>. Send it privately: until it's used, whoever has it can use it.
+        If your friend is told it has been used and it wasn't by them, revoke it in the list below.</div>
       <div id="new-token-warn" class="flash flash-warning" hidden>
         That address only works on your home network, so your friend's Headwind won't reach it. Set the https address you reach Headwind on
         from outside under <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a>, and make a new code.
       </div>
-      <details>
-        <summary>Their Headwind doesn't take codes? Send the address and token instead</summary>
+      <details id="new-token-old">
+        <summary>Their Headwind says it isn't a friend code?</summary>
+        <p class="hint">Theirs is an older version, which can't use a one-time code. It's best they update it, then use a new code. If they can't,
+          you can send your address and a feed token instead. Anyone who sees the token can read what it shares until you revoke it.</p>
+        <button type="button" id="new-token-plain" class="btn btn-secondary btn-sm" data-click="showPlainToken()">Make a token instead</button>
+      </details>
+      <div id="new-token-plain-box" hidden>
+        <p>Your address and the token, for <b>Friends → Add a Friend</b> on their Headwind. It won't be shown again, and works until you revoke it.
+          The code no longer works.</p>
         <div class="fr-copy"><code id="new-token-addr"></code>
           <button type="button" class="btn btn-secondary btn-sm" data-click="copyFrom('new-token-addr', this)">Copy</button></div>
         <div class="fr-copy"><code id="new-token-value"></code>
           <button type="button" class="btn btn-secondary btn-sm" data-click="copyFrom('new-token-value', this)">Copy</button></div>
-      </details>
+      </div>
       <div><button type="button" class="btn btn-secondary" data-click="location.reload()">Done</button></div>
     </div>
   </div>
@@ -295,9 +308,13 @@
         <td class="name">{{ t.name }}</td>
         <td class="muted" data-label="Shares">{% if t.paused and not t.revokedAt %}Nothing: paused{% else %}{{ shared | join(', ') if shared else 'Nothing' }}{% endif %}</td>
         <td class="muted" data-label="Activities" data-sort="{{ t.sinceDate or '' }}">{% if t.sinceDate or t.untilDate %}{{ t.sinceDate or 'start' }} – {{ t.untilDate or 'now' }}{% else %}All{% endif %}</td>
-        <td class="muted" data-label="Last used" data-sort="{{ t.lastUsedAt or '' }}">{% if t.revokedAt %}Revoked {{ t.revokedAt | fmt_date }}{% elif t.pending %}Waiting for them to answer your request to link: it reads nothing until they say yes{% elif t.lastUsedAt %}{{ t.lastUsedAt | fmt_when }}{% else %}Never{% endif %}</td>
+        <td class="muted" data-label="Last used" data-sort="{{ t.lastUsedAt or '' }}">{% if t.revokedAt %}Revoked {{ t.revokedAt | fmt_date }}{% elif t.code == 'waiting' %}<span data-code-secs="{{ t.code_secs }}">Not used yet: the code works until {{ t.code_until }}</span>{% elif t.code == 'expired' %}The code ran out before it was used{% elif t.code == 'taken' %}Never: the code was used, and nothing has been read yet{% elif t.pending %}Waiting for them to answer your request to link: it reads nothing until they say yes{% elif t.lastUsedAt %}{{ t.lastUsedAt | fmt_when }}{% else %}Never{% endif %}</td>
         <td class="act">
           {% if not t.revokedAt %}
+          {% if t.code %}
+          <button type="button" class="btn btn-secondary btn-sm" data-name="{{ t.name }}" data-click="renewCode({{ t.id }}, this)"
+                  title="A new code for {{ t.name }}, sharing the same. The last one stops working">New code</button>
+          {% endif %}
           <button type="button" class="btn btn-secondary btn-sm" aria-expanded="false" data-click="toggleEdit(this, 'edit-{{ t.id }}')">Edit</button>
           <form method="POST" action="{{ url_for('friends.revoke_token', tid=t.id) }}"
                 data-confirm="Revoke {{ t.name }}'s token? Their instance stops syncing from you.">
@@ -365,7 +382,7 @@
 <!-- Add a friend -->
 <div class="card fr-card">
   <div class="card-title">Add a Friend</div>
-  <p class="fr-intro">Ask your friend for a code: they make one for you under Who Can Read Your Feed on their Headwind.</p>
+  <p class="fr-intro">Ask your friend for a code: they make one for you under Who Can Read Your Feed on their Headwind. It works once, for 15 minutes.</p>
 
   <!-- Step 1: connect, with a code or with the address and token -->
   <div class="fr-grid fr-code">
@@ -392,6 +409,7 @@
         style="display:none; margin-top:1.25rem; padding-top:1.25rem; border-top:1px solid var(--border);">
     <input type="hidden" name="url" id="form-url">
     <input type="hidden" name="token" id="form-token">
+    <input type="hidden" name="code" id="form-code">
     <div class="fr-grid fr-connect">
       <label class="fr-field">Athlete
         <select name="riderName" id="rider-select"></select>

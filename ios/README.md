@@ -183,12 +183,20 @@ looks through that history again, since HealthKit hides what it may not share ra
   with `ah_<uuid>` as their client id. A route under a minute or 100 m long counts as none: some apps save one stale
   location with a workout, and the workout goes up timed with Health's duration, distance, calories and heart rate instead. Before reading a batch's routes and heart rate, the phone asks the server which of
   those ids it has (`POST /api/v1/activities/known`) and leaves them out, so a look back through years of workouts sends only
-  the new ones. One deleted on the server counts as had, so a sync doesn't bring it back. Headwind's own (the Watch saves every workout to Health) are left out, and so are
+  the new ones. One that went up without a route is the exception, below. One deleted on the server counts as had, so a sync doesn't bring it back. Headwind's own (the Watch saves every workout to Health) are left out, and so are
   sports Headwind doesn't have (an elliptical, say). A workout deleted in Health isn't deleted on the server: the server's
   copy may be the one it kept of several. Settings shows what the last look found, by app, and what became of each. It
   warns when the server refuses one, and when a look through all your history finds no other app's workouts: HealthKit
   hides data it isn't allowed to share without saying so, so that usually means Workouts is off for Headwind in the
   Health app.
+- An app has to save a workout before its route, so a workout can be sent before its route is there. New routes are observed as
+  workouts are, with background delivery asked for; Apple's documentation doesn't say whether routes can wake an app, so where
+  they don't, the next sync finds them, whatever started it. Each sync looks at the workouts that ended in the last 30 days
+  (`HealthSync.routeWindow`), other apps' and outdoor sports' only (`worthARouteCheck`). For those Apple Health now has a route for,
+  it asks the server which it has without a track (`no_track` in `/activities/known`, api 15) and sends those again with the route,
+  under the same client id; the server adds the track to the activity it has (`services/late_track.py`). One the server has a track
+  for, or that was deleted there, is remembered as settled and not looked at again. A look through all the history (after going
+  further back, say) does the same for every workout in it, once. With an older server nothing is sent again.
 - **Remove Apple Health data from Headwind** deletes the daily figures and weigh-ins on the server and stops sending.
 
 ## iPhone Duo and other screen sizes
@@ -301,7 +309,7 @@ xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -destination 'p
 The unit tests cover pairing links, decoding, formatting, and the recording maths: distance, moving time, GPS-jump
 rejection, climbing, pauses, GPX output (with power and cadence), journal recovery (timed sessions too), where each sport
 uploads to (by the server's `api`), the Watch's ids, the Watch map's thinned track (corners and turns kept, under 2,000 points
-after six hours), Apple Health's sleep merging, and the Bluetooth sensors: GATT parsing, counters wrapping, 3 s power,
+after six hours), Apple Health's sleep merging and which workouts are looked at again for a late route, and the Bluetooth sensors: GATT parsing, counters wrapping, 3 s power,
 combining sensors, distance by sensor and a timed session's samples. The decoding tests use JSON captured from a real
 server in `HeadwindTests/Fixtures/`. If an endpoint's shape changes, refresh those files and the tests show what
 the app no longer understands.

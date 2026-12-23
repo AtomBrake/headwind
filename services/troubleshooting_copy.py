@@ -449,6 +449,8 @@ def strip(db, no_gps=False, no_streams=False):
     for t, label in (('FeedToken', 'Token'), ('DeviceToken', 'Phone')):      # hashes only, but a name says whose
         if t in tables:
             db.execute(f"UPDATE {t} SET name='{label} ' || id, tokenHash='removed-' || id")
+            if 'inviteHash' in _cols(db, t):
+                db.execute(f'UPDATE {t} SET inviteHash=NULL')
     # the addresses of failed sign-ins, where a rider was a moment ago, the people their live links go to, their privacy zones (home), and the
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
     # suggested changes (friends' segments, services/suggestions.py), who invited whom to a challenge (services/challenge_invites.py),

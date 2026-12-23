@@ -11,6 +11,7 @@ from flask import Flask
 import database
 from services import contacts, feed_tokens, live, live_share
 from tests.test_live_share import HOME, _contact, _email_on, _run_jobs, phone, start     # noqa: F401  (phone: a fixture)
+from tests.friend_code import spend
 
 _THREAD = threading.Thread     # the phone fixture stops the app's background threads by replacing this everywhere: /friends/out-now needs it
 AWAY = (51.6, -0.1)            # 11 km north of HOME: nowhere near the start or a privacy zone
@@ -280,7 +281,7 @@ def test_the_tick_on_the_friends_page(phone):
         av = credentials.auth_version()
     with web.session_transaction() as s:
         s['logged_in'], s['av'] = True, av
-    made = web.post('/friends/tokens', data={'name': 'Sam', 'shareActivities': '1'}).get_json()
+    made = spend(web, web.post('/friends/tokens', data={'name': 'Sam', 'shareActivities': '1'}).get_json())
     with phone.app_.app_context():
         assert feed_tokens.lookup(made['token'])['shareOutNow'] == 0                 # off unless ticked
     web.post(f"/friends/tokens/{made['id']}", data={'shareActivities': '1', 'shareOutNow': '1'})
@@ -374,5 +375,6 @@ def test_a_code_made_in_the_app_can_share_out_now(phone):
     off = phone.post('/api/v1/friends/tokens', json={'name': 'Sam', 'server_url': 'https://h.example'}, headers=phone.H).get_json()
     on = phone.post('/api/v1/friends/tokens', json={'name': 'Alex', 'out_now': True, 'server_url': 'https://h.example'},
                     headers=phone.H).get_json()
+    off, on = spend(phone, off), spend(phone, on)
     with phone.app_.app_context():
         assert feed_tokens.lookup(off['token'])['shareOutNow'] == 0 and feed_tokens.lookup(on['token'])['shareOutNow'] == 1

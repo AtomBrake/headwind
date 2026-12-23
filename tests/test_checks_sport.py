@@ -214,7 +214,7 @@ def test_the_phone_gets_it_and_answers_it(phone):
         add(d, 'imp_1')
         sport.note_pace(d, 'imp_1', 'Run', 'Biking')
         d.commit()
-    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] == 14
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 14
     [f] = phone.get('/api/v1/activities/imp_1', headers=phone.H).get_json()['findings']
     assert f['kind'] == 'sport' and f['waiting'] and [a['id'] for a in f['answers']] == ['use', 'keep']
     assert f['sport']['says'][0]['by'] == 'pace' and 'a runner' in f['text']

@@ -51,7 +51,8 @@ _lock = threading.Lock()
 _keys = {}              # key file path -> Fernet
 _warned = set()
 _described = {}         # id(cursor.description) -> (description, indexes of secret columns)
-_memory_key = Fernet(Fernet.generate_key())   # an in-memory database's: it goes when the process does, and so does the database
+_MEMORY_BYTES = Fernet.generate_key()
+_memory_key = Fernet(_MEMORY_BYTES)           # an in-memory database's: it goes when the process does, and so does the database
 
 
 def _key_path(db_path):
@@ -247,6 +248,23 @@ def unseal(value):
     if not value or not value.startswith(PREFIX):
         return value
     return _open(value, _db_path(), 'Garmin token file')
+
+
+def derive(purpose, text):
+    """A secret worked out from this server's key and text, the same each time, for a purpose of its own: nobody without the key can make it, and
+    it tells nothing of the key. A random one when there's no usable key."""
+    import hashlib
+    import hmac
+    import secrets
+    path = _db_path()
+    if _fernet(path, create=True) is None:
+        return secrets.token_hex(32)
+    if not path or path == ':memory:':
+        key = _MEMORY_BYTES
+    else:
+        with open(_key_path(path), 'rb') as fh:
+            key = fh.read().strip()
+    return hmac.new(key, f'{purpose}\n{text}'.encode(), hashlib.sha256).hexdigest()
 
 
 def key_path():

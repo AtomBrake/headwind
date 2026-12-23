@@ -3,6 +3,7 @@ import os
 import pytest
 
 from services import tz
+from tests.shared_setup import _made_once, pytest_configure  # noqa: F401  (a fixture and a hook: pytest finds them here)
 
 # Warn about text opened without encoding= (pytest.ini turns that into an error). Python reads this only as it starts, so setting it here
 # reaches the -n auto workers, not this process: for a run without -n, set it in the environment (CI does).
