@@ -227,6 +227,7 @@
         <label class="check"><input type="checkbox" name="shareSegments" value="1" checked> Segments</label>
         <label class="check"><input type="checkbox" name="shareFoods" value="1" checked> Foods</label>
         <label class="check" title="While you're sharing a live tracking link, their Friends page says you're out, with the link"><input type="checkbox" name="shareOutNow" value="1"> Out now</label>
+        <label class="check" title="The photos on the activities they can see. Never one inside your privacy zones, nor videos"><input type="checkbox" name="sharePhotos" value="1"> Photos</label>
       </div>
     </div>
     <label class="fr-field">Activities from <input name="sinceDate" type="date"></label>
@@ -271,6 +272,8 @@
     Activities of every sport are shared: rides, runs, walks, swims and the rest.
     <b>Out now</b>, off until you tick it: while you're sharing a live tracking link, that friend's Friends page says you're out, with the
     sport, when you started and the link, so they can follow you on the map (Headwind 1.0 on; an older one shows nothing).
+    <b>Photos</b>, off until you tick it too, shows them the photos on the activities they can see. Never one inside your privacy zones, nor
+    videos; one with no place or time, as from a Strava export, is sent, since Headwind can't tell where it was taken. The pictures stay on your Headwind.
     Narrowing what a token shares takes those activities off your friend's instance at their next sync (from 0.7.6; an older version keeps
     what it already pulled). Revoking a token stops their syncs, and what they already pulled stays on their instance.
   </p>
@@ -287,6 +290,7 @@
       {% if t.shareSegments %}{% set _ = shared.append('Segments') %}{% endif %}
       {% if t.shareFoods %}{% set _ = shared.append('Foods') %}{% endif %}
       {% if t.shareOutNow %}{% set _ = shared.append('Out now') %}{% endif %}
+      {% if t.sharePhotos and t.shareActivities %}{% set _ = shared.append('Photos') %}{% endif %}
       <tr{% if t.revokedAt %} class="revoked"{% endif %}>
         <td class="name">{{ t.name }}</td>
         <td class="muted" data-label="Shares">{% if t.paused and not t.revokedAt %}Nothing: paused{% else %}{{ shared | join(', ') if shared else 'Nothing' }}{% endif %}</td>
@@ -310,6 +314,7 @@
             {% if t.shareActivities %}{% set _ = what.append('your activities') %}{% endif %}
             {% if t.shareSegments %}{% set _ = what.append('segments') %}{% endif %}
             {% if t.shareFoods %}{% set _ = what.append('foods') %}{% endif %}
+            {% if t.sharePhotos and t.shareActivities %}{% set _ = what.append('the photos on your activities') %}{% endif %}
             <p><b>Paused: this code shares nothing.</b> It shared another athlete who lived in this Headwind, or nobody, and not you. Each
               Headwind is one person's now, so a code shares your activities or nothing: rather than start showing yours to {{ t.name }},
               it was paused. Their Headwind keeps what it already has and gets nothing new.</p>
@@ -335,6 +340,7 @@
                 <label class="check"><input type="checkbox" name="shareSegments" value="1" {% if t.shareSegments %}checked{% endif %}> Segments</label>
                 <label class="check"><input type="checkbox" name="shareFoods" value="1" {% if t.shareFoods %}checked{% endif %}> Foods</label>
                 <label class="check" title="While you're sharing a live tracking link, their Friends page says you're out, with the link"><input type="checkbox" name="shareOutNow" value="1" {% if t.shareOutNow %}checked{% endif %}> Out now</label>
+                <label class="check" title="The photos on the activities they can see. Never one inside your privacy zones, nor videos"><input type="checkbox" name="sharePhotos" value="1" {% if t.sharePhotos %}checked{% endif %}> Photos</label>
               </div>
             </div>
             <label class="fr-field">Activities from <input type="date" name="sinceDate" value="{{ t.sinceDate or '' }}"></label>

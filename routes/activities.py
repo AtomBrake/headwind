@@ -347,9 +347,13 @@ def detail(rid):
     uplift_page = None if friend else _uplift.page(get_db(), activity, streams)
     if uplift_page:                                     # asked in To check while it waits: the card further down is for the rest
         uplift_page['waiting'] = any(f['kind'] == 'uplift' for f in checks_page['open'])
-    photo_rows = _photos.for_activity(get_db(), activity['id'])
+    if friend:
+        from services import friend_photos
+        photo_pins = _friend_photo_pins(activity['id'], friend_photos.for_activity(get_db(), activity['id']))
+    else:
+        photo_pins = _photo_pins(_photos.for_activity(get_db(), activity['id']))
     can_crop = not friend and _can_crop(activity, streams)
-    return render_template('activity.html', can_crop=can_crop, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_rows, photo_pins=_photo_pins(photo_rows), photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
+    return render_template('activity.html', can_crop=can_crop, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_pins, photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,
@@ -460,6 +464,31 @@ def _photo_pins(rows):
     return out
 
 
+def _friend_photo_pins(rid, rows):
+    """_photo_pins for a friend's activity: each picture comes through friend_photo."""
+    return [{'id': p['id'], 'url': url_for('activities.friend_photo', rid=rid, pid=p['id'], size='full'),
+             'thumb': url_for('activities.friend_photo', rid=rid, pid=p['id']), 'isVideo': False, 'caption': p['caption'] or '',
+             'lat': p['lat'], 'lng': p['lng'], 'placedBy': None} for p in rows]
+
+
+@bp.route('/<rid>/friend-photo/<int:pid>')
+def friend_photo(rid, pid):
+    """A photo on a friend's activity, fetched from their Headwind as it's asked for and never kept (services/friend_photos.py): the
+    thumbnail, or ?size=full. 404 for one they don't list, or no longer share; 502 when their Headwind can't be reached."""
+    from flask import Response
+    from services import friend_photos, friend_rides
+    db = get_db()
+    friend = friend_rides.friend_of(db, rid)
+    if not friend or not db.execute('SELECT 1 FROM FriendPhoto WHERE activityId=? AND photoId=?', [rid, pid]).fetchone():
+        abort(404)
+    try:
+        data = friend_photos.fetch(friend, pid, full=request.args.get('size') == 'full')
+    except friend_photos.Unavailable as e:
+        log.info('Photo %s of "%s" not shown: %s', pid, friend['name'], e)
+        return Response('Not available', status=404 if e.gone else 502, mimetype='text/plain', headers={'Cache-Control': 'no-store'})
+    return Response(data, mimetype='image/jpeg', headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 @bp.route('/photo/<name>')
 def photo(name):
     from services import photos
@@ -486,6 +515,9 @@ def add_photos(rid):
         except ValueError as e:
             heic = f.filename.lower().endswith(('.heic', '.heif'))
             failed.append(f"{f.filename}: {'HEIC pictures cannot be read yet; save it as a JPEG first' if heic else e}")
+    if added:
+        from services import friend_photos
+        friend_photos.changed(db)
     db.commit()
     if added:
         flash(f"Added {added} photo{'' if added == 1 else 's'}.", 'success')
@@ -498,7 +530,9 @@ def add_photos(rid):
 def delete_photo(rid, pid):
     from services import photos
     db = get_db()
-    photos.delete(db, pid, rid, current_app.config['DATABASE'])
+    if photos.delete(db, pid, rid, current_app.config['DATABASE']):
+        from services import friend_photos
+        friend_photos.changed(db)
     db.commit()
     return redirect(url_for('activities.detail', rid=rid) + '#photosCard')
 

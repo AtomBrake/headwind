@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 
-from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, stream_with_context, url_for
+from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, stream_with_context, url_for
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,47 @@ def avatar():
                     headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
+def _shared_where(db, scope, owner_id, only=None):
+    """(condition, params) on Activity for what this code can see: the owner's, inside its dates (inclusive), and not one whose start hasn't
+    happened. Only for a code that shares activities. only: one activity's id."""
+    where, args = ['riderId=?'], [owner_id]
+    if only is not None:
+        where.append('id=?')
+        args.append(only)
+    if scope['sinceDate']:
+        where.append('substr(startDateLocal, 1, 10) >= ?')
+        args.append(scope['sinceDate'])
+    if scope['untilDate']:
+        where.append('substr(startDateLocal, 1, 10) <= ?')
+        args.append(scope['untilDate'])
+    # A start that hasn't happened (a device clock that was wrong: the 2106 dates) would top every list of theirs until then. Held back
+    # from the manifest too, so a friend who has it deletes it; once set_start fixes it, its updatedAt is new and it goes out.
+    held, held_args = sanity.not_future_sql(db, ' AND '.join(where), args)
+    return ' AND '.join(where + [held]), args + held_args
+
+
+@bp.route('/api/feed-photo/<int:pid>')
+def feed_photo(pid):
+    """A photo the feed's 'photos' lines list (services/friend_photos.py): its thumbnail, or with ?size=full the full-size picture. Asked
+    afresh each time: 403 for a wrong or revoked code, one that's paused, or one that doesn't share photos or activities; 404 for a photo that
+    isn't there, isn't on an activity this code can see, is in a privacy zone, or is a video, all alike, so an id says nothing."""
+    from services import friend_photos, photos
+    scope = _feed_token()
+    if scope['paused'] or not scope['shareActivities'] or not scope['sharePhotos']:
+        abort(403)
+    db, owner = get_db(), _owner()
+    aid = friend_photos.activity_of(db, pid)
+    if owner is None or aid is None:
+        abort(404)
+    name = friend_photos.shared(db, owner['id'], pid, *_shared_where(db, scope, owner['id'], only=aid))
+    if not name:
+        abort(404)
+    resp = send_from_directory(photos.photo_dir(current_app.config['DATABASE']),
+                               name if request.args.get('size') == 'full' else photos.thumb_name(name), mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
 def _segment_lines(db, zones, known):
     """(id, version, line) of each segment a code that shares segments sends: ours, not private, not here only for a race, not one that starts or
     ends in a privacy zone, and of a family the friend's Headwind knows. The version is a hash of the line, so it changes when anything a
@@ -157,6 +198,8 @@ def feed():
     before that, gets every segment line at every sync. Either way a friend whose feed arrived whole knows every segment shared with it, and
     drops one that no longer is (services/segment_sources.forget_unsent). Only the ride and on-foot ones, unless the friend lists the
     families it knows (?families=ride,foot,swim,...): a Headwind from before there were more would take any other for a ride segment.
+    A friend that asks ?photos=1 with the manifest also gets, for a code that shares photos, a 'photos' line for each of those activities that
+    has any (services/friend_photos.py); the pictures are at /api/feed-photo/<id>. One on a version before that doesn't ask.
     """
     scope = dict(_feed_token())
     owner = _owner()
@@ -211,34 +254,27 @@ def feed():
             for line in challenge_invites.feed_lines(db, scope['id']):
                 yield json.dumps(line) + '\n'
 
-        where, args = ['riderId=?'], [owner_id]
-        if scope['sinceDate']:
-            where.append('substr(startDateLocal, 1, 10) >= ?')
-            args.append(scope['sinceDate'])
-        if scope['untilDate']:
-            where.append('substr(startDateLocal, 1, 10) <= ?')
-            args.append(scope['untilDate'])
         if share_rides:
-            # A start that hasn't happened (a device clock that was wrong: the 2106 dates) would top every list of theirs until then. Held back
-            # from the manifest too, so a friend who has it deletes it; once set_start fixes it, its updatedAt is new and it goes out.
-            held, held_args = sanity.not_future_sql(db, ' AND '.join(where), args)
-            where.append(held)
-            args.extend(held_args)
+            where, args = _shared_where(db, scope, owner_id)
 
         if manifest:
             # Rides no longer shared (Activities unticked): an empty manifest, so they go
-            rides = db.execute(f"SELECT id, COALESCE(updatedAt, createdAt, '') FROM Activity WHERE {' AND '.join(where)}", args).fetchall() \
+            rides = db.execute(f"SELECT id, COALESCE(updatedAt, createdAt, '') FROM Activity WHERE {where}", args).fetchall() \
                 if share_rides else []
             line = {'type': 'manifest', 'rides': [[r[0], r[1]] for r in rides]}
             if seg_manifest:                    # an empty list when the code doesn't share segments, so they go
                 line['segments'] = [[sid, v] for sid, v, _ in _segment_lines(db, zones, known)] if scope['shareSegments'] else []
             yield json.dumps(line) + '\n'
+            if share_rides and scope['sharePhotos'] and request.args.get('photos') == '1':
+                from services import friend_photos
+                for line in friend_photos.feed_lines(db, zones, where, args):
+                    yield json.dumps(line) + '\n'
         elif share_rides:
             if ids is not None:
-                where.append('id IN ({})'.format(','.join('?' * len(ids)) or "''"))
+                where += ' AND id IN ({})'.format(','.join('?' * len(ids)) or "''")
                 args.extend(ids)
             elif since:
-                where.append('startDateLocal > ?')
+                where += ' AND startDateLocal > ?'
                 args.append(since)
             cur = db.execute(f'''
                 SELECT id, name, type, sportType, startDate, startDateLocal, timezone, distance, movingTime,
@@ -249,7 +285,7 @@ def feed():
                        weatherHumidity, weatherRainMm, weatherCode, weatherSummary, weatherWindRel, steps, elevationSource,
                        COALESCE(updatedAt, createdAt, '') AS updatedAt,
                        (SELECT json_array(t.minLat, t.maxLat, t.minLng, t.maxLng, t.cells) FROM ActivityTrack t WHERE t.activityId = Activity.id) AS _box
-                FROM Activity WHERE {' AND '.join(where)} ORDER BY startDateLocal DESC
+                FROM Activity WHERE {where} ORDER BY startDateLocal DESC
             ''', args)
             for row in cur:
                 d = dict(row)
@@ -928,6 +964,7 @@ class _Pull:
         self.invites = None      # rids of the friends they invite to our challenges, None when it doesn't say (services/challenge_invites.py)
         self.passing = set()     # rids of our requests to join a challenge that they pass on to its starter
         self.complete = False    # the feed said 'end'
+        self.photos = {}         # their activity's id -> its photos, every one they share (services/friend_photos.py)
         self.avatar = _UNSENT    # the version of their picture the meta line sent (services/friend_avatars.py), None for none
         self.owner = owner_rider_id()   # whose a challenge invitation is: the instance's owner until each user has their own friends (release G)
 
@@ -1048,6 +1085,12 @@ def _read_feed(db, pull, resp):
                     pull.seg_manifest = {r[0]: r[1] for r in obj['segments'] if isinstance(r, list) and len(r) == 2
                                          and isinstance(r[0], int) and not isinstance(r[0], bool)}
 
+            elif t == 'photos':
+                from services import friend_photos
+                got = friend_photos.listed(obj)
+                if got:
+                    pull.photos[got[0]] = got[1]
+
             elif t == 'end':
                 pull.complete = True
 
@@ -1156,7 +1199,7 @@ def _do_ride_sync(friend_id):
     rider = ['rider=' + urllib.parse.quote(friend['riderName'])] if friend['riderName'] else []
     # What a friend before 0.7.6 reads (it ignores manifest=1): trimmed to the date so we don't miss rides added on the same day as last sync
     since = ['since=' + friend['lastSynced'][:10]] if friend['lastSynced'] else []
-    resp, err = _open_feed(friend, rider + since + ['manifest=1', 'segments=manifest', 'families=' + ','.join(sports.SEGMENT_FAMILIES)])
+    resp, err = _open_feed(friend, rider + since + ['manifest=1', 'segments=manifest', 'photos=1', 'families=' + ','.join(sports.SEGMENT_FAMILIES)])
     if err:
         return 0, err
 
@@ -1217,6 +1260,11 @@ def _do_ride_sync(friend_id):
         if want and not err:                    # the segments stopped part-way: the rides wait for the next sync too
             log.info('Friends sync: fetching %d new or changed activities from "%s"', len(want), pull.name)
             err = _fetch(db, pull, friend, want, lambda ids: rider + ['ids=' + ','.join(urllib.parse.quote(i, safe='') for i in ids)])
+        # Every photo they share, whatever became of the activities just fetched. None from a friend whose code from them doesn't share photos, or
+        # whose Headwind is from before them: none here either.
+        from services import friend_photos
+        friend_photos.store(db, friend_id, pull.rider_id, pull.photos)
+        db.commit()
 
     log.info('Friends sync: received %d activities (%d new, %d changed), %d segments from "%s"',
              len(pull.rides), pull.new, pull.changed, pull.segments, pull.name)

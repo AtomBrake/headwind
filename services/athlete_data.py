@@ -58,6 +58,7 @@ OWNED = {
     'ActivityCrop': (_ACT, _BIN),                    # the whole recording of an activity cropped here, for its undo (services/crop.py)
     'ActivityPhoto': (_ACT, _BIN),
     'ActivityOriginal': (_ACT, _BIN),                # the file it came in (services/originals.py)
+    'FriendPhoto': (_ACT,),                          # the photos on a friend's activity, listed (services/friend_photos.py)
     'BestEffort': (_ACT,),
     'BestEffortKm': (_ACT,),
     'SportEffort': (_ACT,),
@@ -118,6 +119,7 @@ OWNED = {
     'LiveShare': _by(),
     'LivePoint': (_of('shareId', 'LiveShare'),),
     'LiveReading': _by(),
+    'SharedLink': _by(),                             # links to a route or an activity's track (services/share_links.py)
     'Contact': _by(),
     'ContactSend': (Link('riderId'), _of('contactId', 'Contact')),
     'ContactSettings': _by(),                        # how long stopped before a safety alert (services/contacts.py)

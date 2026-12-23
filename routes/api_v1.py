@@ -1147,6 +1147,8 @@ def add_photo(rid):
                     source_key=_photo_key(rid, request.form.get('client_id')), position=photos.next_position(db, rid))
     except ValueError as e:
         return jsonify({'error': str(e)}), 413 if len(data) > photos.MAX_BYTES else 422
+    from services import friend_photos
+    friend_photos.changed(db)
     db.commit()
     return jsonify({'photos': _photo_list(rid)}), 201
 
@@ -1164,6 +1166,9 @@ def remove_photo(rid, pid):
         return jsonify({'error': 'not found'}), 404
     db = get_db()
     gone = photos.delete(db, pid, rid, current_app.config['DATABASE'])
+    if gone:
+        from services import friend_photos
+        friend_photos.changed(db)
     db.commit()
     return jsonify({'deleted': gone, 'photos': _photo_list(rid)}), (200 if gone else 404)
 
@@ -1400,7 +1405,7 @@ def watch_token():
 @bp.route('/friends/tokens', methods=['POST'])
 def friend_token():
     """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), out_now (false when
-    left out: whether it's told the owner is out now, with their live link), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
+    left out: whether it's told the owner is out now, with their live link), photos (false when left out: the photos on those activities), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
     the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the token once, with its share code and the headwind://friend
     link for the app to show as a QR code."""
     from routes.friends import new_token, share_url
@@ -1412,7 +1417,8 @@ def friend_token():
     if not url.startswith(('https://', 'http://')):
         url = share_url()
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
-             'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True}
+             'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True,
+             'sharePhotos': d.get('photos') is True}
     return jsonify(new_token(name, scope, url)), 201
 
 
