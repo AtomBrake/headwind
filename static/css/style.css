@@ -553,6 +553,18 @@ body {
              font-size: 0.8125rem; color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .link-chip:hover { border-color: var(--accent); background: var(--hover-tint); }
 
+/* The Share dialog on a route's and an activity's page (templates/_share.html) */
+.share-dialog { width: min(30rem, calc(100vw - 2rem)); max-height: 90vh; overflow: auto; margin: auto; padding: 1.25rem; color: var(--text);
+                background: var(--card-bg); border: 1px solid var(--border); border-radius: 0.75rem; }
+.share-dialog::backdrop { background: var(--overlay); }
+.share-dialog h2 { margin: 0 0 0.5rem; font-size: 1.0625rem; }
+.share-dialog h3 { margin: 1.25rem 0 0.25rem; font-size: 0.875rem; }
+.share-dialog > .hint { margin: 0 0 0.75rem; }
+.share-dialog [hidden] { display: none; }
+.share-link { padding: 0.6rem 0; border-top: 1px solid var(--divider); }
+.share-link:first-child { border-top: none; }
+.share-link input { margin: 0.35rem 0 0.5rem; }
+
 /* ── Forms ───────────────────────────────────────────── */
 /* One layout (docs/UI.md): each field is a .form-group, its label above, the field, then a .hint. Several fields side by side go in a
    .form-grid (a <label> wrapping its field works there too), a box and its words in a .check, the buttons last in .form-actions, and an

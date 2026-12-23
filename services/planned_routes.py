@@ -8,6 +8,7 @@ its own heights. Editing one turns it into waypoints (as_waypoints), as a new ro
 Each route belongs to a rider and says where it came from (source: planner, gpx, activity, strava, garmin; sourceId the activity's id or the
 Garmin course's). Saving the same rider's route again with the same points keeps the one already here, whatever either is called (save), so a
 Strava export imported twice, a GPX file chosen twice or a route renamed since makes no copies."""
+import html
 import json
 import math
 
@@ -149,17 +150,41 @@ def save(db, rider_id, name, *, track=None, waypoints=None, source='planner', so
     return cur.lastrowid, True
 
 
-def from_activity(db, activity_id, rider_id):
-    """A route from an activity's own points (its streams, not the track summary cut to a few hundred) for rider_id: (id, created), or None
-    when it has no GPS track. Does not commit."""
+def activity_track(db, activity_id):
+    """An activity's own points (its streams, not the track summary cut to a few hundred) as clean() gives them; [] without a GPS track."""
     from services import streams as _streams
-    row = db.execute('SELECT name, sportType FROM Activity WHERE id=?', [activity_id]).fetchone()
-    if not row:
-        return None
     s = _streams.load(db, activity_id) or {}
     latlng = (s.get('latlng') or {}).get('data') or []
     alt = (s.get('altitude') or {}).get('data') or []
-    track = clean([[p[0], p[1], alt[i] if i < len(alt) else None] for i, p in enumerate(latlng) if p and len(p) >= 2])
+    return clean([[p[0], p[1], alt[i] if i < len(alt) else None] for i, p in enumerate(latlng) if p and len(p) >= 2])
+
+
+def track_gpx(name, pieces):
+    """Lines that follow on ([[[lat, lng, ele], ...], ...]) as one GPX <trk>, a <trkseg> each, with the heights they came with. No times."""
+    name = html.escape(name)
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<gpx version="1.1" creator="Headwind" xmlns="http://www.topografix.com/GPX/1/1">',
+        f'  <metadata><name>{name}</name></metadata>',
+        '  <trk>',
+        f'    <name>{name}</name>',
+    ]
+    for piece in pieces:
+        lines.append('    <trkseg>')
+        for lat, lng, ele in piece:
+            lines.append(f'      <trkpt lat="{lat}" lon="{lng}">' + (f'<ele>{ele:.1f}</ele>' if ele is not None else '') + '</trkpt>')
+        lines.append('    </trkseg>')
+    lines += ['  </trk>', '</gpx>']
+    return '\n'.join(lines)
+
+
+def from_activity(db, activity_id, rider_id):
+    """A route from an activity's own points (its streams, not the track summary cut to a few hundred) for rider_id: (id, created), or None
+    when it has no GPS track. Does not commit."""
+    row = db.execute('SELECT name, sportType FROM Activity WHERE id=?', [activity_id]).fetchone()
+    if not row:
+        return None
+    track = activity_track(db, activity_id)
     if len(track) < 2:
         return None
     return save(db, rider_id, row['name'] or row['sportType'] or 'Route', track=track, source='activity', source_id=str(activity_id),

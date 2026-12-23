@@ -451,9 +451,10 @@ def strip(db, no_gps=False, no_streams=False):
             db.execute(f"UPDATE {t} SET name='{label} ' || id, tokenHash='removed-' || id")
     # the addresses of failed sign-ins, where a rider was a moment ago, the people their live links go to, their privacy zones (home), and the
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
-    # suggested changes (friends' segments, services/suggestions.py), and who invited whom to a challenge (services/challenge_invites.py)
+    # suggested changes (friends' segments, services/suggestions.py), who invited whom to a challenge (services/challenge_invites.py),
+    # and share links (services/share_links.py)
     for t in ('SignInFail', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
-              'ChallengeSuggestion', 'ChallengeInvitation'):
+              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
     _without_friends(db, tables)

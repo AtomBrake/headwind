@@ -50,14 +50,15 @@ def _course_id(got):
 def gpx(row):
     """The route as a GPX track: its own line, or its waypoints joined up, with heights looked up as the GPX export does."""
     import json
-    from routes.route_builder import _fetch_elevation_m, _track_gpx
+    from routes.route_builder import _fetch_elevation_m
+    from services.planned_routes import track_gpx
     if row['track']:
         track = json.loads(row['track'])
     else:
         wps = json.loads(row['waypoints'] or '[]')
         eles = _fetch_elevation_m(wps)
         track = [[w['lat'], w['lng'], eles[i] if i < len(eles) else None] for i, w in enumerate(wps)]
-    return _track_gpx(row['name'], track)
+    return track_gpx(row['name'], [track])
 
 
 def _file_name(name):

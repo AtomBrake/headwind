@@ -2146,7 +2146,10 @@ def _step_54(db):
 
 
 def _step_55(db):
-    """PLACEHOLDER, never to be merged: 55 is SharedLink's, on the branch route-share-links."""
+    """SharedLink, the links to a route or an activity's track that anyone can open (services/share_links.py). An older Headwind ignores it, and
+    the links don't open there."""
+    from services import share_links
+    share_links.ensure_schema(db)
 
 
 def _step_56(db):

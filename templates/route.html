@@ -30,6 +30,7 @@
 {% block topbar_actions %}
   <button class="btn btn-secondary" data-click="startRename()">Rename</button>
   <a class="btn btn-secondary" href="{{ url_for('route_builder.export_saved', route_id=r.id) }}" title="Download as a GPX file">GPX</a>
+  <button class="btn btn-secondary" data-click="openShare()" title="A link anyone can open, without Headwind">Share</button>
   {% if garmin_on and r.source != 'garmin' %}
   <button class="btn btn-secondary" id="garminSend" data-click="sendGarmin(this)"
           title="{{ 'Replace the course on Garmin Connect with the route as it is now' if r.garminCourseId else 'Make the route a course on Garmin Connect' }}">Send to Garmin</button>
@@ -76,6 +77,8 @@
 {% endblock %}
 
 {% block scripts %}
+{% set share_kind, share_id, share_name = 'route', r.id, r.name %}
+{% include '_share.html' %}
 <script type="application/json" id="routeData">{{ {'id': r.id, 'name': r.name, 'lat': page.lat, 'lng': page.lng} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/route.js') }}"></script>
 {% endblock %}
