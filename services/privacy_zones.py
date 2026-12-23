@@ -8,7 +8,7 @@ made, and kept, so a new radius doesn't give a second circle to compare with the
 
 Where it's applied, each with the rider whose activity or link it is:
   - a friend's feed (routes/friends.feed): the streams (every stream's samples at the positions inside, so they stay in step), the start
-    point, and segments that start or end inside;
+    point, segments that start or end inside, and photos taken inside, both the listing and the picture (services/friend_photos.hidden);
   - a live tracking link (services/live_share.view), besides the start of its own track and the ends of the route it follows: its track,
     position and route (Hider.pieces);
   - the tracks sent to Home Assistant (services/mqtt._ride_route_payloads, services/run_stats.payloads);

@@ -2,7 +2,8 @@
 
 A token is shown once when it's made and stored only as a SHA-256 hash (as phone tokens are, services/device_auth.py). Each one
 says what it may read: activities, segments, foods, and an optional date window (inclusive, on the activity's local start date); and whether
-it's told the owner is out now, with the live tracking link they're sharing (shareOutNow, database step 34, off until ticked). Whose
+it's told the owner is out now, with the live tracking link they're sharing (shareOutNow, database step 34, off until ticked); and whether it
+gets the photos on the activities it can see (sharePhotos, database step 56, off until ticked: services/friend_photos.py). Whose
 activities is always the owner's: each Headwind is one person's. The single shared token from before (Settings.feedToken) becomes one row
 that shares everything, so friends already linked keep syncing until it's revoked.
 
@@ -65,7 +66,8 @@ def ensure_schema(db):
             pending       INTEGER NOT NULL DEFAULT 0,    -- 1: made for a link request not answered yet (services/connect.py); reads nothing
             paused        INTEGER NOT NULL DEFAULT 0,    -- 1: shares nothing, but answers (database step 28): see the docstring
             shareOutNow   INTEGER NOT NULL DEFAULT 0,    -- 1: told the owner is out now, with their live link (database step 34)
-            friendId      INTEGER                        -- the Friend who holds it, once their feed has shown it (tie; database step 52)
+            friendId      INTEGER,                       -- the Friend who holds it, once their feed has shown it (tie; database step 52)
+            sharePhotos   INTEGER NOT NULL DEFAULT 0     -- 1: the photos on the activities it can see (database step 56)
         )
     ''')
     if not vault.present(db, 'Settings', ['feedToken']):       # dropped once moved (database._drop_dead_secrets)
@@ -89,7 +91,8 @@ def _scope(form):
     since, until = _date(form.get('sinceDate')), _date(form.get('untilDate'))
     if since and until and since > until:
         since, until = until, since
-    return [1 if form.get(k) else 0 for k in ('shareActivities', 'shareSegments', 'shareFoods')] + [since, until, 1 if form.get('shareOutNow') else 0]
+    return [1 if form.get(k) else 0 for k in ('shareActivities', 'shareSegments', 'shareFoods')] + [since, until, 1 if form.get('shareOutNow') else 0,
+                                                                                                 1 if form.get('sharePhotos') else 0]
 
 
 def create(name, form, pending=False, commit=True):
@@ -97,7 +100,7 @@ def create(name, form, pending=False, commit=True):
     token = PREFIX + secrets.token_urlsafe(32)
     db = get_db()
     cur = db.execute('INSERT INTO FeedToken (name, tokenHash, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, shareOutNow, '
-                     'pending) VALUES (?,?,?,?,?,?,?,?,?)', [(name or 'Friend').strip()[:60] or 'Friend', _hash(token)] + _scope(form) + [1 if pending else 0])
+                     'sharePhotos, pending) VALUES (?,?,?,?,?,?,?,?,?,?)', [(name or 'Friend').strip()[:60] or 'Friend', _hash(token)] + _scope(form) + [1 if pending else 0])
     if commit:
         db.commit()
     return token, cur.lastrowid
@@ -117,7 +120,7 @@ def discard(db, token_id, unused=False):
 
 def update(token_id, form):
     db = get_db()
-    db.execute('UPDATE FeedToken SET shareActivities=?, shareSegments=?, shareFoods=?, sinceDate=?, untilDate=?, shareOutNow=? WHERE id=?',
+    db.execute('UPDATE FeedToken SET shareActivities=?, shareSegments=?, shareFoods=?, sinceDate=?, untilDate=?, shareOutNow=?, sharePhotos=? WHERE id=?',
                _scope(form) + [token_id])
     db.commit()
 
@@ -138,7 +141,7 @@ def revoke(token_id):
 def tokens():
     """Every token, the revoked ones last."""
     return [dict(r) for r in query_db(
-        'SELECT id, name, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, shareOutNow, createdAt, lastUsedAt, revokedAt, '
+        'SELECT id, name, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, shareOutNow, sharePhotos, createdAt, lastUsedAt, revokedAt, '
         'pending, paused FROM FeedToken ORDER BY revokedAt IS NOT NULL, id DESC')]
 
 

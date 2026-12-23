@@ -72,6 +72,17 @@ function showPhoto(pid) {
   var a = document.querySelector('#photoGrid figure[data-pid="' + pid + '"] a');
   if (a) openPhoto(a);
 }
+// A friend's photo their Headwind doesn't give (it's off, or they've just deleted the photo or stopped sharing it): said on its tile, and no pin
+function photoMissing(img) {
+  var a = img.closest('a'), pid = img.closest('figure').getAttribute('data-pid');
+  var tile = document.createElement('div');
+  tile.className = 'photo-missing';
+  tile.textContent = 'Not available now';
+  a.replaceWith(tile);
+  var p = _photoById(Number(pid));
+  if (p) p.lat = p.lng = null;                          // the map may not be drawn yet
+  if (_photoPins[pid]) { _photoLayer.removeLayer(_photoPins[pid]); delete _photoPins[pid]; }
+}
 function addPhotos(input) {
   if (!input.files.length) return;
   input.closest('label').firstChild.textContent = 'Adding…';
@@ -146,6 +157,9 @@ var _photoLayer = null, _photoPins = {}, _placing = null;
 function _photoById(pid) {
   return (PAGE.photos || []).filter(function (p) { return p.id === pid; })[0];
 }
+document.querySelectorAll('#photoGrid img[data-error]').forEach(function (img) {       // one that failed before this script was here to hear it
+  if (img.complete && !img.naturalWidth) photoMissing(img);
+});
 function _pinPhoto(p) {
   if (_photoPins[p.id]) { _photoLayer.removeLayer(_photoPins[p.id]); delete _photoPins[p.id]; }
   if (p.lat == null || p.lng == null) return;

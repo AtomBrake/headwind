@@ -967,6 +967,8 @@ def _every_start(db):
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.together import ensure_schema as _together_schema
     _together_schema(db)                                # activities done together: their triggers on Activity and ActivityStream
+    from services.friend_photos import ensure_schema as _friend_photos_schema
+    _friend_photos_schema(db)                           # the photos on friends' activities: its trigger on Activity
     from services import checks as _checks
     _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity and ActivityStream too
     _checks.prune(db)                                   # ... and the rows of activities gone for good
@@ -2143,6 +2145,20 @@ def _step_54(db):
                 db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
 
 
+def _step_55(db):
+    """PLACEHOLDER, never to be merged: 55 is SharedLink's, on the branch route-share-links."""
+
+
+def _step_56(db):
+    """Photos for friends (services/friend_photos.py): FeedToken.sharePhotos, whether a feed code gets the photos on the activities it can see,
+    off for every code there is until it's ticked; and FriendPhoto, the photos friends share with us, listed. An older Headwind ignores both."""
+    from services import feed_tokens, friend_photos
+    feed_tokens.ensure_schema(db)
+    if 'sharePhotos' not in {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}:
+        db.execute('ALTER TABLE FeedToken ADD COLUMN sharePhotos INTEGER NOT NULL DEFAULT 0')
+    friend_photos.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2240,6 +2256,8 @@ STEPS = (
     (_step_52, False),
     (_step_53, False),
     (_step_54, False),
+    (_step_55, False),
+    (_step_56, False),
 )
 LATEST = len(STEPS)
 
