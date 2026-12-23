@@ -77,7 +77,7 @@
   POST /api/v1/health/days  Apple Health's daily figures from the iPhone (JSON {days: [{date, metric, value}]}), GET /api/v1/health what's stored,
                             DELETE /api/v1/health forgets it all (services/health.py)
   POST /api/v1/devices/watch   a token of its own for the phone's Apple Watch (services/device_auth.create_child)
-  POST /api/v1/friends/tokens  a feed token for a friend, with its share code (services/feed_tokens.py), for the app to show as a QR code;
+  POST /api/v1/friends/tokens  a one-time code for a friend (services/friend_codes.py), for the app to show as a QR code;
                             POST /api/v1/friends/probe {code} who a friend's code connects to, POST /api/v1/friends {code, rider, name} adds them;
                             GET /api/v1/friends lists them, for GET /api/v1/activities?rider=<their rider id>|all (a friend's activities, read-only)
   POST /api/v1/live        the phone's live reading while it records (services/live.py), with `recording`, the recording's id;
@@ -1406,9 +1406,10 @@ def watch_token():
 def friend_token():
     """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), out_now (false when
     left out: whether it's told the owner is out now, with their live link), photos (false when left out: the photos on those activities), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
-    the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the token once, with its share code and the headwind://friend
-    link for the app to show as a QR code."""
-    from routes.friends import new_token, share_url
+    the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the one-time code once (services/friend_codes.py),
+    with its headwind://friend link for the app to show as a QR code, and when it runs out: expires ('14:32') and expires_in (seconds). `token`
+    is always empty: the friend's Headwind exchanges the code for it, and an app from before one-time codes needs the key to be there."""
+    from routes.friends import new_code, share_url
     d = request.get_json(silent=True) or {}
     name = (d.get('name') or '').strip()
     if not name:
@@ -1419,39 +1420,43 @@ def friend_token():
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
              'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True,
              'sharePhotos': d.get('photos') is True}
-    return jsonify(new_token(name, scope, url)), 201
+    return jsonify({**new_code(name, scope, url), 'token': ''}), 201
 
 
 @bp.route('/friends/probe', methods=['POST'])
 def friend_probe():
-    """What a friend's share code (or its headwind://friend link) connects to: JSON {code} -> {url, riders: [{name, isDefault}]}."""
-    from routes.friends import probe_riders
+    """What a friend's share code (or its headwind://friend link) connects to: JSON {code} -> {url, riders: [{name, isDefault}]}. A
+    one-time code isn't used up by it."""
+    from routes.friends import code_riders, probe_riders
     from services import feed_tokens
-    shared = feed_tokens.parse_share_code((request.get_json(silent=True) or {}).get('code'))
+    shared = feed_tokens.read_code((request.get_json(silent=True) or {}).get('code'))
     if not shared:
         return jsonify({'error': "That isn't a friend code from Headwind."}), 400
-    riders, error = probe_riders(*shared)
+    url, token, invite = shared
+    riders, error = code_riders(url, invite) if invite else probe_riders(url, token)
     if error:
         return jsonify({'error': error}), 502
-    return jsonify({'url': shared[0], 'riders': [{'name': r.get('name'), 'isDefault': bool(r.get('isDefault'))} for r in riders]})
+    return jsonify({'url': url, 'riders': [{'name': r.get('name'), 'isDefault': bool(r.get('isDefault'))} for r in riders]})
 
 
 @bp.route('/friends', methods=['POST'])
 def friend_add():
     """Add a friend from their share code, as Add & Sync on the Friends page: JSON {code, rider (the name picked from probe, empty for
     their default), name (how they're shown here)}. The first sync runs in the background."""
-    from routes.friends import add_friend
+    from routes.friends import add_from_code
     from services import feed_tokens
     d = request.get_json(silent=True) or {}
-    shared = feed_tokens.parse_share_code(d.get('code'))
-    if not shared:
+    if not feed_tokens.read_code(d.get('code')):
         return jsonify({'error': "That isn't a friend code from Headwind."}), 400
     rider = (d.get('rider') or '').strip()
     name = (d.get('name') or '').strip()[:60] or rider
     if not name:
         return jsonify({'error': 'Enter a name to show them as'}), 400
     rider = None if rider in ('', 'Default rider') else rider
-    return jsonify({'id': add_friend(name, shared[0], shared[1], rider), 'name': name}), 201
+    fid, error = add_from_code(name, d['code'], rider)
+    if error:
+        return jsonify({'error': error}), 502
+    return jsonify({'id': fid, 'name': name}), 201
 
 
 @bp.route('/friends')

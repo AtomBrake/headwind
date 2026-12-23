@@ -231,8 +231,8 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Merge two segments by hand** (left from **Keep friends' segments**, built: see the changelog). Two copies of one segment are made one when `services/segments.same_segment` takes them for the same (`services/segment_sources.py`), and **Not the same** splits a wrong guess back off. Maybe: **Merge with...** on a segment's page, for two the test calls different but you know are one (a friend's drawn a little longer, or with a different finish line): `segment_sources.merge_into`, which moves the sources, race links and efforts across, and a source that stays merged at the next sync (its line is found by its source, so it would).
 
-- [ ] **Friend codes: what's left.** Codes and QR codes are done (`share_code` in `services/feed_tokens.py`, the Friends page and the iPhone app).
-  - [ ] Make it one-time: the code holds a short-lived invite code (e.g. 15 minutes, one use), not the feed token itself. The friend's instance exchanges it for the real token on first use, so a photo or screenshot of the QR is useless afterwards. Store only the invite's hash, as `FeedToken` does. Today the code carries the token, so it works until the token is revoked.
+- [ ] **Friend codes: what's left.** One-time codes and QR codes are done (`services/friend_codes.py`, the Friends page and the iPhone app).
+  - [ ] The iPhone app: say when a code runs out (`expires`, `expires_in` in the reply of `POST /api/v1/friends/tokens`) and offer a new one, which needs an `/api/v1` twin of `friends.renew_code`. `ShareResult` (`ShareWithFriendView.swift`) still says anyone with the code can read what it shares, and `FriendShare.token` must be there though it's always empty: drop it from the app, then from the reply.
   - [ ] "Scan QR code" in Add a Friend on the web (camera in the browser, via `BarcodeDetector` or a small JS decoder). Today the web takes a pasted code only; Safari and Firefox have no `BarcodeDetector`.
   - [ ] The Android app: make a code (with its **Out now** tick, `out_now` on `POST /api/v1/friends/tokens`), and add a friend from one.
 
