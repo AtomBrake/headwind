@@ -2173,6 +2173,15 @@ def _step_57(db):
             db.execute(f'ALTER TABLE FeedToken ADD COLUMN {col} {kind}')
 
 
+def _step_58(db):
+    """A dated target on the weight graph (services/weight_target.py) and a set amount off the calorie goal from a date
+    (services/goal_model.py): the Settings columns of each, with the values a database from upstream's rewrite has saved. An older Headwind
+    ignores them."""
+    from services import goal_model, weight_target
+    weight_target.ensure_schema(db)
+    goal_model.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2273,6 +2282,7 @@ STEPS = (
     (_step_55, False),
     (_step_56, False),
     (_step_57, False),
+    (_step_58, False),
 )
 LATEST = len(STEPS)
 
