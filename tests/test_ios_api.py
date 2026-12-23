@@ -10,6 +10,7 @@ import database
 from services import sports, tz
 from services import streams as _streams
 from tests.page_data import page_data
+from tests.friend_code import spend
 
 
 class _NoThread:
@@ -544,7 +545,9 @@ def test_the_app_makes_a_friend_code_for_its_own_address(phone):
     assert r.status_code == 201
     made = r.get_json()
     assert made['link'] == 'headwind://friend?c=' + made['code']
-    assert feed_tokens.parse_share_code(made['code']) == ('https://h.example', made['token'])
+    assert feed_tokens.read_code(made['code'])[:2] == ('https://h.example', None)
+    assert made['token'] == '' and made['expires_in'] == 900        # the key an app from before one-time codes can't do without
+    made = spend(phone, made)
     with phone.app_.app_context():
         row = feed_tokens.lookup(made['token'])
         assert (row['name'], row['shareActivities'], row['shareFoods'], row['sinceDate']) == ('Sam', 1, 0, '2026-01-01')

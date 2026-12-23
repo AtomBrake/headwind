@@ -14,8 +14,9 @@ log = logging.getLogger(__name__)
 from database import get_db, query_db
 from services.segments import scan_activity_against_segments, scan_all_activities, _refresh_prs, siblings_of
 from services.limits import LimitExceeded, bounded_lines
+from services.demo import RateLimiter
 from services.peer_http import open_peer
-from services import elevation, feed_tokens, jobs, logs, nudge, privacy_zones, qr, sanity, sports, vault
+from services import elevation, feed_tokens, friend_codes, jobs, logs, nudge, privacy_zones, qr, sanity, sports, vault
 from services.whose import owner_rider_id
 from services import streams as _streams
 
@@ -46,11 +47,40 @@ def riders_list():
     """Token-authenticated athlete list, for a friend's Headwind adding us: the owner alone, as [{id, name, isDefault}]. A list, as when an
     instance could hold several athletes, so a friend on an older version reads it as before. Empty for a code that doesn't share activities
     or is paused."""
-    scope = _feed_token()
+    return jsonify(_riders_for(_feed_token()))
+
+
+def _riders_for(scope):
     owner = _owner()
     if not scope['shareActivities'] or scope['paused'] or not owner:
-        return jsonify([])
-    return jsonify([{'id': owner['id'], 'name': owner['name'], 'isDefault': owner['isDefault']}])
+        return []
+    return [{'id': owner['id'], 'name': owner['name'], 'isDefault': owner['isDefault']}]
+
+
+_code_limiter = RateLimiter(limit=20, window=60)        # exchanges tried from one address, in each web process
+
+
+@bp.route('/api/friend-code', methods=['POST'])
+def friend_code():
+    """A friend's Headwind exchanges the one-time code we made them for their feed token (services/friend_codes.py): JSON {invite, claim} ->
+    {token, riders (as /api/riders)}. With "check": true, {riders} alone, and the code isn't used up. The same claim gets the same token again,
+    in case the reply was lost. A wrong, used, expired or revoked code is one and the same 403; 429 past 20 tries a minute from one address. A
+    Headwind from before it answers 404."""
+    wait = _code_limiter.check(request.remote_addr or '?')
+    if wait:
+        resp = jsonify(error='Too many tries: wait a minute.')
+        resp.status_code = 429
+        resp.headers['Retry-After'] = str(wait)
+        return resp
+    d = _connect_json()
+    invite, check = d.get('invite'), d.get('check') is True
+    token = friend_codes.redeem(get_db(), invite, d.get('claim'), check=check)
+    if token is None:
+        return jsonify(error=friend_codes.REFUSED), 403
+    scope = query_db('SELECT * FROM FeedToken WHERE inviteHash=?', [feed_tokens.hash_of(invite)], one=True)
+    resp = jsonify({'riders': _riders_for(scope) if scope else [], **({} if check else {'token': token})})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 @bp.route('/api/foods-feed')
@@ -510,7 +540,12 @@ def index():
     from services import external_url
     outside = external_url.describe(settings)['https'] if settings else external_url.https()
     from services import connect
-    return render_template('friends.html', friends=friends, feed_tokens=feed_tokens.tokens(),
+    now, tokens = time.time(), feed_tokens.tokens()
+    for t in tokens:
+        t['code'] = friend_codes.state(t, now)
+        if t['code'] == 'waiting':
+            t['code_until'], t['code_secs'] = _clock(t['inviteExpiresAt']), int(t['inviteExpiresAt'] - now)
+    return render_template('friends.html', friends=friends, feed_tokens=tokens,
                            sync_interval=sync_interval, syncing=syncing, share_address=outside or request.host_url.rstrip('/'), outside_address=outside,
                            link_requests=connect.waiting(get_db()))
 
@@ -589,20 +624,56 @@ def share_url():
     return external_url.https() or request.host_url.rstrip('/')
 
 
-def new_token(name, form, url):
-    """Make a feed token and its share code. Returned once: only the token's hash is kept."""
-    token, tid = feed_tokens.create(name, form)
-    code = feed_tokens.share_code(url, token)
-    link = feed_tokens.share_link(code)
-    return {'id': tid, 'token': token, 'url': url, 'code': code, 'link': link}
+def _clock(epoch):
+    """An epoch time as the clock here says it: '14:32'."""
+    from datetime import datetime
+    from services import tz
+    return f'{datetime.fromtimestamp(epoch, tz.zone()):%H:%M}'
+
+
+def _code_json(tid, invite, url):
+    code = feed_tokens.invite_code(url, invite)
+    expires = query_db('SELECT inviteExpiresAt FROM FeedToken WHERE id=?', [tid], one=True)[0]
+    return {'id': tid, 'url': url, 'code': code, 'link': feed_tokens.share_link(code), 'expires_in': friend_codes.TTL, 'expires': _clock(expires)}
+
+
+def new_code(name, form, url):
+    """Make a friend their one-time code (services/friend_codes.py). Returned once: only its hash is kept."""
+    invite, tid = friend_codes.create(get_db(), name, form)
+    return _code_json(tid, invite, url)
 
 
 @bp.route('/friends/tokens', methods=['POST'])
 def create_token():
-    """Returns the new token once, as JSON, with its share code and QR."""
-    made = new_token(request.form.get('name'), request.form, share_url())
+    """Returns the new code once, as JSON, with its QR, and when it runs out: expires ('14:32') and expires_in (seconds)."""
+    made = new_code(request.form.get('name'), request.form, share_url())
     made['qr'] = qr.data_url(made['link'])
     return jsonify(made)
+
+
+_CODE_USED = "That code has been used already, or revoked: there's nothing to replace. Reload the page to see how it stands."
+
+
+@bp.route('/friends/tokens/<int:tid>/code', methods=['POST'])
+def renew_code(tid):
+    """A new code for a friend whose last one ran out or got lost, sharing the same, as create_token. The last one stops working. 409 once
+    their Headwind has read anything with it."""
+    invite = friend_codes.renew(get_db(), tid)
+    if not invite:
+        return jsonify(error=_CODE_USED), 409
+    made = _code_json(tid, invite, share_url())
+    made['qr'] = qr.data_url(made['link'])
+    return jsonify(made)
+
+
+@bp.route('/friends/tokens/<int:tid>/plain', methods=['POST'])
+def plain_token(tid):
+    """The address and a real token, {url, token}, in place of a code nothing has been read with, for a friend whose Headwind is too old to
+    exchange one. Shown once, and it works until it's revoked."""
+    token = friend_codes.plain_token(get_db(), tid)
+    if not token:
+        return jsonify(error=_CODE_USED), 409
+    return jsonify({'url': share_url(), 'token': token})
 
 
 @bp.route('/friends/tokens/<int:tid>', methods=['POST'])
@@ -628,6 +699,15 @@ def revoke_token(tid):
     return redirect(url_for('friends.index') + '#feed-tokens')
 
 
+NOT_A_CODE = "That isn't a friend code from Headwind. It starts hwfc_ (or headwind://friend)."
+
+
+def code_riders(url, invite):
+    """(riders, None) for who a one-time code connects to, without using it up, or (None, why not)."""
+    answer, error = friend_codes.ask(url, invite, check=True)
+    return (None, error) if error else (answer['riders'], None)
+
+
 @bp.route('/friends/probe', methods=['POST'])
 def probe():
     """Fetch the rider list from a remote instance to populate the Add Friend dropdown. Takes the address and token, or a
@@ -636,10 +716,13 @@ def probe():
     url = (data.get('url') or '').strip().rstrip('/')
     token = (data.get('token') or '').strip()
     if data.get('code'):
-        shared = feed_tokens.parse_share_code(data['code'])
+        shared = feed_tokens.read_code(data['code'])
         if not shared:
-            return jsonify({'error': "That isn't a friend code from Headwind. It starts hwfc_ (or headwind://friend)."})
-        url, token = shared
+            return jsonify({'error': NOT_A_CODE})
+        url, token, invite = shared
+        if invite:                                       # one-time: used up by Add & Sync, not by looking
+            riders, error = code_riders(url, invite)
+            return jsonify({'error': error} if error else {'riders': riders, 'url': url, 'code': data['code'].strip()})
     if not url:
         return jsonify({'error': 'URL required'}), 400
     riders, error = probe_riders(url, token)
@@ -678,9 +761,36 @@ def add():
     token      = (request.form.get('token')      or '').strip()
     rider_name = (request.form.get('riderName')  or '').strip() or None
 
-    if name and url:
+    code = (request.form.get('code') or '').strip()
+    if name and code:
+        _, error = add_from_code(name, code, rider_name)
+        if error:
+            flash(f"{name} wasn't added. {error}", 'error')
+    elif name and url:
         add_friend(name, url, token, rider_name)
     return redirect(url_for('friends.index'))
+
+
+def add_from_code(name, code, rider_name):
+    """Add the friend a code connects to, exchanging a one-time one for their token: (Friend id, None), or (None, why not). The same code
+    again, from a second press or after a reply that was lost, finds the friend already added."""
+    shared = feed_tokens.read_code(code)
+    if not shared:
+        return None, NOT_A_CODE
+    url, token, invite = shared
+    if not invite:
+        return add_friend(name, url, token, rider_name), None
+    answer, error = friend_codes.ask(url, invite)
+    if error:
+        return None, error
+    db = get_db()
+    db.execute('BEGIN IMMEDIATE')                        # two presses at once: the second sees the first's friend
+    there = next((f['id'] for f in db.execute('SELECT id, url, token, riderName FROM Friend').fetchall()
+                  if (f['url'], f['token'], f['riderName']) == (url, answer['token'], rider_name)), None)
+    if there is not None:
+        db.rollback()
+        return there, None
+    return add_friend(name, url, answer['token'], rider_name), None
 
 
 def add_friend(name, url, token, rider_name):
@@ -810,20 +920,20 @@ def set_connection(fid):
     if not friend:
         abort(404)
     back = redirect(url_for('friends.index'))
-    code = (request.form.get('code') or '').strip()
+    code, invite = (request.form.get('code') or '').strip(), None
     if code:
-        shared = feed_tokens.parse_share_code(code)
+        shared = feed_tokens.read_code(code)
         if not shared:
-            flash("That isn't a friend code from Headwind. It starts hwfc_ (or headwind://friend).", 'error')
+            flash(NOT_A_CODE, 'error')
             return back
-        url, token = shared
+        url, token, invite = shared
     else:
         url = (request.form.get('url') or '').strip().rstrip('/') or friend['url']
         token = (request.form.get('token') or '').strip() or friend['token'] or ''     # read opened (vault.row_factory)
-    if url == friend['url'] and token == (friend['token'] or ''):
+    if not invite and url == friend['url'] and token == (friend['token'] or ''):
         flash(f"That's the address and token {friend['name']} already has: nothing changed.", 'warning')
         return back
-    riders, error = probe_riders(url, token)
+    riders, error = code_riders(url, invite) if invite else probe_riders(url, token)
     if error:
         flash(f"Nothing changed for {friend['name']}, as the new connection didn't work: {error}", 'error')
         return back
@@ -831,6 +941,12 @@ def set_connection(fid):
     if friend['riderName'] and names and friend['riderName'] not in names:
         flash(f"Nothing changed for {friend['name']}: the Headwind at {url} has no athlete called {friend['riderName']}.", 'error')
         return back
+    if invite:                                           # only now, so a code that turns out to be someone else's isn't used up
+        answer, error = friend_codes.ask(url, invite)
+        if error:
+            flash(f"Nothing changed for {friend['name']}, as the new connection didn't work: {error}", 'error')
+            return back
+        token = answer['token']
     db = get_db()
     db.execute('UPDATE Friend SET url=?, token=? WHERE id=?', [url, vault.seal(token), fid])
     db.commit()

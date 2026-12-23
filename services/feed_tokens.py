@@ -12,8 +12,9 @@ quietly: one that didn't share the owner when a token stopped choosing whose act
 here, or nobody). The owner can share their own with it (resume) or revoke it. FeedTokenRider, which held the choice, is no longer read or
 written; it stays for an older Headwind after a downgrade.
 
-A new token is also given as a share code: our address and the token in one string, for the friend to paste, or as a
-headwind://friend link in a QR code for their phone app to open. The code is as secret as the token in it.
+A friend is given a share code: our address and an invite in one string, to paste, or as a headwind://friend link in a QR code for their
+phone app to open. The invite works once, for 15 minutes, and their Headwind exchanges it for the token (services/friend_codes.py). A code can
+also hold the token itself, as an older Headwind makes them and as challenges pass them between Headwinds: that one is as secret as the token.
 
 A token can be pending (services/connect.py): made for someone asked to link through a challenge, its code sent on through the friend who
 started it. It reads nothing until they say yes (activate); until then the only thing it opens is the answer (lookup_pending).
@@ -37,6 +38,7 @@ from services import vault
 
 PREFIX = 'hwf_'
 CODE_PREFIX = 'hwfc_'
+INVITE_PREFIX = 'hwfi_'
 LINK_PREFIX = 'headwind://friend?c='
 LEGACY_NAME = 'Shared token (everyone, from before per-friend tokens)'
 
@@ -67,7 +69,10 @@ def ensure_schema(db):
             paused        INTEGER NOT NULL DEFAULT 0,    -- 1: shares nothing, but answers (database step 28): see the docstring
             shareOutNow   INTEGER NOT NULL DEFAULT 0,    -- 1: told the owner is out now, with their live link (database step 34)
             friendId      INTEGER,                       -- the Friend who holds it, once their feed has shown it (tie; database step 52)
-            sharePhotos   INTEGER NOT NULL DEFAULT 0     -- 1: the photos on the activities it can see (database step 56)
+            sharePhotos   INTEGER NOT NULL DEFAULT 0,    -- 1: the photos on the activities it can see (database step 56)
+            inviteHash      TEXT,                        -- the one-time code it's given by (services/friend_codes.py, database step 57), as a hash;
+            inviteExpiresAt REAL,                        -- when that code runs out, epoch seconds;
+            inviteUsedAt    REAL                         -- when it was exchanged for the token
         )
     ''')
     if not vault.present(db, 'Settings', ['feedToken']):       # dropped once moved (database._drop_dead_secrets)
@@ -142,7 +147,7 @@ def tokens():
     """Every token, the revoked ones last."""
     return [dict(r) for r in query_db(
         'SELECT id, name, shareActivities, shareSegments, shareFoods, sinceDate, untilDate, shareOutNow, sharePhotos, createdAt, lastUsedAt, revokedAt, '
-        'pending, paused FROM FeedToken ORDER BY revokedAt IS NOT NULL, id DESC')]
+        'pending, paused, inviteHash, inviteExpiresAt, inviteUsedAt FROM FeedToken ORDER BY revokedAt IS NOT NULL, id DESC')]
 
 
 def lookup(token):
@@ -205,7 +210,17 @@ def forget_friend(db, friend_id):
 
 def share_code(url, token):
     """`hwfc_` and the base64url of {"u": address, "t": token}, unpadded: one string to paste, short enough for a QR code."""
-    raw = json.dumps({'u': url.rstrip('/'), 't': token}, separators=(',', ':')).encode()
+    return _code(url, 't', token)
+
+
+def invite_code(url, invite):
+    """A share code that holds a one-time invite instead ("i", services/friend_codes.py). An older Headwind finds no token in it and says it
+    isn't a friend code, so it never takes the invite for a token."""
+    return _code(url, 'i', invite)
+
+
+def _code(url, key, value):
+    raw = json.dumps({'u': url.rstrip('/'), key: value}, separators=(',', ':')).encode()
     return CODE_PREFIX + base64.urlsafe_b64encode(raw).decode().rstrip('=')
 
 
@@ -214,7 +229,13 @@ def share_link(code):
 
 
 def parse_share_code(text):
-    """(address, token) from a share code or its headwind://friend link, or None if it isn't one."""
+    """(address, token) from a share code that holds a token, or its headwind://friend link, or None if it isn't one."""
+    found = read_code(text)
+    return found[:2] if found and found[1] else None
+
+
+def read_code(text):
+    """(address, token, None) or (address, None, invite) from a share code or its headwind://friend link, or None if it isn't one."""
     text = (text or '').strip()
     if len(text) > 4000:
         return None
@@ -230,10 +251,18 @@ def parse_share_code(text):
         data = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
     except ValueError:                  # bad base64 (binascii.Error), bytes that aren't UTF-8, or not JSON
         return None
-    url, token = (data.get('u'), data.get('t')) if isinstance(data, dict) else (None, None)
-    if not isinstance(url, str) or not isinstance(token, str) or not token.startswith(PREFIX):
+    if not isinstance(data, dict):
+        return None
+    url, token, invite = data.get('u'), data.get('t'), data.get('i')
+    if isinstance(token, str) and token.startswith(PREFIX):
+        invite = None
+    elif isinstance(invite, str) and invite.startswith(INVITE_PREFIX):
+        token = None
+    else:
+        return None
+    if not isinstance(url, str):
         return None
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ('http', 'https') or not parsed.hostname:
         return None
-    return url.rstrip('/'), token
+    return url.rstrip('/'), token, invite
