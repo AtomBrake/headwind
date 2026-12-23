@@ -159,7 +159,7 @@ def test_privacy_zones_are_cut_from_the_page_and_the_gpx(app, kind):
         assert got['distance'] < t['distance'] - 380 and got['climb'] < 299 - 15
         from services import units
         assert units.fmt_dist(t['distance']) not in html
-        assert app.jinja_env.filters['fmt_dist'](got['distance']) in html
+        assert units.fmt_dist(got['distance']) in html
 
 
 def test_a_zone_in_the_middle_leaves_two_pieces_not_joined_up(app):
