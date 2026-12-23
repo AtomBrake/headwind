@@ -1,10 +1,25 @@
 import json
+from datetime import timedelta
 
 from flask import Blueprint, render_template, request
 from database import query_db
 from services import health, tz, whose
 
 bp = Blueprint('garmin_page', __name__)
+
+DAY_CHART_DAYS = 7                     # a day's chart older than this says nothing about now: the watch has been put away
+DAY_CHART_MIN_MS = 60 * 60 * 1000      # nor do a few minutes' readings, from a watch switched on and off, or just after midnight
+
+
+def _day_chart(column):
+    """(date, readings) for the latest day in the last week whose Garmin readings in `column` ('hrStream' or 'bodyBatteryStream', as [epoch ms, value])
+    span an hour or more, or (None, [])."""
+    since = (tz.today() - timedelta(days=DAY_CHART_DAYS - 1)).isoformat()
+    for r in query_db(f'SELECT date, {column} AS stream FROM GarminDaily WHERE date>=? AND {column} IS NOT NULL ORDER BY date DESC', [since]):
+        stream = json.loads(r['stream'])
+        if stream and stream[-1][0] - stream[0][0] >= DAY_CHART_MIN_MS:
+            return r['date'], stream
+    return None, []
 
 
 @bp.route('/recovery')
@@ -23,7 +38,6 @@ def index():
     }
 
     # Build day-by-day series covering the full range (gaps → null)
-    from datetime import timedelta
     start = tz.today() - timedelta(days=days - 1)
     date_index = {r['date']: r for r in rows}
 
@@ -48,16 +62,8 @@ def index():
         r['restingHR'], r['hrv'], r['bodyBattery'], r['sleepHours'], r['sleepScore'], r['steps'], r['stressScore']
     ])]
 
-    # Most recent day with intraday streams for the "today" charts
-    intraday = query_db(
-        "SELECT date, hrStream, bodyBatteryStream FROM GarminDaily "
-        "WHERE hrStream IS NOT NULL OR bodyBatteryStream IS NOT NULL "
-        "ORDER BY date DESC LIMIT 1",
-        one=True
-    )
-    today_hr_stream = json.loads(intraday['hrStream']) if intraday and intraday['hrStream'] else []
-    today_bb_stream = json.loads(intraday['bodyBatteryStream']) if intraday and intraday['bodyBatteryStream'] else []
-    today_intraday_date = intraday['date'] if intraday else None
+    hr_day, hr_stream = _day_chart('hrStream')
+    bb_day, bb_stream = _day_chart('bodyBatteryStream')
 
     return render_template('garmin.html',
         labels=labels,
@@ -70,9 +76,10 @@ def index():
         has_ride=has_ride,
         table_rows=table_rows,
         days=days,
-        today_hr_stream=today_hr_stream,
-        today_bb_stream=today_bb_stream,
-        today_intraday_date=today_intraday_date,
+        hr_day=hr_day,
+        hr_stream=hr_stream,
+        bb_day=bb_day,
+        bb_stream=bb_stream,
         source_label=' and '.join(name for key, name in (('garmin', 'Garmin'), (health.SOURCE, 'Apple Health'))
                                   if any(key in (r['source'] or '') for r in rows)),
     )

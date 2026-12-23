@@ -2162,6 +2162,17 @@ def _step_56(db):
     friend_photos.ensure_schema(db)
 
 
+def _step_57(db):
+    """One-time friend codes (services/friend_codes.py): FeedToken.inviteHash, inviteExpiresAt and inviteUsedAt, the code a token is given by.
+    The tokens there are have none, and work as before. An older Headwind ignores them, and a code not used yet reads nothing there."""
+    from services import feed_tokens
+    feed_tokens.ensure_schema(db)
+    have = {r[1] for r in db.execute('PRAGMA table_info(FeedToken)').fetchall()}
+    for col, kind in (('inviteHash', 'TEXT'), ('inviteExpiresAt', 'REAL'), ('inviteUsedAt', 'REAL')):
+        if col not in have:
+            db.execute(f'ALTER TABLE FeedToken ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2261,6 +2272,7 @@ STEPS = (
     (_step_54, False),
     (_step_55, False),
     (_step_56, False),
+    (_step_57, False),
 )
 LATEST = len(STEPS)
 

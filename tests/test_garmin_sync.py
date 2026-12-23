@@ -46,6 +46,7 @@ def _act(aid, local, dist=10000):
 def env(tmp_path, monkeypatch):
     app = Flask(__name__)
     app.config['DATABASE'] = str(tmp_path / 't.db')
+    monkeypatch.setattr('services.jobs._database', app.config['DATABASE'])      # where the wake flags are: create_app sets it otherwise
     with app.app_context():
         database.migrate_db()
         db = database.get_db()

@@ -15,7 +15,9 @@
                             page's graph (routes/nutrition.weight_graph) with the goal weight (api 5)
   POST /api/v1/activities  every activity from the phone, the Watch or Apple Health, whatever its sport (services/uploads.py): multipart
                             with file=GPX for one with a track, JSON for a session with no track (strength, a pool swim, an indoor ride).
-                            Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has.
+                            Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has, and with
+                            {no_track: true} which of them have no track, so a route that reached Apple Health after its workout was
+                            sent can follow it: the same upload again, now with its file, puts the track on the activity (api 15).
   GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, with its segment efforts as the web
                             page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
                             same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
@@ -75,7 +77,7 @@
   POST /api/v1/health/days  Apple Health's daily figures from the iPhone (JSON {days: [{date, metric, value}]}), GET /api/v1/health what's stored,
                             DELETE /api/v1/health forgets it all (services/health.py)
   POST /api/v1/devices/watch   a token of its own for the phone's Apple Watch (services/device_auth.create_child)
-  POST /api/v1/friends/tokens  a feed token for a friend, with its share code (services/feed_tokens.py), for the app to show as a QR code;
+  POST /api/v1/friends/tokens  a one-time code for a friend (services/friend_codes.py), for the app to show as a QR code;
                             POST /api/v1/friends/probe {code} who a friend's code connects to, POST /api/v1/friends {code, rider, name} adds them;
                             GET /api/v1/friends lists them, for GET /api/v1/activities?rider=<their rider id>|all (a friend's activities, read-only)
   POST /api/v1/live        the phone's live reading while it records (services/live.py), with `recording`, the recording's id;
@@ -127,7 +129,8 @@ def ping():
     # {"input": ...} in the answer's POST. 13: findings of kind 'looks_wrong', first, and ?inputs=1 on /activities/<id> and the answer's POST
     # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
     # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
-    return jsonify({'ok': True, 'api': 14,
+    # 15: POST /activities/known takes no_track, and an upload with a track adds it to the activity its client_id was stored as without one.
+    return jsonify({'ok': True, 'api': 15,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1294,6 +1297,8 @@ def post_activity():
     duration_s, distance_m (not for Strength, HIIT or Yoga), elev_m?, calories?, avg_hr?, name?, notes?, client_id?, source? (manual, ios or
     android), bike_id?, kit_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default
     bike, and a kit_id that isn't one of theirs the default kit.
+    A client_id stored before without a track, sent now with one, has the track added to it (services/late_track.py): 'exists', with
+    track_added true.
     Replies {status 'created'|'exists', created, id, duplicate}, and sport_guess when the pace says another sport."""
     rider = whose.rider()
     if not rider:
@@ -1302,25 +1307,32 @@ def post_activity():
     if err:
         return err
     out = {k: res[k] for k in ('status', 'created', 'id', 'duplicate')}
-    if res.get('sport_guess'):
-        out['sport_guess'] = res['sport_guess']
+    for k in ('sport_guess', 'track_added'):
+        if res.get(k):
+            out[k] = res[k]
     return jsonify(out), (201 if res['created'] else 200)
 
 
 @bp.route('/activities/known', methods=['POST'])
 def known_activities():
     """Which of the phone's client ids the server has (JSON {client_ids: [...]}, at most services/uploads.MAX_KNOWN): live, set aside behind
-    another recording, or deleted. Apple Health's sync asks before reading a workout's route, and leaves those out. Replies {known: [...]}."""
-    from services import uploads
+    another recording, or deleted. Apple Health's sync asks before reading a workout's route, and leaves those out. Replies {known: [...]}.
+    With no_track true in the JSON (api 15), no_track lists those of them stored without a track that would take one now: not one deleted, or
+    set aside and discarded."""
+    from services import late_track, uploads
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
-    ids = (request.get_json(silent=True) or {}).get('client_ids')
+    body = request.get_json(silent=True) or {}
+    ids = body.get('client_ids')
     if not isinstance(ids, list):
         return jsonify({'error': 'client_ids must be a list'}), 400
     if len(ids) > uploads.MAX_KNOWN:
         return jsonify({'error': f'at most {uploads.MAX_KNOWN} client_ids at once'}), 400
-    return jsonify({'known': uploads.known(get_db(), rider['id'], ids)})
+    out = {'known': uploads.known(get_db(), rider['id'], ids)}
+    if body.get('no_track') is True:
+        out['no_track'] = late_track.trackless(get_db(), rider['id'], out['known'])
+    return jsonify(out)
 
 
 def _refresh_after_change(kind):
@@ -1394,9 +1406,10 @@ def watch_token():
 def friend_token():
     """A feed token for one friend, as on the Friends page: JSON {name, rides, segments, foods (true when left out), out_now (false when
     left out: whether it's told the owner is out now, with their live link), photos (false when left out: the photos on those activities), since, until ('YYYY-MM-DD' or empty), server_url (the address the phone paired with, which a friend can reach)}. It shares the owner's activities,
-    the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the token once, with its share code and the headwind://friend
-    link for the app to show as a QR code."""
-    from routes.friends import new_token, share_url
+    the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the one-time code once (services/friend_codes.py),
+    with its headwind://friend link for the app to show as a QR code, and when it runs out: expires ('14:32') and expires_in (seconds). `token`
+    is always empty: the friend's Headwind exchanges the code for it, and an app from before one-time codes needs the key to be there."""
+    from routes.friends import new_code, share_url
     d = request.get_json(silent=True) or {}
     name = (d.get('name') or '').strip()
     if not name:
@@ -1407,39 +1420,43 @@ def friend_token():
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
              'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True,
              'sharePhotos': d.get('photos') is True}
-    return jsonify(new_token(name, scope, url)), 201
+    return jsonify({**new_code(name, scope, url), 'token': ''}), 201
 
 
 @bp.route('/friends/probe', methods=['POST'])
 def friend_probe():
-    """What a friend's share code (or its headwind://friend link) connects to: JSON {code} -> {url, riders: [{name, isDefault}]}."""
-    from routes.friends import probe_riders
+    """What a friend's share code (or its headwind://friend link) connects to: JSON {code} -> {url, riders: [{name, isDefault}]}. A
+    one-time code isn't used up by it."""
+    from routes.friends import code_riders, probe_riders
     from services import feed_tokens
-    shared = feed_tokens.parse_share_code((request.get_json(silent=True) or {}).get('code'))
+    shared = feed_tokens.read_code((request.get_json(silent=True) or {}).get('code'))
     if not shared:
         return jsonify({'error': "That isn't a friend code from Headwind."}), 400
-    riders, error = probe_riders(*shared)
+    url, token, invite = shared
+    riders, error = code_riders(url, invite) if invite else probe_riders(url, token)
     if error:
         return jsonify({'error': error}), 502
-    return jsonify({'url': shared[0], 'riders': [{'name': r.get('name'), 'isDefault': bool(r.get('isDefault'))} for r in riders]})
+    return jsonify({'url': url, 'riders': [{'name': r.get('name'), 'isDefault': bool(r.get('isDefault'))} for r in riders]})
 
 
 @bp.route('/friends', methods=['POST'])
 def friend_add():
     """Add a friend from their share code, as Add & Sync on the Friends page: JSON {code, rider (the name picked from probe, empty for
     their default), name (how they're shown here)}. The first sync runs in the background."""
-    from routes.friends import add_friend
+    from routes.friends import add_from_code
     from services import feed_tokens
     d = request.get_json(silent=True) or {}
-    shared = feed_tokens.parse_share_code(d.get('code'))
-    if not shared:
+    if not feed_tokens.read_code(d.get('code')):
         return jsonify({'error': "That isn't a friend code from Headwind."}), 400
     rider = (d.get('rider') or '').strip()
     name = (d.get('name') or '').strip()[:60] or rider
     if not name:
         return jsonify({'error': 'Enter a name to show them as'}), 400
     rider = None if rider in ('', 'Default rider') else rider
-    return jsonify({'id': add_friend(name, shared[0], shared[1], rider), 'name': name}), 201
+    fid, error = add_from_code(name, d['code'], rider)
+    if error:
+        return jsonify({'error': error}), 502
+    return jsonify({'id': fid, 'name': name}), 201
 
 
 @bp.route('/friends')

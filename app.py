@@ -576,6 +576,7 @@ def create_app():
                'friends.challenge_suggestion',                        # a friend suggests a change to a challenge started here (services/suggestions.py)
                'friends.challenge_invite',                            # a friend invites a friend to a challenge (services/challenge_invites.py)
                'friends.nudged',                                      # a friend's Headwind says sync me now (services/nudge.py)
+               'friends.friend_code',                                 # a friend's Headwind exchanges its one-time code (services/friend_codes.py)
                'friends.out_now',                                     # whether we're out now, for a friend's Headwind (token-checked)
                'live_share.page', 'live_share.data',       # a live tracking link, for whoever the rider sent it to
                'share_links.page', 'share_links.page_gpx',  # a shared route, for whoever has its link (services/share_links.py)
