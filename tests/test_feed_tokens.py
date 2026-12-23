@@ -8,6 +8,7 @@ from flask import Flask
 import database
 from services import feed_tokens
 from services import streams as _streams
+from tests.friend_code import spend
 
 
 def _app(tmp_path, legacy=None):
@@ -48,7 +49,7 @@ def _make(app, name='Sam', **scope):
         form.pop(k, None)
     resp = app.test_client().post('/friends/tokens', data={'name': name, **form})
     assert resp.status_code == 200
-    return resp.get_json()
+    return spend(app.test_client(), resp.get_json())
 
 
 def _lines(resp, kind):
@@ -161,7 +162,7 @@ def test_friends_page_after_upgrade(tmp_path, monkeypatch):
     with c.session_transaction() as s:
         s['logged_in'] = True
         s['av'] = av
-    made = c.post('/friends/tokens', data={'name': 'Sam', 'shareActivities': '1', 'sinceDate': '2026-01-01'}).get_json()
+    made = spend(c, c.post('/friends/tokens', data={'name': 'Sam', 'shareActivities': '1', 'sinceDate': '2026-01-01'}).get_json())
     html = c.get('/friends').get_data(as_text=True)
     assert feed_tokens.LEGACY_NAME in html and 'Sam' in html and '2026-01-01 – now' in html
     assert 'old-shared-token' not in html and made['token'] not in html
@@ -246,10 +247,11 @@ def test_a_new_token_comes_with_a_share_code_and_qr(app):
     assert made['code'].startswith('hwfc_') and made['link'] == 'headwind://friend?c=' + made['code']
     assert made['qr'].startswith('data:image/png;base64,')
     assert made['url'] == 'http://localhost'
-    assert feed_tokens.parse_share_code(made['code']) == ('http://localhost', made['token'])
-    assert feed_tokens.parse_share_code(made['link']) == ('http://localhost', made['token'])
+    url, token, invite = feed_tokens.read_code(made['code'])
+    assert (url, token) == ('http://localhost', None) and invite.startswith('hwfi_')
+    assert feed_tokens.read_code(made['link']) == (url, None, invite)
     with app.app_context():
-        assert feed_tokens.lookup(feed_tokens.parse_share_code(made['code'])[1])['name'] == 'Sam'
+        assert feed_tokens.lookup(made['token'])['name'] == 'Sam'
 
 
 def test_the_code_carries_an_https_app_url_and_not_a_plain_http_one(app):

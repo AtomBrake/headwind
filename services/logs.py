@@ -63,6 +63,7 @@ _REDACT = [
     (re.compile(r'\bhw_[A-Za-z0-9_-]{16,}'), 'hw_***'),                         # phone app device tokens
     (re.compile(r'\bhwf_[A-Za-z0-9_-]{16,}'), 'hwf_***'),                       # friend feed tokens
     (re.compile(r'\bhwb_[A-Za-z0-9_-]{16,}'), 'hwb_***'),                       # backup scripts' tokens
+    (re.compile(r'\b(hwf[ci]_)[A-Za-z0-9_-]{16,}'), r'\1***'),                  # friend codes, and the one-time invites in them
     (re.compile(r'\bsk-[A-Za-z0-9_-]{16,}'), 'sk-***'),                         # OpenAI / Anthropic keys
     # name=value, name: value, "name": "value", ?name=value — garminPassword, claudeKey, access_token, X-Api-Key, appid, ...
     (re.compile(r'(?i)([\w-]*(?:password|passwd|secret|token|api[_-]?key|apikey|appid|key|authorization|cookie)["\']?\s*[=:]\s*["\']?)'
