@@ -144,6 +144,7 @@ INSTANCE = {
     'GarminFailure': "the Garmin account's activities that would not import",
     'DeviceToken': 'paired phones and watches',
     'FeedToken': 'feed codes given to friends',
+    'BackupToken': 'tokens for scripts that fetch backups',
     'Friend': 'friends',
     'SharedFood': 'the foods friends share',
     'SegmentSource': "the segments friends' lines bring",

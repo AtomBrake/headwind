@@ -315,10 +315,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] **Keep it at parity.** Every iPhone or Watch feature gets its Android or Wear OS counterpart in the same change or a TODO entry beside it, and each **iPhone and Watch** entry here says what Android needs too. Keep the table in `android/README.md` up to date.
   - [ ] When it's released, add it to the README.
 
-### Housekeeping
-
-- [ ] **Backups from a script.** Scripts that fetched `GET /settings/backup/export` get a 405 now. If anyone backs up with curl, offer a token-authenticated way to start one and fetch it when ready.
-
 ## Someday
 
 - [ ] **The fold APIs on iPhone Duo, once the SDK has them.** Reserved regions (`reservedRegions(kind:)` on `GeometryProxy`, `.division` while half-folded) for the views that draw themselves (the Record map's overlay, `CardColumns`), so nothing sits on the crease, and `ArrangementView` for Activities' list and detail. iOS 27.1 SDK only (shown in Apple's Tech Talks, not yet in a shipped Xcode); check the names against the Xcode 27.1 beta. Also needed then: iPhone Duo screenshots for the App Store (outer 1398×2034, inner 2007×2853).

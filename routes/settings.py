@@ -209,7 +209,7 @@ def index():
     from version import __version__
     build = versions.build()
     from services import tz
-    from services import activity_export, backup, downloads, garmin, originals, tasks
+    from services import activity_export, backup, backup_tokens, downloads, garmin, originals, tasks
     kept_n, kept_bytes = originals.usage(get_db())           # the activities' original files, said on the Backup card
     last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
     from services import contacts, favourites, features, mail, notify, periods, privacy_zones, share_links, whose
@@ -232,7 +232,7 @@ def index():
                            safety_after=contacts.safety_after_min(get_db(), rid) if rid else contacts.SAFETY_DEFAULT_MIN,
                            safety_choices=contacts.SAFETY_CHOICES,
                            privacy=privacy_zones.page(get_db(), rid) if rid else None,
-                           shared_links=share_links.listing(get_db()),
+                           shared_links=share_links.listing(get_db()), backup_tokens=backup_tokens.listing(get_db()),
                            feature_groups=features.groups(), features_set=features.stored(rid),
                            period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
                            mqtt_prefix=_mqtt_prefix_form(s),
@@ -969,16 +969,13 @@ def backup_export():
     `secrets` adds the key the saved keys and passwords are encrypted with (services/vault.py), so a restore on another server keeps them:
     and so does anyone else who gets the zip. The key goes only inside the zip, so it's deleted with it. `originals` adds the file each
     activity came in (services/originals.py)."""
-    from services import backup, downloads
+    from services import backup
     db = _db_path()
     if not db or not Path(db).exists():
         flash('Database file not found.', 'error')
         return redirect('/settings#backup')
     key = vault.key_path() if request.form.get('secrets') else None
-    avatar_dir = _avatar_dir()
-    name = f"headwind-backup{'-with-secrets' if key else ''}-{datetime.now():%Y-%m-%d}.zip"
-    started = downloads.start(backup.KIND, 'Backup', {'database': db, 'avatars': avatar_dir, 'key': key, 'originals': bool(request.form.get('originals'))},
-                              name, '/settings#backup', url_for('settings.backup_download', name=name), notify=True)
+    started = backup.start(db, _avatar_dir(), key=key, originals=bool(request.form.get('originals')))
     if not started:
         flash('A backup is already being made: it will be offered here when it\'s ready.', 'error')
     return redirect('/settings#backup')
@@ -1009,6 +1006,23 @@ def backup_delete():
     from services import backup, downloads
     downloads.discard(backup.KIND)
     return redirect('/settings#backup')
+
+
+@bp.route('/backup/tokens', methods=['POST'])
+def backup_token_create():
+    """A token for a script that fetches backups (services/backup_tokens.py), in the answer and never again."""
+    from services import backup_tokens
+    resp = jsonify(token=backup_tokens.create(get_db(), request.form.get('name')))
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@bp.route('/backup/tokens/<int:token_id>/revoke', methods=['POST'])
+def backup_token_revoke(token_id):
+    from services import backup_tokens
+    backup_tokens.revoke(get_db(), token_id)
+    flash('Token revoked: a script using it can\'t fetch backups now.', 'success')
+    return redirect('/settings#backup-tokens')
 
 
 @bp.route('/originals', methods=['POST'])
