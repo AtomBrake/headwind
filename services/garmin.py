@@ -836,10 +836,16 @@ def _from_summary(a):
     }
 
 
+def _nothing_read(parsed):
+    """True when a file was read but holds no distance, no time and no track."""
+    return not any(parsed.get(k) for k in ('distance', 'movingTime', 'elapsedTime')) and (parsed.get('streams') or '{}') == '{}'
+
+
 def read_recording(api, a):
     """An activity from Garmin's list, read: its original upload (a zip: <id>_ACTIVITY.fit from a device, or the .gpx / .tcx someone uploaded), or
-    what the list says when there's no file (one typed into Garmin Connect, or an empty zip). Returns (parsed, None), or (None, (kind, error)) with
-    kind 'download' or 'parse'."""
+    what the list says when there's no file (one typed into Garmin Connect, or an empty zip) or the file has nothing in it: not every activity
+    without a recording has manualActivity set, and a 2016 swim's file gave 0 m in 0 s where the list has 500 m in 40 minutes. Returns
+    (parsed, None), or (None, (kind, error)) with kind 'download' or 'parse'."""
     from services.parser import parse_fit, parse_activity_file
     if a.get('manualActivity'):
         return _from_summary(a), None
@@ -857,6 +863,8 @@ def read_recording(api, a):
     try:
         parsed = parse_fit(file_bytes) if file_name.lower().endswith('.fit') else parse_activity_file(file_name, file_bytes)
         err = None if parsed else 'no data in the file'
+        if parsed and _nothing_read(parsed):
+            return _from_summary(a), None
         if parsed:
             from services import originals                  # Garmin's upload as it is, for services/originals.keep once it's saved
             originals.attach(parsed, file_name.lower().rsplit('.', 1)[-1], file_bytes, _os.path.basename(file_name))

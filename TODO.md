@@ -201,8 +201,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Gear from Garmin Connect.** Garmin Connect has its own gear (shoes included) and says which was used on each activity (`get_activity_gear` in garminconnect). Map it on sync as the Strava import does.
 
-- [ ] **Why one Garmin activity typed in by hand came in empty.** (Details removed.)
-
 - [ ] **Offer the re-import review for files whose id changed.** Importing a Strava export, a zip or a file again compares it with what's saved (`services/reimport.py`). File imports (not Strava) take their id from the start time and distance, so a file that now reads differently gets a new id and is handled by the duplicate check instead (the better recording is kept). Match those on the start time alone to offer the same review.
 
 - [ ] **Faster imports and segment rescans.** Profiled on the test data (200 activities from the Strava export already saved): 97 of 99 s go on reading the files, 86 of them in fitparse's FIT decoding, 10 in gpxpy; comparing and saving is under 3 s. Files that can't give anything new are already skipped (`ImportSeen`, `reimport.unchanged`). One Gunicorn worker and the GIL keep the app's Python on one core, and a Pi has four. Measure first; only do this if they feel slow on real data.
@@ -225,7 +223,8 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] Rank by moving time only. A route matched at ±12% could rank by speed instead; and a "fair" comparison could allow for the wind (`weatherWindRel` is shown but not used).
   - [ ] Pedal and e-bike rides of one commute are kept apart, like segment PRs. Offer to show both in one chart, told apart.
 
-- [ ] **Two figures still unsure after the comparison with Strava.** (Details removed.)
+- [ ] **Strava's moving time when it counted every stop.** (Details removed.)
+- [ ] **GPS drift in open-water swim best times.** Drift under 2.5 m/s (`CEILING_MPS`, `services/best_efforts.py`) still counts. The 7 open-water swims with GPS in the test data don't support a lower limit: down to 1.8 m/s no best 100 m changes, and 1.2 m/s, slower than the same swimmer's best 100 m in a pool, changes 5 of the 7. Look again with swims from a faster swimmer.
 
 ### Friends
 
