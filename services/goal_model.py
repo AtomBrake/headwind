@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_RIDE_KCAL_WEEK = 3500   # net calories from a typical week of exercise (Settings.rideKcalWeek, "Typical exercise"), until one is set
 FLOOR_X_BMR = 1.1
+MAX_CUT = 1000                   # kcal a day: the most that can be taken off the worked-out goal (cut_of)
 SUGGEST_WEEKS = 8                # the weeks of the chosen sports' calories the typical week is offered from (suggest_exercise_kcal)
 
 
@@ -47,6 +48,29 @@ def parse_birth_date(v):
         return date.fromisoformat(str(v)[:10]) if v else None
     except ValueError:
         return None
+
+
+def ensure_schema(db):
+    """Settings.calGoalTrim and calGoalTrimFrom, the cut (cut_of). They are upstream's own names for the same thing, so a database from its
+    rewrite (0.8 onwards) has them, and what was saved there counts here; an amount or date that couldn't be saved here is cleared. Does not
+    commit."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    for col, kind in (('calGoalTrim', 'INTEGER'), ('calGoalTrimFrom', 'TEXT')):
+        if col not in have:
+            db.execute(f'ALTER TABLE Settings ADD COLUMN {col} {kind}')
+    for trim, start in db.execute('SELECT calGoalTrim, calGoalTrimFrom FROM Settings WHERE calGoalTrim IS NOT NULL OR calGoalTrimFrom IS NOT NULL').fetchall():
+        if not isinstance(trim, int) or not 0 < trim <= MAX_CUT or (start and not parse_birth_date(start)):
+            db.execute('UPDATE Settings SET calGoalTrim=NULL, calGoalTrimFrom=NULL')
+
+
+def cut_of(s):
+    """The set amount off the calorie goal from a date, from a Settings row: {'kcal', 'from' (None: from the start), 'active' (the date has come)},
+    or None. It comes off the goal as it's worked out (_working), and only there: the goal in Settings.nutritionCalGoal, which everything else
+    reads, has it in already."""
+    if not s.get('calGoalTrim'):
+        return None
+    start = parse_birth_date(s.get('calGoalTrimFrom'))
+    return {'kcal': s['calGoalTrim'], 'from': start.isoformat() if start else None, 'active': start is None or start <= _today()}
 
 
 def _or_default(v, default):
