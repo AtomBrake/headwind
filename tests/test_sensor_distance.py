@@ -8,6 +8,7 @@ import sqlite3
 import zipfile
 from types import SimpleNamespace
 
+import fitdecode
 import pytest
 from flask import Flask
 
@@ -78,21 +79,22 @@ def test_the_page_gets_the_checked_distance_and_the_streams_keep_the_recording()
     assert sensor_distance.for_display(ok, 'Ride') is ok and sensor_distance.for_display({}, 'Ride') == {}
 
 
-# ---------- FIT (fitparse stubbed) and TCX ----------
+# ---------- FIT (fitdecode stubbed) and TCX ----------
 class _Msg:
+    frame_type = fitdecode.FIT_FRAME_DATA
     def __init__(self, name, **fields):
         self.name = name; self._f = fields
-    def __iter__(self):
-        return iter(SimpleNamespace(name=k, value=v) for k, v in self._f.items())
+    @property
+    def fields(self):
+        return [SimpleNamespace(name=k, value=v) for k, v in self._f.items()]
 
 
 def test_a_fit_ride_saves_the_distance_without_the_fault_and_keeps_its_id(monkeypatch):
-    import fitparse
     s, t0 = _ride(), datetime.datetime(2026, 5, 1, 8, 0, 0)
     recs = [_Msg('record', timestamp=t0 + datetime.timedelta(seconds=i), position_lat=int(lat * 2 ** 31 / 180),
                  position_long=int(lng * 2 ** 31 / 180), distance=s['distance']['data'][i]) for i, (lat, lng) in enumerate(s['latlng']['data'])]
     session = _Msg('session', start_time=t0, total_distance=24700.0, total_timer_time=2000, avg_speed=12.35, sport='cycling')
-    monkeypatch.setattr(fitparse, 'FitFile', lambda f, **kw: SimpleNamespace(get_messages=lambda: iter(recs + [session])))
+    monkeypatch.setattr(fitdecode, 'FitReader', lambda f, **kw: iter(recs + [session]))
     a = parser.parse_fit(b'x')
     assert abs(a['distance'] - 16000) < 5 and abs(a['averageSpeed'] - 8.0) < 0.05
     monkeypatch.setattr(sensor_distance, 'checked', lambda d, s, sport: d)
