@@ -2143,6 +2143,13 @@ def _step_54(db):
                 db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
 
 
+def _step_55(db):
+    """SharedLink, the links to a route or an activity's track that anyone can open (services/share_links.py). An older Headwind ignores it, and
+    the links don't open there."""
+    from services import share_links
+    share_links.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2240,6 +2247,7 @@ STEPS = (
     (_step_52, False),
     (_step_53, False),
     (_step_54, False),
+    (_step_55, False),
 )
 LATEST = len(STEPS)
 

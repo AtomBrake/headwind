@@ -12,7 +12,8 @@ database and its files are never changed: the work is done on a copy.
        links       feed codes (FeedToken and FeedTokenRider), paired phones (DeviceToken), challenge link requests (ConnectRequest, whose
                    codes are for friends' Headwinds) and friends' invitations to challenges (ChallengeInvitation).
        live        LiveShare, LivePoint and LiveReading: a live link is an address on this Headwind, posted to by phones paired here.
-                   ContactSend, whom each link was emailed to, goes with them. The athlete's Contact list stays: it's theirs.
+                   SharedLink, a route's or an activity's share link, is one too.
+                   ContactSend, whom each live link was emailed to, goes with them. The athlete's Contact list stays: it's theirs.
        Garmin      the garmin* columns in Settings, GarminDaily, GarminSeen and GarminFailure. Its token file is beside this Headwind's
                    data and never goes in a backup zip.
        the rest    every INSTANCE table but KEEP_TABLES: jobs, the Tasks log, the import folder, sign-in failures, the food lookup cache, the
@@ -148,7 +149,8 @@ def _reset(db, rid):
     for (fid,) in db.execute('SELECT id FROM Friend').fetchall():
         segment_sources.forget_friend(db, fid, keep=True)
         challenges.forget_friend(db, fid)
-    for table in ('ConnectRequest', 'ChallengeSuggestion', 'ChallengeInvitation', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend'):
+    for table in ('ConnectRequest', 'ChallengeSuggestion', 'ChallengeInvitation', 'FeedTokenRider', 'LivePoint', 'LiveShare', 'LiveReading', 'ContactSend',
+                  'SharedLink'):
         _empty(db, table)
     for table in athlete_data.INSTANCE:
         if table not in KEEP_TABLES and table not in ('Job', 'JobEvent'):
