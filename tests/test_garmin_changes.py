@@ -10,6 +10,7 @@ from flask import Flask
 import database
 from services import duplicates, garmin, garmin_changes as gc, jobs, reimport
 from services import streams as _streams
+from services.parser import parse_fit as REAL_PARSE_FIT                             # the db fixture puts a stand-in in its place
 
 
 class FakeAPI:
@@ -423,6 +424,59 @@ def test_one_typed_in_and_saved_empty_takes_garmins_figures(db):
     assert res['filled'] == 1 and res['recordings'] == 0 and reimport.pending(db) == []
     assert "given Garmin's" in gc.describe(res)
     assert gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
+
+
+def _session_only_fit():
+    """A FIT with a session of 0 m in 0 s, 1 Nov 2016 06:55 UTC, and no records."""
+    import struct
+    from datetime import datetime, timezone
+    ts = int(datetime(2016, 11, 1, 6, 55, tzinfo=timezone.utc).timestamp()) - 631065600       # FIT counts from 31 Dec 1989
+    fields = ((253, 4, 0x86), (2, 4, 0x86), (7, 4, 0x86), (8, 4, 0x86), (9, 4, 0x86), (5, 1, 0x00))     # timestamp, start, elapsed, timer, distance, sport
+    body = struct.pack('<BBBHB', 0x40, 0, 0, 18, len(fields)) + b''.join(struct.pack('BBB', *f) for f in fields)
+    body += struct.pack('<BIIIIIB', 0, ts, ts, 0, 0, 0, 5)
+    return struct.pack('<BBHI4s', 12, 0x10, 2132, len(body), b'.FIT') + body + b'\0\0'
+
+
+class EmptyFileAPI(FakeAPI):
+    def download_activity(self, aid, dl_fmt=None):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, 'w') as z:
+            z.writestr(f'{aid}_ACTIVITY.fit', _session_only_fit())
+        return b.getvalue()
+
+
+@pytest.fixture
+def real_parser(db, monkeypatch):
+    monkeypatch.setattr('services.parser.parse_fit', REAL_PARSE_FIT)
+
+
+@pytest.mark.filterwarnings('ignore::DeprecationWarning')                          # fitparse's own utcfromtimestamp
+def test_a_file_with_nothing_in_it_is_saved_from_garmins_list(db, real_parser):
+    """garmin_1430559984: Garmin's list has 500 m in 40 minutes and doesn't say it was typed in; its file reads as 0 m in 0 s."""
+    assert REAL_PARSE_FIT(_session_only_fit())['distance'] == 0                     # read without an error, so it was saved
+    a = act(1, '2016-11-01', name='Swimming', key='swimming', dist=500.0, dur=2400.0)
+    assert garmin.save_activity(db, EmptyFileAPI([a]), a, 1) is None
+    r = db.execute("SELECT * FROM Activity WHERE id='garmin_1'").fetchone()
+    assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'garmin', None)
+
+
+@pytest.mark.filterwarnings('ignore::DeprecationWarning')
+def test_a_file_with_nothing_in_it_and_nothing_in_the_list_is_still_flagged(db, real_parser):
+    a = act(1, '2016-11-01', name='Swimming', key='swimming', dist=0, dur=0)
+    assert garmin.save_activity(db, EmptyFileAPI([a]), a, 1) is None
+    assert 'nothing was recorded' in db.execute("SELECT flagReason FROM Activity WHERE id='garmin_1'").fetchone()[0]
+    assert gc.check(db, EmptyFileAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
+
+
+def test_one_saved_empty_that_garmin_doesnt_call_typed_in_takes_garmins_figures(db):
+    a = _typed_in_earlier(db)
+    del a['manualActivity']
+    db.execute("UPDATE Activity SET source='garmin' WHERE id='garmin_1'")
+    db.commit()
+    res = gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')
+    r = db.execute("SELECT * FROM Activity WHERE id='garmin_1'").fetchone()
+    assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'garmin', None)
+    assert res['filled'] == 1 and gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
 
 
 def test_one_typed_in_and_saved_empty_is_then_matched_with_its_strava_copy(db):
