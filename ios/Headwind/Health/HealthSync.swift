@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import HealthKit
 import Observation
+import OSLog
 
 /// What Headwind can read from Apple Health, each turned on by itself or all at once: HealthKit asks for each permission only when it's
 /// turned on, and the user can refuse some and keep the rest. (HealthKit never says whether read access was granted; a refused type simply has no data.)
@@ -69,7 +70,7 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
     /// What the server takes the daily figures for (POST /api/v1/health/days, services/features.ENDPOINTS).
     static let dayFeatures: [Feature] = [.steps, .weight, .recovery, .nutrition]
 
-    /// The type an observer query watches for new data.
+    /// The type of its samples.
     var sampleType: HKSampleType {
         switch self {
         case .steps: HKQuantityType(.stepCount)
@@ -83,6 +84,9 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
         case .workouts: HKObjectType.workoutType()
         }
     }
+
+    /// Everything observed for it. A workout's route is saved after the workout itself, sometimes long after, and can't be seen in the workout.
+    var observedTypes: [HKSampleType] { self == .workouts ? [sampleType, HKSeriesType.workoutRoute()] : [sampleType] }
 }
 
 /// One day's figure for POST /api/v1/health/days (services/health.py METRICS).
@@ -103,6 +107,8 @@ struct WorkoutCheck: Equatable, Sendable {
     var sent = 0
     /// On the server already (sent before, set aside behind another recording of it, or deleted there): their routes weren't read.
     var already = 0
+    /// On the server already with no track, and given the route Apple Health has had since.
+    var routes = 0
     var unsupported = 0
     var tooShort = 0
     var refused = 0
@@ -113,7 +119,7 @@ struct WorkoutCheck: Equatable, Sendable {
     var summary: String {
         guard others > 0 else { return "None from other apps" + (own > 0 ? " (\(own) of Headwind's own)" : "") }
         let from = sources.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-        let outcomes = [(sent, "sent"), (already, "already on the server"), (unsupported, "of a sport Headwind doesn't have"), (tooShort, "under a minute"),
+        let outcomes = [(sent, "sent"), (routes, "given a route that came later"), (already, "already on the server"), (unsupported, "of a sport Headwind doesn't have"), (tooShort, "under a minute"),
                         (refused, "refused by the server")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         return from + (outcomes.isEmpty ? "" : ": " + outcomes.joined(separator: ", "))
     }
@@ -130,6 +136,24 @@ struct WorkoutCheck: Equatable, Sendable {
     }
 }
 
+/// A workout as plain values, for choosing which to look at again for a route (`HealthSync.worthARouteCheck`).
+struct WorkoutFacts: Sendable {
+    var id: String              // its client id
+    var source: String          // the bundle id of the app that saved it
+    var sport: Sport?
+    var end: Date
+    var duration: TimeInterval
+}
+
+/// What the server says of some client ids: those it has, and those of them it has with no track and would take one for (nil from a server
+/// before api 15, which can't add one).
+struct SentWorkouts: Decodable, Equatable, Sendable {
+    var known: Set<String> = []
+    var trackless: Set<String>?
+
+    private enum CodingKeys: String, CodingKey { case known, trackless = "noTrack" }     // no_track, as JSONDecoder.headwind reads it
+}
+
 /// A sleep analysis sample as plain values, for `HealthSync.stages`: its HKCategoryValueSleepAnalysis, the source that wrote it, and whether
 /// that's an Apple Watch.
 struct SleepSample: Sendable {
@@ -144,6 +168,11 @@ struct SleepSample: Sendable {
 /// (POST /api/v1/health/days, safe to send twice), and, if turned on, workouts recorded by other apps (uploaded as Headwind's own
 /// recordings are, with an `ah_` client id so a second sync can't add one twice). Headwind's own workouts (the Watch saves every one to
 /// Health) are left out.
+///
+/// An app saves a workout before its route, so a workout can go up with none and its route turn up here later. Each sync looks again at the
+/// last `routeWindow` of outdoor workouts not yet known to have a track on the server (`recheckRoutes`), and new routes are observed as
+/// workouts are, so where HealthKit wakes the app for them that happens in the background. The route goes up under the same client id, and
+/// the server adds it to the activity it has.
 ///
 /// Fresh data arrives through observer queries with background delivery (set up at launch, as HealthKit requires), plus a sync whenever the
 /// app comes to the foreground. The first sync goes back `backfillDays`; later ones from two days before the last, to catch late Watch data.
@@ -171,21 +200,25 @@ final class HealthSync {
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var observers: [HealthMetric: HKObserverQuery] = [:]
+    @ObservationIgnored private var observers: [HKSampleType: HKObserverQuery] = [:]
     @ObservationIgnored private var syncAgain = false
     @ObservationIgnored private let calendar = Calendar.current
 
     private enum Keys {
         static let enabled = "health-enabled", backfill = "health-backfill", through = "health-synced-through",
-                   lastSync = "health-last-sync", anchor = "health-workout-anchor", sent = "health-workouts-sent"
+                   lastSync = "health-last-sync", anchor = "health-workout-anchor", sent = "health-workouts-sent",
+                   settled = "health-routes-settled"
     }
 
     /// Batches for POST /health/days, well under the server's 5,000.
     static let batchSize = 2000
     /// Workouts fetched per anchored query, so a long backfill goes up a few at a time and resumes where it stopped.
     static let workoutBatch = 20
+    /// How long after a workout ended its route is still looked for. Apple's Workout app saves it within minutes, a Watch out of reach of its
+    /// phone or another app within days; after that a workout without one is taken to have none.
+    nonisolated static let routeWindow: TimeInterval = 30 * 86_400
     /// Headwind's own apps: their workouts are already on the server.
-    static let ownBundlePrefix = "io.github.atombrake.headwind"
+    nonisolated static let ownBundlePrefix = "io.github.atombrake.headwind"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -238,13 +271,14 @@ final class HealthSync {
     private func lookAgain() {
         defaults.removeObject(forKey: Keys.through)
         defaults.removeObject(forKey: Keys.anchor)
+        defaults.removeObject(forKey: Keys.settled)
     }
 
     /// Forget everything sent from Apple Health, on the server (DELETE /api/v1/health) and here, and stop sending.
     func removeAll(using session: Session) async throws(AppError) {
         _ = try await session.call { client async throws(AppError) in try await client.delete("health", as: Ignored.self) }
         enabled = []
-        for key in [Keys.enabled, Keys.through, Keys.lastSync, Keys.anchor, Keys.sent] { defaults.removeObject(forKey: key) }
+        for key in [Keys.enabled, Keys.through, Keys.lastSync, Keys.anchor, Keys.sent, Keys.settled] { defaults.removeObject(forKey: key) }
         lastSync = nil
         workoutsSent = 0
         workoutCheck = nil
@@ -253,17 +287,19 @@ final class HealthSync {
 
     // MARK: - Keeping it fresh
 
-    /// One observer query per metric that's on, with background delivery, so new data wakes the app. HealthKit needs these set up at
-    /// every launch for background delivery to keep working.
+    /// An observer query for each type of the metrics that are on, with background delivery, so new data wakes the app. HealthKit needs these
+    /// set up at every launch for background delivery to keep working.
     func observe(using session: Session) {
         guard Self.isAvailable else { return }
-        for (metric, query) in observers where !enabled.contains(metric) {
+        let hourly = Set([HealthMetric.steps, .activeEnergy, .restingEnergy].map(\.sampleType))
+        let wanted = Set(enabled.flatMap(\.observedTypes))
+        for (type, query) in observers where !wanted.contains(type) {
             store.stop(query)
-            observers[metric] = nil
-            store.disableBackgroundDelivery(for: metric.sampleType) { _, _ in }
+            observers[type] = nil
+            store.disableBackgroundDelivery(for: type) { _, _ in }
         }
-        for metric in enabled where observers[metric] == nil {
-            let query = HKObserverQuery(sampleType: metric.sampleType, predicate: nil) { [weak self] _, done, error in
+        for type in wanted where observers[type] == nil {
+            let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, done, error in
                 let finish = Completion(done)
                 guard error == nil else { finish.call(); return }
                 Task { @MainActor in
@@ -271,12 +307,18 @@ final class HealthSync {
                     finish.call()       // tells HealthKit this update is dealt with, so it keeps waking the app
                 }
             }
-            observers[metric] = query
+            observers[type] = query
             store.execute(query)
-            // Steps and calories change all day: hourly is plenty. The rest arrive once a day or at a weigh-in.
-            store.enableBackgroundDelivery(for: metric.sampleType, frequency: [.steps, .activeEnergy, .restingEnergy].contains(metric) ? .hourly : .immediate) { _, _ in }
+            // Steps and calories change all day: hourly is plenty. The rest arrive once a day or at a weigh-in. Apple's documentation doesn't say
+            // whether routes wake an app; where they don't, a late one goes up with the next sync, whatever started it.
+            let name = type.identifier
+            store.enableBackgroundDelivery(for: type, frequency: hourly.contains(type) ? .hourly : .immediate) { on, error in
+                if !on { Self.log.error("No background delivery for \(name, privacy: .public): \(error?.localizedDescription ?? "refused", privacy: .public)") }
+            }
         }
     }
+
+    nonisolated private static let log = Logger(subsystem: ownBundlePrefix, category: "health")
 
     /// Send what's new. Safe to call often: a call made mid-sync makes the running one go round again.
     func sync(using session: Session) async {
@@ -288,7 +330,10 @@ final class HealthSync {
             syncAgain = false
             do throws(AppError) {
                 try await syncDays(using: session)
-                if enabled.contains(.workouts) { try await syncWorkouts(using: session) }
+                if enabled.contains(.workouts) {
+                    try await syncWorkouts(using: session)
+                    try await recheckRoutes(using: session)
+                }
                 lastSync = .now
                 defaults.set(lastSync, forKey: Keys.lastSync)
                 lastError = nil
@@ -476,9 +521,9 @@ final class HealthSync {
             } catch {
                 throw .health(underlying: error)
             }
-            let known = try await alreadySent(result.addedSamples, using: session)
+            let had = try await alreadySent(result.addedSamples, using: session)
             for workout in result.addedSamples {
-                try await send(workout, skipping: known, into: &check, using: session)     // a failure stops here, before the anchor moves: the batch is read again next time
+                try await send(workout, skipping: had, into: &check, using: session)     // a failure stops here, before the anchor moves: the batch is read again next time
             }
             anchor = result.newAnchor
             if let data = try? NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true) {
@@ -489,34 +534,37 @@ final class HealthSync {
         }
     }
 
-    /// The client ids of these workouts the server has already (POST /api/v1/activities/known), so their routes and heart rate aren't read
-    /// again: a full look goes over years of them. A server too old for this app (Session.serverTooOld) stops the sync here, with its reason.
-    private func alreadySent(_ workouts: [HKWorkout], using session: Session) async throws(AppError) -> Set<String> {
+    /// Which of these workouts the server has already (POST /api/v1/activities/known), so their routes and heart rate aren't read again: a full
+    /// look goes over years of them. Those it has with no track are the exception (`send`). A server too old for this app
+    /// (Session.serverTooOld) stops the sync here, with its reason.
+    private func alreadySent(_ workouts: [HKWorkout], using session: Session) async throws(AppError) -> SentWorkouts {
         guard !session.serverTooOld else { throw .serverTooOld }
         let ids = workouts.filter { !$0.sourceRevision.source.bundleIdentifier.hasPrefix(Self.ownBundlePrefix) }.map { Self.clientID($0.uuid) }
-        guard !ids.isEmpty else { return [] }
-        let reply = try await session.call { client async throws(AppError) in
-            try await client.post("activities/known", json: KnownRequest(client_ids: ids), as: KnownReply.self)
+        guard !ids.isEmpty else { return SentWorkouts() }
+        return try await session.call { client async throws(AppError) in
+            try await client.post("activities/known", json: KnownRequest(client_ids: ids), as: SentWorkouts.self)
         }
-        return Set(reply.known)
     }
 
-    private struct KnownRequest: Encodable, Sendable { var client_ids: [String] }
-    private struct KnownReply: Decodable, Sendable { var known: [String] }
+    private struct KnownRequest: Encodable, Sendable {
+        var client_ids: [String]
+        var no_track = true         // ignored by a server before api 15
+    }
 
-    private func send(_ workout: HKWorkout, skipping known: Set<String>, into check: inout WorkoutCheck,
+    private func send(_ workout: HKWorkout, skipping had: SentWorkouts, into check: inout WorkoutCheck,
                       using session: Session) async throws(AppError) {
         let source = workout.sourceRevision.source
         guard !source.bundleIdentifier.hasPrefix(Self.ownBundlePrefix) else { check.own += 1; return }
         check.sources[source.name, default: 0] += 1
-        guard !known.contains(Self.clientID(workout.uuid)) else { check.already += 1; return }
+        let id = Self.clientID(workout.uuid)
+        let late = had.trackless?.contains(id) ?? false     // there without a track: sent again if it has a route by now
+        guard late || !had.known.contains(id) else { check.already += 1; return }
         guard workout.duration >= RideSummary.minimumSession else { check.tooShort += 1; return }
-        guard let sport = Sport(health: workout.workoutActivityType, indoor: workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool ?? false) else {
+        guard let sport = Self.sport(of: workout) else {
             check.unsupported += 1
             return
         }
-        let distance = sport.distanceType.flatMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) } ?? 0
-        let kcal = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        guard !late || sport.usesGPS else { check.already += 1; return }
         let points: [RidePoint]
         do {
             points = try await track(of: workout)
@@ -524,6 +572,9 @@ final class HealthSync {
             throw .health(underlying: error)
         }
         let route = Self.isRoute(points) ? points : []
+        guard !late || !route.isEmpty else { check.already += 1; return }
+        let distance = sport.distanceType.flatMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) } ?? 0
+        let kcal = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
         let hrs = route.compactMap(\.hr)
         let perMinute = HKUnit.count().unitDivided(by: .minute())
         let workoutHR = workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: perMinute)
@@ -535,17 +586,105 @@ final class HealthSync {
         let gpx = route.isEmpty ? nil : GPXWriter.gpx(segments: [route], name: name, type: sport.gpxType, creator: "Apple Health")
         do throws(AppError) {
             _ = try await session.call { client async throws(AppError) in
-                try await Uploader.upload(summary: summary, id: workout.uuid, name: name, gpx: gpx, clientID: Self.clientID(workout.uuid),
-                                          with: client)
+                try await Uploader.upload(summary: summary, id: workout.uuid, name: name, gpx: gpx, clientID: id, with: client)
             }
-            workoutsSent += 1
-            check.sent += 1
-            defaults.set(workoutsSent, forKey: Keys.sent)
+            if late {
+                check.routes += 1
+            } else {
+                workoutsSent += 1
+                check.sent += 1
+                defaults.set(workoutsSent, forKey: Keys.sent)
+            }
+            if !route.isEmpty { settle([id]) }
         } catch {
             guard error.isRejection else { throw error }     // one the server can't read is skipped, not retried for ever
             check.refused += 1
             check.refusal = error.localizedDescription
+            if late { settle([id]) }
         }
+    }
+
+    // MARK: - Routes that arrive after their workout
+
+    /// Looks again at the last `routeWindow` of workouts for a route that wasn't there when they were sent, by this version or an earlier one, and
+    /// sends it. HealthKit is asked first whether a workout has a route now, and only those that do are asked about on the server, so once
+    /// they're settled a sync costs no request. After a server says it has a track, was deleted there or can't take this one, a workout is
+    /// settled and not looked at again.
+    private func recheckRoutes(using session: Session) async throws(AppError) {
+        if let api = session.info?.api, api < Self.lateRouteAPI { return }
+        let now = Date()
+        let recent: [HKWorkout], waiting: [HKWorkout]
+        do {
+            recent = try await HKSampleQueryDescriptor(
+                predicates: [.workout(HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-Self.routeWindow), end: nil))],
+                sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)]).result(for: store)
+            let ids = Set(recent.map { Self.clientID($0.uuid) })
+            let settled = Set(defaults.stringArray(forKey: Keys.settled) ?? []).intersection(ids)       // those gone out of the window are dropped
+            defaults.set(settled.sorted(), forKey: Keys.settled)
+            var found: [HKWorkout] = []
+            for workout in recent where Self.worthARouteCheck(Self.facts(of: workout), settled: settled, now: now) {
+                if try await hasRoute(workout) { found.append(workout) }
+            }
+            waiting = Array(found.prefix(Self.knownLimit))
+        } catch {
+            throw .health(underlying: error)
+        }
+        guard !waiting.isEmpty else { return }
+        let had = try await alreadySent(waiting, using: session)
+        guard let trackless = had.trackless else { return }         // an older server: asked again once it's updated
+        settle(Self.settledRoutes(had))
+        var check = WorkoutCheck()
+        defer {
+            if check.routes + check.refused > 0 {                   // told with what this sync, or the last that found any, said
+                var shown = workoutCheck ?? WorkoutCheck(sources: check.sources)
+                shown.routes += check.routes
+                shown.refused += check.refused
+                shown.refusal = check.refusal ?? shown.refusal
+                workoutCheck = shown
+            }
+        }
+        for workout in waiting where trackless.contains(Self.clientID(workout.uuid)) {
+            try await send(workout, skipping: had, into: &check, using: session)
+        }
+    }
+
+    /// The server's api that adds a track to an activity it has without one (routes/api_v1.py ping).
+    nonisolated static let lateRouteAPI = 15
+    /// The most ids one request may ask about (services/uploads.MAX_KNOWN).
+    nonisolated static let knownLimit = 500
+
+    /// Whether a workout may still get a route the server hasn't got: another app's, of a sport recorded outdoors with a track, long enough to
+    /// have been sent, ended within `routeWindow`, and not settled. Exposed for the tests.
+    nonisolated static func worthARouteCheck(_ w: WorkoutFacts, settled: Set<String>, now: Date) -> Bool {
+        guard let sport = w.sport, sport.usesGPS, !w.source.hasPrefix(ownBundlePrefix), w.duration >= RideSummary.minimumSession else { return false }
+        return now.timeIntervalSince(w.end) <= routeWindow && !settled.contains(w.id)
+    }
+
+    /// The ids there's nothing more to send for: the server has them, and wouldn't take a track (it has one, or the activity was deleted). One it
+    /// doesn't have isn't settled: it may have been saved a moment ago, and goes up with the next pass. Exposed for the tests.
+    nonisolated static func settledRoutes(_ had: SentWorkouts) -> Set<String> {
+        had.trackless.map { had.known.subtracting($0) } ?? []
+    }
+
+    private func settle(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        defaults.set(ids.union(defaults.stringArray(forKey: Keys.settled) ?? []).sorted(), forKey: Keys.settled)
+    }
+
+    private static func sport(of workout: HKWorkout) -> Sport? {
+        Sport(health: workout.workoutActivityType, indoor: workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool ?? false)
+    }
+
+    private static func facts(of workout: HKWorkout) -> WorkoutFacts {
+        WorkoutFacts(id: clientID(workout.uuid), source: workout.sourceRevision.source.bundleIdentifier, sport: sport(of: workout),
+                     end: workout.endDate, duration: workout.duration)
+    }
+
+    /// Whether Apple Health has any route for the workout, without reading its points.
+    private func hasRoute(_ workout: HKWorkout) async throws -> Bool {
+        try await !HKSampleQueryDescriptor(
+            predicates: [.sample(type: HKSeriesType.workoutRoute(), predicate: HKQuery.predicateForObjects(from: workout))],
+            sortDescriptors: [], limit: 1).result(for: store).isEmpty
     }
 
     /// The same id for a workout every time it's sent: `ah_` and its HealthKit UUID, so the server finds it again by it (services/uploads.py)
