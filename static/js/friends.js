@@ -75,6 +75,7 @@ function sharesText(form) {
   if (el.shareActivities.checked) parts.push('your activities');
   if (el.shareSegments.checked) parts.push('segments');
   if (el.shareFoods.checked) parts.push('foods');
+  if (el.sharePhotos && el.sharePhotos.checked && el.shareActivities.checked) parts.push('the photos on your activities');
   if (el.shareOutNow && el.shareOutNow.checked) parts.push('when you\'re out now, with your live link');
   return parts.length ? parts.slice(0, -1).join(', ') + (parts.length > 1 ? ' and ' : '') + parts[parts.length - 1] : 'nothing';
 }

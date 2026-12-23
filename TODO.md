@@ -236,8 +236,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] "Scan QR code" in Add a Friend on the web (camera in the browser, via `BarcodeDetector` or a small JS decoder). Today the web takes a pasted code only; Safari and Firefox have no `BarcodeDetector`.
   - [ ] The Android app: make a code (with its **Out now** tick, `out_now` on `POST /api/v1/friends/tokens`), and add a friend from one.
 
-- [ ] **Ride photos for friends.** Photos are on the activity page with EXIF stripped (`services/photos.py`), but the friends feed (`/api/feed`, `routes/friends.py`) doesn't carry them. Send each photo's id and caption with the ride, and serve the thumbnail and full size with the `X-Feed-Token` check, for rides that token can see.
-
 ### Routes and maps
 
 - [ ] **Zwift: routes and a world filter.** A virtual ride is matched to its Zwift world and drawn over its map (`services/zwift.py`), and the heatmap leaves Zwift rides out by default.
@@ -255,6 +253,7 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### iPhone and Watch
 
+- [ ] **Friends' photos in the app.** The web shows them on a friend's activity (`services/friend_photos.py`), but `_photo_list` (`routes/api_v1.py`) lists only our own: list `FriendPhoto` there for a friend's activity, serve each through an `/api/v1` twin of `activities.friend_photo`, and hide the app's add, caption and delete for them. Add a **Photos** switch to **Share with a friend** (`ShareWithFriendView.swift`): `POST /api/v1/friends/tokens` already takes `photos`. The Android app gets the same.
 - [ ] **The server's update notice in the app.** The web shows a notice on every page when the daily update check (`services/update_check.py`) finds a newer Headwind on the release channel; the app says nothing. Send the notice in `/ping` (from `UpdateCheck`, as `page_facts` reads it: `update_check.notice`), and show it in the app's Settings with **What's new**; **Not now** through the API (`update_check.dismiss`). The Android app gets the same.
 - [ ] **Smart trainers on the iPhone, and what's left of the sensors.** Bluetooth LE sensors are done on the iPhone (`Headwind/Sensors/`, `Shared/GATT.swift`: Cycling Power, Speed and Cadence, Heart Rate, Fitness Machine) and on the Watch (HealthKit's `cyclingPower` / `cyclingCadence`); power and cadence go up in the GPX, which `parse_gpx` already reads. iPhones and the Watch have no ANT+.
   - [ ] Add byte strings captured from real sensors to the parsing tests (log `characteristic.value` in `SensorManager`), since devices differ in which optional fields they send.

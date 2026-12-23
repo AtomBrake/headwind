@@ -571,7 +571,7 @@ def create_app():
     # ── Auth guard ───────────────────────────────────────────────
     _PUBLIC = {'login.login_page', 'login.logout', 'static', 'demo.counter', 'demo.health',
                'friends.feed', 'friends.riders_list', 'import_rides.api_upload_ride',
-               'friends.foods_feed', 'friends.food_image', 'friends.avatar', 'avatar_files',
+               'friends.foods_feed', 'friends.food_image', 'friends.avatar', 'friends.feed_photo', 'avatar_files',
                'friends.connect_relay', 'friends.connect_answer',     # link requests between friends' Headwinds (services/connect.py)
                'friends.challenge_suggestion',                        # a friend suggests a change to a challenge started here (services/suggestions.py)
                'friends.challenge_invite',                            # a friend invites a friend to a challenge (services/challenge_invites.py)

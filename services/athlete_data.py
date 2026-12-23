@@ -58,6 +58,7 @@ OWNED = {
     'ActivityCrop': (_ACT, _BIN),                    # the whole recording of an activity cropped here, for its undo (services/crop.py)
     'ActivityPhoto': (_ACT, _BIN),
     'ActivityOriginal': (_ACT, _BIN),                # the file it came in (services/originals.py)
+    'FriendPhoto': (_ACT,),                          # the photos on a friend's activity, listed (services/friend_photos.py)
     'BestEffort': (_ACT,),
     'BestEffortKm': (_ACT,),
     'SportEffort': (_ACT,),
