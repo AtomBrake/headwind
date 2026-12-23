@@ -10,6 +10,7 @@ import database
 from services import feed_tokens
 from services import streams as _streams
 from tests.test_feed_tokens import _app, _get
+from tests.friend_code import spend
 
 OWNER, LEFT, FRIEND = 1, 2, 3
 
@@ -33,7 +34,7 @@ def app(tmp_path):
 
 def _make(app, **form):
     data = {'name': 'Sam', 'shareActivities': '1', 'shareSegments': '1', 'shareFoods': '1', **form}
-    return app.test_client().post('/friends/tokens', data=data).get_json()
+    return spend(app.test_client(), app.test_client().post('/friends/tokens', data=data).get_json())
 
 
 def _feed(app, token, query=''):
@@ -65,7 +66,7 @@ def test_athletes_ticked_the_old_way_are_ignored(app):
     assert [r['name'] for r in _get(app, '/api/riders', made['token']).get_json()] == ['Rob']
     app.test_client().post(f"/friends/tokens/{made['id']}", data={'shareActivities': '1', 'ridersChosen': '1', 'rider': ['2', '3']})
     assert [r['name'] for r in _get(app, '/api/riders', made['token']).get_json()] == ['Rob']
-    via_app = app.test_client().post('/api/v1/friends/tokens', json={'name': 'Jo', 'riders': [2], 'server_url': 'https://h.example'}).get_json()
+    via_app = spend(app.test_client(), app.test_client().post('/api/v1/friends/tokens', json={'name': 'Jo', 'riders': [2], 'server_url': 'https://h.example'}).get_json())
     assert [r['name'] for r in _get(app, '/api/riders', via_app['token']).get_json()] == ['Rob']
     with app.app_context():
         assert database.get_db().execute('SELECT COUNT(*) FROM FeedTokenRider').fetchone()[0] == 0     # no longer written
