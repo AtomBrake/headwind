@@ -23,7 +23,7 @@ Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database
 - An activity from a Strava export with no track has its real distance. The original saved some 1,000 times too long ("This ride looks wrong").
 - An activity recorded with auto-pause off has a moving time that leaves out the stops.
 
-**What doesn't come across**, as this Headwind doesn't have it: where a photo was placed on the map, the verdict on each weigh-in, the food diary summaries, the weight milestone, the automatic trim of the calorie goal, and the usual portion remembered for each food. They stay in the database as they were.
+**What doesn't come across**, as this Headwind doesn't have it: where a photo was placed on the map, the verdict on each weigh-in, the food diary summaries, the automatic trim of the calorie goal, and the usual portion remembered for each food. They stay in the database as they were.
 
 **To do by hand afterwards:**
 - If you imported a Strava export into the original's rewrite, the **Import** page asks you to import it again (from 0.5.3, nothing asks, but it's worth doing too). Activities already here are matched, not doubled, and the page lists what reads better now for you to accept, such as a track the original couldn't read. It also brings in the export's bikes and shoes, and its photos.

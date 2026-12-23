@@ -43,6 +43,7 @@ ALLOWED_WRITES = {
     'nutrition.create_custom_food', 'nutrition.update_custom_food', 'nutrition.delete_custom_food', 'nutrition.save_recipes', 'nutrition.delete_recipe',
     'nutrition.create_saved_meal', 'nutrition.delete_saved_meal', 'nutrition.log_saved_meal', 'nutrition.steps_set', 'nutrition.steps_delete',
     'nutrition.add_water', 'nutrition.delete_water', 'nutrition.log_weight', 'nutrition.delete_weight', 'nutrition.weight_refresh', 'nutrition.save_weight_settings',
+    'nutrition.save_weight_target', 'nutrition.delete_weight_target',
     'nutrition.save_goals', 'nutrition.save_goal_profile', 'nutrition.apply_goal_plan', 'nutrition.weight_backfill_preview', 'nutrition.weight_backfill_confirm',
     'nutrition.save_override', 'nutrition.save_food_nutrition',
     # gear (bike photo uploads are ignored in demo mode, see gear routes)

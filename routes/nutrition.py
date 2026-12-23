@@ -1949,6 +1949,36 @@ def save_weight_settings():
     return jsonify({'ok': True})
 
 
+@bp.route('/api/weight/target', methods=['POST'])
+def save_weight_target():
+    """The dated target on the weight graph (services/weight_target.py): {unit: 'kg', kg} or {stone, lb}, date and label (optional). It
+    replaces the one there is."""
+    from services import weight_target
+    d = request.get_json(silent=True) or {}
+    try:
+        try:
+            kg = d.get('kg') if d.get('unit') == 'kg' else stone_lb_to_kg(d.get('stone') or 0, d.get('lb') or 0)
+        except (TypeError, ValueError):
+            kg = None
+        target = weight_target.clean(kg, d.get('date'), d.get('label'))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    db = get_db()
+    db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
+    weight_target.save(db, *target)
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@bp.route('/api/weight/target', methods=['DELETE'])
+def delete_weight_target():
+    from services import weight_target
+    db = get_db()
+    weight_target.save(db, None, None, None)
+    db.commit()
+    return jsonify({'ok': True})
+
+
 @bp.route('/api/weight', methods=['POST'])
 def log_weight():
     d = request.get_json()
@@ -2040,7 +2070,9 @@ def weight_graph_data():
 
 def weight_graph(rider_id, period='M', end_param=None):
     """The Weight page's graph for a period (W, M, 3M, 6M, Y or ALL) ending on end_param (today when None): weigh-ins, the trend line, the
-    change over the period and the milestone lines. Also the phone's (GET /api/v1/weight)."""
+    change over the period, the milestone lines and the dated target (services/weight_target.load), if there is one. Also the phone's
+    (GET /api/v1/weight)."""
+    from services import tz, weight_target
     period = (period or 'M').upper()
     entries = _all_weight_entries(rider_id)
     settings = _weight_settings()
@@ -2051,6 +2083,7 @@ def weight_graph(rider_id, period='M', end_param=None):
         return {
             'raw': [], 'trend': [], 'unit': unit, 'dietStartDate': diet_start,
             'periodStart': None, 'periodEnd': None, 'summary': None, 'milestones': [],
+            'target': weight_target.load({}, tz.today()),
         }
 
     today = date.today()
@@ -2133,6 +2166,7 @@ def weight_graph(rider_id, period='M', end_param=None):
         'periodEnd':     end_date.isoformat(),
         'summary':       summary,
         'milestones':    milestones,
+        'target':        weight_target.load(trend_map, tz.today()),
     }
 
 

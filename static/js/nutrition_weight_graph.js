@@ -102,6 +102,7 @@ function render(data) {
       : '—';
 
   renderLog(raw);
+  renderTarget(data.target);
 
   if (!raw.length && !trend.length) {
     svg.innerHTML = '';
@@ -178,6 +179,82 @@ function renderLog(raw) {
   }).join('');
 }
 
+// ── The dated target: its card under the chart (drawChart draws its line) ─────────
+function fmtWeightUnit(kg) { return fmtWeight(kg) + (weightUnit === 'kg' ? ' kg' : ''); }
+
+function fmtDate(iso) {
+  return new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// how the trend stands against it: "1.2 kg above it", between the two figures as they're shown, so the sum adds up
+function fmtAgainst(t) {
+  const kg = weightUnit === 'kg', shown = v => Math.round((kg ? v : kgToLb(v)) * 10);
+  const tenths = shown(t.trendKg) - shown(t.kg);
+  return tenths ? `${(Math.abs(tenths) / 10).toFixed(1)} ${kg ? 'kg' : 'lb'} ${tenths > 0 ? 'above' : 'below'} it` : 'right on it';
+}
+
+function renderTarget(t) {
+  const text = document.getElementById('wgTargetText'), hint = document.getElementById('wgTargetHint');
+  document.getElementById('wgTargetEdit').textContent = t ? 'Edit' : 'Set a target';
+  document.getElementById('wgTargetRemove').style.display = t ? '' : 'none';
+  if (!t) {
+    text.textContent = '';
+    hint.textContent = 'A weight to reach by a date, drawn on the graph.';
+    return;
+  }
+  text.textContent = `${t.label ? t.label + ': ' : ''}${fmtWeightUnit(t.kg)} by ${fmtDate(t.date)}`;
+  const n = Math.abs(t.daysLeft), days = `${n.toLocaleString('en-GB')} day${n === 1 ? '' : 's'}`;
+  const when = t.daysLeft > 0 ? `${days} to go.` : (t.daysLeft === 0 ? 'That’s today.' : `The date passed ${days} ago.`);
+  const stands = t.diffKg == null ? ''
+    : (t.daysLeft < 0 ? ` Your trend was ${fmtWeightUnit(t.trendKg)} that day, ${fmtAgainst(t)}.`
+                      : ` Your trend is ${fmtWeightUnit(t.trendKg)}, ${fmtAgainst(t)}.`);
+  hint.textContent = when + stands;
+}
+
+function showTargetForm(on) {
+  document.getElementById('wgTargetForm').style.display = on ? '' : 'none';
+  document.getElementById('wgTargetView').style.display = on ? 'none' : '';
+  document.getElementById('wgTargetError').hidden = true;
+}
+
+function targetError(message) {
+  const box = document.getElementById('wgTargetError');
+  box.textContent = message;
+  box.hidden = false;
+}
+
+document.getElementById('wgTargetEdit').addEventListener('click', () => {
+  const t = lastData && lastData.target, kg = weightUnit === 'kg', set = (id, v) => { document.getElementById(id).value = v; };
+  document.getElementById('wgTargetKgBox').style.display = kg ? '' : 'none';
+  ['wgTargetStBox', 'wgTargetLbBox'].forEach(id => { document.getElementById(id).style.display = kg ? 'none' : ''; });
+  const lb = t ? Math.round(kgToLb(t.kg) * 10) / 10 : 0;            // rounded first, so 13.96 lb is the next stone, not 14.0 lb
+  set('wgTargetKg', t ? Math.round(t.kg * 10) / 10 : '');
+  set('wgTargetSt', t ? Math.floor(lb / 14) : '');
+  set('wgTargetLb', t ? Math.round((lb - Math.floor(lb / 14) * 14) * 10) / 10 : '');
+  set('wgTargetDate', t ? t.date : '');
+  document.getElementById('wgTargetDate').dispatchEvent(new Event('input', { bubbles: true }));     // app.js dims an empty date
+  set('wgTargetLabel', (t && t.label) || '');
+  showTargetForm(true);
+  document.getElementById(kg ? 'wgTargetKg' : 'wgTargetSt').focus();
+});
+document.getElementById('wgTargetCancel').addEventListener('click', () => showTargetForm(false));
+document.getElementById('wgTargetForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const val = id => document.getElementById(id).value;
+  const r = await fetch('/nutrition/api/weight/target', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unit: weightUnit, kg: val('wgTargetKg'), stone: val('wgTargetSt'), lb: val('wgTargetLb'), date: val('wgTargetDate'), label: val('wgTargetLabel') }),
+  });
+  if (!r.ok) { targetError((await r.json().catch(() => ({}))).error || 'Could not save the target.'); return; }
+  showTargetForm(false);
+  loadGraph();
+});
+document.getElementById('wgTargetRemove').addEventListener('click', async () => {
+  if (!confirm('Remove the target from the graph? Your weigh-ins and goal weight stay. This cannot be undone.')) return;
+  await fetch('/nutrition/api/weight/target', { method: 'DELETE' });
+  loadGraph();
+});
+
 // Gridline step in the unit being shown (kg, or lb for stone): the smallest that leaves at most 6 gaps
 function tickStepKg(spanKg) {
   const steps = weightUnit === 'kg' ? [0.2, 0.5, 1, 2, 5, 10, 20, 50] : [0.5, 1, 2, 3.5, 7, 14, 28, 70];
@@ -238,6 +315,16 @@ function drawChart(raw, trend, data) {
   let minKg = Math.min(...allKg), maxKg = Math.max(...allKg);
   const MIN_SPAN_KG = 1;   // so a flat week doesn't blow 0.2 kg of scale noise up to full height
   if (maxKg - minKg < MIN_SPAN_KG) { const mid = (minKg + maxKg) / 2; minKg = mid - MIN_SPAN_KG / 2; maxKg = mid + MIN_SPAN_KG / 2; }
+  // The dated target: on a period that reaches today, or that its date is in (not one from years before it, nor after it passed). The axis
+  // stretches to take it in unless that would squash the weigh-ins to under a third of the height: then a label at the edge says where it is.
+  const target = data.target, targetAt = target ? new Date(target.date) : null;
+  const showTarget = target && targetAt >= start && (targetAt <= end || data.periodEnd >= isoDate(new Date()));
+  let targetOff = '';
+  if (showTarget) {
+    const lo = Math.min(minKg, target.kg), hi = Math.max(maxKg, target.kg);
+    if (hi - lo <= 3 * (maxKg - minKg)) { minKg = lo; maxKg = hi; }
+    else targetOff = target.kg < minKg ? '↓' : '↑';
+  }
   const pad = (maxKg - minKg) * 0.08;
   minKg -= pad; maxKg += pad;
 
@@ -263,6 +350,20 @@ function drawChart(raw, trend, data) {
       svgEls.push(`<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="var(--accent)" stroke-opacity="0.35" stroke-dasharray="1,3" stroke-width="1.5"/>`);
       overlay.push(`<text x="${padL+4}" y="${yy-4}" font-size="10" fill="var(--accent)" stroke="var(--card-bg)" stroke-width="3" paint-order="stroke">${esc(m.label)}</text>`);
     });
+  }
+
+  // The dated target's line, ending in a ring on its date, or running off the right edge when that's still to come
+  if (showTarget) {
+    const ahead = targetAt > end, xx = ahead ? W - padR : x(targetAt);
+    const words = `${target.label ? target.label + ': ' : ''}${fmtWeightUnit(target.kg)} by ${fmtDate(target.date)}`;
+    const right = xx > padL + plotW / 2;                      // the label on the side with room for it
+    const ly = targetOff ? (targetOff === '↓' ? H - padB - 8 : padT + 26) : y(target.kg) + (y(target.kg) < padT + 20 ? 16 : -6);
+    if (!targetOff) {
+      const yy = y(target.kg).toFixed(1);
+      svgEls.push(`<line x1="${padL}" y1="${yy}" x2="${xx.toFixed(1)}" y2="${yy}" stroke="var(--info)" stroke-dasharray="7,4" stroke-width="1.5"/>`);
+      if (!ahead) overlay.push(`<circle cx="${xx.toFixed(1)}" cy="${yy}" r="6" fill="var(--card-bg)" stroke="var(--info)" stroke-width="2.5"/>`);
+    }
+    overlay.push(`<text x="${(targetOff ? W - padR - 4 : (right ? xx - 4 : xx + 10)).toFixed(1)}" y="${ly.toFixed(1)}" font-size="12" font-weight="600" text-anchor="${targetOff || right ? 'end' : 'start'}" fill="var(--info-text)" stroke="var(--card-bg)" stroke-width="3" paint-order="stroke">${targetOff ? targetOff + ' ' : ''}${esc(words)}${ahead ? ' →' : ''}</text>`);
   }
 
   // Diet start marker
