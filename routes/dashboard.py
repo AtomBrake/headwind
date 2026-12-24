@@ -593,12 +593,13 @@ def dashboard():
                 gear_due = (kit.due_items(get_db(), rid, include_soon=False) + gear.due_items(get_db(), rid, include_soon=False))[:4]   # shoes and the like, then bike parts
             except Exception:
                 gear_due = []
-        from services import checks, notices, page_facts
+        from services import checks, news, notices, page_facts
         before = get_db().total_changes
         checks.refresh(get_db(), rid)                       # the bar never does: the sport's and the gear's counts are brought up to date here
         if get_db().total_changes != before:
             page_facts.forget()
         own['notice_list'] = notices.current()              # in full, in place of the bar
+        own['news_link'] = news.any_kept(get_db())          # to the News page, once there's something on it
         if any(n['key'] == 'check:looks_wrong' for n in own['notice_list']):
             from services import sanity
             blips = len(sanity.blip_ids(get_db(), rid))     # "looks wrong"'s line offers to delete them all

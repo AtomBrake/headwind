@@ -34,6 +34,7 @@
   </form>
   {% endif %}
   {% endfor %}
+  {% if news_link %}<p class="hint notices-foot"><a href="{{ url_for('news.index') }}">All news</a></p>{% endif %}
 </div>
 {% endif %}
 {% if gear_due %}
@@ -51,7 +52,7 @@
   <div>
     {% if friends_list %}<h2>Friends' activities</h2>{% elif friend_view %}<h2>{{ active_rider.name }}'s dashboard</h2>{% else %}
     <h2 id="greetingText" data-name="{{ active_rider.name if active_rider else 'athlete' }}">Welcome back, {{ active_rider.name if active_rider else 'athlete' }}</h2>{% endif %}
-    <div class="sub">{{ now | fmt_date }}</div>
+    <div class="sub">{{ now | fmt_date }}{% if news_link and not notice_list %} · <a href="{{ url_for('news.index') }}">News</a>{% endif %}</div>
   </div>
   {% if weather %}
   <a href="{{ data_url }}#weather" class="dash-link" title="How the weather affects your rides" style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem 0.875rem; background:var(--card-bg); border:1px solid var(--border); border-radius:0.5rem; font-size:0.875rem;">

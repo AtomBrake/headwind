@@ -1,5 +1,6 @@
 """News (services/news.py, routes/news.py): each thing that happened kept once, whether or not ntfy or Home Assistant is set up, and sent as
 it always was; seen when opened or dismissed; off the bar's value after 7 days, off the News page and deleted after 90. Throwaway DBs."""
+import re
 import sqlite3
 from datetime import date
 
@@ -147,7 +148,7 @@ def test_the_bars_value_is_the_newest_unseen_and_how_many(pair):
     assert on(tom, bar) is None
     on(tom, lambda d: (add(d, 'Old', 8), add(d, 'One', 6), add(d, 'Two "quoted"', page='/challenges/3', kind='race')))
     b = on(tom, bar)
-    assert b == {'id': 3, 'kind': 'race', 'title': 'Two "quoted"', 'page': '/challenges/3', 'count': 2}
+    assert b == {'id': 3, 'kind': 'race', 'title': 'Two "quoted"', 'body': 'Words.', 'count': 2}
     on(tom, lambda d: d.execute("UPDATE News SET seenAt=datetime('now') WHERE id=3"))
     b = on(tom, bar)
     assert (b['title'], b['count']) == ('One', 1)
@@ -189,6 +190,40 @@ def test_dismiss_marks_all_the_page_showed(client):
     assert client.post('/news/dismiss', data={'next': '/gear/'}).headers['Location'] == '/gear/'
     page = client.get('/news').get_data(as_text=True)
     assert 'Came since' in page and 'news/dismiss' not in page          # still listed, nothing left to dismiss
+
+
+def _bar_html(client, url='/settings/'):
+    html = client.get(url).get_data(as_text=True)
+    m = re.search(r'<section class="notices notices-bar.*?</section>', html, re.S)
+    return m.group(0) if m else ''
+
+
+def test_the_bars_line(client):
+    app = client.application
+    assert _bar_html(client) == ''
+    first = on(app, lambda d: add(d, '<i>First</i>'))
+    line = _bar_html(client)
+    assert 'notices-news' in line and '&lt;i&gt;First&lt;/i&gt;' in line and f'href="/news/{first}"' in line and 'Words.' in line
+    assert 'Dismiss' in line and 'Not now' not in line and 'action="/news/dismiss"' in line
+    second = on(app, lambda d: add(d, 'Second'))
+    line = _bar_html(client)
+    assert 'Second, and 1 more' in line and 'href="/news"' in line and f'name="upto" value="{second}"' in line
+    assert _bar_html(client, '/news') == ''                            # its own page
+    client.get(f'/news/{second}')
+    assert f'href="/news/{first}"' in _bar_html(client)                 # one left, by its own link
+    client.post('/news/dismiss', data={'upto': first, 'next': '/settings/?'})
+    assert _bar_html(client) == ''
+
+
+def test_the_dashboard_lists_it_and_links_to_the_news_page(client):
+    app = client.application
+    assert 'href="/news"' not in client.get('/dashboard').get_data(as_text=True)        # nothing on it yet
+    nid = on(app, lambda d: add(d, 'First'))
+    html = client.get('/dashboard').get_data(as_text=True)
+    assert 'data-key="news"' in html and f'href="/news/{nid}"' in html and html.count('href="/news"') == 1
+    client.post('/news/dismiss')
+    html = client.get('/dashboard').get_data(as_text=True)
+    assert 'data-key="news"' not in html and html.count('href="/news"') == 1            # seen: still a way to the page
 
 
 def test_the_page_has_90_days_newest_first(client):

@@ -59,6 +59,7 @@ def every(app, monkeypatch):  # noqa: F811
     with app.app_context():
         db = database.get_db()
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Kim', 0)")
+        db.execute("INSERT INTO News (kind, title, body, page) VALUES ('goal', 'Goal reached', 'x', '/goals')")
         tasks.record(db, 'startup:test', 'A repair', 'did a thing')
         update_check.save(db, {'running': '1.0.0-beta.5', 'channel': 'beta', 'latest': '1.0.0-beta.6', 'url': 'https://example.invalid/',
                                'newer': True, 'detail': None, 'error': None})
@@ -67,11 +68,11 @@ def every(app, monkeypatch):  # noqa: F811
 def test_every_kind_in_order_from_the_frames_one_statement(client, every, statements):  # noqa: F811
     client.get('/settings/')
     statements.clear()
-    assert _bar(client) == ['check:uplift', 'leftover', 'update', 'startup']
+    assert _bar(client) == ['news', 'check:uplift', 'leftover', 'update', 'startup']
     assert len([s for s in statements if any(m in s for m in FRAME)]) == 1
-    assert not [s for s in statements if ('ActivityCheck' in s or 'NoticeDismissed' in s) and 'AS startupUnseen' not in s]
+    assert not [s for s in statements if ('ActivityCheck' in s or 'NoticeDismissed' in s or 'FROM News' in s) and 'AS startupUnseen' not in s]
     assert not [s for s in statements if s.lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE'))]
-    assert _list(client) == [('check:uplift', False), ('leftover', False), ('update', False), ('startup', False)]
+    assert _list(client) == [('news', False), ('check:uplift', False), ('leftover', False), ('update', False), ('startup', False)]
 
 
 def test_nothing_waiting_is_no_bar_and_the_bar_never_refreshes(client, app, monkeypatch):  # noqa: F811
@@ -204,7 +205,7 @@ def test_not_on_the_login_page_and_not_now_only_goes_to_this_server(client, app)
 
 def test_the_demo_has_no_update_or_repair_notice(client, every, monkeypatch):  # noqa: F811
     monkeypatch.setenv('HEADWIND_DEMO', '1')
-    assert _bar(client) == ['check:uplift', 'leftover']
+    assert _bar(client) == ['news', 'check:uplift', 'leftover']
 
 
 def test_the_database_step():
