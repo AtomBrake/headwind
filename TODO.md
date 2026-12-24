@@ -183,9 +183,7 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] How a new source fits in: an id prefix of its own like `garmin_` (and a link on the ride page in `services/origin.py`), the duplicate check when the same ride also comes from Garmin or Strava (`services/duplicates.py`), and noticing edits and deletions as `services/garmin_changes.py` does for Garmin.
   - [ ] Write up what was found here and pick which to build first.
 
-- [ ] **Segment export and import as a file** — export all segments to one file that can be shared (email, chat, a forum post) and imported on another instance, so segments can be shared without linking instances.
-  - [ ] Reuse the friend feed's segment fields (`routes/friends.py` `feed`: name, start/end, distance, elevation, polyline, sport) and its import checks (`clean_polyline`, `valid_coord`). Export only our own segments (`friendId IS NULL`).
-  - [ ] Skip segments that are already there on import (same start, end and sport), and scan existing rides against the new ones, as the friend sync does for imported segments.
+- [ ] **Segment files: GPX and subscriptions** — segments go out as one file and come in from one (**Export or import** on the Segments page, `services/segment_file.py`). Left:
   - [ ] Optionally offer GPX too, one track per segment, for use in other apps.
   - [ ] **Publish to GitHub and subscribe**, so subscribers stay up to date as the sharer adds, removes and edits segments.
     - [ ] Publishing: push the same file to a GitHub repo (or gist) whenever our segments change, using a token stored with `services/credentials.py`. Give each segment a stable ID in the file so edits and removals can be told apart from new segments.
@@ -197,8 +195,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
       - [ ] A GitHub Action in the repo that checks each pull request with the same checks as the import (valid shape, size caps, no near-duplicate of a segment already there for the same sport), so maintainers only judge whether it's a good segment. Publish the checker and a template repo so anyone can start one.
       - [ ] Privacy: a segment's line goes public and the pull request carries the submitter's GitHub name. Say so before submitting, and warn (or refuse) when the segment starts or ends near home or inside a **Privacy zone**.
       - [ ] Any sport: the file carries the segment's sport, and a subscriber can take only the sports they do.
-
-- [ ] **Gear from Garmin Connect.** Garmin Connect has its own gear (shoes included) and says which was used on each activity (`get_activity_gear` in garminconnect). Map it on sync as the Strava import does.
 
 - [ ] **Offer the re-import review for files whose id changed.** Importing a Strava export, a zip or a file again compares it with what's saved (`services/reimport.py`). File imports (not Strava) take their id from the start time and distance, so a file that now reads differently gets a new id and is handled by the duplicate check instead (the better recording is kept). Match those on the start time alone to offer the same review.
 
@@ -214,7 +210,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] Rank by moving time only. A route matched at ±12% could rank by speed instead; and a "fair" comparison could allow for the wind (`weatherWindRel` is shown but not used).
   - [ ] Pedal and e-bike rides of one commute are kept apart, like segment PRs. Offer to show both in one chart, told apart.
 
-- [ ] **Strava's moving time when it counted every stop.** For a few recordings Strava's moving time is the whole elapsed time, though the track stands still for much of it, and a Strava export import takes Strava's (`_process_strava_export`, `routes/import_rides.py`). 252063490 imports as 12,177 s where the track has 7,057, and 232159147 as 6,622 where it has 3,574: their gaps of 30 s or more (34 and 31) cover 1 to 6 m each. Suggested: take the track's when Strava's is at least 99% of its elapsed time, is over the track's by `PAUSED_SLACK`, isn't on the water, and gaps of 30 s or more under `MOVING_MPS` make up at least half the difference. On two real exports that changes 4 activities of 3,246 and 1 of 1,257. `PAUSED_SLACK` alone would change 144 and 167, many of them walks and e-bike rides, where the slow movement Strava counts may be real. Leave out `stravaMoving` for these, or `services/moving_time.stravas` protects the wrong figure.
 - [ ] **GPS drift in open-water swim best times.** Drift under 2.5 m/s (`CEILING_MPS`, `services/best_efforts.py`) still counts. The 7 open-water swims with GPS in the test data don't support a lower limit: down to 1.8 m/s no best 100 m changes, and 1.2 m/s, slower than the same swimmer's best 100 m in a pool, changes 5 of the 7. Look again with swims from a faster swimmer.
 
 ### Friends

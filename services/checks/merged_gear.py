@@ -29,7 +29,7 @@ WHAT = {'use': "The other recording's gear, in place of this one's",
 DONE = {'use': "Moved onto the other recording's gear.", 'keep': 'Kept on its gear, and not asked again.', 'undo': 'Back on the gear it had.'}
 MANY = (('use', "Use the other recording's gear", "Put {n} on the gear of their other recording?"),
         ('keep', 'Keep the gear they have', 'Leave {n} on the gear they have, and not ask again?'))
-_KEEP = ('dupId', 'source', 'ride', 'kept', 'other', 'fromStrava')
+_KEEP = ('dupId', 'source', 'ride', 'kept', 'other', 'fromStrava', 'fromGarmin')
 
 
 def enabled(rider_id):
@@ -57,7 +57,7 @@ def _found(db, rider_id=None, act_ids=None):
         return {}
     out = {}
     for c in found:
-        out.setdefault(c['id'], {k: c[k] for k in _KEEP})
+        out.setdefault(c['id'], {k: c[k] for k in _KEEP if k in c})
     return out
 
 
@@ -154,6 +154,8 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     other = d['other']['name'] + (' (retired)' if d['other'].get('retired') else '')
     text = (f"This {noun} is on {d['kept']['name']}, the other recording{' (' + d['source'] + ')' if d.get('source') else ''} on {other}"
             f"{', as its Strava export says' if d.get('fromStrava') else ''}. Only one can be right.")
+    if d.get('fromGarmin'):
+        text = f"This {noun} is on {d['kept']['name']}, as its Strava export says. Garmin Connect says {other}. Only one can be right."
     return {'kind': KIND, 'waiting': True, 'can_revert': False, 'title': f'Recorded on a different {what}', 'text': text,
             'answers': [{'id': 'use', 'label': f"Use {d['other']['name']}", 'confirm': None},
                         {'id': 'keep', 'label': f"{d['kept']['name']} is right", 'confirm': None}],
@@ -162,15 +164,15 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
 
 # ---------- answers ----------
 
-def _put(db, act_id, ride, gear_id):
+def _put(db, act_id, ride, gear_id, by_hand=True):
     """The activity onto this bike or kit (None for none), its PRs and its bike's parts following. Does not commit."""
     from services import gear, kit
     if ride:
-        gear.set_ride_bike(db, act_id, gear_id)
+        gear.set_ride_bike(db, act_id, gear_id, by_hand)
         if gear_id is not None:
             gear.evaluate_alerts(db, rider_id=gear.get_bike(db, gear_id)['riderId'])   # the bike's parts may be due now
     else:
-        kit.set_activity_kit(db, act_id, gear_id)
+        kit.set_activity_kit(db, act_id, gear_id, by_hand)
 
 
 def answer(db, act_id, rider_id, answer_id, given=None):
@@ -178,7 +180,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     and asks again. Commits."""
     from services import checks, friend_rides
     from services.checks import NotWaiting
-    a = db.execute('SELECT bikeId, kitId FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone()
+    a = db.execute('SELECT bikeId, bikeAuto, kitId, kitAuto FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone()
     if not a or friend_rides.friend_of(db, act_id):
         raise NotWaiting('That activity is not yours to answer for')
     if answer_id == 'undo':
@@ -193,7 +195,10 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     if not check or check['status'] != checks.OPEN or not check['detail']:
         raise NotWaiting('Its gear is not waiting for an answer')
     d = check['detail']
+    auto = 'bikeAuto' if d['ride'] else 'kitAuto'
     if answer_id == 'keep':
+        from services.gear import BY_HAND
+        db.execute(f'UPDATE Activity SET {auto}=? WHERE id=?', [BY_HAND, act_id])      # said to be right: chosen now, whatever gave it
         checks.set_status(db, act_id, KIND, checks.KEPT, 'keep')
         checks.record(db, act_id, KIND, f"{WHAT['keep']}: {d['kept']['name']}, the other recording on {d['other']['name']}", 'keep')
     else:
@@ -203,7 +208,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
         except ValueError as exc:
             raise NotWaiting(str(exc)) from None
         checks.record(db, act_id, KIND, f"{WHAT['use']}: {d['other']['name']} for {d['kept']['name']}", 'use',
-                      before={col: a[col]}, after={col: d['other']['id']})
+                      before={col: a[col], auto: a[auto]}, after={col: d['other']['id']})
         checks.set_status(db, act_id, KIND, checks.FIXED, 'use')
     db.commit()
     return True
@@ -238,9 +243,12 @@ def _undo(db, act_id, ch):
     col, gid = next(iter(ch['before'].items()))
     ride = col == 'bikeId'
     try:
-        _put(db, act_id, ride, gid)
+        _put(db, act_id, ride, gid, by_hand=False)
+        auto = 'bikeAuto' if ride else 'kitAuto'
+        if auto in ch['before']:                       # a default again, if it was one; not in an answer from before it was kept
+            db.execute(f'UPDATE Activity SET {auto}=? WHERE id=?', [ch['before'][auto], act_id])
     except ValueError:
-        _put(db, act_id, ride, None)
+        _put(db, act_id, ride, None, by_hand=False)
     db.execute("UPDATE ActivityChange SET undoneAt=datetime('now') WHERE id=?", [ch['id']])
     checks.save(db, act_id, KIND, checks.FINE, None, version=VERSION,
                 sport=db.execute('SELECT sportType FROM Activity WHERE id=?', [act_id]).fetchone()[0])

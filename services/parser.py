@@ -203,12 +203,13 @@ def moving_time_logged(device, track):
     return device > 0 and track > 0 and abs(track - device) > device / 2
 
 
-def auto_fix(act, kind, before, after, stream_key=None):
+def auto_fix(act, kind, before, after, stream_key=None, what=None):
     """A fix made to a parsed activity without asking (services/checks/auto.py), kept in act['autoFixes'] until it's saved. Nothing when it
-    changed nothing. Returns the act."""
+    changed nothing. what: its words in the history, when not the kind's own. Returns the act."""
     if before == after:
         return act
-    act.setdefault('autoFixes', {})[kind] = {'before': before, 'after': after, **({'streamKey': stream_key} if stream_key else {})}
+    act.setdefault('autoFixes', {})[kind] = {'before': before, 'after': after, **({'streamKey': stream_key} if stream_key else {}),
+                                                 **({'what': what} if what else {})}
     return act
 
 
@@ -882,18 +883,57 @@ def pick_moving_time(device, on_track, elapsed=0, sport=None):
     return device or int(elapsed or 0)
 
 
-def track_moving_time(streams):
-    """Seconds spent moving, from the time and distance streams (distance measured along latlng when there's no distance stream), or 0."""
+def _time_and_distance(streams):
+    """(times, metres along), one of each per point: the distance measured along latlng when there's no distance stream. ([], []) when
+    neither is in step with the time."""
     t = (streams.get('time') or {}).get('data') or []
     d = (streams.get('distance') or {}).get('data') or []
     if len(d) != len(t):
         ll = (streams.get('latlng') or {}).get('data') or []
         if len(ll) != len(t):
-            return 0
+            return [], []
         d, acc = [0.0], 0.0
         for a, b in zip(ll, ll[1:]):
             acc += _haversine(a[0], a[1], b[0], b[1])
             d.append(acc)
+    return t, d
+
+
+STRAVA_WHOLE = 0.99         # strava_counted_stops: Strava's moving time is at least this much of the elapsed time
+STOP_GAP_S = 30             # ... and a gap between two points this long, at under MOVING_MPS, is a stop
+STOPS_EXPLAIN = 0.5         # ... and those are at least this much of what Strava has over the track's
+TRACK_COVERS = 0.5          # ... and the track goes at least this much of the activity's distance
+
+
+def strava_counted_stops(strava, streams, elapsed, sport=None, distance=0):
+    """The track's moving time when Strava's (`strava`, seconds) counted every stop, else None. For a few recordings that write no points while
+    standing still, Strava's is the whole elapsed time. Every one of these must hold: it's STRAVA_WHOLE of `elapsed`, it's over the track's by
+    PAUSED_SLACK, and gaps of STOP_GAP_S or more at under MOVING_MPS are STOPS_EXPLAIN of the difference. PAUSED_SLACK alone would take slow
+    walking and pushing a bike, which Strava rightly counts, for stops: 144 activities of 3,246 on a real export, against 4 with all of it.
+    Never on the water (pick_moving_time), nor when the track misses most of `distance` (an 11.8 km run whose GPS got 190 m of it: its gaps are
+    lost GPS, not stops). The import and the repair of what's stored (services/moving_time) both use this, with the elapsed time the activity is
+    saved with, so that they agree: activities.csv's can be longer than the file's."""
+    from services.sports import on_water
+    strava, elapsed = float(strava or 0), float(elapsed or 0)
+    if not strava or not elapsed or strava < STRAVA_WHOLE * elapsed or on_water(sport):
+        return None
+    try:
+        on_track = track_moving_time(streams)
+        if not on_track or strava <= on_track * PAUSED_SLACK[0] + PAUSED_SLACK[1]:
+            return None
+        t, d = _time_and_distance(streams)
+        if d[-1] - d[0] < TRACK_COVERS * float(distance or 0):
+            return None
+        gaps = ((t[i] - t[i - 1], d[i] - d[i - 1]) for i in range(1, len(t)))
+        stopped = sum(dt for dt, m in gaps if dt >= STOP_GAP_S and m / dt < MOVING_MPS)
+    except (TypeError, IndexError):                         # a point with no time, place or distance
+        return None
+    return int(on_track) if stopped >= STOPS_EXPLAIN * (strava - on_track) else None
+
+
+def track_moving_time(streams):
+    """Seconds spent moving, from the time and distance streams (distance measured along latlng when there's no distance stream), or 0."""
+    t, d = _time_and_distance(streams)
     moving = 0
     for i in range(1, len(t)):
         dt = t[i] - t[i - 1]
