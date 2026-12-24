@@ -45,6 +45,11 @@ def _gpx(name, pieces):
                               download_name=f'{safe}.gpx'))
 
 
+def gpx_file(name, pieces):
+    """The sharer's own copy of what a link called name would serve, also for the phone (routes/api_v1.share_gpx)."""
+    return _gpx(share_links._clean_name(name) or share_links.DEFAULT_NAME, pieces)
+
+
 @bp.route('/share/<token>')
 def page(token):
     busy = _limited()
@@ -107,7 +112,7 @@ def target_gpx(kind, target_id):
     got = share_links.shown(get_db(), _target(kind, target_id))
     if not got:
         abort(404)
-    return _gpx(share_links._clean_name(request.args.get('name')) or share_links.DEFAULT_NAME, got['pieces'])
+    return gpx_file(request.args.get('name'), got['pieces'])
 
 
 @bp.route('/shares/<int:link_id>/off', methods=['POST'])

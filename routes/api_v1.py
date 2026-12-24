@@ -85,6 +85,10 @@
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
                             one to follow: its line as a live link keeps it, with metres along and climbed, the athlete's pace and the
                             route's predicted time (api 7)
+  GET  /api/v1/shares/<route|activity>/<id>   Share, as on the web (services/share_links.py): the working links anyone can open to a saved
+                            route's or one of the athlete's own activities' line, and what to say before making one (shares);
+                            POST {name, days} makes one, DELETE /api/v1/shares/<link id> switches one off, and GET .../route.gpx?name=
+                            is the file a link would serve. The activity detail's can_share says whether it has a line to share (api 20)
   GET  /api/v1/zwift/<slug>.png   a Zwift world's map, for a virtual ride's zwift_world in GET /api/v1/activities/<id>
   POST /api/v1/health/days  Apple Health's daily figures from the iPhone (JSON {days: [{date, metric, value}]}), GET /api/v1/health what's stored,
                             DELETE /api/v1/health forgets it all (services/health.py)
@@ -155,7 +159,8 @@ def ping():
     # 17: GET /findings, changes in /activities/<id> and POST /activities/<id>/changes/<change>/undo, and a finding's show.
     # 18: gear= and with= on GET /activities, with gear_choices and with_choices on its first page.
     # 19: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
-    return jsonify({'ok': True, 'api': 19,
+    # 20: share links: GET and POST /shares/<kind>/<id>, its /route.gpx, DELETE /shares/<id>, and can_share in /activities/<id>.
+    return jsonify({'ok': True, 'api': 20,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -868,7 +873,9 @@ def activity_detail(rid):
         except Exception:
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
-    from services import phone_checks
+    from services import phone_checks, sports
+    recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
+    can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
     found = [] if friend else phone_checks.add_places(_findings(r['id'], rider['id'], inputs=request.args.get('inputs') == '1'), streams, _downsample)
 
     def series(key):
@@ -896,6 +903,7 @@ def activity_detail(rid):
 
     return jsonify({
         'duplicates': dups,
+        'can_share': can_share,         # its line, on a link anyone can open (GET /shares/activity/<id>), as the web page's Share (api 20)
         'own': not friend, 'rider': friend['name'] if friend else rider['name'],
         'synced': str(r.get('updatedAt') or r.get('createdAt'))[:19] if friend else None,
         'id': str(r['id']), 'name': r.get('name'), 'sport': r.get('sportType'),
@@ -1211,6 +1219,68 @@ def route_detail(route_id):
     return jsonify({'id': route_id, 'name': r['name'], 'sport': route_sport, 'distance_m': round(r['distance'] or line[-1][2]),
                     'climb_m': round(r['elevationGain']) if r['elevationGain'] is not None else None, 'created_at': r['createdAt'],
                     'line': line, 'pace': pace, 'predicted_s': pred})
+
+
+def _shares_json(db, kind, target_id):
+    from services import share_links
+    return [{k: x[k] for k in ('id', 'name', 'url', 'created', 'expires')}
+            for x in share_links.listing(db, kind, target_id) if x['state'] == 'on']
+
+
+@bp.route('/shares/<any(route, activity):kind>/<target_id>', methods=['GET', 'POST'])
+def shares(kind, target_id):
+    """Share, for a saved route or one of the athlete's own activities: the web's Share dialog (routes/share_links.links) for the phone.
+
+    GET: {links: the working ones, newest first, [{id, name, url (null when this server can't show it again), created, expires (null: until
+    it's switched off)}], both times in UTC; name: what a new link is called to begin with ('' for an activity, as its own name often says
+    when and with whom); days: the expiries offered, besides none; cut: privacy zones leave part of it out; hidden: or all of it, so there's
+    nothing to share; why: why no link can be made (no outside address anyone could open), or null, and settings_url, where that's put
+    right; zones_url: the privacy zones' page}.
+    POST {name, days: null or one of days}: make one: 201 {link, links}; 409 {error, settings_url} for GET's why, 400 {error} for the rest.
+    404 for what isn't the athlete's to share: a friend's, a virtual ride's, one with no GPS track."""
+    from services import live_share, settings_pages, share_links
+    db = get_db()
+    t = share_links.target(db, kind, target_id)
+    if not t:
+        return jsonify({'error': 'There is no track here to share.'}), 404
+    _, why = share_links.link_base()
+    fix = live_share.SETTINGS_PATH if why else None
+    if request.method == 'GET':
+        got = share_links.shown(db, t)
+        return jsonify({'links': _shares_json(db, kind, target_id), 'name': t['name'] or '' if kind == share_links.ROUTE else '',
+                        'days': share_links.EXPIRY_DAYS, 'cut': bool(got and got['cut']), 'hidden': not got, 'why': why, 'settings_url': fix,
+                        'zones_url': settings_pages.path('privacy')})
+    if why:
+        return jsonify({'error': why, 'settings_url': fix}), 409
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        row, _token = share_links.create(db, kind, target_id, body.get('name'), body.get('days'))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    made = _shares_json(db, kind, target_id)
+    return jsonify({'link': next(x for x in made if x['id'] == row['id']), 'links': made}), 201
+
+
+@bp.route('/shares/<any(route, activity):kind>/<target_id>/route.gpx')
+def share_gpx(kind, target_id):
+    """The GPX a link would serve, ?name= as its name, for the phone's share sheet. It needs no outside address."""
+    from routes.share_links import gpx_file
+    from services import share_links
+    t = share_links.target(get_db(), kind, target_id)
+    got = share_links.shown(get_db(), t) if t else None
+    if not got:
+        return jsonify({'error': 'There is no track here to share.'}), 404
+    return gpx_file(request.args.get('name'), got['pieces'])
+
+
+@bp.route('/shares/<int:link_id>', methods=['DELETE'])
+def share_off(link_id):
+    """Switch a link off, at once and for good: whoever opens it sees that it has ended."""
+    from services import share_links
+    if not share_links.switch_off(get_db(), link_id):
+        return jsonify({'error': 'No such link.'}), 404
+    return jsonify({'ok': True})
 
 
 def _zwift_world(sport, coords):
