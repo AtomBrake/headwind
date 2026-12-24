@@ -26,7 +26,7 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var detail: String {
         switch self {
-        case .steps: "The total for the day. iPhone and Watch count the same step only one time. Headwind uses the highest figure of all the sources."
+        case .steps: "The total for the day. iPhone and Watch count the same step only one time. Headwind uses only one source for the steps, which you can select on the Steps page on the web."
         case .restingHeartRate: "For the recovery card and the AI coach."
         case .hrv: "Apple measures SDNN during the day, and Garmin measures at night. Thus Headwind keeps the two figures separate."
         case .sleep: "The time asleep each night, with the date of the morning when it ends. If the Watch recorded them, also deep, core and REM sleep and the time awake."

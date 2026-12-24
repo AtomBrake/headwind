@@ -23,7 +23,7 @@ extension FoodDiary {
     func deleteSavedMeal(_ meal: SavedMeal) async throws(AppError) {
         func isWaiting(_ op: FoodOp) -> Bool { if case .meal(meal.id, _, _, _, _, _) = op.kind { !op.done } else { false } }
         if ops.contains(where: isWaiting) { await refresh(today: false) }
-        if ops.contains(where: isWaiting) { throw .validationError(message: "Headwind did not log it yet. Delete it after that.") }
+        if ops.contains(where: isWaiting) { throw .validationError(message: "The app did not send this meal to your Headwind yet. You can delete it after the app sends it.") }
         _ = try await transport(FoodCall(method: "DELETE", path: "/nutrition/api/saved-meals/\(meal.id)"))
     }
 

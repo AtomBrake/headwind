@@ -280,7 +280,7 @@ private struct WeighInsCard: View {
     /// A year of daily weigh-ins is 365 rows: the newest are what matter here, and the web Weight page lists every one.
     private static let shown = 60
 
-    private static let sources = ["manual": "Typed in", "settings": "Entered in Settings", "backfill": "Backfill",
+    private static let sources = ["manual": "Entered by hand", "settings": "Entered in Settings", "backfill": "Backfill",
                                   "homeassistant": "Scale (Home Assistant)", "garmin": "Scale (Garmin)", "apple_health": "Apple Health"]
 
     private var newest: [WeightHistory.WeighIn] { Array(history.raw.reversed().prefix(Self.shown)) }
