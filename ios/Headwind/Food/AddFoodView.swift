@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The ways to add a food besides the lists and the search: a button each at the top of the add screen. For another (a photo or a
-/// description of the meal), add a case here and its screen to AddFoodView.start.
-enum AddFoodWay: CaseIterable, Identifiable {
-    case scan, manual
+/// The ways to add a food besides the lists and the search: a button each at the top of the add screen. For another, add a case
+/// here and its screen to AddFoodView.start.
+enum AddFoodWay: Identifiable {
+    case scan, manual, photo
 
     var id: Self { self }
 
@@ -11,6 +11,7 @@ enum AddFoodWay: CaseIterable, Identifiable {
         switch self {
         case .scan: "Scan"
         case .manual: "Manual"
+        case .photo: "Photo or description"
         }
     }
 
@@ -18,6 +19,15 @@ enum AddFoodWay: CaseIterable, Identifiable {
         switch self {
         case .scan: "barcode.viewfinder"
         case .manual: "square.and.pencil"
+        case .photo: "camera"
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case .scan: "add-food-scan"
+        case .manual: "add-food-manual"
+        case .photo: "add-food-photo"
         }
     }
 }
@@ -27,6 +37,8 @@ enum AddFoodStep: Hashable {
     /// A food's card, to choose how much; `source` is what the diary keeps as where it came from.
     case serving(Food, source: String)
     case manual(name: String)
+    /// Photos of a meal, a description, or both, for the AI to estimate.
+    case photo
 }
 
 /// The add screen's lists, with the Nutrition page's names.
@@ -51,6 +63,7 @@ struct AddFoodView: View {
     /// The meal it was opened for. Each food's card can put it in another.
     var meal: Today.Meal
     @Environment(FoodDiary.self) private var diary
+    @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var path: [AddFoodStep] = []
     @State private var tab = AddFoodTab.recent
@@ -62,13 +75,9 @@ struct AddFoodView: View {
         NavigationStack(path: $path) {
             List {
                 Section {
-                    HStack(spacing: 12) {
-                        ForEach(AddFoodWay.allCases) { way in
-                            Button { start(way) } label: {
-                                Label(way.label, systemImage: way.icon).frame(maxWidth: .infinity)
-                            }
-                            .accessibilityIdentifier("add-food-\(way.label.lowercased())")
-                        }
+                    VStack(spacing: 10) {
+                        HStack(spacing: 12) { button(.scan); button(.manual) }
+                        if session.info?.canEstimateMeal == true { button(.photo) }
                     }
                     .buttonStyle(.bordered)
                     .listRowInsets(EdgeInsets())
@@ -105,6 +114,7 @@ struct AddFoodView: View {
                 switch step {
                 case .serving(let food, let source): FoodCardView(food: food, meal: meal.key, use: .add(source: source)) { dismiss() }
                 case .manual(let name): ManualFoodView(name: name, meal: meal.key) { dismiss() }
+                case .photo: MealPhotoView(meal: meal.key) { dismiss() }
                 }
             }
             .sheet(isPresented: $scanning) {
@@ -116,10 +126,16 @@ struct AddFoodView: View {
         }
     }
 
+    private func button(_ way: AddFoodWay) -> some View {
+        Button { start(way) } label: { Label(way.label, systemImage: way.icon).frame(maxWidth: .infinity) }
+            .accessibilityIdentifier(way.identifier)
+    }
+
     private func start(_ way: AddFoodWay) {
         switch way {
         case .scan: scanning = true
         case .manual: path.append(.manual(name: ""))
+        case .photo: path.append(.photo)
         }
     }
 
