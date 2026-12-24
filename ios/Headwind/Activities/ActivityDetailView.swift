@@ -17,6 +17,8 @@ struct ActivityDetailView: View {
     @State private var error: AppError?
     @State private var actionError: AppError?
     @State private var confirmDelete = false
+    /// The Share sheet, open: links anyone can open to the way this went, and its GPX file.
+    @State private var sharing: ShareTarget?
     /// A photo opened from its pin on the map.
     @State private var mapPhoto: ActivityDetail.Photo?
     /// Where a finding is, picked out on the map and the charts.
@@ -109,6 +111,12 @@ struct ActivityDetailView: View {
         .navigationTitle(detail?.name ?? item.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if own, detail?.canShare == true {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Share", systemImage: "square.and.arrow.up") { sharing = .activity(id) }
+                        .accessibilityIdentifier("share-track")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if let server = session.pairing?.server {
@@ -141,6 +149,7 @@ struct ActivityDetailView: View {
         } message: { e in
             Text(e.localizedDescription)
         }
+        .sheet(item: $sharing) { ShareTrackSheet(target: $0) }
         .sheet(item: $mapPhoto) { photo in PhotoViewer(photo: photo) }      // to look at: changes are in the Photos card
         .task { await load() }
     }

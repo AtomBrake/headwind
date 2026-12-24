@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +118,11 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         TogetherScreen(item.id, other, onBack = { comparing = null })
         return
     }
+    var sharing by remember(item.id) { mutableStateOf<String?>(null) }
+    sharing?.let { shared ->
+        ShareTrackScreen(shared, onBack = { sharing = null })
+        return
+    }
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
     var detail by remember(item.id) { mutableStateOf<ActivityDetail?>(null) }
@@ -184,6 +190,9 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             title = { Text(detail?.name?.takeIf { it.isNotBlank() } ?: item.title) },
             navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
             actions = {
+                if (detail?.own == true && detail?.canShare == true) IconButton(onClick = { sharing = id }, Modifier.testTag("share-track")) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share")
+                }
                 if (detail?.own ?: item.isOwn) IconButton(onClick = { confirmDelete = true }) {
                     Icon(Icons.Filled.Delete, contentDescription = "Delete activity", tint = MaterialTheme.colorScheme.error)
                 }

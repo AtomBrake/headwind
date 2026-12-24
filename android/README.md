@@ -26,6 +26,8 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Notices: what's waiting and the news, with a count on the Today tab, Not now and Dismiss, and a newer Headwind in Settings | ✓ | ✓ |
 | Weight trend | ✓ | ✓ *untried* |
 | Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |
+| Share on an activity: a link anyone can open, or the GPX file; the links there are, to send again or switch off | ✓ | ✓ |
+| Share on a saved route | ✓ | |
 | Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
 | Live tracking link, contacts it's emailed to | ✓ | |
