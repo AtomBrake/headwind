@@ -9,6 +9,7 @@ import subprocess
 
 import pytest
 
+pytestmark = pytest.mark.guard
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFINITION = re.compile(r'(?:function\s+(\w+)\s*\(|(?:\bconst|\blet|\bvar|,)\s*(\w+)\s*=\s*(?:\(\s*\w*\s*\)|\w+)\s*=>)')
 EXPECTED = '&lt;&gt;&amp;&quot;&#39;'

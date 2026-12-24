@@ -2,6 +2,9 @@
 back at once can leave it set for good, and every socket without its own timeout (a slow download) is then cut off. Each client sets its own."""
 import pathlib
 
+import pytest
+
+pytestmark = pytest.mark.guard
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
