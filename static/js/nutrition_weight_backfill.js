@@ -92,7 +92,7 @@ document.getElementById('wbPreviewBtn').addEventListener('click', async () => {
     const lines  = rowLines();
     const pasted = document.getElementById('wbText').value.trim();
     const text   = lines.join('\n') + (pasted ? '\n' + pasted : '');
-    if (!text.trim()) { alert('Add at least one date and weight first.'); return; }
+    if (!text.trim()) { alert('First add at least one date and weight.'); return; }
     resp = await fetch('/nutrition/api/weight/backfill/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
@@ -110,11 +110,11 @@ function renderPreview() {
   const errors = wbParsedRows.filter(r => r.error);
   const dupes  = ok.filter(r => r.duplicate);
   document.getElementById('wbSummary').textContent =
-    `${wbParsedRows.length} row(s) — ${ok.length} valid, ${errors.length} error(s), ${dupes.length} already logged.`;
+    `${wbParsedRows.length} row(s): ${ok.length} valid, ${errors.length} error(s), ${dupes.length} already logged.`;
 
   document.getElementById('wbRows').innerHTML = wbParsedRows.map(r => {
     const cls = r.error ? 'wb-error' : (r.duplicate ? 'wb-duplicate' : '');
-    const status = r.error ? r.error : (r.duplicate ? 'Already logged — will replace if overwrite is on' : 'OK');
+    const status = r.error ? r.error : (r.duplicate ? 'Already logged. The import replaces it only if overwrite is on' : 'OK');
     return `<tr class="${cls}">
       <td>${r.date || r.raw}</td>
       <td>${r.weightKg != null ? r.weightKg.toFixed(1) + ' kg' : '—'}</td>

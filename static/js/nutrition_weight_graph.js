@@ -190,7 +190,7 @@ function fmtDate(iso) {
 function fmtAgainst(t) {
   const kg = weightUnit === 'kg', shown = v => Math.round((kg ? v : kgToLb(v)) * 10);
   const tenths = shown(t.trendKg) - shown(t.kg);
-  return tenths ? `${(Math.abs(tenths) / 10).toFixed(1)} ${kg ? 'kg' : 'lb'} ${tenths > 0 ? 'above' : 'below'} it` : 'right on it';
+  return tenths ? `${(Math.abs(tenths) / 10).toFixed(1)} ${kg ? 'kg' : 'lb'} ${tenths > 0 ? 'above' : 'below'} it` : 'exactly on it';
 }
 
 function renderTarget(t) {
@@ -199,12 +199,12 @@ function renderTarget(t) {
   document.getElementById('wgTargetRemove').style.display = t ? '' : 'none';
   if (!t) {
     text.textContent = '';
-    hint.textContent = 'A weight to reach by a date, drawn on the graph.';
+    hint.textContent = 'A weight that you want to reach by a date. The graph shows it.';
     return;
   }
   text.textContent = `${t.label ? t.label + ': ' : ''}${fmtWeightUnit(t.kg)} by ${fmtDate(t.date)}`;
   const n = Math.abs(t.daysLeft), days = `${n.toLocaleString('en-GB')} day${n === 1 ? '' : 's'}`;
-  const when = t.daysLeft > 0 ? `${days} to go.` : (t.daysLeft === 0 ? 'That’s today.' : `The date passed ${days} ago.`);
+  const when = t.daysLeft > 0 ? `${days} to go.` : (t.daysLeft === 0 ? 'The date is today.' : `The date was ${days} ago.`);
   const stands = t.diffKg == null ? ''
     : (t.daysLeft < 0 ? ` Your trend was ${fmtWeightUnit(t.trendKg)} that day, ${fmtAgainst(t)}.`
                       : ` Your trend is ${fmtWeightUnit(t.trendKg)}, ${fmtAgainst(t)}.`);
@@ -250,7 +250,7 @@ document.getElementById('wgTargetForm').addEventListener('submit', async e => {
   loadGraph();
 });
 document.getElementById('wgTargetRemove').addEventListener('click', async () => {
-  if (!confirm('Remove the target from the graph? Your weigh-ins and goal weight stay. This cannot be undone.')) return;
+  if (!confirm('Remove the target from the graph? Your weigh-ins and goal weight stay. You cannot undo this.')) return;
   await fetch('/nutrition/api/weight/target', { method: 'DELETE' });
   loadGraph();
 });

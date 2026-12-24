@@ -15,7 +15,7 @@ async function loadWeek() {
 
   const r = await fetch(`/nutrition/api/week/${dateStr}`);
   if (!r.ok) {
-    document.getElementById('weekLabel').textContent = 'Error loading data';
+    document.getElementById('weekLabel').textContent = 'Headwind could not load the data';
     return;
   }
 
