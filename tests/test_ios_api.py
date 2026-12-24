@@ -146,7 +146,8 @@ def test_lists_label_each_sport_and_filter_by_group(phone):
     assert sorted(i['id'] for i in items) == ['w1', 'w2'] and {i['group'] for i in items} == {'foot'}
     ride = phone.get('/api/v1/activities?group=ride', headers=phone.H).get_json()['items']
     assert sorted((i['id'], i['label']) for i in ride) == [('n1', 'Activity'), ('r1', 'Indoor ride')]
-    assert phone.get('/api/v1/activities?group=nothing', headers=phone.H).get_json() == {'total': 0, 'offset': 0, 'items': []}
+    assert phone.get('/api/v1/activities?group=nothing', headers=phone.H).get_json() == {'total': 0, 'offset': 0, 'items': [],
+                                                                                         'gear_choices': [], 'with_choices': []}
 
 
 # ── Apple Health ───────────────────────────────────────────────────────────────────────

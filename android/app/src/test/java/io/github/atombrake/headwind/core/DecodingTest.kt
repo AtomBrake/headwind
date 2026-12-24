@@ -40,6 +40,22 @@ class DecodingTest {
         assertFalse(decode<PingInfo>("""{"api": 4}""").hasWeightTrend)
     }
 
+    @Test fun theFirstPageHasTheGearAndDoneWithChoicesAndAnOlderServerSendsNeither() {
+        val page = decode<ActivityPage>(
+            """{"total": 0, "offset": 0, "items": [],
+                "gear_choices": [{"group": "", "choices": [{"value": "none", "label": "No gear (every sport)"}]},
+                                 {"group": "Bikes", "choices": [{"value": "bike-3", "label": "Old one (retired)"}]}],
+                "with_choices": [{"value": "any", "label": "Anyone"}, {"value": "2", "label": "Sam"}]}"""
+        )
+        assertEquals(listOf("", "Bikes"), page.gearChoices!!.map { it.group })
+        assertEquals(ListChoice("bike-3", "Old one (retired)"), page.gearChoices!![1].choices[0])
+        assertEquals("2", page.withChoices!!.keeping("2"))
+        assertEquals("", page.withChoices!!.keeping("3"))              // no longer offered: no filter
+        val older = decode<ActivityPage>("""{"total": 0, "offset": 0, "items": []}""")
+        assertNull(older.gearChoices)
+        assertNull(older.withChoices)
+    }
+
     @Test fun decodesAnActivityPage() {
         val page = decode<ActivityPage>(
             """{"total": 2, "offset": 0, "items": [

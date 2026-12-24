@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter and search, and a Whose
-/// picker for a friend's activities (synced to the server from theirs, GET /api/v1/friends) or everyone's together.
+/// Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter, search, Gear and Done with
+/// menus (what they offer comes with the first page), and a Whose picker for a friend's activities (synced to the server from theirs, GET /api/v1/friends) or everyone's together.
 /// A list beside the chosen activity when there's room (a phone on its side, the iPhone Duo's inner screen); one above the other otherwise.
 /// The selection lives here, so folding or unfolding the Duo keeps the activity that's open.
 struct ActivitiesView: View {
@@ -13,6 +13,12 @@ struct ActivitiesView: View {
     @State private var query = ""
     /// The sport filter (ActivityFilter): "" for every sport, "group:ride", "sport:Run". Set from the toolbar's Sport menu or a favourite's chip.
     @State private var filter = ""
+    /// The Gear and Done with menus' choices, sent as ?gear= and ?with=, "" for neither; and what they offer, as the last first page said: empty,
+    /// and no menu, when there's nothing to choose or the server is older.
+    @State private var gear = ""
+    @State private var with = ""
+    @State private var gearChoices: [ListChoiceGroup] = []
+    @State private var withChoices: [ListChoice] = []
     @State private var selection: ActivityItem?
     /// "" for your own, a friend's rider id, or "all": sent as ?rider=.
     @AppStorage("activities-whose") private var whose = ""
@@ -60,6 +66,32 @@ struct ActivitiesView: View {
                             Label("Sport", systemImage: filter.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                         }
                     }
+                    if !gearChoices.isEmpty, session.isOn(.gear) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu {
+                                Picker("Gear", selection: $gear) {
+                                    Text("Any gear").tag("")
+                                    ForEach(gearChoices) { g in
+                                        Section(g.group) { ForEach(g.choices) { Text($0.label).tag($0.value) } }
+                                    }
+                                }
+                            } label: {
+                                Label("Gear", systemImage: gear.isEmpty ? "wrench.adjustable" : "wrench.adjustable.fill")
+                            }
+                        }
+                    }
+                    if !withChoices.isEmpty {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu {
+                                Picker("Done with", selection: $with) {
+                                    Text("With or without others").tag("")
+                                    ForEach(withChoices) { Text($0.label).tag($0.value) }
+                                }
+                            } label: {
+                                Label("Done with", systemImage: with.isEmpty ? "figure.2.circle" : "figure.2.circle.fill")
+                            }
+                        }
+                    }
                 }
         } detail: {
             if let selection {
@@ -82,7 +114,7 @@ struct ActivitiesView: View {
             // A favourite unpicked on the web since: back to every sport rather than a filter nothing shows as chosen
             if !filter.isEmpty, !Self.menuFilters.contains(filter), !favourites.contains(where: { Self.tag($0) == filter }) { filter = "" }
         }
-        .task(id: "\(whose)|\(filter)|\(query)") {
+        .task(id: asked) {
             if friends == nil { await loadFriends() }
             // Typing: wait for a pause before asking the server.
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
@@ -90,6 +122,10 @@ struct ActivitiesView: View {
             await load(reset: true)
         }
     }
+
+    /// What the list is of: a change asks the server again, and a page asked for before it isn't added to the new list.
+    private var asked: [String] { [whose, filter, gear, with, query] }
+    private var narrowed: Bool { ![filter, gear, with, query].allSatisfy(\.isEmpty) }
 
     /// The toolbar menu's own filters: a favourite that is one of them isn't listed in the menu a second time.
     private static let menuSports = ["Strength", "HIIT", "Yoga"]
@@ -141,7 +177,7 @@ struct ActivitiesView: View {
                     Button("Try again") { Task { await load(reset: true) } }
                 }
             } else if items.isEmpty && !loading {
-                ContentUnavailableView(query.isEmpty ? emptyTitle : "Nothing found", systemImage: "figure.mixed.cardio")
+                ContentUnavailableView(narrowed ? "Nothing found" : emptyTitle, systemImage: "figure.mixed.cardio")
             }
             ForEach(items) { item in
                 NavigationLink(value: item) { ActivityRow(item: item, units: session.units, showWhose: whose == "all") }
@@ -187,13 +223,24 @@ struct ActivitiesView: View {
         if let f = ActivityFilter.query(filter) { q.append(f) }
         if !query.isEmpty { q.append(URLQueryItem(name: "q", value: query)) }
         if !whose.isEmpty { q.append(URLQueryItem(name: "rider", value: whose)) }
+        if !gear.isEmpty { q.append(URLQueryItem(name: "gear", value: gear)) }
+        if !with.isEmpty { q.append(URLQueryItem(name: "with", value: with)) }
+        let asked = asked
         do throws(AppError) {
             let page = try await session.load(ActivityPath.list, query: q, as: ActivityPage.self)
-            if reset { items = page.items } else { items += page.items.filter { new in !items.contains { $0.id == new.id } } }
+            guard asked == self.asked else { return }
+            if reset {
+                gearChoices = page.gearChoices ?? []
+                withChoices = page.withChoices ?? []
+                // One no longer offered is no filter: set back, so nothing is chosen in a menu that doesn't show it
+                gear = gearChoices.flatMap(\.choices).keeping(gear)
+                with = withChoices.keeping(with)
+                items = page.items
+            } else { items += page.items.filter { new in !items.contains { $0.id == new.id } } }
             total = page.total
             error = nil
         } catch {
-            self.error = error
+            if asked == self.asked { self.error = error }
         }
     }
 }
