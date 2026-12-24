@@ -1,4 +1,25 @@
+import Foundation
 import Observation
+
+/// The app's tabs. Which one is showing is kept here so that a widget's tap and a recording started from outside the app can change it.
+enum AppTab: Hashable {
+    case today, record, activities, overview, settings
+
+    /// The tab a widget's link opens (AppLink), or nil for any other link.
+    init?(link: URL) {
+        switch link {
+        case AppLink.today: self = .today
+        case AppLink.overview: self = .overview
+        default: return nil
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class TabChoice {
+    var tab = AppTab.today
+}
 
 /// Screens that can be pushed onto a tab's NavigationStack.
 enum Route: Hashable {

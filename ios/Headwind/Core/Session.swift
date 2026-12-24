@@ -27,7 +27,7 @@ final class Session {
     /// Whose activities the Activities list shows (ActivitiesView): a friend's rider id, which means someone else on another server.
     static let whoseKey = "activities-whose"
 
-    init(store: PairingStore = KeychainPairingStore(), defaults: UserDefaults = .standard) {
+    init(store: PairingStore = KeychainPairingStore.shared, defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
         pairing = store.load()

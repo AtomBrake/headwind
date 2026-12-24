@@ -149,6 +149,16 @@ enum ActivitySport {
         return "figure.mixed.cardio"
     }
 
+    /// The system image for a stat group: 'ride', 'foot', 'swim', or a sport's own name.
+    static func groupImage(_ key: String) -> String {
+        switch key {
+        case "ride": "bicycle"
+        case "foot": "figure.run"
+        case "swim": "figure.pool.swim"
+        default: systemImage(key)
+        }
+    }
+
     /// services/sports.stat_group: 'ride', 'foot', 'swim', or the sport itself.
     static func group(_ sport: String?) -> String {
         let s = (sport ?? "").lowercased()

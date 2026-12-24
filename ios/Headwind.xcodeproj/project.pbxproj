@@ -308,6 +308,7 @@
 			fileSystemSynchronizedGroups = (
 				4E10000000000000000000A5 /* HeadwindWidgets */,
 				4E10000000000000000000A6 /* LiveActivity */,
+				4E100000000000000000000C /* Shared */,
 			);
 			name = HeadwindWidgets;
 			packageProductDependencies = (
@@ -769,6 +770,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HeadwindWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
@@ -791,6 +793,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HeadwindWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
