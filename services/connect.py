@@ -289,6 +289,11 @@ def forget_missing(db, friend_id, seen):
     db.execute(f"DELETE FROM ConnectRequest WHERE kind='in' AND status='asked' AND viaFriendId=? AND rid NOT IN ({marks})", [friend_id, *seen])
 
 
+# waiting()'s count and the newest one, as one value for the notices bar (services/notices): JSON {count, name, challenge}
+WAITING_SQL = """SELECT json_object('count', COUNT(*), 'newest', MAX(r.id), 'name', r.name, 'challenge', c.name)
+                 FROM ConnectRequest r JOIN Challenge c ON c.id = r.challengeId WHERE r.kind='in' AND r.status='asked'"""
+
+
 def waiting(db):
     """The requests for us not answered yet, newest first: [{id, name, url, via, challenge, challengeId, error, joining (a friend invited them to a
     challenge started here: via is who)}]."""

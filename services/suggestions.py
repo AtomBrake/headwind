@@ -422,6 +422,15 @@ def _open(db, where, args):
     return out
 
 
+def waiting_sql(rider):
+    """waiting()'s count and the newest one, as one value for the notices bar (services/notices): JSON {count, name (whose), challenge}.
+    rider: SQL for the athlete's id."""
+    return f"""SELECT json_object('count', COUNT(*), 'newest', MAX(s.id), 'name', COALESCE(fr.name, f.name), 'challenge', c.name)
+               FROM ChallengeSuggestion s JOIN Challenge c ON c.id = s.challengeId AND c.mine=1
+               JOIN Friend f ON f.id = s.friendId LEFT JOIN Rider fr ON fr.id = f.riderId
+               WHERE s.kind='in' AND s.status='open' AND c.riderId IS {rider}"""
+
+
 def waiting(db, rider_id, challenge_id=None):
     """The suggestions waiting on the rider, for the challenges they started (or one of them), newest first: [{id, from, challenge, challengeId,
     changes (against the challenge as it is now), seen, error (why it can't be accepted as things are)}]."""

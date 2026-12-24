@@ -159,7 +159,7 @@
 {% endif %}
 
 <!-- Goals and challenges (services/goals, services/challenges): where each stands today. Titled Challenges when only they are on -->
-{% if rider_goals or live_challenges or invitations %}
+{% if rider_goals or live_challenges %}
 {% set card_page = 'goals' if feature('goals') else 'challenges' %}
 <div class="card chart-card">
   <div class="recovery-panel-head">
@@ -181,7 +181,6 @@
     </div>
   </div>
   {% endfor %}
-  {% if invitations %}<p class="hint" style="margin-top:0.6rem;"><a href="{{ url_for('challenges.index') }}">{{ invitations }} challenge invitation{{ 's' if invitations != 1 }}</a> from friends.</p>{% endif %}
 </div>
 {% endif %}
 

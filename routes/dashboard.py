@@ -601,7 +601,6 @@ def dashboard():
     rider_goals = goals.goals(get_db(), rid) if features.on('goals') else []
     rider_challenges = challenges.challenges(get_db(), rid) if features.on('challenges') else []
     live_challenges = [c for c in rider_challenges if c['status'] == 'on' and c['joined']]
-    invitations = sum(1 for c in rider_challenges if c['invitation'] and c['status'] != 'finished')
 
     return render_template(
         'dashboard.html',
@@ -610,7 +609,6 @@ def dashboard():
         **own,
         rider_goals=rider_goals,
         live_challenges=live_challenges,
-        invitations=invitations,
         garmin_full=bool(query_db("SELECT 1 FROM Settings WHERE id=1 AND garminSyncMode='full'", one=True)),
         athlete=athlete,
         totals=totals,

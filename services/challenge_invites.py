@@ -465,6 +465,30 @@ def to_answer(db, c):
             'linked': bool(starter or c['viaFriendId']), 'invited': bool(c['viaFriendId']), 'request': request}
 
 
+def waiting_sql(rider):
+    """The invitations the athlete hasn't answered, as one value for the notices bar (services/notices): JSON [[who invites, the challenge, its
+    last day or null], ...], newest first, read with unanswered(). Not one they said yes to while its starter has yet to answer, nor one that
+    can only be removed now (templates/_challenge_invites.answer_buttons). rider: SQL for the athlete's id."""
+    held = "FROM ChallengeInvitation i JOIN Friend f ON f.id = i.friendId LEFT JOIN Rider r ON r.id = f.riderId " \
+           "WHERE i.kind='in' AND i.status='open' AND i.challengeId = c.id"
+    return f"""SELECT json_group_array(json_array(who, name, endDate)) FROM (
+                   SELECT CASE WHEN c.viaFriendId IS NULL THEN (SELECT COALESCE(r.name, f.name) {held} ORDER BY i.id LIMIT 1) ELSE c.creatorName END AS who,
+                          c.name, c.endDate
+                   FROM Challenge c WHERE c.riderId IS {rider} AND c.mine=0 AND c.joined=0 AND c.dismissed=0
+                   AND NOT EXISTS (SELECT 1 FROM ConnectRequest q WHERE q.kind='out' AND q.joining=1 AND q.status<>'linked' AND q.challengeId = c.id
+                                   AND (q.status<>'gone' OR NOT EXISTS (SELECT 1 {held})))
+                   ORDER BY c.id DESC)"""
+
+
+def unanswered(raw):
+    """[(who invites or None, the challenge)] from waiting_sql's value, those already over left out. A trail everyone in it has finished is still
+    here: that takes working out its coverage, too much for every page."""
+    from services import tz
+    rows = json.loads(raw) if raw else []
+    today = tz.today().isoformat() if any(end for *_, end in rows) else ''
+    return [(who, name) for who, name, end in rows if not end or end >= today]
+
+
 def by_a_friend(db, challenge_id):
     """Whether joining this challenge is accepting a friend's invitation (accept): the starter hasn't invited us."""
     c = db.execute('SELECT * FROM Challenge WHERE id=?', [challenge_id]).fetchone()
