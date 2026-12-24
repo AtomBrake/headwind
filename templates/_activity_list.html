@@ -151,13 +151,13 @@
         {% for k, v in picker_keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
         {% if page > 1 %}<input type="hidden" name="page" value="{{ page }}">{% endif %}
         <input type="hidden" name="cols" value="">
-        {% for key, label, on in col_choices %}<div class="col-row"><label><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if on }}> {{ label }}</label><button type="button" class="col-grip" title="Drag to move, or use the arrow keys" aria-label="Move {{ label }}: up and down arrow keys">⠿</button></div>
+        {% for key, label, on in col_choices %}<div class="col-row"><label><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if on }}> {{ label }}</label><button type="button" class="col-grip" title="Drag this to move it, or use the arrow keys" aria-label="Move {{ label }}: up and down arrow keys">⠿</button></div>
         {% endfor %}
       </form>
     </details>
     </div>
     {% endif %}
-    {% if activities and not friends_list %}<button type="button" class="btn btn-secondary pick-toggle" data-pick-toggle title="Pick several activities to delete, re-type, move or download">Select</button>{% endif %}
+    {% if activities and not friends_list %}<button type="button" class="btn btn-secondary pick-toggle" data-pick-toggle title="Select many activities, to delete them, change their type or gear, or download them">Select</button>{% endif %}
   </div>
 
   {% if gear_types %}
@@ -165,14 +165,14 @@
     <span class="sport-include-label">No gear</span>
     {% for s, n, href, active in gear_types %}<a class="sport-only{{ ' active' if active }}" href="{{ href }}">{% if s %}{{ s | sport_icon }} {{ s | sport_label }}{% else %}Every sport{% endif %} {{ '{:,}'.format(n) }}</a>{% endfor %}
   </div>
-  <p class="hint" style="margin:0 0 0.6rem;">Pick the bike or gear at the end of each row, or open the activity first. Each one drops off this list once it has some.</p>
+  <p class="hint" style="margin:0 0 0.6rem;">Select the bike or gear at the end of each row, or open the activity first. When an activity has gear, it goes from this list.</p>
   {% endif %}
   {% if flat %}
-  {% if uplift_left %}<p class="hint" style="margin:0 0 0.6rem;">Still looking through {{ '{:,}'.format(uplift_left) }} more activit{{ 'y' if uplift_left == 1 else 'ies' }} for uplift days: <a href="{{ back_url }}">look again</a> for the rest.</p>{% endif %}
-  {% if af.check == 'uplift' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Rides and ski days with lift-like climbs you haven't said yes or no to. Open one to count it as an uplift day, or say it isn't one, and it leaves this list{% if not friends_list %}, or pick several and use <b>Uplift…</b> in the selection bar{% endif %}.</p>{% endif %}
-  {% if af.check == 'sport' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose pace, Garmin's type or other recording says another sport than the one they have. Open one to pick the sport that's right, and it leaves this list{% if not friends_list %}, or pick several and use the sport suggested or keep the one they have from the selection bar{% endif %}.</p>{% endif %}
-  {% if af.check == 'merged_gear' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities recorded twice whose two recordings are on different gear: a ride given your default bike, say, while its Strava copy names the bike you rode. Open one to pick the gear that's right, and it leaves this list{% if not friends_list %}, or pick several and answer them from the selection bar{% endif %}.</p>{% endif %}
-  {% if af.check == 'climb' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose climb is far from the ground's along their track, by the map. Open one to fix its heights from the map or keep what was recorded, and it leaves this list{% if not friends_list %}, or answer them a row at a time under <a href="{{ url_for('import_rides.review') }}#terrain-elevation">To review</a>{% endif %}.</p>{% endif %}
+  {% if uplift_left %}<p class="hint" style="margin:0 0 0.6rem;">Headwind still examines {{ '{:,}'.format(uplift_left) }} more activit{{ 'y' if uplift_left == 1 else 'ies' }} for uplift days. <a href="{{ back_url }}">Load the list again</a> to see more.</p>{% endif %}
+  {% if af.check == 'uplift' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">These are rides and ski days with climbs that were probably on a lift, and that wait for your answer. Open an activity, and tell Headwind if it was an uplift day. It then goes from this list. {% if not friends_list %}You can also select many activities and use <b>Uplift…</b> in the selection bar.{% endif %}</p>{% endif %}
+  {% if af.check == 'sport' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">The pace, the type in Garmin or the other recording of these activities shows a different sport. Open an activity and select the correct sport. It then goes from this list. {% if not friends_list %}You can also select many activities, and use the suggested sport or keep their sport in the selection bar.{% endif %}</p>{% endif %}
+  {% if af.check == 'merged_gear' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">These activities have two recordings with different gear. For example, a ride has your default bike, but its Strava copy names the bike that you rode. Open an activity and select the correct gear. It then goes from this list. {% if not friends_list %}You can also select many activities and answer in the selection bar.{% endif %}</p>{% endif %}
+  {% if af.check == 'climb' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">The climb of these activities is very different from the climb of the ground on the map. Open an activity, and correct its heights from the map or keep the recorded heights. It then goes from this list. {% if not friends_list %}You can also answer for each row in <a href="{{ url_for('import_rides.review') }}#terrain-elevation">To review</a>.{% endif %}</p>{% endif %}
   {% if search_results %}
   {% if narrowed and not friends_list %}
   <form method="POST" action="/activities/bulk-sport" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0.2rem 0 0.8rem; padding:0.55rem 0.8rem; border:1px solid var(--border); border-radius:8px;"
@@ -238,7 +238,7 @@
   <div class="empty-state">
     <div class="empty-icon">🚴</div>
     <h3>No activities yet</h3>
-    {% if friends_list %}<p>Your friends' activities arrive with each sync.</p>
+    {% if friends_list %}<p>The activities of your friends arrive with each sync.</p>
     {% if feature('friends') %}<a class="btn btn-secondary" href="{{ url_for('friends.index') }}">Friends</a>{% endif %}
     {% else %}<p>Connect Garmin in Settings, record with the phone app, or import files.</p>
     <a class="btn btn-primary" href="/import">Import files</a>{% endif %}

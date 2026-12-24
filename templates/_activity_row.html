@@ -1,7 +1,7 @@
 {# What a row says beside the name, and the faces at its end (who it was done with, whose it is): the row's and the Activities table's #}
 {% macro act_tags(a) %}
-  {%- if a.aiKudos %}<span class="act-tag ai" title="The AI coach has looked at this one">AI</span>{% endif %}
-  {%- if a.uplift == 1 %}<span class="act-tag uplift" title="Counted as an uplift day: the lifts are left out of its figures">UPLIFT</span>{% endif %}
+  {%- if a.aiKudos %}<span class="act-tag ai" title="The AI coach analysed this activity">AI</span>{% endif %}
+  {%- if a.uplift == 1 %}<span class="act-tag uplift" title="Uplift day: its figures do not include the lifts">UPLIFT</span>{% endif %}
   {%- if a.source == 'sensor-recovery' %}<span class="act-tag recovered">RECOVERED</span>
   {%- elif a.id.startswith('garmin_') %}<span class="act-tag garmin">GARMIN</span>
   {%- elif a.id.startswith('imp_') %}<span class="act-tag import">IMPORT</span>{% endif %}

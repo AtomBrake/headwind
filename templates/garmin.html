@@ -24,8 +24,8 @@
 
 {% if not table_rows %}
 <div class="card" style="color:var(--text-muted);">
-  No recovery data yet for this period. Hit <strong>Sync</strong> above for Garmin (credentials are in
-  <a href="{{ settings_path('garmin') }}" style="color:var(--accent);">Settings</a>), or turn on Apple Health in the Headwind iPhone app's Settings.
+  No recovery data yet for this period. Press <strong>Sync</strong> above for Garmin (the sign-in is in
+  <a href="{{ settings_path('garmin') }}" style="color:var(--accent);">Settings</a>), or set Apple Health to on in the Settings of the Headwind iPhone app.
 </div>
 {% else %}
 
@@ -127,7 +127,7 @@
           {% if has.hrv %}<th class="num">HRV</th>{% endif %}
           {% if has.sleepHours %}<th class="num">Sleep</th>{% endif %}
           {% if has.sleepDeep %}<th class="num">Deep / REM</th>{% endif %}
-          {% if has.sleepEfficiency %}<th class="num" title="Time asleep as a share of time in bed">Efficiency</th>{% endif %}
+          {% if has.sleepEfficiency %}<th class="num" title="The time asleep as a percentage of the time in bed">Efficiency</th>{% endif %}
           {% if has.sleepScore %}<th class="num">Sleep Score</th>{% endif %}
           {% if has.bodyBattery %}<th class="num">Body Battery</th>{% endif %}
           {% if has.steps %}<th class="num">Steps</th>{% endif %}
@@ -150,7 +150,7 @@
           {% if has.hrv %}
           <td class="num" style="color:var(--text);">
             {# Apple's HRV is SDNN through the day, Garmin's overnight RMSSD: not comparable, so say which #}
-            {% if r.hrv %}{{ r.hrv }}{% if r.hrv_kind == 'sdnn' %} <span style="color:var(--text-muted); font-size:0.75rem;" title="Apple Health's SDNN, not comparable with Garmin's overnight HRV">SDNN</span>{% endif %}{% else %}—{% endif %}
+            {% if r.hrv %}{{ r.hrv }}{% if r.hrv_kind == 'sdnn' %} <span style="color:var(--text-muted); font-size:0.75rem;" title="SDNN from Apple Health. You cannot compare it with the overnight HRV from Garmin">SDNN</span>{% endif %}{% else %}—{% endif %}
           </td>
           {% endif %}
           {% if has.sleepHours %}

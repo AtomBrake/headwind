@@ -9,13 +9,13 @@
   <div class="chart-card-head">
     <div>
       <div class="card-title">Same route</div>
-      <div class="hint">{{ m.total }} times since {{ m.first | fmt_date }}: the same start, finish and roads, by moving time</div>
+      <div class="hint">{{ m.total }} times since {{ m.first | fmt_date }}: the same start, finish and roads, compared by moving time</div>
     </div>
   </div>
   <div class="metric-row-sub">
     <div class="metric-tile-sub"><span class="m-value">{{ ordinal(m.rank) }}</span><span class="m-label">quickest of {{ m.total }}</span></div>
     {% if m.median is not none %}
-    <div class="metric-tile-sub" title="This one's moving time against the middle of your last {{ m.recent | length }} here">
+    <div class="metric-tile-sub" title="The moving time of this one, compared with the median of your last {{ m.recent | length }} here">
       <span class="m-value" style="color:{{ 'var(--success)' if m.delta < 0 else 'var(--danger)' if m.delta > 0 else 'var(--text)' }};">{{ gap(m.delta) }}</span>
       <span class="m-label">vs your last {{ m.recent | length }} (typical {{ m.median | int | fmt_duration }})</span>
     </div>

@@ -21,9 +21,9 @@
   {% for kind, id, label, confirm in kind_answers %}{# the answers of the kind of check the list is filtered to (routes/checks.answer_many) #}
   <button type="button" class="btn btn-secondary" data-bulk="answer" data-check="{{ kind }}" data-answer="{{ id }}" data-confirm-many="{{ confirm }}">{{ label }}</button>
   {% else %}
-  <button type="button" class="btn btn-secondary" data-bulk="answer" data-check="looks_wrong" data-answer="keep" data-confirm-many="Mark {n} as right? Those that look wrong count in the speed and weather analytics again." title="Keep the ones that look wrong as they are">It's right</button>
+  <button type="button" class="btn btn-secondary" data-bulk="answer" data-check="looks_wrong" data-answer="keep" data-confirm-many="Mark {n} as right? The ones that look wrong then count in the speed and weather analytics again." title="Do not change the ones that look wrong">It's right</button>
   {% endfor %}
-  <button type="button" class="btn btn-secondary" data-bulk="download" title="A zip: GPX of each with GPS, TCX of each without, and a CSV listing them all">Download</button>
+  <button type="button" class="btn btn-secondary" data-bulk="download" title="A zip with a GPX file for each activity with GPS, a TCX file for each one without GPS, and a CSV list of all">Download</button>
   <button type="button" class="btn btn-danger-quiet bulk-delete" data-bulk="delete">Delete</button>
   <span class="bulk-sep bulk-sep-done"></span>
   <button type="button" class="bulk-link" data-bulk="done">Done</button>

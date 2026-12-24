@@ -24,15 +24,15 @@
 <div class="card" id="advice-{{ a.riderId }}" style="border-color:var(--accent);">
   <div class="card-title">Import {{ 'your' if a.riderId == owner else a.riderName ~ "'s" }} Strava export again</div>
   <p class="text-md m-0 mb-2" style="line-height:1.6;">
-    Headwind reads more from it than when it was last imported{% if a.readAt %} ({{ a.readAt | fmt_date }}){% endif %}.
-    These fixes only reach the activities already here when the export is imported again:</p>
+    Headwind now reads more data from it than at the last import{% if a.readAt %} ({{ a.readAt | fmt_date }}){% endif %}. The activities that
+    are already here get these improvements only when you import the export again:</p>
   <ul class="mt-0 mb-3 text-md" style="margin-left:1.25rem; padding:0; line-height:1.7;">
     {% for release, reason in a.reasons %}<li>{{ reason }} <span class="hint">({{ release }})</span></li>{% endfor %}
   </ul>
   <p class="hint m-0 mb-3">
-    {% if a.kept %}It's kept here, so nothing needs uploading: Import again reads it with the options ticked below.
-    {% else %}It isn't kept here: download it again from Strava (Settings &rarr; My Account &rarr; Download or delete your account &rarr; Request your archive) and upload it below.{% endif %}
-    Anything that differs from what's saved waits under <a href="{{ url_for('import_rides.review') }}">To review</a> for you to decide.
+    {% if a.kept %}Headwind kept the export here, thus you do not have to upload it. Import again uses the options that you selected below.
+    {% else %}Headwind did not keep the export. Download it again from Strava (Settings &rarr; My Account &rarr; Download or delete your account &rarr; Request your archive) and upload it below.{% endif %}
+    If data is different from the saved data, it waits in <a href="{{ url_for('import_rides.review') }}">To review</a> for your decision.
   </p>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
     {% if a.kept %}<button class="btn btn-primary" data-click="importAgain({{ a.riderId }}, this)">Import again</button>{% endif %}
@@ -52,45 +52,46 @@
     <strong style="color:var(--text);">zip of activity files</strong>, or a full
     <strong style="color:var(--text);">Strava data export zip</strong>
     (contains <code>activities.csv</code>).
-    One that's already here is skipped. Anything that differs from what's saved waits under
-    <a href="{{ url_for('import_rides.review') }}">To review</a> for you to decide.</p>
-  <details class="more-about"><summary>Importing again, and from a folder</summary><p class="hint">Importing the same file again is quick: what hasn't changed since the last import isn't read
-    again, unless this version of Headwind reads files differently from the one that imported it.
-    {% if not folder %}To have files imported as they appear in a folder (a Dropbox, Syncthing or NAS folder that Wahoo, Zwift or Coros
-    saves to), set <code>HEADWIND_IMPORT_DIR</code>.{% endif %}</p></details>
+    Headwind does not import an activity that is already here. If data is different from the saved data, it waits in <a href="{{ url_for('import_rides.review')
+    }}">To review</a> for your decision.</p>
+  <details class="more-about"><summary>Import again, and import from a folder</summary><p class="hint">A second import of the same file is
+    fast. Headwind reads again only the parts that changed after the last import. But if this version of Headwind reads files differently from
+    the version that imported it, Headwind reads the full file.
+    {% if not folder %}Headwind can also import files when they appear in a folder. This can be a Dropbox, Syncthing or NAS folder to which
+    Wahoo, Zwift or Coros saves files. To do this, set <code>HEADWIND_IMPORT_DIR</code>.{% endif %}</p></details>
 
   <div id="dropZone" class="drop-zone">
     <div class="drop-icon">📦</div>
     <div class="drop-label">Drop a file here or <label for="fileInput" class="drop-browse">browse</label></div>
-    <div class="drop-hint">.gpx · .fit · .tcx · .zip — single file or batch</div>
+    <div class="drop-hint">.gpx · .fit · .tcx · .zip: one file or many</div>
     <input type="file" id="fileInput" accept=".zip,.fit,.gpx,.tcx,.fit.gz,.gpx.gz,.tcx.gz" style="display:none;">
   </div>
 
   <div id="selectedFile" class="mt-3 text-md" style="display:none; color:var(--text-muted);"></div>
 
   <fieldset class="m-0 mt-4">
-    <legend>From a Strava export, also bring in</legend>
+    <legend>From a Strava export, also import</legend>
     <label class="check">
       <input type="checkbox" id="optPhotos" checked>
-      <span>Photos on each activity <span class="hint">(location data is stripped)</span></span>
+      <span>Photos on each activity <span class="hint">(Headwind removes the location data)</span></span>
     </label>
     <label class="check">
       <input type="checkbox" id="optVideos">
-      <span>Videos on each activity <span class="hint">(kept as Strava made them, up to 30 seconds each: they can take as much space as the photos)</span></span>
+      <span>Videos on each activity <span class="hint">(as Strava made them, with a maximum of 30 seconds each; they can use as much space as the photos)</span></span>
     </label>
     <label class="check">
       <input type="checkbox" id="optSegments">
-      <span>Segments you created on Strava <span class="hint">(<code>segments.csv</code>; each one's shape comes from a ride of yours that went along it)</span></span>
+      <span>Segments you created on Strava <span class="hint">(<code>segments.csv</code>; Headwind gets the shape of each one from one of your rides along it)</span></span>
     </label>
     <label class="check">
       <input type="checkbox" id="optRoutes">
-      <span>Routes you made on Strava, onto the Routes page <span class="hint">(<code>routes/</code>; routes you starred from other people aren't in the export)</span></span>
+      <span>Routes you made on Strava, onto the Routes page <span class="hint">(<code>routes/</code>; the export does not have the routes of other people that you starred)</span></span>
     </label>
     <label class="check">
       <input type="checkbox" id="optKeep" checked>
-      <span>Keep the export here, so it can be imported again without uploading it <span class="hint">(it takes as much disk space as the zip; only the latest is kept)</span></span>
+      <span>Keep the export here, to import it again without an upload <span class="hint">(it uses as much disk space as the zip; Headwind keeps only the latest)</span></span>
     </label>
-    <div class="hint mt-2">Already imported this export? Import it again: activities already here are skipped, and the photos, videos, segments and commute ticks are added to them. Routes already here aren't copied.</div>
+    <div class="hint mt-2">If you already imported this export, you can import it again. Headwind does not import the activities that are already here, but adds the photos, videos, segments and commute marks to them. It does not copy routes that are already here.</div>
   </fieldset>
 
   <button id="uploadBtn" class="btn btn-primary mt-4" style="display:none;" data-click="startUpload()">
@@ -119,23 +120,23 @@
 <div class="card" id="folder">
   <div class="card-title">Auto-import folder</div>
   <p class="hint m-0 mb-3">
-    Any activity file that appears in <code>{{ folder.path }}</code> or a folder inside it is imported,
-    as an upload here would be. Headwind looks about every minute and waits until a file has stopped changing. Each file read goes
-    into <code>imported/</code> in the folder, or <code>failed/</code> when it couldn't be imported.
+    Headwind imports each activity file that appears in <code>{{ folder.path }}</code> or in a folder in it, the same as an upload here. It
+    looks approximately one time each minute, and waits until a file does not change any more. Each file then goes into <code>imported/</code>
+    in the folder, or into <code>failed/</code> if the import failed.
   </p>
   {% if folder.error %}
   <p class="text-md m-0 mb-3" style="line-height:1.6; color:var(--danger);">{{ folder.error }}</p>
   {% endif %}
   <p class="hint m-0 mb-3">
-    {% if folder.lookedAt %}Last look: {{ folder.lookedAt | fmt_when }}.{% else %}Not looked in yet.{% endif %}
-    {% if folder.imported or folder.skipped or folder.failed %}So far {{ '{:,}'.format(folder.imported) }} imported{% if folder.skipped %}, {{ '{:,}'.format(folder.skipped) }} already here{% endif %}{% if folder.failed %}, {{ '{:,}'.format(folder.failed) }} couldn't be imported{% endif %}.{% endif %}
+    {% if folder.lookedAt %}Last look: {{ folder.lookedAt | fmt_when }}.{% else %}No look yet.{% endif %}
+    {% if folder.imported or folder.skipped or folder.failed %}So far {{ '{:,}'.format(folder.imported) }} imported{% if folder.skipped %}, {{ '{:,}'.format(folder.skipped) }} already here{% endif %}{% if folder.failed %}, {{ '{:,}'.format(folder.failed) }} failed{% endif %}.{% endif %}
   </p>
   {% if folder.files %}
   <ul class="mt-0 mb-3 text-md" style="margin-left:1.25rem; padding:0; line-height:1.7;">
     {% for f in folder.files %}
     <li>{% if f.activityId and f.status != 'failed' %}<a href="/activities/{{ f.activityId }}" style="color:var(--accent);">{{ f.path }}</a>{% else %}{{ f.path }}{% endif %}
       <span style="color:{{ 'var(--danger)' if f.status == 'failed' else 'var(--text-muted)' }};">&middot; {{ f.result }}</span>
-      <span class="hint">&middot; {{ f.at | fmt_when }}{% if not f.movedTo %} &middot; left where it was{% endif %}</span></li>
+      <span class="hint">&middot; {{ f.at | fmt_when }}{% if not f.movedTo %} &middot; not moved{% endif %}</span></li>
     {% endfor %}
   </ul>
   {% endif %}
@@ -151,15 +152,15 @@
   <div class="card-title">Strava export kept{% if k.riderId != owner %} for {{ k.riderName }}{% endif %}</div>
   <p class="hint m-0 mb-3">
     Uploaded {{ k.keptAt | fmt_date }}: {{ k.sizeBytes | filesizeformat }}, {{ k.activities or 'its' }} activities.
-    Last imported {{ k.readAt | fmt_date }}. Import it again to pick up what a newer version of Headwind reads from it, with the options ticked under Import activities.
+    Last imported {{ k.readAt | fmt_date }}. Import it again to get the data that a newer version of Headwind reads from it. This uses the options that you selected in Import activities.
   </p>
   {% if k.stale %}
-  <p class="text-md m-0 mb-3" style="line-height:1.6;">This version of Headwind reads exports differently from the one that last imported it: importing it again may fix or add to activities already here. Anything that differs from what's saved waits under To review for you to decide.</p>
+  <p class="text-md m-0 mb-3" style="line-height:1.6;">This version of Headwind reads exports differently from the version that last imported it. A new import can correct the activities that are already here, or add data to them. If data is different from the saved data, it waits in To review for your decision.</p>
   {% endif %}
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
     <button class="btn btn-primary" data-click="importAgain({{ k.riderId }}, this)">Import again</button>
     <form method="POST" action="{{ url_for('import_rides.delete_kept', rider_id=k.riderId) }}" class="m-0"
-          data-confirm="Delete the kept Strava export? Its activities stay; importing it again would mean uploading it.">
+          data-confirm="Delete the kept Strava export? Its activities stay. To import it again, you must then upload it.">
       <button class="btn btn-danger-quiet">Delete</button></form>
   </div>
 </div>

@@ -86,7 +86,7 @@ var CROP = JSON.parse(document.getElementById('cropData').textContent);
     if (first > 0) cut.push('the first ' + lasts(first));
     if (last > 0) cut.push('the last ' + lasts(last));
     var km = CROP.d ? UNITS.toDist(along(at.end) - along(at.start)).toFixed(2) + ' ' + UNITS.dist + ' in ' : '';
-    document.getElementById('cropKeeps').textContent = (cut.length ? 'Cuts off ' + cut.join(' and ') + '. Keeps ' : 'Nothing is cut off yet: ') + km + lasts(at.end - at.start) + '.';
+    document.getElementById('cropKeeps').textContent = (cut.length ? 'Cuts off ' + cut.join(' and ') + '. Keeps ' : 'Nothing to cut off yet: ') + km + lasts(at.end - at.start) + '.';
     document.getElementById('cropGo').disabled = !cut.length;
     document.getElementById('cropStartField').value = at.start;
     document.getElementById('cropEndField').value = at.end;

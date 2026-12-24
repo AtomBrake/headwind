@@ -972,7 +972,7 @@ def save_place_search():
     db = get_db()
     db.execute('INSERT INTO Settings (id, placeSearch) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET placeSearch=excluded.placeSearch', [value])
     db.commit()
-    flash('Headwind now does not find place names.' if mode == 'off' else 'Place search saved.', 'success')
+    flash('Place names are off. Headwind does not look them up.' if mode == 'off' else 'Place search saved.', 'success')
     return _back('place-search')
 
 

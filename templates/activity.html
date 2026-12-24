@@ -36,7 +36,7 @@
   {% endif %}
   {% set can_route = coords_from_stream and not is_virtual and feature('routes') %}{# a route from its own points, any sport; not a game world's #}
   {% set can_share = coords_from_stream and not is_virtual and not friend %}{# its line, for anyone with the link (services/share_links.py) #}
-  {% if can_share %}<button class="btn btn-secondary" data-click="openShare()" title="The way it went, on a link anyone can open without Headwind">Share</button>{% endif %}
+  {% if can_share %}<button class="btn btn-secondary" data-click="openShare()" title="Make a link to the track, which each person can open without Headwind">Share</button>{% endif %}
   {% if coords_from_stream or has_time or original or can_route or source_links or not friend or dups %}
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
@@ -45,8 +45,8 @@
       {% if coords_from_stream %}<a href="{{ url_for('activities.export_gpx', rid=activity.id) }}" title="The GPS track, with heart rate, cadence and power: for Strava, Komoot, Garmin Connect and most apps">Download GPX</a>{% endif %}{# a GPX is the track: none without one #}
       {% if has_time %}<a href="{{ url_for('activities.export_tcx', rid=activity.id) }}" title="With the laps, and without GPS for an indoor activity">Download TCX</a>{% endif %}{# any recording; none for one typed in #}
       {% if original %}<a href="{{ url_for('activities.export_original', rid=activity.id) }}"
-         title="{{ {'kept': 'The file it came in, as it was', 'garmin': 'The file it came in, fetched from Garmin', 'strava': 'The file it came in, from the Strava export Headwind kept'}[original.where] }}{% if original.changed is none %}: changes made here since aren't in it{% endif %}">Download original{% if original.format %} {{ original.format }}{% endif %}{% if original.changed %}<span class="text-xs" style="display:block; color:var(--text-muted);">Changed here since: {{ original.changed | join(', ') }}</span>{% endif %}</a>{% endif %}
-      {% if can_crop %}<a href="{{ url_for('activities.crop_page', rid=activity.id) }}" title="Cut off the start or the end: a watch left on in the car, or started too soon">Crop the start or end</a>{% endif %}
+         title="{{ {'kept': 'The file from which it came, without changes', 'garmin': 'The file from which it came, from Garmin', 'strava': 'The file from which it came, from the Strava export that Headwind kept'}[original.where] }}{% if original.changed is none %}. It does not have the changes that you made here{% endif %}">Download original{% if original.format %} {{ original.format }}{% endif %}{% if original.changed %}<span class="text-xs" style="display:block; color:var(--text-muted);">Changed here: {{ original.changed | join(', ') }}</span>{% endif %}</a>{% endif %}
+      {% if can_crop %}<a href="{{ url_for('activities.crop_page', rid=activity.id) }}" title="Cut off the start or the end, for example if the watch ran in the car or started too early">Crop the start or end</a>{% endif %}
       {% if can_route %}
       <form method="POST" action="{{ url_for('route_builder.from_activity', rid=activity.id) }}">
         <button type="submit">Save as route</button>
@@ -54,7 +54,7 @@
       {% endif %}
       {% for l in source_links %}<a href="{{ l.url }}" target="_blank" rel="noopener">Open on {{ l.name }} ↗</a>{% endfor %}
       {% if not friend %}
-      <form method="POST" action="{{ url_for('activities.delete', rid=activity.id) }}" data-confirm="Delete this activity? It goes to Recently deleted for 30 days, to restore from there, and no sync brings it back.">
+      <form method="POST" action="{{ url_for('activities.delete', rid=activity.id) }}" data-confirm="Delete this activity? It goes to Recently deleted for 30 days, and you can restore it from there. No sync brings it back.">
         <button type="submit" class="danger">Delete</button>
       </form>
       {% endif %}
@@ -82,8 +82,8 @@
 <div class="card mb-4" style="padding:.7rem 1rem;" id="friendCard">
   <strong>{{ friend.name }}'s {{ 'ride' if is_ride else 'activity' }}</strong>, synced from <a href="{{ url_for('friends.index') }}">their instance</a> on
   {{ (activity.updatedAt or activity.createdAt) | fmt_when }}.
-  <span class="hint">It's shown as they recorded it: changes are made there and arrive with the next sync.</span>
-  {% if activity.flagReason %}<div class="hint mt-1">It looks wrong: {{ activity.flagReason }}. It is left out of the speed and weather analytics.</div>{% endif %}
+  <span class="hint">You see the activity as they recorded it. They make changes there, and the next sync brings them here.</span>
+  {% if activity.flagReason %}<div class="hint mt-1">It looks wrong: {{ activity.flagReason }}. The speed and weather analytics do not include it.</div>{% endif %}
 </div>
 {% else %}
 <div class="card mb-4" style="display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; padding:.7rem 1rem;" id="typeCard">
@@ -95,7 +95,7 @@
       {% for f in sport_tree %}<optgroup label="{{ f.icon }} {{ f.label }}">{% for sp, lab in f.sports %}<option value="{{ sp }}" {{ 'selected' if activity.sportType == sp }}>{{ lab }}</option>{% endfor %}</optgroup>{% endfor %}
     </select>
   </form>
-  <span class="text-sm" style="color:var(--text-muted);">Recorded as the wrong thing? Pick the right type. Its calories, segment times and bike or shoes follow the new sport.</span>
+  <span class="text-sm" style="color:var(--text-muted);">Incorrect type? Select the correct one. The calories, segment times and bike or shoes change with the sport.</span>
   <label class="check" style="margin:0 0 0 auto;">
     <input type="checkbox" id="commuteBox" {{ 'checked' if activity.commute == 1 }} data-change="saveCommute(this)"> Commute
     <span id="commuteSaved" class="text-xs" style="color:var(--text-muted); display:none;">Saved</span>
@@ -115,7 +115,7 @@
   </form>
   {% if activity.bikeId %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.bike', bike_id=activity.bikeId) }}">Open bike</a>{% endif %}
   {% else %}
-  <a href="{{ url_for('gear.bike_form', rider=activity.riderId) }}">Add a bike</a><span class="text-md" style="color:var(--text-muted);">to track which bike rode this and how worn its parts are.</span>
+  <a href="{{ url_for('gear.bike_form', rider=activity.riderId) }}">Add a bike</a><span class="text-md" style="color:var(--text-muted);">to record the bike of this ride and the wear of its parts.</span>
   {% endif %}
   {% if gear_error %}<span style="color:var(--danger-text);">{{ gear_error }}</span>{% endif %}
 </div>
@@ -133,7 +133,7 @@
   </form>
   {% if activity.kitId %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.kit_page', kit_id=activity.kitId) }}">Open</a>{% endif %}
   {% else %}
-  <a href="{{ url_for('gear.kit_form', rider=activity.riderId) }}">Add shoes or other gear</a><span class="text-md" style="color:var(--text-muted);">to track how far they've gone and when they're due for replacing.</span>
+  <a href="{{ url_for('gear.kit_form', rider=activity.riderId) }}">Add shoes or other gear</a><span class="text-md" style="color:var(--text-muted);">to record their distance and when to replace them.</span>
   {% endif %}
   {% if gear_error %}<span style="color:var(--danger-text);">{{ gear_error }}</span>{% endif %}
 </div>
@@ -143,7 +143,7 @@
 <div class="card mb-5" style="border-color:var(--accent);">
   {% if gc.kind == 'deleted' %}
   <div class="mb-1" style="font-weight:600;">This activity was deleted in Garmin Connect</div>
-  <div class="text-md mb-3" style="color:var(--text-muted);">It's still here. Keep it, or delete it here too: its notes, photos and segment times go with it.</div>
+  <div class="text-md mb-3" style="color:var(--text-muted);">It is still here. Keep it, or delete it here too, with its notes, photos and segment times.</div>
   {% else %}
   <div class="mb-1" style="font-weight:600;">This activity was changed in Garmin Connect</div>
   <div class="text-md mb-3" style="color:var(--text-muted);">
@@ -164,21 +164,21 @@
   <div class="mb-1" style="display:flex; gap:.5rem; align-items:baseline; justify-content:space-between;">
     <div style="font-weight:600;">This {{ 'activity' if is_workout else 'ride' }} was also recorded by another device</div>
     <div style="display:flex;gap:.5rem;align-items:baseline;flex-shrink:0;">
-      <button type="button" class="btn btn-secondary btn-sm" id="dupsAlways" data-click="dupsHide(false)"{% if not dups_hide_pref %} hidden{% endif %} title="Show this card at the top of every activity with another recording">Always show</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-click="dupsHide(true)" title="Hide this card on every activity: it's in the ⋯ menu instead">Hide</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="dupsAlways" data-click="dupsHide(false)"{% if not dups_hide_pref %} hidden{% endif %} title="Show this card at the top of each activity with a different recording">Always show</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-click="dupsHide(true)" title="Hide this card on all activities. You can still open it from the ⋯ menu">Hide</button>
     </div>
   </div>
   {% for d in dups %}
   <div class="m-0 mt-2 mb-3 text-md" style="color:var(--text-muted);">
     <strong style="color:var(--text);">{{ d.source }}</strong> &middot; {{ d.start | fmt_date }} &middot; {{ d.distance | fmt_dist }} &middot; {{ d.moving | fmt_duration }}{% if d.hr %} &middot; avg HR {{ d.hr | round | int }}{% endif %}{% if d.watts %} &middot; {{ d.watts | round | int }} W{% endif %}
-    <div>{{ d.reason }} The other recording is saved, not deleted.</div>
+    <div>{{ d.reason }} The other recording is not deleted.</div>
   </div>
   <div class="mb-3" style="display:flex; gap:.5rem; flex-wrap:wrap;">
     <a class="btn btn-secondary" href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=d.id) }}">View</a>
     <a class="btn btn-secondary" href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=d.id, compare=1) }}">Compare side by side</a>
     <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=d.id, action='swap') }}"><button class="btn btn-secondary" type="submit">Use that recording instead</button></form>
     <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=d.id, action='keep') }}"><button class="btn btn-secondary" type="submit">They are different {{ 'activities' if is_workout else 'rides' }} - keep both</button></form>
-    <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=d.id, action='discard') }}" data-confirm="Delete the other recording for good? This activity stays as it is. This cannot be undone."><button class="btn btn-danger-quiet" type="submit">Delete the other recording</button></form>
+    <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=d.id, action='discard') }}" data-confirm="Permanently delete the other recording? This activity does not change. You cannot undo this."><button class="btn btn-danger-quiet" type="submit">Delete the other recording</button></form>
   </div>
   {% endfor %}
 </div>
@@ -211,7 +211,7 @@
     {% if activity.elapsedTime and activity.elapsedTime != activity.movingTime %}
       <div class="stat-sub">{{ activity.elapsedTime | fmt_duration }} elapsed</div>
     {% elif file_moving is not none %}
-      <div class="stat-sub" title="The file's timestamps were broken, so the time from start to finish is used">Elapsed time: the file said {{ file_moving | fmt_duration }}</div>
+      <div class="stat-sub" title="The timestamps in the file were incorrect, thus this is the time from start to finish">Elapsed time: the file said {{ file_moving | fmt_duration }}</div>
     {% endif %}
   </div>
 
@@ -259,7 +259,7 @@
     <div class="stat-value">{{ activity.totalElevationGain | fmt_elev }}</div>
     <div class="stat-label">Elevation Gain</div>
     {% if file_climb is not none %}
-      <div class="stat-sub" title="The device's altitude readings can't be real, so Strava's own figure from the export is used">Strava's figure: the file said {{ file_climb | fmt_elev }}</div>
+      <div class="stat-sub" title="The altitude readings of the device cannot be correct, thus this is the figure of Strava from the export">Strava's figure: the file said {{ file_climb | fmt_elev }}</div>
     {% endif %}
     {% if elev_loss_m %}
       <div class="stat-sub">↓ {{ elev_loss_m | fmt_elev }} loss</div>
@@ -378,7 +378,7 @@
 {% if (activity.weatherSummary or not is_workout) and not is_virtual %}{# a virtual ride had no weather: its track is in a Zwift world #}
 <div class="card mb-6" style="padding:1rem 1.25rem;" id="weatherCard">
   <div class="text-2xs mb-3" style="text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600;">Weather at the start</div>
-  {% if not activity.weatherSummary %}<div class="hint mb-2">No weather was recorded for this {{ 'ride' if is_ride else 'activity' }}{% if not is_workout and not friend %}; pick the conditions below and it will count in your analytics.{% endif %}</div>{% endif %}
+  {% if not activity.weatherSummary %}<div class="hint mb-2">No weather data for this {{ 'ride' if is_ride else 'activity' }}{% if not is_workout and not friend %}. Select the conditions below, and it counts in your analytics.{% endif %}</div>{% endif %}
   <div style="display:flex; flex-wrap:wrap; gap:2rem; align-items:flex-start;">
 
     {% if activity.weatherTempC is not none %}
@@ -439,7 +439,7 @@
       <option value="auto" {% if not wx_manual and not wx_storm %}selected{% endif %}>{% if not wx_manual and not wx_storm %}{{ wx_condition or 'Automatic' }}{% if wx_condition %} (automatic){% endif %}{% else %}Automatic{% endif %}</option>
       {% for c in wx_categories %}<option value="{{ c }}" {% if (wx_manual or wx_storm) and wx_condition == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
     </select>
-    <span id="wxMsg" class="hint">{% if wx_storm %}Counted as a named storm ({{ activity.weatherSummary.split(',')[0] }}) because it was gusty. Not a storm ride? Pick another condition.{% elif wx_manual %}Set by you; a backfill will not change it.{% else %}Pick one to override the automatic lookup, which can miss or get it wrong.{% endif %}</span>
+    <span id="wxMsg" class="hint">{% if wx_storm %}Counted as a named storm ({{ activity.weatherSummary.split(',')[0] }}) because of the gusts. If it was not a storm ride, select a different condition.{% elif wx_manual %}You set this. Headwind does not change it.{% else %}Select one to replace the automatic result, which can be missing or incorrect.{% endif %}</span>
     </div>
   </div>
   {% endif %}
@@ -503,7 +503,7 @@
   <div class="card map-card">
     {% if photos and not (demo_mode or friend) %}
     <div id="photoPlaceBar" class="photo-place-bar" hidden>
-      <span id="photoPlaceText">Click the map where this photo was taken.</span>
+      <span id="photoPlaceText">Click the map at the place of this photo.</span>
       <button type="button" class="btn btn-secondary btn-sm" id="photoUnplace" data-click="unplacePhoto()">Take it off the map</button>
       <button type="button" class="btn btn-secondary btn-sm" data-click="stopPlacing()">Cancel</button>
     </div>
@@ -569,7 +569,7 @@
 {% if coords %}
 <div id="segPanel" class="mb-6" style="display:none;">
   <div id="segSliders" style="display:none; background:var(--card-bg); border:1px solid var(--border-strong); border-radius:10px; padding:1.25rem;">
-    <p class="text-md m-0 mb-5" style="color:var(--accent); font-weight:500;">👈 Drag markers on map or fine-tune with arrows 👉</p>
+    <p class="text-md m-0 mb-5" style="color:var(--accent); font-weight:500;">👈 Drag the markers on the map, or use the arrows for small changes 👉</p>
 
     <div class="mb-6" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem;">
       <!-- START -->
@@ -695,10 +695,10 @@
     </figure>
     {% endfor %}
   </div>
-  {% if edit_photos and photos | length > 1 %}<div class="hint mt-2">Drag the photos, or use ‹ ›, to put them in order. The first one is the activity's cover.</div>{% endif %}
-  {% if edit_photos and coords %}<div class="hint mt-2">📍 puts a photo on the map, or moves it there. One with its own location, or taken during the activity, goes on by itself.</div>{% endif %}
+  {% if edit_photos and photos | length > 1 %}<div class="hint mt-2">Drag the photos, or use ‹ ›, to change their sequence. The first one is the cover of the activity.</div>{% endif %}
+  {% if edit_photos and coords %}<div class="hint mt-2">📍 puts a photo on the map, or moves it there. A photo with its own location, or from the time of the activity, goes on the map automatically.</div>{% endif %}
   {% else %}
-  <div class="hint">No photos yet. {% if coords %}One taken along the way goes on the map, from where or when it was taken; the picture itself keeps no location or camera details.{% else %}Location and camera details are taken out of the ones you add.{% endif %}</div>
+  <div class="hint">No photos yet. {% if coords %}A photo from this activity goes on the map, at its location or time. Headwind removes the location and camera details from the photo itself.{% else %}Headwind removes the location and camera details from the photos that you add.{% endif %}</div>
   {% endif %}
 </div>
 {% endif %}
@@ -730,7 +730,7 @@
 {% if phone_sensors %}
 {% set ps = phone_sensors.summary %}
 <div class="card mt-4" id="phoneSensorsCard">
-  <div class="card-title">Phone sensors <span class="text-xs" style="color:var(--text-muted); font-weight:400;">· {{ phone_sensors.device or 'phone' }}{% if phone_sensors.mount and phone_sensors.mount != 'other' %}, {{ {'bars': 'on the bars', 'pocket': 'in a pocket', 'frame': 'on the frame'}.get(phone_sensors.mount, phone_sensors.mount) }}{% endif %}{% if phone_sensors.sensors_only %} · recorded alongside another device{% endif %}</span></div>
+  <div class="card-title">Phone sensors <span class="text-xs" style="color:var(--text-muted); font-weight:400;">· {{ phone_sensors.device or 'phone' }}{% if phone_sensors.mount and phone_sensors.mount != 'other' %}, {{ {'bars': 'on the bars', 'pocket': 'in a pocket', 'frame': 'on the frame'}.get(phone_sensors.mount, phone_sensors.mount) }}{% endif %}{% if phone_sensors.sensors_only %} · recorded together with a different device{% endif %}</span></div>
   <div class="m-0 mt-2 mb-4" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:0.6rem;">
     {% if ps.rough_mean is defined %}<div class="stat-box"><div class="stat-value">{{ ps.rough_mean }}</div><div class="stat-label">Average roughness (m/s²)</div></div>{% endif %}
     {% if ps.rough_p95 is defined %}<div class="stat-box"><div class="stat-value">{{ ps.rough_p95 }}</div><div class="stat-label">Rough 5% of the ride</div></div>{% endif %}
@@ -744,7 +744,7 @@
   <div style="height:150px;"><canvas id="roughChart"></canvas></div>
   {% if phone_sensors.series.alt and phone_sensors.series.alt|select|list|length > 5 %}<div class="mt-3" style="height:120px;"><canvas id="baroChart"></canvas></div>{% endif %}
   {% if phone_sensors.series.cad and phone_sensors.series.cad|select|list|length > 5 %}<div class="mt-3" style="height:120px;"><canvas id="cadChart"></canvas></div>{% endif %}
-  <p class="text-xs m-0 mt-3" style="color:var(--text-muted); line-height:1.5;">Roughness is how hard the phone is being shaken (higher is a rougher road); tilt is how far it has leaned from where it started. Both depend on where the phone was carried: in a pocket, roughness mostly measures your pedalling, so the road map only uses phones on the bars or frame.</p>
+  <p class="text-xs m-0 mt-3" style="color:var(--text-muted); line-height:1.5;">Roughness shows how much the phone shakes (a higher number is a rougher road). Tilt shows how much the phone leans from its start position. The two depend on the position of the phone. In a pocket, roughness is mostly from your pedals, thus the road map uses only phones on the bars or frame.</p>
 </div>
 {% endif %}
 
@@ -784,7 +784,7 @@
   <table class="table table-compact sortable" data-sort-name="sets">
     <thead><tr>
       <th aria-sort="ascending">Set</th><th>Stroke</th><th class="num" data-first="desc">Distance</th><th class="num">Time</th>
-      <th class="num">Pace</th><th class="num" title="Strokes a length">Strokes</th><th class="num" title="Seconds plus strokes a length: lower is better">SWOLF</th><th class="num">Rest</th>
+      <th class="num">Pace</th><th class="num" title="Strokes for each length">Strokes</th><th class="num" title="Seconds plus strokes for each length: lower is better">SWOLF</th><th class="num">Rest</th>
     </tr></thead>
     <tbody>
     {% for st in pl.sets %}
@@ -806,7 +806,7 @@
 
 {% if detail.ski and not (uplift and uplift.state == 1) %}{% set ski = detail.ski %}{# an uplift day shows its runs between the lifts instead #}
 <div class="card mt-4" style="overflow-x:auto;" id="skiCard">
-  <div class="card-title">Runs <span class="text-xs" style="font-weight:400; color:var(--text-muted);">each descent of 30 m or more, read off the altitude; time is moving time</span></div>
+  <div class="card-title">Runs <span class="text-xs" style="font-weight:400; color:var(--text-muted);">each descent of 30 m or more, from the altitude; time is moving time</span></div>
   <table class="table table-compact sortable" data-sort-name="runs">
     <thead><tr>
       <th aria-sort="ascending">Run</th><th>Started</th><th class="num" data-first="desc">Vertical</th><th class="num" data-first="desc">Distance</th>
@@ -879,7 +879,7 @@
       <tr>
         {# Started: how far into the activity, as the runs table has it; the rows come in that order, and sorting on it puts it back.
            Not on a phone (wide-only), where the segment names need the room #}
-        <th class="num wide-only" aria-sort="ascending" title="How far into the activity it started">Started</th>
+        <th class="num wide-only" aria-sort="ascending" title="The time in the activity when it started">Started</th>
         <th>Segment</th>
         <th class="num">Time</th>
         <th class="num" data-col="rate"{% if seg_rate == 'speed' %} data-first="desc"{% endif %}>{{ 'Speed' if seg_rate == 'speed' else 'Pace' }}</th>
@@ -892,7 +892,7 @@
         <td class="num wide-only" data-sort="{{ e.startSecs if e.startSecs is not none else '' }}" style="color:var(--text-muted); font-variant-numeric:tabular-nums; vertical-align:middle;">{{ '+' ~ (e.startSecs | fmt_duration) if e.startSecs is not none else '—' }}</td>
         <td data-sort="{{ e.seg_name }}">
           {% if race_ticks.get(e.id) %}<input type="checkbox" class="race-tick" value="{{ e.seg_id }}" data-order="{{ race_ticks[e.id].n }}"
-            aria-label="Race {{ e.seg_name }}" title="Tick to race it with others, then Race these" data-change="raceTicks()">{% endif %}
+            aria-label="Race {{ e.seg_name }}" title="Select this to race it with other segments, then press Race these" data-change="raceTicks()">{% endif %}
           <a href="{{ url_for('segments.detail', sid=e.seg_id) }}">{{ e.seg_name }}</a>
           {% if seg_laps.get(e.id) %}<span class="text-xs" style="margin-left:0.3rem; color:var(--text-muted);">lap {{ seg_laps[e.id] }}</span>{% endif %}
           {% if e.isPR %}<span class="text-2xs" style="margin-left:0.4rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}
@@ -906,7 +906,7 @@
               {% else %}
                 <span style="width:16px;height:16px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:700;">{{ (activity.riderName or '?')[0] | upper }}</span>
               {% endif %}
-              <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">{% if e.approx %}<span title="Close match: the time is estimated" style="font-weight:400; color:var(--text-muted);">≈</span>{% endif %}{{ e.elapsedSecs | fmt_duration }}</span>
+              <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">{% if e.approx %}<span title="Close match: the time is an estimate" style="font-weight:400; color:var(--text-muted);">≈</span>{% endif %}{{ e.elapsedSecs | fmt_duration }}</span>
             </span>
             {# Other riders' times on the same day: "With Sam" for one this activity was done with #}
             {% for rival in seg_rivals.get(e.seg_id, []) %}
@@ -980,11 +980,11 @@
   <div class="race-these">
     <button type="button" class="btn btn-secondary btn-sm" id="raceThese" disabled data-click="raceThese()" data-max="{{ race_max }}"
             data-url="{{ url_for('challenges.new_race', kind='segments', **({'segClass': race_class} if race_class else {})) }}">🏁 Race these</button>
-    <span class="hint" id="raceTheseHint">Tick segments to start a race on them with friends, in the order {{ 'ridden' if seg_family == 'ride' else 'done' }}.</span>
+    <span class="hint" id="raceTheseHint">Select segments to start a race on them with friends, in the sequence {{ 'of the ride' if seg_family == 'ride' else 'of the activity' }}.</span>
   </div>
   {% endif %}
   {% else %}
-  <p class="hint m-0 mb-2">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are for outdoor sports with a map: rides, walks, runs and hikes, open-water swims, paddles, wind sports, snow sports and skates. Not indoor ones, pool swims, surfs, gym or court sports.{% endif %}</p>
+  <p class="hint m-0 mb-2">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are for outdoor sports with a map: rides, walks, runs and hikes, open-water swims, paddles, wind sports, snow sports and skates. They are not for indoor sports, pool swims, surfs, gym or court sports.{% endif %}</p>
   {% endif %}
 </div>
 {% endif %}
@@ -1013,7 +1013,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint m-0 mt-2">Every activity of a trail challenge's sports in its dates counts for the stretches it follows. Leave one out that shouldn't (a dog walk along the trail); friends in it leave it out too after their next sync.</p>
+  <p class="hint m-0 mt-2">If the sport and date of an activity agree with a trail challenge, the activity counts for the parts of the trail that it follows. You can leave out an activity that must not count, for example a walk with the dog. After their next sync, your friends in the challenge also leave it out.</p>
 </div>
 {% endif %}
 
@@ -1021,7 +1021,7 @@
 {% if not friend %}
 <div class="card mt-4">
   <div class="card-title">{{ 'Ride Notes' if is_ride else 'Notes' }}</div>
-  <p class="hint m-0 mb-3">{% if is_ride %}Anything the AI should know — GPS dropout, mechanical, cut short, how you felt, etc.{% else %}Anything worth remembering: how it went, how you felt, what was different{% if feature('coach') %}. The AI coach reads these too{% endif %}.{% endif %}</p>
+  <p class="hint m-0 mb-3">{% if is_ride %}Tell the AI what it must know: lost GPS signal, a problem with the bike, a short ride, how you felt, and so on.{% else %}Write what you want to remember: how it was, how you felt, what was different{% if feature('coach') %}. The AI coach also reads these notes{% endif %}.{% endif %}</p>
   <textarea id="rideNotes" rows="3" class="text-md" style="width:100%; box-sizing:border-box; background:var(--field-bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:0.6rem 0.75rem; font-family:inherit; resize:vertical; line-height:1.5;">{{ activity.notes or '' }}</textarea>
   <div class="mt-2" style="display:flex; align-items:center; gap:0.75rem;">
     <button class="btn btn-secondary" data-click="saveNotes('{{ activity.id }}')">Save notes</button>
@@ -1053,10 +1053,10 @@
       <span class="text-sm" style="color:var(--text-muted);">Generated {{ activity.aiKudosAt | fmt_date }}{% if has_history %} · using your earlier {{ coach_nouns }}{% endif %}</span>
     </div>
   {% elif ai_pending %}
-    <p id="kudosPending" data-rid="{{ activity.id }}" class="m-0" style="color:var(--text-muted);">Analysing… This new {{ 'ride' if is_ride else 'activity' }}'s coaching notes will appear here in a moment.</p>
+    <p id="kudosPending" data-rid="{{ activity.id }}" class="m-0" style="color:var(--text-muted);">Analysing… This new {{ 'ride' if is_ride else 'activity' }}'s coaching notes will show here soon.</p>
   {% else %}
     <p class="mb-4" style="color:var(--text-muted);">
-      Get a personalised coaching analysis{% if has_history %} comparing this {{ coach_noun }} with your earlier {{ coach_nouns }}{% endif %}.
+      Get your own coaching analysis{% if has_history %}, which compares this {{ coach_noun }} with your earlier {{ coach_nouns }}{% endif %}.
     </p>
     <button class="btn btn-secondary" data-click="getKudos('{{ activity.id }}')">
       {% if has_history %}Analyse with history{% else %}Analyse {{ 'Ride' if is_ride else 'Activity' }}{% endif %}

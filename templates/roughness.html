@@ -29,9 +29,10 @@
 <div id="rgEmpty" class="card empty-state" style="display:none;">
   <h3>No roughness data yet</h3>
   <p>
-    This map is drawn from a phone's motion sensors, recorded during a ride (the phone on the handlebars or frame gives the cleanest result; a pocket works
-    but is left out by default). No current Headwind app records them yet, so there's nothing to show. Each ride with them lays down a colour per 20 m of
-    road, and rides over the same road average out. {{ recordings }} sensor recording{{ '' if recordings == 1 else 's' }} so far.
+    This map uses data that the motion sensors of a phone record during a ride. A phone on the handlebars or the frame gives the best result.
+    The map can also use data from a phone in a pocket, but does not include it by default. No Headwind app records this data now, thus there
+    is nothing to show. Each ride with this data gives a colour to each 20 m of road, and the map shows the average of the rides on the same
+    road. {{ recordings }} sensor recording{{ '' if recordings == 1 else 's' }} so far.
   </p>
 </div>
 
@@ -41,7 +42,7 @@
   <div class="card" style="margin-top:1rem;">
     <div class="card-title">Roughest spots</div>
     <div id="rgWorst" class="rg-worst" style="font-size:0.875rem;"></div>
-    <p style="color:var(--text-muted); font-size:0.75rem; margin:0.7rem 0 0; line-height:1.5;">Readings are scaled to a steady {{ 8.0 | fmt_speed(0) }} so a fast descent does not look rougher than it is, and averaged per 20 m of road. Colours are relative to your own roads: the red end is your roughest 5%.</p>
+    <p style="color:var(--text-muted); font-size:0.75rem; margin:0.7rem 0 0; line-height:1.5;">Headwind adjusts the readings to a constant speed of {{ 8.0 | fmt_speed(0) }}, thus a fast descent does not look too rough. Each colour is the average for 20 m of road. The colours compare your own roads: red is your roughest 5%.</p>
   </div>
 </div>
 {% endblock %}

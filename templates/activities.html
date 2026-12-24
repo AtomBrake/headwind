@@ -17,7 +17,7 @@
   <div class="sub">{{ '{:,}'.format(totals.n or 0) }} activit{{ 'y' if totals.n == 1 else 'ies' }} &middot; {{ (totals.secs or 0) | fmt_hours }}{% if totals.kcal %} &middot; {{ '{:,}'.format(totals.kcal | int) }} kcal{% endif %}{% if sf.skip %} &middot; some sports left out{% endif %}</div>
 </div>
 
-{% if error %}<div class="flash flash-error">Could not add that: {{ error }}</div>{% endif %}
+{% if error %}<div class="flash flash-error">Headwind could not add that: {{ error }}</div>{% endif %}
 {% if can_add %}
 <details class="gcard" {% if error %}open{% endif %}>
   <summary>+ Add an activity by hand</summary>
@@ -35,7 +35,7 @@
     <label class="wide">Name (optional)<input type="text" name="name" maxlength="80"></label>
     <label class="wide">Notes (optional)<input type="text" name="notes" maxlength="500"></label>
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Add activity</button>
-      <span class="hint">There's no map, since there's no GPS. If a real recording of the same activity arrives later, Headwind keeps the recording and puts this one aside.</span></div>
+      <span class="hint">There is no map, because there is no GPS data. If a recording of the same activity arrives later, Headwind uses the recording and sets this one aside.</span></div>
   </form>
 </details>
 {% endif %}

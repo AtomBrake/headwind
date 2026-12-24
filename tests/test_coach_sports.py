@@ -272,7 +272,7 @@ def test_analyse_with_history_means_earlier_activities_of_the_kind(app):
     with c.session_transaction() as s:
         s['logged_in'] = True
         s['av'] = av
-    assert 'comparing this run with your earlier runs' in c.get('/activities/run_now').get_data(as_text=True)
+    assert 'compares this run with your earlier runs' in c.get('/activities/run_now').get_data(as_text=True)
     first_gym = c.get('/activities/gym_before').get_data(as_text=True)              # nothing before it, though there's a later one
     assert 'Analyse with history' not in first_gym and 'Analyse Activity' in first_gym
     assert 'Analyse with history' in c.get('/activities/gym').get_data(as_text=True)

@@ -565,7 +565,7 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
     assert old.status_code == 302 and old.headers['Location'].endswith('/activities?check=climb')
     for url in ('/activities?check=climb', '/activities?climb=check'):
         page = client.get(url, follow_redirects=True).get_data(as_text=True)
-        assert 'Canal run' in page and "Activities whose climb is far from the ground's" in page
+        assert 'Canal run' in page and "The climb of these activities is very different" in page
     page = client.get('/activities/run1').get_data(as_text=True)
     card = page[page.index('id="checksCard"'):]
     assert 'var(--warning-soft)' in card[:200] and 'id="check-climb"' in card
@@ -640,7 +640,7 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
     assert page.count('form="terrainBatch"') == 2 and 'value="run1" form="terrainBatch"' in page
 
     assert client.post('/import/elevation/answer', data={'how': 'ground'}).status_code == 302   # nothing ticked
-    assert 'Tick the activities to answer first.' in client.get('/import/review').get_data(as_text=True)
+    assert 'First select the activities.' in client.get('/import/review').get_data(as_text=True)
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
     r = client.post('/import/elevation/answer', data={'how': 'ground', 'id': ['run1', 'run2']})

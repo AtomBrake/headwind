@@ -19,7 +19,7 @@ function typeChanged(sel) {
   var label = sel.options[sel.selectedIndex].text.toLowerCase();
   var isRide = function (s) { return !s || /ride|cycl/i.test(s); };     // as services/sports.RIDE_SQL
   var moves = isRide(sel.value) !== isRide(cur);
-  if (confirm('Change this to ' + (/^[aeiou]/.test(label) ? 'an ' : 'a ') + label + '?' + (moves ? (isRide(cur) ? ' It loses its bike and its ride best efforts and segment times, and its calories are worked out again for the new sport.' : ' It gets your default bike, and its calories are worked out again as a ride.') : ''))) f.submit();
+  if (confirm('Change this to ' + (/^[aeiou]/.test(label) ? 'an ' : 'a ') + label + '?' + (moves ? (isRide(cur) ? ' It loses its bike and its ride best efforts and segment times. Headwind calculates its calories again for the new sport.' : ' It gets your default bike, and Headwind calculates its calories again as a ride.') : ''))) f.submit();
   else sel.value = cur;
 }
 
@@ -185,7 +185,7 @@ function startPlacing(pid) {
   if (!map || !p || !bar) return;
   stopPlacing();
   _placing = p;
-  document.getElementById('photoPlaceText').textContent = 'Click the map where ' + (p.caption ? '“' + p.caption + '”' : 'this ' + (p.isVideo ? 'video' : 'photo')) + ' was taken.';
+  document.getElementById('photoPlaceText').textContent = 'Click the map at the place of ' + (p.caption ? '“' + p.caption + '”' : 'this ' + (p.isVideo ? 'video' : 'photo')) + '.';
   document.getElementById('photoUnplace').hidden = p.lat == null;
   bar.hidden = false;
   map.getContainer().classList.add('placing-photo');
@@ -213,7 +213,7 @@ function _savePlace(p, lat, lng) {
       _pinButton(p);
       stopPlacing();
     })
-    .catch(function () { document.getElementById('photoPlaceText').textContent = 'Could not save that. Try again, or Cancel.'; });
+    .catch(function () { document.getElementById('photoPlaceText').textContent = 'Headwind could not save that. Try again, or Cancel.'; });
 }
 function unplacePhoto() {
   if (_placing) _savePlace(_placing, null, null);
@@ -412,9 +412,9 @@ function setWeather(v) {
     .then(function(r) { return r.json(); })
     .then(function(d) {
       if (d.error) { m.textContent = 'Could not save: ' + d.error; return; }
-      m.textContent = d.manual ? 'Saved. Set by you; a backfill will not change it.' : 'Back to automatic' + (d.condition ? ': ' + d.condition : '') + '.';
+      m.textContent = d.manual ? 'Saved. You set this. Headwind does not change it.' : 'Back to automatic' + (d.condition ? ': ' + d.condition : '') + '.';
     })
-    .catch(function() { m.textContent = 'Could not reach the server.'; });
+    .catch(function() { m.textContent = 'Headwind did not reply.'; });
 }
 
 // ── Segment creation ─────────────────────────────────────────────
@@ -1094,7 +1094,7 @@ function raceTicks() {
   if (!hint.dataset.idle) hint.dataset.idle = hint.textContent;
   btn.disabled = !n || n > max;
   btn.textContent = n ? '🏁 Race these ' + n : '🏁 Race these';
-  hint.textContent = n > max ? 'A race has at most ' + max + ' segments: untick ' + (n - max) + '.' : n ? 'In the order done; you can change it next.' : hint.dataset.idle;
+  hint.textContent = n > max ? 'A race has at most ' + max + ' segments. Clear ' + (n - max) + '.' : n ? 'In the sequence of the activity. You can change it in the next step.' : hint.dataset.idle;
 }
 
 function raceThese() {

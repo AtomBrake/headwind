@@ -259,7 +259,7 @@ def test_the_page_offers_it_then_shows_the_runs_and_the_lifts(client, app):
     page = client.get('/activities/park').get_data(as_text=True)          # worked out as the page asks: no pass has run yet
     card = page[page.index('id="checksCard"'):]
     assert 'id="check-uplift"' in card and 'This looks like an uplift day' in card and 'Count it as an uplift day' in card
-    assert 'form="answer-uplift-uplift"' in card and 'id="answer-uplift-uplift"' in card and 'Pick the lifts yourself' in card
+    assert 'form="answer-uplift-uplift"' in card and 'id="answer-uplift-uplift"' in card and 'Select the lifts yourself' in card
     assert page.index('id="checksCard"') < page.index('id="typeCard"')     # asked at the top, with the other warnings
     assert 'id="upliftCard"' not in page                                   # not asked twice
     r = client.post(COUNT)
@@ -373,7 +373,7 @@ def _listed(client, query):
 
 def test_the_list_finds_the_days_that_might_be_uplift_days_then_the_counted_ones(client, app):
     ids, html = _listed(client, 'check=uplift')                      # worked out as the list asked: no pass has run yet
-    assert ids == {'park'} and 'Still looking' not in html and "Rides and ski days with lift-like climbs" in html
+    assert ids == {'park'} and 'still examines' not in html and "These are rides and ski days with climbs" in html
     assert _listed(client, 'uplift=yes')[0] == set()
     client.post(COUNT)
     ids, html = _listed(client, 'uplift=yes')
@@ -445,7 +445,7 @@ def test_a_list_that_cant_wait_for_every_day_says_so(client, app, monkeypatch):
     from routes import dashboard
     monkeypatch.setattr(dashboard, 'UPLIFT_WAIT_S', 0)
     ids, html = _listed(client, 'check=uplift')
-    assert ids == set() and 'Still looking through 2 more activities' in html
+    assert ids == set() and 'Headwind still examines 2 more activities' in html
 
 
 def test_a_new_activity_is_looked_at_as_it_arrives(app):

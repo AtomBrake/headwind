@@ -509,7 +509,7 @@ def add_photos(rid):
             added += 1
         except ValueError as e:
             heic = f.filename.lower().endswith(('.heic', '.heif'))
-            failed.append(f"{f.filename}: {'HEIC pictures cannot be read yet; save it as a JPEG first' if heic else e}")
+            failed.append(f"{f.filename}: {'Headwind cannot read HEIC pictures; save it as a JPEG first' if heic else e}")
     if added:
         from services import friend_photos
         friend_photos.changed(db)
@@ -609,7 +609,7 @@ def export_original(rid):
         o, _ = originals.fetch(db, a)
     except Exception as e:
         log.warning('Fetching the original file of %s failed', rid, exc_info=True)
-        flash(f'The original file could not be fetched: {e}', 'error')
+        flash(f'Headwind could not get the original file: {e}', 'error')
         return redirect(url_for('activities.detail', rid=rid))
     if not o or not o.data:
         flash('There is no original file for this activity.', 'error')
@@ -678,7 +678,7 @@ def bulk():
     if action == 'gear':                                 # the bar's one Gear picker: "bike:<id>" for rides, "kit:<id>" for every other sport
         which, _, gid = (request.form.get('gear') or '').partition(':')
         if which not in ('bike', 'kit'):
-            flash('pick a bike or other gear', 'error')
+            flash('Select a bike or other gear.', 'error')
             return redirect(back)
         action, bike, kit = which, (gid if which == 'bike' else bike), (gid if which == 'kit' else kit)
     args = {'action': action, 'ids': ids, 'sport': request.form.get('sport'), 'bike_id': to_int(bike), 'name': request.form.get('name'),
@@ -720,8 +720,8 @@ def bulk_download():
     if not ids:
         return redirect(_safe_back())
     if len(ids) > activity_export.MAX_PICKED:
-        flash(f'Download takes up to {activity_export.MAX_PICKED:,} activities at a time, and {len(ids):,} are picked. Pick fewer, or make '
-              'a zip of every activity under Backup in Settings.', 'error')
+        flash(f'You can download a maximum of {activity_export.MAX_PICKED:,} activities at one time, and you selected {len(ids):,}. Select fewer, or make '
+              'a zip of all activities in Settings → Backup and export.', 'error')
         return redirect(_safe_back())
     f = tempfile.TemporaryFile(dir=downloads.folder(current_app.config['DATABASE']))     # gone when closed: after it's sent, or here
     try:
@@ -731,7 +731,7 @@ def bulk_download():
         raise
     if not got['files']:
         f.close()
-        flash('None of those has a recording to download: ' + ('it was' if len(ids) == 1 else 'they were') + ' typed in.', 'error')
+        flash('There is no recording to download, because you typed in ' + ('that activity.' if len(ids) == 1 else 'those activities.'), 'error')
         return redirect(_safe_back())
     f.seek(0)
     return send_file(f, mimetype='application/zip', as_attachment=True, download_name='headwind-activities.zip')
@@ -857,7 +857,7 @@ def crop_page(rid):
         db.commit()
         from services.ingest import after_ride_removed
         after_ride_removed()                                # the Home Assistant totals follow its new figures
-        flash('Cropped. The whole recording is kept: Undo is here, under Changes.', 'success')
+        flash('Cropped. Headwind keeps the full recording. To go back, use Undo here, in Changes.', 'success')
         return redirect(url_for('activities.detail', rid=rid) + '#changesCard')
     try:
         streams = json.loads(row['streams'] or '{}') or {}

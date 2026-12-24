@@ -80,8 +80,8 @@ def test_no_imperial_units_on_any_page_when_metric_is_chosen(client, url):
 
 
 def test_a_fixed_speed_in_a_page_follows_a_change_of_units(client):
-    """'a steady 18 mph' on Road Roughness is a number in the template: it kept the units of whoever opened the page first."""
-    for system, words in (('imperial', 'a steady 18 mph'), ('metric', 'a steady 29 km/h'), ('imperial', 'a steady 18 mph')):
+    """'a constant speed of 18 mph' on Road Roughness is a number in the template: it kept the units of whoever opened the page first."""
+    for system, words in (('imperial', 'a constant speed of 18 mph'), ('metric', 'a constant speed of 29 km/h'), ('imperial', 'a constant speed of 18 mph')):
         with client.application.app_context():
             db = database.get_db()
             db.execute('UPDATE Settings SET units=? WHERE id=1', [system])

@@ -144,7 +144,7 @@ def test_only_typed_in_ones_say_so(client):
     r = client.post('/activities/bulk/download', data={'id': ['man1'], 'back': '/activities'})
     assert r.status_code == 302
     with client.session_transaction() as s:
-        assert ('error', 'None of those has a recording to download: it was typed in.') in s['_flashes']
+        assert ('error', 'There is no recording to download, because you typed in that activity.') in s['_flashes']
 
 
 def test_too_many_picked_is_refused_not_cut(client, monkeypatch):
@@ -152,7 +152,7 @@ def test_too_many_picked_is_refused_not_cut(client, monkeypatch):
     r = client.post('/activities/bulk/download', data={'id': ['run1', 'vr1', 'fr1'], 'back': '/activities'})
     assert r.status_code == 302
     with client.session_transaction() as s:
-        assert any('up to 2 activities at a time, and 3 are picked' in m for _, m in s['_flashes'])
+        assert any('a maximum of 2 activities at one time, and you selected 3' in m for _, m in s['_flashes'])
 
 
 def test_every_activity_export_is_the_owners_only(client, tmp_path):

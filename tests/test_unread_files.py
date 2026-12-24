@@ -229,7 +229,7 @@ def test_a_file_still_unreadable_is_listed_and_kept_on_the_import_page(app, clie
         assert done['imported'] == 2 and done['unread'] == [{'id': '9', 'name': 'Tour', 'file': 'activities/9.fit'}]
         assert done['noun'] == 'rides'
     page = client.get('/import/review').get_data(as_text=True)
-    assert "1 file couldn't be read" in page and 'activities/9.fit' in page and '/activities/9' in page
+    assert "Headwind could not read 1 file" in page and 'activities/9.fit' in page and '/activities/9' in page
     files['activities/9.fit'] = fit_file(track())                    # a later Headwind reads it, or a better export: off the list
     with app.app_context():
         run(export(rows, files))

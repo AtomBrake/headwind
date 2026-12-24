@@ -130,7 +130,7 @@
     if (act === 'none') { picked.clear(); return render(); }
     if (act === 'done') return setMode(false);
     if (!n) return;
-    if (act === 'delete' && !confirm('Delete ' + plural(n) + '? They go to Recently deleted for 30 days, to restore from there.')) return;
+    if (act === 'delete' && !confirm('Delete ' + plural(n) + '? They go to Recently deleted for 30 days, and you can restore them from there.')) return;
     if (act === 'answer') {                        // one kind of check's answer (data-check, data-answer), for those it fits
       if (!confirm((b.dataset.confirmMany || 'Answer {n}?').replace('{n}', plural(n)))) return;
       return submit('/checks/' + encodeURIComponent(b.dataset.check) + '/' + encodeURIComponent(b.dataset.answer));
@@ -146,14 +146,14 @@
     var sel = e.target, n = picked.size;
     if (!sel.value || !n) return;
     var label = sel.options[sel.selectedIndex].text;
-    var q = { sport: 'Change ' + plural(n) + ' to ' + label + '? Rides that become another sport lose their bike and ride segment times.',
+    var q = { sport: 'Change ' + plural(n) + ' to ' + label + '? Rides that change to a different sport lose their bike and ride segment times.',
               gear: sel.value.indexOf('bike:') === 0
                 ? 'Set the bike on ' + plural(n) + ' to ' + label + '? Other sports keep their gear.'
                 : 'Set the gear on ' + plural(n) + ' to ' + label + '? Rides keep their bike.',
               commute: (sel.value === '1' ? 'Mark ' + plural(n) + ' as a commute?' : 'Mark ' + plural(n) + ' as not a commute?'),
               uplift: sel.value === '1'
-                ? 'Count ' + plural(n) + ' as uplift days? The climbs that look like a lift or van did them are left out of their moving time, distance, climb, speed and calories. Other sports, and rides with no such climb, stay as they are.'
-                : 'Mark ' + plural(n) + ' as not uplift days? Their figures go back to as recorded.' }[sel.name];
+                ? 'Count ' + plural(n) + ' as uplift days? Their moving time, distance, climb, speed and calories then do not include the climbs that were probably on a lift or van. Other sports, and rides without such a climb, do not change.'
+                : 'Mark ' + plural(n) + ' as not uplift days? Their figures go back to the recorded figures.' }[sel.name];
     if (!q || !confirm(q)) { sel.value = ''; return; }
     bar.querySelectorAll('select').forEach(function (o) { if (o !== sel) o.value = ''; });
     submit(sel.name);

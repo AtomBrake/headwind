@@ -25,7 +25,7 @@ def sync():
     friends_job = _start_friends(rider['id'])         # first, so it runs while Garmin is read here
     ha = _home_assistant_configured()
     if not (garmin or friends_job or ha):
-        return jsonify({'error': 'Nothing to sync — connect Garmin in Settings or link a friend'}), 400
+        return jsonify({'error': 'Nothing to sync. Connect Garmin in Settings, or link a friend'}), 400
 
     errors, imported, skipped = [], 0, 0
     if garmin:
@@ -150,7 +150,7 @@ def _home_assistant(rider_id):
             db.commit()
         except Exception:
             log.exception('Home Assistant sync failed')
-            err = 'Home Assistant: the sync failed, the details are in the log'
+            err = 'Home Assistant: the sync failed. The log has the details'
     try:
         homeassistant.sync_weather()
     except Exception as e:

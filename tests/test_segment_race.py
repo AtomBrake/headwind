@@ -915,7 +915,7 @@ def test_race_these_ticks_an_activitys_segments_in_the_order_ridden(client):
     page = client.get('/activities/loop').get_data(as_text=True)
     assert ticks(page) == [(far, 1), (hill, 2)]                   # one tick for Hill's two laps, on the first
     assert 'id="raceThese"' in page and 'data-url="/challenges/new?kind=segments&amp;segClass=bike"' in page
-    assert 'Tick segments to start a race' in page and '/static/js/activity.js' in page
+    assert 'Select segments to start a race' in page and '/static/js/activity.js' in page
     # what raceThese() builds from them, which the picker takes in that order
     assert picker(client, f'segClass=bike&segment={far}&segment={hill}')['picks'] == [far, hill]
 
@@ -938,7 +938,7 @@ def test_race_these_on_a_run_is_a_race_on_foot(client):
     trail = in_app(client, lambda d: add_segment(d, 'Trail', family='foot'))
     in_app(client, lambda d: add_ride(d, 'run', today, up(3), sport='Run'))
     page = client.get('/activities/run').get_data(as_text=True)
-    assert ticks(page) == [(trail, 1)] and 'segClass=foot' in page and 'in the order done' in page
+    assert ticks(page) == [(trail, 1)] and 'segClass=foot' in page and 'in the sequence of the activity' in page
 
 
 def test_add_to_a_race_on_a_segments_page(client):
