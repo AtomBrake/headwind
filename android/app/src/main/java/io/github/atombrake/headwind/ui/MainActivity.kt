@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.HeadwindApplication
@@ -168,6 +170,8 @@ private fun MainTabs() {
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == Tab.Today, onClick = { tab = Tab.Today },
+                    // Said here, as the bar hides an icon's own words from TalkBack when it has a label.
+                    modifier = Modifier.semantics { if (notices.count > 0) stateDescription = "${notices.count} waiting" },
                     icon = {
                         BadgedBox(badge = { if (notices.count > 0) Badge(Modifier.testTag("notices-badge")) { Text("${notices.count}") } }) {
                             Icon(Icons.Filled.Today, contentDescription = null)
