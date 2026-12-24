@@ -105,6 +105,7 @@ struct HeadwindApp: App {
                 }
                 .onChange(of: session.info, initial: true) { syncWatch() }
                 .onChange(of: session.pairing) {
+                    if session.pairing == nil { tabs.tab = .today }     // where the app opens once it's paired again
                     syncWatch()
                     notices.forget()
                     if session.pairing != nil { Task { await notices.load(using: session) } }

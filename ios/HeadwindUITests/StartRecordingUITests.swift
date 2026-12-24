@@ -59,6 +59,8 @@ final class StartRecordingUITests: XCTestCase {
         let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
         shortcuts.launch()
         for button in ["Continue", "Not Now"] where shortcuts.buttons[button].waitForExistence(timeout: 3) { shortcuts.buttons[button].tap() }
+        let library = shortcuts.navigationBars.buttons["Library"]           // it opens on All Shortcuts, which has only your own
+        if library.waitForExistence(timeout: 5) { library.tap() }
         snapshot(shortcuts, "b1-shortcuts")
         let tile = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Headwind'")).firstMatch
         for _ in 0..<6 where !tile.waitForExistence(timeout: 2) { shortcuts.swipeUp() }

@@ -46,11 +46,12 @@ final class RecordingStarter {
     /// Start a sport from outside the app, which is on screen by now, and show it on the Record screen. A recording under way is shown as it is:
     /// it's never stopped, replaced or changed to another sport. Stopping one is left to the app, which asks whether to save or discard it.
     func start(_ sport: Sport) throws(AppError) -> Outcome {
-        showRecord()
         problem = nil
+        // Unpaired, the app is on its pairing screen, which says what to do; with a recording under way it's on that instead.
+        guard recorder.isRecording || session.pairing != nil else { throw .notPaired }
+        showRecord()
         guard !recorder.isRecording else { return .alreadyRecording(recorder.sport) }
         do throws(AppError) {
-            guard session.pairing != nil else { throw .notPaired }
             guard sport.phoneCanRecord else { throw .validationError(message: "Record a \(sport.title.lowercased()) on your Apple Watch.") }
             if sport.usesGPS, [.denied, .restricted].contains(recorder.authorization) {
                 throw .validationError(message: "Location access is off, so Headwind can't record a \(sport.title.lowercased()). Allow it in Settings.")

@@ -150,7 +150,7 @@ minute to be kept.
   starts the chosen sport, and `HeadwindShortcuts` offers it with nothing to set up: Settings → Action Button → Shortcut, "Start a run
   in Headwind", Spotlight. It goes through `RecordingStarter`, as the Record screen's Start does: the bike or kit last chosen for the
   sport, the live link if it's on by default, and a recovered recording saved first. One under way goes on untouched and is shown.
-  Unpaired, or with location switched off for a GPS sport, nothing starts and the Record screen says why. There's no intent to stop.
+  Unpaired, or with location switched off for a GPS sport, nothing starts and the app says why. There's no intent to stop.
 - **Action button (Apple Watch Ultra):** Settings → Action Button → Workout → Headwind, then pick the sport under First
   Press. The press starts it (the system opens the app and it starts the workout session); a press during it pauses or
   resumes; the Action and side buttons together pause and resume too. `HeadwindWatch/WorkoutIntents.swift`.
