@@ -71,14 +71,14 @@ def test_an_install_from_before_the_setting_keeps_london(tmp_path):
 
 def test_settings_saves_a_zone_and_ignores_a_made_up_one(app):
     c = app.test_client()
-    c.post('/settings/', data={'units': 'metric', 'timeZone': 'Asia/Tokyo'})
+    c.post('/settings/display', data={'units': 'metric', 'timeZone': 'Asia/Tokyo'})
     with app.app_context():
         assert tz.name() == 'Asia/Tokyo'
-    c.post('/settings/', data={'units': 'metric', 'timeZone': '../../etc/passwd'})
+    c.post('/settings/display', data={'units': 'metric', 'timeZone': '../../etc/passwd'})
     with app.app_context():
         assert database.get_db().execute('SELECT timeZone FROM Settings').fetchone()[0] is None
-    c.post('/settings/', data={'units': 'metric', 'timeZone': 'Asia/Tokyo'})
-    c.post('/settings/', data={'aiProvider': 'ollama'})                     # another card's form leaves the zone alone
+    c.post('/settings/display', data={'units': 'metric', 'timeZone': 'Asia/Tokyo'})
+    c.post('/settings/ai', data={'aiProvider': 'ollama'})                     # another card's form leaves the zone alone
     with app.app_context():
         assert tz.name() == 'Asia/Tokyo'
 

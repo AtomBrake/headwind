@@ -111,7 +111,8 @@ def test_each_secret_saved_is_stored_encrypted(setup, monkeypatch):
     path, app = setup
     c = _client(app)
     new = {'openaiKey': 'sk-openai-typed-new', 'claudeKey': 'sk-ant-typed-new', 'mqttPassword': 'mqtt-typed-new'}
-    assert c.post('/settings/', data={**new, 'mqttHost': 'broker.lan', 'mqttUser': 'u'}).status_code == 302
+    assert c.post('/settings/ai', data=new).status_code == 302
+    assert c.post('/settings/mqtt', data={**new, 'mqttHost': 'broker.lan', 'mqttUser': 'u'}).status_code == 302
     assert c.post('/settings/home-assistant/save', json={'url': 'http://ha.lan:8123', 'token': 'ha-typed-new'}).get_json() == {'ok': True}
     c.post('/friends/add', data={'name': 'Kim', 'url': 'https://kim.example', 'token': 'kim-typed-token'})
     monkeypatch.setattr('routes.friends.probe_riders', lambda url, token: ([], None))
@@ -129,7 +130,7 @@ def test_each_secret_saved_is_stored_encrypted(setup, monkeypatch):
         tokens = dict(database.get_db().execute('SELECT name, token FROM Friend').fetchall())
     assert tokens == {'Sam': 'sam-typed-new-token', 'Lee': None, 'Kim': 'kim-typed-token'}
     # a save that leaves the key fields blank keeps them, still encrypted
-    c.post('/settings/', data={'units': 'metric'})
+    c.post('/settings/display', data={'units': 'metric'})
     assert _read(app, 'SELECT openaiKey FROM Settings')['openaiKey'] == 'sk-openai-typed-new'
     assert b'sk-openai-typed-new' not in _file_bytes(path)
 
@@ -142,16 +143,16 @@ def test_without_its_key_the_database_starts_and_asks_for_the_secrets_again(setu
     c = _client(app)
     s = _read(app, 'SELECT * FROM Settings WHERE id=1')
     assert all(s[k] is None for k in OLD)
-    html = c.get('/settings/').get_data(as_text=True)
+    html = c.get('/settings/ai').get_data(as_text=True)
     assert 'Saved: leave blank to keep it' not in html                  # every key field asks for one
     assert 'saved — leave blank to keep' not in c.get('/settings/home-assistant/').get_data(as_text=True)
     with app.test_request_context():
         lost = vault.unreadable(database.get_db())
     assert lost == ['the OpenAI API key (Settings → AI)', 'the Claude API key (Settings → AI)',
-                    'the Home Assistant token (Home Assistant page)', 'the MQTT password (Settings → MQTT)',
-                    'the Garmin sign-in (Settings → Garmin Connect)', "Sam's feed token (Friends)"]
+                    'the Home Assistant token (Home Assistant page)', 'the MQTT password (Settings → Home Assistant)',
+                    'the Garmin sign-in (Settings → Garmin)', "Sam's feed token (Friends)"]
     # entering one again works, with the new key
-    c.post('/settings/', data={'openaiKey': 'sk-openai-again'})
+    c.post('/settings/ai', data={'openaiKey': 'sk-openai-again'})
     assert _read(app, 'SELECT openaiKey FROM Settings')['openaiKey'] == 'sk-openai-again'
 
 
@@ -176,7 +177,7 @@ def test_a_backup_keeps_them_encrypted_and_restores_on_the_same_server(setup, ba
     db = inside.read('headwind.db')
     for secret in [*OLD.values(), FRIEND_TOKEN]:
         assert secret.encode() not in db
-    c.post('/settings/', data={'openaiKey': 'sk-changed-after-the-backup'})
+    c.post('/settings/ai', data={'openaiKey': 'sk-changed-after-the-backup'})
     _flashes(c)
     c.post('/settings/backup/import', data={'backup': (io.BytesIO(zipped), 'headwind-backup.zip')}, content_type='multipart/form-data')
     assert [cat for cat, _ in _flashes(c)] == ['success']
@@ -258,8 +259,8 @@ def test_a_backup_with_the_secrets_key_keeps_them_on_another_server(setup, tmp_p
 
 
 def test_the_settings_page_offers_the_secrets_key_with_a_warning(setup):
-    html = _client(setup[1]).get('/settings/').get_data(as_text=True)
-    assert 'name="secrets"' in html and 'Include the secrets key' in html and 'keep it as safe as the passwords' in html
+    html = _client(setup[1]).get('/settings/backup').get_data(as_text=True)
+    assert 'name="secrets"' in html and 'Include the secrets key' in html and 'Anyone who gets the zip can read them too' in ' '.join(html.split())
 
 
 def test_copies_of_the_database_beside_it_are_encrypted_too(tmp_path, monkeypatch):

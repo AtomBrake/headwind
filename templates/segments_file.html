@@ -32,7 +32,7 @@
   {% if a %}
   <p class="hint" style="margin:0.4rem 0 0;">
     {% if a | length == 1 %}It’s yours now{{ ', and private' if report.private }}{% else %}They’re yours now{{ ', and private' if report.private }}{% endif %}.
-    {% if report.private %}Your new segments start private: change that under Settings → Sharing.{% endif %}</p>
+    {% if report.private %}Your new segments start private: change that under Settings → Privacy and sharing.{% endif %}</p>
   <div id="fileMatching" data-job="{{ report.job }}" style="margin-top:0.75rem;">
     <div class="progress-bar-wrap" id="matchBar" role="progressbar" aria-label="Matching your activities" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar-fill" id="matchFill" style="width:0%"></div></div>
     <p class="hint" id="matchText" style="margin:0;" aria-live="polite">Matching your activities against {{ 'it' if a | length == 1 else 'them' }}. You can leave this page.</p>

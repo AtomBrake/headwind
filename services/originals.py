@@ -1,5 +1,5 @@
 """The file each activity came in, kept as it was: a FIT, GPX or TCX (or Strava's app JSON), gzipped, one per activity, beside the database in
-originals/ (like rideimg/, services/photos.py), so it lives in the Docker data volume. Settings → Backup & Restore turns keeping them on or off
+originals/ (like rideimg/, services/photos.py), so it lives in the Docker data volume. Settings → Backup and export turns keeping them on or off
 (Settings.keepOriginals: NULL or 1 on, the default; 0 off); a backup carries them when its box is ticked.
 
 Every way a file arrives goes through here: an upload, the import folder and a ride from the phone (routes/import_rides._insert, after

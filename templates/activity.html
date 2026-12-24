@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}{{ activity.name or (activity.sportType | sport_label) }}{% endblock %}
-{% block page_title %}{{ activity.sportType | sport_icon }} {{ activity.name or (activity.sportType | sport_label) }}<span style="font-size:0.875rem;font-weight:400;color:var(--text-muted);margin-left:0.6rem;">{{ activity.startDateLocal | fmt_date }}{% if activity.startDateLocal and activity.startDateLocal | string | length >= 16 %}, {{ (activity.startDateLocal | string)[11:16] }}{% set away = activity | away_zone %}{% if away %} <abbr title="{{ activity.timezone }} time: where it started, not your home zone">{{ away }}</abbr>{% endif %}{% endif %}{% if typed_in %} · typed in{% endif %}</span>{% endblock %}
+{% block page_title %}{{ activity.sportType | sport_icon }} {{ activity.name or (activity.sportType | sport_label) }}<span class="text-md" style="font-weight:400; color:var(--text-muted); margin-left:0.6rem;">{{ activity.startDateLocal | fmt_date }}{% if activity.startDateLocal and activity.startDateLocal | string | length >= 16 %}, {{ (activity.startDateLocal | string)[11:16] }}{% set away = activity | away_zone %}{% if away %} <abbr title="{{ activity.timezone }} time: where it started, not your home zone">{{ away }}</abbr>{% endif %}{% endif %}{% if typed_in %} · typed in{% endif %}</span>{% endblock %}
 
 {# Back to the list this was opened from, filters and all (routes/dashboard.remember_list); the plain list for the sport when there's none yet. #}
 {% block parent %}{% set back = session.get('list_back') %}{% if back %}<a href="{{ back.url }}">{{ back.label }}</a>{% else %}<a href="{{ url_for('dashboard.activities_page') }}">Activities</a>{% endif %}{% endblock %}
@@ -11,7 +11,7 @@
       {% if activity.riderAvatar %}
         <img src="{{ url_for('static', filename='avatars/' + activity.riderAvatar) }}" alt="{{ activity.riderName }}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid var(--border);">
       {% else %}
-        <span class="rider-initial" style="width:28px;height:28px;font-size:0.75rem;">{{ activity.riderName[0] | upper }}</span>
+        <span class="rider-initial text-xs" style="width:28px; height:28px;">{{ activity.riderName[0] | upper }}</span>
       {% endif %}
     </a>
   {% endif %}
@@ -20,7 +20,7 @@
       {% if w.avatar %}
         <img src="{{ url_for('static', filename='avatars/' + w.avatar) }}" alt="With {{ w.name }}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid var(--border);">
       {% else %}
-        <span class="rider-initial" style="width:28px;height:28px;font-size:0.75rem;">{{ w.name[0] | upper }}</span>
+        <span class="rider-initial text-xs" style="width:28px; height:28px;">{{ w.name[0] | upper }}</span>
       {% endif %}
     </a>
   {% endfor %}
@@ -41,11 +41,11 @@
   <details class="more-menu">
     <summary class="btn btn-secondary" title="More" aria-label="More actions">⋯</summary>
     <div class="more-menu-list">
-      {% if dups %}<button type="button" class="notice" id="dupsShow" data-click="dupsShow()"{% if not dups_hidden %} hidden{% endif %}>Also recorded by another device…<span style="display:block; font-size:0.75rem; color:var(--text-muted);">{{ dups | map(attribute='source') | unique | join(', ') }}</span></button>{% endif %}
+      {% if dups %}<button type="button" class="notice" id="dupsShow" data-click="dupsShow()"{% if not dups_hidden %} hidden{% endif %}>Also recorded by another device…<span class="text-xs" style="display:block; color:var(--text-muted);">{{ dups | map(attribute='source') | unique | join(', ') }}</span></button>{% endif %}
       {% if coords_from_stream %}<a href="{{ url_for('activities.export_gpx', rid=activity.id) }}" title="The GPS track, with heart rate, cadence and power: for Strava, Komoot, Garmin Connect and most apps">Download GPX</a>{% endif %}{# a GPX is the track: none without one #}
       {% if has_time %}<a href="{{ url_for('activities.export_tcx', rid=activity.id) }}" title="With the laps, and without GPS for an indoor activity">Download TCX</a>{% endif %}{# any recording; none for one typed in #}
       {% if original %}<a href="{{ url_for('activities.export_original', rid=activity.id) }}"
-         title="{{ {'kept': 'The file it came in, as it was', 'garmin': 'The file it came in, fetched from Garmin', 'strava': 'The file it came in, from the Strava export Headwind kept'}[original.where] }}{% if original.changed is none %}: changes made here since aren't in it{% endif %}">Download original{% if original.format %} {{ original.format }}{% endif %}{% if original.changed %}<span style="display:block; font-size:0.75rem; color:var(--text-muted);">Changed here since: {{ original.changed | join(', ') }}</span>{% endif %}</a>{% endif %}
+         title="{{ {'kept': 'The file it came in, as it was', 'garmin': 'The file it came in, fetched from Garmin', 'strava': 'The file it came in, from the Strava export Headwind kept'}[original.where] }}{% if original.changed is none %}: changes made here since aren't in it{% endif %}">Download original{% if original.format %} {{ original.format }}{% endif %}{% if original.changed %}<span class="text-xs" style="display:block; color:var(--text-muted);">Changed here since: {{ original.changed | join(', ') }}</span>{% endif %}</a>{% endif %}
       {% if can_crop %}<a href="{{ url_for('activities.crop_page', rid=activity.id) }}" title="Cut off the start or the end: a watch left on in the car, or started too soon">Crop the start or end</a>{% endif %}
       {% if can_route %}
       <form method="POST" action="{{ url_for('route_builder.from_activity', rid=activity.id) }}">
@@ -54,7 +54,7 @@
       {% endif %}
       {% for l in source_links %}<a href="{{ l.url }}" target="_blank" rel="noopener">Open on {{ l.name }} ↗</a>{% endfor %}
       {% if not friend %}
-      <form method="POST" action="{{ url_for('activities.delete', rid=activity.id) }}" data-confirm="Delete this activity? It goes to Recently deleted on the Import page for 30 days, to restore from there, and no sync brings it back.">
+      <form method="POST" action="{{ url_for('activities.delete', rid=activity.id) }}" data-confirm="Delete this activity? It goes to Recently deleted for 30 days, to restore from there, and no sync brings it back.">
         <button type="submit" class="danger">Delete</button>
       </form>
       {% endif %}
@@ -79,35 +79,35 @@
 {% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): looks wrong, the sport, a climb against the map, an uplift day, the gear #}
 
 {% if friend %}
-<div class="card" style="margin-bottom:1rem;padding:.7rem 1rem;" id="friendCard">
+<div class="card mb-4" style="padding:.7rem 1rem;" id="friendCard">
   <strong>{{ friend.name }}'s {{ 'ride' if is_ride else 'activity' }}</strong>, synced from <a href="{{ url_for('friends.index') }}">their instance</a> on
   {{ (activity.updatedAt or activity.createdAt) | fmt_when }}.
   <span class="hint">It's shown as they recorded it: changes are made there and arrive with the next sync.</span>
-  {% if activity.flagReason %}<div class="hint" style="margin-top:.3rem;">It looks wrong: {{ activity.flagReason }}. It is left out of the speed and weather analytics.</div>{% endif %}
+  {% if activity.flagReason %}<div class="hint mt-1">It looks wrong: {{ activity.flagReason }}. It is left out of the speed and weather analytics.</div>{% endif %}
 </div>
 {% else %}
-<div class="card" style="margin-bottom:1rem;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.7rem 1rem;" id="typeCard">
-  <span style="color:var(--text-muted);font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Activity type</span>
-  <form method="POST" action="{{ url_for('activities.change_sport', rid=activity.id) }}" style="margin:0;"
+<div class="card mb-4" style="display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; padding:.7rem 1rem;" id="typeCard">
+  <span class="text-xs" style="color:var(--text-muted); letter-spacing:.07em; text-transform:uppercase; font-weight:700;">Activity type</span>
+  <form method="POST" action="{{ url_for('activities.change_sport', rid=activity.id) }}" class="m-0"
         id="typeForm" data-current="{{ activity.sportType }}">
     <select name="sport" id="typeSelect" aria-label="What kind of activity was this?" data-change="typeChanged(this)">
       {% if activity.sportType not in sports %}<option value="" selected>{{ activity.sportType or 'Not set' }}</option>{% endif %}
       {% for f in sport_tree %}<optgroup label="{{ f.icon }} {{ f.label }}">{% for sp, lab in f.sports %}<option value="{{ sp }}" {{ 'selected' if activity.sportType == sp }}>{{ lab }}</option>{% endfor %}</optgroup>{% endfor %}
     </select>
   </form>
-  <span style="color:var(--text-muted);font-size:.8rem;">Recorded as the wrong thing? Pick the right type. Its calories, segment times and bike or shoes follow the new sport.</span>
+  <span class="text-sm" style="color:var(--text-muted);">Recorded as the wrong thing? Pick the right type. Its calories, segment times and bike or shoes follow the new sport.</span>
   <label class="check" style="margin:0 0 0 auto;">
     <input type="checkbox" id="commuteBox" {{ 'checked' if activity.commute == 1 }} data-change="saveCommute(this)"> Commute
-    <span id="commuteSaved" style="font-size:.78rem;color:var(--text-muted);display:none;">Saved</span>
+    <span id="commuteSaved" class="text-xs" style="color:var(--text-muted); display:none;">Saved</span>
   </label>
 </div>
 {% endif %}
 
 {% if feature('gear') and is_ride and not friend and (gear_bikes or activity.riderId) %}
-<div class="card" style="margin-bottom:1rem;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.7rem 1rem;">
-  <span style="color:var(--text-muted);font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Bike</span>
+<div class="card mb-4" style="display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; padding:.7rem 1rem;">
+  <span class="text-xs" style="color:var(--text-muted); letter-spacing:.07em; text-transform:uppercase; font-weight:700;">Bike</span>
   {% if gear_bikes %}
-  <form method="POST" action="{{ url_for('gear.ride_bike', rid=activity.id) }}" style="margin:0;">
+  <form method="POST" action="{{ url_for('gear.ride_bike', rid=activity.id) }}" class="m-0">
     <select name="bike" data-autosubmit aria-label="Which bike did you ride?">
       <option value="" {{ 'selected' if not activity.bikeId }}>No bike chosen</option>
       {% for b in gear_bikes %}<option value="{{ b.id }}" {{ 'selected' if activity.bikeId == b.id }}>{{ b.name }}{{ ' (retired)' if b.archived }}</option>{% endfor %}
@@ -115,17 +115,17 @@
   </form>
   {% if activity.bikeId %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.bike', bike_id=activity.bikeId) }}">Open bike</a>{% endif %}
   {% else %}
-  <a href="{{ url_for('gear.bike_form', rider=activity.riderId) }}">Add a bike</a><span style="color:var(--text-muted);font-size:.85rem;">to track which bike rode this and how worn its parts are.</span>
+  <a href="{{ url_for('gear.bike_form', rider=activity.riderId) }}">Add a bike</a><span class="text-md" style="color:var(--text-muted);">to track which bike rode this and how worn its parts are.</span>
   {% endif %}
   {% if gear_error %}<span style="color:var(--danger-text);">{{ gear_error }}</span>{% endif %}
 </div>
 {% endif %}
 
 {% if feature('gear') and not is_ride and not friend and activity.riderId %}
-<div class="card" style="margin-bottom:1rem;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.7rem 1rem;" id="kitCard">
-  <span style="color:var(--text-muted);font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Gear</span>
+<div class="card mb-4" style="display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; padding:.7rem 1rem;" id="kitCard">
+  <span class="text-xs" style="color:var(--text-muted); letter-spacing:.07em; text-transform:uppercase; font-weight:700;">Gear</span>
   {% if kit_items %}
-  <form method="POST" action="{{ url_for('gear.activity_kit', rid=activity.id) }}" style="margin:0;">
+  <form method="POST" action="{{ url_for('gear.activity_kit', rid=activity.id) }}" class="m-0">
     <select name="kit" data-autosubmit aria-label="Which shoes or other gear?">
       <option value="" {{ 'selected' if not activity.kitId }}>None</option>
       {% for k in kit_items %}<option value="{{ k.id }}" {{ 'selected' if activity.kitId == k.id }}>{{ k.name }}{{ ' (retired)' if k.retiredOn }}</option>{% endfor %}
@@ -133,25 +133,25 @@
   </form>
   {% if activity.kitId %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.kit_page', kit_id=activity.kitId) }}">Open</a>{% endif %}
   {% else %}
-  <a href="{{ url_for('gear.kit_form', rider=activity.riderId) }}">Add shoes or other gear</a><span style="color:var(--text-muted);font-size:.85rem;">to track how far they've gone and when they're due for replacing.</span>
+  <a href="{{ url_for('gear.kit_form', rider=activity.riderId) }}">Add shoes or other gear</a><span class="text-md" style="color:var(--text-muted);">to track how far they've gone and when they're due for replacing.</span>
   {% endif %}
   {% if gear_error %}<span style="color:var(--danger-text);">{{ gear_error }}</span>{% endif %}
 </div>
 {% endif %}
 
 {% if garmin_change %}{% set gc = garmin_change %}
-<div class="card" style="margin-bottom:1.25rem;border-color:var(--accent);">
+<div class="card mb-5" style="border-color:var(--accent);">
   {% if gc.kind == 'deleted' %}
-  <div style="font-weight:600;margin-bottom:.35rem;">This activity was deleted in Garmin Connect</div>
-  <div style="color:var(--text-muted);font-size:.9rem;margin-bottom:.75rem;">It's still here. Keep it, or delete it here too: its notes, photos and segment times go with it.</div>
+  <div class="mb-1" style="font-weight:600;">This activity was deleted in Garmin Connect</div>
+  <div class="text-md mb-3" style="color:var(--text-muted);">It's still here. Keep it, or delete it here too: its notes, photos and segment times go with it.</div>
   {% else %}
-  <div style="font-weight:600;margin-bottom:.35rem;">This activity was changed in Garmin Connect</div>
-  <div style="color:var(--text-muted);font-size:.9rem;margin-bottom:.75rem;">
+  <div class="mb-1" style="font-weight:600;">This activity was changed in Garmin Connect</div>
+  <div class="text-md mb-3" style="color:var(--text-muted);">
     {% for d in gc.diffs %}{{ 'Name' if d.field == 'name' else 'Sport' }}: {{ d.old if d.field == 'name' else d.old | sport_label }} → <strong style="color:var(--text);">{{ d.new if d.field == 'name' else d.new | sport_label }}</strong>{% if not loop.last %}<br>{% endif %}{% endfor %}</div>
   {% endif %}
   <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
     {% for choice, label in ((('delete', 'Delete it here too'), ('keep', 'Keep it')) if gc.kind == 'deleted' else (('garmin', "Use Garmin's"), ('keep', 'Keep as it is here'))) %}
-    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=activity.id, choice=choice) }}"{% if choice == 'delete' %} data-confirm="Delete this activity here too? It goes to Recently deleted on the Import page for 30 days."{% endif %}>
+    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=activity.id, choice=choice) }}"{% if choice == 'delete' %} data-confirm="Delete this activity here too? It goes to Recently deleted for 30 days."{% endif %}>
       <input type="hidden" name="back" value="ride"><button class="btn btn-secondary" type="submit">{{ label }}</button></form>
     {% endfor %}
   </div>
@@ -160,8 +160,8 @@
 
 {% if dups %}
 {# Hide puts it away on every activity (a cookie, so it's never drawn and then hidden), and the ⋯ menu brings it back on this one (dupsHide in static/js/activity.js) #}
-<div class="card" id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);"{% if dups_hidden %} hidden{% endif %}>
-  <div style="display:flex;gap:.5rem;align-items:baseline;justify-content:space-between;margin-bottom:.35rem;">
+<div class="card mb-5" id="dupsCard" style="border-color:var(--accent);"{% if dups_hidden %} hidden{% endif %}>
+  <div class="mb-1" style="display:flex; gap:.5rem; align-items:baseline; justify-content:space-between;">
     <div style="font-weight:600;">This {{ 'activity' if is_workout else 'ride' }} was also recorded by another device</div>
     <div style="display:flex;gap:.5rem;align-items:baseline;flex-shrink:0;">
       <button type="button" class="btn btn-secondary btn-sm" id="dupsAlways" data-click="dupsHide(false)"{% if not dups_hide_pref %} hidden{% endif %} title="Show this card at the top of every activity with another recording">Always show</button>
@@ -169,11 +169,11 @@
     </div>
   </div>
   {% for d in dups %}
-  <div style="margin:.5rem 0 .75rem;color:var(--text-muted);font-size:.9rem;">
+  <div class="m-0 mt-2 mb-3 text-md" style="color:var(--text-muted);">
     <strong style="color:var(--text);">{{ d.source }}</strong> &middot; {{ d.start | fmt_date }} &middot; {{ d.distance | fmt_dist }} &middot; {{ d.moving | fmt_duration }}{% if d.hr %} &middot; avg HR {{ d.hr | round | int }}{% endif %}{% if d.watts %} &middot; {{ d.watts | round | int }} W{% endif %}
     <div>{{ d.reason }} The other recording is saved, not deleted.</div>
   </div>
-  <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem;">
+  <div class="mb-3" style="display:flex; gap:.5rem; flex-wrap:wrap;">
     <a class="btn btn-secondary" href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=d.id) }}">View</a>
     <a class="btn btn-secondary" href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=d.id, compare=1) }}">Compare side by side</a>
     <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=d.id, action='swap') }}"><button class="btn btn-secondary" type="submit">Use that recording instead</button></form>
@@ -195,7 +195,7 @@
 <!-- Stats grid: what fits the sport (services/activity_detail.view): pace on foot and in the pool, runs and vertical on a ski day, no climb on the water -->
 {% set pl = detail.pool %}{% set ski = detail.ski %}
 {% set moved = activity.distance and activity.distance > 0 %}{# yoga, weights, a session with no distance: no distance, speed or climb to show #}
-<div class="stats-grid" style="margin-bottom:1.5rem;">
+<div class="stats-grid mb-6">
 
   {% if moved %}
   <div class="stat-card">
@@ -376,40 +376,40 @@
 
 <!-- Weather -->
 {% if (activity.weatherSummary or not is_workout) and not is_virtual %}{# a virtual ride had no weather: its track is in a Zwift world #}
-<div class="card" style="margin-bottom:1.5rem; padding:1rem 1.25rem;" id="weatherCard">
-  <div style="font-size:0.6875rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600; margin-bottom:0.75rem;">Weather at the start</div>
-  {% if not activity.weatherSummary %}<div class="hint" style="margin-bottom:0.5rem;">No weather was recorded for this {{ 'ride' if is_ride else 'activity' }}{% if not is_workout and not friend %}; pick the conditions below and it will count in your analytics.{% endif %}</div>{% endif %}
+<div class="card mb-6" style="padding:1rem 1.25rem;" id="weatherCard">
+  <div class="text-2xs mb-3" style="text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600;">Weather at the start</div>
+  {% if not activity.weatherSummary %}<div class="hint mb-2">No weather was recorded for this {{ 'ride' if is_ride else 'activity' }}{% if not is_workout and not friend %}; pick the conditions below and it will count in your analytics.{% endif %}</div>{% endif %}
   <div style="display:flex; flex-wrap:wrap; gap:2rem; align-items:flex-start;">
 
     {% if activity.weatherTempC is not none %}
     <div>
       <div style="font-size:1.5rem; font-weight:700; color:var(--text); line-height:1;">{{ activity.weatherTempC | fmt_temp }}</div>
       {% if activity.weatherCode is not none %}
-      <div class="hint" style="margin-top:0.25rem;">{{ activity.weatherCode | wmo_label }}</div>
+      <div class="hint mt-1">{{ activity.weatherCode | wmo_label }}</div>
       {% endif %}
     </div>
     {% endif %}
 
     {% if activity.weatherWindKph %}
     <div>
-      <div style="font-size:1.25rem; font-weight:700; color:var(--text); line-height:1;">
-        {{ activity.weatherWindKph | fmt_wind }} <span id="wdCompass" style="font-size:0.9rem; color:var(--text-muted); font-weight:400;"></span>
+      <div class="text-xl" style="font-weight:700; color:var(--text); line-height:1;">
+        {{ activity.weatherWindKph | fmt_wind }} <span id="wdCompass" class="text-md" style="color:var(--text-muted); font-weight:400;"></span>
         {% if activity.weatherGustKph and activity.weatherGustKph > activity.weatherWindKph * 1.2 and activity.weatherGustKph > 15 %}
-        <span style="font-size:0.8125rem; color:var(--text-muted); font-weight:400;">· gusts {{ activity.weatherGustKph | wind_val }}</span>
+        <span class="text-sm" style="color:var(--text-muted); font-weight:400;">· gusts {{ activity.weatherGustKph | wind_val }}</span>
         {% endif %}
       </div>
       {% if view in ('ride', 'foot') %}{# into the wind or with it: a sail, a kite or a paddle goes every way the wind allows #}
-      <div style="margin-top:0.35rem;">
+      <div class="mt-1">
         {% if activity.weatherWindRel == 'headwind' %}
-          <span style="font-size:0.75rem; padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--danger-soft); color:var(--danger-text);">Headwind</span>
+          <span class="text-xs" style="padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--danger-soft); color:var(--danger-text);">Headwind</span>
         {% elif activity.weatherWindRel == 'tailwind' %}
-          <span style="font-size:0.75rem; padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--success-soft); color:var(--success-text);">Tailwind</span>
+          <span class="text-xs" style="padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--success-soft); color:var(--success-text);">Tailwind</span>
         {% elif activity.weatherWindRel == 'crosswind' %}
-          <span style="font-size:0.75rem; padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--info-soft); color:var(--info-text);">Crosswind</span>
+          <span class="text-xs" style="padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--info-soft); color:var(--info-text);">Crosswind</span>
         {% elif activity.weatherWindRel == 'mixed' %}
-          <span style="font-size:0.75rem; padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--raised-bg); color:var(--text);" title="A loop: headwind on some stretches, tailwind on others">Mixed</span>
+          <span class="text-xs" style="padding:0.15rem 0.45rem; border-radius:3px; font-weight:600; background:var(--raised-bg); color:var(--text);" title="A loop: headwind on some stretches, tailwind on others">Mixed</span>
         {% else %}
-          <span style="font-size:0.8125rem; color:var(--text-muted);">Calm</span>
+          <span class="text-sm" style="color:var(--text-muted);">Calm</span>
         {% endif %}
       </div>
       {% endif %}
@@ -418,21 +418,21 @@
 
     {% if activity.weatherHumidity is not none %}
     <div>
-      <div style="font-size:1.25rem; font-weight:700; color:var(--text); line-height:1;">{{ activity.weatherHumidity }}%</div>
-      <div class="hint" style="margin-top:0.25rem;">Humidity</div>
+      <div class="text-xl" style="font-weight:700; color:var(--text); line-height:1;">{{ activity.weatherHumidity }}%</div>
+      <div class="hint mt-1">Humidity</div>
     </div>
     {% endif %}
 
     {% if activity.weatherRainMm and activity.weatherRainMm > 0.1 %}
     <div>
-      <div style="font-size:1.25rem; font-weight:700; color:var(--c-blue); line-height:1;">{{ activity.weatherRainMm }}mm</div>
-      <div class="hint" style="margin-top:0.25rem;">Rain</div>
+      <div class="text-xl" style="font-weight:700; color:var(--c-blue); line-height:1;">{{ activity.weatherRainMm }}mm</div>
+      <div class="hint mt-1">Rain</div>
     </div>
     {% endif %}
 
   </div>
   {% if not is_workout and not friend %}
-  <div class="form-group" style="margin:0.9rem 0 0;">
+  <div class="form-group m-0 mt-4">
     <label for="wxSelect">Conditions</label>
     <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
     <select id="wxSelect" style="width:auto; min-width:9rem;" data-change="setWeather(this.value)">
@@ -448,17 +448,17 @@
 
 <!-- Milestone badges earned on this ride -->
 {% if ride_badges %}
-<div class="card" style="margin-bottom:1.5rem; padding:1rem 1.25rem;">
-  <div style="font-size:0.6875rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600; margin-bottom:0.75rem;">Milestones unlocked</div>
+<div class="card mb-6" style="padding:1rem 1.25rem;">
+  <div class="text-2xs mb-3" style="text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600;">Milestones unlocked</div>
   <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
     {% for b in ride_badges %}
     <div style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem 0.85rem;
                 border-radius:999px; border:1px solid var(--accent-line);
                 background:var(--accent-soft);">
-      <span style="font-size:1.25rem; line-height:1;">{{ b.icon }}</span>
+      <span class="text-xl" style="line-height:1;">{{ b.icon }}</span>
       <div>
-        <div style="font-size:0.8125rem; font-weight:700; color:var(--text);">{{ b.name }}</div>
-        <div style="font-size:0.7rem; color:var(--text-muted);">{{ b.desc }}</div>
+        <div class="text-sm" style="font-weight:700; color:var(--text);">{{ b.name }}</div>
+        <div class="text-2xs" style="color:var(--text-muted);">{{ b.desc }}</div>
       </div>
     </div>
     {% endfor %}
@@ -468,26 +468,26 @@
 
 <!-- HR Widget -->
 {% if activity.averageHeartrate %}
-<div class="card" style="margin-bottom:1.5rem; padding:1rem 1.25rem;">
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.875rem;">
-    <div style="font-size:0.6875rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600;">Heart Rate</div>
-    {% if charts.heartrate %}<span style="font-size:0.6875rem; color:var(--danger); background:var(--danger-soft); border:1px solid var(--danger-line); padding:0.15rem 0.5rem; border-radius:4px;">♥ Garmin</span>{% endif %}
+<div class="card mb-6" style="padding:1rem 1.25rem;">
+  <div class="mb-3" style="display:flex; align-items:center; justify-content:space-between;">
+    <div class="text-2xs" style="text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); font-weight:600;">Heart Rate</div>
+    {% if charts.heartrate %}<span class="text-2xs" style="color:var(--danger); background:var(--danger-soft); border:1px solid var(--danger-line); padding:0.15rem 0.5rem; border-radius:4px;">♥ Garmin</span>{% endif %}
   </div>
   <div style="display:flex; gap:2.5rem; align-items:flex-end;">
     <div>
       <div style="font-size:2.25rem; font-weight:700; color:var(--danger); line-height:1; font-variant-numeric:tabular-nums;">{{ activity.averageHeartrate | int }}</div>
-      <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">avg bpm</div>
+      <div class="text-xs mt-1" style="color:var(--text-muted);">avg bpm</div>
     </div>
     {% if activity.maxHeartrate %}
     <div>
       <div style="font-size:2.25rem; font-weight:700; color:var(--text); line-height:1; font-variant-numeric:tabular-nums;">{{ activity.maxHeartrate | int }}</div>
-      <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">max bpm</div>
+      <div class="text-xs mt-1" style="color:var(--text-muted);">max bpm</div>
     </div>
     {% endif %}
     {% if activity.averageHeartrate and activity.maxHeartrate %}
     <div style="margin-left:auto; text-align:right;">
-      <div style="font-size:1.125rem; font-weight:600; color:var(--text-muted); font-variant-numeric:tabular-nums;">{{ ((activity.averageHeartrate / activity.maxHeartrate) * 100) | int }}%</div>
-      <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">avg of max</div>
+      <div class="text-lg" style="font-weight:600; color:var(--text-muted); font-variant-numeric:tabular-nums;">{{ ((activity.averageHeartrate / activity.maxHeartrate) * 100) | int }}%</div>
+      <div class="text-xs mt-1" style="color:var(--text-muted);">avg of max</div>
     </div>
     {% endif %}
   </div>
@@ -567,48 +567,48 @@
 
 <!-- Segment creation panel (must stay directly under the map, above the phone-sensor card, so the map is visible while placing markers) -->
 {% if coords %}
-<div id="segPanel" style="display:none; margin-bottom:1.5rem;">
+<div id="segPanel" class="mb-6" style="display:none;">
   <div id="segSliders" style="display:none; background:var(--card-bg); border:1px solid var(--border-strong); border-radius:10px; padding:1.25rem;">
-    <p style="color:var(--accent); font-size:0.875rem; margin:0 0 1.25rem; font-weight:500;">👈 Drag markers on map or fine-tune with arrows 👉</p>
+    <p class="text-md m-0 mb-5" style="color:var(--accent); font-weight:500;">👈 Drag markers on map or fine-tune with arrows 👉</p>
 
-    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; margin-bottom:1.5rem;">
+    <div class="mb-6" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem;">
       <!-- START -->
       <div style="background:var(--success-soft); border:1px solid var(--success); border-radius:6px; padding:0.75rem;">
-        <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem; text-transform:uppercase; font-weight:600;">Start</div>
-        <div style="font-size:1.25rem; font-weight:600; color:var(--success); margin-bottom:0.5rem;">
+        <div class="text-xs mb-1" style="color:var(--text-muted); text-transform:uppercase; font-weight:600;">Start</div>
+        <div class="text-xl mb-2" style="font-weight:600; color:var(--success);">
           <span id="segStartDist">0.0</span> {{ U.dist }}
         </div>
-        <input type="range" id="segStartSlider" min="0" max="100" value="0" style="width:100%; height:5px; margin-bottom:0.5rem;" data-input="updateSegmentFromSliders('start')">
-        <div style="display:flex; gap:0.3rem; justify-content:center; margin-bottom:0.5rem;">
+        <input type="range" id="segStartSlider" min="0" max="100" value="0" class="mb-2" style="width:100%; height:5px;" data-input="updateSegmentFromSliders('start')">
+        <div class="mb-2" style="display:flex; gap:0.3rem; justify-content:center;">
           <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-click="adjustSegStart(-1)">← Back</button>
           <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-click="adjustSegStart(1)">Fwd →</button>
         </div>
-        <div style="font-size:0.7rem; color:var(--text-muted); text-align:center;" id="segStartTime"></div>
+        <div class="text-2xs" style="color:var(--text-muted); text-align:center;" id="segStartTime"></div>
       </div>
 
       <!-- SEGMENT -->
       <div style="background:var(--info-soft); border:1px solid var(--info); border-radius:6px; padding:0.75rem;">
-        <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem; text-transform:uppercase; font-weight:600;">Segment</div>
-        <div style="font-size:1.25rem; font-weight:600; color:var(--info); margin-bottom:0.25rem;">
+        <div class="text-xs mb-1" style="color:var(--text-muted); text-transform:uppercase; font-weight:600;">Segment</div>
+        <div class="text-xl mb-1" style="font-weight:600; color:var(--info);">
           <span id="segLength">0.0</span> {{ U.dist }}
         </div>
-        <div style="font-size:0.9rem; color:var(--text-muted); text-align:center;">
+        <div class="text-md" style="color:var(--text-muted); text-align:center;">
           ↑ <span id="segElevation">0</span> {{ U.elev }}
         </div>
       </div>
 
       <!-- END -->
       <div style="background:var(--danger-soft); border:1px solid var(--danger); border-radius:6px; padding:0.75rem;">
-        <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem; text-transform:uppercase; font-weight:600;">End</div>
-        <div style="font-size:1.25rem; font-weight:600; color:var(--danger); margin-bottom:0.5rem;">
+        <div class="text-xs mb-1" style="color:var(--text-muted); text-transform:uppercase; font-weight:600;">End</div>
+        <div class="text-xl mb-2" style="font-weight:600; color:var(--danger);">
           <span id="segEndDist">0.0</span> {{ U.dist }}
         </div>
-        <input type="range" id="segEndSlider" min="0" max="100" value="100" style="width:100%; height:5px; margin-bottom:0.5rem;" data-input="updateSegmentFromSliders('end')">
-        <div style="display:flex; gap:0.3rem; justify-content:center; margin-bottom:0.5rem;">
+        <input type="range" id="segEndSlider" min="0" max="100" value="100" class="mb-2" style="width:100%; height:5px;" data-input="updateSegmentFromSliders('end')">
+        <div class="mb-2" style="display:flex; gap:0.3rem; justify-content:center;">
           <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-click="adjustSegEnd(-1)">← Back</button>
           <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-click="adjustSegEnd(1)">Fwd →</button>
         </div>
-        <div style="font-size:0.7rem; color:var(--text-muted); text-align:center;" id="segEndTime"></div>
+        <div class="text-2xs" style="color:var(--text-muted); text-align:center;" id="segEndTime"></div>
       </div>
     </div>
 
@@ -629,7 +629,7 @@
       <input type="hidden" name="distanceM"  id="segDistM">
       <input type="hidden" name="polyline"    id="segPolyline">
       <input type="hidden" name="elevGainM"  id="segElevGainM">
-      <div class="form-group" style="margin:0 0 0.75rem;">
+      <div class="form-group m-0 mb-3">
         <label for="segName">Segment name</label>
         <input type="text" name="name" id="segName" placeholder="e.g. Lumley Lane Climb" required autofocus>
       </div>
@@ -643,13 +643,13 @@
 {% endif %}
 
 {% if photos or not (demo_mode or friend) %}
-<div class="card" style="margin-top:1rem;" id="photosCard">
+<div class="card mt-4" id="photosCard">
   {% set media = namespace(videos=0) %}{% for p in photos if p.isVideo %}{% set media.videos = media.videos + 1 %}{% endfor %}
   <div class="card-title" style="display:flex; align-items:center; gap:0.5rem;">
-    <span>Photos{{ ' and videos' if media.videos }}{% if photos %} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">· {{ photos | length }}</span>{% endif %}</span>
+    <span>Photos{{ ' and videos' if media.videos }}{% if photos %} <span class="text-xs" style="color:var(--text-muted); font-weight:400;">· {{ photos | length }}</span>{% endif %}</span>
     {% if not (demo_mode or friend) %}
     <form method="POST" action="{{ url_for('activities.add_photos', rid=activity.id) }}" enctype="multipart/form-data" style="margin:0 0 0 auto;">
-      <label class="btn btn-secondary" style="font-size:0.8125rem; padding:0.3rem 0.75rem; cursor:pointer; font-weight:500;">
+      <label class="btn btn-secondary text-sm" style="padding:0.3rem 0.75rem; cursor:pointer; font-weight:500;">
         Add photos
         <input type="file" name="photos" accept="image/*" multiple hidden data-change="addPhotos(this)">
       </label>
@@ -660,7 +660,7 @@
   {% set edit_photos = not (demo_mode or friend) %}
   <div id="photoGrid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:0.5rem;">
     {% for p in photos %}
-    <figure style="margin:0; position:relative;" data-pid="{{ p.id }}">
+    <figure class="m-0" style="position:relative;" data-pid="{{ p.id }}">
       {% set is_video = p.isVideo %}
       <a href="{{ p.url }}" data-click="openPhoto(this)" data-caption="{{ p.caption or '' }}"{{ ' data-video' if is_video }}>
         {% if is_video %}{# no thumbnail (services/photos.py): the browser shows a frame half a second in #}
@@ -674,7 +674,8 @@
       </a>
       {% if not friend %}
       <form method="POST" action="{{ url_for('activities.delete_photo', rid=activity.id, pid=p.id) }}" data-confirm="Delete this {{ 'video' if is_video else 'photo' }}? The activity keeps its other {{ 'photos and videos' if media.videos else 'photos' }}. This cannot be undone."
-            style="position:absolute; top:4px; right:4px; margin:0;">
+            class="m-0"
+            style="position:absolute; top:4px; right:4px;">
         <button type="submit" aria-label="Remove this {{ 'video' if is_video else 'photo' }}" title="Remove" class="photo-btn">×</button>
       </form>
       {% endif %}
@@ -690,12 +691,12 @@
       {% if edit_photos %}
       <input type="text" class="photo-caption" value="{{ p.caption or '' }}" maxlength="{{ photo_caption_max }}" placeholder="Add a caption" aria-label="Caption"
              data-change="savePhotoCaption(this)" data-keydown="captionKey(event, this)">
-      {% elif p.caption %}<figcaption style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem; line-height:1.3;">{{ p.caption }}</figcaption>{% endif %}
+      {% elif p.caption %}<figcaption class="text-xs mt-1" style="color:var(--text-muted); line-height:1.3;">{{ p.caption }}</figcaption>{% endif %}
     </figure>
     {% endfor %}
   </div>
-  {% if edit_photos and photos | length > 1 %}<div class="hint" style="margin-top:0.5rem;">Drag the photos, or use ‹ ›, to put them in order. The first one is the activity's cover.</div>{% endif %}
-  {% if edit_photos and coords %}<div class="hint" style="margin-top:0.5rem;">📍 puts a photo on the map, or moves it there. One with its own location, or taken during the activity, goes on by itself.</div>{% endif %}
+  {% if edit_photos and photos | length > 1 %}<div class="hint mt-2">Drag the photos, or use ‹ ›, to put them in order. The first one is the activity's cover.</div>{% endif %}
+  {% if edit_photos and coords %}<div class="hint mt-2">📍 puts a photo on the map, or moves it there. One with its own location, or taken during the activity, goes on by itself.</div>{% endif %}
   {% else %}
   <div class="hint">No photos yet. {% if coords %}One taken along the way goes on the map, from where or when it was taken; the picture itself keeps no location or camera details.{% else %}Location and camera details are taken out of the ones you add.{% endif %}</div>
   {% endif %}
@@ -706,7 +707,7 @@
   <img id="photoDialogImg" alt="" style="max-width:95vw; max-height:88vh; display:block; border-radius:6px;">
   {% if media.videos %}<video id="photoDialogVideo" controls playsinline hidden data-click="event.stopPropagation()"
          style="max-width:95vw; max-height:88vh; display:block; border-radius:6px; background:var(--black);"></video>{% endif %}
-  <div id="photoDialogCaption" style="color:var(--white); font-size:0.875rem; margin-top:0.4rem; text-align:center;"></div>
+  <div id="photoDialogCaption" class="text-md mt-2" style="color:var(--white); text-align:center;"></div>
 </dialog>
 <style>
   #photoGrid .photo-btn { border:none; border-radius:50%; width:24px; height:24px; line-height:24px; padding:0; background:var(--overlay); color:var(--white); cursor:pointer; }
@@ -728,9 +729,9 @@
 
 {% if phone_sensors %}
 {% set ps = phone_sensors.summary %}
-<div class="card" style="margin-top:1rem;" id="phoneSensorsCard">
-  <div class="card-title">Phone sensors <span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">· {{ phone_sensors.device or 'phone' }}{% if phone_sensors.mount and phone_sensors.mount != 'other' %}, {{ {'bars': 'on the bars', 'pocket': 'in a pocket', 'frame': 'on the frame'}.get(phone_sensors.mount, phone_sensors.mount) }}{% endif %}{% if phone_sensors.sensors_only %} · recorded alongside another device{% endif %}</span></div>
-  <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:0.6rem; margin:0.4rem 0 0.9rem;">
+<div class="card mt-4" id="phoneSensorsCard">
+  <div class="card-title">Phone sensors <span class="text-xs" style="color:var(--text-muted); font-weight:400;">· {{ phone_sensors.device or 'phone' }}{% if phone_sensors.mount and phone_sensors.mount != 'other' %}, {{ {'bars': 'on the bars', 'pocket': 'in a pocket', 'frame': 'on the frame'}.get(phone_sensors.mount, phone_sensors.mount) }}{% endif %}{% if phone_sensors.sensors_only %} · recorded alongside another device{% endif %}</span></div>
+  <div class="m-0 mt-2 mb-4" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:0.6rem;">
     {% if ps.rough_mean is defined %}<div class="stat-box"><div class="stat-value">{{ ps.rough_mean }}</div><div class="stat-label">Average roughness (m/s²)</div></div>{% endif %}
     {% if ps.rough_p95 is defined %}<div class="stat-box"><div class="stat-value">{{ ps.rough_p95 }}</div><div class="stat-label">Rough 5% of the ride</div></div>{% endif %}
     {% if ps.peak_max is defined %}<div class="stat-box"><div class="stat-value">{{ ps.peak_max }}</div><div class="stat-label">Biggest shock (m/s²)</div></div>{% endif %}
@@ -741,9 +742,9 @@
     {% if ps.hard_brakes is defined %}<div class="stat-box"><div class="stat-value">{{ ps.hard_brakes }}</div><div class="stat-label">Hard braking events</div></div>{% endif %}
   </div>
   <div style="height:150px;"><canvas id="roughChart"></canvas></div>
-  {% if phone_sensors.series.alt and phone_sensors.series.alt|select|list|length > 5 %}<div style="height:120px; margin-top:0.8rem;"><canvas id="baroChart"></canvas></div>{% endif %}
-  {% if phone_sensors.series.cad and phone_sensors.series.cad|select|list|length > 5 %}<div style="height:120px; margin-top:0.8rem;"><canvas id="cadChart"></canvas></div>{% endif %}
-  <p style="color:var(--text-muted); font-size:0.75rem; margin:0.7rem 0 0; line-height:1.5;">Roughness is how hard the phone is being shaken (higher is a rougher road); tilt is how far it has leaned from where it started. Both depend on where the phone was carried: in a pocket, roughness mostly measures your pedalling, so the road map only uses phones on the bars or frame.</p>
+  {% if phone_sensors.series.alt and phone_sensors.series.alt|select|list|length > 5 %}<div class="mt-3" style="height:120px;"><canvas id="baroChart"></canvas></div>{% endif %}
+  {% if phone_sensors.series.cad and phone_sensors.series.cad|select|list|length > 5 %}<div class="mt-3" style="height:120px;"><canvas id="cadChart"></canvas></div>{% endif %}
+  <p class="text-xs m-0 mt-3" style="color:var(--text-muted); line-height:1.5;">Roughness is how hard the phone is being shaken (higher is a rougher road); tilt is how far it has leaned from where it started. Both depend on where the phone was carried: in a pocket, roughness mostly measures your pedalling, so the road map only uses phones on the bars or frame.</p>
 </div>
 {% endif %}
 
@@ -754,8 +755,8 @@
 
 <!-- What fits the sport (services/activity_detail): splits on foot and in open water, a pool swim's sets, a ski day's runs, the device's laps -->
 {% if detail.splits %}
-<div class="card" style="margin-top:1rem; overflow-x:auto;" id="splitsCard">
-  <div class="card-title">Splits <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">per {{ '100 m' if view == 'swim' else U.dist }}, moving time</span></div>
+<div class="card mt-4" style="overflow-x:auto;" id="splitsCard">
+  <div class="card-title">Splits <span class="text-xs" style="font-weight:400; color:var(--text-muted);">per {{ '100 m' if view == 'swim' else U.dist }}, moving time</span></div>
   {% set fastest = detail.best_split.mps if detail.best_split else None %}
   <table class="table table-compact sortable" data-sort-name="splits">
     <thead><tr>
@@ -778,8 +779,8 @@
 {% endif %}
 
 {% if detail.pool %}{% set pl = detail.pool %}
-<div class="card" style="margin-top:1rem; overflow-x:auto;" id="poolCard">
-  <div class="card-title">Sets <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">{{ pl.lengths }} lengths{% for k, n in pl.by_stroke %}{{ ':' if loop.first else ',' }} {{ n }} {{ k | lower }}{% endfor %}</span></div>
+<div class="card mt-4" style="overflow-x:auto;" id="poolCard">
+  <div class="card-title">Sets <span class="text-xs" style="font-weight:400; color:var(--text-muted);">{{ pl.lengths }} lengths{% for k, n in pl.by_stroke %}{{ ':' if loop.first else ',' }} {{ n }} {{ k | lower }}{% endfor %}</span></div>
   <table class="table table-compact sortable" data-sort-name="sets">
     <thead><tr>
       <th aria-sort="ascending">Set</th><th>Stroke</th><th class="num" data-first="desc">Distance</th><th class="num">Time</th>
@@ -804,8 +805,8 @@
 {% endif %}
 
 {% if detail.ski and not (uplift and uplift.state == 1) %}{% set ski = detail.ski %}{# an uplift day shows its runs between the lifts instead #}
-<div class="card" style="margin-top:1rem; overflow-x:auto;" id="skiCard">
-  <div class="card-title">Runs <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">each descent of 30 m or more, read off the altitude; time is moving time</span></div>
+<div class="card mt-4" style="overflow-x:auto;" id="skiCard">
+  <div class="card-title">Runs <span class="text-xs" style="font-weight:400; color:var(--text-muted);">each descent of 30 m or more, read off the altitude; time is moving time</span></div>
   <table class="table table-compact sortable" data-sort-name="runs">
     <thead><tr>
       <th aria-sort="ascending">Run</th><th>Started</th><th class="num" data-first="desc">Vertical</th><th class="num" data-first="desc">Distance</th>
@@ -829,8 +830,8 @@
 {% endif %}
 
 {% if detail.laps %}
-<div class="card" style="margin-top:1rem; overflow-x:auto;" id="lapsCard">
-  <div class="card-title">Laps <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">as the device recorded them</span></div>
+<div class="card mt-4" style="overflow-x:auto;" id="lapsCard">
+  <div class="card-title">Laps <span class="text-xs" style="font-weight:400; color:var(--text-muted);">as the device recorded them</span></div>
   {% set any_hr = detail.laps | selectattr('hr') | list %}{% set any_watts = detail.laps | selectattr('watts') | list %}{% set any_cad = detail.laps | selectattr('cad') | list %}
   {% set lap_pace = view in ('foot', 'swim') %}
   <table class="table table-compact sortable" data-sort-name="laps">
@@ -860,20 +861,20 @@
 <!-- Segments -->
 
 {% if coords and feature('segments') %}
-<div class="card" style="margin-top:1rem;" id="segmentsCard">
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-    <div class="card-title" style="margin:0;">Segments{% if seg_family_label %} <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">{{ seg_family_label }}</span>{% endif %}</div>
+<div class="card mt-4" id="segmentsCard">
+  <div class="mb-3" style="display:flex; align-items:center; justify-content:space-between;">
+    <div class="card-title m-0">Segments{% if seg_family_label %} <span class="text-xs" style="font-weight:400; color:var(--text-muted);">{{ seg_family_label }}</span>{% endif %}</div>
     {% if seg_family and not friend %}
     <div style="display:flex;gap:0.5rem;align-items:center;">
       <button class="btn btn-secondary btn-sm" data-click="enterSegmentMode()">+ Create Segment</button>
       <button class="btn btn-secondary btn-sm" id="scanBtn" data-click="scanSegments('{{ activity.id }}')">Scan for segments</button>
-      <span id="scanResult" style="font-size:0.8125rem;color:var(--text-muted);display:none;"></span>
+      <span id="scanResult" class="text-sm" style="color:var(--text-muted); display:none;"></span>
     </div>
     {% endif %}
   </div>
 
   {% if seg_efforts %}
-  <table class="table sortable" data-sort-name="segments" style="margin-bottom:0.5rem;">
+  <table class="table sortable mb-2" data-sort-name="segments">
     <thead>
       <tr>
         {# Started: how far into the activity, as the runs table has it; the rows come in that order, and sorting on it puts it back.
@@ -892,9 +893,9 @@
         <td data-sort="{{ e.seg_name }}">
           {% if race_ticks.get(e.id) %}<input type="checkbox" class="race-tick" value="{{ e.seg_id }}" data-order="{{ race_ticks[e.id].n }}"
             aria-label="Race {{ e.seg_name }}" title="Tick to race it with others, then Race these" data-change="raceTicks()">{% endif %}
-          <a href="{{ url_for('segments.detail', sid=e.seg_id) }}" style="font-size:0.9375rem;">{{ e.seg_name }}</a>
-          {% if seg_laps.get(e.id) %}<span style="margin-left:0.3rem; font-size:0.75rem; color:var(--text-muted);">lap {{ seg_laps[e.id] }}</span>{% endif %}
-          {% if e.isPR %}<span style="margin-left:0.4rem; font-size:0.7rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}
+          <a href="{{ url_for('segments.detail', sid=e.seg_id) }}">{{ e.seg_name }}</a>
+          {% if seg_laps.get(e.id) %}<span class="text-xs" style="margin-left:0.3rem; color:var(--text-muted);">lap {{ seg_laps[e.id] }}</span>{% endif %}
+          {% if e.isPR %}<span class="text-2xs" style="margin-left:0.4rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}
         </td>
         <td class="num" data-sort="{{ e.elapsedSecs }}" style="vertical-align:middle;">
           <div style="display:flex; align-items:center; justify-content:flex-end; gap:0.6rem; flex-wrap:wrap;">
@@ -916,7 +917,7 @@
                 <span title="{{ 'With ' if rival.rider_id in rode_with | map(attribute='rider_id') | list }}{{ rival.rider_name }}" style="width:16px;height:16px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:700;">{{ rival.rider_name[0] | upper }}</span>
               {% endif %}
               <span style="font-weight:600; font-variant-numeric:tabular-nums; color:{% if rival.elapsedSecs < e.elapsedSecs %}var(--success){% elif rival.elapsedSecs > e.elapsedSecs %}var(--danger){% else %}var(--text-muted){% endif %};">{{ rival.elapsedSecs | fmt_duration }}</span>
-              {% if rival.isPR %}<span style="font-size:0.7rem; background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}
+              {% if rival.isPR %}<span class="text-2xs" style="background:var(--accent); color:var(--on-accent); padding:0.1rem 0.35rem; border-radius:4px;">PR</span>{% endif %}
             </span>
             {% endfor %}
           </div>
@@ -936,14 +937,14 @@
               {% endif %}
               {% if trend %}
                 {% if trend.dir == 'up' %}
-                  <span style="color:var(--success); font-size:1rem; font-weight:700;" title="{{ trend.delta | fmt_duration }} faster">↑</span><span style="color:var(--success); font-size:0.75rem;">{{ trend.delta | fmt_duration }}</span>
+                  <span class="text-lg" style="color:var(--success); font-weight:700;" title="{{ trend.delta | fmt_duration }} faster">↑</span><span class="text-xs" style="color:var(--success);">{{ trend.delta | fmt_duration }}</span>
                 {% elif trend.dir == 'down' %}
-                  <span style="color:var(--danger); font-size:1rem; font-weight:700;" title="{{ trend.delta | fmt_duration }} slower">↓</span><span style="color:var(--danger); font-size:0.75rem;">{{ trend.delta | fmt_duration }}</span>
+                  <span class="text-lg" style="color:var(--danger); font-weight:700;" title="{{ trend.delta | fmt_duration }} slower">↓</span><span class="text-xs" style="color:var(--danger);">{{ trend.delta | fmt_duration }}</span>
                 {% else %}
-                  <span style="color:var(--text-muted); font-size:0.875rem;">—</span>
+                  <span class="text-md" style="color:var(--text-muted);">—</span>
                 {% endif %}
               {% else %}
-                <span style="color:var(--text-muted); font-size:0.875rem;">—</span>
+                <span class="text-md" style="color:var(--text-muted);">—</span>
               {% endif %}
             </span>
             {# Rival trends #}
@@ -957,14 +958,14 @@
                 {% endif %}
                 {% if rt %}
                   {% if rt.dir == 'up' %}
-                    <span style="color:var(--success); font-size:1rem; font-weight:700;" title="{{ rt.delta | fmt_duration }} faster">↑</span><span style="color:var(--success); font-size:0.75rem;">{{ rt.delta | fmt_duration }}</span>
+                    <span class="text-lg" style="color:var(--success); font-weight:700;" title="{{ rt.delta | fmt_duration }} faster">↑</span><span class="text-xs" style="color:var(--success);">{{ rt.delta | fmt_duration }}</span>
                   {% elif rt.dir == 'down' %}
-                    <span style="color:var(--danger); font-size:1rem; font-weight:700;" title="{{ rt.delta | fmt_duration }} slower">↓</span><span style="color:var(--danger); font-size:0.75rem;">{{ rt.delta | fmt_duration }}</span>
+                    <span class="text-lg" style="color:var(--danger); font-weight:700;" title="{{ rt.delta | fmt_duration }} slower">↓</span><span class="text-xs" style="color:var(--danger);">{{ rt.delta | fmt_duration }}</span>
                   {% else %}
-                    <span style="color:var(--text-muted); font-size:0.875rem;">—</span>
+                    <span class="text-md" style="color:var(--text-muted);">—</span>
                   {% endif %}
                 {% else %}
-                  <span style="color:var(--text-muted); font-size:0.875rem;">—</span>
+                  <span class="text-md" style="color:var(--text-muted);">—</span>
                 {% endif %}
               </span>
             {% endfor %}
@@ -983,14 +984,14 @@
   </div>
   {% endif %}
   {% else %}
-  <p class="hint" style="margin:0 0 0.5rem;">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are for outdoor sports with a map: rides, walks, runs and hikes, open-water swims, paddles, wind sports, snow sports and skates. Not indoor ones, pool swims, surfs, gym or court sports.{% endif %}</p>
+  <p class="hint m-0 mb-2">{% if seg_family %}No segment efforts on this {{ 'activity' if is_workout else 'ride' }} yet.{% else %}Segments are for outdoor sports with a map: rides, walks, runs and hikes, open-water swims, paddles, wind sports, snow sports and skates. Not indoor ones, pool swims, surfs, gym or court sports.{% endif %}</p>
   {% endif %}
 </div>
 {% endif %}
 
 {% if trails %}
 {# The trail challenges this activity counts for (services/trail.for_activity), each with Leave it out / Count it #}
-<div class="card" style="margin-top:1rem;" id="trailsCard">
+<div class="card mt-4" id="trailsCard">
   <div class="card-title">Trail challenges</div>
   <table class="table flush">
     <tbody>
@@ -1012,19 +1013,19 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint" style="margin:0.4rem 0 0;">Every activity of a trail challenge's sports in its dates counts for the stretches it follows. Leave one out that shouldn't (a dog walk along the trail); friends in it leave it out too after their next sync.</p>
+  <p class="hint m-0 mt-2">Every activity of a trail challenge's sports in its dates counts for the stretches it follows. Leave one out that shouldn't (a dog walk along the trail); friends in it leave it out too after their next sync.</p>
 </div>
 {% endif %}
 
 <!-- Notes -->
 {% if not friend %}
-<div class="card" style="margin-top:1rem;">
+<div class="card mt-4">
   <div class="card-title">{{ 'Ride Notes' if is_ride else 'Notes' }}</div>
-  <p class="hint" style="margin:0 0 0.75rem;">{% if is_ride %}Anything the AI should know — GPS dropout, mechanical, cut short, how you felt, etc.{% else %}Anything worth remembering: how it went, how you felt, what was different{% if feature('coach') %}. The AI coach reads these too{% endif %}.{% endif %}</p>
-  <textarea id="rideNotes" rows="3" style="width:100%; box-sizing:border-box; background:var(--field-bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:0.6rem 0.75rem; font-size:0.9375rem; font-family:inherit; resize:vertical; line-height:1.5;">{{ activity.notes or '' }}</textarea>
-  <div style="display:flex; align-items:center; gap:0.75rem; margin-top:0.6rem;">
+  <p class="hint m-0 mb-3">{% if is_ride %}Anything the AI should know — GPS dropout, mechanical, cut short, how you felt, etc.{% else %}Anything worth remembering: how it went, how you felt, what was different{% if feature('coach') %}. The AI coach reads these too{% endif %}.{% endif %}</p>
+  <textarea id="rideNotes" rows="3" class="text-md" style="width:100%; box-sizing:border-box; background:var(--field-bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:0.6rem 0.75rem; font-family:inherit; resize:vertical; line-height:1.5;">{{ activity.notes or '' }}</textarea>
+  <div class="mt-2" style="display:flex; align-items:center; gap:0.75rem;">
     <button class="btn btn-secondary" data-click="saveNotes('{{ activity.id }}')">Save notes</button>
-    <span id="notesSaved" style="font-size:0.8125rem; color:var(--text-muted); display:none;">Saved</span>
+    <span id="notesSaved" class="text-sm" style="color:var(--text-muted); display:none;">Saved</span>
   </div>
 </div>
 {% endif %}
@@ -1032,11 +1033,11 @@
 
 <!-- AI Coaching Analysis -->
 {% if not friend and feature('coach') %}
-<div class="card" style="margin-top:1rem;" id="kudosCard">
+<div class="card mt-4" id="kudosCard">
   <div class="card-title">AI Coaching Analysis</div>
 
-  <div style="margin-bottom:1rem;">
-    <select id="personalitySelect" style="padding:0.4rem 0.6rem; font-size:0.8125rem; background-color:var(--card-bg); color:var(--text); border:1px solid var(--border); border-radius:0.375rem;">
+  <div class="mb-4">
+    <select id="personalitySelect" class="text-sm" style="padding:0.4rem 0.6rem; background-color:var(--card-bg); color:var(--text); border:1px solid var(--border); border-radius:0.375rem;">
       {% for key, p in personalities.items() %}
       <option value="{{ key }}" {% if current_personality and current_personality.coachPersonality == key %}selected{% elif not current_personality and key == 'default' %}selected{% endif %}>{{ p.label }}</option>
       {% endfor %}
@@ -1045,23 +1046,23 @@
 
   {% if activity.aiKudos %}
     <div id="kudosText" style="line-height:1.9; color:var(--text); white-space:pre-wrap;">{{ activity.aiKudos }}</div>
-    <div style="margin-top:1rem; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <div class="mt-4" style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
       <button class="btn btn-secondary" data-click="getKudos('{{ activity.id }}')">
         {% if has_history %}Regenerate with history{% else %}Regenerate{% endif %}
       </button>
-      <span style="font-size:0.8125rem; color:var(--text-muted);">Generated {{ activity.aiKudosAt | fmt_date }}{% if has_history %} · using your earlier {{ coach_nouns }}{% endif %}</span>
+      <span class="text-sm" style="color:var(--text-muted);">Generated {{ activity.aiKudosAt | fmt_date }}{% if has_history %} · using your earlier {{ coach_nouns }}{% endif %}</span>
     </div>
   {% elif ai_pending %}
-    <p id="kudosPending" data-rid="{{ activity.id }}" style="color:var(--text-muted); margin:0;">Analysing… This new {{ 'ride' if is_ride else 'activity' }}'s coaching notes will appear here in a moment.</p>
+    <p id="kudosPending" data-rid="{{ activity.id }}" class="m-0" style="color:var(--text-muted);">Analysing… This new {{ 'ride' if is_ride else 'activity' }}'s coaching notes will appear here in a moment.</p>
   {% else %}
-    <p style="color:var(--text-muted); margin-bottom:1rem;">
+    <p class="mb-4" style="color:var(--text-muted);">
       Get a personalised coaching analysis{% if has_history %} comparing this {{ coach_noun }} with your earlier {{ coach_nouns }}{% endif %}.
     </p>
     <button class="btn btn-secondary" data-click="getKudos('{{ activity.id }}')">
       {% if has_history %}Analyse with history{% else %}Analyse {{ 'Ride' if is_ride else 'Activity' }}{% endif %}
     </button>
   {% endif %}
-  <div id="kudosSpinner" style="display:none; margin-top:0.75rem; color:var(--text-muted); font-size:0.875rem;">Generating analysis…</div>
+  <div id="kudosSpinner" class="mt-3 text-md" style="display:none; color:var(--text-muted);">Generating analysis…</div>
 </div>
 {% endif %}
 

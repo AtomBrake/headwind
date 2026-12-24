@@ -1,0 +1,216 @@
+{% extends 'settings/_page.html' %}
+
+{% block head %}
+<style>
+  .settings-body input[type=text], .settings-body input[type=password], .settings-body input[type=number], .settings-body select {
+    width:100%; box-sizing:border-box; min-height:46px; font-size:16px;
+  }
+  .settings-body .btn { min-height:46px; justify-content:center; }
+  .ha-row { display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; }
+  .ha-row > .btn { flex:1; }
+  .ha-status { font-size:0.85rem; color:var(--text-muted); min-height:1.2em; }
+  .ha-map { display:flex; gap:0.5rem; align-items:center; border:1px solid var(--border); border-radius:10px; padding:0.6rem; margin-bottom:0.5rem; }
+  .ha-map-name { flex:1; min-width:0; }
+  .ha-map-name b { display:block; overflow-wrap:anywhere; }
+  .ha-map-name small { color:var(--text-muted); overflow-wrap:anywhere; }
+  .ha-map select { width:auto; min-width:8.5rem; }
+  .ha-x { background:none; border:none; color:var(--text-muted); font-size:1.6rem; min-width:44px; min-height:44px; cursor:pointer; }
+  .ha-ent { display:block; width:100%; text-align:left; background:none; color:var(--text); border:none; border-bottom:1px solid var(--border);
+            padding:0.65rem 0.25rem; min-height:48px; cursor:pointer; font-size:0.95rem; }
+  .ha-ent small { color:var(--text-muted); display:block; overflow-wrap:anywhere; }
+  .ha-ents { margin-top:0.5rem; }
+
+  /* The entity picker is a full-screen overlay while open, not a box nested inside the scrollable
+     page — two attempts at bounding/scrolling a nested box (viewport-relative, then fixed-pixel)
+     both fought real mobile touch-gesture handoff between the box and the page in different ways.
+     An overlay sidesteps the whole class of bug: while it's open there's exactly one scrollable
+     surface on screen, so there's nothing to fight with. */
+  .ha-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--main-bg);
+    z-index: 1000;
+    overflow-y: auto;
+    padding: 1.5rem 1.25rem;
+  }
+  .ha-overlay.open { display: block; }
+  .ha-overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+  .ha-overlay-head h3 { font-size: 1.0625rem; font-weight: 700; color: var(--text); }
+  .ha-overlay-close {
+    background: none; border: 1px solid var(--border); color: var(--text); border-radius: 8px;
+    min-width: 44px; min-height: 44px; font-size: 1.25rem; cursor: pointer; flex-shrink: 0;
+  }
+</style>
+{% endblock %}
+
+{% block cards %}
+<div class="card" id="home-assistant">
+  <div class="card-title">Connection</div>
+  <p class="hint mb-3">
+    Pulls readings (e.g. your Bluetooth scale) from Home Assistant. In HA: your profile &rarr; Security &rarr;
+    <b>Long-lived access tokens</b> &rarr; Create token.
+  </p>
+  <div class="form-group">
+    <label>Home Assistant URL</label>
+    <input type="text" id="haUrl" value="{{ url }}" placeholder="http://homeassistant.local:8123" inputmode="url" autocapitalize="off">
+  </div>
+  <div class="form-group">
+    <label>Long-lived access token</label>
+    <input type="password" id="haToken" placeholder="{{ '•••••••• saved — leave blank to keep' if has_token else 'Paste token' }}" autocomplete="off">
+  </div>
+  <div class="ha-row">
+    <button class="btn btn-secondary" id="haTest">Test connection</button>
+    <button class="btn btn-primary" id="haSave">Save</button>
+  </div>
+  <div class="ha-status mt-2" id="haConnStatus"></div>
+</div>
+
+<div class="card" id="ha-entities">
+  <div class="card-title">Readings in</div>
+  <div id="haMaps"></div>
+  <button class="btn btn-secondary" id="haLoad" style="width:100%;">+ Add an entity from Home Assistant</button>
+  <div id="haPicker" class="ha-overlay">
+    <div class="ha-overlay-head">
+      <h3>Add a health entity</h3>
+      <button type="button" class="ha-overlay-close" id="haPickerClose" aria-label="Close">&times;</button>
+    </div>
+    <input type="text" id="haSearch" placeholder="Search e.g. weight, body fat…" autocapitalize="off">
+    <div class="ha-status" id="haPickStatus"></div>
+    <div class="ha-ents" id="haEnts"></div>
+  </div>
+  <div class="form-group mt-4">
+    <label>Check for new readings every (minutes)</label>
+    <input type="number" id="haMinutes" min="5" max="1440" value="{{ minutes }}" inputmode="numeric" data-change="autoSave()">
+  </div>
+  <div class="ha-status">Weight goes into your weight graph. The scale is the source of truth: it replaces a hand-typed weigh-in for the same day, and the last reading each day wins.</div>
+</div>
+
+<div class="card" id="ha-weather">
+  <div class="card-title">Current weather <span style="font-weight:400; color:var(--text-muted);">(optional)</span></div>
+  <p class="ha-status mb-3">
+    Shows live conditions on your Dashboard, pulled straight from an existing HA weather entity —
+    no separate API key to manage. Works with Met Office, OpenWeatherMap, accuweather, or any other
+    HA weather integration you already have.
+  </p>
+  {% if weather_condition %}
+  <div class="ha-status mb-2">
+    Currently: {{ weather_icon(weather_condition) }} {{ weather_condition }}{% if weather_temp_c is not none %} &middot; {{ weather_temp_c }}&deg;C{% endif %}
+    {% if weather_updated_at %}<br><span class="text-xs">updated {{ weather_updated_at | fmt_date }}</span>{% endif %}
+  </div>
+  {% endif %}
+  <div id="haWeatherChosen"></div>
+  <button class="btn btn-secondary" id="haWeatherPick" style="width:100%;">{{ 'Change weather entity' if weather_entity else '+ Choose a weather entity' }}</button>
+  <div id="haWeatherPicker" class="ha-overlay">
+    <div class="ha-overlay-head">
+      <h3>Choose a weather entity</h3>
+      <button type="button" class="ha-overlay-close" id="haWeatherPickerClose" aria-label="Close">&times;</button>
+    </div>
+    <input type="text" id="haWeatherSearch" placeholder="Search…" autocapitalize="off">
+    <div class="ha-status" id="haWeatherPickStatus"></div>
+    <div class="ha-ents" id="haWeatherEnts"></div>
+  </div>
+</div>
+
+<div class="card" id="ha-sync">
+  <div class="card-title">Sync</div>
+  <div class="ha-row">
+    <button class="btn btn-primary" id="haSync">Sync now</button>
+    <button class="btn btn-secondary" id="haSync10">Re-import last 10 days</button>
+  </div>
+  <div class="ha-status mt-2" id="haSyncStatus">
+    {% if last_result %}Last run: {{ last_result }}{% else %}Not run yet.{% endif %}
+  </div>
+  {% if weights or recent %}
+  <table class="table mt-3">
+    {% for w in weights %}<tr><td>{{ w.logDate }}</td><td>Weight</td><td>{{ '%.1f'|format(w.weightKg) }} kg</td></tr>{% endfor %}
+    {% for r in recent %}<tr><td>{{ r.logDate }}</td><td>{{ targets[r.metric][0] if r.metric in targets else r.metric }}</td><td>{{ r.value }} {{ r.unit or '' }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+</div>
+
+<!-- Sensors out, over MQTT (services/mqtt.py; routes/settings.save_mqtt) -->
+<form method="POST" action="{{ url_for('settings.save_mqtt') }}" class="card" id="mqtt">
+  <div class="card-title">Sensors out (MQTT)</div>
+  <p class="hint m-0 mb-4">Gives Home Assistant sensors of your totals and last activity, through your MQTT broker. For notifications on your phone, set
+    the <strong>HA Device</strong> on your <a href="{{ url_for('riders.index') }}">profile</a>.</p>
+  <div class="form-grid">
+    <div class="form-group">
+      <label>Broker Host</label>
+      <input type="text" name="mqttHost"
+             value="{{ s.mqttHost if s and s.mqttHost else '' }}"
+             placeholder="192.168.1.x or homeassistant.local">
+    </div>
+    <div class="form-group">
+      <label>Port</label>
+      <input type="number" name="mqttPort" id="mqttPort"
+             value="{{ s.mqttPort if s and s.mqttPort else 1883 }}"
+             placeholder="{{ 8883 if s and s.mqttTls else 1883 }}">
+    </div>
+    <div class="form-group">
+      <label>Username <span class="hint">(optional)</span></label>
+      <input type="text" name="mqttUser"
+             value="{{ s.mqttUser if s and s.mqttUser else '' }}"
+             placeholder="mqtt user">
+    </div>
+    <div class="form-group">
+      <label>Password <span class="hint">(optional)</span></label>
+      <input type="password" name="mqttPassword" value="" autocomplete="off"
+             placeholder="{{ 'Saved: leave blank to keep it' if s and s.mqttPassword else '••••••••' }}">
+    </div>
+  </div>
+  <details class="more-about"{% if s and (s.mqttTls or s.mqttCaFile) or mqtt_prefix.taken %} open{% endif %}>
+  <summary>Encryption and the prefix</summary>
+  <div class="form-grid mt-3">
+    <div class="form-group">
+      <label class="check"><input type="checkbox" name="mqttTls" value="1" id="mqttTls" {{ 'checked' if s and s.mqttTls }} data-change="mqttTlsPort(this)"> Use TLS</label>
+      <p class="hint">Encrypts the connection, username and password included. Brokers usually take TLS on port 8883.</p>
+    </div>
+    <div class="form-group">
+      <label>CA certificate file <span class="hint">(optional)</span></label>
+      <input type="text" name="mqttCaFile" value="{{ s.mqttCaFile if s and s.mqttCaFile else '' }}" placeholder="/data/mqtt-ca.crt">
+      <p class="hint">For a broker with a self-signed certificate: the path, on this server, of the CA certificate that signed it. Blank uses the system's.</p>
+    </div>
+    <div class="form-group" id="mqtt-prefix">
+      <label for="mqttPrefix">Prefix</label>
+      {% if mqtt_prefix.env %}
+      <input type="text" id="mqttPrefix" value="{{ mqtt_prefix.env }}" readonly>
+      <p class="hint">Set by <code>HEADWIND_MQTT_PREFIX</code> in the environment: change it there.</p>
+      {% elif mqtt_prefix.stored %}
+      <input type="text" id="mqttPrefix" name="mqttPrefix" value="{{ mqtt_prefix.stored }}" maxlength="40" pattern="[a-z0-9_]+" autocomplete="off" spellcheck="false">
+      {% if mqtt_prefix.taken %}
+      <label class="check mt-2"><input type="checkbox" name="mqttPrefixTakeOver" value="1"> Take it over: the other Headwind using it is this one before it moved</label>
+      {% endif %}
+      {% else %}
+      <input type="text" id="mqttPrefix" value="" placeholder="{{ mqtt_prefix.planned }}" disabled>
+      {% endif %}
+      <p class="hint">
+        {% if mqtt_prefix.current %}
+        The start of this Headwind's topics and entity ids, such as <code>sensor.{{ mqtt_prefix.current }}_total_rides</code>. Notifications go to
+        <code>{{ mqtt_prefix.current }}/new_ride</code> and the water button to <code>{{ mqtt_prefix.water }}</code>. Each Headwind on a broker needs
+        its own. Change it only on purpose: the entity ids change with it, so Home Assistant drops the old entities, and dashboards, cards and
+        automations need the new ids.
+        {% else %}
+        Chosen when you save, from your first name: <code>{{ mqtt_prefix.planned }}</code>, with a short ending if another Headwind on the broker
+        uses that. It's the start of every entity id, such as <code>sensor.{{ mqtt_prefix.planned }}_total_rides</code>, and stays as it is
+        if you're renamed.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  </details>
+  <div class="mt-5" style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="button" class="btn btn-secondary" id="mqttTestBtn" data-click="testSetting('mqtt', this)">Test connection</button>
+    <button type="button" class="btn btn-secondary" data-click="mqttPublish()" id="mqttBtn">Publish to HA</button>
+    <span id="mqttStatus" class="text-sm" style="color:var(--text-muted);"></span>
+  </div>
+</form>
+{% endblock %}
+
+{% block page_scripts %}
+<script type="application/json" id="haData">{{ {'targets': targets,
+  'mappings': mappings,
+  'weatherEntity': weather_entity or ''} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/home_assistant.js') }}"></script>
+{% endblock %}

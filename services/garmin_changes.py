@@ -1,6 +1,6 @@
 """Activities changed or deleted in Garmin Connect after they were imported. The sync only reads forward, so without this a deletion, a rename, a new
 sport or a crop in Garmin never reaches Headwind. Nothing is applied on its own: what was added here (name, notes, photos, gear, segment efforts) would be
-lost, and a deletion in Garmin may only be someone tidying Garmin. Each change is flagged for review on the Import page and the activity's own page.
+lost, and a deletion in Garmin may only be someone tidying Garmin. Each change is flagged for review on To review and the activity's own page.
 
 What Garmin said about each activity is kept (GarminSeen): at import, or the first time a check sees one imported before this existed (a baseline,
 nothing flagged). A later check compares Garmin's list with that, not with Headwind's copy, which the rider may have edited:

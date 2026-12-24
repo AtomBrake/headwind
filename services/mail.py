@@ -1,4 +1,4 @@
-"""Email, through the mail server set in Settings → Email (SMTP): how Headwind reaches people who don't use it. For now that's the live
+"""Email, through the mail server set in Settings → Notifications and email (SMTP): how Headwind reaches people who don't use it. For now that's the live
 tracking link sent to the rider's contacts (services/contacts.py); later the safety alert. A text message would need a paid gateway, so
 there's none.
 
@@ -14,12 +14,14 @@ import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 
+from services import settings_pages
+
 log = logging.getLogger(__name__)
 
 SECURITY = ('starttls', 'ssl', 'none')     # STARTTLS on the submission port, TLS from the start, or neither (a relay on the home network)
 PORTS = {'starttls': 587, 'ssl': 465, 'none': 25}
 TIMEOUT_S = 20
-SETTINGS_PATH = '/settings#email'
+SETTINGS_PATH = settings_pages.path('email')
 COLUMNS = ('smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUser', 'smtpPassword', 'smtpFrom')
 
 # Good enough to catch a typing slip; the mail server is the judge of the rest.
@@ -46,9 +48,9 @@ def config(db, row=None):
 def problem(cfg):
     """Why email can't be sent with these settings, fit to show, or None when it can."""
     if not cfg['host']:
-        return 'Email isn\'t set up: give Headwind a mail server in Settings → Email.'
+        return 'Email isn\'t set up: give Headwind a mail server in Settings → Notifications and email.'
     if not clean_address(cfg['sender']):
-        return 'Email has no address to send from: set one in Settings → Email.'
+        return 'Email has no address to send from: set one in Settings → Notifications and email.'
     return None
 
 
@@ -86,13 +88,13 @@ def _connect(cfg):
 def _why(e, cfg):
     """A connection's failure, in words to show."""
     if isinstance(e, smtplib.SMTPAuthenticationError):
-        return 'The mail server refused the user name or password (Settings → Email).'
+        return 'The mail server refused the user name or password (Settings → Notifications and email).'
     if isinstance(e, ssl.SSLCertVerificationError):
         return f"The mail server's certificate could not be verified ({e.verify_message})."
     if isinstance(e, ssl.SSLError):
-        return 'The secure connection to the mail server failed: is the security setting right for that port (Settings → Email)?'
+        return 'The secure connection to the mail server failed: is the security setting right for that port (Settings → Notifications and email)?'
     if isinstance(e, smtplib.SMTPNotSupportedError):
-        return "The mail server doesn't offer STARTTLS or a login on that port (Settings → Email)."
+        return "The mail server doesn't offer STARTTLS or a login on that port (Settings → Notifications and email)."
     if isinstance(e, (socket.timeout, TimeoutError)):
         return f"The mail server ({cfg['host']}) didn't answer within {TIMEOUT_S} s."
     if isinstance(e, (socket.gaierror, ConnectionError, OSError)) and not isinstance(e, smtplib.SMTPException):

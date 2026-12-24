@@ -586,12 +586,8 @@ def dashboard():
     blips, own = 0, {}
     friend_view = friend_rides.is_friend_rider(get_db(), rid)     # the heading names whose dashboard it is, with no greeting: it isn't them looking
     if not friend_view:
-        from services import checks, news, notices, page_facts
-        before = get_db().total_changes
-        checks.refresh(get_db(), rid)                       # the bar never does: the sport's and the gear's counts are brought up to date here
-        if get_db().total_changes != before:
-            page_facts.forget()
-        own['notice_list'] = notices.current()              # in full, in place of the bar
+        from services import news, notices
+        own['notice_list'] = notices.in_full(get_db(), rid)     # in place of the bar
         own['news_link'] = news.any_kept(get_db())          # to the News page, once there's something on it
         if any(n['key'] == 'check:looks_wrong' for n in own['notice_list']):
             from services import sanity

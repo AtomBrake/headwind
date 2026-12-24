@@ -579,7 +579,7 @@ def test_pages_show_the_flags_and_the_buttons_settle_them(tmp_path, monkeypatch)
     with c.session_transaction() as s:
         s['logged_in'] = True
         s['av'] = av
-    page = c.get('/import').get_data(as_text=True)
+    page = c.get('/import/review').get_data(as_text=True)
     assert 'Deleted in Garmin (1)' in page and 'Gone ride' in page and 'New name' in page and 'Check now' in page
     ride = c.get('/activities/garmin_2').get_data(as_text=True)
     assert 'This activity was changed in Garmin Connect' in ride and 'New name' in ride
@@ -614,9 +614,9 @@ def test_settings_full_resync_button_runs_the_whole_check(tmp_path, monkeypatch)
     with c.session_transaction() as s:
         s['logged_in'] = True
         s['av'] = av
-    assert 'Full re-sync' in c.get('/settings/').get_data(as_text=True)
+    assert 'Full re-sync' in c.get('/settings/garmin').get_data(as_text=True)
     r = c.post('/garmin/changes/check?whole=1')
-    assert r.status_code == 302 and r.headers['Location'].endswith('/import#garmin-changes')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/import/review#garmin-changes')
     with app.app_context():
         job = jobs.active(database.get_db(), 'garmin_changes_check')
     assert job['args'] == {'rider': 1, 'whole': True}
@@ -644,13 +644,13 @@ def test_import_page_lists_the_missing_and_its_buttons_work(tmp_path, monkeypatc
     with c.session_transaction() as s:
         s['logged_in'] = True
         s['av'] = av
-    page = c.get('/import').get_data(as_text=True)
+    page = c.get('/import/review').get_data(as_text=True)
     assert 'In Garmin, not here (2)' in page and 'Lost ride' in page and 'Bring all in' in page
     r = c.post('/garmin/missing/4/leave')
-    assert r.status_code == 302 and r.headers['Location'].endswith('/import#garmin-changes')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/import/review#garmin-changes')
     with app.app_context():
         assert missing_ids(database.get_db()) == ['3'] and duplicates.is_deleted(database.get_db(), 'garmin_4')
-    page = c.get('/import').get_data(as_text=True)
+    page = c.get('/import/review').get_data(as_text=True)
     assert 'Deleted here, still in Garmin (1)' in page and 'Other lost ride' in page
     assert 'href="https://connect.garmin.com/modern/activity/4"' in page and 'href="https://connect.garmin.com/modern/activity/3"' in page
     c.post('/garmin/missing/all/import')

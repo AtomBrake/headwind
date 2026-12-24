@@ -53,7 +53,7 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
-from services import contacts, jobs, tracks, vault
+from services import contacts, jobs, settings_pages, tracks, vault
 
 PREFIX = 'hwl_'
 AFTER_END_S = 3600          # the link works for an hour after the recording ends
@@ -76,7 +76,7 @@ STOP_RADIUS_M = 50          # readings within this of where a stop began are sti
 OUT_QUIET_S = 3600          # a running link with no reading for this long isn't shown to friends as out now (a phone that died)
 
 
-SETTINGS_PATH = '/settings#address'
+SETTINGS_PATH = settings_pages.path('address')
 _HOME_SUFFIXES = ('.local', '.lan', '.home', '.home.arpa', '.internal', '.localdomain')
 
 
@@ -99,14 +99,14 @@ def link_base(what='where you are'):
     from services import external_url
     url = external_url.get()
     if not url:
-        return None, 'Headwind has no outside address, so nobody away from home could open the link. Set one in Settings → Outside address.'
+        return None, 'Headwind has no outside address, so nobody away from home could open the link. Set one in Settings → Address and login.'
     host = urlsplit(url).hostname
     if _home_only(host):
         return None, (f'The outside address ({host}) only works at home, so nobody you send the link to could open it. Set the address '
-                      'Headwind is reached on from outside in Settings → Outside address.')
+                      'Headwind is reached on from outside in Settings → Address and login.')
     if not url.startswith('https://'):
         return None, (f'The outside address is not https://, and a link to it would send {what} unencrypted. Set the https address in '
-                      'Settings → Outside address.')
+                      'Settings → Address and login.')
     return url, None
 
 
@@ -904,7 +904,7 @@ def _route_view(db, share, c, zones, with_line, now, status):
     return out
 
 
-RECENT_LIST = 20            # the Phones page lists this many of the latest links
+RECENT_LIST = 20            # Settings → Privacy and sharing lists this many of the latest links
 
 
 def _utc(epoch):
@@ -914,7 +914,7 @@ def _utc(epoch):
 
 
 def listing(db, now=None):
-    """The latest links, running first, for the Phones page: [{id, rider, sport, device, started, ended, state: running|finished|stopped|
+    """The latest links, running first, for Settings → Privacy and sharing: [{id, rider, sport, device, started, ended, state: running|finished|stopped|
     expired, working, url, route, sent, alerts (safety alerts sent), alerted (when the last went), alerted_to}]. A link works (and can be stopped) until it's stopped or expires, an hour after a finished one;
     sweep deletes them a day after. url is None when the outside address has changed since, or the token can't be opened."""
     from services import sports, whose

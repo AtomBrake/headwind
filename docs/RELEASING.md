@@ -47,7 +47,7 @@ which runs the tests and a smoke test of the image first. `scripts/image_tags.py
 The image's labels (`org.opencontainers.image.version`, `.revision`, `.source`) say the version (or `dev`), the commit and this repository.
 Its `/app/build.json` says whether it's a release or a `dev` build, which Settings shows.
 
-**The update check** (Settings → This server → **Check for update**, `routes/settings.version_check`) reads this repository's published
+**The update check** (Settings → Updates → **Check for update**, `routes/settings.version_check`) reads this repository's published
 GitHub Releases. A Release is published only after its images are pushed, so nobody is told about a version they can't pull yet. The
 **Release channel** beside it chooses what it offers: **Stable**, the releases without a suffix, **Beta**, all of them, or **Dev**, the
 newest `:dev` image, which is the commit of the last successful `docker.yml` run on the `dev` branch, compared with the commit the running
@@ -79,7 +79,7 @@ one section per upgrade.
 
 1. Everything for it is merged into `dev` and pushed, and **tests.yml** has passed on `dev`'s head (the script checks).
 2. Run the `:dev` image on a test instance against a copy of real data, never the only copy: start it, sign in, open the dashboard, an
-   activity, the heatmap, Settings and the Tasks page, and run a sync (on a copy with nothing to sync from, run a job from the Tasks page instead, such as **Check now** for named storms). Several of the local instances can take it at once. The first start
+   activity, the heatmap, Settings and its Status and logs page, and run a sync (on a copy with nothing to sync from, run a job from Status and logs instead, such as **Check now** for named storms). Several of the local instances can take it at once. The first start
    migrates the copy; check the log for the steps it ran.
    ```bash
    docker pull ghcr.io/atombrake/headwind:dev

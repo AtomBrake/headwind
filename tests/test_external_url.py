@@ -63,7 +63,7 @@ def test_the_setting_then_app_url_then_nothing(app):
 def test_settings_saves_an_address_without_its_trailing_slash(app, typed, saved):
     c = _client(app)
     r = _save(c, typed)
-    assert r.status_code == 302 and r.headers['Location'].endswith('/settings#address')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/settings/address#address')
     assert _saved(app) == saved
 
 
@@ -73,17 +73,17 @@ def test_settings_refuses_what_isnt_an_address(app, typed):
     _save(c, 'https://good.example')
     _save(c, typed)
     assert _saved(app) == 'https://good.example'
-    assert "That address won" in c.get('/settings/').get_data(as_text=True)
+    assert "That address won" in c.get('/settings/address').get_data(as_text=True)
 
 
 def test_settings_says_which_is_in_use_and_warns_about_http(app):
     c = _client(app)
-    page = c.get('/settings/').get_data(as_text=True)
+    page = c.get('/settings/address').get_data(as_text=True)
     assert 'id="address"' in page and 'from the <code>APP_URL</code> environment variable' in page and "isn't https" in page
     _save(c, 'http://192.168.1.5')
-    assert 'the phone apps only pair over https, so they can' in c.get('/settings/').get_data(as_text=True)
+    assert 'the phone apps only pair over https, so they can' in c.get('/settings/address').get_data(as_text=True)
     _save(c, 'https://bike.example.com')
-    page = c.get('/settings/').get_data(as_text=True)
+    page = c.get('/settings/address').get_data(as_text=True)
     assert 'In use: this one.' in page and 'value="https://bike.example.com"' in page
 
 
@@ -91,11 +91,11 @@ def test_pairing_and_ping_use_the_saved_address(app):
     c = _client(app)
     r = c.post('/phones/create', json={'name': 'iPhone', 'server_url': 'https://typed.example'})
     assert r.status_code == 400 and 'Settings' in r.get_json()['error'], 'no https address: no pairing, and a typed one is ignored'
-    assert 'disabled' in c.get('/phones/').get_data(as_text=True).split('id="phGo"')[1].split('>')[0]
+    assert 'disabled' in c.get('/settings/phones').get_data(as_text=True).split('id="phGo"')[1].split('>')[0]
     _save(c, 'https://bike.example.com')
     made = c.post('/phones/create', json={'name': 'iPhone', 'server_url': 'https://typed.example'}).get_json()
     assert made['server_url'] == 'https://bike.example.com' and made['link'].startswith('headwind://pair?u=https%3A%2F%2Fbike.example.com&t=')
-    assert 'Change in Settings' in c.get('/phones/').get_data(as_text=True)
+    assert 'Change in Settings' in c.get('/settings/phones').get_data(as_text=True)
     ping = c.get('/api/v1/ping', headers={'Authorization': 'Bearer ' + made['token']}).get_json()
     assert ping['server_url'] == 'https://bike.example.com'
     _save(c, 'http://192.168.1.5')
@@ -119,8 +119,8 @@ def test_notification_links_use_it(app, monkeypatch):
     monkeypatch.setattr(notify, 'send_notification', lambda *a: sent.append(a))
     _save(_client(app), 'https://bike.example.com')
     with app.app_context():
-        downloads._notify({'state': 'failed', 'label': 'Backup', 'page': '/settings#backup'})
-    assert sent[0][2] == 'https://bike.example.com/tasks'
+        downloads._notify({'state': 'failed', 'label': 'Backup', 'page': '/settings/backup#backup'})
+    assert sent[0][2] == 'https://bike.example.com/settings/status#jobs'
 
 
 def test_the_setup_wizard_asks_for_it(tmp_path, monkeypatch):

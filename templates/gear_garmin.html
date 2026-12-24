@@ -10,12 +10,12 @@
 {% if not on %}
 <div class="card" style="text-align:center;padding:2rem 1rem;">
   <p class="hint" style="max-width:520px;margin:0 auto 1rem;">Headwind isn't using your gear from Garmin Connect. Turn it on in Settings if you keep your bikes and shoes up to date there. Any matches you made before are kept.</p>
-  <a class="btn btn-primary" href="{{ url_for('settings.index') }}#garmin">Garmin Connect settings</a>
+  <a class="btn btn-primary" href="{{ settings_path('garmin') }}">Garmin Connect settings</a>
 </div>
 {% else %}
 <p class="hint" style="margin-top:0;max-width:760px;">Garmin Connect says which bike or shoes each activity was on. Match each to yours here, add it as new, or leave it out
   (a loan or hire bike: its activities get no gear). Until you do, new activities on it have no gear. Gear you chose by hand is never changed.
-  To stop using Garmin's gear, <a href="{{ url_for('settings.index') }}#garmin">turn it off in Settings</a>.</p>
+  To stop using Garmin's gear, <a href="{{ settings_path('garmin') }}">turn it off in Settings</a>.</p>
 
 <div class="card" style="margin-bottom:1rem;">
   <div class="card-title">Past activities</div>

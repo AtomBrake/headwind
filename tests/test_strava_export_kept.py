@@ -187,12 +187,11 @@ def _advise(monkeypatch, *lines):
 def test_a_release_that_advises_it_asks_for_the_export_again(app, client, monkeypatch):
     _upload(client, _export())
     page = client.get('/import').get_data(as_text=True)
-    assert 'Strava export again' not in page and 'nav-badge" title="Import your Strava export again' not in page
+    assert 'Strava export again' not in page
     _advise(monkeypatch, 'Photos on runs')
     page = client.get('/import').get_data(as_text=True)
     assert 'Import your Strava export again' in page and 'Photos on runs' in page and "It's kept here" in page
-    assert 'title="Import your Strava export again">1<' in client.get('/import').get_data(as_text=True)
-    assert 'title="Import your Strava export again">1<' in client.get('/settings/').get_data(as_text=True)   # the badge is on every page
+    assert 'worth importing again' in client.get('/settings/').get_data(as_text=True)          # the notices bar says so on every other page
     _post(client, '/import/strava-export/1/again', {})
     assert 'Strava export again' not in client.get('/import').get_data(as_text=True)
 

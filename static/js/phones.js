@@ -1,5 +1,6 @@
+// Settings → Phones: pairing and revoking. Stop on a live tracking link is Settings → Privacy and sharing's.
 const STALE_DAYS = document.currentScript.dataset.staleDays;
-document.getElementById('phGo').addEventListener('click', async () => {
+if (document.getElementById('phGo')) document.getElementById('phGo').addEventListener('click', async () => {
   const r = await fetch('/phones/create', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({name: document.getElementById('phName').value})});
   const j = await r.json();

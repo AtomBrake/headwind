@@ -1,6 +1,6 @@
 # A notices bar on every page: design
 
-**Status:** agreed 2026-12-24. Steps 1 to 6 are built (`services/notices.py`, `services/news.py`, `services/gear_due.py`); step 7, the phone apps, is not. **Decided** at the end has the choices made. Function names are the stable reference, not line numbers.
+**Status:** agreed 2026-12-24. All seven steps are built (`services/notices.py`, `services/news.py`, `services/gear_due.py`, and for the phone apps `notices.for_phone`). **Decided** at the end has the choices made. Function names are the stable reference, not line numbers.
 
 One bar under the page title, on every page, says what is waiting for the athlete, and what has just happened. The dashboard shows the same notices in full, in place of its separate cards. It builds on **To check** (`docs/CHECKS-PLAN.md`): `services/checks` already gives every kind of check one shape and one count, and this does the same for everything else that asks for attention.
 
@@ -120,7 +120,11 @@ Each step can be released on its own, with its CHANGELOG, `docs/UI.md` and `docs
 4. **News:** the `News` table, `services/news.py` with the three senders moved onto it, the bar's line and the News page.
 5. **Garmin sync failing.** Only after several failures in a row, as one is often a passing fault and it retries within half an hour.
 6. **Gear:** the stored summary, then gear due and gear to match.
-7. **The phone apps, later:** `GET /api/v1/notices`, news included, which also covers the TODO entry **The server's update notice in the app**.
+7. **The phone apps:** `GET /api/v1/notices`, news included, with the update notice.
+   - **The server decides everything but where a row goes.** `notices.for_phone` gives the dashboard's list, put away ones marked `hidden`, and 90 days of news. Like the dashboard it calls `checks.refresh`, or someone who only uses the app would have old counts of two kinds.
+   - **`away.mark`** is what the web's form would send back: how many were waiting, the version, or the newest item. `POST /api/v1/notices/away` takes it and replies with the new list. `POST /api/v1/news/<id>/open` marks an item seen and gives its page.
+   - **In the apps:** the count is on the Today tab, the most urgent notice is Today's first card, and the bell opens the list. A goal's news opens Today's goals. The apps have no screen for the rest, so those open the web page. To check moves to the app's own screen once there is one (`docs/CHECKS-PLAN.md`, step 6).
+   - **An older server** answers 404, and then nothing about notices shows.
 
 ## Tests
 

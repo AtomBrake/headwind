@@ -55,7 +55,7 @@ _SNAPSHOT = ('sportType', 'bikeId', 'kitId', 'calories', 'caloriesRaw', 'name') 
 
 
 def count_text(n):
-    """The dashboard's and the Import page's line for n activities waiting."""
+    """The dashboard's and To review's line for n activities waiting."""
     return (f"{n:,} activit{'y' if n == 1 else 'ies'} may have the wrong sport: {'its' if n == 1 else 'their'} pace, Garmin's type or another "
             f"recording of {'it' if n == 1 else 'them'} says another. A sport counts in its own totals, segments and gear.")
 

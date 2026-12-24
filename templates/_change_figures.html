@@ -1,0 +1,6 @@
+{# A change's words (services/checks.history), for the activity page's Changes card (_changes.html) and the phone apps' (services/phone_checks). #}
+{% macro label(col) %}{{ {'sportType': 'Sport', 'distance': 'Distance', 'movingTime': 'Moving time', 'elapsedTime': 'Elapsed time', 'averageSpeed': 'Average speed',
+                 'maxSpeed': 'Top speed', 'totalElevationGain': 'Climb', 'calories': 'Calories', 'startDateLocal': 'Start',
+                 'maxHeartrate': 'Top heart rate'}.get(col, col) }}{% endmacro %}
+{% macro figure(col, v) %}{% if v is none %}none{% elif col == 'sportType' %}{{ v | sport_label }}{% elif col == 'startDateLocal' %}{{ v | fmt_date }}, {{ v[11:16] }}{% elif col == 'totalElevationGain' %}{{ v | fmt_elev }}{% elif col == 'distance' %}{{ v | fmt_dist }}{% elif col in ('movingTime', 'elapsedTime') %}{{ v | fmt_duration }}{% elif col in ('averageSpeed', 'maxSpeed') %}{{ v | fmt_speed }}{% elif col == 'maxHeartrate' %}{{ '{:,.0f}'.format(v) }} bpm{% else %}{{ '{:,.0f}'.format(v) }}{% endif %}{% endmacro %}
+{% macro note(c) %}{{ 'You chose this' if c.byAthlete else 'Done automatically' }}, {{ c.at | fmt_when }}{% if c.undone %} · undone {{ c.undone | fmt_when }}{% endif %}{% endmacro %}

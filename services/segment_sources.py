@@ -263,7 +263,7 @@ def forget_unsent(db, friend_id, sent):
 
 
 def starts_private(db):
-    """Settings → Sharing: whether a segment we make, import (from Strava or a file) or keep from a friend starts private. 1 or 0, for Segment.private."""
+    """Settings → Privacy and sharing: whether a segment we make, import (from Strava or a file) or keep from a friend starts private. 1 or 0, for Segment.private."""
     try:
         row = db.execute('SELECT newSegmentsPrivate FROM Settings WHERE id=1').fetchone()
     except sqlite3.OperationalError:                    # a database before step 22

@@ -364,10 +364,10 @@ def test_choosing_the_squares_downloads_them_in_the_background(app, client, cach
         d = database.get_db()
         add_ride(d, 'up', lat=50.5, lng=-3.5)
         tracks.fill(d)
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/maps').get_data(as_text=True)
     assert 'On this server' in page and 'gives away roughly' in page and 'Delete downloaded squares' not in page
 
-    client.post('/settings/', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30'})
+    client.post('/settings/climbs', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30'})
     assert not host.calls                                               # nothing downloads while the page waits
     with app.app_context():
         d = database.get_db()
@@ -379,11 +379,11 @@ def test_choosing_the_squares_downloads_them_in_the_background(app, client, cach
     with app.app_context():
         # the fixture's own run is in another square, which this host has as sea
         assert jobs.get(database.get_db(), job['id'])['progress'] == {'done': 2, 'failed': 0, 'total': 2, 'squares': 2}
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/maps').get_data(as_text=True)
     assert 'On this server: 1 square' in page and 'Copernicus DEM GLO-30' in page and 'Delete downloaded squares' in page
 
     # saving again queues nothing; the button does, and finds nothing to fetch
-    client.post('/settings/', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30'})
+    client.post('/settings/climbs', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30'})
     with app.app_context():
         assert not jobs.active(database.get_db(), 'dem_tiles')
     client.post('/settings/terrain/download')
@@ -393,7 +393,7 @@ def test_choosing_the_squares_downloads_them_in_the_background(app, client, cach
     client.post('/settings/terrain/clear')
     assert dem_tiles.status()['count'] == 0
 
-    client.post('/settings/', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'terrainSource': 'glo30'})   # off: nothing queued
+    client.post('/settings/climbs', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'terrainSource': 'glo30'})   # off: nothing queued
     client.post('/settings/terrain/download')
     with app.app_context():
         assert not jobs.active(database.get_db(), 'dem_tiles')
@@ -627,21 +627,21 @@ def test_choosing_not_to_keep_them_deletes_those_here_and_queues_no_download(app
     put(cache, 'N50_00_W004_00')
     monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
     form = {'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30', 'terrainKeep': '0'}
-    page = client.post('/settings/', data=form, follow_redirects=True).get_data(as_text=True)
+    page = client.post('/settings/climbs', data=form, follow_redirects=True).get_data(as_text=True)
     assert 'Deleted the 1 terrain square kept here' in page
     assert dem_tiles.on_disk() == set()
     with app.app_context():
         d = database.get_db()
         assert d.execute('SELECT terrainKeep FROM Settings WHERE id=1').fetchone()[0] == 0
         assert not jobs.active(d, 'dem_tiles')
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/maps').get_data(as_text=True)
     assert 'Download missing squares' not in page and 'free on the disk' in page
     client.post('/settings/terrain/download')
     with app.app_context():
         assert not jobs.active(database.get_db(), 'dem_tiles')
 
     form['terrainKeep'] = '1'                                           # kept again: what the activities need downloads
-    client.post('/settings/', data=form)
+    client.post('/settings/climbs', data=form)
     with app.app_context():
         assert jobs.active(database.get_db(), 'dem_tiles')
 
@@ -699,22 +699,22 @@ def test_keeping_the_latest_squares_queues_no_background_download(app, client, c
         tracks.fill(d)
     form = {'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30', 'terrainKeep': '2',
             'terrainKeepRecent': '1'}
-    page = client.post('/settings/', data=form, follow_redirects=True).get_data(as_text=True)
+    page = client.post('/settings/climbs', data=form, follow_redirects=True).get_data(as_text=True)
     assert 'Deleted 1 terrain square' in page and 'keeping the 1 your latest 1 activity pass through' in page
     assert dem_tiles.on_disk() == {'N50_00_W004_00'}
     with app.app_context():
         d = database.get_db()
         assert tuple(d.execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()) == (2, 1)
         assert not jobs.active(d, 'dem_tiles')
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/maps').get_data(as_text=True)
     assert 'name="terrainKeep" value="2" checked' in page and 'name="terrainKeepRecent" value="1"' in page
     assert 'kept for your latest 1 activity' in page and 'Download missing squares' not in page
 
     form['terrainKeepRecent'] = 'lots'                                  # not a number: the count stays
-    client.post('/settings/', data=form)
+    client.post('/settings/climbs', data=form)
     assert dem_tiles.on_disk() == {'N50_00_W004_00'}
     form['terrainKeep'] = '0'                                           # delete them all: none kept, the count remembered
-    page = client.post('/settings/', data=form, follow_redirects=True).get_data(as_text=True)
+    page = client.post('/settings/climbs', data=form, follow_redirects=True).get_data(as_text=True)
     assert 'Deleted the 1 terrain square kept here' in page and dem_tiles.on_disk() == set()
     with app.app_context():
         assert tuple(database.get_db().execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()) == (0, 1)

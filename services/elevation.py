@@ -682,7 +682,7 @@ def backfill_missing(db, rider_id, pause=0.15, on_each=None, new_days=None):
     return done, failed
 
 
-NEW_DAYS = 7                            # an activity that started longer ago than this is history: Check on the Import page does those
+NEW_DAYS = 7                            # an activity that started longer ago than this is history: Check on To review does those
 JOB = 'elevation_backfill'              # routes/tasks.py; one runs at a time, so two checks never share (or delete) the squares at once
 
 
@@ -690,7 +690,7 @@ def queue_new(db, act_id):
     """From inside an import's transaction (services/ingest.after_ride_added, so after every sync, upload and import): check this new
     activity once the import has committed it, when the check is on. A job checks every activity of the athlete's from the last NEW_DAYS
     still to be checked, so a sync bringing several queues one, and an import of years of them doesn't check (or download) the lot: that's
-    the Import page's Check. Nothing is queued while a check of the athlete's is waiting to start, as that one finds it; one already
+    To review's Check. Nothing is queued while a check of the athlete's is waiting to start, as that one finds it; one already
     running may not, so another is queued behind it. Never raises; does not commit."""
     from services import jobs
     try:
@@ -842,7 +842,7 @@ def _heights_changed(db, activity_id):
 
 
 def pending(db, rider_id):
-    """The rider's climbs waiting for an answer, then those whose check failed (to be tried again), each newest first: the Import page's list.
+    """The rider's climbs waiting for an answer, then those whose check failed (to be tried again), each newest first: To review's list.
     `result` is the check's detail."""
     rows = db.execute('''SELECT c.activityId, c.status, c.detail AS result, c.error, c.checkedAt, a.name, a.sportType, a.startDateLocal,
                                 a.totalElevationGain, a.elevationSource
@@ -885,7 +885,7 @@ def finding(db, activity_id, rider_id):
     title, text, answers: [{id, label, confirm}], climb: {recorded_m, map_m, patched_m, source, stretches}}, the same words and choices as
     the activity page's card. None when there's nothing to show or answer: never checked, checked and fine, kept as recorded, or not the
     rider's. An answer's id is the path's last part (POST /api/v1/activities/<id>/findings/climb/<answer>): 'stretches', 'ground' and 'keep'
-    while it waits (ANSWERS, as the Import page's), the one suggested first ('ground' before 'stretches' when fixing only those would leave the
+    while it waits (ANSWERS, as To review's), the one suggested first ('ground' before 'stretches' when fixing only those would leave the
     climb far from the ground's: _patch_falls_short), 'revert' once fixed. recorded_m is the recording's climb: as the check measured it while
     it waits, as it was saved once fixed (elevationGainRecorded). stretches are where the recording left the ground, by distance."""
     check = for_activity(db, activity_id, rider_id)
@@ -994,7 +994,7 @@ ANSWERS = ('stretches', 'ground', 'keep')
 
 
 def answer_many(db, activity_ids, rider_id, how, on_each=None):
-    """The Import page's answer for several flagged climbs at once. how: 'stretches' (fix only where the recording left the ground),
+    """To review's answer for several flagged climbs at once. how: 'stretches' (fix only where the recording left the ground),
     'ground' (the ground's heights throughout) or 'keep' (what was recorded). Each is done and committed on its own, as apply and dismiss
     do one. Returns {'done', 'no_stretches' (for 'stretches': nothing found to fix, left as it is), 'not_waiting' (answered already, or not
     this athlete's), 'failed' (a profile that no longer fits the track)}."""

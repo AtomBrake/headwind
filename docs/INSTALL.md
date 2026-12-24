@@ -61,7 +61,7 @@ Open **http://localhost:5001**. On the first start Headwind generates a random s
 docker logs headwind 2>&1 | grep -A3 "generated one"
 ```
 
-Sign in with `admin` and that password. The setup wizard then asks for your own username (it starts as your name, lower-case with no spaces) and, if you like, your own password (at least 10 characters); you can change either later under **Settings**. The generated password stops working once you choose your own, and `admin` once you have your username: update your browser's saved login. Headwind keeps only a hash of the password, so it can't show it to you again. To choose your own credentials instead, copy `.env.example` to `.env` and set `SECRET_KEY`, `APP_USERNAME` and `APP_PASSWORD` *before* the first `docker compose up`: the wizard then offers your `APP_USERNAME` as it is.
+Sign in with `admin` and that password. The setup wizard then asks for your own username (it starts as your name, lower-case with no spaces) and, if you like, your own password (at least 10 characters); you can change either later under **Settings → Address and login**. The generated password stops working once you choose your own, and `admin` once you have your username: update your browser's saved login. Headwind keeps only a hash of the password, so it can't show it to you again. To choose your own credentials instead, copy `.env.example` to `.env` and set `SECRET_KEY`, `APP_USERNAME` and `APP_PASSWORD` *before* the first `docker compose up`: the wizard then offers your `APP_USERNAME` as it is.
 
 Data lives in `./data` (database, avatars, food photos, the saved login) and `./garmin_tokens`, next to your `docker-compose.yml`, so it survives restarts and upgrades.
 
@@ -97,7 +97,7 @@ Images are published for **amd64 and arm64** on the GitHub Container Registry as
 | a version, e.g. `0.7.77-beta` | That release and nothing newer, to stay on one. |
 | `dev` | What's coming in the next release, built from each change. **For testing only:** it can break, and a database it has changed may not open on the release before it. Run it on a copy of your data. |
 
-**Settings → This server → Release channel** sets which releases the update check tells you about: Stable, Beta or Dev. It starts as the one your image belongs to. It doesn't change what you run: change the tag in your `docker-compose.yml` to switch. Headwind checks once a day and shows a notice at the top of every page when there's a newer one; **Check every day**, beside it, turns that off.
+**Settings → Updates → Release channel** sets which releases the update check tells you about: Stable, Beta or Dev. It starts as the one your image belongs to. It doesn't change what you run: change the tag in your `docker-compose.yml` to switch. Headwind checks once a day and shows a notice at the top of every page when there's a newer one; **Check every day**, beside it, turns that off.
 
 ## A Headwind for a second person
 
@@ -140,4 +140,4 @@ A new install walks you through six short steps. Everything except step 1 is ski
 5. **Home Assistant** — optional. Connect to HA with a long-lived token, map health entities and pick a weather entity.
 6. **Done** — you land on the dashboard.
 
-No Garmin? Go to **Import** and drop in `.fit` / `.gpx` / `.tcx` files or a Strava export zip.
+No Garmin? Go to **Activities → Import** and drop in `.fit` / `.gpx` / `.tcx` files or a Strava export zip.

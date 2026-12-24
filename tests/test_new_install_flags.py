@@ -4,6 +4,7 @@ import pathlib
 import re
 import sqlite3
 
+import pytest
 from flask import Flask
 
 import database
@@ -39,6 +40,7 @@ def test_an_old_database_without_settings_is_still_repaired(tmp_path):
     assert db.execute('SELECT COUNT(*) FROM Settings').fetchone()[0] == 0          # no flags set for it: the repairs wait for the row, as before
 
 
+@pytest.mark.guard
 def test_every_repair_flag_is_in_the_list():
     root = pathlib.Path(database.__file__).parent
     read = set()

@@ -141,15 +141,15 @@ def saved(client):
 
 
 def test_settings_choose_where_names_are_looked_up(client):
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/maps').get_data(as_text=True)
     assert 'id="place-search"' in page and 'value="osm" checked' in page
     client.post('/settings/place-search', data={'placeSearch': 'own', 'placeSearchUrl': 'https://geo.example.net/'})
     assert saved(client) == 'https://geo.example.net'
-    assert 'value="https://geo.example.net"' in client.get('/settings/').get_data(as_text=True)
+    assert 'value="https://geo.example.net"' in client.get('/settings/maps').get_data(as_text=True)
     r = client.post('/settings/place-search', data={'placeSearch': 'own', 'placeSearchUrl': 'geo.example.net'})
     assert r.status_code == 302 and saved(client) == 'https://geo.example.net'                  # not an address: kept as it was
     client.post('/settings/place-search', data={'placeSearch': 'off'})
-    assert saved(client) == 'off' and 'value="off" checked' in client.get('/settings/').get_data(as_text=True)
+    assert saved(client) == 'off' and 'value="off" checked' in client.get('/settings/maps').get_data(as_text=True)
     client.post('/settings/place-search', data={'placeSearch': 'osm'})
     assert saved(client) is None
 

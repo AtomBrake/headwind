@@ -278,12 +278,12 @@ def test_the_import_page_lists_it_and_restores_it(app_client):
     with a.app_context():
         add(database.get_db(), 'garmin_1')
     assert c.post('/activities/garmin_1/delete').status_code == 302
-    page = c.get('/import').get_data(as_text=True)
-    assert 'Recently deleted (1)' in page and 'garmin_1 name' in page
+    page = c.get('/import/deleted').get_data(as_text=True)
+    assert 'id="deleted"' in page and 'garmin_1 name' in page
     assert c.post('/import/deleted/garmin_1/restore').status_code == 302
     with a.app_context():
         assert row(database.get_db(), 'garmin_1')
-    assert 'Recently deleted' not in c.get('/import').get_data(as_text=True)
+    assert 'id="deleted"' not in c.get('/import/deleted').get_data(as_text=True)
 
 
 def test_the_list_says_how_each_went_and_what_it_had(db):
@@ -313,13 +313,13 @@ def test_a_bunch_is_restored_together(app_client):
         add(db, 'garmin_1')
         add(db, 'garmin_2', day='2026-10-08')
     assert c.post('/activities/bulk', data={'action': 'delete', 'ids': 'garmin_1,garmin_2', 'back': '/'}).status_code == 302
-    page = c.get('/import').get_data(as_text=True)
-    assert 'Recently deleted (2)' in page and 'picked on an activity list' in page and 'Restore all 2' in page
+    page = c.get('/import/deleted').get_data(as_text=True)
+    assert 'id="deleted"' in page and 'picked on an activity list' in page and 'Restore all 2' in page
     assert c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1', 'garmin_2']}).status_code == 302
     # in the background, so a big bunch can't outlast the web server's timeout and stop part-way: queued, not done yet
     with a.app_context():
         assert not row(database.get_db(), 'garmin_1')
-    page = c.get('/import').get_data(as_text=True)
+    page = c.get('/import/deleted').get_data(as_text=True)
     assert 'Restoring: <span data-progress>starting' in page and 'Restore all 2' not in page and '>Restore</button>' not in page
     assert c.get('/import/deleted/restoring').get_json() == {'state': 'running', 'progress': 'starting'}
     assert 'Already restoring' in c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1']}, follow_redirects=True).get_data(as_text=True)
@@ -329,7 +329,7 @@ def test_a_bunch_is_restored_together(app_client):
         assert row(db, 'garmin_1') and row(db, 'garmin_2')
         assert tasks.last(db, recently_deleted.TASK)['result'] == 'Restored 2 activities.'
     assert c.get('/import/deleted/restoring').get_json() == {'state': 'done'}
-    assert 'Recently deleted' not in c.get('/import').get_data(as_text=True)
+    assert 'id="deleted"' not in c.get('/import/deleted').get_data(as_text=True)
 
 
 def test_restore_all_reports_how_far_it_has_got(db):

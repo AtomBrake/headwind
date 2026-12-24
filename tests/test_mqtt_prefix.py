@@ -124,7 +124,7 @@ def test_an_install_without_mqtt_gets_nothing_until_it_is_saved(tmp_path, make, 
     assert _stored(c) is None
     with c.application.app_context():
         assert mqtt._prefix() == 'bike_tracker', 'nothing is published under it: there is no broker'
-    c.post('/settings/', data={'units': 'metric'})                      # another card, still no broker
+    c.post('/settings/display', data={'units': 'metric'})                      # another card, still no broker
     assert _stored(c) is None
 
 
@@ -137,8 +137,8 @@ def test_the_variable_set_at_upgrade_is_stored(tmp_path, monkeypatch):
 
 def test_a_new_choice_comes_from_the_owners_name_and_survives_a_rename(make, broker):
     c = make(owner='Sam Trial')
-    assert 'headwind_sam' in c.get('/settings/').get_data(as_text=True), 'the page says what Save will choose'
-    r = c.post('/settings/', data=_card(broker))
+    assert 'headwind_sam' in c.get('/settings/home-assistant/').get_data(as_text=True), 'the page says what Save will choose'
+    r = c.post('/settings/mqtt', data=_card(broker))
     assert r.status_code == 302 and _stored(c) == 'headwind_sam'
     assert 'sensor.headwind_sam_' in _flashes(c)
     assert broker.retained['headwind_sam/instance'].decode() == credentials.instance_id(), 'claimed on the broker'
@@ -146,9 +146,9 @@ def test_a_new_choice_comes_from_the_owners_name_and_survives_a_rename(make, bro
         assert mqtt._prefix() == 'headwind_sam'
         database.get_db().execute("UPDATE Rider SET name='Alex' WHERE id=1")
         database.get_db().commit()
-    c.post('/settings/', data=_card(broker, mqttPrefix='headwind_sam'))
+    c.post('/settings/mqtt', data=_card(broker, mqttPrefix='headwind_sam'))
     assert _stored(c) == 'headwind_sam', 'renaming the athlete would rename every entity'
-    page = c.get('/settings/').get_data(as_text=True)
+    page = c.get('/settings/home-assistant/').get_data(as_text=True)
     assert 'value="headwind_sam"' in page and 'headwind_sam/new_ride' in page and 'headwind_sam/cmd/water' in page
 
 
@@ -164,7 +164,7 @@ def test_names_become_prefixes(name, want):
 
 def test_a_name_in_another_script_gets_a_random_prefix(make, broker):
     c = make(owner='李雷')
-    c.post('/settings/', data=_card(broker))
+    c.post('/settings/mqtt', data=_card(broker))
     p = _stored(c)
     assert re.fullmatch(r'headwind_[0-9a-f]{6}', p) and mqtt_prefix.valid(p)
 
@@ -172,14 +172,14 @@ def test_a_name_in_another_script_gets_a_random_prefix(make, broker):
 def test_the_environment_variable_wins(make, broker, monkeypatch):
     c = make()
     monkeypatch.setenv(mqtt_prefix.ENV, 'by_hand')
-    c.post('/settings/', data=_card(broker))
+    c.post('/settings/mqtt', data=_card(broker))
     assert _stored(c) == 'by_hand', 'stored too, so it stays if the variable goes'
     with c.application.app_context():
         database.get_db().execute("UPDATE Settings SET mqttPrefix='headwind_sam'")
         database.get_db().commit()
         mqtt_prefix.forget()
         assert mqtt._prefix() == 'by_hand'
-    html = c.get('/settings/').get_data(as_text=True)
+    html = c.get('/settings/home-assistant/').get_data(as_text=True)
     assert 'Set by <code>HEADWIND_MQTT_PREFIX</code>' in html
     assert '<label for="mqttPrefix">Prefix</label>' in html and '<input type="text" id="mqttPrefix" value="by_hand" readonly>' in html
 
@@ -189,14 +189,14 @@ def test_the_environment_variable_wins(make, broker, monkeypatch):
 def test_a_free_prefix_is_kept(make, broker):
     broker.retained['headwind_alex/instance'] = OTHER.encode()            # someone else's, not this one's
     c = make()
-    c.post('/settings/', data=_card(broker))
+    c.post('/settings/mqtt', data=_card(broker))
     assert _stored(c) == 'headwind_sam' and 'Another Headwind' not in _flashes(c)
 
 
 def test_a_new_choice_another_headwind_has_gets_an_ending(make, broker):
     broker.retained['headwind_sam/instance'] = OTHER.encode()
     c = make()
-    c.post('/settings/', data=_card(broker))
+    c.post('/settings/mqtt', data=_card(broker))
     p = _stored(c)
     assert re.fullmatch(r'headwind_sam_[0-9a-f]{4}', p)
     assert 'Another Headwind on this broker uses headwind_sam' in _flashes(c) and p in _flashes(c)
@@ -208,7 +208,7 @@ def test_an_older_headwind_is_known_by_its_discovery_configs(make, broker):
     broker.retained['homeassistant/sensor/headwind_sam_total_rides/config'] = _config('headwind_sam', 'total_rides')
     broker.retained['homeassistant/sensor/headwind_sam_x_total_rides/config'] = _config('headwind_sam_x', 'total_rides')   # another device
     c = make()
-    c.post('/settings/', data=_card(broker))
+    c.post('/settings/mqtt', data=_card(broker))
     assert _stored(c).startswith('headwind_sam_')
     s = REAL_SURVEY(broker.conn(), 'headwind_sam')
     assert list(s.configs) == ['homeassistant/sensor/headwind_sam_total_rides/config'], 'told apart by the device, not the topic'
@@ -219,13 +219,13 @@ def test_a_prefix_in_use_here_is_kept_with_a_warning_and_can_be_taken_over(make,
     c = make(mqttHost='127.0.0.1', mqttPort=broker.port, mqttPrefix='bike_tracker')
     t = c.post('/settings/test-mqtt', data=_card(broker)).get_json()
     assert t['ok'] and t['warning'] and 'Another Headwind on this broker publishes under the prefix bike_tracker' in t['message']
-    r = c.post('/settings/', data=_card(broker, mqttPrefix='bike_tracker'))
+    r = c.post('/settings/mqtt', data=_card(broker, mqttPrefix='bike_tracker'))
     assert 'prefix_taken=1' in r.headers['Location'] and _stored(c) == 'bike_tracker'
     assert 'Give one of them another prefix' in _flashes(c)
     page = c.get(r.headers['Location']).get_data(as_text=True)
     assert 'name="mqttPrefixTakeOver"' in page
     assert broker.retained['bike_tracker/instance'] == OTHER.encode()
-    c.post('/settings/', data=_card(broker, mqttPrefix='bike_tracker', mqttPrefixTakeOver='1'))
+    c.post('/settings/mqtt', data=_card(broker, mqttPrefix='bike_tracker', mqttPrefixTakeOver='1'))
     assert broker.retained['bike_tracker/instance'].decode() == credentials.instance_id()
     t = c.post('/settings/test-mqtt', data=_card(broker)).get_json()
     assert t['ok'] and not t['warning']
@@ -234,7 +234,7 @@ def test_a_prefix_in_use_here_is_kept_with_a_warning_and_can_be_taken_over(make,
 def test_its_own_entities_from_before_the_claim_are_no_warning(make, broker):
     broker.retained['homeassistant/sensor/bike_tracker_total_rides/config'] = _config('bike_tracker', 'total_rides')
     c = make(mqttHost='127.0.0.1', mqttPort=broker.port, mqttPrefix='bike_tracker')
-    r = c.post('/settings/', data=_card(broker, mqttPrefix='bike_tracker'))
+    r = c.post('/settings/mqtt', data=_card(broker, mqttPrefix='bike_tracker'))
     assert 'prefix_taken' not in r.headers['Location'] and 'Another Headwind' not in _flashes(c)
 
 
@@ -243,10 +243,10 @@ def test_another_headwinds_prefix_given_by_hand_is_refused(make, broker):
     c = make(mqttHost='127.0.0.1', mqttPort=broker.port, mqttPrefix='headwind_sam')
     t = c.post('/settings/test-mqtt', data=_card(broker, mqttPrefix='headwind_alex')).get_json()
     assert t['warning'] and 'choose another' in t['message']
-    c.post('/settings/', data=_card(broker, mqttPrefix='headwind_alex'))
+    c.post('/settings/mqtt', data=_card(broker, mqttPrefix='headwind_alex'))
     assert _stored(c) == 'headwind_sam'
     assert 'another Headwind on this broker uses headwind_alex' in _flashes(c)
-    c.post('/settings/', data=_card(broker, mqttPrefix='Not Valid!'))
+    c.post('/settings/mqtt', data=_card(broker, mqttPrefix='Not Valid!'))
     assert _stored(c) == 'headwind_sam' and 'lowercase letters' in _flashes(c)
 
 
@@ -272,7 +272,7 @@ def test_changing_the_prefix_takes_the_old_entities_away(make, broker):
     broker.retained.update(old)
     broker.retained.update(unrelated)
     c = make(mqttHost='127.0.0.1', mqttPort=broker.port, mqttPrefix='bike_tracker')
-    c.post('/settings/', data=_card(broker, mqttPrefix='headwind_new'))
+    c.post('/settings/mqtt', data=_card(broker, mqttPrefix='headwind_new'))
     assert _stored(c) == 'headwind_new'
     assert 'sensor.headwind_new_' in _flashes(c) and 'need the new entity ids' in _flashes(c)
     assert not set(old) & set(broker.retained), 'Home Assistant drops the old entities rather than keeping both'

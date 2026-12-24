@@ -102,8 +102,8 @@
           <ul class="rp-near-list" id="rpNearList" role="listbox" hidden></ul>
           <p class="hint" id="rpNearNote">Type coordinates, or a segment or saved route by name{% if places.on %}, or a place: place names are looked up on
             {% if places.osm %}OpenStreetMap’s Nominatim{% else %}your Nominatim ({{ places.host }}){% endif %}, which sees what you type
-            (<a href="{{ url_for('settings.index') }}#place-search">Settings</a>){% elif places.demo %}. Place names aren’t looked up in the demo{% else %}.
-            Place names aren’t looked up: <a href="{{ url_for('settings.index') }}#place-search">Settings → Place search</a>{% endif %}.</p>
+            (<a href="{{ settings_path('place-search') }}">Settings</a>){% elif places.demo %}. Place names aren’t looked up in the demo{% else %}.
+            Place names aren’t looked up: <a href="{{ settings_path('place-search') }}">Settings → Maps and climbs</a>{% endif %}.</p>
           <p class="hint rp-near-error" id="rpNearError" hidden></p>
         </div>
         <p class="hint" id="rpListNote" style="margin:0 0 0.4rem;"></p>

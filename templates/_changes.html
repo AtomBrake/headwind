@@ -3,17 +3,14 @@
    only the newest change to the same figures. #}
 {% set changes = checks_page.changes if checks_page else [] %}
 {% if changes %}
-{% set labels = {'sportType': 'Sport', 'distance': 'Distance', 'movingTime': 'Moving time', 'elapsedTime': 'Elapsed time', 'averageSpeed': 'Average speed',
-                 'maxSpeed': 'Top speed', 'totalElevationGain': 'Climb', 'calories': 'Calories', 'startDateLocal': 'Start',
-                 'maxHeartrate': 'Top heart rate'} %}
-{% macro figure(col, v) %}{% if v is none %}none{% elif col == 'sportType' %}{{ v | sport_label }}{% elif col == 'startDateLocal' %}{{ v | fmt_date }}, {{ v[11:16] }}{% elif col == 'totalElevationGain' %}{{ v | fmt_elev }}{% elif col == 'distance' %}{{ v | fmt_dist }}{% elif col in ('movingTime', 'elapsedTime') %}{{ v | fmt_duration }}{% elif col in ('averageSpeed', 'maxSpeed') %}{{ v | fmt_speed }}{% elif col == 'maxHeartrate' %}{{ '{:,.0f}'.format(v) }} bpm{% else %}{{ '{:,.0f}'.format(v) }}{% endif %}{% endmacro %}
+{% from '_change_figures.html' import figure, label, note %}
 <div class="card" id="changesCard" style="margin:0 0 1.5rem;">
   <div class="card-title">Changes</div>
   {% for c in changes %}
   <div style="display:flex; gap:0.8rem; align-items:center; flex-wrap:wrap;{% if not loop.first %} margin-top:0.7rem; padding-top:0.7rem; border-top:1px solid var(--border);{% endif %}" data-change-id="{{ c.id }}">
     <div style="flex:1 1 18rem;{% if c.undone %} color:var(--text-muted);{% endif %}">
-      <div>{{ c.what }}{% for x in c.figures %}{{ ': ' if loop.first else ', ' }}{{ labels.get(x.column, x.column) | lower if not loop.first else labels.get(x.column, x.column) }} {{ figure(x.column, x.before) }} → {{ figure(x.column, x.after) }}{% endfor %}</div>
-      <div class="hint">{{ 'You chose this' if c.byAthlete else 'Done automatically' }}, {{ c.at | fmt_when }}{% if c.undone %} · undone {{ c.undone | fmt_when }}{% endif %}</div>
+      <div>{{ c.what }}{% for x in c.figures %}{{ ': ' if loop.first else ', ' }}{{ label(x.column) | lower if not loop.first else label(x.column) }} {{ figure(x.column, x.before) }} → {{ figure(x.column, x.after) }}{% endfor %}</div>
+      <div class="hint">{{ note(c) }}</div>
     </div>
     {% if c.can_undo %}
     <form method="POST" action="{{ url_for('checks.undo', rid=activity.id, change_id=c.id) }}" style="margin:0;">

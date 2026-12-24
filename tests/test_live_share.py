@@ -207,7 +207,7 @@ def test_no_link_without_an_address_others_can_open(tmp_path, monkeypatch, addre
     app = _make_app(tmp_path, monkeypatch, address)
     with app.test_request_context():
         base, why = live_share.link_base()
-    assert base is None and says in why and 'Settings → Outside address' in why
+    assert base is None and says in why and 'Settings → Address and login' in why
 
 
 def test_the_api_refuses_without_an_address(tmp_path, monkeypatch):
@@ -220,7 +220,7 @@ def test_the_api_refuses_without_an_address(tmp_path, monkeypatch):
         d.commit()
         token = device_auth.create('iPhone')[0]
     r = app.test_client().post('/api/v1/live/share', json={'recording': 'r'}, headers={'Authorization': 'Bearer ' + token})
-    assert r.status_code == 409 and r.get_json()['settings_url'] == '/settings#address'
+    assert r.status_code == 409 and r.get_json()['settings_url'] == '/settings/address#address'
     with app.app_context():
         assert database.get_db().execute('SELECT COUNT(*) FROM LiveShare').fetchone()[0] == 0
 
@@ -361,7 +361,7 @@ def test_without_email_set_up_the_contacts_are_told_failed_at_once(phone):
     _contact(phone, 'Sam', 'sam@example.com')
     share = start(phone).get_json()
     (c,) = share['contacts']
-    assert c['state'] == 'failed' and 'Settings → Email' in c['error']
+    assert c['state'] == 'failed' and 'Settings → Notifications and email' in c['error']
     assert _run_jobs(phone) == 0                                # nothing queued for the worker
     assert start(phone, 'rec-2').status_code == 201             # and sharing goes on regardless
 
@@ -412,7 +412,7 @@ def test_who_it_was_sent_to_goes_with_the_share(phone, monkeypatch):
 
 def test_the_contacts_api(phone):
     r = phone.get('/api/v1/contacts', headers=phone.H).get_json()
-    assert r['contacts'] == [] and r['email']['ready'] is False and r['email']['settings_url'] == '/settings#email'
+    assert r['contacts'] == [] and r['email']['ready'] is False and r['email']['settings_url'] == '/settings/notifications#email'
     sam = _contact(phone, '  Sam   Smith ', 'sam@example.com')
     assert sam['name'] == 'Sam Smith' and sam['live_links'] is True
     bad = phone.post('/api/v1/contacts', json={'name': 'X', 'email': 'not an address'}, headers=phone.H)
@@ -452,8 +452,8 @@ def _web(phone):
 def test_contacts_and_email_on_the_web_settings_page(phone):
     from services import contacts, mail, vault
     web = _web(phone)
-    page = web.get('/settings/').get_data(as_text=True)
-    assert 'Contacts for live links' in page and 'Email isn&#39;t set up' in page
+    page = web.get('/settings/sharing').get_data(as_text=True)
+    assert 'id="contacts"' in page and 'Email isn&#39;t set up' in page
     assert web.post('/settings/email', data={'smtpHost': 'smtp.example.com', 'smtpSecurity': 'ssl', 'smtpPort': '',
                                              'smtpUser': 'tom', 'smtpPassword': 'hunter22', 'smtpFrom': 'headwind@example.com'}).status_code == 302
     with phone.app_.app_context():
@@ -469,7 +469,7 @@ def test_contacts_and_email_on_the_web_settings_page(phone):
     with phone.app_.app_context():
         assert mail.config(database.get_db())['sender'] == 'headwind@example.com'
     assert web.post('/settings/contacts', data={'name': 'Sam', 'email': 'sam@example.com', 'liveLinks': '1'}).status_code == 302
-    page = web.get('/settings/').get_data(as_text=True)
+    page = web.get('/settings/sharing').get_data(as_text=True)
     assert 'value="sam@example.com"' in page and 'Email isn&#39;t set up' not in page
     with phone.app_.app_context():
         (sam,) = contacts.listing(database.get_db(), 1)
@@ -495,7 +495,7 @@ def test_the_test_email_uses_what_is_typed(phone, monkeypatch):
     assert r.status_code == 200 and 'tom@example.com' in r.get_json()['message']
     assert seen['port'] == 587 and [m['To'] for m in server.sent] == ['tom@example.com']
     none = web.post('/settings/test-email', data={'smtpHost': ''})
-    assert none.status_code == 400 and 'Settings → Email' in none.get_json()['error']
+    assert none.status_code == 400 and 'Settings → Notifications and email' in none.get_json()['error']
 
 
 def test_the_troubleshooting_copy_leaves_out_the_contacts(phone, monkeypatch):
@@ -808,17 +808,17 @@ def _web(phone):
     return web
 
 
-def test_the_phones_page_lists_the_links_and_stops_one(phone):
+def test_the_sharing_page_lists_the_links_and_stops_one(phone):
     running = start(phone).get_json()
     done = start(phone, 'rec-2').get_json()
     post(phone, reading(3, recording='rec-2', state='idle'))
     web = _web(phone)
-    html = web.get('/phones/').get_data(as_text=True)
+    html = web.get('/settings/sharing').get_data(as_text=True)
     assert 'Live tracking links' in html and html.count('data-click="stopLive(') == 2       # both still work
     assert 'running' in html and 'finished' in html and running['url'] in html
     assert web.post(f"/phones/live/{running['id']}/stop").get_json() == {'ok': True, 'stopped': 1}
     assert phone.app_.test_client().get('/live/' + token_of(running['url'])).status_code == 404
-    html = web.get('/phones/').get_data(as_text=True)
+    html = web.get('/settings/sharing').get_data(as_text=True)
     assert html.count('data-click="stopLive(') == 1 and 'stopped' in html and running['url'] not in html
     assert web.post('/phones/live/999/stop').status_code == 404
     assert phone.app_.test_client().post(f"/phones/live/{done['id']}/stop").status_code in (302, 401)    # signed in only

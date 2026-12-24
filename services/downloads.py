@@ -6,14 +6,14 @@ Each is a job (services/jobs.py, kind download:<kind>) the worker runs with the 
 how far it's got, and the file once it's made, are in the job's progress, which every process reads. The file is written beside the database
 in prepared-downloads/ (not the container's /tmp, which may not have room for a copy of the database), and kept for a day so it can be fetched
 again, then removed: when it's next looked at after a day, when the next one of its kind is made, or when the worker starts (clear()). A run
-shows on the Tasks page through services/tasks.run."""
+shows on Settings → Status and logs through services/tasks.run."""
 import logging
 import os
 import shutil
 import time
 from datetime import datetime
 
-from services import jobs as _jobs
+from services import jobs as _jobs, settings_pages
 
 log = logging.getLogger(__name__)
 
@@ -124,7 +124,7 @@ def _notify(job):
         if job['state'] == 'ready':
             send_notification(f"{job['label']} ready", f"{size_text(job['size'])}, kept for a day.", f"{app_url}{job['page']}" if app_url else None)
         else:
-            send_notification(f"{job['label']} failed", job.get('error') or 'See the Tasks page.', f'{app_url}/tasks' if app_url else None)
+            send_notification(f"{job['label']} failed", job.get('error') or 'See Settings → Status and logs.', f"{app_url}{settings_pages.path('jobs')}" if app_url else None)
     except Exception:
         log.warning('Notification of a finished download failed', exc_info=True)
 
@@ -174,7 +174,7 @@ def status(kind, job_id=None):
 
 
 def jobs(dismissed=True):
-    """{kind: status} of every kind that has one (for the Tasks page). dismissed=False leaves out a finished one whose notice has been seen."""
+    """{kind: status} of every kind that has one (for Settings → Status and logs). dismissed=False leaves out a finished one whose notice has been seen."""
     out = {}
     for kind in KINDS:
         v = _view(_latest(kind))

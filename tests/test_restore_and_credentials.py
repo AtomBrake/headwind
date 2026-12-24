@@ -301,8 +301,8 @@ def test_settings_password_change_writes_no_env_file(app_client):
                                        'newPassword': 'a-long-password', 'confirmPassword': 'a-long-password'})
     assert _flashes(c) == ['Login details updated.'] and credentials.check('rob', 'a-long-password')
     assert env.read_text(encoding='utf-8') == 'SECRET_KEY=x\n' and 'APP_PASSWORD' not in os.environ
-    assert c.get('/settings/').status_code == 200          # this session stays signed in
-    assert 'minlength="10"' in c.get('/settings/').get_data(as_text=True)
+    assert c.get('/settings/address').status_code == 200          # this session stays signed in
+    assert 'minlength="10"' in c.get('/settings/address').get_data(as_text=True)
 
 
 def test_setup_wizard_offers_an_own_password_only_while_the_generated_one_is_in_force(app_client):
@@ -327,12 +327,12 @@ def test_old_sessions_survive_the_upgrade(app_client, tmp_path):
     login.write_text(json.dumps({'username': 'admin', 'password': 'typed-in-settings', 'env_sig': credentials._env_sig()}), encoding='utf-8')
     with c.session_transaction() as s:
         s['av'] = credentials._old_av('admin', 'typed-in-settings')
-    assert c.get('/settings/').status_code == 200
+    assert c.get('/settings/address').status_code == 200
     with c.session_transaction() as s:
         assert s['av'] == credentials.auth_version()
     with c.session_transaction() as s:
         s['av'] = credentials._old_av('admin', 'an-older-password')   # from before an earlier change: signed out
-    assert c.get('/settings/').status_code == 302
+    assert c.get('/settings/address').status_code == 302
 
 
 # ---------- restore ----------

@@ -1,37 +1,25 @@
-{% extends 'base.html' %}
+{% extends 'settings/_page.html' %}
 
-{% block title %}Tasks{% endblock %}
-{% block page_title %}Tasks{% endblock %}
-
-{% block content %}
+{% block cards %}
 {% set badge = {'running': ('Running', 'var(--info)'), 'waiting': ('Waiting', 'var(--warning)'), 'done': ('OK', 'var(--success)'), 'failed': ('Failed', 'var(--danger)'),
                 'off': ('Off', 'var(--text-muted)'), 'idle': ('Not yet', 'var(--text-muted)')} %}
-<nav class="page-toc" aria-label="Sections of this page">
-  <a class="btn btn-secondary btn-sm" href="#background">Background work</a>
-  <a class="btn btn-secondary btn-sm" href="#problems">When something goes wrong</a>
-</nav>
-
-<section class="page-section" id="background">
-  <h2 class="section-head">Background work</h2>
-  <p class="hint">What Headwind is doing in the background, what it did lately, and what an update put right as Headwind started.
-    {%- if jobs | selectattr('state', 'in', ['running', 'waiting']) | list %} This page refreshes itself while something is running.{% endif %}</p>
+{% if jobs | selectattr('state', 'in', ['running', 'waiting']) | list %}<p class="hint">This page refreshes itself while something is running.</p>{% endif %}
 
 <div class="card" id="jobs">
-  <div class="card-title">Jobs</div>
+  <div class="card-title">Background jobs</div>
   {% for j in jobs %}
   <div style="display:flex; align-items:flex-start; gap:0.75rem; padding:0.65rem 0; border-top:1px solid var(--border); flex-wrap:wrap;">
-    <span style="min-width:4.8rem; font-size:0.75rem; font-weight:600; color:{{ badge[j.state][1] }};">● {{ badge[j.state][0] }}</span>
+    <span class="text-xs" style="min-width:4.8rem; font-weight:600; color:{{ badge[j.state][1] }};">● {{ badge[j.state][0] }}</span>
     <div style="flex:1 1 16rem; min-width:0;">
       <div style="font-weight:600;">{{ j.name }}</div>
       <div class="hint">{{ j.detail }}{% if j.when %} · <span data-when="{{ j.when }}">{{ j.when }}</span>{% endif %}</div>
       {% if j.percent is not none and j.state == 'running' %}
-      <div class="progress-bar-wrap" role="progressbar" aria-label="{{ j.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.percent }}"
-           style="margin:0.35rem 0 0; max-width:24rem;"><div class="progress-bar-fill" style="width:{{ j.percent }}%"></div></div>
+      <div class="progress-bar-wrap m-0 mt-1" role="progressbar" aria-label="{{ j.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.percent }}" style="max-width:24rem;"><div class="progress-bar-fill" style="width:{{ j.percent }}%"></div></div>
       {% endif %}
     </div>
     {% if j.action %}
       {% if j.action.url.startswith('/tasks/run/') %}
-      <form method="POST" action="{{ j.action.url }}" style="margin:0;"><button class="btn btn-secondary btn-sm">{{ j.action.label }}</button></form>
+      <form method="POST" action="{{ j.action.url }}" class="m-0"><button class="btn btn-secondary btn-sm">{{ j.action.label }}</button></form>
       {% else %}
       <a class="btn btn-secondary btn-sm" href="{{ j.action.url }}">{{ j.action.label }}</a>
       {% endif %}
@@ -45,7 +33,7 @@
 <div class="card" id="runs">
   <div class="card-title">Recent runs</div>
   {% for r in history %}
-  <div style="display:flex; gap:0.75rem; padding:0.4rem 0; border-top:1px solid var(--border); font-size:0.8125rem; flex-wrap:wrap;">
+  <div class="text-sm" style="display:flex; gap:0.75rem; padding:0.4rem 0; border-top:1px solid var(--border); flex-wrap:wrap;">
     <span style="color:{{ badge[r.status][1] }}; min-width:4.5rem;">● {{ badge[r.status][0] }}</span>
     <span style="min-width:7rem;">{{ r.label }}</span>
     <span style="color:var(--text-muted); min-width:9rem;" data-when="{{ r.startedAt }}">{{ r.startedAt }}</span>
@@ -58,9 +46,9 @@
 
 <div class="card" id="startup">
   <div class="card-title">Start-up repairs</div>
-  <p class="hint" style="margin:0 0 0.5rem;">One-off fixes to stored data that an update runs when Headwind starts. They finish before any page opens.</p>
+  <p class="hint m-0 mb-2">One-off fixes to stored data that an update runs when Headwind starts. They finish before any page opens.</p>
   {% for r in startup %}
-  <div style="padding:0.5rem 0; border-top:1px solid var(--border); font-size:0.875rem;">
+  <div class="text-md" style="padding:0.5rem 0; border-top:1px solid var(--border);">
     <span style="color:{{ badge[r.status][1] }};">●</span> <strong>{{ r.label }}</strong> · <span data-when="{{ r.finishedAt }}">{{ r.finishedAt }}</span>
     <div class="hint">{{ r.error or r.result }}{% if r.link %} <a href="{{ r.link.url }}">{{ r.link.label }}</a>{% endif %}</div>
   </div>
@@ -68,18 +56,13 @@
   <p class="hint">None have needed to run.</p>
   {% endfor %}
 </div>
-</section>
-
-<section class="page-section" id="problems">
-  <h2 class="section-head">When something goes wrong</h2>
-  <p class="hint">Search the log for what happened, then send what's needed to whoever is helping.</p>
 
 <div class="card" id="logs">
   <div class="card-title">Logs</div>
   {% if log_file %}
-  <p class="hint" style="margin:0 0 0.75rem;">The newest lines first. Every line carries the id of the page request or background run
+  <p class="hint m-0 mb-3">The newest lines first. Every line carries the id of the page request or background run
     that wrote it: click one to see only that request's lines, or paste the reference from an error page.</p>
-  <form id="logForm" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;" data-submit="event.preventDefault(); loadLogs()">
+  <form id="logForm" class="mb-3" style="display:flex; gap:0.5rem; flex-wrap:wrap;" data-submit="event.preventDefault(); loadLogs()">
     <input type="text" id="logQ" placeholder="Search, or a reference like 3f9c2a1b" autocomplete="off" style="flex:3 1 14rem; min-width:0;">
     <select id="logLevel" style="flex:1 1 9rem; min-width:0;" data-change="loadLogs()">
       <option value="ERROR">Errors</option>
@@ -89,54 +72,54 @@
     </select>
     <button class="btn btn-secondary" style="flex:0 0 auto;">Show</button>
   </form>
-  <div id="logList" style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.75rem; line-height:1.45;"></div>
-  <p id="logFoot" style="color:var(--text-muted); font-size:0.75rem; margin:0.5rem 0 0;"></p>
+  <div id="logList" class="text-xs" style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height:1.45;"></div>
+  <p id="logFoot" class="text-xs m-0 mt-2" style="color:var(--text-muted);"></p>
   {% else %}
-  <p class="hint" style="margin:0;">Headwind isn't writing a log file (<code>LOG_DIR=off</code>, or its folder couldn't be created), so
+  <p class="hint m-0">Headwind isn't writing a log file (<code>LOG_DIR=off</code>, or its folder couldn't be created), so
     there's nothing to show here. The log still goes to the console (<code>docker logs headwind</code>).</p>
   {% endif %}
 </div>
 
 <div class="card" id="report">
-  <div class="card-title">Reporting a problem</div>
-  <p class="hint" style="margin:0 0 0.75rem;">Download one file to attach to a bug report: the recent log files, Headwind's version, your settings
+  <div class="card-title">Report a problem</div>
+  <p class="hint m-0 mb-3">Download one file to attach to a bug report: the recent log files, Headwind's version, your settings
     with passwords, keys, addresses and body measurements left out, how many rows each table holds, and the recent runs above. The logs do include
     activity names and dates, so look through it before posting it anywhere public.
     {% if log_file %}Headwind writes its log to <code style="overflow-wrap:anywhere;">{{ log_file }}</code>.{% endif %}</p>
   <a class="btn btn-secondary" href="{{ url_for('tasks.diagnostics') }}">Download diagnostics</a>
 
-  <div id="copy" style="margin:1.25rem 0 0; padding-top:1rem; border-top:1px solid var(--border);">
-    <div style="font-weight:600; margin-bottom:0.35rem;">A copy of your data for troubleshooting</div>
-    <p class="hint" style="margin:0 0 0.5rem;">When someone helping needs to see your data itself: a copy of the database, like a backup, with
+  <div id="copy" class="m-0 mt-5" style="padding-top:1rem; border-top:1px solid var(--border);">
+    <div class="mb-1" style="font-weight:600;">A copy of your data for troubleshooting</div>
+    <p class="hint m-0 mb-2">When someone helping needs to see your data itself: a copy of the database, like a backup, with
       these taken out of the copy (your own data isn't touched): every saved key, password and token, the Garmin email, the addresses of
       Home Assistant, Ollama, ntfy, the MQTT broker, the mail server and your friends' servers, the contacts your live links go to, your privacy zones, your
       friends' names, athletes, activities, segments and foods, the News page's items, and every photo and avatar.</p>
-    <p class="hint" style="margin:0 0 0.6rem;"><strong>Still in it:</strong> your activities (names, dates and times, notes, distances, heart
+    <p class="hint m-0 mb-2"><strong>Still in it:</strong> your activities (names, dates and times, notes, distances, heart
       rate, power and the rest), athletes' names, bikes and kit, weigh-ins, the food log, Garmin and Apple Health days (sleep, HRV, resting heart
       rate, steps), your height, sex and birth date, goals, and your GPS tracks unless you leave them out below, with the places inside your
       privacy zones cut out of them. Send it only to someone you'd
       trust with that, and not as a public attachment.</p>
     {% if copy.state == 'running' %}
-    <p style="margin:0; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('tasks.troubleshooting_copy_status') }}">Making the copy… On a big database this
+    <p class="m-0" style="padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('tasks.troubleshooting_copy_status') }}">Making the copy… On a big database this
       takes a minute or two. You can leave this page: the copy is offered here when it's ready, for a day.</p>
     {% else %}
     {% if copy.state == 'ready' %}
-    <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0 0 0.9rem; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
+    <div class="m-0 mb-4" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
       <span style="flex:1 1 14rem;"><strong>Your copy is ready</strong> ({{ (copy.size / 1048576)|round(1) }} MB). It's kept here for a day, or
         until you make another.</span>
       <a class="btn btn-primary" href="{{ url_for('tasks.troubleshooting_copy_download') }}">Download</a>
-      <form method="POST" action="{{ url_for('tasks.troubleshooting_copy_delete') }}" style="margin:0;"><button class="btn btn-danger-quiet">Delete it</button></form>
+      <form method="POST" action="{{ url_for('tasks.troubleshooting_copy_delete') }}" class="m-0"><button class="btn btn-danger-quiet">Delete it</button></form>
     </div>
     {% elif copy.state == 'failed' %}
-    <p class="hint" style="margin:0 0 0.75rem; color:var(--danger-text);">The last copy failed: {{ copy.error }}</p>
+    <p class="hint m-0 mb-3" style="color:var(--danger-text);">The last copy failed: {{ copy.error }}</p>
     {% endif %}
-    <form method="POST" action="{{ url_for('tasks.troubleshooting_copy') }}" style="margin:0;">
-      <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-bottom:0.3rem;">
-        <input type="checkbox" name="no_gps" value="1" style="margin-top:0.2rem;">
+    <form method="POST" action="{{ url_for('tasks.troubleshooting_copy') }}" class="m-0">
+      <label class="text-sm mb-1" style="display:flex; gap:0.4rem; align-items:flex-start;">
+        <input type="checkbox" name="no_gps" value="1" class="mt-1">
         <span>Leave out GPS: tracks, start points, segments and planned routes (the town an activity started in stays, where its source gave one)</span>
       </label>
-      <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8125rem; margin-bottom:0.75rem;">
-        <input type="checkbox" name="no_streams" value="1" style="margin-top:0.2rem;">
+      <label class="text-sm mb-3" style="display:flex; gap:0.4rem; align-items:flex-start;">
+        <input type="checkbox" name="no_streams" value="1" class="mt-1">
         <span>Leave out the streams too: heart rate, power, speed and the rest point by point, as well as GPS. A much smaller file, for a problem
           that isn't about one activity's charts</span>
       </label>
@@ -145,9 +128,8 @@
     {% endif %}
   </div>
 </div>
-</section>
 {% endblock %}
 
-{% block scripts %}
+{% block page_scripts %}
 <script src="{{ url_for('static', filename='js/tasks.js') }}"{% if jobs | selectattr('state', 'in', ['running', 'waiting']) | list %} data-refresh="{{ 5 if jobs | selectattr('state', 'eq', 'running') | selectattr('percent', 'ne', none) | list else 20 }}"{% endif %}></script>
 {% endblock %}
