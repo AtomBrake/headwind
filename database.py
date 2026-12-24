@@ -169,7 +169,8 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
                  'segmentRouteDone', 'segmentLapsDone', 'dupMatchFixDone')
 # sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
-    'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone')
+    'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
+    'stravaMovingDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1254,6 +1255,11 @@ def _every_start(db):
                         f"moving time from the track, as Strava does ({saved_h:,.0f} hours in all, so average speeds go up)"
                         + (f"; {small} of them {'was' if small == 1 else 'were'} close enough to the device's not to be kept in "
                            f"{'its' if small == 1 else 'their'} history" if small else '') + '.')
+    res = _moving_time.repair_stravas(db)
+    if res.get('fixed'):
+        n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600
+        auto_why.append(f"{n} activit{'y' if n == 1 else 'ies'} from a Strava export had a moving time that counted every stop, and now "
+                        f"{'takes' if n == 1 else 'take'} it from the track ({saved_h:,.1f} hours less in all, so average speeds go up).")
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
     _fix_sensor_top_speed(db)
     from services.max_stats import fix_average_top_speed as _fix_average_top_speed
@@ -2174,6 +2180,16 @@ def _step_57(db):
 
 
 def _step_58(db):
+    """Settings.stravaMovingDone: the flag of the once-only repair of moving times from a Strava export that counted every stop
+    (services/moving_time.repair_stravas). Set done where there are no activities to repair."""
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    if 'stravaMovingDone' not in have:
+        db.execute('ALTER TABLE Settings ADD COLUMN stravaMovingDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET stravaMovingDone=1')
+
+
+def _step_59(db):
     """Gear from Garmin Connect (services/garmin_gear.py): GarminGearItem, GarminGearSeen and GarminGearUse, its switch, off (Settings.garminGear),
     and where its reading has got to. An older Headwind ignores them."""
     from services import garmin_gear
@@ -2287,6 +2303,7 @@ STEPS = (
     (_step_56, False),
     (_step_57, False),
     (_step_58, False),
+    (_step_59, False),
 )
 LATEST = len(STEPS)
 

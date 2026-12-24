@@ -899,16 +899,17 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
         # Strava's own distance and moving time win over the file's: they carry the rider's crops and "correct distance" on Strava, its moving
         # time from the track, and a ski day's distance without the lifts. The file's are what the device wrote (a speed sensor gone wrong,
-        # auto-pause off), but for a speed sensor that made distance up, which Strava keeps too (services/sensor_distance). The track itself
-        # is kept as the file has it.
+        # auto-pause off), but for a speed sensor that made distance up, which Strava keeps too (services/sensor_distance), and the few moving
+        # times where Strava counted every stop (services/moving_time.take_stravas). The track itself is kept as the file has it.
         from services.checks import auto
         strava_moving, strava_dist = csv_num('Moving Time'), _strava_csv_distance_m(row)
         if strava_moving:
-            auto.drop(act, 'moving_time')               # Strava's, not one the file's was put right to
-            act['movingTime'] = int(strava_moving)
-            raw = json.loads(act.get('rawData') or '{}')
-            raw['stravaMoving'] = int(strava_moving)     # so a repair that works moving time out from the track leaves it (services/moving_time)
-            act['rawData'] = json.dumps(raw)
+            from services import moving_time
+            if not act.get('elapsedTime') and csv_num('Elapsed Time'):
+                act['elapsedTime'] = int(csv_num('Elapsed Time'))
+            saved = db.execute('SELECT sportType FROM Activity WHERE id=?', [act_id]).fetchone() if already else None
+            moving_time.take_stravas(act, strava_moving, sport=saved and saved['sportType'],      # the sport it has here, if changed since:
+                                     distance=strava_dist)                                         # judged as the start-up repair judges it
         elif not act.get('movingTime'):
             t = csv_num('Elapsed Time')
             if t:

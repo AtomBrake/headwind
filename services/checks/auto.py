@@ -33,11 +33,11 @@ def module(kind_name):
 
 # ---------- the parsed activity's fixes ----------
 
-def fix(act, kind_name, before, after, stream_key=None):
+def fix(act, kind_name, before, after, stream_key=None, what=None):
     """A fix made to a parsed activity before it's saved: kept in act['autoFixes'] for saved() to write (services/parser.auto_fix, where the
     parser's own are made). Nothing when it changed nothing."""
     from services.parser import auto_fix
-    return auto_fix(act, kind_name, before, after, stream_key)
+    return auto_fix(act, kind_name, before, after, stream_key, what)
 
 
 def drop(act, *kind_names):
@@ -162,7 +162,7 @@ def saved(db, act_id, act, written=None):
             else:
                 _put_columns(db, act_id, before)
             continue
-        if note(db, act_id, kind_name, before, after, stream_key=f.get('streamKey')):
+        if note(db, act_id, kind_name, before, after, stream_key=f.get('streamKey'), what=f.get('what')):
             noted.append(kind_name)
     return noted
 
@@ -172,7 +172,10 @@ def as_kept(db, act_id, act):
     kinds kept as recorded are taken back, so the athlete's "the recording is right" isn't offered as a change. Returns the act."""
     for kind_name, f in list(fixes_of(act).items()):
         if is_kept(db, act_id, kind_name):
-            act.update(f.get('before') or {})
+            before = f.get('before') or {}
+            act.update(before)
+            if {'distance', 'movingTime'} & set(before) and act.get('distance') and act.get('movingTime'):      # the speed goes with them
+                act['averageSpeed'] = round(act['distance'] / act['movingTime'], 4)
             drop(act, kind_name)
     return act
 
