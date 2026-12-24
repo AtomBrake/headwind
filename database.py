@@ -973,6 +973,8 @@ def _every_start(db):
     from services import checks as _checks
     _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity and ActivityStream too
     _checks.prune(db)                                   # ... and the rows of activities gone for good
+    from services import news as _news
+    _news.prune(db)                                     # news older than its page shows
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
     from services.gear_due import ensure_schema as _gear_due_schema
@@ -2220,6 +2222,13 @@ def _step_61(db):
 
 
 def _step_62(db):
+    """News, what has happened (a goal reached, a friend overtaking you, ...), kept for the News page (services/news.py). It starts empty. An
+    older Headwind ignores it."""
+    from services import news
+    news.ensure_schema(db)
+
+
+def _step_63(db):
     """What gear is due, kept for every page to read (services/gear_due.py): GearDue. The triggers that empty it when gear changes are
     made at every start (_every_start). An older Headwind ignores it."""
     from services import gear_due
@@ -2331,6 +2340,7 @@ STEPS = (
     (_step_60, False),
     (_step_61, False),
     (_step_62, False),
+    (_step_63, False),
 )
 LATEST = len(STEPS)
 

@@ -3,8 +3,8 @@
 
 Always taken out: every saved key, password and token (even encrypted), the Garmin email, addresses (Home Assistant, Ollama, ntfy, the
 MQTT broker and user, the mail server, friends' servers, failed sign-ins), a live ride's last reading, the contacts its link goes to and
-whom it was sent to, the privacy zones (services/privacy_zones.py: where home is), the install id, friends' names, their riders with
-everything of theirs (activities, photos, best times, weigh-ins, food), their segments and foods, the names of feed tokens, backup
+whom it was sent to, the privacy zones (services/privacy_zones.py: where home is), the install id, friends' names, the news (which
+names them), their riders with everything of theirs (activities, photos, best times, weigh-ins, food), their segments and foods, the names of feed tokens, backup
 scripts' tokens and paired phones, and the Garmin account's name in Garmin's listings. No photo or avatar file goes in the zip. On request: GPS (tracks, start points, segments, planned routes, and the coordinates in
 the other copies of an activity), or the streams altogether (heart rate, power and the rest, and GPS with them).
 
@@ -454,9 +454,9 @@ def strip(db, no_gps=False, no_streams=False):
     # the addresses of failed sign-ins, where a rider was a moment ago, the people their live links go to, their privacy zones (home), and the
     # people in friends' challenges and link requests (names and addresses of people who aren't even friends: services/connect.py), and
     # suggested changes (friends' segments, services/suggestions.py), who invited whom to a challenge (services/challenge_invites.py),
-    # and share links (services/share_links.py)
+    # share links (services/share_links.py), and the news, which names friends (services/news.py)
     for t in ('SignInFail', 'LiveReading', 'LivePoint', 'LiveShare', 'Contact', 'ContactSend', 'PrivacyZone', 'ChallengePerson', 'ConnectRequest',
-              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink'):
+              'ChallengeSuggestion', 'ChallengeInvitation', 'SharedLink', 'News'):
         if t in tables:
             db.execute(f'DELETE FROM {t}')
     _without_friends(db, tables)

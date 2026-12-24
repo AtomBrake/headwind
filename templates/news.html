@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}News{% endblock %}
+{% block page_title %}News{% endblock %}
+{% block topbar_actions %}
+{% if unseen %}
+<form method="POST" action="{{ url_for('news.dismiss') }}" style="margin:0;">
+  <input type="hidden" name="upto" value="{{ news[0].id }}">
+  <button class="btn btn-secondary" type="submit" title="Mark all of it as seen">Dismiss</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if news %}
+<p class="hint" style="margin:0 0 0.75rem;">Goals you've reached and what's happened in your challenges, over the last {{ days }} days.</p>
+<div class="card">
+  {% for n in news %}
+  <div style="padding:0.65rem 0;{% if not loop.first %} border-top:1px solid var(--border);{% endif %}">
+    <a href="{{ url_for('news.open_item', nid=n.id) }}" style="overflow-wrap:anywhere;{% if not n.seenAt %} font-weight:600;{% endif %}">{{ n.title }}</a>
+    {% if not n.seenAt %}<span class="nav-badge">New</span>{% endif %}
+    <div class="hint" style="overflow-wrap:anywhere;">{{ n.body }}</div>
+    <div class="hint">{{ n.at | fmt_when }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty-state">
+  <div class="empty-icon">📰</div>
+  <h3>No news yet</h3>
+  <p>When you reach a goal, a friend overtakes you in a challenge, someone finishes a trail or a segment race has a new leader, it's listed here for {{ days }} days.</p>
+</div>
+{% endif %}
+{% endblock %}

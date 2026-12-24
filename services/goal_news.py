@@ -1,5 +1,6 @@
 """News about goals and challenges: a notification when a goal is reached, and when a friend overtakes you in a total challenge. Each is
-sent once, through ntfy (services/notify) and Home Assistant's notification topic (services/mqtt.push_news), as the gear alerts are.
+kept for the News page and sent once, through ntfy (services/notify) and Home Assistant's notification topic (services/mqtt.push_news), by
+services/news.tell.
 
 Nothing about goals or challenges is stored but what they are (services/goals, services/challenges work out where each stands on every
 read), so what has been said already is kept here, in GoalNews:
@@ -58,15 +59,21 @@ def forget(db, kind, refs):
         db.execute('DELETE FROM GoalNews WHERE kind=? AND ref=?', [kind, str(ref)])
 
 
-def _send(title, body, page, rider_id, kind):
-    """Out through ntfy and Home Assistant's notification topic. Never raises."""
-    from services import external_url
-    base = external_url.get()
+def _ntfy(title, body, page):
+    """Out through ntfy. Never raises."""
     try:
+        from services import external_url
         from services.notify import send_notification
+        base = external_url.get()
         send_notification(title, body, f'{base}{page}' if base else None)
     except Exception:
         log.warning('ntfy notification failed', exc_info=True)
+
+
+def _send(title, body, page, rider_id, kind):
+    """Out through ntfy and Home Assistant's notification topic, and nothing kept: news goes through news.tell, which keeps it and then calls
+    this. Never raises."""
+    _ntfy(title, body, page)
     try:
         from services.mqtt import push_news
         push_news(title, body, page, rider_id, kind)
@@ -109,7 +116,7 @@ def check_goals(db, send=True, today=None):
     """Each local rider's goals: a reached one that's news (see the module's docstring) is sent, and every goal's note brought up to date.
     Only this period's total is worked out for each (it runs after every activity of an import); the whole goal, for the message, only when
     there's news. Returns the titles sent. Does not commit."""
-    from services import goals, periods, tz
+    from services import goals, news, periods, tz
     today = today or tz.today()
     owner = _owner()
     seen = notes(db, 'goal')
@@ -126,9 +133,9 @@ def check_goals(db, send=True, today=None):
         if was == mark:
             continue
         rolling = p.mode == periods.ROLLING and g['period'] != 'year'
-        news = hit and isinstance(was, dict) and (not was.get('hit') or (not rolling and was.get('p') != mark['p']))
+        is_news = hit and isinstance(was, dict) and (not was.get('hit') or (not rolling and was.get('p') != mark['p']))
         note(db, 'goal', ref, mark)
-        if not news:
+        if not is_news:
             continue
         full = next((x for x in goals.goals(db, rid, today, p) if x['id'] == g['id']), None)
         if not full:
@@ -136,7 +143,7 @@ def check_goals(db, send=True, today=None):
         title = f"{_who(db, rid, owner)}Goal reached: {full['title']}"
         out.append(title)
         if send and _on(rid, 'goals'):             # switched off: noted all the same, so switching on again isn't news
-            _send(title, _reached_text(full), '/goals', rid, 'goal')
+            news.tell(db, 'goal', title, _reached_text(full), '/goals', rid)
     forget(db, 'goal', set(seen) - now)          # goals deleted since
     return out
 
@@ -161,7 +168,7 @@ def totals(db, c, today):
 def check_overtakes(db, send=True, today=None):
     """Each total challenge under way that the rider here is in: a friend who was strictly behind and is now strictly ahead is sent, once,
     and the note of who we're ahead of brought up to date. Returns the titles sent. Does not commit."""
-    from services import goals, tz
+    from services import goals, news, tz
     today = today or tz.today()
     owner = _owner()
     seen = notes(db, 'ahead')
@@ -193,7 +200,7 @@ def check_overtakes(db, send=True, today=None):
                 body += f" {left} day{'s' if left != 1 else ''} left."
             out.append(title)
             if send and _on(c['riderId'], 'challenges'):
-                _send(title, body, '/challenges', c['riderId'], 'challenge')
+                news.tell(db, 'challenge', title, body, '/challenges', c['riderId'])
     forget(db, 'ahead', set(seen) - now)        # challenges over, left or gone
     return out
 
