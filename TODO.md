@@ -216,7 +216,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
   - [ ] Rank by moving time only. A route matched at ±12% could rank by speed instead; and a "fair" comparison could allow for the wind (`weatherWindRel` is shown but not used).
   - [ ] Pedal and e-bike rides of one commute are kept apart, like segment PRs. Offer to show both in one chart, told apart.
 
-- [ ] **Strava's moving time when it counted every stop.** (Details removed.)
 - [ ] **GPS drift in open-water swim best times.** Drift under 2.5 m/s (`CEILING_MPS`, `services/best_efforts.py`) still counts. The 7 open-water swims with GPS in the test data don't support a lower limit: down to 1.8 m/s no best 100 m changes, and 1.2 m/s, slower than the same swimmer's best 100 m in a pool, changes 5 of the 7. Look again with swims from a faster swimmer.
 
 ### Friends
