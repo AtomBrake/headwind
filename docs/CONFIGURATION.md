@@ -4,74 +4,133 @@
 
 ## Environment variables
 
-Set these in a `.env` file next to `docker-compose.yml` (Compose reads it automatically) or in your service environment.
+Set these variables in a `.env` file adjacent to `docker-compose.yml`, which Compose reads automatically. As an alternative, set them in the environment of your service.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `SECRET_KEY` | generated | Session signing key. If blank or a known placeholder, a random one is generated and stored in the data folder. |
-| `APP_USERNAME` | `admin` | The first login's username. The setup wizard replaces it with your own (from your name, or as you type it), kept in `.admin_login` with the password; set it here only to choose it before the first start, and the wizard offers it as it is. Unset, blank and `admin` are the same login. |
-| `APP_PASSWORD` | generated | Login password. If blank or a known placeholder, a random one is generated and printed once in the logs. A password changed in **Settings** is kept (as a hash, in `.admin_login`) across container recreation until you edit this value: then this one wins, which is the way back in if you forget yours. Headwind never writes it to `.env`. |
-| `APP_URL` | `http://localhost:5001` | The address others (and your phone) reach this instance at, used until one is saved under **Settings → Address and login**, which is the easier place to set it: no restart, and the setup wizard asks for it. |
-| `DATABASE_URL` | `/data/bike.db` (Docker) | Path to the SQLite database. |
-| `HEADWIND_IMPORT_DIR` | *(unset)* | A folder to import activity files from as they appear in it (see **Auto-import folder** under [Activities and import](FEATURES.md#activities-and-import)). In Docker, the path inside the container, such as `/import`. |
-| `RIDE_UPLOAD_TOKEN` | *(unset)* | Enables `POST /import/api/upload-ride` (authenticated by the `X-Upload-Token` header). Disabled when unset. |
-| `SESSION_COOKIE_SECURE` | `false` | Set to `true` when serving over HTTPS so the login cookie is never sent over plain HTTP. |
-| `TRUSTED_PROXIES` | private addresses | Where a reverse proxy may connect from for Headwind to believe its `X-Forwarded-*` headers: comma-separated addresses or networks (e.g. `203.0.113.7` or `10.8.0.0/24`), or `none`. Unset, any loopback or private address is trusted (a proxy on the same machine, LAN or Docker network, or a local tunnel), and the first forwarded request from a private address that isn't loopback is noted once in the log. Set it if your proxy reaches Headwind from a public address, or to your proxy's address to close the gap described under [Other reverse proxies](REMOTE-ACCESS.md#other-reverse-proxies). |
-| `HEADWIND_MQTT_PREFIX` / `HEADWIND_MQTT_NAME` | *(unset)* | The MQTT prefix (the start of every topic and entity id) and the Home Assistant device's name. Not needed: each Headwind picks its own prefix (see [Home Assistant / MQTT](INTEGRATIONS.md#home-assistant--mqtt)), and the device is named after it. Set, the prefix overrides the one in **Settings**. |
-| `HEADWIND_MQTT_NUTRITION` | `1` | `0` publishes only the ride sensors, not nutrition. |
-| `HEADWIND_ENV` | `./.env` | Point an instance at a different env file (useful for running two instances from one code folder). |
-| `WEB_WORKERS` | `2` | How many processes serve pages in Docker, each with 8 threads, so a slow page doesn't hold up the rest. Each takes about 120 MB of memory: `1` suits a machine short of it. The background work runs in a process of its own whatever this is. |
-| `PORT` | `5001` | Port for `python3 app.py`. |
-| `HEADWIND_DEBUG` | *(unset)* | `1` turns on Flask's debug mode for `python3 app.py`, listening on `127.0.0.1` only. |
-| `LOG_LEVEL` | `INFO` | How much goes in the log. `DEBUG` adds every page load and every call to Strava, Garmin, the weather, food lookup and the AI; use it while chasing a fault. |
-| `LOG_DIR` | `logs` beside the database (`./data/logs` in Docker) | Where the log files go (`headwind.log`, rotated at 5 MB, 5 kept). `off` keeps the log on the console only. |
-| `LOG_FORMAT` | text | `json` writes one JSON object per line, for a log collector. |
+| `SECRET_KEY` | generated | The key that signs sessions. If it is blank or a known placeholder, Headwind generates a random key and keeps it in the data folder. |
+| `APP_USERNAME` | `admin` | The username of the first login. The setup wizard replaces it with your own username, and keeps that in `.admin_login` with the password. Set it here only to select it before the first start. The wizard then offers it without changes. Not set, blank and `admin` are the same login. |
+| `APP_PASSWORD` | generated | The login password. If it is blank or a known placeholder, Headwind generates a random password and shows it one time in the logs. If you change the password in **Settings**, Headwind keeps it (as a hash, in `.admin_login`) when you recreate the container. If you then edit this value, the value here replaces it. Use this method if you forget your password. Headwind never writes the password to `.env`. |
+| `APP_URL` | `http://localhost:5001` | The address at which other people and your phone connect to this instance. Headwind uses it until you save an address under **Settings → Address and login**. It is easier to set the address there: the setup wizard asks for it, and a restart is not necessary. |
+| `DATABASE_URL` | `/data/bike.db` (Docker) | The path to the SQLite database. |
+| `HEADWIND_IMPORT_DIR` | *(unset)* | A folder from which Headwind imports activity files when they appear (see **Auto-import folder** under [Activities and import](FEATURES.md#activities-and-import)). In Docker, use the path in the container, such as `/import`. |
+| `RIDE_UPLOAD_TOKEN` | *(unset)* | Turns on `POST /import/api/upload-ride`, which the `X-Upload-Token` header authenticates. If it is not set, this endpoint is off. |
+| `SESSION_COOKIE_SECURE` | `false` | Set it to `true` when you use HTTPS. The browser then never sends the login cookie through plain HTTP. |
+| `TRUSTED_PROXIES` | private addresses | The addresses from which a reverse proxy can connect. Headwind accepts `X-Forwarded-*` headers only from these. See [Trusted proxies](#trusted-proxies). |
+| `HEADWIND_MQTT_PREFIX` / `HEADWIND_MQTT_NAME` | *(unset)* | The MQTT prefix (the start of each topic and entity id), and the name of the Home Assistant device. You do not usually need them. Each Headwind selects its own prefix (see [Home Assistant / MQTT](INTEGRATIONS.md#home-assistant--mqtt)), and the device name comes from it. If you set the prefix here, it replaces the prefix in **Settings**. |
+| `HEADWIND_MQTT_NUTRITION` | `1` | `0` publishes only the ride sensors, and not nutrition. |
+| `HEADWIND_ENV` | `./.env` | The path of a different env file. Use it to run two instances from one code folder. |
+| `WEB_WORKERS` | `2` | The number of processes that supply pages in Docker. Each process has 8 threads, so a slow page does not stop the others. Each process uses approximately 120 MB of memory. Use `1` on a machine with little memory. The background work always runs in a separate process. |
+| `PORT` | `5001` | The port for `python3 app.py`. |
+| `HEADWIND_DEBUG` | *(unset)* | `1` turns on the debug mode of Flask for `python3 app.py`, which then listens only on `127.0.0.1`. |
+| `LOG_LEVEL` | `INFO` | The quantity of detail in the log. `DEBUG` adds each page load, and each call to Strava, Garmin, the weather, the food lookup and the AI. Use it while you look for a fault. |
+| `LOG_DIR` | `logs` beside the database (`./data/logs` in Docker) | The folder for the log files. The file is `headwind.log`. Headwind starts a new file at 5 MB and keeps 5 old files. `off` sends the log only to the console. |
+| `LOG_FORMAT` | text | `json` writes one JSON object on each line, for a log collector. |
+
+### Trusted proxies
+
+`TRUSTED_PROXIES` is a list of addresses or networks with commas between them, for example `203.0.113.7` or `10.8.0.0/24`. It can also be `none`.
+
+If it is not set, Headwind trusts all loopback and private addresses. These include a proxy on the same machine, on your LAN or on the Docker network, and a local tunnel. The log records the first forwarded request from a private address that is not loopback, one time.
+
+Set it in these conditions:
+
+- Your proxy connects to Headwind from a public address.
+- You want to remove the risk that [Other reverse proxies](REMOTE-ACCESS.md#other-reverse-proxies) describes. Set it to the address of your proxy.
 
 ## Settings inside the app
 
-The Garmin sign-in, the MQTT broker, Home Assistant URL/token and mappings, AI provider/key/model, the optional map keys, where place names are looked up (**Place search**: OpenStreetMap's Nominatim, your own, or none), the ntfy topic for notifications, the **outside address** (what phones pair with, friends sync from and notification links open), coaching personality and goals, display units, home time zone, how this week and this month are counted, appearance (Auto, Light or Dark), which features are on ([Turning features off](#turning-features-off)), your login details, backups and the **calorie burn adjustment** (a percentage taken off every burn estimate as it is pulled in, kept reversible; see the changelog) are all configured under **Settings** — not in `.env`. It opens on a list of its pages, in four groups: **You** (display, features and sports, body and calories), **Connections** (phones, Garmin, Home Assistant, AI), **Activities** (maps and climbs, privacy and sharing) and **Server** (address and login, notifications and email, backup and export, updates, status and logs). **Find a setting** goes to any of them by its name or a word for it. Calorie and macro goals live under **Nutrition → Goals**, and friend-sync is under **Friends → Auto-Sync**.
+You set all other options under **Settings**, and not in `.env`. The page opens with a list of its pages, in four groups:
+
+- **You**: display, features and sports, body and calories.
+- **Connections**: phones, Garmin, Home Assistant, AI.
+- **Activities**: maps and climbs, privacy and sharing.
+- **Server**: address and login, notifications and email, backup and export, updates, status and logs.
+
+**Find a setting** finds each setting by its name or by a related word. The settings include:
+
+- the Garmin sign-in
+- the MQTT broker, and the URL, token and mappings of Home Assistant
+- the AI provider, key and model
+- the optional map keys
+- **Place search**, which sets where Headwind finds place names: the Nominatim server of OpenStreetMap, your own server, or none
+- the ntfy topic for notifications
+- the **outside address**: phones pair with it, friends sync from it, and notification links open it
+- the coaching personality and goals
+- display units, the home time zone, and how Headwind counts this week and this month
+- the appearance (Auto, Light or Dark)
+- the features that are on ([Turning features off](#turning-features-off))
+- your login details and backups
+- the **calorie burn adjustment**: a percentage that Headwind subtracts from each burn estimate when it arrives. You can reverse it (see the changelog).
+
+The calorie and macro goals are under **Nutrition → Goals**. The friend sync is under **Friends → Auto-Sync**.
 
 ## Turning features off
 
-Not everyone wants the food diary or the bike maintenance. **Settings → Features and sports** turns off the parts you don't use:
+If you do not use a feature, for example the food diary or the bike maintenance, turn it off in **Settings → Features and sports**:
 
-| Switch | What goes |
+| Switch | What goes off |
 |---|---|
-| **Health** | Nutrition, Steps, Weight and Recovery together, and the Health heading in the sidebar. It overrides the four below without changing them, so turning Health back on brings back the same choices. |
-| &nbsp;&nbsp;**Nutrition** | The food diary, water and the calorie goals, and the **Settings → Body and calories** profile that the goals are worked out from. |
-| &nbsp;&nbsp;**Steps** | The Steps page. With Steps off and Nutrition on, the calorie goals count your exercise allowance only, not your step goal. |
-| &nbsp;&nbsp;**Weight** | The Weight page and its backfill page. Nutrition still takes weigh-ins for its goals while it's on. |
-| &nbsp;&nbsp;**Recovery** | The Recovery page, the dashboard's **Recovery Today** card, and the AI coach's recovery notes. |
-| **Gear** | Bikes, shoes and other kit, and picking them on an activity. Activities keep the bike they had. |
-| &nbsp;&nbsp;**Gear maintenance** | The parts, wear and service log on a bike, kit's replace-at distance, the dashboard's due list and the alerts. Bikes, kit and their distances stay. |
-| **Segments** | Segments and leaderboards, an activity's efforts, and segments in the AI coach's notes. |
+| **Health** | Nutrition, Steps, Weight and Recovery together, and the Health heading in the sidebar. This switch does not change the four switches below. When you turn Health on again, they have the same values as before. |
+| &nbsp;&nbsp;**Nutrition** | The food diary, water and the calorie goals. Also the **Settings → Body and calories** profile, from which Headwind calculates the goals. |
+| &nbsp;&nbsp;**Steps** | The Steps page. If Steps is off and Nutrition is on, the calorie goals count only your exercise allowance, and not your step goal. |
+| &nbsp;&nbsp;**Weight** | The Weight page and its backfill page. While Nutrition is on, it continues to use weigh-ins for its goals. |
+| &nbsp;&nbsp;**Recovery** | The Recovery page, the **Recovery Today** card on the dashboard, and the recovery notes of the AI coach. |
+| **Gear** | Bikes, shoes and other kit, and their selection on an activity. Activities keep the bike that they had. |
+| &nbsp;&nbsp;**Gear maintenance** | The parts, wear and service log on a bike, the replace-at distance of kit, the due list on the dashboard, and the alerts. Bikes, kit and their distances stay. |
+| **Segments** | Segments and leaderboards, the efforts of an activity, and segments in the notes of the AI coach. |
 | **Routes** | Saved routes, and **Save as route** on an activity. |
 | **Heatmap** | The heatmap. |
 | **Goals** | Your weekly, monthly and yearly goals, and their card on the dashboard. |
-| **Challenges** | The Challenges page and the races on the dashboard's Goals card. Your friends' races still keep you in them while it's off, so they're up to date when you turn it back on. Turned off for you if you'd turned Goals off before it had a switch of its own. |
-| **AI coach** | The coaching notes on an activity, and the analysis of new activities as they arrive. |
-| **Friends** | The Friends page and friends' activities, the automatic sync, and the feed your friends' Headwinds read from yours (they get an error until it's back on). |
-| **Live tracking** | Starting live tracking links from the phone, and the contacts they're emailed to, with their safety alerts. A link already running carries on until it ends. |
-| **Roughness**, **Route planner** | The road roughness map and the route planner (not in the sidebar yet, but at `/roughness` and `/planner`). |
+| **Challenges** | The Challenges page, and the races on the Goals card of the dashboard. You stay in the races of your friends while this switch is off, so they are up to date when you turn it on again. If you turned Goals off before Challenges had its own switch, Challenges is also off. |
+| **AI coach** | The coaching notes on an activity, and the analysis of new activities when they arrive. |
+| **Friends** | The Friends page, the activities of friends, and the automatic sync. Also the feed that the Headwinds of your friends read from yours: they get an error until you turn Friends on again. |
+| **Live tracking** | The start of live tracking links from the phone, and the contacts who get them by email, with their safety alerts. A link that is already on continues until it ends. |
+| **Roughness**, **Route planner** | The road roughness map and the route planner. They are not in the sidebar yet, but they are at `/roughness` and `/planner`. |
 
-A feature you turn off leaves the sidebar and the dashboard, and its pages say it's turned off in Settings. Its work in the background stops too: the Garmin sync stops reading the daily health figures once Recovery, Steps and Nutrition are all off, and the weigh-ins once Weight and Nutrition are; the part alerts, the AI coach's analysis of new activities and the friends' sync stop; and its Home Assistant entities are removed. Nothing is deleted. Turn a feature back on and its data, pages and entities are back as they were.
+When you turn a feature off, it goes from the sidebar and the dashboard. Its pages tell you that it is off in Settings. Its background work also stops:
 
-The iPhone and Watch apps follow the same switches, read from `GET /api/v1/ping` (`features_off`) when the app opens or comes back to the front. With **Nutrition** off the Today screen has no calories, macros, water or food diary (its tab icon is a sun rather than a knife and fork), and with **Steps** off no Steps card; **Live tracking** off takes the live location switch off the Record screen and the Watch, and the live tracking section out of Settings; **Friends** off takes the Friends section out of Settings and the Whose picker off Activities; **Gear** off takes the bike picker off the Record screen and the Watch; and the Apple Health switches show only the figures for a feature that's on (workouts always). A figure already being sent from Apple Health keeps going up while its feature is off, so its page is up to date when you turn it back on, unless Steps, Weight, Recovery and Nutrition are all off. The API endpoints of a feature that's off answer `403` with `feature_off` naming it.
+- The Garmin sync stops reading the daily health figures when Recovery, Steps and Nutrition are all off.
+- The Garmin sync stops reading the weigh-ins when Weight and Nutrition are both off.
+- The part alerts, the AI analysis of new activities and the friend sync stop with their features.
+- Headwind removes the Home Assistant entities of the feature.
+
+Headwind deletes no data. When you turn the feature on again, its data, pages and entities come back without changes.
+
+**The iPhone and Watch apps** use the same switches. The app reads them from `GET /api/v1/ping` (`features_off`) when it opens or comes back to the front.
+
+| Feature that is off | Effect in the apps |
+|---|---|
+| **Nutrition** | The Today screen has no calories, macros, water or food diary. Its tab icon is a sun, not a knife and fork. |
+| **Steps** | The Today screen has no Steps card. |
+| **Live tracking** | The Record screen and the Watch have no live location switch. Settings has no live tracking section. |
+| **Friends** | Settings has no Friends section. Activities has no Whose picker. |
+| **Gear** | The Record screen and the Watch have no bike picker. |
+
+The Apple Health switches show only the figures for features that are on. The switch for workouts always shows. If the app already sends a figure from Apple Health, it continues to send it while the feature is off. The page is then up to date when you turn the feature on again. The app stops only if Steps, Weight, Recovery and Nutrition are all off.
+
+If a feature is off, its API endpoints answer `403`, with the name of the feature in `feature_off`.
 
 ## Data and volumes
 
 | Path (in the container) | Contents |
 |---|---|
-| `/data/bike.db` | The SQLite database (WAL mode) — rides, food, weight, settings. Keys, passwords and tokens you enter (AI, MQTT, Home Assistant, friends' feed tokens, the Garmin email) are stored encrypted. |
+| `/data/bike.db` | The SQLite database (WAL mode): rides, food, weight and settings. Headwind encrypts the keys, passwords and tokens that you enter (AI, MQTT, Home Assistant, the feed tokens of friends, the Garmin email). |
 | `/data/avatars/` | Profile photos. |
-| `/data/foodimg/` | Food photos fetched or uploaded. |
-| `/data/bikeimg/` | Bike, shoe and other gear photos. |
-| `/data/rideimg/` | Photos added to activities (or brought in from a Strava export), and videos from a Strava export. |
-| `/data/strava_exports/` | The latest Strava export imported, kept for **Import again**. Not in backups. |
-| `/data/logs/` | `headwind.log` and its rotated copies. |
-| `/data/.secret_key`, `/data/.admin_login` | The generated session key, and the login: username, a scrypt hash of the password, and a scrypt hash of the environment's credentials it was saved under (mode 600). |
-| `/data/prepared-downloads/` | A backup or a copy for troubleshooting while it's waiting to be downloaded (a day at most). Emptied at every start. Not in backups. |
-| `/data/.secrets_key` | The key those saved secrets, and the Garmin token file, are encrypted with (mode 600). Not in backups unless you tick **Include the secrets key**: otherwise keep a copy to move to another server with them. |
-| `/app/.garmin_tokens/` | Garmin login tokens (so MFA isn't needed every sync), encrypted with `.secrets_key`: a copy of this folder without the data folder doesn't sign anyone in. |
+| `/data/foodimg/` | Food photos that Headwind downloaded or you uploaded. |
+| `/data/bikeimg/` | Photos of bikes, shoes and other gear. |
+| `/data/rideimg/` | Photos that you added to activities or that came from a Strava export, and videos from a Strava export. |
+| `/data/strava_exports/` | The latest Strava export that you imported, for **Import again**. It is not in backups. |
+| `/data/logs/` | `headwind.log` and its older copies. |
+| `/data/.secret_key`, `/data/.admin_login` | The generated session key, and the login (mode 600). The login has the username, a scrypt hash of the password, and a scrypt hash of the environment credentials at the time of the save. |
+| `/data/prepared-downloads/` | A backup, or a copy for troubleshooting, that you can download (for a maximum of one day). Headwind empties this folder at each start. It is not in backups. |
+| `/data/.secrets_key` | The key that encrypts the saved secrets and the Garmin token file (mode 600). It is not in backups, unless you select **Include the secrets key**. If you do not include it, keep a copy, so that you can move the secrets to a different server. |
+| `/app/.garmin_tokens/` | The Garmin login tokens, so that Garmin does not ask for MFA at each sync. `.secrets_key` encrypts them. A copy of this folder without the data folder cannot sign in. |
 
-To use an auto-import folder in Docker, mount it and name it in the environment, for example `- /path/to/Dropbox/Apps/WahooFitness:/import` under `volumes:` and `HEADWIND_IMPORT_DIR=/import`. The container runs as user 1000, which needs write access to the folder to move each file into `imported/` or `failed/`. Without it the files stay where they are, and Headwind remembers which it has read so each is imported once.
+To use an auto-import folder in Docker:
+
+1. Mount the folder. For example, add `- /path/to/Dropbox/Apps/WahooFitness:/import` under `volumes:`.
+2. Set `HEADWIND_IMPORT_DIR=/import` in the environment.
+3. Give user 1000 write permission to the folder. The container runs as this user, and moves each file into `imported/` or `failed/`.
+
+Without write permission, the files stay where they are. Headwind remembers which files it read, so it imports each file only one time.
