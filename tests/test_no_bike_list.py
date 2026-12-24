@@ -49,7 +49,7 @@ def client(tmp_path, monkeypatch):
 
 
 def _listed(client, query):
-    """The activities drawn with the page (the open month), and the page."""
+    """The activities listed, and the page."""
     html = client.get(f'/activities?{query}').get_data(as_text=True)
     return set(re.findall(r'data-pick="([^"]+)"', html)), html
 
@@ -70,30 +70,29 @@ def test_the_gear_note_counts_every_sport_and_links_to_each_type(client):
     assert _listed(client, run.split('?', 1)[1])[0] == {'run'}, "a type's link: that sport alone"
 
 
-def test_the_no_bike_list_is_the_history_tree_and_each_ride_drops_off_once_it_has_a_bike(client):
+def test_the_no_bike_list_has_every_year_and_each_ride_drops_off_once_it_has_a_bike(client):
     ids, html = _listed(client, 'gear=bike-none')
-    assert ids == {'road_am', 'mtb_pm'}, 'the newest month with any opens, with both of the day\'s bikeless rides; not the ridden one or the run'
-    assert 'data-history-from="2025-01-01"' in html, 'older months are fetched when opened, a month at a time'
-    assert html.count('action="/gear/ride/') == 2, 'a bike picker on each row'
+    assert ids == {'road_am', 'mtb_pm', 'old_ride'}, 'every bikeless ride, whatever its year; not the ridden one or the run'
+    assert html.count('action="/gear/ride/') == 3, 'a bike picker on each row'
     back = re.search(r'name="back" value="([^"]+)"', html).group(1).replace('&amp;', '&')
     assert back.startswith('/activities?') and 'gear=bike-none' in back
 
     r = client.post('/gear/ride/mtb_pm/bike', data={'bike': client.ids['road'] + 1, 'back': back})
     assert r.status_code == 302 and r.headers['Location'].endswith(back), 'back to the list, not the ride'
-    assert _listed(client, 'gear=bike-none')[0] == {'road_am'}
+    assert _listed(client, 'gear=bike-none')[0] == {'road_am', 'old_ride'}
     assert _gear_note(client)[0] == '3'
 
 
-def test_a_month_fetched_later_keeps_the_gear_filter_and_its_pickers(client):
-    html = client.get('/dashboard/history?gear=bike-none&from=2025-01-01&to=2025-01-31&list=/activities').get_data(as_text=True)
+def test_a_month_the_dashboard_fetches_later_keeps_the_gear_filter_and_its_pickers(client):
+    html = client.get('/dashboard/history?gear=bike-none&from=2025-01-01&to=2025-01-31').get_data(as_text=True)
     assert set(re.findall(r'data-pick="([^"]+)"', html)) == {'old_ride'}
-    assert 'action="/gear/ride/old_ride/bike"' in html and 'value="/activities?gear=bike-none"' in html
+    assert 'action="/gear/ride/old_ride/bike"' in html and 'value="/dashboard?gear=bike-none"' in html
     assert 'gear=bike-none' in re.search(r'class="dash-link"[^>]*|href="([^"]+)" class="dash-link"', html).group(0), 'the day link keeps it too'
 
 
 def test_every_sport_with_no_gear_and_a_count_per_type(client):
     ids, html = _listed(client, 'gear=none')
-    assert ids == {'road_am', 'mtb_pm', 'run'}
+    assert ids == {'road_am', 'mtb_pm', 'run', 'old_ride'}
     assert 'action="/gear/ride/road_am/bike"' in html and 'action="/gear/activity/run/kit"' in html, 'a bike for a ride, shoes for a run'
     chips = re.findall(r'class="sport-only( active)?" href="([^"]+)">([^<]+)<', html)
     assert [c[2].split()[-1] for c in chips] == ['4', '2', '1', '1'], 'Every sport, then each type, most first'
@@ -157,7 +156,7 @@ def test_only_sports_with_gear_count_as_having_none(client):
         db = database.get_db()
         kit.set_defaults(db, client.ids['shoes'], ['Run', 'Trail Run'])
         db.commit()
-    assert _listed(client, 'gear=none')[0] == {'road_am', 'mtb_pm', 'run', 'hike', 'trail'}, 'a default for a sport counts it in'
+    assert _listed(client, 'gear=none')[0] == {'road_am', 'mtb_pm', 'run', 'hike', 'trail', 'old_ride'}, 'a default for a sport counts it in'
 
 
 def test_retired_gear_can_still_be_picked_for_an_old_activity(client):

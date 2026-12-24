@@ -1,4 +1,5 @@
 """Every list of activities draws the same row (templates/_activity_row.html): sport icon, name, date, distance, time, and speed or pace by sport.
+The Activities page has the same figures in a table (templates/_activity_table.html).
 Full app, throwaway DB."""
 import re
 from datetime import date, timedelta
@@ -52,9 +53,7 @@ RATES = {'ride1': '18.6 mph', 'run1': '8:03 /mi', 'walk1': '19:19 /mi'}      # 3
 
 @pytest.mark.parametrize('page, ids', [
     ('/dashboard', {'ride1', 'run1', 'walk1'}),
-    ('/activities', {'ride1', 'run1', 'walk1'}),
-    ('/activities?q=r', {'ride1', 'run1'}),
-    ('/activities?skip=Ride', {'run1', 'walk1'}),
+    ('/dashboard?q=r', {'ride1', 'run1'}),
     ('/gear/bike/1', {'ride1'}),
     ('/gear/kit/1', {'run1'}),
     ('/athletes/1', {'ride1', 'run1', 'walk1'}),     # the profile's recent activities: every sport
@@ -65,3 +64,18 @@ def test_every_list_shows_the_same_row_with_speed_or_pace_by_sport(client, page,
     for aid in ids:
         assert RATES[aid] in rows[aid], (page, aid, rows[aid])
         assert re.search(r'\d+(\.\d)? mi · ', rows[aid])                # distance, then time
+
+
+@pytest.mark.parametrize('page, ids', [
+    ('/activities', {'ride1', 'run1', 'walk1'}),
+    ('/activities?q=r', {'ride1', 'run1'}),
+    ('/activities?skip=Ride', {'run1', 'walk1'}),
+])
+def test_the_activities_table_has_the_same_figures(client, page, ids):
+    html = client.get(page).get_data(as_text=True)
+    rows = {aid: [re.sub(r'<[^>]+>', '', c).strip() for c in re.findall(r'<td class="num">(.*?)</td>', row, re.S)]
+            for aid, row in re.findall(r'<tr data-pick="([^"]+)"[^>]*>(.*?)</tr>', html, re.S)}
+    assert set(rows) == ids
+    for aid in ids:
+        dist, secs, rate, climb = rows[aid]
+        assert dist.endswith(' mi') and secs and rate == RATES[aid] and climb.endswith(' ft'), (page, aid, rows[aid])

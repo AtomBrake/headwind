@@ -111,7 +111,7 @@ def test_a_search_and_its_totals_cover_the_friends_together(client):
 
 
 def test_a_month_opened_later_is_the_friends_too(client):
-    page = client.get('/dashboard/history?rider=friends&from=2026-10-01&to=2026-10-31&list=/activities').get_data(as_text=True)
+    page = client.get('/dashboard/history?rider=friends&from=2026-10-01&to=2026-10-31').get_data(as_text=True)
     assert listed(page) == ['s2', 's1', 'a1']
 
 
@@ -132,7 +132,7 @@ def add_dated(client, aid, rider, utc, local):
 
 
 @pytest.mark.parametrize('path', ['/dashboard?rider=friends', '/activities?rider=friends', '/activities?rider=2', '/activities?rider=friends&q=Act',
-                                  '/dashboard/history?rider=friends&from=2026-10-01&to=2106-12-31&list=/activities'])
+                                  '/dashboard/history?rider=friends&from=2026-10-01&to=2106-12-31'])
 def test_a_friends_start_that_hasnt_happened_isnt_listed(client, path):
     """Sam's instance is on a version that still sends one: a device clock reset to 1970 gave it 2106, and it would top the list (and be the month
     the history tree opens) until then. Off the lists, but it opens on its own."""

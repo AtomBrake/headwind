@@ -74,7 +74,7 @@ def test_each_filter(client, query, ids):
 @pytest.mark.parametrize('sort, first', [('distance', ['garmin_1', 'imp_zw', 'man_x']), ('climb', ['garmin_1', 'imp_zw', '12345']),
                                          ('time', ['garmin_1', 'wk_walk', 'imp_zw']), ('oldest', ['garmin_1', '12345', 'imp_zw']),
                                          ('speed', ['imp_zw', 'garmin_1', 'man_x'])])
-def test_the_list_in_another_order_is_flat(client, sort, first):
+def test_the_list_in_another_order(client, sort, first):
     html = client.get(f'/activities?sort={sort}').get_data(as_text=True)
     assert 'tree-year' not in html and '6 results' in html
     assert re.findall(r'<a href="/activities/(\w+)">', html)[:3] == first
@@ -99,10 +99,110 @@ def test_links_keep_the_filters_and_clear_drops_them(client):
     clear = re.search(r'href="([^"]*)" class="btn btn-secondary btn-sm">&times; Clear', html).group(1)
     assert 'power' not in clear and 'sort' not in clear
     plain = client.get('/activities').get_data(as_text=True)
-    assert '<details class="more-filters">' in plain and 'tree-year' in plain
+    assert '<details class="more-filters">' in plain
+
+
+def test_the_activities_page_is_one_table_of_every_year_a_page_at_a_time(client, monkeypatch):
+    with client.application.app_context():
+        db = database.get_db()
+        db.execute("UPDATE Activity SET startDateLocal='2019-03-02T08:00:00' WHERE id='12345'")
+        db.commit()
+    html = client.get('/activities').get_data(as_text=True)
+    ids = re.findall(r'<a href="/activities/(\w+)">', html)
+    assert set(ids) == {a[0] for a in ACTS} and ids[-1] == '12345', 'every year together, with nothing to open, newest first'
+    assert 'act-table' in html and 'tree-year' not in html and '6 activities' in html and '&times; Clear' not in html
+    monkeypatch.setattr(activity_filters, 'PAGE', 2)
+    last = client.get('/activities?page=99').get_data(as_text=True)
+    assert 'page 3 of 3' in last and re.findall(r'<a href="/activities/(\w+)">', last)[-1] == '12345', 'past the end: the last page'
+    assert 'tree-year' in client.get('/dashboard').get_data(as_text=True), 'the dashboard keeps its history tree'
+
+
+def test_the_tables_headings_sort_the_whole_list_and_turn_it_round(client):
+    def heading(html, label):
+        th, href = re.search(r'<th([^>]*)><a class="th-sort" href="([^"]+)">' + label, html).groups()
+        return th, href.replace('&amp;', '&').split('#')[0]
+    html = client.get('/activities?hr=1').get_data(as_text=True)
+    assert 'aria-sort="descending"' in heading(html, 'Date')[0] and 'sort=oldest' in heading(html, 'Date')[1]
+    th, href = heading(html, 'Distance')
+    assert 'aria-sort' not in th and 'sort=distance' in href and 'hr=1' in href
+    html = client.get(href).get_data(as_text=True)
+    down = re.findall(r'<a href="/activities/(\w+)">', html)
+    th, href = heading(html, 'Distance')
+    assert 'aria-sort="descending"' in th and 'sort=distance-asc' in href
+    assert '<details class="more-filters" open>' in html, 'hr=1 is on'
+    html = client.get(href).get_data(as_text=True)
+    assert 'aria-sort="ascending"' in heading(html, 'Distance')[0]
+    assert set(re.findall(r'<a href="/activities/(\w+)">', html)) == set(down)
+    assert '<details class="more-filters">' in client.get('/activities?sort=distance').get_data(as_text=True), "a heading's sort doesn't open them"
+
+
+def test_smallest_first_puts_the_ones_with_none_last(client):
+    with client.application.app_context():
+        db = database.get_db()
+        db.execute("UPDATE Activity SET distance=NULL WHERE id='wk_walk'")
+        db.execute("UPDATE Activity SET distance=0 WHERE id='man_x'")
+        db.execute("UPDATE Activity SET distance=5 WHERE id='wk_conv'")
+        db.commit()
+    ids = _ids(client, 'sort=distance-asc')
+    assert ids[0] == 'wk_conv' and set(ids[-2:]) == {'wk_walk', 'man_x'}
+
+
+@pytest.mark.parametrize('page, pages, numbers', [(1, 1, [1]), (1, 35, [1, 2, 3, None, 35]), (4, 35, [1, 2, 3, 4, 5, 6, None, 35]),
+                                                  (20, 35, [1, None, 18, 19, 20, 21, 22, None, 35]), (35, 35, [1, None, 33, 34, 35])])
+def test_page_numbers(page, pages, numbers):
+    from routes.dashboard import _page_numbers
+    assert _page_numbers(page, pages) == numbers
 
 
 def test_the_dashboard_list_and_totals_follow_them(client):
     html = client.get('/dashboard?power=1').get_data(as_text=True)
     assert set(re.findall(r'<a href="/activities/(\w+)">', html)) == {'garmin_1', 'imp_zw'}
     assert re.search(r'>2h 30m</div>\s*<div class="m-label">Total Time', html)      # 1:30 + 1:00 with power, not every activity's time
+
+
+def test_how_many_to_a_page_is_chosen_and_remembered(client):
+    with client.application.app_context():
+        db = database.get_db()
+        for i in range(120):
+            db.execute("INSERT INTO Activity (id, name, riderId, sportType, type, startDateLocal, distance, movingTime) "
+                       "VALUES (?, 'Lap', 1, 'Run', 'Run', ?, 5000, 1500)", [f'lap{i}', f'2020-01-01T08:{i // 60:02d}:{i % 60:02d}'])
+        db.commit()
+    count = lambda html: html.count('<tr data-pick=')
+    get = lambda url: client.get(url).get_data(as_text=True)
+    html = get('/activities?q=Lap&sort=time')
+    assert count(html) == 100 and '<option value="100" selected>' in html, '100 until one is chosen'
+    form = re.search(r'<form[^>]*class="per-page">.*?</form>', html, re.S).group(0)
+    assert re.findall(r'<option value="(\w+)"', form) == ['25', '50', '100', '250', 'all']
+    assert 'name="q" value="Lap"' in form and 'name="sort" value="time"' in form and 'name="page"' not in form, 'the filters kept, from page 1'
+    html = get('/activities?q=Lap&per=25')
+    assert count(html) == 25 and 'page 1 of 5' in html
+    assert count(get('/activities?q=Lap&page=5')) == 20, 'remembered, with nothing in the link'
+    html = get('/activities?per=all')
+    assert count(html) == 126 and 'class="pager"' not in html and '<option value="all" selected>' in html
+    assert count(get('/activities?per=7')) == 126, "not one of the choices: what was chosen stays"
+    assert 'class="per-page"' not in get('/activities?hr=1'), 'a short list has nothing to choose'
+
+
+def test_the_columns_shown_are_chosen_and_remembered(client):
+    get = lambda url: client.get(url).get_data(as_text=True)
+    heads = lambda html: re.findall(r'class="th-sort" href="[^"]+">([^<]+)<', html)
+    ticked = lambda html: re.findall(r'name="cols" value="(\w+)" checked', html)
+    html = get('/activities?hr=1')
+    assert heads(html) == ['Date', 'Distance', 'Time', 'Speed', 'Climb'] and ticked(html) == ['date', 'distance', 'time', 'speed', 'climb']
+    menu = re.search(r'<form[^>]*class="col-menu-list">.*?</form>', html, re.S).group(0)
+    assert 'name="hr" value="1"' in menu and 'name="cols" value=""' in menu, 'the filters kept, and none ticked still sent'
+    html = get('/activities?cols=&cols=power&cols=date&cols=hr&cols=nonsense')
+    assert heads(html) == ['Date', 'Heart rate', 'Power'], "the table's order, not the address's"
+    row = re.search(r'<tr data-pick="garmin_1".*?</tr>', html, re.S).group(0)
+    assert re.search(r'<td class="num">\d+ bpm</td>', row) and re.search(r'<td class="num">\d+ W</td>', row)
+    assert heads(get('/activities?sort=distance')) == ['Date', 'Heart rate', 'Power'], 'remembered, with nothing in the link'
+    html = get('/activities?cols=')
+    assert heads(html) == [] and 'href="/activities/garmin_1"' in html, 'only the names'
+
+
+@pytest.mark.parametrize('key, col', [('hr', 'averageHeartrate'), ('power', 'averageWatts')])
+def test_heart_rate_and_power_sort_with_the_ones_with_none_last(client, key, col):
+    with client.application.app_context():
+        val = {r[0]: r[1] or 0 for r in database.get_db().execute(f'SELECT id, {col} FROM Activity')}
+    down, up = [val[i] for i in _ids(client, f'sort={key}')], [val[i] for i in _ids(client, f'sort={key}-asc')]
+    assert down == sorted(down, reverse=True) and up == sorted(v for v in up if v) + [0] * up.count(0)

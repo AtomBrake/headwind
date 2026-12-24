@@ -140,7 +140,7 @@ Inside a card that already exists, drop `card`.
 
 ## Lists of activities
 
-Every list of activities (dashboard, Activities, a bike's, kit's or rider's page) draws its rows with the one macro in `templates/_activity_row.html`: sport icon, name, then date, distance, time, speed or pace by sport, and the climb where the sport has one.
+Every list of activities but the Activities page (dashboard, a bike's, kit's or rider's page) draws its rows with the one macro in `templates/_activity_row.html`: sport icon, name, then date, distance, time, speed or pace by sport, and the climb where the sport has one.
 
 ```jinja
 {% from '_activity_row.html' import activity_row %}
@@ -151,7 +151,7 @@ Every list of activities (dashboard, Activities, a bike's, kit's or rider's page
 - `date=false` where a day heading already gives the date; `more=[…]` adds figures to the second line (kcal, steps).
 - `{% call activity_row(a) %}…{% endcall %}` puts controls at the end of the row, above the link. They hide while the Select bar is on.
 - `gear_row(a, pickers, back)` (same file) is a row with a bike or kit picker at the end, for the "no gear" list; `a.isRide` picks which.
-- Don't put activities in a table.
+- The Activities page is the one place activities are in a table (`templates/_activity_table.html`): every year's, a page at a time (`per=`), with the columns picked (`cols=`), both remembered in the session. Its headings are links that sort the whole list on the server (`COLUMNS` and `SORTS` in `services/activity_filters.py`), so it isn't a `.sortable`, which would only sort the page shown. The tags, faces and gear picker are the row's own macros (`act_tags`, `act_faces`, `gear_picker`). Anywhere else, use the row.
 
 ## What a check found
 

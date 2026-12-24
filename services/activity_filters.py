@@ -1,8 +1,8 @@
 """More filters for the activity lists (routes/dashboard._activity_list), beside the name, dates, distance, gear and sports: what an activity has
 (power, heart rate, cadence, a GPS track), indoors or out, its Zwift world, where it came from, uplift days, climbs checked against the map, who it was done with,
 and the order of the list. All from the URL (power=1, hr=0, gps=1, place=indoor, world=watopia, source=garmin, uplift=yes, with=any, with=none, with=2, check=uplift, check=looks_wrong&why=speed, check=sport&why=garmin, check=auto&why=distance, climb=map, sort=distance,
-page=2), so a filtered list can be bookmarked and linked. With any of them on, the list is one flat,
-paged list rather than the history tree of years and months, which only ever runs newest first."""
+page=2), so a filtered list can be bookmarked and linked. The Activities page is always one flat, paged table; on the dashboard, any of them
+turns the history tree of years and months, which only ever runs newest first, into a flat, paged list."""
 from services import checks, sanity, sports, together, tracks, zwift
 from services.checks import auto
 from services.sport_filter import speed_sql
@@ -50,13 +50,35 @@ def _source(key):
 WHY = {'looks_wrong': tuple((key, label, _why(key)) for key, _, label in sanity.GROUPS),
        'sport': tuple((key, label, _source(key)) for key, label in checks.kind('sport').WHY),
        'auto': tuple((k, checks.kind(k).LIST_LABEL, checks.status_sql('a', (checks.AUTO,), k)) for k in auto.KINDS)}
+_CLIMBED = sports.climb_sql('a.totalElevationGain', 'a.sportType')
+
+
+def _smallest(value):
+    """ORDER BY for the smallest of value first, the activities with none of it (a yoga session's distance) last."""
+    return f'COALESCE({value}, 0) <= 0, {value}, a.startDateLocal DESC'
+
+
 SORTS = (('newest', 'Newest first', 'a.startDateLocal DESC'),
          ('oldest', 'Oldest first', 'a.startDateLocal'),
-         ('distance', 'Distance', 'a.distance DESC, a.startDateLocal DESC'),
-         ('time', 'Moving time', 'a.movingTime DESC, a.startDateLocal DESC'),
-         ('climb', 'Climbing', f"{sports.climb_sql('a.totalElevationGain', 'a.sportType')} DESC, a.startDateLocal DESC"),
-         ('speed', 'Speed', f"{speed_sql('a.')} IS NULL, {speed_sql('a.')} DESC, a.startDateLocal DESC"))
+         ('distance', 'Longest distance', 'a.distance DESC, a.startDateLocal DESC'),
+         ('distance-asc', 'Shortest distance', _smallest('a.distance')),
+         ('time', 'Longest time', 'a.movingTime DESC, a.startDateLocal DESC'),
+         ('time-asc', 'Shortest time', _smallest('a.movingTime')),
+         ('climb', 'Most climbing', f"{_CLIMBED} DESC, a.startDateLocal DESC"),
+         ('climb-asc', 'Least climbing', _smallest(_CLIMBED)),
+         ('speed', 'Fastest', f"{speed_sql('a.')} IS NULL, {speed_sql('a.')} DESC, a.startDateLocal DESC"),
+         ('speed-asc', 'Slowest', _smallest(speed_sql('a.'))),
+         ('hr', 'Highest heart rate', 'COALESCE(a.averageHeartrate, 0) DESC, a.startDateLocal DESC'),
+         ('hr-asc', 'Lowest heart rate', _smallest('a.averageHeartrate')),
+         ('power', 'Most power', 'COALESCE(a.averageWatts, 0) DESC, a.startDateLocal DESC'),
+         ('power-asc', 'Least power', _smallest('a.averageWatts')))
+# The Activities table's columns after the name (templates/_activity_table.html): (key, label, the order the first click on its heading gives, the
+# other way, shown until the athlete picks their own with cols=)
+COLUMNS = (('date', 'Date', 'newest', 'oldest', True), ('distance', 'Distance', 'distance', 'distance-asc', True),
+           ('time', 'Time', 'time', 'time-asc', True), ('speed', 'Speed', 'speed', 'speed-asc', True), ('climb', 'Climb', 'climb', 'climb-asc', True),
+           ('hr', 'Heart rate', 'hr', 'hr-asc', False), ('power', 'Power', 'power', 'power-asc', False))
 PAGE = 100
+PER_PAGE = ('25', '50', '100', '250', 'all')     # the Activities table's choices of how many to a page (per=)
 # The filters' old names, from links and bookmarks made before they moved onto services/checks: {(arg, value): (arg, value)}, sent on by the
 # lists (routes/dashboard._old_filter)
 OLD_ARGS = {('climb', 'check'): ('check', 'climb'), ('uplift', 'maybe'): ('check', 'uplift')}

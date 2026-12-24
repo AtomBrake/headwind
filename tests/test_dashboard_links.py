@@ -84,7 +84,7 @@ def test_calendar_weeks_from_sunday_give_sunday_to_saturday_bars(client):
 
 def _listed(html):
     """The activities in the activity list (templates/_activity_list.html), not the dashboard's Recent Activities above it."""
-    return set(re.findall(r'<div class="act-row" data-pick="([^"]+)"', html[html.index('id="ride-history"'):]))
+    return set(re.findall(r'<(?:div class="act-row"|tr) data-pick="([^"]+)"', html[html.index('id="ride-history"'):]))
 
 
 def test_week_link_lists_exactly_that_week(client):
@@ -188,17 +188,11 @@ def test_activities_page_lists_every_sport_and_keeps_its_links(client):
     html = client.get('/activities').get_data(as_text=True)
     assert 'class="nav-item active"' in html and '4 activities' in html
     listed = _listed(html)
-    assert {'walk', 'good'} <= listed                       # the newest month's rides and walk together (last month's on the 1st)
-    assert 'action="/activities"' in html and 'tree-list-link" href="/activities?' in html
+    assert {'walk', 'good', 'old'} <= listed                # rides and walk together, the one from 400 days ago too
+    assert 'action="/activities"' in html
 
     html = client.get('/activities?skip=Walk&q=go').get_data(as_text=True)
     assert _listed(html) == {'good'}
-
-    month = (date.today() - timedelta(days=1)).replace(day=1)        # the walk's month
-    days = client.get(f"/dashboard/history?from={month}&to={date.today()}&list=/activities").get_data(as_text=True)
-    assert 'href="/activities?from=' in days
-    days = client.get(f"/dashboard/history?from={month}&list=https://evil.example").get_data(as_text=True)
-    assert 'evil' not in days and 'href="/dashboard?from=' in days
 
 
 def test_a_list_with_nothing_this_month_opens_on_the_newest_month(client):
@@ -208,9 +202,9 @@ def test_a_list_with_nothing_this_month_opens_on_the_newest_month(client):
         db.execute("INSERT INTO Activity (id, name, riderId, sportType, type, startDateLocal, distance, movingTime) "
                    "VALUES ('oldrun', 'Old run', 1, 'Run', 'Run', ?, 5000, 1500)", [(date.today() - timedelta(days=400)).isoformat() + 'T07:00:00'])
         db.commit()
-    html = client.get('/activities').get_data(as_text=True)
+    html = client.get('/dashboard').get_data(as_text=True)
     assert _listed(html) == {'old', 'oldrun'} and html.count('<details class="tree-year" open') == 1
-    html = client.get('/activities?skip=Ride').get_data(as_text=True)
+    html = client.get('/dashboard?skip=Ride').get_data(as_text=True)
     assert 'data-pick="oldrun"' in html and html.count('<details class="tree-month" open') == 1
 
 
