@@ -21,7 +21,7 @@ PAGES = (
     Page('body', 'you', 'Body and calories', 'What your calorie goals are worked out from.', ('profileCard', 'calories')),
     Page('phones', 'connections', 'Phones', 'Pair the Headwind app, and see the phones that are paired.', ('pair', 'phones'), '/settings/phones'),
     Page('garmin', 'connections', 'Garmin', 'Sign in to Garmin Connect and choose what comes in.', ('garmin', 'garmin-sync', 'garmin-history', 'garminGear', 'garmin-check')),
-    Page('home-assistant', 'connections', 'Home Assistant', "Readings in from Home Assistant, and Headwind's sensors out to it.",
+    Page('home-assistant', 'connections', 'Home Assistant', "Health readings and weather from Home Assistant, and Headwind's sensors out to it.",
          ('home-assistant', 'ha-entities', 'ha-weather', 'ha-sync', 'mqtt', 'mqtt-prefix'), '/settings/home-assistant/'),
     Page('ai', 'connections', 'AI', 'Which AI writes the coaching notes.', ('ai',)),
     Page('maps', 'activities', 'Maps and climbs', 'Extra map types, place search, and checking climbs against the map.',
@@ -185,7 +185,7 @@ def states(db, s):
         say('garmin', 'The last sync failed', 'bad')
     else:
         say('garmin', 'Synced' if get('garminLastOk') else 'Connected', when=get('garminLastOk'))
-    ways = [w for w, on in (('readings in', get('haUrl') and get('haToken')), ('sensors out', get('mqttHost'))) if on]
+    ways = [w for w, on in (('health readings in', get('haUrl') and get('haToken')), ('sensors out', get('mqttHost'))) if on]
     say('home-assistant', ' and '.join(ways).capitalize() if ways else 'Not connected', 'ok' if ways else 'off')
     provider = get('aiProvider') or 'openai'
     ready = {'openai': get('openaiKey'), 'claude': get('claudeKey'), 'ollama': get('ollamaUrl')}.get(provider)
