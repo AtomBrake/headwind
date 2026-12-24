@@ -1,0 +1,17 @@
+{# One notice (services/notices.notice) as a line: its words, its action and Not now. A macro, so {% call %} can add to its words (the
+   dashboard does). put_away: put away already, on the dashboard's list. #}
+{% macro notice_line(n, put_away=False) %}
+<div class="notice" data-key="{{ n.key }}">
+  <span class="notice-text">{{ n.text }}{% if n.hint or caller %} <span class="hint">{{ n.hint }}{% if caller %}{{ caller() }}{% endif %}</span>{% endif %}</span>
+  {% if n.action.url %}<a class="btn btn-secondary btn-sm" href="{{ n.action.url }}"{% if n.action.external %} target="_blank" rel="noopener"{% endif %}>{{ n.action.label }}</a>{% endif %}
+  {% if put_away %}<span class="notice-away" title="Off the other pages until there are more">Put away</span>
+  {% else %}
+  {% set away = n.put_away or {'url': url_for('notices.not_now'), 'label': 'Not now', 'fields': {'key': n.key, 'left': n.left}} %}
+  <form class="notice-not-now" method="POST" action="{{ away.url }}">
+    {% for name, value in away.fields.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '/' }}">
+    <button type="submit" class="btn btn-secondary btn-sm">{{ away.label }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}

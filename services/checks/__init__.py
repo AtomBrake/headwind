@@ -214,17 +214,35 @@ def status_sql(alias='a', statuses=(OPEN,), kind_name=None):
             f"({', '.join(repr(s) for s in statuses)}){kind_cond}{fresh})")
 
 
+def open_counts_sql(rider):
+    """A SELECT of one JSON value, {kind: [n, left]}: the rider's findings waiting for an answer, and left with the stale ones too (REFILL:
+    asked before, being worked out again). rider: SQL for the rider's id. For counts, and the notices bar's part of services/page_facts."""
+    return f'''SELECT json_group_object(kind, json_array(n, left_)) FROM (
+                   SELECT c.kind AS kind, SUM(c.version IS NOT NULL) AS n, COUNT(*) AS left_
+                   FROM ActivityCheck c JOIN Activity a ON a.id = c.activityId
+                   WHERE c.status = 'open' AND a.riderId = {rider} GROUP BY c.kind)'''
+
+
+def lines(found, rider_id):
+    """[{kind, n, left, text}] in SHOWN order for what open_counts_sql gave. n is 0 for a kind turned off, or with only stale rows."""
+    out = []
+    for k, m in shown().items():
+        if k in found:
+            n, left = found[k]
+            n = n if enabled(m, rider_id) else 0
+            out.append({'kind': k, 'n': n, 'left': left, 'text': m.count_text(n)})
+    return out
+
+
 def counts(db, rider_id):
     """[{kind, n, text}] for the rider's findings waiting for an answer, in SHOWN order, none for a kind with none or turned off: the
-    dashboard's and the Import page's "To check". The kinds with refresh() are brought up to date first."""
+    Import page's "To check" (the dashboard's is services/notices, from the same SQL). The kinds with refresh() are brought up to date first."""
     refresh(db, rider_id)
     try:
-        n = dict(db.execute('''SELECT c.kind, COUNT(*) FROM ActivityCheck c JOIN Activity a ON a.id = c.activityId
-                               WHERE c.status = 'open' AND c.version IS NOT NULL AND a.riderId = ? GROUP BY c.kind''',
-                            [rider_id]).fetchall())
+        found = json.loads(db.execute(open_counts_sql('?'), [rider_id]).fetchone()[0])
     except sqlite3.OperationalError:                   # a bare database with no ActivityCheck table yet
         return []
-    return [{'kind': k, 'n': n[k], 'text': m.count_text(n[k])} for k, m in shown().items() if n.get(k) and enabled(m, rider_id)]
+    return [{'kind': c['kind'], 'n': c['n'], 'text': c['text']} for c in lines(found, rider_id) if c['n']]
 
 
 def findings(db, act_id, rider_id, web=False, inputs=False):

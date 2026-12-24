@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% from '_activity_row.html' import activity_row %}
 {% from '_goals.html' import goal_progress %}
+{% from '_notice_line.html' import notice_line with context %}
 
 {% block title %}Dashboard{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
@@ -14,18 +15,25 @@
   <script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>
 {% endblock %}
 
+{% block notices %}{% if notice_list is not defined %}{{ super() }}{% endif %}{% endblock %}
+
 {% block content %}
 {% set rq = rider_query %}
 {% set data_url = '#ride-history' if friends_list else '/data' ~ ('?' ~ rq if rq else '') %}{# the Data page is one rider's #}
 {% macro list_url(f, t) %}/dashboard?{% if rq %}{{ rq }}&amp;{% endif %}from={{ f }}&amp;to={{ t }}#ride-history{% endmacro %}
-{% if leftover_count %}{# athletes left from the mode with several (services/whose.leftovers): the notice that moves them is on Profile #}
-<div class="card" style="margin-bottom:1.25rem;border-color:var(--accent);">
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
-    <strong>{{ leftover_count }} other athlete{{ 's' if leftover_count != 1 }} still here</strong>
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">Each Headwind is one person's now, so they're on no
-      page. Move them to their own Headwind, or delete them, on your profile.</span>
-    <a class="btn btn-secondary btn-sm" href="{{ leftover_url }}">Open Profile</a>
-  </div>
+{% if notice_list %}{# every notice, those put away too (services/notices.current); a friend's dashboard has the bar instead #}
+<div class="card notices notices-{{ notice_list[0].level }}" id="notices">
+  {% for n in notice_list %}
+  {% call notice_line(n, put_away=n.hidden) %}
+    {%- if n.key == 'check:looks_wrong' and garmin_full %} A swim or run among them was probably saved as a ride by an older Garmin sync: <a href="{{ url_for('garmin.sports_page') }}">check activity types with Garmin</a>.{% endif %}
+  {% endcall %}
+  {% if n.key == 'check:looks_wrong' and blips %}{# a start-stop by mistake, or a recording with nothing in it (services/sanity.blip_ids) #}
+  <form class="notice-shortcut" method="POST" action="{{ url_for('activities.delete_blips') }}"
+        data-confirm="Delete the {{ blips }} flagged activit{{ 'ies' if blips != 1 else 'y' }} shorter than 160 m or with nothing recorded? They go to Recently deleted on the Import page for 30 days.">
+    <button class="btn btn-danger-quiet btn-sm" type="submit">Delete {{ 'the blip' if blips == 1 else 'all ' ~ blips ~ ' blips' }}</button>
+  </form>
+  {% endif %}
+  {% endfor %}
 </div>
 {% endif %}
 {% if gear_due %}
@@ -35,23 +43,6 @@
     <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{% for d in gear_due %}{% if d.kit %}{{ d.kit.name }} (replace){% else %}{{ d.part.name }} on {{ d.bike.name }} ({{ 'replace' if d.status.due == 'replace' else 'check' }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</span>
     <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.index') }}">Open Gear</a>
   </div>
-</div>
-{% endif %}
-{% if to_check %}{# services/checks.counts: one line for each kind of check with findings waiting (looks wrong, the sport, a climb, an uplift day, the gear), each to the list of them (check=<kind>) #}
-<div class="card" id="toCheck" style="margin-bottom:1.25rem;border-color:var(--warning-line);">
-  {% for c in to_check %}
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;{% if not loop.first %}margin-top:.6rem;{% endif %}" data-kind="{{ c.kind }}">
-    {% if loop.first %}<strong>To check</strong>{% endif %}
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{{ c.text }} Nothing changes until you choose.{% if c.kind == 'looks_wrong' and garmin_full %} A swim or run among them was probably saved as a ride by an older Garmin sync: <a href="{{ url_for('garmin.sports_page') }}">check activity types with Garmin</a>.{% endif %}</span>
-    {% if c.kind == 'looks_wrong' and blips %}{# a start-stop by mistake, or a recording with nothing in it (services/sanity.blip_ids) #}
-    <form method="POST" action="{{ url_for('activities.delete_blips') }}" style="margin:0;"
-          data-confirm="Delete the {{ blips }} flagged activit{{ 'ies' if blips != 1 else 'y' }} shorter than 160 m or with nothing recorded? They go to Recently deleted on the Import page for 30 days.">
-      <button class="btn btn-danger-quiet btn-sm" type="submit">Delete {{ 'the blip' if blips == 1 else 'all ' ~ blips ~ ' blips' }}</button>
-    </form>
-    {% endif %}
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check=c.kind, rider=active_rider.id if active_rider and not active_rider.isDefault else None) }}">Check {{ 'it' if c.n == 1 else 'them' }}</a>
-  </div>
-  {% endfor %}
 </div>
 {% endif %}
 {% set endpoint = 'dashboard.dashboard' %}{% include '_rider_buttons.html' %}

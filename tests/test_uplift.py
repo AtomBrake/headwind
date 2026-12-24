@@ -304,11 +304,11 @@ def test_the_dashboard_lists_the_ones_to_check(client, app):
         assert [(c['kind'], c['n']) for c in checks.counts(database.get_db(), 1)] == [('uplift', 1)]
         assert checks.counts(database.get_db(), 2) == []
     page = client.get('/dashboard').get_data(as_text=True)
-    card = page[page.index('id="toCheck"'):]
-    assert 'data-kind="uplift"' in card and '1 activity climbed at lift or van speed' in card and 'check=uplift' in card
+    card = page[page.index('id="notices"'):]
+    assert 'data-key="check:uplift"' in card and '1 activity climbed at lift or van speed' in card and 'check=uplift' in card
     assert 'upliftCheck' not in page and 'Uplift days to check' not in page
     client.post(KEEP)
-    assert 'id="toCheck"' not in client.get('/dashboard').get_data(as_text=True)
+    assert 'id="notices"' not in client.get('/dashboard').get_data(as_text=True)
 
 
 def test_a_trail_ride_isnt_offered_but_can_be_ticked(client):
