@@ -90,7 +90,7 @@ struct NoticesView: View {
                     } header: {
                         Text("Put away")
                     } footer: {
-                        Text("Each comes back when there's more waiting than when you put it away.")
+                        Text("Each comes back when there's more waiting than when you put it away, or after a day if something has stopped working.")
                     }
                 }
                 if !list.news.isEmpty {

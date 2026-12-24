@@ -1,5 +1,6 @@
 package io.github.atombrake.headwind.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -76,7 +77,11 @@ private fun Notice.tint(): Color = when {
 }
 
 internal fun openWeb(context: Context, url: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }     // no browser: nothing to open it with
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+    } catch (_: ActivityNotFoundException) {
+        // No browser: nothing to open it with.
+    }
 }
 
 /** The most urgent notice and how many more there are, at the top of Today: the web bar's line. Tapping it opens them all. */
@@ -158,7 +163,7 @@ fun NoticesScreen(store: NoticeStore, onBack: () -> Unit) {
                 if (list.putAway.isNotEmpty()) {
                     item {
                         SectionTitle("Put away")
-                        Text("Each comes back when there's more waiting than when you put it away.", Modifier.padding(horizontal = 16.dp),
+                        Text("Each comes back when there's more waiting than when you put it away, or after a day if something has stopped working.", Modifier.padding(horizontal = 16.dp),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(list.putAway, key = { it.key }) { n ->
