@@ -1,0 +1,111 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- Optional map keys (services/map_tiles.py): each adds map types to every map's picker -->
+<form method="POST" action="{{ url_for('settings.save_map_keys') }}" class="card" id="maps">
+  <div class="card-title">Extra map types</div>
+  <p class="hint m-0 mb-4">Every map already has satellite, topographic and cycling types to pick from. These two need a free key of your own.</p>
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="thunderforestKey">Thunderforest API key</label>
+      <input type="password" id="thunderforestKey" name="thunderforestKey" value="" autocomplete="off"
+             placeholder="{{ 'Saved: leave blank to keep it' if s and s.thunderforestKey else 'For OpenCycleMap and Outdoors' }}">
+      <span class="hint">From <a href="https://manage.thunderforest.com/" target="_blank" rel="noopener">thunderforest.com</a>. The free Hobby plan has 150,000 tiles a month.</span>
+      {% if s and s.thunderforestKey %}<label class="check mt-2"><input type="checkbox" name="clear_thunderforest"> Remove the saved key</label>{% endif %}
+    </div>
+    <div class="form-group">
+      <label for="osMapsKey">OS Maps API key</label>
+      <input type="password" id="osMapsKey" name="osMapsKey" value="" autocomplete="off"
+             placeholder="{{ 'Saved: leave blank to keep it' if s and s.osMapsKey else 'For Ordnance Survey maps of Great Britain' }}">
+      <span class="hint">From the <a href="https://osdatahub.os.uk/" target="_blank" rel="noopener">OS Data Hub</a>, with the OS Maps API added to a project. Only the free OpenData zoom levels are used; closer in, they're enlarged.</span>
+      {% if s and s.osMapsKey %}<label class="check mt-2"><input type="checkbox" name="clear_os"> Remove the saved key</label>{% endif %}
+    </div>
+  </div>
+  <p class="hint m-0 mb-4">Your browser sends the key with each map tile, so anyone who can open your maps could read it.</p>
+  <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+
+<!-- Place search (services/place_search.py): where a typed place name is looked up -->
+<form method="POST" action="{{ url_for('settings.save_place_search') }}" class="card" id="place-search">
+  <div class="card-title">Place search</div>
+  <p class="hint m-0 mb-3">Where a place name you type is looked up. What you type is sent to the server you choose. Coordinates, segments and routes
+    are found here with no lookup.</p>
+  <div class="form-group">
+    <label class="check"><input type="radio" name="placeSearch" value="osm"{{ ' checked' if place_search.mode == 'osm' }}> OpenStreetMap's own (nominatim.openstreetmap.org)</label>
+    <label class="check"><input type="radio" name="placeSearch" value="own"{{ ' checked' if place_search.mode == 'own' }}> Your own Nominatim</label>
+    <input type="url" name="placeSearchUrl" value="{{ place_search.url }}" autocomplete="off" aria-label="Your Nominatim's address"
+           placeholder="https://nominatim.example.com" class="mt-1 mb-2" style="margin-left:1.6rem; width:calc(100% - 1.6rem);">
+    <label class="check"><input type="radio" name="placeSearch" value="off"{{ ' checked' if place_search.mode == 'off' }}> Off: coordinates, segments and routes only</label>
+  </div>
+  <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+
+<!-- Climb checks (services/elevation.py); the terrain squares kept here (services/dem_tiles.py, routes/settings.py _terrain_state) -->
+<div class="card" id="terrain-elevation">
+<form method="POST" action="{{ url_for('settings.save_climbs') }}">
+  <div class="card-title">Check climbs against the map</div>
+  <p class="hint m-0 mb-3">A barometer that's drifted, or a recording with no heights at all, gives an activity the wrong climb.
+    This compares each new activity with the height of the ground and lists the ones that are far out under
+    <a href="{{ url_for('import_rides.review') }}#terrain-elevation">To review</a>, where <strong>Check</strong> does the older ones. Nothing changes until you choose.</p>
+  <label class="check"><input type="checkbox" name="elevationCheckOptIn" value="1"
+    {{ 'checked' if s and s.elevationCheckOptIn }}><span>Check climbs against the map</span></label>
+  <div class="form-group mt-3">
+    <label>Where the ground's heights come from</label>
+    <label class="check"><input type="radio" name="terrainSource" value="open-meteo"{{ ' checked' if terrain.source == 'open-meteo' }}>
+      <span><strong>Open-Meteo</strong>: points along your tracks are sent to it, none inside your privacy zones. Up to 500 requests a
+      day.</span></label>
+    <label class="check"><input type="radio" name="terrainSource" value="glo30"{{ ' checked' if terrain.source == 'glo30' }}>
+      <span><strong>On this server</strong>: Headwind downloads the terrain for the areas you've been in, up to 45 MB for each square of
+      about 110 km. Your tracks stay here, and there's no daily limit. The downloads come from Amazon, which gives away roughly where
+      you've been.</span></label>
+  </div>
+  <details class="more-about"{% if terrain.source == 'glo30' %} open{% endif %}>
+  <summary>What to keep of the terrain on this server</summary>
+  <div class="form-group m-0 mt-2 mb-3">
+    <label>Once a square's activities are checked</label>
+    <label class="check"><input type="radio" name="terrainKeep" value="1"{{ ' checked' if terrain.mode == 1 }}>
+      <span><strong>Keep it</strong>: all the squares are downloaded at once, and checking a new activity in the same places needs no
+      download. A few GB for activities all over a country.</span></label>
+    <label class="check"><input type="radio" name="terrainKeep" value="2"{{ ' checked' if terrain.mode == 2 }}>
+      <span><strong>Keep those of my latest
+      <input type="number" name="terrainKeepRecent" value="{{ terrain.recent }}" min="1" max="{{ terrain.recent_max }}" step="1"
+             aria-label="How many of your latest activities keep their squares">
+      activities</strong>: <strong>Check</strong> downloads the squares it needs and deletes them once their activities are checked,
+      but for those your latest activities pass through, so a new one in the same places needs no download. Usually one to a few
+      squares, up to 45 MB each.</span></label>
+    <label class="check"><input type="radio" name="terrainKeep" value="0"{{ ' checked' if terrain.mode == 0 }}>
+      <span><strong>Delete it</strong>: <strong>Check</strong> downloads a square, checks every activity in it, then deletes it, so only
+      a few are here at a time. A later check downloads again the squares its activities need.</span></label>
+  </div>
+  <p class="hint m-0 mb-3">The terrain is Copernicus 30 m, from Amazon's open data copy. A download always leaves {{ terrain.spare }} free on the disk.</p>
+  </details>
+  <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+{% if terrain.source == 'glo30' or terrain.count %}
+<p class="hint m-0 mt-3 mb-2">
+  {% if terrain.count %}On this server: {{ terrain.count }} square{{ 's' if terrain.count != 1 }}, {{ terrain.size }}{% if terrain.mode == 2 %},
+    kept for your latest {{ terrain.recent }} activit{{ 'ies' if terrain.recent != 1 else 'y' }}{% endif %}.
+  {% elif terrain.keep %}No squares downloaded yet.{% endif %}
+  {{ terrain.free }} free on the disk.
+  {% if terrain.short %}<span style="color:var(--danger);">That's too little for another square while keeping {{ terrain.spare }} free.</span>{% endif %}
+  {% if terrain.sea %}{{ terrain.sea }} more {{ 'are' if terrain.sea != 1 else 'is' }} all sea, with no terrain to download.{% endif %}
+  {% if terrain.running %}Downloading{% if terrain.progress.total %}: {{ terrain.progress.done or 0 }} of {{ terrain.progress.total }}{% endif %}.
+    Reload the page to see how far it has got.
+  {% elif terrain.job and terrain.job.state == 'failed' %}<span style="color:var(--danger);">The last download didn't finish: {{ terrain.job.error }}</span>
+  {% elif terrain.partial %}One is half downloaded, and carries on from there.{% endif %}
+</p>
+<div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+  {% if terrain.source == 'glo30' and terrain.keep and s and s.elevationCheckOptIn and not terrain.running %}
+  <form method="POST" action="{{ url_for('settings.terrain_download') }}">
+    <button class="btn btn-secondary btn-sm">Download missing squares</button></form>
+  {% endif %}
+  {% if terrain.count and not terrain.running %}
+  <form method="POST" action="{{ url_for('settings.terrain_clear') }}"
+        data-confirm="Delete the {{ terrain.count }} terrain square{{ 's' if terrain.count != 1 }} ({{ terrain.size }})? Checks that need one download it again.">
+    <button class="btn btn-danger-quiet btn-sm">Delete downloaded squares</button></form>
+  {% endif %}
+</div>
+<p class="hint m-0 mt-2 text-xs">{{ terrain.attribution }}.</p>
+{% endif %}
+</div>
+{% endblock %}

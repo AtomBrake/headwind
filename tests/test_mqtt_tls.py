@@ -242,15 +242,15 @@ def test_settings_card_saves_tls(client, tmp_path):
     ca = tmp_path / 'ca.crt'
     ca.write_text('x', encoding='utf-8')
     card = {'mqttHost': 'ha.local', 'mqttPort': '', 'mqttUser': '', 'mqttPassword': '', 'mqttTls': '1', 'mqttCaFile': str(ca)}
-    client.post('/settings/', data=card)
+    client.post('/settings/mqtt', data=card)
     assert _saved(client) == {'mqttHost': 'ha.local', 'mqttPort': 8883, 'mqttTls': 1, 'mqttCaFile': str(ca)}
-    client.post('/settings/', data={'units': 'metric', 'mqttHost': 'ha.local', 'mqttPort': '8883'})     # another card: TLS stays as it was
+    client.post('/settings/display', data={'units': 'metric', 'mqttHost': 'x'})     # another card: TLS stays as it was
     assert _saved(client)['mqttTls'] == 1
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/home-assistant/').get_data(as_text=True)
     assert 'id="mqttTls" checked' in page and f'value="{ca}"' in page
-    client.post('/settings/', data={**card, 'mqttTls': None, 'mqttPort': ''})                       # unticked: a box that posts nothing
+    client.post('/settings/mqtt', data={**card, 'mqttTls': None, 'mqttPort': ''})                       # unticked: a box that posts nothing
     assert _saved(client)['mqttTls'] == 0 and _saved(client)['mqttPort'] == 1883
-    r = client.post('/settings/', data={**card, 'mqttCaFile': '/no/such/ca.crt'}, follow_redirects=True)
+    r = client.post('/settings/mqtt', data={**card, 'mqttCaFile': '/no/such/ca.crt'}, follow_redirects=True)
     assert 'There is no CA file at /no/such/ca.crt on this server' in r.get_data(as_text=True)
 
 

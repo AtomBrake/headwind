@@ -54,7 +54,7 @@
       {% endif %}
       {% for l in source_links %}<a href="{{ l.url }}" target="_blank" rel="noopener">Open on {{ l.name }} ↗</a>{% endfor %}
       {% if not friend %}
-      <form method="POST" action="{{ url_for('activities.delete', rid=activity.id) }}" data-confirm="Delete this activity? It goes to Recently deleted on the Import page for 30 days, to restore from there, and no sync brings it back.">
+      <form method="POST" action="{{ url_for('activities.delete', rid=activity.id) }}" data-confirm="Delete this activity? It goes to Recently deleted for 30 days, to restore from there, and no sync brings it back.">
         <button type="submit" class="danger">Delete</button>
       </form>
       {% endif %}
@@ -151,7 +151,7 @@
   {% endif %}
   <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
     {% for choice, label in ((('delete', 'Delete it here too'), ('keep', 'Keep it')) if gc.kind == 'deleted' else (('garmin', "Use Garmin's"), ('keep', 'Keep as it is here'))) %}
-    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=activity.id, choice=choice) }}"{% if choice == 'delete' %} data-confirm="Delete this activity here too? It goes to Recently deleted on the Import page for 30 days."{% endif %}>
+    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=activity.id, choice=choice) }}"{% if choice == 'delete' %} data-confirm="Delete this activity here too? It goes to Recently deleted for 30 days."{% endif %}>
       <input type="hidden" name="back" value="ride"><button class="btn btn-secondary" type="submit">{{ label }}</button></form>
     {% endfor %}
   </div>

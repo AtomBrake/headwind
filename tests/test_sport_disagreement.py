@@ -318,7 +318,7 @@ def test_the_activity_page_asks_and_takes_the_other_sport(client):
 
 def test_the_dashboard_and_import_page_count_them_and_the_list_answers_them_at_once(client):
     assert '2 activities may have the wrong sport' in client.get('/dashboard').get_data(as_text=True)
-    page = client.get('/import').get_data(as_text=True)
+    page = client.get('/import/review').get_data(as_text=True)
     assert '2 activities may have the wrong sport' in page and 'check=sport' in page
     page = client.get('/activities?check=sport').get_data(as_text=True)
     assert 'data-check="sport" data-answer="use"' in page
@@ -327,4 +327,4 @@ def test_the_dashboard_and_import_page_count_them_and_the_list_answers_them_at_o
     with client.app_.app_context():
         d = database.get_db()
         assert [x[0] for x in d.execute("SELECT sportType FROM Activity WHERE id LIKE 'garmin_%' ORDER BY id")] == ['EBikeRide', 'EBikeRide']
-    assert 'may have the wrong sport' not in client.get('/import').get_data(as_text=True)
+    assert 'may have the wrong sport' not in client.get('/import/review').get_data(as_text=True)

@@ -1,7 +1,7 @@
 """A Strava segment done on foot and by bike: segments.csv doesn't say which kind of segment it is, and when the activity it was made on isn't
 here, the activities along it are all there is to go on. When they are of more than one family (rides and runs down the same lane, a road
 walked as often as ridden), services/segments.import_strava doesn't pick one: it keeps the segment each family's passes make here, and the
-Import page asks (its "To review" list, linked from the import's summary) whether to make a ride segment, an on-foot one, both or neither.
+To review asks (/import/review, linked from the import's summary) whether to make a ride segment, an on-foot one, both or neither.
 services/segments._segment_here already lets a ride segment and a foot one share their ends. Once answered, importing the export again
 counts the row as already here and doesn't ask again, whatever was chosen."""
 import json

@@ -130,7 +130,7 @@
     if (act === 'none') { picked.clear(); return render(); }
     if (act === 'done') return setMode(false);
     if (!n) return;
-    if (act === 'delete' && !confirm('Delete ' + plural(n) + '? They go to Recently deleted on the Import page for 30 days, to restore from there.')) return;
+    if (act === 'delete' && !confirm('Delete ' + plural(n) + '? They go to Recently deleted for 30 days, to restore from there.')) return;
     if (act === 'answer') {                        // one kind of check's answer (data-check, data-answer), for those it fits
       if (!confirm((b.dataset.confirmMany || 'Answer {n}?').replace('{n}', plural(n)))) return;
       return submit('/checks/' + encodeURIComponent(b.dataset.check) + '/' + encodeURIComponent(b.dataset.answer));

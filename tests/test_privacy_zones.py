@@ -291,7 +291,7 @@ def test_settings_adds_a_zone_from_a_pasted_place_and_removes_it(web):
     with web.app_.app_context():
         zs = privacy_zones.listing(database.get_db(), 1)
     assert [(z['name'], z['lat'], z['lng'], z['radius']) for z in zs] == [('Home', 51.5, -0.1, 600)]
-    page = web.get('/settings/').get_data(as_text=True)
+    page = web.get('/settings/sharing').get_data(as_text=True)
     assert 'id="privacyMap"' in page and 'privacy_zones.js' in page
     web.post(f"/settings/privacy-zones/{zs[0]['id']}", data={'name': 'House', 'radius': '800'})
     with web.app_.app_context():

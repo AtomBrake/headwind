@@ -1,0 +1,65 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- Profile & goals: the stats the smart goals work from (Nutrition's, so it goes with Nutrition) -->
+{% if feature('nutrition') %}
+<div class="card" id="profileCard">
+  <div class="card-title">Profile &amp; goals</div>
+  <p class="hint m-0 mb-3">Headwind works out your daily calorie, protein, carb and fat goals from these.</p>
+  <div id="pfStatus" class="text-sm mb-3"></div>
+  <div class="form-grid">
+    <div class="form-group"><label>Sex</label><select id="pfSex"><option value="">—</option><option value="female">Female</option><option value="male">Male</option></select></div>
+    <div class="form-group"><label>Date of birth</label><input type="date" id="pfBorn" style="width:100%;"><small id="pfBornHint" class="hint"></small></div>
+    <div class="form-group"><label>Height</label>{# the metric/imperial setting picks which comes first; each fills in the other #}
+      {% if units == 'metric' %}
+      <input type="number" id="pfCm" min="100" max="250" inputmode="numeric" placeholder="cm" style="width:100%;" data-input="pfHeightFrom('cm')">
+      <small class="hint" style="white-space:nowrap;">or <input type="number" id="pfFt" min="3" max="7" inputmode="numeric" placeholder="ft" style="width:2.6rem; display:inline; padding:0.3rem;" data-input="pfHeightFrom('ft')"> ft
+        <input type="number" id="pfIn" min="0" max="11.9" step="0.5" inputmode="decimal" placeholder="in" style="width:2.6rem; display:inline; padding:0.3rem;" data-input="pfHeightFrom('ft')"> in</small>
+      {% else %}
+      <div style="display:flex; gap:0.4rem;"><input type="number" id="pfFt" min="3" max="7" inputmode="numeric" placeholder="ft" style="flex:1; min-width:0; width:100%;" data-input="pfHeightFrom('ft')"><input type="number" id="pfIn" min="0" max="11.9" step="0.5" inputmode="decimal" placeholder="in" style="flex:1; min-width:0; width:100%;" data-input="pfHeightFrom('ft')"></div>
+      <small class="hint">or <input type="number" id="pfCm" min="100" max="250" inputmode="numeric" placeholder="cm" style="width:5rem; display:inline;" data-input="pfHeightFrom('cm')"> cm</small>
+      {% endif %}</div>
+    <div class="form-group"><label>Weight now</label>
+      <div id="pfWtStlb" style="display:flex; gap:0.4rem;"><input type="number" id="pfSt" min="0" inputmode="numeric" placeholder="st" style="flex:1; min-width:0; width:100%;"><input type="number" id="pfLb" min="0" max="13.9" step="0.1" inputmode="decimal" placeholder="lb" style="flex:1; min-width:0; width:100%;"></div>
+      <input type="number" id="pfKg" min="0" step="0.1" inputmode="decimal" placeholder="kg" style="display:none;"></div>
+    <div class="form-group"><label>Goal weight</label>
+      <div id="pfGoalStlb" style="display:flex; gap:0.4rem;"><input type="number" id="pfGSt" min="0" inputmode="numeric" placeholder="st" style="flex:1; min-width:0; width:100%;"><input type="number" id="pfGLb" min="0" max="13.9" step="0.1" inputmode="decimal" placeholder="lb" style="flex:1; min-width:0; width:100%;"></div>
+      <input type="number" id="pfGKg" min="0" step="0.1" inputmode="decimal" placeholder="kg" style="display:none;"></div>
+    <div class="form-group"><label>Show weights as</label><select id="pfUnit"><option value="stlb">Stone &amp; lb</option><option value="kg">kg</option></select>
+      <small class="hint">Apart from the units under Display.</small></div>
+    <div class="form-group"><label id="pfLossLabel" for="pfLoss">Loss target (lb / week)</label><input type="number" id="pfLoss" min="0" max="2.5" step="0.25" inputmode="decimal" style="flex:1; min-width:0; width:100%;"></div>
+    <div class="form-group"><label>Daily steps goal</label><input type="number" id="pfSteps" min="1000" step="500" inputmode="numeric" style="flex:1; min-width:0; width:100%;"></div>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="button" data-click="pfSave()">Save profile</button>
+    <button class="btn btn-secondary" type="button" id="pfApply" data-click="pfApply()" disabled>Use the calculated goals</button>
+    <span id="pfMsg" class="text-sm" style="color:var(--text-muted);"></span>
+  </div>
+  <div id="pfPlan" class="text-md mt-3" style="line-height:1.55;"></div>
+  <p class="text-xs m-0 mt-3" style="color:var(--text-muted);">To set the calorie and macro goals by hand, open Goals on the <a href="{{ url_for('nutrition.index') }}">Nutrition page</a>.</p>
+</div>
+{% endif %}
+
+<!-- Calorie burn adjustment -->
+<div class="card" id="calories">
+  <div class="card-title">Calorie burn adjustment</div>
+  <p class="hint mb-4">
+    Burn figures are estimates and tend to read high. This takes a percentage off every one as it comes in.
+    Food, and figures you type in yourself, are never changed.
+  </p>
+  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <label for="calAdjPct" class="m-0">Shave off</label>
+    <input type="number" id="calAdjPct" min="0" max="50" step="1" value="{{ (s.calorieAdjustPct if s and s.calorieAdjustPct else 0)|round|int }}" style="width:5.5rem;">
+    <span class="text-md">%</span>
+    <button class="btn btn-secondary" type="button" data-click="calAdjSave(false)">Save (new data)</button>
+    <button class="btn btn-secondary" type="button" data-click="calAdjSave(true)">Save and apply to history</button>
+    <span id="calAdjStatus" class="text-sm" style="color:var(--text-muted);"></span>
+  </div>
+  <p class="text-xs mt-3" style="color:var(--text-muted); line-height:1.5;">
+    0 turns it off. "Apply to history" changes your stored activities and Garmin totals too. The original figures are kept, so you can
+    run it again with another percentage, or 0, at any time.
+  </p>
+</div>
+{% endblock %}
+
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/settings_body.js') }}"></script>{% endblock %}

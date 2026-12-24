@@ -274,8 +274,8 @@ def app(tmp_path):
 
 def test_settings_keep_the_claude_key_and_errors_name_claude(app):
     c = app.test_client()
-    c.post('/settings/', data={'aiProvider': 'claude', 'claudeKey': 'sk-ant-1', 'claudeModel': 'claude-sonnet-5-5'})
-    c.post('/settings/', data={'aiProvider': 'claude', 'claudeKey': ''})          # blank: keep the saved key
+    c.post('/settings/ai', data={'aiProvider': 'claude', 'claudeKey': 'sk-ant-1', 'claudeModel': 'claude-sonnet-5-5'})
+    c.post('/settings/ai', data={'aiProvider': 'claude', 'claudeKey': ''})          # blank: keep the saved key
     with app.app_context():
         s = database.query_db('SELECT aiProvider, claudeKey, claudeModel FROM Settings WHERE id=1', one=True)
         assert (s['aiProvider'], s['claudeKey'], s['claudeModel']) == ('claude', 'sk-ant-1', 'claude-sonnet-5-5')

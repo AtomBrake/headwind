@@ -1,4 +1,4 @@
-"""The "Download a copy for troubleshooting" zip on the Tasks page: the database, for someone helping with a problem the diagnostics zip
+"""The "Download a copy for troubleshooting" zip on Settings → Status and logs: the database, for someone helping with a problem the diagnostics zip
 (services/diagnostics.py: no data) can't show, with what isn't needed taken out. Only the copy is changed, never the live database.
 
 Always taken out: every saved key, password and token (even encrypted), the Garmin email, addresses (Home Assistant, Ollama, ntfy, the
@@ -144,7 +144,7 @@ def _without_friends(db, tables):
 def _without_gps(db, tables):
     # The streams are most of the file, and their only place is `latlng`: SQLite's JSON functions take it out several times as quickly as
     # reading each into Python would (15 s against 40 s for 1.5 GB). An activity's are compressed in ActivityStream (services/streams.py), and a
-    # parked duplicate's and an import's waiting on the Import page in their own streams column (streams.apart); a parked duplicate's row kept
+    # parked duplicate's and an import's waiting on To review in their own streams column (streams.apart); a parked duplicate's row kept
     # from before database step 5 holds them as a string.
     streams.register(db)
     for t, col in (('ActivityStream', 'data'), ('ActivityDuplicate', 'streams'), ('ImportChange', 'streams')):
@@ -483,7 +483,7 @@ def readme(no_gps, no_streams):
         out.append('Also taken out: the activities\' streams (GPS, heart rate, power and the rest, point by point).')
     out += ['', f'Left in it: {LEFT}' + ('.' if no_gps or no_streams else ', and the GPS tracks, with the places inside your privacy zones '
                                          'cut out of them.'), '',
-            'It is a Headwind backup with no photos: Settings -> Backup & Restore -> Restore loads it into a test server.']
+            'It is a Headwind backup with no photos: Settings -> Backup and export -> Restore loads it into a test server.']
     return '\n'.join(out) + '\n'
 
 

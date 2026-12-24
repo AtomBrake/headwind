@@ -7,7 +7,7 @@
     Headwind.{% if share_kind == 'activity' %} Nothing else about the activity is shared: no date, times, heart rate or photos, nor your name.{% endif %}</p>
   <div class="flash flash-error" id="shareError" hidden></div>
   <p class="hint" id="shareCut" hidden>What's inside your privacy zones is left out, of the link and the GPX file.</p>
-  <p class="hint" id="shareNoZones" hidden>Nothing is left out: check it doesn't start or end at home. <a href="{{ url_for('settings.index') }}#privacy">Privacy
+  <p class="hint" id="shareNoZones" hidden>Nothing is left out: check it doesn't start or end at home. <a href="{{ settings_path('privacy') }}">Privacy
     zones</a> cut out places like that.</p>
   <div id="shareAll">
     <div class="form-group">
@@ -28,7 +28,7 @@
       </div>
       <button class="btn btn-primary" id="shareMake" type="submit">Make a link</button>
     </form>
-    <p class="hint" id="shareWhy" hidden><span></span> <a href="{{ url_for('settings.index') }}#address">Open Settings</a></p>
+    <p class="hint" id="shareWhy" hidden><span></span> <a href="{{ settings_path('address') }}">Open Settings</a></p>
     <div id="shareHave" hidden>
       <h3>Links</h3>
       <div id="shareLinks"></div>

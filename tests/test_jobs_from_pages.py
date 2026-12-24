@@ -45,7 +45,7 @@ def _ride(app, rid, lat=51.5):
 
 def _weather_row(client):
     from services import tasks
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'Weather for older activities' in html
     with client.application.app_context():
         return next(j for j in tasks.overview(database.get_db())['jobs'] if j['name'] == 'Weather for older activities')
@@ -164,7 +164,7 @@ def test_a_long_run_shows_in_the_background_pill_while_it_runs(app, client):
         tasks.progress(db, tid, 30, 120)
         db.commit()
     items = client.get('/tasks/background').get_json()['items']
-    assert {'id': 'task', 'state': 'running', 'url': '/tasks', 'text': 'Matching every segment · 30 / 120', 'pct': 25} in items
+    assert {'id': 'task', 'state': 'running', 'url': '/settings/status', 'text': 'Matching every segment · 30 / 120', 'pct': 25} in items
     with app.app_context():
         tasks.finish(database.get_db(), tid, 'done')
     assert not [i for i in client.get('/tasks/background').get_json()['items'] if i['id'] == 'task']

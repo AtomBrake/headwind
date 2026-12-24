@@ -7,7 +7,7 @@ ride, one first recorded tomorrow too) or one sport ('sport:Run'). NULL is every
 (database._step_14). An activity with neither a distance nor a moving time (an empty Apple Health workout) has nothing to coach.
 
 Only new activities: a Strava export or Garmin's first sync brings in years of them, each a paid API call, so one that started more than
-RECENT_DAYS ago is left for the AI page's batch analysis. Failures (no key, rate limit, provider down) are logged and kept on the Tasks page, and
+RECENT_DAYS ago is left for the AI page's batch analysis. Failures (no key, rate limit, provider down) are logged and kept on Settings → Status and logs, and
 never retried: the activity keeps its Analyse button. Never raises into the import."""
 import json
 import logging
@@ -99,7 +99,7 @@ def _analyse(db, activity):
             text = analyse_ride(db, activity)
             t.result = 'Analysed as it was imported.'
     except Exception:
-        return                                          # logged and kept on the Tasks page by tasks.run
+        return                                          # logged and kept on Settings → Status and logs by tasks.run
     try:
         from services import external_url
         from services.notify import send_notification
