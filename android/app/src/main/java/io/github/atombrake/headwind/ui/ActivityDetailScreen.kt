@@ -209,7 +209,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             detail == null && error == null -> CenterMessage { CircularProgressIndicator() }
             detail == null && error != null -> CenterMessage {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Couldn't load activity")
+                    Text("Could not load the activity")
                     Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { scope.launch { load() } }) { Text("Try again") }
                 }
@@ -254,7 +254,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     actionError?.let { failure ->
         AlertDialog(
             onDismissRequest = { actionError = null },
-            title = { Text("Couldn't update activity") },
+            title = { Text("Could not update the activity") },
             text = { Text(failure.message) },
             confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
         )
@@ -276,7 +276,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete this activity?") },
-        text = { Text("It's removed from the server for good, and a Garmin sync won't bring it back.") },
+        text = { Text("It goes to Recently deleted on the server for 30 days, and you can restore it from there. A Garmin sync does not bring it back.") },
         confirmButton = {
             TextButton(onClick = {
                 confirmDelete = false
@@ -357,7 +357,7 @@ private fun ActivityBody(
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!own) CardContent("Friend activity") {
             Text("${detail.rider ?: item.rider ?: "A friend"}'s activity · synced ${detail.synced.orEmpty()}")
-            Text("It's shown as recorded. Changes are made on their Headwind and arrive with the next sync.",
+            Text("You see the activity as they recorded it. They make changes there, and the next sync brings them here.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         detail.with?.takeIf { it.isNotEmpty() }?.let { people ->      // who it was done with, under the title on the web; a row opens theirs
@@ -707,7 +707,7 @@ private fun AuthenticatedVideo(path: String, session: io.github.atombrake.headwi
     var loaded by remember { mutableStateOf(false) }
     var shape by remember { mutableStateOf<Float?>(null) }         // width over height, once it's loaded: VideoView stretches to fill what it's given
     if (failed) {
-        Text("This video couldn't be played.")
+        Text("The app could not play this video.")
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -759,7 +759,7 @@ private suspend fun compressPhoto(context: Context, uri: android.net.Uri): ByteA
         val sample = Integer.highestOneBit((maxSide / 1800).coerceAtLeast(1))
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw AppError.Validation("Couldn't read the selected photo.")
+            ?: throw AppError.Validation("The app could not read the selected photo.")
         val resized = if (maxOf(bitmap.width, bitmap.height) > 1800) {
             val scale = 1800f / maxOf(bitmap.width, bitmap.height)
             bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt())
@@ -767,7 +767,7 @@ private suspend fun compressPhoto(context: Context, uri: android.net.Uri): ByteA
         try {
             ByteArrayOutputStream().use { output ->
                 if (!resized.compress(Bitmap.CompressFormat.JPEG, 84, output)) {
-                    throw AppError.Validation("Couldn't prepare the selected photo for upload.")
+                    throw AppError.Validation("The app could not prepare the selected photo for upload.")
                 }
                 output.toByteArray()
             }
@@ -776,7 +776,7 @@ private suspend fun compressPhoto(context: Context, uri: android.net.Uri): ByteA
             bitmap.recycle()
         }
     } catch (e: IOException) {
-        throw AppError.Validation("Couldn't read the selected photo: ${e.message ?: "file access failed"}")
+        throw AppError.Validation("The app could not read the selected photo: ${e.message ?: "file access failed"}")
     }
 }
 
@@ -822,7 +822,7 @@ private fun FindingCard(
             }
             if (lifts.isNotEmpty()) {
                 TextButton(onClick = { pickLifts = !pickLifts }, Modifier.testTag("finding-lifts")) {
-                    Text(if (pickLifts) "Hide the lifts" else "Pick the lifts yourself")
+                    Text(if (pickLifts) "Hide the lifts" else "Select the lifts yourself")
                 }
                 if (pickLifts) lifts.forEachIndexed { i, lift ->
                     val climb = finding.uplift?.climbs?.getOrNull(i)?.takeIf { it.t0 == lift.t0 }

@@ -374,30 +374,30 @@ object FindingWords {
 
     /** Why a climb looks like a lift, or that it was climbed (snow) or ridden for one that doesn't. */
     fun why(why: String?, snow: Boolean): String = when (why) {
-        "fast" -> "faster up than anyone ${if (snow) "climbs" else "rides"}"
-        "power" -> "would take more power than a rider has"
-        "resting" -> "heart rate below the descents'"
+        "fast" -> "faster than a person ${if (snow) "climbs" else "rides"}"
+        "power" -> "needs more power than a rider has"
+        "resting" -> "heart rate lower than on the descents"
         "no pedalling" -> "no pedalling"
-        "no fix" -> "climbed while the track hardly moved"
+        "no fix" -> "climbed while the track almost did not move"
         else -> if (snow) "climbed" else "ridden"
     }
 
     /**
-     * "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). Replacing only that
-     * stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 608 m." null with no stretches.
+     * "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at the maximum, compared with the recording near it). If you use
+     * the ground's heights only for that stretch, and keep all other recorded heights, the climb is approximately 608 m." null with no stretches.
      */
     fun stretches(climb: Finding.Climb, units: Units, places: List<Finding.Place> = emptyList()): String? {
         if (climb.stretches.isEmpty()) return null
         val parts = climb.stretches.mapIndexed { i, s ->
             val start = Units.number(if (units.metric) s.startM / 1000 else s.startM / 1609.344, 1)
             "from ${if (places.size == climb.stretches.size) places[i].label else "$start to ${units.distance(s.endM)}"} (${units.elevation(kotlin.math.abs(s.peakM))} " +
-                "too ${if (s.peakM > 0) "high" else "low"} at most, against the recording around it)"
+                "too ${if (s.peakM > 0) "high" else "low"} at the maximum, compared with the recording near it)"
         }
         val listed = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
         var out = "The recording leaves the ground $listed."
         climb.patchedM?.let {
-            out += " Replacing only ${if (climb.stretches.size == 1) "that stretch" else "those stretches"} with the ground's heights, and keeping " +
-                "the rest as recorded, makes the climb about ${units.elevation(it)}."
+            out += " If you use the ground's heights only for ${if (climb.stretches.size == 1) "that stretch" else "those stretches"}, and keep " +
+                "all other recorded heights, the climb is approximately ${units.elevation(it)}."
         }
         return out
     }

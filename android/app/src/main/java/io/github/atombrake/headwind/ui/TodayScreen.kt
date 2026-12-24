@@ -86,7 +86,7 @@ fun TodayScreen(notices: NoticeStore, onWeight: () -> Unit, onNotices: () -> Uni
             today == null && loading -> CenterMessage { CircularProgressIndicator() }
             today == null && error != null -> CenterMessage {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Couldn't load Today")
+                    Text("Could not load Today")
                     Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { scope.launch { load() } }) { Text("Try again") }
                 }
@@ -101,9 +101,9 @@ fun TodayScreen(notices: NoticeStore, onWeight: () -> Unit, onNotices: () -> Uni
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    error?.let { Text("Couldn't refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
+                    error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
                     notices.list?.let { NoticesCard(it, onNotices) }
-                    if (visible.isEmpty()) EmptyPanel("Nothing today yet", "Your activities, goals and weight show here as they come in.")
+                    if (visible.isEmpty()) EmptyPanel("Nothing today yet", "This page shows your new activities, goals and weight.")
                     if (TodaySection.Nutrition in visible) NutritionCards(data)
                     if (TodaySection.Water in visible) {
                         ProgressCard("Water", data.waterMl ?: 0.0, data.waterGoalMl ?: data.goals?.water, "ml", MaterialTheme.colorScheme.primary)

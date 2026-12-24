@@ -71,7 +71,7 @@ fun OverviewScreen() {
             overview == null && loading -> CenterMessage { CircularProgressIndicator() }
             overview == null && error != null -> CenterMessage {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Couldn't load Overview")
+                    Text("Could not load Overview")
                     Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { scope.launch { load() } }) { Text("Try again") }
                 }
@@ -82,7 +82,7 @@ fun OverviewScreen() {
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    error?.let { Text("Couldn't refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
+                    error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("week", "month", "year", "all").forEach { key ->
                             val info = data.periods?.get(key)
@@ -92,7 +92,7 @@ fun OverviewScreen() {
                         }
                     }
                     data.periods?.get(period)?.let { Text("${it.label} · ${it.dates}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (data.groups.isEmpty()) EmptyPanel("No activities yet", "Record one, or import your history on the web, and its totals show here.")
+                    if (data.groups.isEmpty()) EmptyPanel("No activities yet", "Record an activity, or import your history on the web. The totals then show here.")
                     data.groups.forEach { group ->
                         val totals = group.totals[period] ?: Overview.GroupTotals()
                         GroupSummary(group, totals, session.units)

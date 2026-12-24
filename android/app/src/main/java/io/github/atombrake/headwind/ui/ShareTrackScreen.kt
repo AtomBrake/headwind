@@ -108,7 +108,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
         made.link.url?.let { sendLink(context, it, made.link.name) }
     }
 
-    fun switchOff(link: SharedLink) = attempt({ "“${link.name}” may still work: ${it.message}" }) {
+    fun switchOff(link: SharedLink) = attempt({ "“${link.name}” possibly still works: ${it.message}" }) {
         session.call { it.delete<SwitchedOff>("shares/${link.id}") }
         info = info?.let { i -> i.copy(links = i.links.filter { it.id != link.id }) }
     }
@@ -150,21 +150,21 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
         ) {
             problem?.let { Text(it, Modifier.testTag("share-problem"), color = MaterialTheme.colorScheme.error) }
             if (i.hidden) {
-                Text("All of it is inside your privacy zones, so there is nothing to share.", Modifier.testTag("share-hidden"))
+                Text("All of it is in your privacy zones, thus there is nothing to share.", Modifier.testTag("share-hidden"))
             } else {
-                Text("Anyone with the link can open it.", Modifier.testTag("share-anyone"), style = MaterialTheme.typography.titleMedium)
-                Text("They see the line on a map, the distance, climb and heights, and can download it as GPX. They don't need Headwind. " +
-                    "Nothing else about the activity is shared: no date, times, heart rate or photos, nor your name.")
+                Text("Each person with the link can open it.", Modifier.testTag("share-anyone"), style = MaterialTheme.typography.titleMedium)
+                Text("They see the line on a map, the distance, climb and heights, and can download it as GPX. They do not need Headwind. " +
+                    "The link shares nothing more about the activity: no date, times, heart rate or photos, and not your name.")
                 if (i.cut) {
-                    Text("What's inside your privacy zones is left out, of the link and the GPX file.")
+                    Text("The link and the GPX file do not include the parts in your privacy zones.")
                 } else {
-                    Text("Nothing is left out: check it doesn't start or end at home. Privacy zones cut out places like that.")
+                    Text("The link includes the full line. Make sure that it does not start or end at your home. Privacy zones remove such places.")
                     if (i.zonesUrl != null) TextButton(onClick = { web(i.zonesUrl) }) { Text("Privacy zones") }
                 }
                 OutlinedTextField(
                     name, { name = it.take(100) }, Modifier.fillMaxWidth().testTag("share-name"), singleLine = true,
                     label = { Text("Name") }, placeholder = { Text("Shared route") },
-                    supportingText = { Text("Everyone who opens it sees this.") },
+                    supportingText = { Text("Each person who opens the link sees this.") },
                 )
                 if (i.why != null) {
                     Text(i.why, Modifier.testTag("share-why"), color = MaterialTheme.colorScheme.error)
@@ -198,7 +198,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
             }
             if (!i.hidden) {
                 OutlinedButton(onClick = ::sendFile, enabled = !busy, modifier = Modifier.testTag("share-file")) { Text("Share the GPX file") }
-                Text("The file goes only to whoever you send it to. It needs no link, and can't be switched off once it's sent.",
+                Text("Only the people to whom you send the file get it. It needs no link. After you send it, you cannot switch it off.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -207,7 +207,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { ending = null },
             title = { Text("Switch off the link?") },
-            text = { Text("Anyone who opens “${link.name}” will see that it has ended. This can't be undone.") },
+            text = { Text("A person who opens “${link.name}” will see that it has ended. You cannot undo this.") },
             confirmButton = {
                 TextButton(onClick = { ending = null; switchOff(link) }) { Text("Switch off", color = MaterialTheme.colorScheme.error) }
             },
@@ -241,5 +241,5 @@ private fun keep(context: Context, gpx: ByteArray, filename: String): File = try
     folder.mkdirs()
     File(folder, filename).apply { writeBytes(gpx) }
 } catch (e: IOException) {
-    throw AppError.Validation("Couldn't save the file on this phone: ${e.message}")
+    throw AppError.Validation("The app could not save the file on this phone: ${e.message}")
 }

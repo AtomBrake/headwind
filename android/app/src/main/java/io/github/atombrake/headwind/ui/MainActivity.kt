@@ -107,8 +107,8 @@ private fun Root() {
             title = { Text("Pair with a different server?") },
             text = {
                 Text(
-                    if (new == null) "This phone is paired with $current. Opening this code replaces that pairing."
-                    else "This phone is paired with $current. Opening this code pairs it with $new instead."
+                    if (new == null) "This phone is paired with $current. If you open this code, it replaces that pairing."
+                    else "This phone is paired with $current. If you open this code, the phone changes to $new."
                 )
             },
             confirmButton = {
@@ -127,7 +127,7 @@ private fun Root() {
     switchError?.let { error ->
         AlertDialog(
             onDismissRequest = { switchError = null },
-            title = { Text("Couldn't pair with the new server") },
+            title = { Text("Could not pair with the new server") },
             text = { Text("${error.message}\n\nThis phone is still paired with ${session.pairing?.host ?: "its server"}.") },
             confirmButton = { TextButton(onClick = { switchError = null }) { Text("OK") } },
         )

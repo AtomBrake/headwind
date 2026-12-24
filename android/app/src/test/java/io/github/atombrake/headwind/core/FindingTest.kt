@@ -13,7 +13,7 @@ class FindingTest {
 
     private val waiting = """
         {"id": "s", "own": true, "findings": [{"kind": "climb", "waiting": true, "can_revert": false, "title": "This climb looks wrong",
-          "text": "Flagged because the recording leaves the ground. Nothing changes until you choose.",
+          "text": "Headwind asks because the recording leaves the ground. Nothing changes until you answer.",
           "answers": [{"id": "stretches", "label": "Fix that stretch", "confirm": "Use the ground's heights where the recording left it?"},
                       {"id": "ground", "label": "Use the ground's heights", "confirm": "Use the ground's heights for this activity?"},
                       {"id": "keep", "label": "Keep what was recorded", "confirm": null}],
@@ -57,8 +57,8 @@ class FindingTest {
         try {
             val one = Finding.Climb(912.0, 601.0, 608.0, "recorded", listOf(Finding.Stretch(7900.0, 9100.0, 301.5, 600.0)))
             assertEquals(
-                "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). " +
-                    "Replacing only that stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 608 m.",
+                "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at the maximum, compared with the recording near it). " +
+                    "If you use the ground's heights only for that stretch, and keep all other recorded heights, the climb is approximately 608 m.",
                 FindingWords.stretches(one, Units("metric")),
             )
             val named = FindingWords.stretches(one, Units("metric"), listOf(Finding.Place("7.9 to 9.2 km", 7900.0, 9150.0)))!!     // as its button says
@@ -66,7 +66,7 @@ class FindingTest {
             val two = one.copy(stretches = listOf(Finding.Stretch(0.0, 400.0, -120.0), Finding.Stretch(7900.0, 9100.0, 301.5)))
             val words = FindingWords.stretches(two, Units("imperial"))!!
             assertTrue(words, words.startsWith("The recording leaves the ground from 0.0 to 0.2 mi (394 ft too low at most, against the recording around it) and from 4.9 to 5.7 mi"))
-            assertTrue(words.contains("Replacing only those stretches"))
+            assertTrue(words.contains("If you use the ground's heights only for those stretches"))
             assertNull(FindingWords.stretches(Finding.Climb(null, 601.0, null, "recorded"), Units("metric")))
         } finally {
             Locale.setDefault(before)
@@ -83,7 +83,7 @@ class FindingTest {
         val f = d.findings!!.single()
         val lift = f.answers.single().input!!.options!!.single()
         assertEquals("+8:42 · 240 m up in 6:10", FindingWords.lift(lift, f.uplift!!.climbs.single(), Units("metric")))
-        assertEquals("faster up than anyone rides", FindingWords.why(f.uplift.climbs.single().why, snow = false))
+        assertEquals("faster than a person rides", FindingWords.why(f.uplift.climbs.single().why, snow = false))
         assertEquals(941.0, f.show!!.single().fromD, 0.0)
         assertTrue(d.changes!!.single().canUndo && d.changes.single().figures.single().after == "34.2 km")
     }
