@@ -569,12 +569,18 @@ def forget(db, what, gear_id):
 
 
 # ---------- the match page ----------
+def pending_sql(rider):
+    """pending()'s count, for the notices bar (services/notices): 0 with the switch off, but it doesn't look at the Gear feature. rider: SQL for
+    the athlete's id."""
+    return f"""SELECT COUNT(*) FROM GarminGearItem i WHERE riderId={rider} AND status='new' AND (SELECT garminGear FROM Settings WHERE id=1)
+               AND EXISTS (SELECT 1 FROM GarminGearUse u WHERE u.uuid = i.uuid)"""
+
+
 def pending(db, rider_id):
     """How many pieces of Garmin gear with activities here wait to be matched. 0 while it's off."""
     if not on(db, rider_id):
         return 0
-    return db.execute('''SELECT COUNT(*) FROM GarminGearItem i WHERE riderId=? AND status='new'
-                         AND EXISTS (SELECT 1 FROM GarminGearUse u WHERE u.uuid = i.uuid)''', [rider_id]).fetchone()[0]
+    return db.execute(pending_sql('?'), [rider_id]).fetchone()[0]
 
 
 def overview(db, rider_id):

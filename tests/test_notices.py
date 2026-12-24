@@ -52,27 +52,41 @@ def _dismissed(app):
 
 
 @pytest.fixture
-def every(app, monkeypatch):  # noqa: F811
+def every(app, monkeypatch, tmp_path):  # noqa: F811
     """A notice of every kind there is."""
+    from services import garmin, gear
     _add(app, 2)
+    _people(app)
+    monkeypatch.setattr(garmin, 'TOKEN_DIR', tmp_path)
+    (tmp_path / garmin.TOKEN_FILE).write_text('{}', encoding='utf-8')
+    _sql(app, "UPDATE Settings SET garminEmail='e', garminFailCount=5, garminGear=1 WHERE id=1")
+    _sql(app, "INSERT INTO StravaBike (riderId, name) VALUES (1, 'Allez')")
+    _sql(app, "INSERT INTO GarminGearItem (uuid, riderId, name, kind) VALUES ('a', 1, 'Tarmac', 'bike')")
+    _sql(app, "INSERT INTO GarminGearUse (activityId, uuid, seenAt) VALUES ('garmin_1', 'a', 'x')")
     monkeypatch.setattr('version.__version__', '1.0.0-beta.5')
     with app.app_context():
         db = database.get_db()
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Kim', 0)")
+        gear.add_part(db, gear.create_bike(db, 1, 'Road'), 'chain', installed_on='2026-01-01', replace_m=100_000, initial_meters=200_000)
         db.execute("INSERT INTO News (kind, title, body, page) VALUES ('goal', 'Goal reached', 'x', '/goals')")
         tasks.record(db, 'startup:test', 'A repair', 'did a thing')
         update_check.save(db, {'running': '1.0.0-beta.5', 'channel': 'beta', 'latest': '1.0.0-beta.6', 'url': 'https://example.invalid/',
                                'newer': True, 'detail': None, 'error': None})
 
 
+EVERY = ['garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'gear', 'strava_gear', 'garmin_gear', 'leftover', 'update', 'startup']
+READ = ('ActivityCheck', 'NoticeDismissed', 'FROM News', 'ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ', 'GearDue', 'FROM Part', 'StravaBike', 'GarminGearItem')
+
+
 def test_every_kind_in_order_from_the_frames_one_statement(client, every, statements):  # noqa: F811
+    assert {k.partition(':')[0] for k in EVERY} == set(notices.SOURCES)
     client.get('/settings/')
     statements.clear()
-    assert _bar(client) == ['news', 'check:uplift', 'leftover', 'update', 'startup']
+    assert _bar(client) == EVERY
     assert len([s for s in statements if any(m in s for m in FRAME)]) == 1
-    assert not [s for s in statements if ('ActivityCheck' in s or 'NoticeDismissed' in s or 'FROM News' in s) and 'AS startupUnseen' not in s]
+    assert not [s for s in statements if any(t in s for t in READ) and 'AS startupUnseen' not in s]
     assert not [s for s in statements if s.lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE'))]
-    assert _list(client) == [('news', False), ('check:uplift', False), ('leftover', False), ('update', False), ('startup', False)]
+    assert _list(client) == [(k, False) for k in EVERY]
 
 
 def test_gear_that_is_due(client, app, statements):  # noqa: F811
@@ -166,6 +180,29 @@ def test_people_waiting_go_with_their_features(client, app):  # noqa: F811
             features.save(database.get_db(), 1, off)
             database.get_db().commit()
         assert _bar(client) == left and [k for k, _ in _list(client)] == left
+
+
+def test_gear_to_match(client, app, statements):  # noqa: F811
+    from services import garmin_gear, strava_gear
+    _sql(app, "INSERT INTO StravaBike (riderId, name, status) VALUES (1, 'Allez', 'new'), (1, 'Stumpy', 'matched'), (1, 'Hire', 'ignored'), (7, 'Theirs', 'new')")
+    _sql(app, "INSERT INTO GarminGearItem (uuid, riderId, name, kind) VALUES ('a', 1, 'Tarmac', 'bike'), ('b', 1, 'Pegasus', 'shoes'), ('c', 1, 'Never used', 'bike')")
+    _sql(app, "INSERT INTO GarminGearUse (activityId, uuid, seenAt) VALUES ('garmin_1', 'a', 'x'), ('garmin_2', 'a', 'x'), ('garmin_3', 'b', 'x')")
+    assert _bar(client) == ['strava_gear']                                         # Garmin's gear isn't used until it's switched on
+    _sql(app, 'UPDATE Settings SET garminGear=1 WHERE id=1')
+    statements.clear()
+    assert _bar(client) == ['strava_gear', 'garmin_gear']
+    assert not [s for s in statements if ('StravaBike' in s or 'GarminGearItem' in s) and 'AS startupUnseen' not in s]
+    text = _text(client)
+    assert '1 bike from your Strava export to match. Its rides get a bike once you say which of yours it is. Match it' in text
+    assert '2 pieces of gear from Garmin Connect to match.' in text
+    with app.test_request_context():
+        assert (strava_gear.pending(database.get_db(), 1), garmin_gear.pending(database.get_db(), 1)) == (1, 2)
+    assert _bar(client, '/gear/') == [] and _bar(client, '/import') == ['garmin_gear']
+    assert _bar(client, '/gear/strava') == ['garmin_gear'] and _bar(client, '/gear/garmin') == ['strava_gear']
+    with app.app_context():
+        features.save(database.get_db(), 1, ['gear'])
+        database.get_db().commit()
+    assert _bar(client) == [] and _list(client) == []
 
 
 def test_nothing_waiting_is_no_bar_and_the_bar_never_refreshes(client, app, monkeypatch):  # noqa: F811
@@ -327,7 +364,7 @@ def test_not_on_the_login_page_and_not_now_only_goes_to_this_server(client, app)
 
 def test_the_demo_has_no_update_or_repair_notice(client, every, monkeypatch):  # noqa: F811
     monkeypatch.setenv('HEADWIND_DEMO', '1')
-    assert _bar(client) == ['news', 'check:uplift', 'leftover']
+    assert _bar(client) == [k for k in EVERY if k not in ('update', 'startup')]
 
 
 def test_the_database_step():
