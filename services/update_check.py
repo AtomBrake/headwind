@@ -244,7 +244,7 @@ def describe(st):
     return f"Up to date: {st['latest']} is the newest {chan} release." if st.get('latest') else 'Up to date.'
 
 
-# The notice at the top of every page, read in services/page_facts' one statement: the kept answer when it's newer, the check is on and
+# The notice on the bar (services/notices.py), read in services/page_facts' one statement: the kept answer when it's newer, the check is on and
 # nobody said Not now to it. notice() makes sure it's about the version running.
 NOTICE_SQL = ("SELECT json_object('latest', latest, 'url', url, 'channel', channel, 'running', running, 'detail', detail) FROM UpdateCheck "
               'WHERE id=1 AND newer=1 AND off=0 AND latest IS NOT dismissed')
@@ -264,12 +264,3 @@ def notice(raw):
     if not n.get('latest') or (n.get('running') or '').split('+')[0] != __version__ or n.get('channel') not in versions.CHANNELS:
         return None
     return {**n, 'image': versions.IMAGE_TAG[n['channel']], 'current': __version__}
-
-
-def notice_now(db):
-    """notice() read on its own, for a request without page facts."""
-    try:
-        r = db.execute(NOTICE_SQL).fetchone()
-    except Exception:                       # before the table is made
-        return None
-    return notice(r[0] if r else None)
