@@ -38,6 +38,11 @@ python3 scripts/one_at_a_time.py xcodebuild test -project ios/Headwind.xcodeproj
 python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUnitTest'
 ```
 
+**iPhone and Watch UI tests** operate the app in real time, so they are slow. Do not run all of them for each change:
+
+- For each change, run only the UI tests of the screens and functions that the change has an effect on. Select them with `-only-testing:`, for example `-only-testing:HeadwindUITests/FoodDiaryUITests`.
+- Before you merge a branch that changes the apps, run the full set of Watch UI tests (the **HeadwindWatch** scheme) one time.
+
 `scripts/one_at_a_time.py --queue` shows what's running and who's next. When branches have to be merged in a set order, `--merge-order first second` gives their runs, whole-suite pytest runs included, the next turns in that order, ahead of the others waiting. Otherwise a branch is tested, waits for one that has to go in before it, and has to be tested again. Whoever does the merging sets the order again after each merge, without the branch that's in (`--merge-order` alone clears it). A branch further back should leave its last run before merging until those in front are in.
 
 Put steps that belong together in one `sh -c '...'`, with `xcrun simctl boot` among them: a simulator that was already running is left running. `--keep-simulator` leaves the one it started. An Android emulator isn't shut down for you. The wait can be long, so run it in the background if your shell has a time limit.
