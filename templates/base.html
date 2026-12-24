@@ -38,7 +38,7 @@
 
       <div class="nav-section-label">Activity</div>
       <a href="{{ url_for('dashboard.activities_page') }}"
-         class="nav-item {% if request.endpoint == 'dashboard.activities_page' and not favourite_sports | selectattr('active') | list %}active{% endif %}">
+         class="nav-item {% if (request.endpoint == 'dashboard.activities_page' or request.blueprint == 'import_rides') and not favourite_sports | selectattr('active') | list %}active{% endif %}">
         {% include 'icons/_list.svg' %} Activities
       </a>
       {% for f in favourite_sports %}
@@ -130,23 +130,9 @@
          class="nav-item {% if request.blueprint == 'riders' %}active{% endif %}">
         {% include 'icons/_users.svg' %} Profile{% if leftover_count %} <span class="nav-badge" title="Athletes to move to their own Headwind">{{ leftover_count }}</span>{% endif %}
       </a>
-      <a href="{{ url_for('phones.index') }}"
-         class="nav-item {% if request.blueprint == 'phones' %}active{% endif %}">
-        {% include 'icons/_phone.svg' %} Phones
-      </a>
-      <a href="{{ url_for('import_rides.index') }}"
-         class="nav-item {% if request.blueprint == 'import_rides' %}active{% endif %}">
-        {% include 'icons/_upload.svg' %} Import{% if reimport_advised %} <span class="nav-badge" title="Import your Strava export again">{{ reimport_advised }}</span>{% endif %}
-      </a>
-      {% if not demo_mode %}{# the Tasks page shows the server's logs: shut in the demo (services/demo.py) #}
-      <a href="{{ url_for('tasks.index') }}"
-         class="nav-item {% if request.blueprint == 'tasks' %}active{% endif %}">
-        {% include 'icons/_pulse.svg' %} Tasks{% if startup_unseen %} <span class="nav-badge">{{ startup_unseen }}</span>{% endif %}
-      </a>
-      {% endif %}
       <a href="{{ url_for('settings.index') }}"
-         class="nav-item {% if request.blueprint == 'settings' %}active{% endif %}">
-        {% include 'icons/_gear.svg' %} Settings
+         class="nav-item {% if request.blueprint in ('settings', 'phones', 'tasks', 'homeassistant') %}active{% endif %}">
+        {% include 'icons/_gear.svg' %} Settings{% if startup_unseen and not demo_mode %} <span class="nav-badge" title="Start-up repairs you haven't seen">{{ startup_unseen }}</span>{% endif %}
       </a>
       <div class="nav-divider"></div>
       <a href="{{ url_for('login.logout') }}" class="nav-item" style="color:var(--text-muted);">
@@ -166,7 +152,7 @@
       {# The way back is the page above this one, named before the title: Gear › Stumpjumper. A page sets it with {% block parent %}<a href="…">Gear</a>{% endblock %}. #}
       <h1>{% if self.parent() | trim %}<span class="crumb">{% block parent %}{% endblock %}</span><span class="crumb-sep" aria-hidden="true">›</span>{% endif %}{% block page_title %}{% endblock %}</h1>
       <div class="topbar-right">
-        {% if not demo_mode %}{# the server's background jobs: shut in the demo, like the Tasks page #}<div class="task-pills" id="taskPills"{% if request.blueprint == 'import_rides' %} data-hide-import{% endif %}></div>{% endif %}
+        {% if not demo_mode %}{# the server's background jobs: shut in the demo, like Settings → Status and logs #}<div class="task-pills" id="taskPills"{% if request.blueprint == 'import_rides' %} data-hide-import{% endif %}></div>{% endif %}
         <div class="topbar-actions">{% block topbar_actions %}{% endblock %}</div>
       </div>
     </div>

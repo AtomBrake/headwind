@@ -1,17 +1,23 @@
-"""The Tasks page: what Headwind is doing in the background and what the start-up repairs changed (services/tasks.py)."""
+"""Settings → Status and logs: what Headwind is doing in the background and what the start-up repairs changed (services/tasks.py)."""
 from datetime import datetime
 import re
 
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from database import get_db
-from services import bulk_jobs, jobs, whose
+from services import bulk_jobs, jobs, settings_pages, whose
 
 bp = Blueprint('tasks', __name__)
 
 
 @bp.route('/tasks')
+def old_address():
+    return redirect(url_for('tasks.index', **request.args))        # ?log= from an older error page's link
+
+
+@bp.route('/settings/status')
 def index():
+    """Settings → Status and logs, which was the Tasks page."""
     from services import tasks
     db = get_db()
     view = tasks.overview(db)
@@ -22,8 +28,8 @@ def index():
     if tasks.unseen_startup(db):
         db.execute("UPDATE TaskLog SET seen=1 WHERE task LIKE 'startup:%' AND seen=0")  # the notice has done its job
         db.commit()                     # only then: a write waits behind any the worker is making
-    from services import downloads, logs, troubleshooting_copy
-    return render_template('tasks.html', log_file=logs.file_path(), copy=downloads.status(troubleshooting_copy.KIND), **view)
+    from services import downloads, logs, settings_pages, troubleshooting_copy
+    return render_template('settings/status.html', page=settings_pages.BY_SLUG['status'], log_file=logs.file_path(), copy=downloads.status(troubleshooting_copy.KIND), **view)
 
 
 @bp.route('/tasks/run/<job>', methods=['POST'])
@@ -62,7 +68,7 @@ def run_now(job):
 
 @jobs.handler('weather_backfill')
 def _weather_backfill(job):
-    """Weather for every activity without it (Tasks → Weather for older activities), from the start point, or the first GPS point of the
+    """Weather for every activity without it (Status and logs → Weather for older activities), from the start point, or the first GPS point of the
     track for older imports. Each sync fills in a few by itself (routes/sync.py); this does the rest at once."""
     from services.weather import backfill_missing
     db = get_db()
@@ -71,7 +77,7 @@ def _weather_backfill(job):
 
 @jobs.handler('elevation_backfill')
 def _elevation_backfill(job):
-    """Compare eligible activities with terrain after the owner has opted in; no activity is changed by this job. Queued by the Import page's
+    """Compare eligible activities with terrain after the owner has opted in; no activity is changed by this job. Queued by To review's
     Check (all of them), or with newDays by a sync or import bringing in a new activity (services/elevation.queue_new: those of the last days)."""
     from services import elevation
     rider_id = job['args'].get('riderId')

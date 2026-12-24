@@ -125,7 +125,7 @@
 {% if matching %}
 <!-- Being matched against the activities in the background (routes/segments._scan_job): static/js/segment.js reloads the page when it's done -->
 <div class="card" id="segmentMatching" data-job="{{ matching.id }}" style="margin-bottom:1rem;">
-  Finding this segment's efforts on your activities. This page updates when it's done; <a href="{{ url_for('tasks.index') }}">Tasks</a> shows how far it's got.
+  Finding this segment's efforts on your activities. This page updates when it's done; <a href="{{ url_for('tasks.index') }}">Status and logs</a> shows how far it's got.
 </div>
 {% endif %}
 

@@ -1,0 +1,29 @@
+{# One page of the Settings area (services/settings_pages.py): its cards in the `cards` block, the list of pages beside them. On a phone the
+   list is the front page, and the way back to it is before the title. #}
+{% extends 'base.html' %}
+{% block title %}{{ page.title }}{% endblock %}
+{% block page_title %}{{ page.title }}{% endblock %}
+{% block parent %}<a href="{{ url_for('settings.index') }}">Settings</a>{% endblock %}
+
+{% block content %}
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="Settings pages">
+    {% include 'settings/_search.html' %}
+    {% for label, pages in settings_groups() %}
+    <div class="settings-nav-label">{{ label }}</div>
+    {% for p in pages %}
+    <a href="{{ settings_url(p) }}"{% if p.slug == page.slug %} class="active" aria-current="page"{% endif %}>{{ p.title }}</a>
+    {% endfor %}
+    {% endfor %}
+  </nav>
+  <div class="settings-body page-section">
+    <p class="hint">{{ page.hint }}</p>
+    {% block cards %}{% endblock %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% block page_scripts %}{% endblock %}
+{% endblock %}

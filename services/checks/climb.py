@@ -26,7 +26,7 @@ DONE = {'stretches': 'Fixed where the recording left the ground. What was record
 
 
 def count_text(n):
-    """The dashboard's and the Import page's line for n climbs waiting."""
+    """The dashboard's and To review's line for n climbs waiting."""
     return (f"{n:,} activit{'y climbs' if n == 1 else 'ies climb'} far from what the ground does along {'its' if n == 1 else 'their'} track, by "
             'the map.')
 
@@ -55,7 +55,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
 
 
 def answer_many(db, act_ids, rider_id, answer_id, on_each=None):
-    """The Import page's and the lists' answer for many: elevation.answer_many's counts."""
+    """To review's and the lists' answer for many: elevation.answer_many's counts."""
     from services import elevation
     if answer_id not in elevation.ANSWERS:
         raise LookupError(f'{answer_id!r} is not an answer for many climbs')

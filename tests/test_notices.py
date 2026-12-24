@@ -199,7 +199,7 @@ def test_gear_to_match(client, app, statements):  # noqa: F811
     assert '2 pieces of gear from Garmin Connect to match.' in text
     with app.test_request_context():
         assert (strava_gear.pending(database.get_db(), 1), garmin_gear.pending(database.get_db(), 1)) == (1, 2)
-    assert _bar(client, '/gear/') == [] and _bar(client, '/import') == ['garmin_gear']
+    assert _bar(client, '/gear/') == [] and _bar(client, '/import/review') == ['garmin_gear']
     assert _bar(client, '/gear/strava') == ['garmin_gear'] and _bar(client, '/gear/garmin') == ['strava_gear']
     with app.app_context():
         features.save(database.get_db(), 1, ['gear'])
@@ -289,9 +289,9 @@ def test_a_page_never_waits_to_settle_what_was_put_away(client, app):  # noqa: F
 
 def test_a_broken_one_is_put_away_for_a_day(client, app, monkeypatch):  # noqa: F811
     monkeypatch.setattr(notices, 'SOURCES', dict(notices.SOURCES))
-    notices.source('sync', notices.BROKEN)(lambda facts: notices.notice('It stopped.', '/tasks', 'Open Tasks', count=3))
+    notices.source('sync', notices.BROKEN)(lambda facts: notices.notice('It stopped.', '/settings/status', 'See why', count=3))
     _add(app, 1)
-    assert _bar(client) == ['sync', 'check:uplift'] and _bar(client, '/tasks') == ['check:uplift']      # first, and not on its own page
+    assert _bar(client) == ['sync', 'check:uplift'] and _bar(client, '/settings/status') == ['check:uplift']      # first, and not on its own page
     _not_now(client, 'sync', 1)
     assert _bar(client) == ['check:uplift'] and _dismissed(app)['sync'] == 1           # 3 failures or 1: a day
     _sql(app, "UPDATE NoticeDismissed SET at=datetime('now', '-25 hours') WHERE key='sync'")
@@ -310,7 +310,7 @@ def test_the_garmin_sync_failing(client, app, monkeypatch, tmp_path, statements)
     fails(notices.GARMIN_FAILS)
     _add(app, 1)
     statements.clear()
-    assert _bar(client) == ['garmin_sync', 'check:uplift'] and _bar(client, '/tasks') == ['check:uplift']
+    assert _bar(client) == ['garmin_sync', 'check:uplift'] and _bar(client, '/settings/status') == ['check:uplift']
     assert not [s for s in statements if 'garminFailCount' in s and 'SELECT *' not in s and 'AS startupUnseen' not in s]
     text = _text(client)
     assert 'Garmin sync has failed 3 times in a row.' in text and 'HTTP 503' not in text
@@ -321,8 +321,8 @@ def test_the_garmin_sync_failing(client, app, monkeypatch, tmp_path, statements)
     assert _bar(client) == ['garmin_sync', 'check:uplift']
     _sql(app, "UPDATE Settings SET garminSignInNeeded='2026-12-24T08:00:00+00:00' WHERE id=1")
     page = client.get('/friends').get_data(as_text=True)
-    assert 'sign in again.' in page and 'href="/settings/#garmin"' in page
-    assert _bar(client) == ['check:uplift']                                       # Settings has it
+    assert 'sign in again.' in page and 'href="/settings/garmin#garmin"' in page
+    assert _bar(client, '/settings/garmin') == ['check:uplift']                  # its card is there
     _sql(app, 'UPDATE Settings SET garminSignInNeeded=NULL, garminFailCount=0, garminLastError=NULL WHERE id=1')
     assert _bar(client) == ['check:uplift'] and _dismissed(app) == {}              # one that worked: the next run of failures is news again
 
@@ -356,9 +356,9 @@ def test_the_feature_switches(client, app, monkeypatch):  # noqa: F811
 def test_left_out_where_its_action_goes(client, every):  # noqa: F811
     assert 'check:uplift' not in _bar(client, '/activities?check=uplift&page=1')
     assert 'check:uplift' in _bar(client, '/activities') and 'check:uplift' in _bar(client, '/activities?check=climb')
-    assert 'check:uplift' not in _bar(client, '/import')
+    assert 'check:uplift' not in _bar(client, '/import/review')
     assert 'leftover' not in _bar(client, '/athletes/1')
-    assert 'startup' not in _bar(client, '/tasks')
+    assert 'startup' not in _bar(client, '/settings/status')
 
 
 def test_a_friends_dashboard_has_the_bar(client, app):  # noqa: F811

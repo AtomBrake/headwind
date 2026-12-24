@@ -73,6 +73,44 @@ def test_a_waiter_that_was_killed_holds_nobody_up():
     assert tickets() == []
 
 
+def test_branches_go_in_the_merge_order_then_the_rest(capsys):
+    held, order, threads = turns.take_turn('first'), [], []
+
+    def wait(branch):
+        turn = turns.take_turn(branch, branch)
+        order.append(branch)
+        turn.close()
+    for n, branch in enumerate(['other', 'second', 'another', 'first', 'second']):
+        threads.append(threading.Thread(target=wait, args=(branch,)))
+        threads[-1].start()
+        while len(tickets()) <= n:
+            time.sleep(0.01)
+    assert turns.main(['--merge-order', 'first', 'second']) == 0        # changed while they wait
+    shown = capsys.readouterr().out.splitlines()
+    assert shown[0].startswith('Running: first') and shown[1] == 'Merge order: first, second'
+    assert [line.split(',')[0] for line in shown[2:]] == ['1. first', '2. second', '3. second', '4. other', '5. another']
+    held.close()
+    for t in threads:
+        t.join(30)
+    assert order == ['first', 'second', 'second', 'other', 'another']
+    assert turns.main(['--merge-order']) == 0 and 'Merge order: none' in capsys.readouterr().out
+
+
+def test_the_branch_a_run_is_for(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(turns, 'take_turn', lambda what, branch=None: asked.append(branch))
+    monkeypatch.chdir(tmp_path)
+    turns.main(['true', '/x/.claude/worktrees/named-one/android'])
+    turns.main(['--for', 'said', '--keep-simulator', 'true', '/x/.claude/worktrees/named-one'])
+    inside = tmp_path / '.claude' / 'worktrees' / 'started-in' / 'ios'
+    inside.mkdir(parents=True)
+    monkeypatch.chdir(inside)
+    turns.main(['true'])
+    monkeypatch.chdir(tmp_path)
+    turns.main(['true'])
+    assert asked == ['named-one', 'said', 'started-in', '']
+
+
 def test_no_queue_does_not_wait(monkeypatch):
     held = turns.take_turn('first')
     monkeypatch.setenv(turns.NO_QUEUE, '1')
@@ -94,7 +132,7 @@ def test_command_environment():
 def test_stopping_it_stops_the_command(tmp_path):
     code = f'import sys; from scripts import one_at_a_time as t; t.LOCK = {turns.LOCK!r}; sys.exit(t.main(sys.argv[1:]))'
     pid = tmp_path / 'pid'
-    p = subprocess.Popen([sys.executable, '-c', code, 'sh', '-c', f'sleep 60 & echo $! > {pid}.new; mv {pid}.new {pid}; wait'], cwd=ROOT)
+    p = subprocess.Popen([sys.executable, '-c', code, 'sh', '-c', f'sleep 60 & echo $! > {pid}.new; mv {pid}.new {pid}; wait; sleep 5'], cwd=ROOT)
     until = time.monotonic() + 20
     while not pid.exists() and time.monotonic() < until:
         time.sleep(0.05)

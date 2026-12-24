@@ -153,11 +153,11 @@ def test_weather_wind_follows_the_units_and_temperature_its_own_choice(client):
     _set(client, units='imperial')
     html = client.get('/activities/r1').get_data(as_text=True)
     assert '12°C' in html and '12 mph' in html and 'kph' not in html            # miles and mph, still °C: the default
-    assert client.post('/settings/', data={'tempUnit': 'F', 'units': 'imperial'}).status_code == 302
+    assert client.post('/settings/display', data={'tempUnit': 'F', 'units': 'imperial'}).status_code == 302
     html = client.get('/activities/r1').get_data(as_text=True)
     assert '54°F' in html and '°C' not in _what_a_reader_sees(html)
     assert 'Speed vs Temperature (mph / °F)' in client.get('/data').get_data(as_text=True)
-    client.post('/settings/', data={'tempUnit': 'K', 'units': 'imperial'})        # nonsense keeps what's saved
+    client.post('/settings/display', data={'tempUnit': 'K', 'units': 'imperial'})        # nonsense keeps what's saved
     assert '54°F' in client.get('/activities/r1').get_data(as_text=True)
 
 

@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+
+{% block title %}Recently deleted{% endblock %}
+{% block page_title %}Recently deleted{% endblock %}
+{% block parent %}<a href="{{ url_for('dashboard.activities_page') }}">Activities</a>{% endblock %}
+{% block topbar_actions %}<a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.index') }}">Import</a> <a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.review') }}">To review</a>{% endblock %}
+
+{% block head %}
+<style>
+  /* The bin (#deleted): a bunch deleted together, then each activity in it with what it had */
+  .bin-batch { display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); margin-top:0.75rem; padding:0.6rem 0 0.4rem; font-size:0.875rem; }
+  .bin-row { display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0 0.5rem 1rem; font-size:0.875rem; }
+  .bin-facts { color:var(--text-muted); }
+  .bin-facts > span + span::before { content:' · '; }
+  .bin-flag { display:inline-block; margin-top:0.2rem; padding:0 0.4rem; border-radius:4px; background:var(--warning-soft); color:var(--warning-text); font-size:0.8125rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if not binned %}
+<div class="card empty-state">
+  <div class="empty-icon">🗑️</div>
+  <h3>Nothing deleted lately</h3>
+  <p>An activity you delete is kept here for {{ bin_days }} days, in case you want it back.</p>
+</div>
+{% else %}
+<div class="card" id="deleted">
+  <p class="hint m-0">Deleted activities are kept for {{ bin_days }} days. Restore one and it comes back as it was, with its
+    notes, photos, gear and segment times. After that only its id is kept, so no sync brings it back. Each bunch says when and how it was
+    deleted, and each activity what it had, to check that it was meant to go.</p>
+  {% if bin_job %}
+  <p class="m-0 mt-3" style="padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;"
+     data-poll="{{ url_for('import_rides.deleted_restoring') }}">Restoring: <span data-progress>{% if bin_job.progress and bin_job.progress.total %}{{ '{:,}'.format(bin_job.progress.done) }} of {{ '{:,}'.format(bin_job.progress.total) }}{% else %}starting{% endif %}</span>…
+    You can leave this page: the ones restored so far are back already, and the page shows the rest when it's done.</p>
+  {% elif bin_last and bin_last.status == 'failed' %}
+  <p class="hint m-0 mt-3">The last Restore all stopped part-way: {{ bin_last.error }}. The ones still listed weren't restored.</p>
+  {% endif %}
+  {% for g in bin_batches %}
+  {% set n = g['items'] | length %}
+  <div class="bin-batch">
+    <span style="flex:1; min-width:14rem;"><strong>Deleted {{ g.deletedAt | fmt_when }}</strong>{% if g.how %} {{ g.how }}{% endif %}
+      <span style="color:var(--text-muted);"> · {{ n }} activit{{ 'ies' if n != 1 else 'y' }} · kept until {{ g.until | fmt_date }}</span></span>
+    {% if n > 1 and not bin_job %}
+    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='restore') }}" class="m-0">
+      {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
+      <button class="btn btn-secondary btn-sm">Restore all {{ n }}</button></form>
+    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='empty') }}" class="m-0"
+          data-confirm="Delete these {{ n }} activities now? Their notes, photos and segment times go for good. This cannot be undone.">
+      {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
+      <button class="btn btn-danger-quiet btn-sm">Delete all {{ n }} now</button></form>
+    {% endif %}
+  </div>
+  {% for b in g['items'] %}
+  {% set secs = b.movingTime or b.elapsedTime %}
+  <div class="bin-row">
+    <span style="flex:1; min-width:12rem;">
+      {{ b.startDateLocal | fmt_date }}{% if b.startDateLocal and b.startDateLocal | length >= 16 %}, {{ b.startDateLocal[11:16] }}{% endif %}
+      · {{ b.name or (b.sportType | sport_label) }}
+      <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.riderName and b.riderId != owner %} · {{ b.riderName }}{% endif %}</span>
+      <br><span class="bin-facts">
+        {%- if not b.distance and not secs %}<span>Nothing recorded: no distance and no time</span>{% endif -%}
+        {%- if b.distance %}<span>{{ b.distance | fmt_dist }}</span>{% endif -%}
+        {%- if secs %}<span>{{ secs | fmt_duration }}{% if b.movingTime and b.elapsedTime and b.elapsedTime - b.movingTime >= 300 %} moving, {{ b.elapsedTime | fmt_duration }} in all{% endif %}</span>{% endif -%}
+        {%- if b.climb and b.climb >= 1 and b.sportType | has_climbing %}<span>{{ b.climb | fmt_elev }} up</span>{% endif -%}
+        {%- if b.heartRate %}<span>{{ b.heartRate | round | int }} bpm</span>{% endif -%}
+        {%- if b.watts %}<span>{{ b.watts | round | int }} W</span>{% endif -%}
+        {%- if b.calories %}<span>{{ b.calories | round | int }} kcal</span>{% endif -%}
+        {%- if b.steps %}<span>{{ '{:,}'.format(b.steps | int) }} steps</span>{% endif -%}
+        {%- if b.city %}<span>from {{ b.city }}</span>{% endif -%}
+        {%- if b.distance and not b.hasRoute and not b.indoor %}<span>no GPS track</span>{% endif -%}
+        {%- if b.photos %}<span>{{ b.photos }} photo{{ 's' if b.photos != 1 }}</span>{% endif -%}
+        {%- if b.hasNotes %}<span>has notes</span>{% endif -%}
+        {%- if b.came_from %}<span>{% if b.link %}<a href="{{ b.link.url }}" target="_blank" rel="noopener" style="color:var(--accent);">{{ b.came_from }} ↗</a>{% else %}{{ b.came_from }}{% endif %}</span>{% endif -%}
+      </span>
+      {% if b.flag %}<br><span class="bin-flag">Flagged: {{ b.flag }}</span>{% endif %}
+    </span>
+    {% if not bin_job %}
+    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='restore') }}" class="m-0">
+      <button class="btn btn-secondary btn-sm">Restore</button></form>
+    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='empty') }}" class="m-0"
+          data-confirm="Delete this activity now? Its notes, photos and segment times go for good. This cannot be undone.">
+      <button class="btn btn-danger-quiet btn-sm">Delete now</button></form>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/review.js') }}"></script>
+{% endblock %}

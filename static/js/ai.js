@@ -174,7 +174,7 @@ function startBulk() {
         updateCount();
       }
     }, function (state, error) {
-      if (!finished) lost(state === 'lost' ? 'Connection lost.' : 'Stopped: ' + (error || 'see the Tasks page') + '.');
+      if (!finished) lost(state === 'lost' ? 'Connection lost.' : 'Stopped: ' + (error || 'see Settings → Status and logs') + '.');
     });
   }).catch(function () { lost('Connection lost.'); });
 }

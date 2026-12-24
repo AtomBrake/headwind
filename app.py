@@ -331,7 +331,7 @@ def _garmin_heartbeat(app):
         except Exception as e:
             logging.getLogger(__name__).warning('Garmin heartbeat error: %s', e)
         from services.garmin import SYNC_WAKE
-        SYNC_WAKE.wait(interval_hours * 3600)       # or straight away when the Tasks page asks
+        SYNC_WAKE.wait(interval_hours * 3600)       # or straight away when Settings → Status and logs asks
         SYNC_WAKE.clear()
 
 
@@ -364,7 +364,7 @@ def _garmin_history(app):
 
 
 def _storm_check(app):
-    """The named-storm list (services/storms.py) against the Met Office's: every week, or straight away from the Tasks page's Check now."""
+    """The named-storm list (services/storms.py) against the Met Office's: every week, or straight away from the Status and logs page's Check now."""
     from services import storms
     from services.whose import owner_rider_id
     woken = storms.WAKE.wait(180)               # let the app and the first syncs start
@@ -382,7 +382,7 @@ def _storm_check(app):
 
 def _update_check(app):
     """The update check (services/update_check.py): a newer Headwind on the release channel, every day, or straight away after a channel
-    change or the Tasks page's Check now. An answer about the build before this one is dropped first, so its notice doesn't outlive it."""
+    change or the Status and logs page's Check now. An answer about the build before this one is dropped first, so its notice doesn't outlive it."""
     from services import update_check
     try:
         with app.app_context():
@@ -742,7 +742,7 @@ def create_app():
 
     @app.context_processor
     def inject_task_notice():
-        """How many start-up repairs ran that nobody has looked at yet (the badge on Tasks; services/notices has the notice)."""
+        """How many start-up repairs ran that nobody has looked at yet (the badge on Settings; services/notices has the notice)."""
         if not session.get('logged_in') or request.endpoint == 'tasks.index':
             return {'startup_unseen': 0}
         try:
@@ -751,18 +751,6 @@ def create_app():
             return {'startup_unseen': facts['startupUnseen'] if facts else tasks.unseen_startup(get_db())}
         except Exception:
             return {'startup_unseen': 0}
-
-    @app.context_processor
-    def inject_reimport_notice():
-        """How many riders a release advises to import their Strava export again (services/strava_export.advice): a badge on Import."""
-        if not session.get('logged_in'):
-            return {'reimport_advised': 0}
-        try:
-            from services import page_facts, strava_export
-            facts = page_facts.get()
-            return {'reimport_advised': facts['reimportAdvised'] if facts else len(strava_export.advice(get_db(), app.config['DATABASE']))}
-        except Exception:
-            return {'reimport_advised': 0}
 
     @app.template_global()
     def notices_bar():
@@ -810,7 +798,7 @@ def create_app():
 
     @app.context_processor
     def inject_features():
-        """feature('nutrition'): whether a switch in Settings → Features is on for the request's rider (services/features.py)."""
+        """feature('nutrition'): whether a switch in Settings → Features and sports is on for the request's rider (services/features.py)."""
         from services import features
         return {'feature': features.Checker()}
 

@@ -23,7 +23,7 @@ for label, method, url, kw in [
     ('change the password', 'post', '/settings/password', {'data': {'current': 'test', 'new': 'hacked', 'confirm': 'hacked'}}),
     ('restore a backup (file upload)', 'post', '/settings/backup/import', {'data': {'file': (io.BytesIO(b'x'), 'x.db')}, 'content_type': 'multipart/form-data'}),
     ('download the whole database', 'get', '/settings/backup/export', {}),
-    ('save settings (keys, MQTT, URLs)', 'post', '/settings/', {'data': {'mqttHost': 'evil.example.com'}}),
+    ('save settings (keys, MQTT, URLs)', 'post', '/settings/mqtt', {'data': {'mqttHost': 'evil.example.com'}}),
     ('add a friend (makes the server fetch a URL)', 'post', '/friends/add', {'data': {'url': 'http://169.254.169.254/'}}),
     ('probe a URL', 'post', '/friends/probe', {'json': {'url': 'http://127.0.0.1:22/'}}),
     ('import a ride file', 'post', '/import/upload', {'data': {'file': (io.BytesIO(b'x'), 'x.gpx')}, 'content_type': 'multipart/form-data'}),

@@ -227,7 +227,7 @@ def sports_page():
 @bp.route('/garmin/sports/check', methods=['POST'])
 def sports_check():
     """Queue the check for the worker (services/jobs.py): paging through Garmin can take minutes, and it must not stop when the browser leaves
-    the page. Its progress and result are in TaskLog, shown here and on the Tasks page."""
+    the page. Its progress and result are in TaskLog, shown here and on Settings → Status and logs."""
     from flask import redirect, url_for
     rider = whose.rider()
     if not _garmin_on() or not rider:
@@ -259,13 +259,13 @@ _GARMIN_REVIEW = ('garmin_changes_check', 'garmin_bring_in')      # one at a tim
 def changes_check():
     """Look for activities deleted or changed in Garmin now, rather than at the daily sweep (services/garmin_changes.run), in the background.
     ?whole=1 (Settings' Full re-sync): all of the history at once (garmin_changes.full). Its progress and result are in TaskLog, shown on the
-    Import page and the Tasks page."""
+    Import page and Settings → Status and logs."""
     from flask import redirect, url_for
     rider = whose.rider()
     whole = request.args.get('whole') == '1'
     if _garmin_on() and rider:                          # already queued or running: the page shows that one
         jobs.enqueue(get_db(), 'garmin_changes_check', {'rider': rider['id'], 'whole': whole}, also=_GARMIN_REVIEW)
-    return redirect(url_for('import_rides.index') + '#garmin-changes')
+    return redirect(url_for('import_rides.review') + '#garmin-changes')
 
 
 @jobs.handler('garmin_changes_check')
@@ -295,7 +295,7 @@ def missing_resolve(gid, choice):
               f"Deleted here, still in Garmin.", 'success')
     elif choice in ('import', 'restore') and ids and _garmin_on():
         jobs.enqueue(db, 'garmin_bring_in', {'ids': ids}, also=_GARMIN_REVIEW)
-    return redirect(url_for('import_rides.index') + '#garmin-changes')
+    return redirect(url_for('import_rides.review') + '#garmin-changes')
 
 
 @jobs.handler('garmin_bring_in')
@@ -316,13 +316,13 @@ def _bring_in_job(job):
 def changes_resolve(ride_id, choice):
     """Settle activities changed in Garmin (services/garmin_changes.resolve). ride_id 'deleted' or 'edited' settles every one of that kind
     (in the background when there are more than a few: services/bulk_jobs.py).
-    Back to the activity's page when it came from there (and still exists), else the Import page."""
+    Back to the activity's page when it came from there (and still exists), else To review."""
     from flask import flash, redirect, url_for
     from services import bulk_jobs, garmin_changes
     db = get_db()
     pending = garmin_changes.pending(db)
     ids = [c['activityId'] for c in pending if c['kind'] == ride_id] if ride_id in ('deleted', 'edited') else [ride_id]
-    page = url_for('import_rides.index') + '#garmin-changes'
+    page = url_for('import_rides.review') + '#garmin-changes'
     if not ids:
         return redirect(page)
     label = {'delete': 'Deleting ', 'garmin': "Taking Garmin's name or sport for "}.get(choice, 'Keeping ') + bulk_jobs.n_text(len(ids))

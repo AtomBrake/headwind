@@ -83,12 +83,12 @@ def test_many_are_queued_followed_and_reported(client):
     assert flashes(client)[0].startswith(f'Deleting {N} activities. ')
     p = pill(client)
     assert (p['state'], p['text'], p['pct']) == ('running', f'Deleting {N} activities · 0 / {N}', 0)
-    assert f'Deleting {N} activities: 0 of {N} done.' in client.get('/tasks').get_data(as_text=True)
+    assert f'Deleting {N} activities: 0 of {N} done.' in client.get('/settings/status').get_data(as_text=True)
     assert run(client) == 1
     assert left(client) == 0 and client.pushed == [False]               # Home Assistant told once
     p = pill(client)
     assert (p['state'], p['text']) == ('done', f'✓ Deleted {N} activities.')
-    assert f'Deleted {N} activities.' in client.get('/tasks').get_data(as_text=True)
+    assert f'Deleted {N} activities.' in client.get('/settings/status').get_data(as_text=True)
     r = client.get(p['url'])                                            # back to the list, saying what was done, once
     assert r.headers['Location'].endswith('/activities?q=ride') and flashes(client) == [f'Deleted {N} activities.']
     assert pill(client) is None
@@ -161,7 +161,7 @@ def test_a_second_waits_its_turn_and_they_are_made_in_order(client):
     assert claim(client) == bulk_jobs.KIND and claim(client) is None        # never two at once
     label = f'Changing the type of {N} activities'
     assert [p['text'] for p in pills(client)] == [f'{label} · 0 / {N} · 1 more waiting']      # one pill: the header has no room for each
-    assert f'{label}: waiting for a change to many activities.' in client.get('/tasks').get_data(as_text=True)
+    assert f'{label}: waiting for a change to many activities.' in client.get('/settings/status').get_data(as_text=True)
     with client.application.app_context():
         database.get_db().execute("UPDATE Job SET state='queued'").connection.commit()
     assert run(client) == 2

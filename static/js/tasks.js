@@ -1,3 +1,5 @@
+// Settings → Status and logs
+
 // times are stored in UTC: show them in this browser's time, as "today 14:05" or "3 Oct 14:05"
 document.querySelectorAll('[data-when]').forEach(function (el) {
   var d = new Date(el.dataset.when);

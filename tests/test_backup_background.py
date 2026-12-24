@@ -75,16 +75,16 @@ def test_the_button_returns_at_once_and_the_zip_restores(setup, tmp_path):
     path, app = setup
     c = _client(app)
     r = c.post('/settings/backup/export')
-    assert r.status_code == 302 and r.headers['Location'].endswith('/settings#backup')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/settings/backup#backup')
     assert _queued(app) == 1                                     # nothing made yet: the request only queued it
     assert c.get('/settings/backup/status').get_json()['state'] == 'running'
-    assert 'Making the backup' in c.get('/settings/').get_data(as_text=True)
+    assert 'Making the backup' in c.get('/settings/backup').get_data(as_text=True)
     assert _pill(c)['download:backup']['state'] == 'running'
     jobs.run_queued(app)
     s = c.get('/settings/backup/status').get_json()
     name = f'headwind-backup-{datetime.now():%Y-%m-%d}.zip'
     assert s['state'] == 'ready' and s['url'] == f'/settings/backup/download/{name}'
-    assert 'Your backup is ready' in c.get('/settings/').get_data(as_text=True)
+    assert 'Your backup is ready' in c.get('/settings/backup').get_data(as_text=True)
     pill = _pill(c)['download:backup']
     assert pill['state'] == 'done' and pill['text'].startswith('✓ Backup ready (') and pill['url'] == s['url']
     assert _made(path) == [n for n in _made(path) if n.startswith('backup-') and n.endswith('.zip')]    # beside the database, no work folder left
@@ -105,7 +105,7 @@ def test_the_button_returns_at_once_and_the_zip_restores(setup, tmp_path):
 
     c.post('/settings/backup/delete')
     assert _made(path) == [] and c.get('/settings/backup/status').get_json()['state'] == 'none'
-    assert 'The last one, <span data-backup-when=' in c.get('/settings/').get_data(as_text=True)      # and how big it was
+    assert 'The last one, <span data-backup-when=' in c.get('/settings/backup').get_data(as_text=True)      # and how big it was
 
 
 def test_deleting_a_backup_still_downloading_is_no_error_and_it_goes_at_the_next_start(setup, monkeypatch):
@@ -167,9 +167,9 @@ def test_a_failed_run_shows_on_the_tasks_page_and_leaves_no_half_written_zip(set
     s = c.get('/settings/backup/status').get_json()
     assert s['state'] == 'failed' and 'No space left' in s['error']
     assert _made(path) == []                                     # neither a zip nor the folder it was being made in
-    html = c.get('/tasks').get_data(as_text=True)
+    html = c.get('/settings/status').get_data(as_text=True)
     assert 'No space left on device' in html and 'Backup' in html
-    assert 'The last backup failed' in c.get('/settings/').get_data(as_text=True)
+    assert 'The last backup failed' in c.get('/settings/backup').get_data(as_text=True)
     assert _pill(c)['download:backup']['state'] == 'failed'
     c.post('/tasks/background/dismiss', data={'id': 'download:backup'})
     assert 'download:backup' not in _pill(c)
@@ -261,7 +261,7 @@ def test_ready_says_so_through_ntfy_and_the_file_goes_after_a_day(setup, monkeyp
     c.post('/settings/backup/export')
     jobs.run_queued(app)
     title, body, click = sent[0]
-    assert title == 'Backup ready' and 'kept for a day' in body and click == 'https://headwind.example/settings#backup'
+    assert title == 'Backup ready' and 'kept for a day' in body and click == 'https://headwind.example/settings/backup#backup'
     monkeypatch.setattr(downloads, 'KEEP_SECS', -1)
     assert c.get('/settings/backup/status').get_json()['state'] == 'none' and _made(path) == []
 

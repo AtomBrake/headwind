@@ -238,9 +238,9 @@ All 78 screens below use the same made-up demo data. Open a group to browse it.
 
 <img src="screenshots/ai-coach.jpg" alt="AI Coach: which sports get notes as they arrive, your coaching goals, and bulk analysis by date range." width="800">
 
-**Settings, in four sections: You (display, features, profile and goals, calorie burn), Connections (Garmin Connect, Home Assistant, AI provider, maps), Sharing (outside address, contacts for live links, email) and This server (login, backup and restore).**
+**Settings: a search box, and every page with how it stands.**
 
-<img src="screenshots/settings.jpg" alt="Settings, in four sections: You (display, features, profile and goals, calorie burn), Connections (Garmin Connect, Home Assistant, AI provider, maps), Sharing (outside address, contacts for live links, email) and This server (login, backup and restore)." width="800">
+<img src="screenshots/settings.jpg" alt="Settings: a search box, and every page with how it stands." width="800">
 
 **Features: turn off what you don't use, and it leaves the sidebar, the dashboard and the background work.**
 
@@ -254,9 +254,9 @@ All 78 screens below use the same made-up demo data. Open a group to browse it.
 
 <img src="screenshots/phones-pairing.jpg" alt="Pair a phone with a QR code and a per-device token (HTTPS required)." width="800">
 
-**Tasks: what's running in the background, what it did lately, and the log when something goes wrong.**
+**Status and logs: what's running in the background, what it did lately, and the log when something goes wrong.**
 
-<img src="screenshots/tasks.jpg" alt="Tasks: what's running in the background, what it did lately, and the log when something goes wrong." width="800">
+<img src="screenshots/tasks.jpg" alt="Status and logs: what's running in the background, what it did lately, and the log when something goes wrong." width="800">
 
 **About: what's in the app.**
 

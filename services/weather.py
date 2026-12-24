@@ -316,7 +316,7 @@ def _missing_sql():
 
 
 def backfill_state(db):
-    """For the Tasks page's weather row: {'remaining', 'done', 'failed', 'running', 'finishedAt'}, from the activities still without weather
+    """For the Status and logs page's weather row: {'remaining', 'done', 'failed', 'running', 'finishedAt'}, from the activities still without weather
     and the last 'weather_backfill' job (routes/tasks.py)."""
     from services import jobs
     remaining = db.execute(f'SELECT COUNT(*) FROM Activity WHERE {_missing_sql()}').fetchone()[0]

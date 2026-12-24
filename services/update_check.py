@@ -1,5 +1,5 @@
 """The update check (docs/RELEASING.md): whether a newer Headwind is out on the release channel you follow, once a day in the background, and
-straight away from Settings → This server → Check for update. A newer one is a notice at the top of every page until you update, or press Not
+straight away from Settings → Updates → Check for update. A newer one is a notice at the top of every page until you update, or press Not
 now for that version.
 
 What counts as newer goes by the channel (versions.CHANNELS, Settings.releaseChannel, else the running build's own):
@@ -9,7 +9,7 @@ What counts as newer goes by the channel (versions.CHANNELS, Settings.releaseCha
   build that doesn't say its commit (from source, or a docker build of your own) can't be compared, and says so.
 
 UpdateCheck keeps the last answer, so pages read it from the database (page_facts) and never wait on GitHub. Never in demo mode, which is
-shut off from the network. Settings → This server → Check every day turns the background check off (UpdateCheck.off); the button still works.
+shut off from the network. Settings → Updates → Check every day turns the background check off (UpdateCheck.off); the button still works.
 """
 import json
 import logging
@@ -32,7 +32,7 @@ def ensure_schema(db):
     """UpdateCheck, the last check's answer and the daily check's switch. Every start (database._ensure_service_tables). Does not commit."""
     db.execute('''CREATE TABLE IF NOT EXISTS UpdateCheck (
         id        INTEGER PRIMARY KEY CHECK (id = 1),
-        off       INTEGER NOT NULL DEFAULT 0,   -- 1: no daily check (Settings → This server → Check every day)
+        off       INTEGER NOT NULL DEFAULT 0,   -- 1: no daily check (Settings → Updates → Check every day)
         checkedAt TEXT,                         -- the last check, whatever came of it (UTC, ISO)
         running   TEXT,                         -- what was running then (running()): a notice for another build is stale
         channel   TEXT,                         -- the channel it followed
@@ -211,7 +211,7 @@ def due(db, when=None):
 
 
 def set_off(db, off):
-    """Settings → This server → Check every day. Turned on, the loop asks straight away. Commits."""
+    """Settings → Updates → Check every day. Turned on, the loop asks straight away. Commits."""
     ensure_schema(db)
     db.execute('UPDATE UpdateCheck SET off=? WHERE id=1', [1 if off else 0])
     db.commit()
@@ -227,7 +227,7 @@ def dismiss(db, latest):
 
 
 def describe(st):
-    """The last answer in a line, for Settings and the Tasks page: 'Up to date: 1.0.0-beta.5 is the newest beta.'"""
+    """The last answer in a line, for Settings and Settings → Status and logs: 'Up to date: 1.0.0-beta.5 is the newest beta.'"""
     chan = st.get('channel')
     if st.get('error'):
         return f"{st['error']}."

@@ -1,3 +1,11 @@
+// An old link, /import#changes: on to the page that has it now. A browser never sends the server the part after the #
+(function () {
+  var name = location.hash.slice(1);
+  var review = ['review', 'to-check', 'terrain-elevation', 'strava-bikes', 'problems', 'out-of-step', 'changes', 'segment-choice', 'garmin-changes'];
+  if (review.indexOf(name) >= 0) location.replace('/import/review' + location.hash);
+  else if (name === 'deleted') location.replace('/import/deleted');
+})();
+
 const dropZone  = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
 const selectedFile = document.getElementById('selectedFile');
@@ -138,7 +146,7 @@ function handleEvent(d) {
         `</ul>` : '') +
       (d.errors ? `<br><span style="color:var(--danger)">${d.errors} could not be saved</span>` : '') +
       (d.kept ? `<br><span style="color:var(--text-muted)">The export is kept here: <a href="/import#kept" data-click="location.reload()" style="color:var(--accent)">import it again</a> any time without uploading it</span>` : '') +
-      (d.changed ? `<br><a href="/import#changes" data-click="location.reload()" style="color:var(--accent)">${d.changed} differ from what's saved: review them</a>` : '') +
+      (d.changed ? `<br><a href="/import/review#changes" style="color:var(--accent)">${d.changed} differ from what's saved: review them</a>` : '') +
       (d.sport_guess ? `<br><a href="/activities/${encodeURIComponent(d.sport_guess.id)}" style="color:var(--accent)">Saved as ${esc(an(d.sport_guess.saved))} because the file ` +
         (d.sport_guess.file ? `says "${esc(d.sport_guess.file)}"` : `doesn't say`) + `, but it looks like ${esc(an(d.sport_guess.guess))}: check it</a>` : '') +
       (d.sport_guessed ? `<br><a href="/activities?check=sport&amp;why=pace" style="color:var(--accent)">${d.sport_guessed} saved as rides look like runs or walks: check them</a>` : '') +
@@ -152,109 +160,10 @@ function handleEvent(d) {
       (d.segments_created !== undefined ? `<br><a href="/segments" style="color:var(--accent)">${d.segments_created} segment${d.segments_created === 1 ? '' : 's'} created</a>` +
         (d.segments_existing ? `<span style="color:var(--text-muted)">, ${d.segments_existing} already here</span>` : '') +
         (d.segments_unridden ? `<span style="color:var(--text-muted)">, ${d.segments_unridden} skipped (no ride here goes along them)</span>` : '') +
-        (d.segments_to_choose ? `<br><a href="/import#segment-choice" data-click="location.reload()" style="color:var(--accent)">${d.segments_to_choose} ` +
+        (d.segments_to_choose ? `<br><a href="/import/review#segment-choice" style="color:var(--accent)">${d.segments_to_choose} ` +
           `${d.segments_to_choose === 1 ? 'was' : 'were'} done on foot and by bike: choose which segment${d.segments_to_choose === 1 ? '' : 's'} to make</a>` : '') : '') +
       (d.routes_created !== undefined ? `<br><a href="/routes/" style="color:var(--accent)">${d.routes_created} route${d.routes_created === 1 ? '' : 's'} added to Routes</a>` +
         (d.routes_existing ? `<span style="color:var(--text-muted)">, ${d.routes_existing} already there</span>` : '') +
         (d.routes_unread ? `<span style="color:var(--danger)">, ${d.routes_unread} could not be read</span>` : '') : '');
   }
 }
-
-// the last Garmin changes check, stored in UTC: shown in this browser's time, as on the Tasks page
-document.querySelectorAll('#garmin-changes [data-when]').forEach(function (el) {
-  var d = new Date(el.dataset.when);
-  if (isNaN(d)) return;
-  var t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  el.textContent = '(' + (d.toDateString() === new Date().toDateString() ? 'today ' : d.getDate() + ' ' + _MONTHS[d.getMonth()] + ' ') + t + ')';
-});
-
-// Restore all under way (Recently deleted): its count goes up as it works, and the page reloads when it's done
-document.querySelectorAll('#deleted [data-poll]').forEach(function (el) {
-  var out = el.querySelector('[data-progress]');
-  (function poll() {
-    setTimeout(function () {
-      fetch(el.dataset.poll).then(function (r) { return r.json(); })
-        .then(function (s) {
-          if (s.state !== 'running') { location.reload(); return; }
-          if (out && s.progress) out.textContent = s.progress;
-          poll();
-        })
-        .catch(poll);
-    }, 2000);
-  })();
-});
-
-// Strava segments done on foot and by bike (#segment-choice): each family's line on a small map, drawn when it scrolls into view
-(function () {
-  var data = document.getElementById('segChoiceData');
-  if (!data || typeof L === 'undefined') return;
-  data = JSON.parse(data.textContent);
-  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
-  function draw(el) {
-    var lines = data.lines[el.dataset.segChoice] || [];
-    var map = L.map(el, { scrollWheelZoom: false, zoomControl: false });
-    map.attributionControl.setPrefix(false);
-    HWMap.attach(map, { page: 'segment-choice', base: 'satlabel' });
-    var bounds = null;
-    for (var i = lines.length - 1; i >= 0; i--) {   // the first, the commonest family's, drawn last: on top
-      if (!lines[i] || !lines[i].length) continue;
-      var pl = L.polyline(lines[i], { color: cssVar(data.colours[i % data.colours.length]), weight: 3, opacity: 0.9 }).addTo(map);
-      bounds = bounds ? bounds.extend(pl.getBounds()) : pl.getBounds();
-    }
-    if (bounds) map.fitBounds(bounds, { padding: [12, 12] });
-  }
-  var maps = document.querySelectorAll('[data-seg-choice]');
-  if (!('IntersectionObserver' in window)) { maps.forEach(draw); return; }
-  var seen = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) { seen.unobserve(e.target); draw(e.target); } });
-  }, { rootMargin: '200px' });
-  maps.forEach(function (el) { seen.observe(el); });
-})();
-
-// --- Climbs against the map: one answer for the ticked ones (templates/import.html #terrainBatch) ---
-function terrainBoxes() {
-  return Array.prototype.slice.call(document.querySelectorAll('input[form="terrainBatch"][name="id"]'));
-}
-
-function terrainActivities(n) { return n.toLocaleString() + ' activit' + (n === 1 ? 'y' : 'ies'); }
-
-function pickTerrain(on) {
-  terrainBoxes().forEach(function (b) { b.checked = on; });
-  countTerrain();
-}
-
-function terrainChosen() {
-  var chosen = terrainBoxes().filter(function (b) { return b.checked; });
-  return { all: chosen.length, stretches: chosen.filter(function (b) { return b.hasAttribute('data-stretches'); }).length };
-}
-
-function countTerrain() {
-  var all = document.getElementById('terrainAll');
-  if (!all) return;
-  var boxes = terrainBoxes(), n = terrainChosen(), count = document.getElementById('terrainCount');
-  all.checked = boxes.length > 0 && n.all === boxes.length;
-  all.indeterminate = n.all > 0 && !all.checked;
-  count.textContent = !n.all ? count.getAttribute('data-all') : terrainActivities(n.all) + ' ticked' +
-    (n.stretches === n.all ? '' : n.stretches ? ', ' + n.stretches.toLocaleString() + ' with stretches to fix' : ', none with stretches to fix');
-  document.querySelectorAll('[data-terrain-how]').forEach(function (b) {
-    b.disabled = b.getAttribute('data-terrain-how') === 'stretches' ? !n.stretches : !n.all;
-  });
-}
-
-function askTerrain(button) {
-  var n = terrainChosen(), how = button.getAttribute('data-terrain-how'), kept = ' What was recorded is kept, so you can go back to it on each one\'s page.';
-  var ask = how === 'stretches'
-    ? 'Use the ground\'s heights where the recording left it, on ' + terrainActivities(n.stretches) + '?' + kept +
-      (n.all > n.stretches ? ' The other ' + (n.all - n.stretches).toLocaleString() + ' have no stretches to fix and stay listed.' : '')
-    : how === 'ground'
-      ? 'Use the ground\'s heights for ' + terrainActivities(n.all) + '?' + kept
-      : 'Keep what was recorded for ' + terrainActivities(n.all) + '? They leave this list.';
-  if (!confirm(ask)) return false;
-  setTimeout(function () {                // once the form has taken the button's how: no second press while it works
-    document.querySelectorAll('[data-terrain-how]').forEach(function (b) { b.disabled = true; });
-    button.textContent = 'Working…';
-  }, 0);
-  return true;
-}
-
-countTerrain();                           // ticks the browser kept, coming back to the page

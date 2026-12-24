@@ -45,14 +45,14 @@ def client(tmp_path, monkeypatch):
 def test_a_startup_repair_is_announced_once_and_listed(client):
     html = client.get('/dashboard').get_data(as_text=True)
     assert 'Headwind ran 1 start-up repair on your data' in html and 'nav-badge' in html
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'Start times of imported activities' in html and '1 activity moved from UTC to the local time where it began' in html
     html = client.get('/dashboard').get_data(as_text=True)
     assert 'start-up repair' not in html and 'nav-badge' not in html                 # seen: the notice is gone
 
 
 def test_job_cards_show_their_state_and_actions(client):
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'Garmin sync' in html and 'Failing (2 in a row): HTTP 503' in html and 'action="/tasks/run/garmin"' in html
     assert 'Health history complete.' in html
     assert 'Weight history: could not reach Garmin' in html and 'action="/tasks/run/weights"' in html
@@ -74,7 +74,7 @@ def test_run_now_wakes_the_jobs(client):
 
 def test_the_named_storm_check_has_a_card_and_check_now(client):
     from services import storms
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'Named storms' in html and 'storms known, the latest Storm Boelo' in html and 'action="/tasks/run/storms"' in html
     storms.WAKE.clear()
     client.post('/tasks/run/storms')
@@ -82,7 +82,7 @@ def test_the_named_storm_check_has_a_card_and_check_now(client):
     storms.WAKE.clear()
     with client.application.app_context():
         storms.run_check(database.get_db(), None, fetch=lambda url: '<p>Down for maintenance</p>')
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert "The Met Office&#39;s page has no table of storm names. The list of storms is kept as it was. The next check is within a day." in html
 
 
@@ -111,12 +111,12 @@ def test_a_long_run_shows_its_progress(client):
         tid = tasks.start(db, 'track_summaries', 'Map summaries of activities')
         tasks.progress(db, tid, 1250, 5000)
         db.commit()
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert '1,250 of 5,000 done' in html and 'role="progressbar"' in html and 'aria-valuenow="25"' in html
     assert ' data-refresh="5"' in html                                                # a moving bar: refreshed more often
     with client.application.app_context():
         tasks.finish(database.get_db(), tid, '5,000 activities summarised')
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'role="progressbar"' not in html and '5,000 activities summarised' in html
 
 
@@ -125,11 +125,11 @@ def test_opening_tasks_waits_for_no_write(client):
     import _thread                                                                    # threading.Thread is stubbed out by the fixture
     import sqlite3
     import threading
-    client.get('/tasks')                                                              # the notice is seen
+    client.get('/settings/status')                                                              # the notice is seen
     other = sqlite3.connect(client.application.config['DATABASE'], isolation_level=None)
     other.execute('BEGIN IMMEDIATE')                                                  # the worker in the middle of a write
     got, done = [], threading.Event()
-    _thread.start_new_thread(lambda: (got.append(client.get('/tasks').status_code), done.set()), ())
+    _thread.start_new_thread(lambda: (got.append(client.get('/settings/status').status_code), done.set()), ())
     in_time = done.wait(5)
     other.execute('ROLLBACK')
     done.wait()
@@ -160,7 +160,7 @@ def test_activity_type_check_runs_as_a_background_job(client, monkeypatch):
     html = client.get('/garmin/sports').get_data(as_text=True)
     assert 'Checked 1 of your 1 Garmin activities: 1 has another sport than Garmin&#39;s, asked in To check.' in html
     assert "1 activity has another sport than Garmin's" in html
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'Activity type check' in html and 'href="/garmin/sports"' in html
 
     assert 'Since then, Headwind has listed more' not in html
@@ -176,7 +176,7 @@ def test_activity_type_check_runs_as_a_background_job(client, monkeypatch):
     monkeypatch.setattr(garmin, '_client', lambda *a: (_ for _ in ()).throw(ConnectionError('timed out')))
     client.post('/garmin/sports/check')
     assert jobs.run_queued(client.application) == 1
-    assert 'Could not reach Garmin: timed out' in client.get('/tasks').get_data(as_text=True)
+    assert 'Could not reach Garmin: timed out' in client.get('/settings/status').get_data(as_text=True)
     with client.application.app_context():
         assert jobs.last(database.get_db(), 'garmin_sports_check')['state'] == 'failed'
 
