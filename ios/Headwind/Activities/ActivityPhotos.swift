@@ -11,15 +11,17 @@ extension ActivityDetail.Photo {
     }
 }
 
-/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo; a video's is a play sign, as there.
+/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo; a video's is a play sign, as there. A friend's
+/// photo that isn't available now has none.
 struct PhotoPin: View {
     var photo: ActivityDetail.Photo
     var size: CGFloat = 34
+    @State private var missing = false
 
     var body: some View {
         Group {
             if let thumb = photo.thumbUrl {
-                AuthedImage(path: thumb)
+                AuthedImage(path: thumb, friend: photo.isFriends) { missing = !$0 }
             } else {
                 Image(systemName: "play.fill")
                     .font(.system(size: size * 0.45))
@@ -34,6 +36,9 @@ struct PhotoPin: View {
             .shadow(radius: 2)
             .accessibilityLabel(photo.spoken)
             .accessibilityAddTraits(.isButton)
+            .opacity(missing ? 0 : 1)               // still there, to come back when a refresh finds it
+            .allowsHitTesting(!missing)
+            .accessibilityHidden(missing)
     }
 }
 
@@ -87,6 +92,8 @@ struct PhotosCard: View {
     @State private var placing: ActivityDetail.Photo?
     @State private var placeNext: ActivityDetail.Photo?
     @State private var error: AppError?
+    /// A friend's photos that aren't available now: nothing to open.
+    @State private var missing: Set<Int> = []
 
     private let columns = [GridItem(.adaptive(minimum: 90), spacing: 6)]
 
@@ -223,13 +230,17 @@ struct PhotosCard: View {
     @ViewBuilder
     private func tile(_ photo: ActivityDetail.Photo) -> some View {
         let thumb = Group {
-            if let path = photo.thumbUrl { AuthedImage(path: path) } else { VideoFrame(path: photo.url) }
+            if let path = photo.thumbUrl {
+                AuthedImage(path: path, friend: photo.isFriends) { shown in
+                    if shown { missing.remove(photo.id) } else { missing.insert(photo.id) }
+                }
+            } else { VideoFrame(path: photo.url) }
         }
             .frame(minWidth: 90, minHeight: 90)
             .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
             .clipped()
-            .background(photo.isVideo ? Color(.tertiarySystemFill) : .clear)
+            .background(photo.isVideo || missing.contains(photo.id) ? Color(.tertiarySystemFill) : .clear)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
                 if photo.isVideo {
@@ -267,6 +278,7 @@ struct PhotosCard: View {
         } else {
             Button { viewing = photo } label: { thumb }
                 .buttonStyle(.plain)
+                .disabled(missing.contains(photo.id))
                 .contextMenu {
                     if editable {
                         Button(photo.caption == nil ? "Add caption" : "Edit caption", systemImage: "text.below.photo") { editCaption(photo) }
@@ -276,7 +288,7 @@ struct PhotosCard: View {
                         Button("Delete \(photo.noun)", systemImage: "trash", role: .destructive) { toDelete = [photo] }
                     }
                 }
-                .accessibilityLabel(photo.spoken)
+                .accessibilityLabel(missing.contains(photo.id) ? "\(photo.spoken): not available now" : photo.spoken)
                 .accessibilityIdentifier("\(photo.noun)-tile")
         }
     }
@@ -590,7 +602,7 @@ struct PhotoViewer: View {
         NavigationStack {
             VStack(spacing: 12) {
                 Group {
-                    if photo.isVideo { AuthedVideo(path: photo.url) } else { AuthedImage(path: photo.url, contentMode: .fit) }
+                    if photo.isVideo { AuthedVideo(path: photo.url) } else { AuthedImage(path: photo.url, contentMode: .fit, friend: photo.isFriends) }
                 }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let text = photo.caption {

@@ -57,8 +57,8 @@ struct FoodPhotoSheet: View {
                                     Color(.tertiarySystemFill)
                                         .aspectRatio(1, contentMode: .fit)
                                         .overlay {
-                                            AuthedImage(path: "/nutrition/api/image", query: [URLQueryItem(name: "url", value: photo.url)], maxPixels: 400) {
-                                                found.removeAll { $0.id == photo.id }                   // one that won't load isn't offered
+                                            AuthedImage(path: "/nutrition/api/image", query: [URLQueryItem(name: "url", value: photo.url)], maxPixels: 400) { loaded in
+                                                if !loaded { found.removeAll { $0.id == photo.id } }                   // one that won't load isn't offered
                                             }
                                         }
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

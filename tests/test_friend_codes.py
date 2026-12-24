@@ -367,3 +367,24 @@ def test_the_app_adds_a_friend_with_a_one_time_code(net):
     net.eve.register_blueprint(api_v1.bp)
     r = net.eve.test_client().post('/api/v1/friends', json={'code': code, 'rider': 'Alice', 'name': 'Alice A'})
     assert r.status_code == 502 and 'has been used' in r.get_json()['error'] and friends_of(net.eve) == []
+
+
+def test_the_app_replaces_a_code_that_ran_out(net):
+    from routes import api_v1
+    net.alice.register_blueprint(api_v1.bp)
+    phone, mine = net.alice.test_client(), {'server_url': 'https://alice.example/'}
+    old = phone.post('/api/v1/friends/tokens', json={'name': 'Sam', 'foods': False, 'photos': True, **mine}).get_json()
+    assert old['expires_in'] == 900 and len(old['expires']) == 5
+    age(net.alice, 1000)
+    assert friend_codes.REFUSED in add(net.sam, old['code'])
+    r = phone.post(f"/api/v1/friends/tokens/{old['id']}/code", json=mine)
+    new = r.get_json()
+    assert r.status_code == 201 and new['id'] == old['id'] and new['url'] == 'https://alice.example' and new['expires_in'] == 900
+    assert new['code'] != old['code'] and new['link'] == 'headwind://friend?c=' + new['code']
+    assert rows(net.alice, 'SELECT name, shareFoods, sharePhotos FROM FeedToken') == [{'name': 'Sam', 'shareFoods': 0, 'sharePhotos': 1}]
+    assert friend_codes.REFUSED in add(net.sam, old['code']) and add(net.sam, new['code']) is None
+    net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']})       # now they read with it
+    for tid in (old['id'], 999):
+        r = phone.post(f'/api/v1/friends/tokens/{tid}/code', json=mine)
+        assert r.status_code == 409 and 'used already' in r.get_json()['error']
+    assert phone.post(f"/api/v1/friends/tokens/{old['id']}/code", json={'server_url': 5}).status_code == 409
