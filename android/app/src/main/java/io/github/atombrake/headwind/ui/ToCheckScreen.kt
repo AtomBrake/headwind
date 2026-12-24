@@ -57,7 +57,7 @@ internal fun ToCheckRow(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * Your activities with something to check, newest first (GET /api/v1/findings, api 16), of one kind of check ("climb", "uplift", "looks_wrong",
+ * Your activities with something to check, newest first (GET /api/v1/findings, api 17), of one kind of check ("climb", "uplift", "looks_wrong",
  * "sport", "merged_gear") or, with null, of every kind, with a line for each to open it alone. A row says what was found and opens the
  * activity, whose page asks. As ToCheckView in the iPhone app.
  */

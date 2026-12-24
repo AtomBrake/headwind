@@ -1,4 +1,4 @@
-"""The phone API's checks beyond a finding's own words (api 16, services/phone_checks): a finding's show, the activity's changes and their undo,
+"""The phone API's checks beyond a finding's own words (api 17, services/phone_checks): a finding's show, the activity's changes and their undo,
 and the To check list."""
 import json
 
@@ -37,7 +37,7 @@ def spiked(phone):
 
 
 def test_the_ping_says_api_16(phone):
-    assert _get(phone, 'ping').get_json()['api'] >= 16
+    assert _get(phone, 'ping').get_json()['api'] >= 17
 
 
 def test_a_climbs_stretches_have_their_place_on_the_map_and_charts(phone, flagged):

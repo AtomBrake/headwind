@@ -21,6 +21,7 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Done together: who an activity was done with ("With Sam", how long together), opening theirs, and "with Sam" in the list | ✓ | ✓ *untried* |
 | Done together: their tracks on the activity's map in their colours, and Compare: the two side by side (map, numbers, speed and heart rate charts) | ✓ | ✓ *untried* |
 | Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ *untried* |
+| Notices: what's waiting and the news, with a count on the Today tab, Not now and Dismiss, and a newer Headwind in Settings | ✓ | ✓ |
 | Weight trend | ✓ | ✓ *untried* |
 | Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |
 | Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |

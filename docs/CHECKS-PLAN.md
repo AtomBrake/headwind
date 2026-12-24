@@ -336,12 +336,12 @@ After step 1, a kind not yet moved keeps its old card and old filter until its o
 
 ## Step 6 as built
 
-- **The server** (`services/phone_checks.py`, api 16) does the working out, so both apps only draw:
+- **The server** (`services/phone_checks.py`, api 17) does the working out, so both apps only draw:
   - `show` on each finding waiting for an answer: `[{label, from_d, to_d, line}]`, for any kind (a climb's stretches, a spike's readings, an uplift day's climbs in order). The detail's track is thinned to 700 points and its charts to 150, so indices in the streams mean nothing to an app: `from_d` and `to_d` are places on the charts, and `line` is that part of the track at full detail. The charts also keep a spike's own readings, which thinning would usually drop.
   - `changes`: `checks.history` in words, from the web card's own macros (`templates/_change_figures.html`, which `_changes.html` uses too), so an app needs to know no column or unit. Undone at `POST /activities/<id>/changes/<change>/undo`, which replies as an answer does.
   - `GET /findings?status=&kind=&offset=&limit=` (`listed`): the counts by kind, and the activities, each with its findings' titles and a line of figures. `limit=0` gives the counts alone.
 - **The apps** ask for the activity with `?inputs=1`. `FindingCard` has the lifts to tick (sent as they are on screen) and **Set the date** in a sheet of its own, whose **Save** waits until a date is chosen. A date set can find the activity a copy of another: the screen then goes on with the one kept (the reply's `id`).
-- **Changes takes the place of the answered findings' cards** (the climb's "Heights partly from the map", with its undo), as on the web. From a server before api 16, which sends no `changes`, the old cards stay.
+- **Changes takes the place of the answered findings' cards** (the climb's "Heights partly from the map", with its undo), as on the web. From a server before api 17, which sends no `changes`, the old cards stay.
 - **To check** opens from a line at the top of the Activities list (`ToCheckView`, `ToCheckScreen`), of one kind when given one, for the notices list to open too.
 - Answering many at once stays on the web.
 - **On real data** (3,425 activities, 526 waiting): the list's first page took 0.8 s.

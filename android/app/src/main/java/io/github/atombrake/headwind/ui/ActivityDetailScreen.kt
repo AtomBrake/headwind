@@ -439,7 +439,7 @@ private fun ActivityBody(
             }
         }
         val changes = detail.changes
-        if (changes == null) {          // a server before api 16: the answered findings, to undo
+        if (changes == null) {          // a server before api 17: the answered findings, to undo
             detail.findings.orEmpty().filter { !it.waiting }.forEach { FindingCard(it, units, busy, picked, onPick, onAnswer) }
         } else if (changes.isNotEmpty()) ChangesCard(changes, busy, onUndo)
         detail.segments?.takeIf { it.isNotEmpty() }?.let { segments ->
@@ -765,7 +765,7 @@ private fun androidx.compose.foundation.layout.RowScope.FindingStat(value: Strin
     }
 }
 
-/** An activity's history as the web page's Changes card (api 16): what was changed and what you answered, newest first, with Undo where it can be. */
+/** An activity's history as the web page's Changes card (api 17): what was changed and what you answered, newest first, with Undo where it can be. */
 @Composable
 private fun ChangesCard(changes: List<ActivityChange>, busy: Boolean, onUndo: (ActivityChange) -> Unit) {
     CardContent("Changes") {

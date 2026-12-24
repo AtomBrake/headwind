@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Your activities with something to check, newest first (GET /api/v1/findings, api 16): the web's To check, of every kind or of one. Each row
+/// Your activities with something to check, newest first (GET /api/v1/findings, api 17): the web's To check, of every kind or of one. Each row
 /// says what was found and opens the activity, whose page asks (FindingCard). For a NavigationStack: ToCheckSheet has its own.
 struct ToCheckView: View {
     /// One kind of check ("climb", "uplift", "looks_wrong", "sport", "merged_gear"); nil for them all, with a line for each to open it alone.

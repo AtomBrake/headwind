@@ -1,4 +1,4 @@
-"""What the checks found (services/checks), as the phone API gives it beyond a finding's own words (routes/api_v1, api 16): where to pick a
+"""What the checks found (services/checks), as the phone API gives it beyond a finding's own words (routes/api_v1, api 17): where to pick a
 finding out on the activity's map and charts (add_places), the activity's history (changes), and the To check list (listed)."""
 from database import query_db
 

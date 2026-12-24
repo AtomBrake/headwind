@@ -522,7 +522,7 @@ struct ActivityDetail: Decodable {
     var segmentRate: String?
     /// What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, nil from an older server.
     var findings: [Finding]?
-    /// Its history, newest first (api 16): what the checks changed and what you answered; nil from an older server.
+    /// Its history, newest first (api 17): what the checks changed and what you answered; nil from an older server.
     var changes: [ActivityChange]?
     /// Who it was done with, longest together first (api 10): found from the tracks on the server (services/together.py). Nil from an older
     /// server.
@@ -634,7 +634,7 @@ struct Finding: Decodable, Identifiable, Hashable {
     var answers: [Answer]
     var climb: Climb?
     var uplift: Uplift?
-    /// Where it is, to pick out on the map and the charts (api 16): a climb's stretches, a spike's readings, an uplift day's climbs in order.
+    /// Where it is, to pick out on the map and the charts (api 17): a climb's stretches, a spike's readings, an uplift day's climbs in order.
     var show: [Place]?
     var id: String { kind }
 
@@ -736,7 +736,7 @@ struct FindingAnswerBody: Encodable, Hashable {
     var input: Input?
 }
 
-/// One line of an activity's history (api 16, services/phone_checks.changes), in words ready to show.
+/// One line of an activity's history (api 17, services/phone_checks.changes), in words ready to show.
 struct ActivityChange: Decodable, Identifiable, Hashable {
     var id: Int
     var kind: String
@@ -757,7 +757,7 @@ struct ActivityChange: Decodable, Identifiable, Hashable {
     }
 }
 
-/// GET /api/v1/findings (api 16): the activities with something to check, newest first, a page at a time.
+/// GET /api/v1/findings (api 17): the activities with something to check, newest first, a page at a time.
 struct ToCheckPage: Decodable {
     var total: Int
     /// What waits, by kind, whatever kind the page is of.

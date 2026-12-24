@@ -1,6 +1,6 @@
 import XCTest
 
-/// End-to-end, against a server at api 16 with real activities to check: the To check list and its kinds, a spike picked out on the map and the
+/// End-to-end, against a server at api 17 with real activities to check: the To check list and its kinds, a spike picked out on the map and the
 /// charts, an uplift day counted with a lift unticked and undone from Changes, and the date set on an activity whose clock was wrong. Each
 /// test takes the name of an activity, and is skipped without it:
 ///
@@ -50,6 +50,21 @@ final class ToCheckUITests: XCTestCase {
         one.tap()
         XCTAssertTrue(app.descendants(matching: .any)["finding-looks_wrong"].waitForExistence(timeout: 15), "The activity doesn't ask")
         snapshot(app, "list-4-activity")
+    }
+
+    func testTheNoticeOpensItsKind() throws {
+        let (server, token) = try liveServer()
+        let app = launchPaired(server: server, token: token)
+        let card = app.buttons["notices-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "No notices card on Today")
+        card.tap()
+        tapInTheOpen(app.buttons["notice-open-check:uplift"], in: app)
+        XCTAssertTrue(app.navigationBars["To check"].waitForExistence(timeout: 15), "The notice didn't open To check")
+        XCTAssertTrue(app.buttons["to-check-row"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["to-check-kind-climb"].exists, "It opened every kind")
+        snapshot(app, "notice-to-check")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Notices"].waitForExistence(timeout: 5))
     }
 
     func testASpikeOnTheMapAndTheCharts() throws {
