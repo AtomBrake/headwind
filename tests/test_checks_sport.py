@@ -93,7 +93,7 @@ def test_every_old_answer_comes_through(db):
     assert sport.asking(db, 'imp_run') == {'by': 'pace', 'sport': 'Run', 'file': 'Biking', 'saved': 'Ride'}
     assert sport.asking(db, 'garmin_1')['typeKey'] == 'e_bike_fitness'
     assert [h['what'] for h in checks.history(db, 'garmin_2')] == [
-        "The sport did not change, but Headwind suggested a different one: Ride, though Garmin's type said Mountain bike ride"]
+        "The sport did not change, but Headwind suggested a different one: Ride, but Garmin's type said Mountain bike ride"]
 
     assert [(c['kind'], c['n']) for c in checks.counts(db, 1)] == [('sport', 3)]      # garmin_4 found by the refresh; garmin_3 not again
     assert sport.asking(db, 'garmin_4')['by'] == 'other' and merged_sport.conflicts(db, 1)[0]['id'] == 'garmin_4'

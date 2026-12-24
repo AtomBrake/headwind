@@ -204,8 +204,8 @@ def test_goals_that_cant_be_measured_are_refused(pair):
     assert on(tom, lambda d: goals.add_goal(d, 1, 'count', 'week', [], '3')).startswith('Select at least one sport')
     assert on(tom, lambda d: goals.add_goal(d, 1, 'count', 'week', ['nonsense'], '3')).startswith('Select at least one sport')
     assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', 'swim', '10')) == 'Swims do not have climbing.'
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'time', 'week', 'ride', 'lots')).startswith('Type the target')
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'time', 'week', 'ride', '-3')).startswith('Type the target')
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'time', 'week', 'ride', 'lots')).startswith('Enter the target')
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'time', 'week', 'ride', '-3')).startswith('Enter the target')
     assert on(tom, lambda d: d.execute('SELECT COUNT(*) FROM Goal').fetchone()[0]) == 0
 
 
