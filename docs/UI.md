@@ -85,6 +85,25 @@ A long page of cards (Settings, Import, Tasks, Goals) groups them under headings
 - `.hint` is helper text: what a field, card or list is for, or what happens next. It's the one class for it; `.text-muted` is the old name.
 - `.card-title` is the small upper-case heading of a card.
 
+## Spacing and text sizes
+
+Use these classes, not a `margin` or `font-size` in a `style` attribute. There are six steps of space and six sizes of text; take the nearest rather than adding one.
+
+| Step | Space | Above | Below |
+|---|---|---|---|
+| 1 | 0.25rem | `mt-1` | `mb-1` |
+| 2 | 0.5rem | `mt-2` | `mb-2` |
+| 3 | 0.75rem | `mt-3` | `mb-3` |
+| 4 | 1rem | `mt-4` | `mb-4` |
+| 5 | 1.25rem | `mt-5` | `mb-5` |
+| 6 | 1.5rem | `mt-6` | `mb-6` |
+
+- `m-0` is no margin at all, and `mt-0` / `mb-0` none above or below. `m-0 mb-3` is none but below, for a `<p>` or a heading.
+- Text: `text-2xs` (0.6875rem), `text-xs` (0.75), `text-sm` (0.8125), `text-md` (0.875), `text-lg` (1) and `text-xl` (1.25). They set only the size: helper text is still `.hint`. A bigger headline figure keeps its own size.
+- They win over a component's own margin or size, so look for a piece that already spaces itself first (`.page-section`, `.form-group`, `.form-actions`).
+- An `<a>` with no class is coloured as a link; one with any class isn't. Put the size on the element around it.
+- Pages are being moved over a few at a time. `tests/test_ui_spacing.py` lists the ones that are done and fails if an inline margin or text size comes back; add a page to it when you convert it.
+
 ## Empty states
 
 A list or page with nothing in it yet gets an icon, one line saying what goes there, a hint on how to get some, and the action:
