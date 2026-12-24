@@ -71,6 +71,7 @@ The distance of a part is the distance of the rides on that bike since the day t
 ## 4. Log the work
 Use **Service log > + Log some work** and select the type: replaced, serviced, inspected, cleaned, adjusted or topped up. If you log an inspection or a service, the **check** interval of that part starts again.
 If you log **Replaced**, Headwind retires the old part and keeps its distance in "Retired parts". If "Fit a new one" stays selected, Headwind also installs a new part with the same intervals.
+If you delete a **Replaced** entry later, this does not bring back the old part. The old part stays retired, and the new part stays on the bike.
 
 ## 5. Alerts
 A part is **soon** at 90% of an interval, **due** at 100% and **overdue** at 125%. You see this in three places: the coloured bars on the page of the bike, the "Needs attention" list on the Gear page, and a card on the dashboard.
