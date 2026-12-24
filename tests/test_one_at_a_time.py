@@ -1,0 +1,87 @@
+"""scripts/one_at_a_time.py: heavy commands take turns, and clean up after themselves."""
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from scripts import one_at_a_time as turns
+
+pytestmark = pytest.mark.skipif(sys.platform == 'win32', reason='no flock')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@pytest.fixture(autouse=True)
+def lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(turns, 'LOCK', str(tmp_path / 'lock'))
+    monkeypatch.delenv(turns.NO_QUEUE, raising=False)
+
+
+def test_waits_for_the_turn(tmp_path):
+    held, done = turns.take_turn('first'), tmp_path / 'done'
+    seen = []
+
+    def release():
+        time.sleep(0.5)
+        seen.append(done.exists())
+        held.close()
+    t = threading.Thread(target=release)
+    t.start()
+    assert turns.main(['touch', str(done)]) == 0
+    t.join()
+    assert seen == [False] and done.exists()
+
+
+def test_no_queue_does_not_wait(monkeypatch):
+    held = turns.take_turn('first')
+    monkeypatch.setenv(turns.NO_QUEUE, '1')
+    assert turns.main(['true']) == 0
+    held.close()
+
+
+def test_turn_is_given_back_and_status_passed_on():
+    assert turns.main(['sh', '-c', 'exit 7']) == 7
+    assert turns.main(['no-such-command-here']) == 127
+    assert turns.main(['sh', '-c', 'kill -TERM $$']) == 143
+    turns.take_turn('next').close()
+
+
+def test_command_environment():
+    assert turns.main(['sh', '-c', 'test "$HEADWIND_TESTS_NO_QUEUE" = 1 && case "$GRADLE_OPTS" in *daemon=false*) ;; *) exit 1;; esac']) == 0
+
+
+def test_stopping_it_stops_the_command(tmp_path):
+    code = f'import sys; from scripts import one_at_a_time as t; t.LOCK = {turns.LOCK!r}; sys.exit(t.main(sys.argv[1:]))'
+    pid = tmp_path / 'pid'
+    p = subprocess.Popen([sys.executable, '-c', code, 'sh', '-c', f'sleep 60 & echo $! > {pid}.new; mv {pid}.new {pid}; wait'], cwd=ROOT)
+    until = time.monotonic() + 20
+    while not pid.exists() and time.monotonic() < until:
+        time.sleep(0.05)
+    p.send_signal(signal.SIGTERM)
+    assert p.wait(20) == 143
+    state = subprocess.run(['ps', '-o', 'state=', '-p', pid.read_text(encoding='utf-8').strip()], capture_output=True, encoding='utf-8').stdout
+    assert not state.strip() or state.strip().startswith('Z')
+
+
+@pytest.mark.parametrize('command, found', [
+    (['xcodebuild', 'test', '-destination', 'platform=iOS Simulator,name=iPhone 17'], ['A']),
+    (['xcodebuild', 'test', '-destination', 'platform=iOS Simulator,name=iPhone 17 Pro'], ['B']),
+    (['sh', '-c', 'xcrun simctl boot checks-2 && xcodebuild test'], ['D']),
+    (['xcodebuild', '-destination', 'id=C'], ['C']),
+    (['xcodebuild', 'build'], []),
+])
+def test_simulators_the_command_names(command, found):
+    assert turns.named({'A': 'iPhone 17', 'B': 'iPhone 17 Pro', 'C': 'checks', 'D': 'checks-2'}, command) == found
+
+
+def test_only_the_simulator_it_started_is_shut_down(monkeypatch):
+    lists = iter([{'A': 'already'}, {'A': 'already', 'B': 'mine', 'C': 'someone-elses'}])
+    shut = []
+    monkeypatch.setattr(turns.sys, 'platform', 'darwin')
+    monkeypatch.setattr(turns, 'booted', lambda: next(lists))
+    monkeypatch.setattr(turns.subprocess, 'run', lambda args, **kw: shut.append(args))
+    assert turns.main(['sh', '-c', ': xcodebuild name=already name=mine']) == 0
+    assert shut == [['xcrun', 'simctl', 'shutdown', 'B']]

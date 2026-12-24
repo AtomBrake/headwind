@@ -9,7 +9,7 @@ uv venv && uv pip install -r requirements-dev.txt   # once, and again after requ
 uv run python -m pytest tests -q -n auto            # unit tests, spread across every core
 ```
 
-Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. While working, run only the test files a change touches, and the whole suite once before merging. Whole-suite runs on one machine take turns: a second one, from any worktree, says it is waiting and starts when the first is done (`HEADWIND_TESTS_NO_QUEUE=1` skips that). `-n 4` leaves the machine usable meanwhile. `tests/shared_setup.py` does this, and makes the migrated database and the compiled templates once in each test process; `HEADWIND_TESTS_PLAIN=1` has every test make its own. CI runs the tests on Linux at every push, and again at each release tag before the image is built. Text opened without `encoding=` fails a test (`pytest.ini`), because running from source on Windows would otherwise read it as cp1252. Before an image is pushed, `scripts/docker_smoke.sh` starts it on an empty data folder and checks that it becomes healthy, runs as uid 1000, and that signing in, the setup wizard and the main pages work; run it yourself with `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
+Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. While working, run only the test files a change touches, and the whole suite once before merging. Whole-suite runs on one machine take turns: a second one, from any worktree, says it is waiting and starts when the first is done (`HEADWIND_TESTS_NO_QUEUE=1` skips that). `-n 4` leaves the machine usable meanwhile. App builds and simulator tests join the same queue when started through `scripts/one_at_a_time.py` (below). `tests/shared_setup.py` does this, and makes the migrated database and the compiled templates once in each test process; `HEADWIND_TESTS_PLAIN=1` has every test make its own. CI runs the tests on Linux at every push, and again at each release tag before the image is built. Text opened without `encoding=` fails a test (`pytest.ini`), because running from source on Windows would otherwise read it as cp1252. Before an image is pushed, `scripts/docker_smoke.sh` starts it on an empty data folder and checks that it becomes healthy, runs as uid 1000, and that signing in, the setup wizard and the main pages work; run it yourself with `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
 
 ```bash
 # End-to-end smoke tests — throwaway instance only (they write data):
@@ -18,6 +18,15 @@ HEADWIND_ENV=$d/env PYTHONPATH=. python3 scripts/smoke_setup_wizard.py
 ```
 
 Other smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `smoke_ride_upload`.
+
+**App builds and simulator tests** each take gigabytes of memory, so start every `xcodebuild` and `gradlew` through `scripts/one_at_a_time.py`, from any worktree. It waits for any other of them, or a whole-suite pytest run, to finish. Afterwards it shuts down the simulator it started, and Gradle leaves no daemon behind:
+
+```bash
+python3 scripts/one_at_a_time.py xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -destination 'platform=iOS Simulator,name=iPhone 17'
+python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUnitTest'
+```
+
+Put steps that belong together in one `sh -c '...'`, with `xcrun simctl boot` among them: a simulator that was already running is left running. `--keep-simulator` leaves the one it started. An Android emulator isn't shut down for you. The wait can be long, so run it in the background if your shell has a time limit.
 
 - Schema changes are numbered steps: a new function at the end of `database.STEPS`, never an edit to an earlier one (a database that has had a step never runs it again; `tests/test_migrations.py` checks). A service's own tables stay in its `ensure_schema`, which runs at every start. Docker runs the steps before Gunicorn (`python -m database migrate`).
 - No page opens until the steps and the start-up repairs (`database._every_start`) are done, so a repair over saved activities picks the ones it needs with a query, commits in batches, and doesn't read every activity's streams. One that has to, and that nothing at start-up depends on, is a job start-up queues for the worker (`services/best_times_redo.py` is the pattern, with what it does when it's stopped or an activity changes meanwhile).
