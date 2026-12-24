@@ -565,7 +565,7 @@ private fun ZwiftActivityMap(detail: ActivityDetail, session: io.github.atombrak
         value = runCatching {
             val path = world.url.removePrefix("/api/v1/")
             val bytes = session.call { it.data(path) }
-            withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+            withContext(Dispatchers.IO) { decodeAtMost(bytes, 2048) }    // the track is placed by the world's bounds, so any size does
         }.getOrNull()
     }
     CardContent("Map · ${world.name}") {
