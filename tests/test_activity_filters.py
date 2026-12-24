@@ -192,10 +192,12 @@ def test_the_columns_shown_are_chosen_and_remembered(client):
     menu = re.search(r'<form[^>]*class="col-menu-list">.*?</form>', html, re.S).group(0)
     assert 'name="hr" value="1"' in menu and 'name="cols" value=""' in menu, 'the filters kept, and none ticked still sent'
     html = get('/activities?cols=&cols=power&cols=date&cols=hr&cols=nonsense')
-    assert heads(html) == ['Date', 'Heart rate', 'Power'], "the table's order, not the address's"
+    assert heads(html) == ['Power', 'Date', 'Heart rate'], 'in the order they were put in'
+    assert re.findall(r'name="cols" value="(\w+)"', html) == ['power', 'date', 'hr', 'distance', 'time', 'speed', 'climb'], 'the menu too, the hidden ones last'
     row = re.search(r'<tr data-pick="garmin_1".*?</tr>', html, re.S).group(0)
-    assert re.search(r'<td class="num">\d+ bpm</td>', row) and re.search(r'<td class="num">\d+ W</td>', row)
-    assert heads(get('/activities?sort=distance')) == ['Date', 'Heart rate', 'Power'], 'remembered, with nothing in the link'
+    assert re.search(r'<td class="num">\d+ W</td>\s*<td class="act-date">.*?</td>\s*<td class="num">\d+ bpm</td>', row), 'the cells follow the headings'
+    assert heads(get('/activities?sort=distance')) == ['Power', 'Date', 'Heart rate'], 'remembered, with nothing in the link'
+    assert heads(get('/activities?cols=time&cols=time')) == ['Time'], 'once each'
     html = get('/activities?cols=')
     assert heads(html) == [] and 'href="/activities/garmin_1"' in html, 'only the names'
 

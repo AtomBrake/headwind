@@ -151,7 +151,7 @@ Every list of activities but the Activities page (dashboard, a bike's, kit's or 
 - `date=false` where a day heading already gives the date; `more=[…]` adds figures to the second line (kcal, steps).
 - `{% call activity_row(a) %}…{% endcall %}` puts controls at the end of the row, above the link. They hide while the Select bar is on.
 - `gear_row(a, pickers, back)` (same file) is a row with a bike or kit picker at the end, for the "no gear" list; `a.isRide` picks which.
-- The Activities page is the one place activities are in a table (`templates/_activity_table.html`): every year's, a page at a time (`per=`), with the columns picked (`cols=`), both remembered in the session. Its headings are links that sort the whole list on the server (`COLUMNS` and `SORTS` in `services/activity_filters.py`), so it isn't a `.sortable`, which would only sort the page shown. The tags, faces and gear picker are the row's own macros (`act_tags`, `act_faces`, `gear_picker`). Anywhere else, use the row.
+- The Activities page is the one place activities are in a table (`templates/_activity_table.html`): every year's, a page at a time (`per=`), with the columns picked, in their order (`cols=`), both remembered in the session. Its headings are links that sort the whole list on the server (`COLUMNS` and `SORTS` in `services/activity_filters.py`), so it isn't a `.sortable`, which would only sort the page shown. The tags, faces and gear picker are the row's own macros (`act_tags`, `act_faces`, `gear_picker`). Anywhere else, use the row.
 
 ## What a check found
 

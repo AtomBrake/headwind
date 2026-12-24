@@ -145,13 +145,13 @@
       <select name="per" id="perPage" data-autosubmit>{% for n in per_choices %}<option value="{{ n }}" {{ 'selected' if n == per_page }}>{{ 'All' if n == 'all' else n }}</option>{% endfor %}</select>
     </form>
     {% endif %}
-    <details class="col-menu">{# applies when the menu closes (static/js/activity_list.js), so several can change in one go #}
+    <details class="col-menu">{# applies when the menu closes (static/js/activity_list.js), so several can change in one go; the rows' order is the columns' #}
       <summary class="btn btn-secondary" title="Choose the columns to show">Columns</summary>
       <form method="GET" action="{{ list_path }}#ride-history" class="col-menu-list">
         {% for k, v in picker_keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
         {% if page > 1 %}<input type="hidden" name="page" value="{{ page }}">{% endif %}
         <input type="hidden" name="cols" value="">
-        {% for key, label, on in col_choices %}<label><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if on }}> {{ label }}</label>
+        {% for key, label, on in col_choices %}<div class="col-row"><label><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if on }}> {{ label }}</label><button type="button" class="col-grip" title="Drag to move, or use the arrow keys" aria-label="Move {{ label }}: up and down arrow keys">⠿</button></div>
         {% endfor %}
       </form>
     </details>
