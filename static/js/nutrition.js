@@ -1370,7 +1370,8 @@ function quickAddFf(item, kind) {
   if (kind === 'search' || kind === 'myfoods') {
     logPer100Item(item, item.serving_g || 100, 1, currentMealType, kind === 'myfoods' ? 'custom_food' : 'barcode');
   } else {
-    logAbsoluteItem(item, item.servingG, item.quantity || 1, currentMealType, kind === 'gotos' ? 'favourite' : 'recent');
+    const one = perServing(item);
+    logAbsoluteItem(one, one.servingG, one.quantity || 1, currentMealType, kind === 'gotos' ? 'favourite' : 'recent');
   }
   document.getElementById('findFoodModal').classList.remove('open');
 }
@@ -1439,15 +1440,19 @@ function openEntryDetail(entry) {
 function foodPhotoMissing(img) { img.parentElement.innerHTML = '<span class="fd-photo-icon">&#x1F37D;</span>'; }
 function photoCellMissing(img) { img.closest('.ph-cell').remove(); }
 
+// A logged entry stores TOTALS (macros and grams already include the quantity). The card and + work per single serving and multiply by the
+// quantity, so convert once first: otherwise an entry of 2 is logged again at double, and one of 0.5 is halved.
+function perServing(item) {
+  const q = item.quantity;
+  if (!(q > 0) || q === 1) return item;
+  const per = v => (v == null ? v : v / q);
+  return { ...item, calories: per(item.calories), protein: per(item.protein), carbs: per(item.carbs), fat: per(item.fat),
+           fibre: per(item.fibre), sugar: per(item.sugar), satFat: per(item.satFat), salt: per(item.salt),
+           alcoholUnits: per(item.alcoholUnits), servingG: per(item.servingG) };
+}
+
 function openFoodDetail(item, ctx) {
-  // A logged entry stores TOTALS (macros and grams already include the quantity). The card works per single serving and
-  // multiplies by the quantity box, so convert once here — otherwise a quantity-2 entry opens (and re-saves) at double.
-  if (ctx.mode === 'absolute' && (item.quantity || 1) > 1) {
-    const q = item.quantity, per = v => (v == null ? v : v / q);
-    item = { ...item, calories: per(item.calories), protein: per(item.protein), carbs: per(item.carbs), fat: per(item.fat),
-             fibre: per(item.fibre), sugar: per(item.sugar), satFat: per(item.satFat), salt: per(item.salt),
-             alcoholUnits: per(item.alcoholUnits), servingG: per(item.servingG) };
-  }
+  if (ctx.mode === 'absolute') item = perServing(item);
   fdBaseG = null;
   fdContext = { ...ctx, item };
   const name  = item.name || item.foodName;
