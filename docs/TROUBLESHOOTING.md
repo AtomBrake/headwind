@@ -2,17 +2,34 @@
 
 [← Headwind](../README.md)
 
-| Problem | Try |
+| Problem | Solution |
 |---|---|
-| **Can't sign in / forgot the password** | A generated one that's still in use: `docker logs headwind 2>&1 \| grep -A3 "generated one"`. Otherwise Headwind keeps only a hash, so set a new `APP_PASSWORD` in `.env` (one it hasn't seen before) and recreate the container: that one then works, and you can choose another under **Settings → Address and login**. After 8 wrong tries from one address, or 30 from everywhere, sign-in waits 5 minutes. |
-| **"Too many attempts"** | The login locks for a few minutes after 8 failures. Wait, or restart the container. |
-| **Port 5001 is in use** | Change the left side of `ports` in `docker-compose.yml`, e.g. `"5002:5001"`, and `APP_URL` to match. Avoid 5060, 5061, 6000 and 6665–6669: browsers refuse to open them. |
-| **Garmin asks you to sign in again after every restart** | The `garmin_tokens` folder must be a persistent volume; check it's mounted and writable. |
-| **Garmin sync finds nothing** | Make sure activity sync is enabled in Settings → Garmin and the account matches the one you connected. Failed rides are retried on the next sync. |
-| **Phone app can't pair** | It needs an **HTTPS** address. Put Headwind behind a [Cloudflare Tunnel](REMOTE-ACCESS.md#recommended-cloudflare-tunnel) or another TLS proxy and save that address under **Settings → Address and login**. |
-| **Home Assistant sensors missing** | Check the MQTT broker settings with **Test connection** under **Settings → Home Assistant**, and that discovery is enabled in HA. Look for the entities under the prefix shown there (`sensor.<prefix>_…`): it says when another Headwind uses the same one. |
-| **Map is blank** | Your browser needs to reach the map tile hosts listed under [Privacy](PRIVACY-AND-SECURITY.md#privacy). The map and chart libraries come from Headwind itself. |
-| **Docker Desktop won't start on Windows** | Virtualisation must be on in the BIOS (Intel VT-x, AMD-V or SVM), and WSL 2 installed: run `wsl --install` in PowerShell as administrator, then restart. |
-| **Restore says "not compatible"** | The backup's database couldn't be migrated, or is from a newer Headwind. Nothing was changed — your current data is intact. |
-| **Reporting a bug** | **Settings → Status and logs → Download diagnostics** gives one zip to attach: the recent logs, the version, settings without passwords, keys or addresses, and row counts. When someone helping needs your data itself, **Settings → Status and logs → Make a copy for troubleshooting** makes the database without saved keys, passwords, tokens, addresses, your friends' data or photos, and without GPS or the streams if you tick them (with GPS left in, the places inside your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones) are cut out of it); the page lists what's still in it. It's made in the background (a minute or so on a big database; you can leave the page) and offered on **Settings → Status and logs** for a day, or until you delete it or make another. An error page shows a reference such as `3f9c2a1b`, and so does a message when a sync, an AI analysis, a friend's address or a restore fails for a reason other than something you can fix; quote it, and the matching log lines carry `[3f9c2a1b]`. The log file is `./data/logs/headwind.log`. Set `LOG_LEVEL=DEBUG` in `.env` and recreate the container for more detail. |
-| **Want to start over** | Stop the container and move `./data` aside (don't delete it until you're sure). |
+| **You cannot sign in, or you forgot the password** | If you still use the generated password, run `docker logs headwind 2>&1 \| grep -A3 "generated one"`. If not, Headwind has only a hash of the password. Set a new `APP_PASSWORD` in `.env`, with a value that Headwind did not have before, and recreate the container. Sign in with the new password. You can then set a different password under **Settings → Address and login**. After 8 incorrect tries from one address, or 30 from all addresses, sign-in stops for 5 minutes. |
+| **"Too many attempts"** | The login locks for some minutes after 8 failures. Wait, or restart the container. |
+| **Port 5001 is in use** | Change the left side of `ports` in `docker-compose.yml`, for example to `"5002:5001"`. Change `APP_URL` to agree. Do not use 5060, 5061, 6000 or 6665–6669, because browsers do not open them. |
+| **Garmin asks you to sign in again after each restart** | The `garmin_tokens` folder must be a persistent volume. Make sure that it is mounted and that the container can write to it. |
+| **Garmin sync finds nothing** | Make sure that activity sync is on in Settings → Garmin. Make sure that the account is the one that you connected. The next sync tries failed rides again. |
+| **The phone app cannot pair** | The app needs an **HTTPS** address. Put Headwind behind a [Cloudflare Tunnel](REMOTE-ACCESS.md#recommended-cloudflare-tunnel) or a different TLS proxy. Then save that address under **Settings → Address and login**. |
+| **Home Assistant sensors are missing** | Use **Test connection** under **Settings → Home Assistant** to check the MQTT broker settings. Make sure that discovery is on in Home Assistant. Look for the entities with the prefix that the page shows (`sensor.<prefix>_…`). The page tells you if a different Headwind uses the same prefix. |
+| **The map is blank** | Your browser must be able to connect to the map tile hosts in [Privacy](PRIVACY-AND-SECURITY.md#privacy). The map and chart libraries come from Headwind itself. |
+| **Docker Desktop does not start on Windows** | Virtualisation must be on in the BIOS (Intel VT-x, AMD-V or SVM), and WSL 2 must be installed. Run `wsl --install` in PowerShell as administrator, then restart the computer. |
+| **Restore says "not compatible"** | Headwind could not migrate the database in the backup, or the backup is from a newer Headwind. Headwind changed nothing, and your current data is safe. |
+| **You want to report a bug** | See [Report a bug](#report-a-bug). |
+| **You want to start again with no data** | Stop the container and move `./data` to a different place. Do not delete it until you are sure that you do not need it. |
+
+## Report a bug
+
+**Settings → Status and logs → Download diagnostics** makes one zip file to attach to the report. It contains the recent logs, the version, row counts, and the settings without passwords, keys or addresses.
+
+**A copy of your data.** Sometimes a person who helps you needs the data itself. Use **Settings → Status and logs → Make a copy for troubleshooting**. The copy is the database without these items:
+
+- saved keys, passwords, tokens and addresses
+- the data of your friends
+- photos
+- GPS or streams, if you select those boxes.
+
+If you keep the GPS data in the copy, Headwind cuts out the places in your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones). The page lists the data that stays in the copy. Headwind makes the copy in the background, and you can leave the page. A large database takes approximately one minute. The copy stays on **Settings → Status and logs** for one day, or until you delete it or make a new one.
+
+**The reference.** An error page shows a reference, for example `3f9c2a1b`. A message also shows a reference if a sync, an AI analysis, the address of a friend or a restore fails, and you cannot correct the cause yourself. Include the reference in the report. The related log lines contain `[3f9c2a1b]`.
+
+**The log.** The log file is `./data/logs/headwind.log`. For more detail, set `LOG_LEVEL=DEBUG` in `.env` and recreate the container.
