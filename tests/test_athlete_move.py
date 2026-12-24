@@ -60,7 +60,7 @@ def _setting(typ, n):
 def _the_instances_own(db):
     """A row in every INSTANCE table, every Settings column set, the friend's segment Sam was timed on, Home Assistant's notes."""
     for n, table in enumerate(sorted(INSTANCE)):
-        if table not in ('Settings', 'DataVersion', 'NamedStorm'):
+        if table not in ('Settings', 'DataVersion', 'NamedStorm', 'GearDue'):
             _one_row(db, table, n)
     db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
     for n, r in enumerate(db.execute('PRAGMA table_info(Settings)').fetchall()):
@@ -84,6 +84,7 @@ def _the_instances_own(db):
         db.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDateLocal, startDate, distance) "
                    "VALUES (?, 'Ride', 'Ride', 'Ride', ?, ?, ?, ?)", [f'sam{i}', SAM, f'{day}T08:00:00', f'{day}T07:00:00Z', km * 1000])
         db.execute("INSERT INTO WeightLog (riderId, logDate, weightKg) VALUES (?, ?, ?)", [SAM, day, 70 + i])
+    _one_row(db, 'GearDue', 0)                   # last: any new activity empties it (services/gear_due.py)
 
 
 def _totals(db, rid):
