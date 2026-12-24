@@ -45,6 +45,6 @@ function checkForUpdate() {
     .catch(function() {
       btn.textContent = 'Check for update';
       btn.disabled = false;
-      show('Check failed', 'var(--raised-bg)', 'var(--text-muted)');
+      show('The check failed', 'var(--raised-bg)', 'var(--text-muted)');
     });
 }

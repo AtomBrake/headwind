@@ -58,7 +58,7 @@ function doSync() {
       .then(function (st) {
         if (!st.running) finish(data, st.synced || 0);
         else if (tries < 150) setTimeout(function () { followFriends(data, tries + 1); }, 2000);
-        else done('Friends still syncing: see Tasks', (data.synced || 0) > 0);    // a first sync can take minutes
+        else done('Friends still syncing: see Settings', (data.synced || 0) > 0);    // a first sync can take minutes
       })
       .catch(function () { finish(data, 0); });
   }
@@ -108,7 +108,7 @@ function getKudos(rid) {
     })
     .catch(function () {
       if (spinner) spinner.style.display = 'none';
-      alert('Request failed');
+      alert('Headwind did not reply. Try again.');
     });
 }
 

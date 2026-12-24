@@ -189,7 +189,7 @@ def test_its_pages_show_the_note_not_a_404(client, name, url):
     switch(client, name)
     r = client.get(url)
     page = r.get_data(as_text=True)
-    assert r.status_code == 403 and 'is turned off in Settings' in page and f'data-feature="{name}"' in page
+    assert r.status_code == 403 and 'is off in Settings' in page and f'data-feature="{name}"' in page
     assert 'href="/settings/features#features"' in page
     switch(client)
     assert client.get(url).status_code == 200
@@ -205,7 +205,7 @@ def test_its_api_answers_with_a_clear_json_error(client):
     switch(client, 'nutrition')
     r = client.get('/nutrition/api/day/2026-11-20')
     assert r.status_code == 403
-    assert r.get_json() == {'error': 'Nutrition is turned off in Settings.', 'feature_off': 'nutrition', 'settings_url': '/settings/features#features'}
+    assert r.get_json() == {'error': 'Nutrition is off in Settings.', 'feature_off': 'nutrition', 'settings_url': '/settings/features#features'}
     r = client.post('/nutrition/api/water', json={'ml': 250})
     assert r.status_code == 403 and r.get_json()['feature_off'] == 'nutrition'
 

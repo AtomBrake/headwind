@@ -146,7 +146,7 @@ A computer that is always on (a NAS, a Raspberry Pi, a different server) can kee
 
 - The zip is the same as the zip from **Make backup**, and you restore it in the same way. It never contains the secrets key. Keep a copy of `.secrets_key` yourself. If you do not, you must enter the saved keys and passwords again after a restore on a different server.
 - The backup includes the original files of your activities. To leave them out and make a smaller backup, add `-d originals=0` after `-X POST` in the script.
-- Headwind keeps one prepared backup at a time. Thus a backup from a script replaces a backup that waits in Settings. If Headwind already makes a backup, the script does not wait. It stops with **A backup is already being made**.
+- Headwind keeps one prepared backup at a time. Thus a backup from a script replaces a backup that waits in Settings. If Headwind already makes a backup, the script does not wait. It stops with **A backup is already in progress**.
 - You can revoke a token on the same card, for example when you stop using the computer that has it.
 - After a restore, the tokens of the server still work. A new server has no tokens, so you must make one.
 

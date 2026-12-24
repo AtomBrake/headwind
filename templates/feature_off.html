@@ -5,9 +5,9 @@
 {% block content %}
 <div class="card">
   <div class="empty-state" id="featureOff" data-feature="{{ off_feature.key }}">
-    <h3>{{ off_feature.label }} is turned off in Settings</h3>
-    <p>{% if off_feature.parent and not feature(off_feature.parent) %}It's part of {{ off_feature.parent | title }}, which is off.{% else %}{{ off_feature.hint }}{% endif %}
-      Nothing has been deleted: turn it back on and everything is where it was.</p>
+    <h3>{{ off_feature.label }} is off in Settings</h3>
+    <p>{% if off_feature.parent and not feature(off_feature.parent) %}It is a part of {{ off_feature.parent | title }}, which is off.{% else %}{{ off_feature.hint }}{% endif %}
+      Headwind did not delete any data. When you turn it on again, all your data is there.</p>
     <p style="margin-top:1rem;"><a class="btn btn-primary" href="{{ settings_path('features') }}">Open Settings</a></p>
   </div>
 </div>

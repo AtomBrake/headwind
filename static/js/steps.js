@@ -5,7 +5,7 @@ const sourceParts = x => SOURCES.filter(([k]) => x[k] != null).map(([k, l]) => l
 function showSource(d) {
   document.querySelectorAll('#stSource .st-chip').forEach(x => x.classList.toggle('on', x.dataset.src === d.source));
   $('stSourceNote').textContent = d.source === 'auto'
-    ? 'Garmin when it has given steps on 5 of the last 14 days, otherwise the phone (Apple Health through the iPhone app, or a watch through Home Assistant). Now counting ' + (d.effective === 'garmin' ? 'Garmin.' : 'the phone.')
+    ? 'Headwind uses Garmin if it has steps from Garmin for 5 of the last 14 days. If not, it uses the phone (Apple Health through the iPhone app, or a watch through Home Assistant). The source now is ' + (d.effective === 'garmin' ? 'Garmin.' : 'the phone.')
     : '';
 }
 async function load() {
@@ -18,22 +18,22 @@ async function load() {
   $('stToday').textContent = fmt(t.best);
   $('stBar').style.width = Math.min(100, t.best / d.goal * 100) + '%';
   const srcs = sourceParts(t);
-  $('stSrc').textContent = srcs.length ? (t.used ? 'Counting ' + (t.used === 'Manual' ? 'your entry' : t.used) + ' · ' : '') + srcs.join(' · ') : 'No steps logged today yet';
+  $('stSrc').textContent = srcs.length ? (t.used ? 'Counting ' + (t.used === 'Manual' ? 'your entry' : t.used) + ' · ' : '') + srcs.join(' · ') : 'There are no steps for today yet';
   $('stList').innerHTML = d.days.map(x => {
     const parts = sourceParts(x).join(' · ');
     const dt = new Date(x.date + 'T12:00:00').toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'});
-    return `<div class="st-row"><div>${dt}<small>${parts || 'nothing logged'}</small></div>
+    return `<div class="st-row"><div>${dt}<small>${parts || 'no steps'}</small></div>
       <div style="display:flex;align-items:center;gap:0.4rem"><span class="st-num ${x.best >= d.goal ? 'st-hit' : ''}">${fmt(x.best || null)}${x.best >= d.goal ? ' ✓' : ''}</span>
-      ${x.manual != null ? `<button class="st-del" title="Remove my manual entry" data-click="del('${x.date}')">&#x1F5D1;</button>` : ''}</div></div>`;
+      ${x.manual != null ? `<button class="st-del" title="Remove the number that you entered" data-click="del('${x.date}')">&#x1F5D1;</button>` : ''}</div></div>`;
   }).join('');
 }
 async function save() {
   const steps = $('stSteps').value;
-  if (steps === '') { $('stMsg').textContent = 'Enter a number of steps.'; return; }
+  if (steps === '') { $('stMsg').textContent = 'Enter the number of steps.'; return; }
   const r = await fetch('/nutrition/api/steps', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({date: $('stDate').value, steps})});
   const j = await r.json();
   $('stMsg').style.color = r.ok ? 'var(--success)' : 'var(--danger)';
-  $('stMsg').textContent = r.ok ? 'Saved.' : (j.error || 'Could not save.');
+  $('stMsg').textContent = r.ok ? 'Saved.' : (j.error || 'Headwind could not save the steps.');
   if (r.ok) { $('stSteps').value = ''; load(); }
 }
 async function del(day) { await fetch('/nutrition/api/steps/' + day, {method:'DELETE'}); load(); }

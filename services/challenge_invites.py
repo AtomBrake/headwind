@@ -256,7 +256,7 @@ def _accept(db, token_row, payload):
         return 409, {'error': ENDED}
     request, code = payload.get('request'), payload.get('code')
     if not isinstance(request, str) or not _RID.match(request) or not isinstance(code, str) or not feed_tokens.parse_share_code(code):
-        return 400, {'error': "That isn't a friend code from Headwind."}
+        return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
     db.execute("DELETE FROM ConnectRequest WHERE kind='relay' AND joining=1 AND invite=?", [rid])          # sent again: our answer didn't arrive
     if db.execute("SELECT COUNT(*) FROM ConnectRequest WHERE kind='relay' AND fromTokenId=?", [token_row['id']]).fetchone()[0] >= connect.MAX_RELAYS:
         return 429, {'error': f'{connect.MAX_RELAYS} requests are waiting already: withdraw one, or wait for an answer.'}

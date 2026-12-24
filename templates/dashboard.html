@@ -25,11 +25,11 @@
 <div class="card notices notices-{{ notice_list[0].level }}" id="notices">
   {% for n in notice_list %}
   {% call notice_line(n, put_away=n.hidden) %}
-    {%- if n.key == 'check:looks_wrong' and garmin_full %} A swim or run among them was probably saved as a ride by an older Garmin sync: <a href="{{ url_for('garmin.sports_page') }}">check activity types with Garmin</a>.{% endif %}
+    {%- if n.key == 'check:looks_wrong' and garmin_full %} If one of them is a swim or a run, an older Garmin sync probably saved it as a ride: <a href="{{ url_for('garmin.sports_page') }}">check activity types with Garmin</a>.{% endif %}
   {% endcall %}
   {% if n.key == 'check:looks_wrong' and blips %}{# a start-stop by mistake, or a recording with nothing in it (services/sanity.blip_ids) #}
   <form class="notice-shortcut" method="POST" action="{{ url_for('activities.delete_blips') }}"
-        data-confirm="Delete the {{ blips }} flagged activit{{ 'ies' if blips != 1 else 'y' }} shorter than 160 m or with nothing recorded? They go to Recently deleted for 30 days.">
+        data-confirm="Delete the {{ blips }} flagged activit{{ 'ies' if blips != 1 else 'y' }} that {{ 'are' if blips != 1 else 'is' }} shorter than 160 m or {{ 'have' if blips != 1 else 'has' }} no recorded data? You can get {{ 'them' if blips != 1 else 'it' }} back from Recently deleted for 30 days.">
     <button class="btn btn-danger-quiet btn-sm" type="submit">Delete {{ 'the blip' if blips == 1 else 'all ' ~ blips ~ ' blips' }}</button>
   </form>
   {% endif %}
@@ -176,8 +176,8 @@
     </div>
     {% if c.trail and me %}<div class="goal-bar"><div class="goal-fill ahead" style="width:{{ me.pct }}%;"></div></div>{% endif %}
     <div class="hint">
-      {% if me and c.standings | length > 1 %}You're {{ (c.standings.index(me) + 1) }} of {{ c.standings | length }} with {{ me.fmt }}{% if c.leader and not c.standings[0].me %}; {{ c.leader }} leads with {{ c.standings[0].fmt }}{% endif %}.
-      {% elif me %}{{ me.fmt }} so far; nobody else has joined yet.{% endif %}
+      {% if me and c.standings | length > 1 %}You are {{ (c.standings.index(me) + 1) }} of {{ c.standings | length }} with {{ me.fmt }}{% if c.leader and not c.standings[0].me %}; {{ c.leader }} leads with {{ c.standings[0].fmt }}{% endif %}.
+      {% elif me %}{{ me.fmt }} so far. No other athlete has joined yet.{% endif %}
     </div>
   </div>
   {% endfor %}
@@ -223,7 +223,7 @@
     <div class="empty-state">
       <div class="empty-icon">🚴</div>
       <h3>No activities yet</h3>
-      <p>Connect Garmin in Settings, record with the phone app, or import files.</p>
+      <p>Connect Garmin in Settings, record an activity with the phone app, or import files.</p>
       <a class="btn btn-primary" href="/import">Import files</a>
     </div>
     {% endif %}

@@ -27,7 +27,7 @@ def token_only():
     auth = request.headers.get('Authorization', '')
     row = backup_tokens.verify(get_db(), auth[7:].strip()) if auth.startswith('Bearer ') else None
     if not row:
-        resp, code = _answer(401, 'refused', 'This needs a backup token that works, made under Settings, Backup & Restore.')
+        resp, code = _answer(401, 'refused', 'This needs a correct backup token. Make one in Settings, Backup & Restore.')
         resp.headers['WWW-Authenticate'] = 'Bearer'
         return resp, code
     g.backup_token = row
@@ -45,11 +45,11 @@ def start():
     """202 {state: 'running', id}, or 409 when a backup is already being made. originals=0 leaves out the files the activities came in."""
     from routes.settings import _avatar_dir, _db_path
     if 'secrets' in request.values:
-        return _answer(400, 'refused', 'A script can\'t have the secrets key: make that backup under Settings, Backup & Restore.')
+        return _answer(400, 'refused', 'A script cannot get the secrets key. Make that backup in Settings, Backup & Restore.')
     name = g.backup_token['name']
     job = backup.start(_db_path(), _avatar_dir(), originals=request.values.get('originals') != '0', script=name)
     if job is None:
-        return _answer(409, 'busy', 'A backup is already being made. Nothing was started: try again when it has finished.')
+        return _answer(409, 'busy', 'A backup is already in progress. Headwind did not start a new one. Try again when it is complete.')
     log.info('Backup started by a script, with the token %r', name)
     return _answer(202, 'running', id=job)
 
@@ -70,11 +70,11 @@ def file(job_id):
     made = downloads.ready(backup.KIND, job_id) if mine else None
     if not made:
         state = downloads.status(backup.KIND, job_id)['state'] if mine else 'none'
-        return _gone() if state == 'none' else _answer(409, state, 'That backup isn\'t ready.' if state == 'running' else 'That backup failed.')
+        return _gone() if state == 'none' else _answer(409, state, 'That backup is not ready.' if state == 'running' else 'That backup failed.')
     downloads.dismiss(backup.KIND)
     log.info('Backup fetched by a script, with the token %r', g.backup_token['name'])
     return send_file(made[0], mimetype='application/zip', as_attachment=True, download_name=made[1])
 
 
 def _gone():
-    return _answer(404, 'none', 'No backup of a script\'s has that id, or it\'s no longer kept.')
+    return _answer(404, 'none', 'There is no backup from a script with that id, or Headwind does not keep it now.')

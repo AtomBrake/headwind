@@ -135,7 +135,7 @@ def save_goals():
             since = datetime.strptime(request.form.get('progress_from', ''), '%Y-%m-%d').date().isoformat()
         except ValueError:
             db.commit()
-            flash('Goals saved. Pick the date your comeback started to show progress since then.', 'error')
+            flash('Goals saved. To show the progress since your comeback, select the date when it started.', 'error')
             return redirect(url_for('ai_page.index'))
         db.execute('UPDATE Settings SET coachProgressFrom=? WHERE id=1', [since])
     elif progress in {k for k, _ in PROGRESS_CHOICES}:
@@ -159,7 +159,7 @@ def save_auto_analyse():
             flash(ai.missing_key_message('to analyse new activities automatically'), 'error')
             return redirect(url_for('ai_page.index'))
         if not every and not keys:
-            flash('Pick at least one sport to analyse, or Every sport.', 'error')
+            flash('Select at least one sport to analyse, or Every sport.', 'error')
             return redirect(url_for('ai_page.index'))
     db = get_db()
     db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
@@ -167,7 +167,7 @@ def save_auto_analyse():
     if every or keys:                                  # turning it off with nothing ticked keeps the sports picked before
         auto_analyse.save_choice(db, every, keys)
     db.commit()
-    flash('New activities will be analysed as they arrive.' if on else 'New activities will no longer be analysed automatically.', 'success')
+    flash('Headwind will analyse new activities when they arrive.' if on else 'Headwind will not analyse new activities automatically.', 'success')
     return redirect(url_for('ai_page.index'))
 
 

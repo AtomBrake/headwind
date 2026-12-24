@@ -99,12 +99,12 @@
   <form method="POST" action="{{ url_for('ai_page.save_auto_analyse') }}" class="card" style="margin:0;">
     <div class="card-title">Analyse New Activities</div>
     <p class="hint" style="margin-bottom:1rem;">
-      Write coaching notes for each new activity of the sports you pick as soon as it arrives from Garmin, the phone app or an import, using the coach personality you last chose on an activity.
-      Only activities from the last {{ recent_days }} days: use Bulk Analysis below for older ones. Each analysis is a call to your AI provider, so leave out the sports you don't want notes on (daily walks, say).
+      Headwind writes coaching notes for each new activity of the sports that you select, when it arrives from Garmin, the phone app or an import. It uses the coach personality that you last selected on an activity.
+      This applies only to activities from the last {{ recent_days }} days. For older activities, use Bulk Analysis below. Each analysis is a request to your AI provider, thus select only the sports for which you want notes.
     </p>
     {% set auto_on = settings and settings.aiAutoAnalyse %}
     {% if missing_key %}
-    <p style="font-size:0.875rem; margin-bottom:1rem; color:var(--warning);">{{ missing_key }}{% if auto_on %} Until then new activities aren't analysed.{% endif %}</p>
+    <p style="font-size:0.875rem; margin-bottom:1rem; color:var(--warning);">{{ missing_key }}{% if auto_on %} Until then, Headwind does not analyse new activities.{% endif %}</p>
     {% endif %}
     {% set locked = not ai_ready and not auto_on %}
     <label class="check" style="margin:0 0 0.75rem;">
@@ -114,7 +114,7 @@
     <fieldset style="margin:0 0 1rem;" {% if locked %}disabled{% endif %}>
       <legend>Sports to analyse</legend>
       {{ sport_picker('sport', sport_choices, auto_sports) }}
-      <p class="hint" style="margin:0.3rem 0 0;">Every sport takes in any you start later too. Rides takes in every kind of ride (indoor, e-bike, mountain bike, gravel), Runs every kind of run.</p>
+      <p class="hint" style="margin:0.3rem 0 0;">Every sport also includes each sport that you start later. Rides includes every type of ride (indoor, e-bike, mountain bike, gravel), and Runs includes every type of run.</p>
     </fieldset>
     <button type="submit" class="btn btn-secondary" {% if locked %}disabled{% endif %}>Save</button>
   </form>
@@ -126,10 +126,10 @@
     <form method="POST" action="{{ url_for('ai_page.save_goals') }}" class="card" style="margin:0;">
       <div class="card-title">Coaching Goals</div>
       <p class="hint" style="margin-bottom:1rem;">
-        Tell the AI what you're training for, in any sport. Injected into every coaching analysis so feedback stays relevant to your objectives.
+        Tell the AI the goals of your training, in any sport. Headwind sends this text with each coaching analysis, thus the notes agree with your goals.
       </p>
       <div class="form-group">
-        <textarea name="goals" rows="6" placeholder="e.g. Training for a 100-mile sportive in August and a half marathon in October. Two runs and a gym session a week alongside the riding. Trying to lose weight — currently 92kg, targeting 85kg."
+        <textarea name="goals" rows="6" placeholder="e.g. Training for a 100-mile sportive in August and a half marathon in October. I also do two runs and a gym session each week. I want to lose weight: I am 92 kg now, and my target is 85 kg."
           style="resize:vertical;">{{ (settings.coachingGoals or '') if settings }}</textarea>
       </div>
       <div class="form-group">
@@ -139,7 +139,7 @@
         </select>
         <input type="date" id="progressFrom" name="progress_from" value="{{ progress_from or '' }}" aria-label="The date your comeback started"
           style="margin-top:0.5rem;{% if progress != 'since' %} display:none;{% endif %}">
-        <p class="hint" style="margin:0.3rem 0 0;">Each sport's average speed or pace, power and heart rate by month, up to the activity, so the coach reads the overall trend. Since a comeback, it judges you against the rebuild, not your old best.</p>
+        <p class="hint" style="margin:0.3rem 0 0;">The coach gets the average speed or pace, power and heart rate of each sport for each month, up to the activity. Thus it can see the trend. If you select a comeback, the coach compares you with your results since that date, and not with your old best results.</p>
       </div>
       <button type="submit" class="btn btn-primary">Save Goals</button>
     </form>
@@ -148,7 +148,7 @@
     <div class="card" style="margin:0;">
       <div class="card-title">Bulk Analysis</div>
       <p class="hint" style="margin-bottom:1.25rem;">
-        Generate AI coaching notes for several activities at once. The coach compares each with your earlier activities of the same sport, analysed or not.
+        Write AI coaching notes for many activities at the same time. The coach compares each activity with your earlier activities of the same sport, with or without an analysis.
       </p>
 
       <div class="form-grid">

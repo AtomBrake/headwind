@@ -4,7 +4,7 @@
 <div class="notice" data-key="{{ n.key }}">
   <span class="notice-text">{{ n.text }}{% if n.hint or caller %} <span class="hint">{{ n.hint }}{% if caller %}{{ caller() }}{% endif %}</span>{% endif %}</span>
   {% if n.action.url %}<a class="btn btn-secondary btn-sm" href="{{ n.action.url }}"{% if n.action.external %} target="_blank" rel="noopener"{% endif %}>{{ n.action.label }}</a>{% endif %}
-  {% if put_away %}<span class="notice-away" title="Off the other pages until there are more">Put away</span>
+  {% if put_away %}<span class="notice-away" title="Not on the other pages until there are more">Put away</span>
   {% else %}
   {% set away = n.put_away or {'url': url_for('notices.not_now'), 'label': 'Not now', 'fields': {'key': n.key, 'left': n.left}} %}
   <form class="notice-not-now" method="POST" action="{{ away.url }}">
