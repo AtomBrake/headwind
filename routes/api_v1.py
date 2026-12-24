@@ -3,7 +3,8 @@
   GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes and kit for the app's pickers, and
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
-                            and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"]
+                            and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"],
+                            and ai: whether an AI provider is set up, for estimating a meal (api 22)
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json); with Nutrition on, meals ([{key,
                             label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 19)
@@ -106,8 +107,8 @@
   POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
   POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode>, /recent, /favourites, /saved-meals,
-/my-foods, /image ...) accept the same token. POST /log, /water and /saved-meals/<id>/log (api 19) take a client_id, so a retry after a lost
-reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
+/my-foods, /image, /estimate-meal ...) accept the same token. POST /log, /water, /saved-meals/<id>/log (api 19) and /log-batch (api 22) take a
+client_id, so a retry after a lost reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
 The older paths are gone: POST /api/v1/rides and /api/v1/workouts, GET /api/v1/rides, everything under /api/v1/rides/<kind>/<id>, and
@@ -139,6 +140,7 @@ def _today():
 def ping():
     r = whose.rider()
     from services import favourites
+    from services.ai import get_chat
     s = query_db('SELECT units, calorieAdjustPct, favouriteSports FROM Settings WHERE id=1', one=True)
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
@@ -155,7 +157,8 @@ def ping():
     # 17: GET /findings, changes in /activities/<id> and POST /activities/<id>/changes/<change>/undo, and a finding's show.
     # 18: gear= and with= on GET /activities, with gear_choices and with_choices on its first page.
     # 19: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
-    return jsonify({'ok': True, 'api': 19,
+    # 22: a client_id on POST /nutrition/api/log-batch, for logging a meal from photos or a description, and ai here.
+    return jsonify({'ok': True, 'api': 22, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
