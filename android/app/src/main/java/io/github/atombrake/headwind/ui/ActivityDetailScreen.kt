@@ -3,6 +3,8 @@ package io.github.atombrake.headwind.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import io.github.atombrake.headwind.core.ActivityChange
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityItem
@@ -138,7 +143,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
 
     suspend fun load() {
         try {
-            detail = session.load(ActivityPath.of(id), mapOf("inputs" to "1"))     // this app can give a date to set (api 13)
+            detail = session.load(ActivityPath.of(id), mapOf("inputs" to "1", "videos" to "1"))     // this app can give a date to set (api 13) and play a video (api 21)
             error = null
         } catch (e: AppError) {
             error = e
@@ -156,7 +161,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         if (uri != null) performAction {
             val jpeg = withContext(Dispatchers.IO) { compressPhoto(context, uri) }
             val reply = session.call { client ->
-                client.upload<PhotosReply>("$path/photos", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
+                client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
             }
             detail = detail?.copy(photos = reply.photos)
         }
@@ -211,7 +216,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                         photos.add(to, moved)
                         performAction {
                             val ids = buildJsonArray { photos.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.id)) } }
-                            val reply = session.call { it.post<PhotosReply>("$path/photos/order", buildJsonObject { put("ids", ids) }) }
+                            val reply = session.call { it.post<PhotosReply>("$path/photos/order?videos=1", buildJsonObject { put("ids", ids) }) }
                             detail = detail?.copy(photos = reply.photos)
                         }
                     }
@@ -275,12 +280,12 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     deletingPhoto?.let { photo ->
         AlertDialog(
             onDismissRequest = { deletingPhoto = null },
-            title = { Text("Delete photo?") },
+            title = { Text("Delete ${photo.noun}?") },
             confirmButton = {
                 TextButton(onClick = {
                     deletingPhoto = null
                     performAction {
-                        val reply = session.call { it.delete<PhotosReply>("$path/photos/${photo.id}") }
+                        val reply = session.call { it.delete<PhotosReply>("$path/photos/${photo.id}?videos=1") }
                         detail = detail?.copy(photos = reply.photos)
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
@@ -293,19 +298,22 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             captionPhoto = null
             performAction {
                 val reply = session.call {
-                    it.patch<PhotosReply>("$path/photos/${photo.id}", buildJsonObject { put("caption", text) })
+                    it.patch<PhotosReply>("$path/photos/${photo.id}?videos=1", buildJsonObject { put("caption", text) })
                 }
                 detail = detail?.copy(photos = reply.photos)
             }
         }
-        selectedPhoto?.let { photo ->
-            AlertDialog(
-                onDismissRequest = { selectedPhoto = null },
-                title = { Text(photo.caption?.takeIf { it.isNotBlank() } ?: "Activity photo") },
-                text = { AuthenticatedPhoto(photo.url, session, Modifier.fillMaxWidth().height(360.dp), ContentScale.Fit) },
-                confirmButton = { TextButton(onClick = { selectedPhoto = null }) { Text("Close") } },
-            )
-        }
+    }
+    selectedPhoto?.let { photo ->
+        AlertDialog(
+            onDismissRequest = { selectedPhoto = null },
+            title = { Text(photo.caption?.takeIf { it.isNotBlank() } ?: "Activity ${photo.noun}") },
+            text = {
+                if (photo.isVideo) AuthenticatedVideo(photo.url, session)
+                else AuthenticatedPhoto(photo.url, session, Modifier.fillMaxWidth().height(360.dp), ContentScale.Fit)
+            },
+            confirmButton = { TextButton(onClick = { selectedPhoto = null }) { Text("Close") } },
+        )
     }
 }
 
@@ -468,7 +476,7 @@ private fun ActivityBody(
             }
         }
         if (own || photos.isNotEmpty()) {
-            CardContent("Photos") {
+            CardContent(if (photos.any { it.isVideo }) "Photos and videos" else "Photos") {
                 if (busy) Text("Saving…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (own) OutlinedButton(onClick = onAddPhoto, enabled = !busy) {
                     Icon(Icons.Filled.Add, contentDescription = null); Text("Add photo")
@@ -476,23 +484,22 @@ private fun ActivityBody(
                 if (photos.isEmpty()) Text("No photos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 photos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AuthenticatedPhoto(
-                            photo.thumbUrl, session,
-                            Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPhoto(photo) },
-                        )
+                        val tile = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPhoto(photo) }.testTag("${photo.noun}-tile")
+                        val thumb = photo.thumbUrl
+                        if (thumb == null) VideoTile(photo.url, session, tile) else AuthenticatedPhoto(thumb, session, tile)
                         Column(Modifier.weight(1f)) {
-                            Text(photo.caption?.takeIf { it.isNotBlank() } ?: "Photo", maxLines = 2)
+                            Text(photo.caption?.takeIf { it.isNotBlank() } ?: if (photo.isVideo) "Video" else "Photo", maxLines = 2)
                             if (own) TextButton(onClick = { onEditCaption(photo) }, enabled = !busy) { Text("Caption") }
                         }
                         if (own) {
                             IconButton(onClick = { onMovePhoto(index, index - 1) }, enabled = index > 0 && !busy) {
-                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move photo up")
+                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${photo.noun} up")
                             }
                             IconButton(onClick = { onMovePhoto(index, index + 1) }, enabled = index < photos.lastIndex && !busy) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move photo down")
+                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${photo.noun} down")
                             }
                             IconButton(onClick = { onDeletePhoto(photo) }, enabled = !busy) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete photo")
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete ${photo.noun}")
                             }
                         }
                     }
@@ -643,12 +650,81 @@ private fun AuthenticatedPhoto(
     }
 }
 
+/** A video's address on the server and the token its player sends with every request (Range requests, so it streams). */
+private fun videoSource(path: String, session: io.github.atombrake.headwind.core.Session): Pair<String, Map<String, String>>? =
+    session.pairing?.let { "${it.server}$path" to mapOf("Authorization" to "Bearer ${it.token}") }
+
+/** A video's tile: a frame half a second in, as on the web and the iPhone (the server keeps no thumbnail of one), with a ▶ over it. */
+@Composable
+private fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
+    val frame by produceState<Bitmap?>(null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val (url, headers) = videoSource(path, session) ?: return@runCatching null
+                val reader = MediaMetadataRetriever()
+                try {
+                    reader.setDataSource(url, headers)
+                    reader.getScaledFrameAtTime(500_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 320)
+                } finally {
+                    reader.release()
+                }
+            }.getOrNull()
+        }
+    }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        frame?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White,
+            modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape).padding(4.dp))
+    }
+}
+
+/** A video playing, from when it opens to when it closes, with a button to pause it or play it again. */
+@Composable
+private fun AuthenticatedVideo(path: String, session: io.github.atombrake.headwind.core.Session) {
+    val source = remember(path) { videoSource(path, session) } ?: return
+    var view by remember { mutableStateOf<VideoView?>(null) }
+    var playing by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var shape by remember { mutableStateOf<Float?>(null) }         // width over height, once it's loaded: VideoView stretches to fill what it's given
+    if (failed) {
+        Text("This video couldn't be played.")
+        return
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+            AndroidView(
+                modifier = (shape?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).testTag("video-player"),
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoURI(source.first.toUri(), source.second)
+                        setOnPreparedListener {
+                            if (it.videoWidth > 0 && it.videoHeight > 0) shape = it.videoWidth.toFloat() / it.videoHeight
+                            loaded = true
+                            start()
+                        }
+                        setOnCompletionListener { playing = false }
+                        setOnErrorListener { _, _, _ -> failed = true; true }
+                        view = this
+                    }
+                },
+                onRelease = { it.stopPlayback() },
+            )
+            if (!loaded) CircularProgressIndicator()
+        }
+        TextButton(onClick = {
+            view?.let { if (playing) it.pause() else it.start() }
+            playing = !playing
+        }, enabled = loaded) { Text(if (playing) "Pause" else "Play") }
+    }
+}
+
 @Composable
 private fun CaptionDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var caption by remember(initial) { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Photo caption") },
+        title = { Text("Caption") },
         text = { OutlinedTextField(caption, { caption = it }, label = { Text("Caption") }, singleLine = false) },
         confirmButton = { TextButton(onClick = { onSave(caption) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
