@@ -18,7 +18,7 @@ document.addEventListener('toggle', function (e) {
     document.dispatchEvent(new Event('pick-list-changed'));   // static/js/bulk.js marks rows already picked
   }).catch(function () {
     delete slot.dataset.loading;
-    slot.textContent = 'Could not load this month. Close it and open it again to retry, or use List.';
+    slot.textContent = 'Headwind could not load this month. Close it and open it again, or use List.';
   });
 }, true);
 })();

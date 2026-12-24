@@ -87,7 +87,7 @@ def test_one_import_at_a_time(monkeypatch, tmp_path):
     app = _app(monkeypatch, 1, tmp_path)
     client = app.test_client()
     _upload(client)
-    assert _upload(client) == {'error': 'An import is already running'}
+    assert _upload(client) == {'error': 'An import already runs'}
     assert len([n for n in __import__('os').listdir(tmp_path / 'strava_exports')]) == 1       # the second upload isn't left waiting
     jobs.run_queued(app)
     assert 'job' in _upload(client)

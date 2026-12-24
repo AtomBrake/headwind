@@ -17,8 +17,8 @@
   <div style="font-weight:600;">{{ activity.startDateLocal | fmt_date }} · together for {{ shared_text }}</div>
   <div class="hint" style="margin-top:.2rem;">
     {% if t.stretches | length == 1 %}From {{ clock(t.stretches[0].from_s) }} to {{ clock(t.stretches[0].to_s) }}.
-    {% else %}{{ t.stretches | length }} stretches: {% for s in t.stretches %}{{ clock(s.from_s) }}–{{ clock(s.to_s) }}{{ ', ' if not loop.last else '.' }}{% endfor %} The shaded parts of the charts are the times in between, apart.{% endif %}
-    The numbers below are for the time together only.
+    {% else %}{{ t.stretches | length }} stretches: {% for s in t.stretches %}{{ clock(s.from_s) }}–{{ clock(s.to_s) }}{{ ', ' if not loop.last else '.' }}{% endfor %} The shaded parts of the charts are the times when you were not together.{% endif %}
+    The numbers below are only for the time together.
   </div>
 </div>
 
@@ -43,7 +43,7 @@
     <div class="together-chart"><canvas id="togetherSpeed"></canvas></div>
     <div class="together-chart" id="togetherHrBox"><canvas id="togetherHr"></canvas></div>
   </div>
-  <div id="togetherNoHr" class="hint" style="display:none;">Neither recorded heart rate.</div>
+  <div id="togetherNoHr" class="hint" style="display:none;">No heart rate data in the two recordings.</div>
 </div>
 {% endblock %}
 

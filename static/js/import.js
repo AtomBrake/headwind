@@ -78,7 +78,7 @@ async function importAgain(riderId, btn) {
 // {job} from the server: follow it to the end. {error}: say so.
 async function follow(resp) {
   let d;
-  try { d = await resp.json(); } catch { d = { error: 'Could not start the import (' + resp.status + ')' }; }
+  try { d = await resp.json(); } catch { d = { error: 'The import did not start (' + resp.status + ')' }; }
   if (d.job) watch(d.job, d.waiting);
   else handleEvent(d);
 }
@@ -88,7 +88,7 @@ function watch(id, waiting) {
   if (waiting) document.getElementById('progressLabel').textContent = `Waiting for ${waiting} to finish. You can leave this page.`;
   let said = false;
   followJob(id, d => { said = said || !!d.error; handleEvent(d); }, (state, error) => {
-    if (state === 'lost') return handleEvent({ error: 'Lost touch with Headwind: the import goes on there. Reload to see how it\'s getting on.' });
+    if (state === 'lost') return handleEvent({ error: 'The connection to Headwind stopped, but the import continues there. Load the page again to see the progress.' });
     if (state === 'failed' && !said) handleEvent({ error: error || 'The import stopped' });
     fetch('/import/progress/dismiss', { method: 'POST' }).catch(() => {});      // seen here: not again, nor in the indicator
   });
@@ -132,38 +132,38 @@ function handleEvent(d) {
     document.getElementById('doneCard').style.display = 'block';
     document.getElementById('doneStats').innerHTML =
       `<strong style="color:var(--success)">${d.imported}</strong> ${d.imported === 1 ? noun.replace(/ies$/, 'y').replace(/s$/, '') : noun} imported<br>` +
-      (parked.length ? `<span>${parked.length} set aside as a second recording of one already here:</span>` +
+      (parked.length ? `<span>${parked.length} set aside, as a second recording of an activity that is already here:</span>` +
         `<ul style="margin:0 0 0.25rem 1.25rem;padding:0;line-height:1.6;">` +
         parked.map(p => `<li><a href="/activities/${encodeURIComponent(p.kept)}/duplicate/${encodeURIComponent(p.id)}" style="color:var(--accent)">${esc(p.name || p.id)}</a></li>`).join('') +
         `</ul>` : '') +
-      `<span style="color:var(--text-muted)">${d.skipped} already existed / skipped</span>` +
-      (d.unchanged ? `<br><span style="color:var(--text-muted)">${d.unchanged} unchanged since the last import, so not read again</span>` : '') +
-      (unread.length ? `<br><span style="color:var(--danger)">${unread.length} file${unread.length === 1 ? '' : 's'} could not be read</span>` +
-        (unread.some(u => u.id) ? `<span style="color:var(--text-muted)">: saved from activities.csv only, with no track</span>` : '') +
+      `<span style="color:var(--text-muted)">${d.skipped} already here or skipped</span>` +
+      (d.unchanged ? `<br><span style="color:var(--text-muted)">${d.unchanged} not changed after the last import, thus not read again</span>` : '') +
+      (unread.length ? `<br><span style="color:var(--danger)">${unread.length} file${unread.length === 1 ? '' : 's'} that Headwind could not read</span>` +
+        (unread.some(u => u.id) ? `<span style="color:var(--text-muted)">: saved only from activities.csv, without a track</span>` : '') +
         `<ul style="margin:0 0 0.25rem 1.25rem;padding:0;line-height:1.6;">` +
         unread.map(u => u.id ? `<li><a href="/activities/${encodeURIComponent(u.id)}" style="color:var(--accent)">${esc(u.name)}</a> <span style="color:var(--text-muted)">${esc(u.file)}</span></li>`
                              : `<li style="color:var(--text-muted)">${esc(u.file)}</li>`).join('') +
         `</ul>` : '') +
-      (d.errors ? `<br><span style="color:var(--danger)">${d.errors} could not be saved</span>` : '') +
-      (d.kept ? `<br><span style="color:var(--text-muted)">The export is kept here: <a href="/import#kept" data-click="location.reload()" style="color:var(--accent)">import it again</a> any time without uploading it</span>` : '') +
-      (d.changed ? `<br><a href="/import/review#changes" style="color:var(--accent)">${d.changed} differ from what's saved: review them</a>` : '') +
+      (d.errors ? `<br><span style="color:var(--danger)">${d.errors} not saved because of an error</span>` : '') +
+      (d.kept ? `<br><span style="color:var(--text-muted)">Headwind keeps the export here. You can <a href="/import#kept" data-click="location.reload()" style="color:var(--accent)">import it again</a> at any time without an upload</span>` : '') +
+      (d.changed ? `<br><a href="/import/review#changes" style="color:var(--accent)">${d.changed} are different from the saved data: review them</a>` : '') +
       (d.sport_guess ? `<br><a href="/activities/${encodeURIComponent(d.sport_guess.id)}" style="color:var(--accent)">Saved as ${esc(an(d.sport_guess.saved))} because the file ` +
-        (d.sport_guess.file ? `says "${esc(d.sport_guess.file)}"` : `doesn't say`) + `, but it looks like ${esc(an(d.sport_guess.guess))}: check it</a>` : '') +
+        (d.sport_guess.file ? `says "${esc(d.sport_guess.file)}"` : `does not give the sport`) + `, but it looks like ${esc(an(d.sport_guess.guess))}: check it</a>` : '') +
       (d.sport_guessed ? `<br><a href="/activities?check=sport&amp;why=pace" style="color:var(--accent)">${d.sport_guessed} saved as rides look like runs or walks: check them</a>` : '') +
-      (d.bikes_filled ? `<br><span style="color:var(--text-muted)">${d.bikes_filled} rides put on their Strava bike</span>` : '') +
+      (d.bikes_filled ? `<br><span style="color:var(--text-muted)">${d.bikes_filled} rides now have their Strava bike</span>` : '') +
       (d.bikes_to_match ? `<br><a href="${d.bikes_url}" style="color:var(--accent)">${d.bikes_to_match} bike${d.bikes_to_match === 1 ? '' : 's'} from Strava to match to yours</a>` : '') +
       (d.photos ? `<br><span style="color:var(--text-muted)">${d.photos} photo${d.photos === 1 ? '' : 's'} added</span>` : '') +
       (d.videos ? `<br><span style="color:var(--text-muted)">${d.videos} video${d.videos === 1 ? '' : 's'} added</span>` : '') +
-      (d.videos_missing ? `<br><span style="color:var(--text-muted)">${d.videos_missing} video${d.videos_missing === 1 ? '' : 's'} named in activities.csv ${d.videos_missing === 1 ? 'is' : 'are'} not in the zip, so ${d.videos_missing === 1 ? 'it wasn\'t' : 'they weren\'t'} added</span>` : '') +
-      (d.photos_missing ? `<br><span style="color:var(--text-muted)">${d.photos_missing} photo${d.photos_missing === 1 ? '' : 's'} named in activities.csv ${d.photos_missing === 1 ? 'is' : 'are'} not in the zip (Strava leaves some out), so ${d.photos_missing === 1 ? 'it wasn\'t' : 'they weren\'t'} added</span>` : '') +
-      (d.commutes ? `<br><span style="color:var(--text-muted)">${d.commutes} activit${d.commutes === 1 ? 'y' : 'ies'} ticked as a commute</span>` : '') +
+      (d.videos_missing ? `<br><span style="color:var(--text-muted)">${d.videos_missing} video${d.videos_missing === 1 ? '' : 's'} named in activities.csv ${d.videos_missing === 1 ? 'is' : 'are'} not in the zip, thus ${d.videos_missing === 1 ? 'it was' : 'they were'} not added</span>` : '') +
+      (d.photos_missing ? `<br><span style="color:var(--text-muted)">${d.photos_missing} photo${d.photos_missing === 1 ? '' : 's'} named in activities.csv ${d.photos_missing === 1 ? 'is' : 'are'} not in the zip (Strava does not include all), thus ${d.photos_missing === 1 ? 'it was' : 'they were'} not added</span>` : '') +
+      (d.commutes ? `<br><span style="color:var(--text-muted)">${d.commutes} activit${d.commutes === 1 ? 'y' : 'ies'} marked as a commute</span>` : '') +
       (d.segments_created !== undefined ? `<br><a href="/segments" style="color:var(--accent)">${d.segments_created} segment${d.segments_created === 1 ? '' : 's'} created</a>` +
         (d.segments_existing ? `<span style="color:var(--text-muted)">, ${d.segments_existing} already here</span>` : '') +
         (d.segments_unridden ? `<span style="color:var(--text-muted)">, ${d.segments_unridden} skipped (no ride here goes along them)</span>` : '') +
         (d.segments_to_choose ? `<br><a href="/import/review#segment-choice" style="color:var(--accent)">${d.segments_to_choose} ` +
-          `${d.segments_to_choose === 1 ? 'was' : 'were'} done on foot and by bike: choose which segment${d.segments_to_choose === 1 ? '' : 's'} to make</a>` : '') : '') +
+          `${d.segments_to_choose === 1 ? 'was' : 'were'} done on foot and by bike: select which segment${d.segments_to_choose === 1 ? '' : 's'} to make</a>` : '') : '') +
       (d.routes_created !== undefined ? `<br><a href="/routes/" style="color:var(--accent)">${d.routes_created} route${d.routes_created === 1 ? '' : 's'} added to Routes</a>` +
         (d.routes_existing ? `<span style="color:var(--text-muted)">, ${d.routes_existing} already there</span>` : '') +
-        (d.routes_unread ? `<span style="color:var(--danger)">, ${d.routes_unread} could not be read</span>` : '') : '');
+        (d.routes_unread ? `<span style="color:var(--danger)">, ${d.routes_unread} that Headwind could not read</span>` : '') : '');
   }
 }

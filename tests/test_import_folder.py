@@ -206,7 +206,7 @@ def test_the_page_waits_while_the_folders_files_are_read(app, box, monkeypatch):
     with app.app_context():
         assert database.get_db().execute('SELECT COUNT(*) FROM Job').fetchone()[0] == 0     # a look with nothing to read holds nothing
     assert _run(app, w) == 1
-    assert seen['upload'] == {'error': 'Files from the import folder are being imported: try again in a minute'}
+    assert seen['upload'] == {'error': 'Headwind now imports files from the import folder. Try again in one minute'}
     assert seen['enqueue'] is None
     with app.app_context():
         assert [tuple(r) for r in database.get_db().execute('SELECT kind, state FROM Job')] == [(import_folder.HOLD, 'done')]

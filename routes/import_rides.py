@@ -73,7 +73,7 @@ def check_elevations():
     db = get_db()
     setting = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
     if not setting or not setting['elevationCheckOptIn']:
-        flash('Turn on Check climbs against the map in Settings first.', 'error')
+        flash('First set Check climbs against the map to on in Settings.', 'error')
         return redirect(settings_pages.path('terrain-elevation'))
     rider_id = whose.rider_id()
     if rider_id is None:
@@ -81,13 +81,13 @@ def check_elevations():
         return redirect(url_for('import_rides.review'))
     state = elevation.backfill_state(db, rider_id)
     if state['quota_reached']:
-        flash('That\'s as many as can be checked today. Try the rest tomorrow.', 'error')
+        flash('The check reached the limit for today. Try the others tomorrow.', 'error')
     elif state['remaining'] and not state['running'] and jobs.enqueue(db, 'elevation_backfill', {'riderId': rider_id}):
-        flash('Checking climbs against the map. Any that look wrong will be listed here.', 'success')
+        flash('The check of climbs against the map started. This page will list the ones that look wrong.', 'success')
     elif state['running']:
-        flash('Already checking.', 'success')
+        flash('The check already runs.', 'success')
     else:
-        flash('Every activity with a GPS track has been checked.', 'success')
+        flash('All activities with a GPS track are checked.', 'success')
     return redirect(url_for('import_rides.review') + '#terrain-elevation')
 
 
@@ -101,7 +101,7 @@ def answer_elevations():
     ids = [i.strip() for i in request.form.getlist('id') if i.strip()][:5000]
     rider_id = whose.rider_id()
     if how not in elevation.ANSWERS or not ids or rider_id is None:
-        flash('Tick the activities to answer first.', 'error')
+        flash('First select the activities.', 'error')
         return back
     label = {'stretches': 'Fixing where the recording left the ground on ', 'ground': "Using the ground's heights on ",
              'keep': 'Keeping what was recorded on '}[how] + bulk_jobs.n_text(len(set(ids)))
@@ -115,10 +115,10 @@ def folder_check_now():
     from flask import flash, redirect, url_for
     from services import import_folder
     if not import_folder.folder():
-        flash('No auto-import folder is set.', 'error')
+        flash('There is no auto-import folder.', 'error')
     else:
         import_folder.WAKE.set()
-        flash('Looking in the folder now. Refresh in a minute to see what it found.', 'success')
+        flash('Headwind now looks in the folder. Load this page again in one minute to see the result.', 'success')
     return redirect(url_for('import_rides.index') + '#folder')
 
 
@@ -138,9 +138,9 @@ def deleted_resolve(act_id, choice):
                 pass
             elif job := jobs.enqueue(db, recently_deleted.RESTORE_JOB, {'ids': ids}):
                 after = bulk_jobs.waits_for(db, job)
-                flash(f'Restoring {bulk_jobs.n_text(len(ids))}{f", once {after} has finished" if after else ""}. You can leave this page.', 'success')
+                flash(f'Restoring {bulk_jobs.n_text(len(ids))}{f", after {after} finishes" if after else ""}. You can leave this page.', 'success')
             else:
-                flash('Already restoring another bunch: try this one when that has finished.', 'error')
+                flash('Headwind already restores a different group. Try this one after that finishes.', 'error')
         elif choice == 'empty':
             recently_deleted.empty(db, ids, current_app.config['DATABASE'])
             db.commit()
@@ -154,7 +154,7 @@ def deleted_resolve(act_id, choice):
             from services.sports import label
             what = (row['name'] or label(row['sportType'])) if row else 'the activity'
             flash(f'Restored {what}.' if kept == act_id else
-                  f'Restored, and set aside as another recording of {what}, which arrived while it was deleted.', 'success')
+                  f'Restored, and set aside as a second recording of {what}, which arrived while this one was deleted.', 'success')
             try:
                 from services.mqtt import push_later
                 push_later()                             # the Home Assistant totals take it back now, not at the next ride
@@ -218,7 +218,7 @@ def segment_choice_resolve(which, choice):
     if n:
         k = len(created)
         flash((f"{k:,} segment{'' if k == 1 else 's'} made" + (f' from {n:,} Strava segments' if n > 1 else '')
-               + ': the activities along ' + ('it are' if k == 1 else 'them are') + ' being matched.') if k
+               + '. Headwind now matches the activities along ' + ('it.' if k == 1 else 'them.')) if k
               else f"{n:,} Strava segment{'' if n == 1 else 's'} left out.", 'success')
     return redirect(url_for('import_rides.review') + '#segment-choice')
 
@@ -257,7 +257,7 @@ def resolve_change(ride_id, choice):
     n = len(ids)
     flash({'keep': f"Kept the saved version of {n} ride{'s' if n != 1 else ''}.",
            'replace': f"Updated {changed} ride{'s' if changed != 1 else ''} from the import.",
-           'fill': f"Filled in missing data on {changed} ride{'s' if changed != 1 else ''}."}[choice], 'success')
+           'fill': f"Added the missing data to {changed} ride{'s' if changed != 1 else ''}."}[choice], 'success')
     return redirect(url_for('import_rides.review') + '#changes')
 
 
@@ -301,7 +301,7 @@ def import_again(rider_id):
         return jsonify(error=busy)
     path = strava_export.path_for(current_app.config['DATABASE'], rider_id)
     if not os.path.isfile(path) or not get_db().execute('SELECT 1 FROM StravaExport WHERE riderId=?', [rider_id]).fetchone():
-        return jsonify(error='That export is no longer kept')
+        return jsonify(error='Headwind no longer has that export')
     return _queue({'again': rider_id, 'segments': request.form.get('importSegments') == '1', 'routes': request.form.get('importRoutes') == '1',
                    'photos': request.form.get('importPhotos', '1') == '1', 'videos': request.form.get('importVideos') == '1'})
 
@@ -312,7 +312,7 @@ def _queue(args):
     if job is None:                                     # another got in first
         if args.get('upload'):
             _unlink(args['upload'])
-        return jsonify(error=_busy(get_db()) or 'An import is already running')
+        return jsonify(error=_busy(get_db()) or 'An import already runs')
     return jsonify(job=job, **_waiting(jobs.get(get_db(), job)))
 
 
@@ -331,9 +331,9 @@ def _busy(db):
     One waits its turn behind a change to many activities or a restore (jobs.IN_TURN)."""
     from services import import_folder
     if _active(db):
-        return 'An import is already running'
+        return 'An import already runs'
     if jobs.active(db, import_folder.HOLD):
-        return 'Files from the import folder are being imported: try again in a minute'
+        return 'Headwind now imports files from the import folder. Try again in one minute'
     return None
 
 
@@ -393,7 +393,7 @@ def _import_job(job):
             else:
                 _read_upload(out, a)
         except zipfile.BadZipFile:
-            log.error('Import failed: bad zip file')
+            log.error('The import failed: the zip file is damaged')
             out.flush()
             ev.emit({'error': 'Not a valid zip file'})
             raise
@@ -469,12 +469,12 @@ def delete_kept(rider_id):
     from flask import flash, redirect, url_for
     from services import strava_export
     if _active(get_db()):
-        flash('An import is running: delete the export once it has finished.', 'error')
+        flash('An import runs now. Delete the export after it finishes.', 'error')
         return redirect(url_for('import_rides.index'))
     db = get_db()
     strava_export.forget(db, current_app.config['DATABASE'], rider_id)
     db.commit()
-    flash('Deleted the kept Strava export. Its activities stay as they are.', 'success')
+    flash('Deleted the kept Strava export. Its activities did not change.', 'success')
     return redirect(url_for('import_rides.index'))
 
 
@@ -579,7 +579,7 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         act = parse_activity_file(name_lower, data)
 
         if not act or not act.get('startDateLocal'):
-            yield _event({'error': 'Could not parse activity from file'})
+            yield _event({'error': 'Headwind could not read an activity from the file'})
             return
 
         act_summary = {'id': act.get('id'), 'name': act.get('name'), 'distance': act.get('distance')}
@@ -1006,7 +1006,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
     segs = {}
     if segments and 'segments.csv' in names:
-        yield _event({'stage': 'Matching your Strava segments against every activity…'})
+        yield _event({'stage': 'Headwind matches your Strava segments with all activities…'})
         try:
             segs = _strava_segments(zf, names, db)
         except Exception as e:

@@ -36,7 +36,7 @@ def answer(rid, kind, answer):
     db = get_db()
     m = checks.kind(kind)
     if answer == 'delete' and demo.enabled():
-        abort(403, 'Deleting is turned off in the demo.')
+        abort(403, 'You cannot delete in the demo.')
     given = request.form.getlist('input')               # one value, or several (the uplift day's lifts ticked, beside an empty one)
     try:
         kept = checks.answer(db, rid, whose.rider_id(), kind, answer, (given[0] if len(given) == 1 else given) if given else None)

@@ -58,7 +58,7 @@ def test_the_efforts_come_in_the_order_done_not_fastest_first(phone):
     page = phone.web.get('/activities/r2').get_data(as_text=True)
     assert [page.index(f'>{n}</a>') for n in order] == sorted(page.index(f'>{n}</a>') for n in order)
     # its Started column, the time into the activity, sorts the table back into that order after another column's; no start sorts last
-    assert '<th class="num wide-only" aria-sort="ascending" title="How far into the activity it started">Started</th>' in page
+    assert '<th class="num wide-only" aria-sort="ascending" title="The time in the activity when it started">Started</th>' in page
     assert re.search(r'data-sort="300"[^>]*>\+5:00</td>.*data-sort="2000"[^>]*>\+33:20</td>.*data-sort=""[^>]*>—</td>', page, re.S)
 
 

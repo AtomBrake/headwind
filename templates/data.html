@@ -75,7 +75,7 @@
 
 <form method="GET" action="/data" id="dataFilter">{% if not active_rider.isDefault %}<input type="hidden" name="rider" value="{{ active_rider.id }}">{% endif %}</form>
 {% set form_id = 'dataFilter' %}{% include '_sport_filter.html' %}
-{% if not sf.kept %}<div class="card" style="margin-bottom:1.5rem; color:var(--text-muted); font-size:0.875rem;">Every sport is left out. Tick one above to see its charts.</div>{% endif %}
+{% if not sf.kept %}<div class="card" style="margin-bottom:1.5rem; color:var(--text-muted); font-size:0.875rem;">No sport is selected. Select one above to see its charts.</div>{% endif %}
 {% set rides_tag %}{% if rides_only_note %}<span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); margin-left:0.4rem;">rides only</span>{% endif %}{% endset %}
 
 <!-- Best times: rides (services/best_efforts), runs and swims (services/sport_records); one table each, and one each for indoor rides and runs -->
@@ -125,7 +125,7 @@
   <div class="rec-empty" style="display:none; padding:1.5rem 1.25rem; color:var(--text-muted); font-size:0.875rem;">No records for this period.</div>
   {% else %}
   <div style="padding:1.5rem 1.25rem; color:var(--text-muted); font-size:0.875rem;">
-    Click <strong style="color:var(--text);">Compute Achievements</strong> to scan your rides for best efforts.
+    Click <strong style="color:var(--text);">Compute Achievements</strong> to find the best efforts in your rides.
   </div>
   {% endif %}
   {% if ach.scan %}<div id="effortsStatus" style="padding:0.75rem 1.25rem; font-size:0.8125rem; color:var(--text-muted); display:none;"></div>{% endif %}
@@ -281,7 +281,7 @@
 <div class="card" style="margin-bottom:1.5rem;">
   <div class="card-title">Alcohol and recovery</div>
   {% if alcohol_recovery.enough %}
-  <p class="hint" style="margin:0 0 0.6rem;">The morning after a day with 2 or more units ({{ alcohol_recovery.drink_days }} days) against the morning after a dry day with food logged ({{ alcohol_recovery.dry_days }} days), from your Garmin data.</p>
+  <p class="hint" style="margin:0 0 0.6rem;">This compares two types of morning, from your Garmin data: after a day with 2 or more units ({{ alcohol_recovery.drink_days }} days), and after a day without alcohol but with food logged ({{ alcohol_recovery.dry_days }} days).</p>
   <table class="table table-compact">
     <thead><tr><th></th><th>After drinking</th><th>After a dry day</th><th>Difference</th></tr></thead>
     <tbody>
@@ -292,9 +292,9 @@
     {% endfor %}
     </tbody>
   </table>
-  <p style="color:var(--text-muted); font-size:0.75rem; margin:0.6rem 0 0; line-height:1.5;">This shows what happens, not why: a late night out is also a short night. The more days you log, the steadier the comparison.</p>
+  <p style="color:var(--text-muted); font-size:0.75rem; margin:0.6rem 0 0; line-height:1.5;">This shows what occurs, and not the cause. For example, a late night is also a short night. The comparison becomes more reliable when you log more days.</p>
   {% else %}
-  <p class="hint" style="margin:0;">Needs a few more logged drinks to compare ({{ alcohol_recovery.drink_days }} drinking day{{ '' if alcohol_recovery.drink_days == 1 else 's' }} with recovery data so far; it starts at 5).</p>
+  <p class="hint" style="margin:0;">The comparison needs a minimum of 5 days with drinks and recovery data. You have {{ alcohol_recovery.drink_days }} day{{ '' if alcohol_recovery.drink_days == 1 else 's' }}.</p>
   {% endif %}
 </div>
 {% endif %}
@@ -302,13 +302,13 @@
 <div class="card" style="margin-bottom:1.5rem;">
   <div class="card-title">Avg Speed by Weather Condition</div>
   <div class="cbox cbox-wide"><canvas id="wxCondChart"></canvas></div>
-  <p style="color:var(--text-muted); font-size:0.75rem; margin:0.6rem 0 0; line-height:1.5;">Bars are your average speed in each condition (left axis, from zero); the dots are how many rides that is (right axis), so a condition with few rides is easy to spot. Set a ride's conditions by hand on its page.</p>
+  <p style="color:var(--text-muted); font-size:0.75rem; margin:0.6rem 0 0; line-height:1.5;">The bars show your average speed in each condition (left axis, from zero). The dots show the number of rides (right axis), thus you can see which conditions have only a small number of rides. You can set the conditions of a ride on its page.</p>
   {% if wx_storm %}
   {% set claimed = wx_storm | selectattr('condition', 'equalto', 'Storm') | list %}
   {% set other = wx_storm | rejectattr('condition', 'equalto', 'Storm') | list %}
   <details style="margin-top:0.9rem;">
     <summary style="cursor:pointer; color:var(--accent); font-size:0.875rem;">Storm rides — {{ claimed | length }} counted as Storm{% if other %}, {{ other | length }} to review{% endif %}</summary>
-    <p class="hint" style="margin:0.5rem 0;">A storm is only a storm where you rode it, so a name alone is not enough. A ride on a day the Met Office named a storm counts as <strong>Storm</strong> when the weather at its own place and hour had gusts of 50 km/h or more; that outranks the lookup's own condition (Rain, Snow, Cloudy). Rides to review: a named-storm day with gusts of 40–49 km/h, a named day that stayed calm where you rode, and violent wind (75 km/h+) on a day with no named storm. Tap <strong>Storm</strong> to count one, or <strong>Not a storm</strong> to take one back.</p>
+    <p class="hint" style="margin:0.5rem 0;">A storm name is not sufficient, because the storm must be at the place of your ride. A ride on the day of a storm that the Met Office named counts as <strong>Storm</strong> if there were gusts of 50 km/h or more at its place and hour. This replaces the condition from the weather lookup (Rain, Snow, Cloudy). These are the rides to review: a day with a named storm and gusts of 40–49 km/h, a day with a named storm but calm weather at your place, and very strong wind (75 km/h+) on a day without a named storm. Tap <strong>Storm</strong> to count a ride, or <strong>Not a storm</strong> to remove one.</p>
     <div style="max-height:24rem; overflow:auto; font-size:0.8125rem;">
       {% for r in claimed + other %}
       <div id="storm_{{ r.id }}" style="display:flex; align-items:center; gap:0.6rem; padding:0.35rem 0; border-top:1px solid var(--border); flex-wrap:wrap;">
@@ -326,8 +326,8 @@
 
   {% if wx_fog %}
   <details style="margin-top:0.9rem;">
-    <summary style="cursor:pointer; color:var(--accent); font-size:0.875rem;">Possible fog rides ({{ wx_fog|length }}) — confirm the ones that were</summary>
-    <p class="hint" style="margin:0.5rem 0;">Weather models almost never report fog because it is so local. These rides started damp and still (humidity 97%+, light wind, no rain), so some were probably fog. Only you know: tap <strong>Fog</strong> to count it, or <strong>Not fog</strong> to stop it being suggested.</p>
+    <summary style="cursor:pointer; color:var(--accent); font-size:0.875rem;">Possible fog rides ({{ wx_fog|length }}) : confirm the correct ones</summary>
+    <p class="hint" style="margin:0.5rem 0;">Weather models almost never report fog, because fog covers only small areas. These rides started in damp, calm weather (humidity 97%+, light wind, no rain), thus some probably had fog. Only you know this. Tap <strong>Fog</strong> to count a ride, or <strong>Not fog</strong> to remove the suggestion.</p>
     <div id="fogList" style="max-height:22rem; overflow:auto; font-size:0.8125rem;">
       {% for f in wx_fog %}
       <div class="fogRow" id="fog_{{ f.id }}" style="display:flex; align-items:center; gap:0.6rem; padding:0.35rem 0; border-top:1px solid var(--border); flex-wrap:wrap;">

@@ -74,7 +74,7 @@ function countTerrain() {
   var boxes = terrainBoxes(), n = terrainChosen(), count = document.getElementById('terrainCount');
   all.checked = boxes.length > 0 && n.all === boxes.length;
   all.indeterminate = n.all > 0 && !all.checked;
-  count.textContent = !n.all ? count.getAttribute('data-all') : terrainActivities(n.all) + ' ticked' +
+  count.textContent = !n.all ? count.getAttribute('data-all') : terrainActivities(n.all) + ' selected' +
     (n.stretches === n.all ? '' : n.stretches ? ', ' + n.stretches.toLocaleString() + ' with stretches to fix' : ', none with stretches to fix');
   document.querySelectorAll('[data-terrain-how]').forEach(function (b) {
     b.disabled = b.getAttribute('data-terrain-how') === 'stretches' ? !n.stretches : !n.all;
@@ -82,13 +82,13 @@ function countTerrain() {
 }
 
 function askTerrain(button) {
-  var n = terrainChosen(), how = button.getAttribute('data-terrain-how'), kept = ' What was recorded is kept, so you can go back to it on each one\'s page.';
+  var n = terrainChosen(), how = button.getAttribute('data-terrain-how'), kept = ' Headwind keeps the recorded heights, thus you can go back to them on the page of each activity.';
   var ask = how === 'stretches'
-    ? 'Use the ground\'s heights where the recording left it, on ' + terrainActivities(n.stretches) + '?' + kept +
-      (n.all > n.stretches ? ' The other ' + (n.all - n.stretches).toLocaleString() + ' have no stretches to fix and stay listed.' : '')
+    ? 'Use the ground\'s heights where the recording left the ground, on ' + terrainActivities(n.stretches) + '?' + kept +
+      (n.all > n.stretches ? ' The other ' + (n.all - n.stretches).toLocaleString() + ' have no stretches to fix and stay in the list.' : '')
     : how === 'ground'
       ? 'Use the ground\'s heights for ' + terrainActivities(n.all) + '?' + kept
-      : 'Keep what was recorded for ' + terrainActivities(n.all) + '? They leave this list.';
+      : 'Keep the recorded heights for ' + terrainActivities(n.all) + '? They go from this list.';
   if (!confirm(ask)) return false;
   setTimeout(function () {                // once the form has taken the button's how: no second press while it works
     document.querySelectorAll('[data-terrain-how]').forEach(function (b) { b.disabled = true; });

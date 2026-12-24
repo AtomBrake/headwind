@@ -158,12 +158,12 @@ def test_activity_type_check_runs_as_a_background_job(client, monkeypatch):
     client.post('/garmin/sports/check')                                      # pressed again before the worker took it: one job
     assert jobs.run_queued(client.application) == 1
     html = client.get('/garmin/sports').get_data(as_text=True)
-    assert 'Checked 1 of your 1 Garmin activities: 1 has another sport than Garmin&#39;s, asked in To check.' in html
+    assert 'Checked 1 of your 1 Garmin activities: 1 has a sport that is different from Garmin&#39;s. To check asks you about them.' in html
     assert "1 activity has another sport than Garmin's" in html
     html = client.get('/settings/status').get_data(as_text=True)
     assert 'Activity type check' in html and 'href="/garmin/sports"' in html
 
-    assert 'Since then, Headwind has listed more' not in html
+    assert 'After that, Headwind added more' not in html
 
     # A later start lists more from the types kept at the last sync (sport_fix.from_seen): the check's own count no longer covers the list
     with client.application.app_context():
@@ -171,7 +171,7 @@ def test_activity_type_check_runs_as_a_background_job(client, monkeypatch):
         db.execute("INSERT INTO TaskLog (task, label, startedAt, finishedAt, status, result) VALUES ('startup:garmin_sports', 'Garmin activities "
                    "with another sport', '2999-01-01T00:00:00+00:00', '2999-01-01T00:00:00+00:00', 'done', '1 Garmin activity…')")
         db.commit()
-    assert 'Since then, Headwind has listed more' in client.get('/garmin/sports').get_data(as_text=True)
+    assert 'After that, Headwind added more' in client.get('/garmin/sports').get_data(as_text=True)
 
     monkeypatch.setattr(garmin, '_client', lambda *a: (_ for _ in ()).throw(ConnectionError('timed out')))
     client.post('/garmin/sports/check')

@@ -24,7 +24,7 @@
   <div style="display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap;">
     <div>
       <div style="font-weight:600;">{{ activity.startDateLocal | fmt_date }} · {{ activity.name or 'Activity' }}</div>
-      <div class="hint" style="margin-top:.2rem;">{{ dup.reason }} The other recording is saved, not deleted.</div>
+      <div class="hint" style="margin-top:.2rem;">{{ dup.reason }} The other recording is not deleted.</div>
     </div>
     <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
       <a class="btn btn-secondary" href="{{ url_for('activities.detail', rid=activity.id) }}">Back to the activity</a>
@@ -37,7 +37,7 @@
   </div>
   {% if others | length > 1 %}
   <div class="hint" style="margin-top:.6rem;">
-    {{ others | length }} recordings are set aside under this activity:
+    This activity has {{ others | length }} recordings that are set aside:
     {% for o in others %}<a href="{{ url_for('activities.view_duplicate', rid=activity.id, dup_id=o, compare=1 if compare else None) }}"{% if o == dup.id %} style="font-weight:600;"{% endif %}>#{{ loop.index }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
   </div>
   {% endif %}
@@ -93,15 +93,15 @@
 <div class="card" style="margin-bottom:1.25rem;">
   <div class="card-title">Over time <span style="font-weight:400; color:var(--text-muted);">(minutes{{ ' from the earlier start' if compare }})</span></div>
   <div class="dup-charts" id="dupCharts"></div>
-  <div id="dupNoCharts" style="display:none; color:var(--text-muted); font-size:.875rem;">No heart rate, power, cadence, speed or elevation data was recorded.</div>
+  <div id="dupNoCharts" style="display:none; color:var(--text-muted); font-size:.875rem;">There is no heart rate, power, cadence, speed or elevation data.</div>
 </div>
 
 <div class="card">
-  <div class="card-title">Which recording should stay?</div>
+  <div class="card-title">Which recording do you want to use?</div>
   <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
     <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=dup.id, action='swap') }}"><button class="btn btn-secondary" type="submit">Use the set-aside recording instead</button></form>
     <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=dup.id, action='keep') }}"><button class="btn btn-secondary" type="submit">They are different activities - keep both</button></form>
-    <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=dup.id, action='discard') }}" data-confirm="Delete the set-aside recording for good? The activity you kept stays as it is. This cannot be undone."><button class="btn btn-danger-quiet" type="submit">Delete the set-aside recording</button></form>
+    <form method="POST" action="{{ url_for('activities.resolve_duplicate', rid=activity.id, dup_id=dup.id, action='discard') }}" data-confirm="Permanently delete the set-aside recording? The activity that you kept does not change. You cannot undo this."><button class="btn btn-danger-quiet" type="submit">Delete the set-aside recording</button></form>
   </div>
 </div>
 {% endblock %}

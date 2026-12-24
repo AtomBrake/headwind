@@ -20,7 +20,7 @@ def _in_worker(kind, args, here):
     db.commit()                 # so enqueue commits the job: the worker can't see it, nor claim anything, behind an open write
     job = jobs.wait(db, jobs.enqueue(db, kind, args, once=False), SIGN_IN_WAIT)
     if job is None:
-        raise RuntimeError('Garmin took too long to answer: try again in a few minutes.')
+        raise RuntimeError('Garmin did not reply in time. Try again in some minutes.')
     if job['state'] == 'failed':
         raise RuntimeError(job['error'])
     return job['progress']['result']
@@ -155,7 +155,7 @@ def history():
     db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
     db.execute('UPDATE Settings SET garminHistoryFrom=?, garminHistoryDone=0, garminHistoryRetryAt=NULL, garminHistoryStatus=?, '
                'garminWeightsDone=0, garminWeightsRetryAt=NULL WHERE id=1',      # a new range: fetch the weigh-ins for it too
-               [frm, 'Only recent days will be synced.' if frm == 'none' else 'Starting to fetch health history…'])
+               [frm, 'The sync gets only recent days.' if frm == 'none' else 'The download of the health history starts…'])
     db.commit()
     HISTORY_WAKE.set()
     return jsonify(_history_state())
@@ -248,8 +248,8 @@ def _sports_check_job(job):
             raise RuntimeError(f'Could not reach Garmin: {e}') from e
         missing = res['checked'] - res['found']
         t.result = (f"Checked {res['found']} of your {res['checked']} Garmin activities: {res['proposed']} "
-                    f"{'has' if res['proposed'] == 1 else 'have'} another sport than Garmin's, asked in To check.") + \
-                   (f' {missing} are no longer on Garmin and were left alone.' if missing else '')
+                    f"{'has' if res['proposed'] == 1 else 'have'} a sport that is different from Garmin's. To check asks you about them.") + \
+                   (f' {missing} are no longer in Garmin, and did not change.' if missing else '')
 
 
 _GARMIN_REVIEW = ('garmin_changes_check', 'garmin_bring_in')      # one at a time: both go through the same lists
@@ -291,7 +291,7 @@ def missing_resolve(gid, choice):
     if choice == 'leave':
         n = garmin_changes.leave_out(db, ids)
         db.commit()
-        flash(f"Left out {n} activit{'ies' if n != 1 else 'y'}: no sync brings {'them' if n != 1 else 'it'} in. To change your mind, see "
+        flash(f"Left out {n} activit{'ies' if n != 1 else 'y'}. No sync brings {'them' if n != 1 else 'it'} here. If you change your decision, refer to "
               f"Deleted here, still in Garmin.", 'success')
     elif choice in ('import', 'restore') and ids and _garmin_on():
         jobs.enqueue(db, 'garmin_bring_in', {'ids': ids}, also=_GARMIN_REVIEW)
@@ -306,7 +306,7 @@ def _bring_in_job(job):
     with tasks.run(db, garmin_changes.TASK, 'Garmin: bringing in activities') as t:
         done, failed = garmin_changes.bring_in(db, _client(), job['args']['ids'])
         t.result = f"Brought in {done} activit{'ies' if done != 1 else 'y'} from Garmin." + \
-                   (f" {failed} couldn't be read and {'are' if failed != 1 else 'is'} still listed." if failed else '')
+                   (f" Headwind could not read {failed}, which {'are' if failed != 1 else 'is'} still in the list." if failed else '')
     if done:
         from services.mqtt import push_update
         push_update()

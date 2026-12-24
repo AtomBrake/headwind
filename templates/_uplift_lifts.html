@@ -18,10 +18,10 @@
     <td class="num">{{ c.gain_m | fmt_elev }}</td>
     <td class="num">{{ c.secs | fmt_duration }}</td>
     <td class="num">{{ (c.vam | fmt_elev) ~ ' an hour' if c.vam else '—' }}</td>
-    <td style="color:var(--text-muted);font-size:.85rem;">{% if c.why == 'fast' %}faster up than anyone {{ 'climbs' if snow else 'rides' }}{% elif c.why == 'power' %}would take more power than a rider has{% elif c.why == 'resting' %}heart rate below the descents'{% elif c.why == 'no pedalling' %}no pedalling{% elif c.why == 'no fix' %}climbed while the track hardly moved{% else %}{{ 'climbed' if snow else 'ridden' }}{% endif %}</td>
+    <td style="color:var(--text-muted);font-size:.85rem;">{% if c.why == 'fast' %}faster than a person {{ 'climbs' if snow else 'rides' }}{% elif c.why == 'power' %}needs more power than a rider has{% elif c.why == 'resting' %}heart rate lower than on the descents{% elif c.why == 'no pedalling' %}no pedalling{% elif c.why == 'no fix' %}climbed while the track almost did not move{% else %}{{ 'climbed' if snow else 'ridden' }}{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
-{% if on_map %}<div class="hint" style="margin:-.3rem 0 .6rem;">Click a climb's start to see it on the map.</div>{% endif %}
+{% if on_map %}<div class="hint" style="margin:-.3rem 0 .6rem;">Click the start of a climb to see it on the map.</div>{% endif %}
 {% endmacro %}

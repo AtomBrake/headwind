@@ -55,7 +55,7 @@ def test_the_page_asks_for_the_real_date_and_takes_it(app, client):
     with app.app_context():
         database.migrate_db()
     html = client.get('/activities/imp_avinox').get_data(as_text=True)
-    assert 'When did it really start?' in html and "It's right, keep it" not in html
+    assert 'What was the correct start time?' in html and "It's right, keep it" not in html
     assert 'form="answer-looks_wrong-set_start" required' in html and 'id="answer-looks_wrong-set_start"' in html
     url = '/activities/imp_avinox/checks/looks_wrong/set_start'
     r = client.post(url, data={'input': '2107-01-01T10:00'})

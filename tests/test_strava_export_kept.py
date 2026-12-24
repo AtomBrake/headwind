@@ -169,7 +169,7 @@ def test_a_record_without_its_file_is_dropped(app, client):
     os.unlink(os.path.join(_dir(app), '1.zip'))
     assert 'Strava export kept' not in client.get('/import').get_data(as_text=True)
     assert _row(app) is None
-    assert 'no longer kept' in _post(client, '/import/strava-export/1/again', {})
+    assert 'no longer has that export' in _post(client, '/import/strava-export/1/again', {})
 
 
 def test_an_upload_left_behind_is_cleared(app, client):
@@ -190,7 +190,7 @@ def test_a_release_that_advises_it_asks_for_the_export_again(app, client, monkey
     assert 'Strava export again' not in page
     _advise(monkeypatch, 'Photos on runs')
     page = client.get('/import').get_data(as_text=True)
-    assert 'Import your Strava export again' in page and 'Photos on runs' in page and "It's kept here" in page
+    assert 'Import your Strava export again' in page and 'Photos on runs' in page and "Headwind kept the export here" in page
     assert 'worth importing again' in client.get('/settings/').get_data(as_text=True)          # the notices bar says so on every other page
     _post(client, '/import/strava-export/1/again', {})
     assert 'Strava export again' not in client.get('/import').get_data(as_text=True)
@@ -200,7 +200,7 @@ def test_an_export_not_kept_is_asked_for_by_upload(app, client, monkeypatch):
     _upload(client, _export(), keepExport='0')
     _advise(monkeypatch, 'Photos on runs')
     page = client.get('/import').get_data(as_text=True)
-    assert "It isn't kept here" in page and f'importAgain(1' not in page
+    assert "Headwind did not keep the export" in page and f'importAgain(1' not in page
     _upload(client, _export(), keepExport='0')                  # uploaded again, still not kept: done all the same
     assert 'Strava export again' not in client.get('/import').get_data(as_text=True)
 

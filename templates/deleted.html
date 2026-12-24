@@ -20,20 +20,20 @@
 {% if not binned %}
 <div class="card empty-state">
   <div class="empty-icon">🗑️</div>
-  <h3>Nothing deleted lately</h3>
-  <p>An activity you delete is kept here for {{ bin_days }} days, in case you want it back.</p>
+  <h3>No recently deleted activities</h3>
+  <p>When you delete an activity, Headwind keeps it here for {{ bin_days }} days, and you can restore it.</p>
 </div>
 {% else %}
 <div class="card" id="deleted">
-  <p class="hint m-0">Deleted activities are kept for {{ bin_days }} days. Restore one and it comes back as it was, with its
-    notes, photos, gear and segment times. After that only its id is kept, so no sync brings it back. Each bunch says when and how it was
-    deleted, and each activity what it had, to check that it was meant to go.</p>
+  <p class="hint m-0">Headwind keeps deleted activities for {{ bin_days }} days. If you restore an activity, it comes back as it was, with its
+    notes, photos, gear and segment times. After that time, Headwind keeps only its id, thus no sync brings it back. Each group shows when and
+    how it was deleted. Each activity shows its data, thus you can make sure that you wanted to delete it.</p>
   {% if bin_job %}
   <p class="m-0 mt-3" style="padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;"
      data-poll="{{ url_for('import_rides.deleted_restoring') }}">Restoring: <span data-progress>{% if bin_job.progress and bin_job.progress.total %}{{ '{:,}'.format(bin_job.progress.done) }} of {{ '{:,}'.format(bin_job.progress.total) }}{% else %}starting{% endif %}</span>…
-    You can leave this page: the ones restored so far are back already, and the page shows the rest when it's done.</p>
+    You can leave this page. The activities that are already restored are back, and the page shows the others when the job is complete.</p>
   {% elif bin_last and bin_last.status == 'failed' %}
-  <p class="hint m-0 mt-3">The last Restore all stopped part-way: {{ bin_last.error }}. The ones still listed weren't restored.</p>
+  <p class="hint m-0 mt-3">The last Restore all stopped before the end: {{ bin_last.error }}. Headwind did not restore the activities that are still in the list.</p>
   {% endif %}
   {% for g in bin_batches %}
   {% set n = g['items'] | length %}
@@ -45,7 +45,7 @@
       {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
       <button class="btn btn-secondary btn-sm">Restore all {{ n }}</button></form>
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='empty') }}" class="m-0"
-          data-confirm="Delete these {{ n }} activities now? Their notes, photos and segment times go for good. This cannot be undone.">
+          data-confirm="Delete these {{ n }} activities now? This permanently deletes their notes, photos and segment times. You cannot undo this.">
       {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
       <button class="btn btn-danger-quiet btn-sm">Delete all {{ n }} now</button></form>
     {% endif %}
@@ -58,7 +58,7 @@
       · {{ b.name or (b.sportType | sport_label) }}
       <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.riderName and b.riderId != owner %} · {{ b.riderName }}{% endif %}</span>
       <br><span class="bin-facts">
-        {%- if not b.distance and not secs %}<span>Nothing recorded: no distance and no time</span>{% endif -%}
+        {%- if not b.distance and not secs %}<span>No data: no distance and no time</span>{% endif -%}
         {%- if b.distance %}<span>{{ b.distance | fmt_dist }}</span>{% endif -%}
         {%- if secs %}<span>{{ secs | fmt_duration }}{% if b.movingTime and b.elapsedTime and b.elapsedTime - b.movingTime >= 300 %} moving, {{ b.elapsedTime | fmt_duration }} in all{% endif %}</span>{% endif -%}
         {%- if b.climb and b.climb >= 1 and b.sportType | has_climbing %}<span>{{ b.climb | fmt_elev }} up</span>{% endif -%}
@@ -78,7 +78,7 @@
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='restore') }}" class="m-0">
       <button class="btn btn-secondary btn-sm">Restore</button></form>
     <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='empty') }}" class="m-0"
-          data-confirm="Delete this activity now? Its notes, photos and segment times go for good. This cannot be undone.">
+          data-confirm="Delete this activity now? This permanently deletes its notes, photos and segment times. You cannot undo this.">
       <button class="btn btn-danger-quiet btn-sm">Delete now</button></form>
     {% endif %}
   </div>

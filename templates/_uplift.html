@@ -13,14 +13,14 @@
 {% set make_seg = seg_family and time_raw and feature('segments') and not friend %}{# a run's own points in the segment tool under the map: only when the track's points are the time stream's #}
 <div class="card" style="margin-bottom:1.5rem; overflow-x:auto;" id="upliftCard">
   <div class="card-title">Uplift day
-    <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">the lifts are left out of the moving time, distance, climb, speed, calories and segment times above</span></div>
+    <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted);">the moving time, distance, climb, speed, calories and segment times above do not include the lifts</span></div>
   {% if ru %}
   <div class="stats-grid" style="margin-bottom:1rem;">
     <div class="stat-card"><div class="stat-value">{{ ru.runs | length }}</div><div class="stat-label">Runs</div>
       <div class="stat-sub">{{ ru.lifts }} lift{{ 's' if ru.lifts != 1 }}</div></div>
     <div class="stat-card"><div class="stat-value">{{ ru.drop_m | fmt_elev }}</div><div class="stat-label">Vertical Descent</div></div>
     <div class="stat-card"><div class="stat-value">{{ ru.ride_secs | fmt_duration }}</div><div class="stat-label">{{ 'Skiing' if snow else 'Riding' }}</div>
-      <div class="stat-sub">{{ ru.lift_secs | fmt_duration }} on the lifts, queues included</div></div>
+      <div class="stat-sub">{{ ru.lift_secs | fmt_duration }} on the lifts, with the queues</div></div>
   </div>
   <table class="table table-compact sortable" data-sort-name="upliftRuns">
     <thead><tr>
@@ -41,21 +41,21 @@
       <td class="num" data-sort="{{ r.mps or '' }}">{{ r.mps | fmt_speed if r.mps else '—' }}</td>
       {% if tops %}<td class="num" data-sort="{{ r.top_mps or '' }}">{{ r.top_mps | fmt_speed if r.top_mps else '—' }}</td>{% endif %}
       {% if make_seg %}<td>{% if not r.segment and r.i1 > r.i0 %}<button type="button" class="btn btn-secondary btn-sm" data-click="segmentFromRun({{ r.i0 }}, {{ r.i1 }})"
-          title="Make a segment of this run, to time it on other days and name it here" aria-label="Make a segment of run {{ r.n }}">+ Segment</button>{% endif %}</td>{% endif %}
+          title="Make a segment of this run, to time it on other days and to show its name here" aria-label="Make a segment of run {{ r.n }}">+ Segment</button>{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  <div class="hint" style="margin:.4rem 0 1rem;">Runs down the same line share a trail letter, found as segment times are; a run that rode a segment
-    takes its name{% if make_seg %}, and <b>+ Segment</b> makes one of a run{% endif %}. Time is moving time{{ ', and the best on a segment is by its time' if ru.runs | selectattr('segment') | list }}.{% if on_map %} Click a run's start to see it on the map.{% endif %}</div>
+  <div class="hint" style="margin:.4rem 0 1rem;">Runs on the same line have the same trail letter. A run on a segment has the name of the
+    segment{% if make_seg %}, and <b>+ Segment</b> makes a segment from a run{% endif %}. Time is moving time{{ ', and the best on a segment is by its time' if ru.runs | selectattr('segment') | list }}.{% if on_map %} Click the start of a run to see it on the map.{% endif %}</div>
   {% else %}
-  <div class="hint" style="margin-bottom:1rem;">No lifts are ticked, so the figures above are as recorded.</div>
+  <div class="hint" style="margin-bottom:1rem;">No lifts are selected, thus the figures above are as recorded.</div>
   {% endif %}
   {% set raw = up.raw %}
   <details>
     <summary style="cursor:pointer;">The lifts, and the figures as recorded</summary>
-    <p class="hint" style="margin:.5rem 0;">As recorded, lifts and all: {{ raw.distance | fmt_dist }}, {{ raw.movingTime | fmt_duration }} moving{% if raw.totalElevationGain %}, {{ raw.totalElevationGain | fmt_elev }} up{% endif %}{% if raw.calories %}, {{ raw.calories | int }} calories{% endif %}.
-      Untick a climb that was {{ noun }}, or tick one a lift or van did, and save.</p>
+    <p class="hint" style="margin:.5rem 0;">As recorded, with the lifts: {{ raw.distance | fmt_dist }}, {{ raw.movingTime | fmt_duration }} moving{% if raw.totalElevationGain %}, {{ raw.totalElevationGain | fmt_elev }} up{% endif %}{% if raw.calories %}, {{ raw.calories | int }} calories{% endif %}.
+      Clear a climb that was {{ noun }}, or select one that a lift or van did, and save.</p>
     {{ lifts_table(up.climbs, 'uplift-lifts') }}
     <div style="display:flex; gap:.6rem; flex-wrap:wrap;">
       <form method="POST" action="{{ count_url }}" id="uplift-lifts" style="margin:0;"><button class="btn btn-secondary btn-sm" type="submit">Save the lifts</button></form>
@@ -67,9 +67,9 @@
 </div>
 {% else %}
 <details class="card" id="upliftCard" style="margin-bottom:1.5rem; padding:.7rem 1rem;">
-  <summary style="cursor:pointer; color:var(--text-muted);">{{ 'A day on the lifts?' if snow else 'A bike park or uplift day?' }} Tick the climbs a lift or van did</summary>
+  <summary style="cursor:pointer; color:var(--text-muted);">{{ 'A day on the lifts?' if snow else 'A bike park or uplift day?' }} Select the climbs that a lift or van did</summary>
   <div style="overflow-x:auto; margin-top:.5rem;">
-    <p class="hint" style="margin:0 0 .5rem;">They're then left out of the moving time, distance, climb, speed, calories and segment times, and the day shows as runs.</p>
+    <p class="hint" style="margin:0 0 .5rem;">The moving time, distance, climb, speed, calories and segment times then do not include these climbs. The day shows as runs.</p>
     {{ lifts_table(up.climbs, 'uplift-lifts') }}
     <form method="POST" action="{{ count_url }}" id="uplift-lifts" style="margin:0;"><button class="btn btn-secondary btn-sm" type="submit">Count it as an uplift day</button></form>
   </div>

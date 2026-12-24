@@ -459,4 +459,4 @@ def _scan_efforts_job(job):
     db = get_db()
     with tasks.run(db, EFFORTS_JOB, 'Best efforts of every ride') as t:
         n = scan_all_best_efforts(db, on_batch=lambda done, total: tasks.progress(db, t.id, done, total))
-        t.result = f"Worked out again for {n:,} ride{'' if n == 1 else 's'}"
+        t.result = f"Calculated again for {n:,} ride{'' if n == 1 else 's'}"

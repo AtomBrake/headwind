@@ -14,7 +14,7 @@
 
 {% block content %}
 {% if why %}
-<div class="card"><div style="font-weight:600; margin-bottom:0.3rem;">This activity can't be cropped</div><p class="hint" style="margin:0;">{{ why }}</p></div>
+<div class="card"><div style="font-weight:600; margin-bottom:0.3rem;">You cannot crop this activity</div><p class="hint" style="margin:0;">{{ why }}</p></div>
 {% else %}
 {% macro end_of(which, label, value) %}
 <div class="crop-end">
@@ -28,8 +28,10 @@
 </div>
 {% endmacro %}
 <div class="card crop-card">
-  <p class="hint" style="margin:0 0 1rem;">Move the sliders to where the activity really started and finished. What's {{ 'dashed on the map and shaded on the chart' if page.ll and (page.v or page.hr) else 'dashed on the map' if page.ll else 'shaded on the chart' }} is cut off, and its figures, laps, best times and
-    segments are worked out again from what's left. The whole recording is kept, so you can undo it from the activity's page.</p>
+  <p class="hint" style="margin:0 0 1rem;">Move the sliders to the correct start and finish of the activity. Headwind cuts off the part that
+    is {{ 'dashed on the map and shaded on the chart' if page.ll and (page.v or page.hr) else 'dashed on the map' if page.ll else 'shaded on
+    the chart' }}. It calculates the figures, laps, best times and segments again from the part that stays. Headwind keeps the full recording,
+    thus you can undo this on the page of the activity.</p>
   {% if page.ll %}<div id="cropMap" class="crop-map"></div>{% endif %}
   {% if page.v or page.hr %}<div class="crop-chart"><canvas id="cropChart"></canvas></div>{% endif %}
   <div class="crop-ends">

@@ -199,7 +199,7 @@ def test_an_import_and_a_restore_wait_for_one(client):
     client.post('/activities/bulk', data={'action': 'delete', 'id': [f'x{i}' for i in range(N)]})
     flashes(client)
     client.post('/import/deleted/batch/restore', data={'ids': IDS})
-    assert flashes(client) == [f'Restoring {N} activities, once a change to many activities has finished. You can leave this page.']
+    assert flashes(client) == [f'Restoring {N} activities, after a change to many activities finishes. You can leave this page.']
     assert client.get('/import/deleted/restoring').get_json() == {'state': 'running', 'progress': 'waiting for a change to many activities'}
     import io
     d = client.post('/import/upload', data={'zipfile': (io.BytesIO(b'<gpx/>'), 'a.gpx'), 'riderId': '1'}).get_json()

@@ -7,15 +7,15 @@
 {% set spots = [] %}{% for s in lw.spikes or [] %}{% for r in s.runs[:5] %}{% if spots.append((s.kind, r)) %}{% endif %}{% endfor %}{% endfor %}
 {% if spots and coords_from_stream %}<p class="hint" style="margin:0.4rem 0 0;" id="spikeSpots">Show on the map:
   {% for kind, r in spots if r.i1 < coords | length %}<button type="button" class="span-pick" data-click="showSpan({{ r.i0 }}, {{ r.i1 }}, this)" aria-pressed="false"
-    title="Pick out {{ 'these readings' if r.n > 1 else 'this reading' }} on the map and the charts">{{ 'the heart rate ' if kind == 'hr' and spots | length > 1 }}{{ r.at }}</button>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
-{% if lw.crop %}<p class="hint" style="margin:0.4rem 0 0;">Not quite there? <a href="{{ url_for('activities.crop_page', rid=activity.id, start=lw.crop.start_s, end=lw.crop.end_s) }}">Choose where to crop it</a>.</p>{% endif %}
-{% if lw.elapsed_s %}<p class="hint" style="margin:0.4rem 0 0;">The file's timestamps are broken.
-  Its elapsed time, {{ lw.elapsed_s | fmt_duration }}, gives {{ (activity.distance / lw.elapsed_s) | fmt_rate(activity.sportType) }} from start to finish.</p>{% endif %}
-{% if lw.strava_climb_m is not none %}<p class="hint" style="margin:0.4rem 0 0;">Strava worked the climb out again as {{ lw.strava_climb_m | fmt_elev }}:
-  the altitude in the file can't be real.</p>{% endif %}
+    title="Show {{ 'these readings' if r.n > 1 else 'this reading' }} on the map and the charts">{{ 'the heart rate ' if kind == 'hr' and spots | length > 1 }}{{ r.at }}</button>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if lw.crop %}<p class="hint" style="margin:0.4rem 0 0;">Not the correct place? <a href="{{ url_for('activities.crop_page', rid=activity.id, start=lw.crop.start_s, end=lw.crop.end_s) }}">Choose where to crop it</a>.</p>{% endif %}
+{% if lw.elapsed_s %}<p class="hint" style="margin:0.4rem 0 0;">The timestamps in the file are incorrect.
+  Its elapsed time of {{ lw.elapsed_s | fmt_duration }} gives {{ (activity.distance / lw.elapsed_s) | fmt_rate(activity.sportType) }} from start to finish.</p>{% endif %}
+{% if lw.strava_climb_m is not none %}<p class="hint" style="margin:0.4rem 0 0;">Strava calculated the climb again as {{ lw.strava_climb_m |
+  fmt_elev }}. The altitude in the file cannot be correct.</p>{% endif %}
 {% if f.answers | selectattr('id', 'equalto', 'set_start') | list %}
 <p style="margin:0.5rem 0 0; display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
-  <label for="startWhen" class="hint" style="margin:0;">When did it really start?</label>
+  <label for="startWhen" class="hint" style="margin:0;">What was the correct start time?</label>
   <input type="datetime-local" id="startWhen" name="input" form="answer-looks_wrong-set_start" required>
   <span class="hint">The track, laps and charts move with it.</span>
 </p>

@@ -51,7 +51,7 @@ def test_the_page_says_what_changed_since(app, client, tmp_path):
         _db(app).execute("UPDATE Activity SET name='Renamed', sportType='Walk' WHERE id=?", [aid])
         _db(app).commit()
     page = client.get(f'/activities/{aid}').get_data(as_text=True)
-    assert 'Changed here since: the name, the sport' in page
+    assert 'Changed here: the name, the sport' in page
 
 
 def test_switched_off_nothing_new_is_kept_and_the_kept_can_be_deleted(app, client, tmp_path):
@@ -142,7 +142,7 @@ def test_a_garmin_activity_not_kept_comes_from_garmin(app, client, monkeypatch):
                    "VALUES ('garmin_77', 'Lunch', 'Ride', 1, '2026-07-01T12:00:00', 1000, 100, 100, 'garmin')")
         db.commit()
     page = client.get('/activities/garmin_77').get_data(as_text=True)
-    assert 'Download original' in page and 'fetched from Garmin' in page
+    assert 'Download original' in page and 'The file from which it came, from Garmin' in page
     r = client.get('/activities/garmin_77/original')
     assert r.status_code == 200 and r.data == b'FITDATA' and fake.asked == [('77', 'original')]
     assert r.headers['Content-Disposition'].endswith('2026-07-01_Lunch.fit')

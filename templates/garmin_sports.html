@@ -8,25 +8,24 @@
 <div class="card" style="margin-bottom:1.25rem;">
   <div class="card-title">Check activity types with Garmin</div>
   <p class="hint" style="margin:0 0 0.75rem;">
-    An older Garmin sync saved every activity type it didn't know as a ride, so swims, surf sessions and some runs ended up in your rides,
-    counted in your ride totals and flagged as rides that look wrong. Runs, walks and hikes were also saved as rides.
-    It also saved mountain bike and gravel rides as plain rides; given their own kind back, they get your default bike for that kind (Gear page).
-    So did syncs before Headwind knew Garmin's e-bike types: those rides were saved as plain rides. And HIIT, strength and yoga sessions
-    saved before Headwind had those sports were saved as Other.
-    This asks Garmin for the real type of each Garmin activity and asks about the ones whose sport differs. Nothing changes until you answer.
-    Headwind also lists them by itself when it starts, from the type Garmin gave each activity the last time it was synced or checked.
+    An older Garmin sync saved each activity type that it did not know as a ride. Thus swims, surf sessions and some runs went into your rides
+    and your ride totals, with a flag as rides that look wrong. It also saved runs, walks and hikes as rides.
+    It also saved mountain bike and gravel rides as usual rides. When you correct their type, they get your default bike for that type (Gear page).
+    Older syncs also saved e-bike rides as usual rides. They saved HIIT, strength and yoga sessions as Other.
+    This check gets the correct type of each Garmin activity from Garmin, and asks you about the activities with a different sport. Nothing changes until you answer.
+    Headwind also lists these activities automatically when it starts. It uses the type from Garmin at the last sync or check of each activity.
   </p>
   {% set running = check and check.status == 'running' %}
   <form method="POST" action="{{ url_for('garmin.sports_check') }}" data-busy="Asking Garmin… this can take a minute" style="margin:0;">
     <button class="btn btn-primary" type="submit"{% if running %} disabled{% endif %}>{{ 'Asking Garmin… this can take a minute' if running else 'Check with Garmin' }}</button>
   </form>
   {% if running %}
-  <p class="hint" style="margin:0.6rem 0 0;">It carries on if you leave this page; Settings → Status and logs shows how it's going. This page updates itself when it's done.</p>
+  <p class="hint" style="margin:0.6rem 0 0;">The check continues if you leave this page. Settings → Status and logs shows the progress. This page updates automatically when the check is complete.</p>
   {% elif check and not msg %}
   <div style="margin-top:0.75rem; padding:0.5rem 0.8rem; border:1px solid var(--border); border-radius:8px; font-size:0.875rem;">
     {{ check.error or check.result }} <span style="color:var(--text-muted);">· last checked <span data-when="{{ check.finishedAt }}">{{ check.finishedAt }}</span></span>
-    {% if listed_since %}<br><span style="color:var(--text-muted);">Since then, Headwind has listed more when it started. It went by the type
-      each activity had at its last sync, which may not be what Garmin says now. Press <strong>Check with Garmin</strong> to check them against Garmin.</span>{% endif %}
+    {% if listed_since %}<br><span style="color:var(--text-muted);">After that, Headwind added more to the list when it started. It used the
+      type of each activity at its last sync, which can be different from the type in Garmin now. Press <strong>Check with Garmin</strong> to check them against Garmin.</span>{% endif %}
   </div>
   {% endif %}
   {% if msg %}<div style="margin-top:0.75rem; padding:0.5rem 0.8rem; border:1px solid var(--border); border-radius:8px; font-size:0.875rem;">{{ msg }}</div>{% endif %}
@@ -35,8 +34,9 @@
 {% if asked %}{# asked in To check (services/checks/sport.py), with Garmin's type as the evidence: answered there and from the list #}
 <div class="card" id="garmin-asked">
   <div class="card-title" style="margin:0 0 0.4rem;">{{ '{:,}'.format(asked) }} activit{{ 'y has' if asked == 1 else 'ies have' }} another sport than Garmin's</div>
-  <p class="hint" style="margin:0 0 0.75rem;">Each is asked on its own page, in To check: use Garmin's sport, or keep the one it has, and it isn't
-    asked again. Pick several on the list to answer them at once from the selection bar.</p>
+  <p class="hint" style="margin:0 0 0.75rem;">The page of each activity asks the question, in To check. Use the sport from Garmin, or keep the
+    sport that it has. Headwind then does not ask again. To answer for many activities at the same time, select them in the list and use the
+    selection bar.</p>
   <a class="btn btn-secondary" href="{{ url_for('dashboard.activities_page', check='sport', why='garmin') }}">Check them</a>
 </div>
 {% endif %}

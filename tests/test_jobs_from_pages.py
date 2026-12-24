@@ -133,7 +133,7 @@ def test_the_best_efforts_rescan_runs_in_the_worker_with_its_progress(app, clien
         db = database.get_db()
         assert db.execute("SELECT activityId FROM BestEffort WHERE distanceMi=5").fetchone()[0] == 'r1'
         row = db.execute("SELECT status, result, done, total FROM TaskLog WHERE task='best_efforts_scan'").fetchone()
-        assert tuple(row) == ('done', 'Worked out again for 1 ride', 1, 1)
+        assert tuple(row) == ('done', 'Calculated again for 1 ride', 1, 1)
 
 
 def test_segment_scans_run_in_the_worker_with_their_progress(app, client):
