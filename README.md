@@ -244,6 +244,7 @@ To update, run `docker compose pull && docker compose up -d`.
 - [Troubleshooting](docs/TROUBLESHOOTING.md).
 - [The iPhone and Apple Watch app](ios/README.md): how to build it and install it on your phone.
 - [Development](docs/DEVELOPMENT.md): how to run Headwind from source, the tests, and the structure of the code.
+- [How to write for Headwind](docs/WRITING.md): the rules for the documentation and the changelog.
 - [CHANGELOG](CHANGELOG.md): the changes in each release.
 
 ---
