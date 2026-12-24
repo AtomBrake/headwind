@@ -16,6 +16,8 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
 | Activities filtered by gear and by who they were done with | ✓ | ✓ |
 | An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
+| A Strava export's videos among an activity's photos: a frame on the tile, playing, delete, reorder, caption | ✓ | ✓ |
+| Photos and videos pinned on the activity's map, and placed on it by hand | ✓ | |
 | To check on an activity: what looks wrong, a climb against the map's, an uplift day's lifts to tick, a date to set, a doubtful sport; where it is on the map and the charts | ✓ | ✓ |
 | An activity's changes, with Undo | ✓ | ✓ |
 | The To check list: every activity with something to check, by kind | ✓ | ✓ |
