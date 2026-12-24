@@ -327,4 +327,4 @@ def test_the_dashboard_and_import_page_count_them_and_the_list_answers_them_at_o
     with client.app_.app_context():
         d = database.get_db()
         assert [x[0] for x in d.execute("SELECT sportType FROM Activity WHERE id LIKE 'garmin_%' ORDER BY id")] == ['EBikeRide', 'EBikeRide']
-    assert 'may have the wrong sport' not in client.get('/import/review').get_data(as_text=True)
+    assert 'the wrong sport' not in client.get('/import/review').get_data(as_text=True)

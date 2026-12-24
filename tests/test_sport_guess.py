@@ -142,7 +142,7 @@ def test_an_uploaded_run_is_asked_about_and_changed_on_yes(app, tmp_path):
     assert r.status_code == 302 and f'/activities/{rid}' in r.headers['Location']
     assert _sport(app, rid) == 'Run'
     assert 'Was this a run?' not in c.get(f'/activities/{rid}').get_data(as_text=True)
-    assert 'may have the wrong sport' not in c.get('/import/review').get_data(as_text=True)
+    assert 'the wrong sport' not in c.get('/import/review').get_data(as_text=True)
 
 
 def test_a_slow_ride_kept_as_a_ride_is_not_asked_again(app, tmp_path):
