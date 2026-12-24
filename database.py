@@ -2173,6 +2173,19 @@ def _step_57(db):
             db.execute(f'ALTER TABLE FeedToken ADD COLUMN {col} {kind}')
 
 
+def _step_58(db):
+    """Gear from Garmin Connect (services/garmin_gear.py): GarminGearItem, GarminGearSeen and GarminGearUse, its switch, off (Settings.garminGear),
+    and where its reading has got to. An older Headwind ignores them."""
+    from services import garmin_gear
+    garmin_gear.ensure_schema(db)
+    have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
+    for col, kind in (('garminGear', 'INTEGER NOT NULL DEFAULT 0'), ('garminGearPast', 'INTEGER NOT NULL DEFAULT 0'),    # past activities too
+                      ('garminGearReadAt', 'TEXT'),           # when the read of every item's whole list, not finished yet, began
+                      ('garminGearRetryAt', 'TEXT')):         # after a rate limit: not before this
+        if col not in have:
+            db.execute(f'ALTER TABLE Settings ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2273,6 +2286,7 @@ STEPS = (
     (_step_55, False),
     (_step_56, False),
     (_step_57, False),
+    (_step_58, False),
 )
 LATEST = len(STEPS)
 

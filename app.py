@@ -253,6 +253,11 @@ def _garmin_heartbeat(app):
                             except Exception as e:
                                 log.warning('Garmin activity sync failed: %s', e)
                                 result.append(f'activities failed: {str(e)[:120]}')
+                            try:                            # a check of past activities' gear that stopped at a rate limit or a restart
+                                from services import garmin_gear
+                                garmin_gear.resume(get_db(), api, rider_id)
+                            except Exception:
+                                log.warning('Carrying on with the gear from Garmin failed', exc_info=True)
                             if sweep:                       # once a day: anything deleted or changed in Garmin since it was imported
                                 from services import garmin_changes
                                 try:
