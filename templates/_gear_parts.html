@@ -90,7 +90,7 @@
     <thead><tr><th aria-sort="descending" data-first="desc">Date</th><th>What</th><th>Part</th><th class="num" data-first="desc">Odometer</th><th class="num" data-first="desc">Cost</th><th>Notes</th><th></th></tr></thead>
     <tbody>{% for s in log %}
       <tr><td data-sort="{{ s.date }}">{{ s.date | fmt_date }}</td><td>{{ s.action | replace('_', ' ') | capitalize }}</td><td>{{ s.partName or 'Whole bike' }}</td><td class="num" data-sort="{{ s.odometerM if s.odometerM is not none }}">{{ s.odometerM | fmt_dist if s.odometerM is not none else '' }}</td><td class="num">{{ '%.2f' | format(s.cost) if s.cost else '' }}</td><td>{{ s.notes or '' }}</td>
-        <td><form method="POST" action="{{ url_for('gear.log_delete', log_id=s.id) }}" data-confirm="Delete this service log entry? Headwind then counts the time and distance since the last check from the entry before it, or from the date the part was fitted."><button class="btn btn-danger-quiet btn-sm">Delete</button></form></td></tr>
+        <td><form method="POST" action="{{ url_for('gear.log_delete', log_id=s.id) }}" data-confirm="Delete this service log entry? Headwind then counts the time and distance since the last check from the entry before it, or from the date the part was fitted.{% if s.action == 'replaced' and s.partId %} This does not bring back the old part: it stays retired, and a new part that you fitted stays on the bike.{% endif %}"><button class="btn btn-danger-quiet btn-sm">Delete</button></form></td></tr>
     {% endfor %}</tbody>
   </table>
   {% else %}<p class="hint">There are no entries yet. Record all work, for example a new chain, a clean or a brake bleed. If you select a part, its "last check" also starts again from that date.</p>{% endif %}
