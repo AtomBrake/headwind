@@ -219,6 +219,8 @@ data class ActivityDetail(
     val segmentRate: String? = null,
     /** What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, null from an older server. */
     val findings: List<Finding>? = null,
+    /** Its history, newest first (api 16): what the checks changed and what you answered; null from an older server. */
+    val changes: List<ActivityChange>? = null,
     /** Who it was done with, longest together first (api 10), found from the tracks on the server. Null from an older server. */
     val with: List<DoneWith>? = null,
     /** The colour of its athlete's line (api 11, PersonColour): "accent" for the owner's; null from an older server. */
@@ -251,7 +253,8 @@ data class ActivityDetail(
 /**
  * Something checked on an activity, with the answers it allows (api 9): GET /api/v1/activities/<id>'s findings, answered at
  * POST /api/v1/activities/<id>/findings/<kind>/<answer>. Every kind has the same title, text and answers, so the card shows one it doesn't
- * know; a kind it knows adds its own part (climb). Only "climb" so far (services/elevation.finding): the climb checked against the map's.
+ * know; a kind it knows adds its own part: climb (services/elevation.finding, the climb checked against the map's) and uplift
+ * (services/checks/uplift.finding, the climbs a lift or van may have done). show is where it is, to pick out on the map and the charts (api 16).
  * As Finding in ios/Headwind/Core/Models.swift.
  */
 @Serializable
@@ -264,9 +267,25 @@ data class Finding(
     val text: String? = null,
     val answers: List<Answer> = emptyList(),
     val climb: Climb? = null,
+    val uplift: Uplift? = null,
+    val show: List<Place>? = null,
 ) {
+    /** fromD to toD on the charts (ActivityDetail.Point.d), line the track there: empty with no GPS. */
+    @Serializable data class Place(val label: String, val fromD: Double, val toD: Double, val line: List<List<Double>> = emptyList())
+
+    /** What an answer takes, sent back as {"input": ...}: "lifts", the climbs to tick, or "datetime", a local date and time (api 13). */
+    @Serializable data class Input(val type: String, val label: String? = null, val options: List<Lift>? = null)
+
+    /** t0 and t1 in seconds into the activity. */
+    @Serializable data class Lift(val t0: Double, val t1: Double, val gainM: Double? = null, val ticked: Boolean? = null)
+
+    @Serializable data class Uplift(val snow: Boolean? = null, val climbs: List<UpliftClimb> = emptyList())
+
+    /** why: "fast", "power", "resting", "no pedalling" or "no fix" for one that looks like a lift. */
+    @Serializable data class UpliftClimb(val t0: Double, val secs: Double? = null, val why: String? = null)
+
     /** id is the path's last part: for a climb "stretches", "ground", "keep" or "revert"; confirm is asked first when there's one. */
-    @Serializable data class Answer(val id: String, val label: String, val confirm: String? = null)
+    @Serializable data class Answer(val id: String, val label: String, val confirm: String? = null, val input: Input? = null)
 
     /**
      * recordedM: the recording's climb, as the check measured it while it waits, as it was saved once fixed. mapM: the ground's along the track.
@@ -277,7 +296,7 @@ data class Finding(
         val stretches: List<Stretch> = emptyList(),
     )
 
-    /** Where the recording left the ground, by distance; peakM how far it strays, above the ground when positive. */
+    /** Where the recording left the ground, by distance; peakM how far it is off, against the recording around it: too high when positive. */
     @Serializable data class Stretch(val startM: Double, val endM: Double, val peakM: Double, val extraM: Double? = null)
 }
 
@@ -285,17 +304,69 @@ data class Finding(
 @Serializable
 data class FindingReply(val id: String, val elevM: Double? = null, val findings: List<Finding> = emptyList())
 
-/** The words the web card uses for a climb's stretches (templates/_elevation.html), as FindingWords in the iPhone app. */
+/** One line of an activity's history (api 16, services/phone_checks.changes), in words ready to show. */
+@Serializable
+data class ActivityChange(
+    val id: Int, val kind: String, val what: String, val figures: List<Figure> = emptyList(), val note: String = "",
+    val undone: Boolean = false, val canUndo: Boolean = false, val blockedBy: String? = null,
+) {
+    @Serializable data class Figure(val column: String, val label: String, val before: String, val after: String)
+}
+
+/** GET /api/v1/findings (api 16): the activities with something to check, newest first, a page at a time; counts is what waits, by kind. */
+@Serializable
+data class ToCheckPage(val total: Int = 0, val counts: List<Count> = emptyList(), val items: List<Item> = emptyList()) {
+    @Serializable data class Count(val kind: String, val n: Int, val text: String)
+    /** says is what was found, in figures; null when the title says it all. */
+    @Serializable data class Found(val kind: String, val title: String, val says: String? = null)
+    @Serializable data class Item(
+        val id: String, val name: String? = null, val sport: String? = null, val label: String? = null, val group: String? = null,
+        val date: String, val distanceM: Double? = null, val movingS: Double? = null, val elevM: Double? = null, val city: String? = null,
+        val findings: List<Found> = emptyList(),
+    ) {
+        val activity: ActivityItem get() = ActivityItem(id, name, sport, label, group, date, distanceM, movingS, elevM, city = city)
+    }
+}
+
+/** The part of a chart to shade for a finding's place, as fractions of its width (the chart's points are evenly spaced). */
+object ChartSpan {
+    /** At least 1.5% wide, so that one bad reading is still seen. Null where the chart doesn't reach. */
+    fun of(place: Finding.Place, points: List<ActivityDetail.Point>): Pair<Float, Float>? {
+        if (points.size < 2 || place.fromD > points.last().d || place.toD < points.first().d) return null
+        val from = points.indexOfFirst { it.d >= place.fromD }.toFloat() / points.lastIndex
+        val to = (points.indexOfFirst { it.d >= place.toD }.takeIf { it >= 0 } ?: points.lastIndex).toFloat() / points.lastIndex
+        if (to - from >= 0.015f) return from to to
+        val middle = ((from + to) / 2).coerceIn(0.0075f, 1 - 0.0075f)
+        return middle - 0.0075f to middle + 0.0075f
+    }
+}
+
+/** The words the web cards use (templates/_check_climb.html, _uplift_lifts.html), as FindingWords in the iPhone app. */
 object FindingWords {
+    /** "+8:42 · 240 m up in 6:10" */
+    fun lift(lift: Finding.Lift, climb: Finding.UpliftClimb?, units: Units): String =
+        "+" + Units.clock(lift.t0) + (lift.gainM?.let { " · ${units.elevation(it)} up" } ?: "") + (climb?.secs?.let { " in " + Units.clock(it) } ?: "")
+
+    /** Why a climb looks like a lift, or that it was climbed (snow) or ridden for one that doesn't. */
+    fun why(why: String?, snow: Boolean): String = when (why) {
+        "fast" -> "faster up than anyone ${if (snow) "climbs" else "rides"}"
+        "power" -> "would take more power than a rider has"
+        "resting" -> "heart rate below the descents'"
+        "no pedalling" -> "no pedalling"
+        "no fix" -> "climbed while the track hardly moved"
+        else -> if (snow) "climbed" else "ridden"
+    }
+
     /**
-     * "The recording leaves the ground from 7.9 to 9.1 km (up to 302 m above it). Replacing only that stretch with the ground's heights, and
-     * keeping the rest as recorded, makes the climb about 608 m." null with no stretches.
+     * "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). Replacing only that
+     * stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 608 m." null with no stretches.
      */
     fun stretches(climb: Finding.Climb, units: Units): String? {
         if (climb.stretches.isEmpty()) return null
         val parts = climb.stretches.map { s ->
             val start = Units.number(if (units.metric) s.startM / 1000 else s.startM / 1609.344, 1)
-            "from $start to ${units.distance(s.endM)} (up to ${units.elevation(kotlin.math.abs(s.peakM))} ${if (s.peakM > 0) "above" else "below"} it)"
+            "from $start to ${units.distance(s.endM)} (${units.elevation(kotlin.math.abs(s.peakM))} " +
+                "too ${if (s.peakM > 0) "high" else "low"} at most, against the recording around it)"
         }
         val listed = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
         var out = "The recording leaves the ground $listed."

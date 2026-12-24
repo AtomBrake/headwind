@@ -4,8 +4,8 @@ import SwiftUI
 
 /// One activity from the server (GET /api/v1/activities/<id>): its map (a Zwift world's for a virtual ride), the numbers that suit its sport, the Commute
 /// switch, its charts, the other times on the same route (SameRouteCard) and its photos (PhotosCard, which adds, deletes, orders and captions them).
-/// Its findings (FindingCard): a climb that looks wrong against the map is asked about at the top, and one fixed from the map can be undone
-/// under the charts; an answer loads the activity again, so the stats and charts follow.
+/// Its findings (FindingCard): what the checks ask about is at the top, and where it is can be picked out on the map and the charts. What was
+/// changed can be undone under the charts (ChangesCard). An answer or an undo loads the activity again, so the stats and charts follow.
 /// Who it was done with (WithCard): "With Sam", from the tracks on the server, each opening theirs.
 /// A friend's is only shown: no Delete, no Commute switch, no findings and no photo editing, as on the web.
 struct ActivityDetailView: View {
@@ -19,29 +19,36 @@ struct ActivityDetailView: View {
     @State private var confirmDelete = false
     /// A photo opened from its pin on the map.
     @State private var mapPhoto: ActivityDetail.Photo?
+    /// Where a finding is, picked out on the map and the charts.
+    @State private var picked: Finding.Place?
+    /// The recording kept in place of this one, when a date set in To check showed it to be a copy of another.
+    @State private var keptId: String?
 
     var body: some View {
         Loaded(value: detail, error: error, retry: load) { d in
+            ScrollViewReader { scroller in
             ScrollView {
                 VStack(spacing: 16) {
                     if !own { FriendNote(detail: d, item: item) }
                     if let people = d.with, !people.isEmpty {                   // who it was done with, under the title on the web
-                        WithCard(activityId: item.id, people: people, sport: d.sport, date: d.date ?? item.date)
+                        WithCard(activityId: id, people: people, sport: d.sport, date: d.date ?? item.date)
                     }
                     ForEach((d.findings ?? []).filter(\.waiting)) { finding in       // a question, at the top as on the web
-                        FindingCard(finding: finding, path: path, units: session.units) { _ in await load() }
+                        FindingCard(finding: finding, path: path, units: session.units, picked: $picked) { await answered($0) }
                     }
                     if let track = d.track, track.count > 1 {
                         Group {
                             let pinned = (d.photos ?? []).filter { $0.coordinate != nil }
                             if let world = d.zwiftWorld {
-                                ZwiftTrackMap(track: track, world: world, photos: pinned) { mapPhoto = $0 }
+                                ZwiftTrackMap(track: track, world: world, photos: pinned, picked: picked?.line ?? []) { mapPhoto = $0 }
                             } else {
-                                TrackMap(track: track, colour: PersonColour.color(d.trackColour), others: d.with ?? [], photos: pinned) { mapPhoto = $0 }
+                                TrackMap(track: track, colour: PersonColour.color(d.trackColour), others: d.with ?? [], photos: pinned, picked: picked?.line ?? []) { mapPhoto = $0 }
                             }
                         }
                             .frame(height: 260)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(alignment: .topLeading) { if let picked { PickedLabel(place: picked) { self.picked = nil } } }
+                            .id("map")
                     }
                     CardColumns {
                         Card(title: d.label ?? d.sport) {
@@ -60,11 +67,16 @@ struct ActivityDetailView: View {
                                     .compactMap { $0 }.joined(separator: " · "))
                             }
                         }
-                        ForEach(charts(d), id: \.title) { chart in
-                            Card(title: chart.title) { SeriesChart(points: chart.points, tint: chart.tint) }
+                        ForEach(Array(charts(d).enumerated()), id: \.element.title) { i, chart in
+                            Card(title: chart.title) { SeriesChart(points: chart.points, tint: chart.tint, picked: picked) }
+                                .id(i == 0 ? "charts" : chart.title)
                         }
-                        ForEach((d.findings ?? []).filter { !$0.waiting }) { finding in   // answered, to undo: under the charts it changed
-                            FindingCard(finding: finding, path: path, units: session.units) { _ in await load() }
+                        if let changes = d.changes {                    // the history, with Undo, under the charts it changed
+                            if !changes.isEmpty { ChangesCard(changes: changes, path: path) { await answered($0) } }
+                        } else {                                        // a server before api 16: the answered findings, to undo
+                            ForEach((d.findings ?? []).filter { !$0.waiting }) { finding in
+                                FindingCard(finding: finding, path: path, units: session.units, picked: $picked) { await answered($0) }
+                            }
                         }
                         if let efforts = d.segments, !efforts.isEmpty {
                             Card(title: "Segments") {
@@ -89,6 +101,10 @@ struct ActivityDetailView: View {
             }
             .background(Color(.systemGroupedBackground))
             .refreshable { await load() }
+            .onChange(of: picked) {
+                if picked != nil { withAnimation { scroller.scrollTo(hasMap(d) ? "map" : "charts", anchor: .top) } }
+            }
+            }
         }
         .navigationTitle(detail?.name ?? item.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -96,7 +112,7 @@ struct ActivityDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if let server = session.pairing?.server {
-                        Link(destination: server.appending(path: ActivityPath.page(item.id))) { Label("Open in Safari", systemImage: "safari") }
+                        Link(destination: server.appending(path: ActivityPath.page(id))) { Label("Open in Safari", systemImage: "safari") }
                     }
                     if own {
                         Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -145,7 +161,9 @@ struct ActivityDetailView: View {
             out.append(ChartSpec(title: "Elevation · \(units.metric ? "m" : "ft")",
                                  points: e.map { .init(d: $0.d, v: units.metric ? $0.v : $0.v * 3.28084) }, tint: .green))
         }
-        if let s = d.series?.speed, !s.isEmpty, ActivitySport.group(d.sport) == "ride" {
+        // For anything but a ride too while it's asked about a speed that can't be right, so there's a chart to see it on
+        let doubted = (d.findings ?? []).contains { $0.kind == "looks_wrong" && $0.waiting && $0.show?.isEmpty == false }
+        if let s = d.series?.speed, !s.isEmpty, ActivitySport.group(d.sport) == "ride" || doubted {
             out.append(ChartSpec(title: "Speed · \(units.metric ? "km/h" : "mph")",
                                  points: s.map { .init(d: $0.d, v: $0.v * (units.metric ? 3.6 : 2.236936)) }, tint: .blue))
         }
@@ -155,11 +173,23 @@ struct ActivityDetailView: View {
     }
 
     /// Where it is in the phone API (/activities/<id>, or /rides/<kind>/<id> on an older server).
-    private var path: String { ActivityPath.of(item.id) }
+    private var path: String { ActivityPath.of(id) }
+
+    private var id: String { keptId ?? item.id }
+
+    private func hasMap(_ d: ActivityDetail) -> Bool { (d.track?.count ?? 0) > 1 }
+
+    /// After an answer or an undo.
+    private func answered(_ reply: FindingReply) async {
+        picked = nil
+        if reply.id != id { keptId = reply.id }
+        await load()
+    }
 
     private func load() async {
         do throws(AppError) {
-            detail = try await session.load(path, as: ActivityDetail.self)
+            // inputs: this app can give an answer's input that has no default, the date to set (api 13)
+            detail = try await session.load(path, query: [URLQueryItem(name: "inputs", value: "1")], as: ActivityDetail.self)
             error = nil
             Task { await loadSameRoute() }
         } catch {
@@ -169,7 +199,7 @@ struct ActivityDetailView: View {
 
     /// After the activity, as the web page does: it can take a moment.
     private func loadSameRoute() async {
-        sameRoute = await SameRouteCard.load(item.id, using: session)
+        sameRoute = await SameRouteCard.load(id, using: session)
     }
 
     /// Tick or untick Commute (POST .../commute), shown at once and put back if the server refuses. The server may then pick the bike or kit
@@ -376,19 +406,41 @@ private struct TrackMap: View {
     var others: [ActivityDetail.Companion] = []
     /// The photos placed on the map (services/photos.place), each a pin of its thumbnail that opens it.
     var photos: [ActivityDetail.Photo] = []
+    /// A finding's part of the track (Finding.Place.line), over the rest, with the map moved to it; empty for none.
+    var picked: [[Double]] = []
     var open: (ActivityDetail.Photo) -> Void = { _ in }
+    @State private var camera: MapCameraPosition = .automatic
 
-    private var coordinates: [CLLocationCoordinate2D] {
-        track.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
+    private var coordinates: [CLLocationCoordinate2D] { Self.coordinates(track) }
+
+    private static func coordinates(_ line: [[Double]]) -> [CLLocationCoordinate2D] {
+        line.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
+    }
+
+    /// The picked part with room around it, and never closer than about 300 m across.
+    private static func around(_ line: [[Double]]) -> MapCameraPosition {
+        let points = coordinates(line).map(MKMapPoint.init)
+        guard let first = points.first else { return .automatic }
+        let box = points.reduce(MKMapRect(origin: first, size: .init())) { $0.union(MKMapRect(origin: $1, size: .init())) }
+        let least = 300 * MKMapPointsPerMeterAtLatitude(first.coordinate.latitude)
+        let w = max(box.width * 1.5, least), h = max(box.height * 1.5, least)
+        return .rect(MKMapRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h))
     }
 
     var body: some View {
-        Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
+        Map(position: $camera, interactionModes: [.pan, .zoom]) {
             MapPolyline(coordinates: coordinates)
                 .stroke(colour, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             ForEach(others.filter { ($0.track?.count ?? 0) > 1 }) { w in
                 MapPolyline(coordinates: (w.track ?? []).compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil })
                     .stroke(PersonColour.color(w.colour), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round, dash: [1, 9]))
+            }
+            if let first = Self.coordinates(picked).first {
+                MapPolyline(coordinates: Self.coordinates(picked))
+                    .stroke(.background, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                MapPolyline(coordinates: Self.coordinates(picked))
+                    .stroke(.purple, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                Annotation("", coordinate: first, anchor: .center) { PickedDot() }.annotationTitles(.hidden)
             }
             ForEach(photos) { photo in
                 if let at = photo.coordinate {
@@ -400,6 +452,35 @@ private struct TrackMap: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .onChange(of: picked) { withAnimation { camera = picked.isEmpty ? .automatic : Self.around(picked) } }
+    }
+}
+
+/// Where a picked part starts: a single reading has no line to see.
+private struct PickedDot: View {
+    var body: some View {
+        Circle().fill(.purple).frame(width: 13, height: 13).overlay { Circle().strokeBorder(.background, lineWidth: 2) }
+    }
+}
+
+/// What's picked out, over the map's corner, with a button to clear it.
+private struct PickedLabel: View {
+    var place: Finding.Place
+    var clear: () -> Void
+
+    var body: some View {
+        Button(action: clear) {
+            Label(place.label, systemImage: "xmark.circle.fill")
+                .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(8)
+        .accessibilityLabel("Showing \(place.label). Clear")
+        .accessibilityIdentifier("picked-clear")
     }
 }
 
@@ -410,6 +491,8 @@ private struct ZwiftTrackMap: View {
     var track: [[Double]]
     var world: ActivityDetail.ZwiftWorld
     var photos: [ActivityDetail.Photo] = []
+    /// A finding's part of the track, as TrackMap's.
+    var picked: [[Double]] = []
     var open: (ActivityDetail.Photo) -> Void = { _ in }
     @State private var zoom: CGFloat = 1
     @State private var center: CGPoint?          // in projected degrees; nil is the track's middle
@@ -435,7 +518,7 @@ private struct ZwiftTrackMap: View {
         if let worldRect {
             GeometryReader { geo in map(size: geo.size, worldRect: worldRect) }
         } else {
-            TrackMap(track: track, photos: photos, open: open)
+            TrackMap(track: track, photos: photos, picked: picked, open: open)
         }
     }
 
@@ -467,6 +550,14 @@ private struct ZwiftTrackMap: View {
                 .position(screen(CGPoint(x: worldRect.midX, y: worldRect.midY)))
             Path { $0.addLines(points.map(screen)) }
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            let part = picked.compactMap { $0.count >= 2 ? Self.project($0[0], $0[1]) : nil }
+            if let first = part.first {
+                Path { $0.addLines(part.map(screen)) }
+                    .stroke(.background, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                Path { $0.addLines(part.map(screen)) }
+                    .stroke(.purple, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                PickedDot().position(screen(first))
+            }
             ForEach(photos) { photo in
                 if let lat = photo.lat, let lng = photo.lng {
                     PhotoPin(photo: photo)
@@ -504,15 +595,40 @@ private struct ZwiftTrackMap: View {
 private struct SeriesChart: View {
     var points: [ActivityDetail.Point]
     var tint: Color
+    /// A finding's part of it, shaded behind the line.
+    var picked: Finding.Place?
 
     var body: some View {
-        Chart(points) { p in
-            AreaMark(x: .value("Distance", p.d), y: .value("Value", p.v))
-                .foregroundStyle(tint.opacity(0.18))
-            LineMark(x: .value("Distance", p.d), y: .value("Value", p.v))
-                .foregroundStyle(tint)
+        Chart {
+            if let picked, let span = ChartSpan.of(picked, in: points) {
+                RectangleMark(xStart: .value("From", span.lowerBound), xEnd: .value("To", span.upperBound))
+                    .foregroundStyle(.purple.opacity(0.22))
+            }
+            // By place, not by distance: standing still, several readings are at the same one
+            ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                AreaMark(x: .value("Distance", p.d), y: .value("Value", p.v))
+                    .foregroundStyle(tint.opacity(0.18))
+                LineMark(x: .value("Distance", p.d), y: .value("Value", p.v))
+                    .foregroundStyle(tint)
+            }
         }
         .chartXAxis(.hidden)
         .frame(height: 140)
+    }
+}
+
+/// The part of a chart to shade for a place, kept inside it.
+enum ChartSpan {
+    /// At least 1.5% of the chart wide, so that one bad reading is still seen. Nil where the chart doesn't reach.
+    static func of(_ place: Finding.Place, in points: [ActivityDetail.Point]) -> ClosedRange<Double>? {
+        guard let first = points.first?.d, let last = points.last?.d, last > first, place.fromD <= last, place.toD >= first else { return nil }
+        let least = (last - first) * 0.015
+        var from = max(first, place.fromD), to = min(last, max(place.toD, place.fromD))
+        if to - from < least {
+            let middle = min(max((from + to) / 2, first + least / 2), last - least / 2)
+            from = middle - least / 2
+            to = middle + least / 2
+        }
+        return from...to
     }
 }

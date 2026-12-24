@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,10 +61,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.scale
+import io.github.atombrake.headwind.core.ActivityChange
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.ActivityPath
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.ChartSpan
 import io.github.atombrake.headwind.core.Finding
 import io.github.atombrake.headwind.core.FindingReply
 import io.github.atombrake.headwind.core.FindingWords
@@ -73,6 +76,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -89,6 +94,12 @@ import kotlin.math.ln
 import kotlin.math.tan
 
 @Serializable private data class PhotosReply(val photos: List<ActivityDetail.Photo> = emptyList())
+/** An answer pressed on a finding's card, with its input when it takes one. */
+private data class GivenAnswer(val finding: Finding, val answer: Finding.Answer, val input: JsonElement? = null)
+
+/** What's picked out on the map and the charts, as the web's purple. */
+private val PICKED = Color(0xFF9C27B0)
+
 @Serializable private data class DeletedReply(val deleted: Boolean? = null)
 
 @Composable
@@ -115,13 +126,18 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     var selectedPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var deletingPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf<Pair<Finding, Finding.Answer>?>(null) }
+    var asking by remember { mutableStateOf<GivenAnswer?>(null) }
+    var dating by remember { mutableStateOf<GivenAnswer?>(null) }
+    // The recording kept in place of this one, when a date set in To check showed it to be a copy of another
+    var id by remember(item.id) { mutableStateOf(item.id) }
+    // Where a finding is, picked out on the map and the charts
+    var picked by remember(item.id) { mutableStateOf<Finding.Place?>(null) }
     val context = LocalContext.current
-    val path = ActivityPath.of(item.id)
+    val path = ActivityPath.of(id)
 
     suspend fun load() {
         try {
-            detail = session.load(path)
+            detail = session.load(ActivityPath.of(id), mapOf("inputs" to "1"))     // this app can give a date to set (api 13)
             error = null
         } catch (e: AppError) {
             error = e
@@ -146,8 +162,16 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     }
 
     /** Answer a finding (POST .../findings/<kind>/<answer>), then load the activity again so the stats and charts show the heights now in use. */
-    fun sendAnswer(finding: Finding, answer: Finding.Answer) = performAction {
-        session.call { it.post<FindingReply>("$path/findings/${finding.kind}/${answer.id}", buildJsonObject {}) }
+    fun sendAnswer(given: GivenAnswer) = performAction {
+        val body = buildJsonObject { given.input?.let { put("input", it) } }
+        id = session.call { it.post<FindingReply>("$path/findings/${given.finding.kind}/${given.answer.id}", body) }.id
+        picked = null
+        load()
+    }
+
+    fun undo(change: ActivityChange) = performAction {
+        session.call { it.post<FindingReply>("$path/changes/${change.id}/undo", buildJsonObject {}) }
+        picked = null
         load()
     }
 
@@ -196,7 +220,16 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                     opened = ActivityItem(id = w.activityId, sport = detail?.sport, date = detail?.date ?: item.date, rider = w.rider, own = w.own)
                 },
                 onCompare = { comparing = it },
-                onAnswer = { finding, answer -> if (answer.confirm == null) sendAnswer(finding, answer) else asking = finding to answer },
+                picked = picked,
+                onPick = { picked = it },
+                onUndo = ::undo,
+                onAnswer = { given ->
+                    when {
+                        given.answer.input?.type == "datetime" -> dating = given
+                        given.answer.confirm == null -> sendAnswer(given)
+                        else -> asking = given
+                    }
+                },
             )
         }
     }
@@ -209,13 +242,19 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
-    asking?.let { (finding, answer) ->
+    asking?.let { given ->
         AlertDialog(
             onDismissRequest = { asking = null },
-            title = { Text(answer.confirm.orEmpty()) },
-            confirmButton = { TextButton(onClick = { asking = null; sendAnswer(finding, answer) }) { Text(answer.label) } },
+            title = { Text(given.answer.confirm.orEmpty()) },
+            confirmButton = { TextButton(onClick = { asking = null; sendAnswer(given) }) { Text(given.answer.label) } },
             dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel") } },
         )
+    }
+    dating?.let { given ->
+        StartDialog(given.answer, onDismiss = { dating = null }) { whenText ->
+            dating = null
+            sendAnswer(given.copy(input = JsonPrimitive(whenText)))
+        }
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
@@ -285,7 +324,10 @@ private fun ActivityBody(
     onRefresh: () -> Unit,
     onOpenWith: (ActivityDetail.DoneWith) -> Unit,
     onCompare: (ActivityDetail.DoneWith) -> Unit,
-    onAnswer: (Finding, Finding.Answer) -> Unit,
+    picked: Finding.Place?,
+    onPick: (Finding.Place?) -> Unit,
+    onUndo: (ActivityChange) -> Unit,
+    onAnswer: (GivenAnswer) -> Unit,
 ) {
     val own = detail.own ?: item.isOwn
     val photos = detail.photos.orEmpty()
@@ -313,12 +355,19 @@ private fun ActivityBody(
                 }
             }
         }
-        detail.findings.orEmpty().filter { it.waiting }.forEach { FindingCard(it, units, busy, onAnswer) }   // a question, at the top as on the web
+        detail.findings.orEmpty().filter { it.waiting }.forEach { FindingCard(it, units, busy, picked, onPick, onAnswer) }   // at the top, as on the web
+        // The map (or, with none, the charts) comes into view when a finding's place is picked out
+        val here = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        LaunchedEffect(picked) { if (picked != null) here.bringIntoView() }
+        Box(Modifier.fillMaxWidth().bringIntoViewRequester(here))
+        picked?.let { place ->
+            TextButton(onClick = { onPick(null) }, Modifier.testTag("picked-clear")) { Text("Showing ${place.label} · Clear") }
+        }
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {
-            ZwiftActivityMap(detail, session)
+            ZwiftActivityMap(detail, session, picked?.line.orEmpty())
         } else if (detail.track.orEmpty().size > 1) {
             ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
-                detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) })
+                detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty())
         } else {
             EmptyPanel("No map available", "This activity has no recorded route.")
         }
@@ -365,10 +414,12 @@ private fun ActivityBody(
                 .joinToString(" · ")
             if (text.isNotBlank()) CardContent("Weather") { Text(text) }
         }
+        // Speed for anything but a ride too while it's asked about a speed that can't be right, so there's a chart to see it on
+        val doubted = detail.findings.orEmpty().any { it.kind == "looks_wrong" && it.waiting && !it.show.isNullOrEmpty() }
         detail.series?.let { series ->
             listOfNotNull(
                 series.elevation?.takeIf { it.isNotEmpty() }?.let { "Elevation" to it },
-                series.speed?.takeIf { it.isNotEmpty() }?.takeIf { group == "ride" }?.let { "Speed" to it },
+                series.speed?.takeIf { it.isNotEmpty() }?.takeIf { group == "ride" || doubted }?.let { "Speed" to it },
                 series.heartrate?.takeIf { it.isNotEmpty() }?.let { "Heart rate" to it },
                 series.watts?.takeIf { it.isNotEmpty() }?.let { "Power" to it },
             ).forEach { (title, points) ->
@@ -384,10 +435,13 @@ private fun ActivityBody(
                     "Power" -> " · W"
                     else -> ""
                 }
-                CardContent(title + suffix) { ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }) }
+                CardContent(title + suffix) { ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }, picked) }
             }
         }
-        detail.findings.orEmpty().filter { !it.waiting }.forEach { FindingCard(it, units, busy, onAnswer) }  // answered, to undo: under the charts
+        val changes = detail.changes
+        if (changes == null) {          // a server before api 16: the answered findings, to undo
+            detail.findings.orEmpty().filter { !it.waiting }.forEach { FindingCard(it, units, busy, picked, onPick, onAnswer) }
+        } else if (changes.isNotEmpty()) ChangesCard(changes, busy, onUndo)
         detail.segments?.takeIf { it.isNotEmpty() }?.let { segments ->
             CardContent("Segments") {
                 segments.forEach { segment ->
@@ -447,7 +501,11 @@ private fun ActivityBody(
 
 /** An activity's track in its athlete's colour, with those it was done with as beads in theirs over it (api 11). */
 @Composable
-internal fun ActivityMap(track: List<List<Double>>, colour: Color = Color(0xFF2373D2), others: List<Pair<List<List<Double>>, Color>> = emptyList()) {
+internal fun ActivityMap(
+    track: List<List<Double>>, colour: Color = Color(0xFF2373D2), others: List<Pair<List<List<Double>>, Color>> = emptyList(),
+    picked: List<List<Double>> = emptyList(),
+) {
+    val shown = remember { ShownPart() }
     androidx.compose.runtime.DisposableEffect(Unit) {
         Configuration.getInstance().userAgentValue = "Headwind Android (https://github.com/AtomBrake/headwind)"
         onDispose { }
@@ -487,14 +545,14 @@ internal fun ActivityMap(track: List<List<Double>>, colour: Color = Color(0xFF23
                 } else points.firstOrNull()?.let { controller.setCenter(it); controller.setZoom(13.0) }
             }
         },
-        update = {},
+        update = { map -> shown.show(map, picked, track) },
     )
     Text("CyclOSM · © OpenStreetMap contributors · map tiles need a connection", style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun ZwiftActivityMap(detail: ActivityDetail, session: io.github.atombrake.headwind.core.Session) {
+private fun ZwiftActivityMap(detail: ActivityDetail, session: io.github.atombrake.headwind.core.Session, picked: List<List<Double>> = emptyList()) {
     val world = detail.zwiftWorld ?: return
     val bitmap by produceState<Bitmap?>(null, world.url) {
         value = runCatching {
@@ -515,15 +573,22 @@ private fun ZwiftActivityMap(detail: ActivityDetail, session: io.github.atombrak
                     fun projectY(lat: Double): Double = -ln(tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI
                     val top = projectY(bounds[1][0])
                     val bottom = projectY(bounds[0][0])
-                    val points = detail.track.orEmpty().mapNotNull { point ->
+                    fun onMap(line: List<List<Double>>) = line.mapNotNull { point ->
                         if (point.size < 2) null else Offset(
                             ((point[1] - minX) / (maxX - minX) * size.width).toFloat(),
                             ((projectY(point[0]) - top) / (bottom - top) * size.height).toFloat(),
                         )
                     }
+                    val points = onMap(detail.track.orEmpty())
                     if (points.size > 1) {
                         val path = Path().apply { moveTo(points.first().x, points.first().y); points.drop(1).forEach { lineTo(it.x, it.y) } }
                         drawPath(path, Color(0xFF1976D2), style = Stroke(width = 5.dp.toPx()))
+                    }
+                    val part = onMap(picked)
+                    part.firstOrNull()?.let { first ->
+                        val path = Path().apply { moveTo(first.x, first.y); part.drop(1).forEach { lineTo(it.x, it.y) } }
+                        drawPath(path, PICKED, style = Stroke(width = 6.dp.toPx()))
+                        drawCircle(PICKED, 6.dp.toPx(), first)
                     }
                 }
             }
@@ -533,11 +598,14 @@ private fun ZwiftActivityMap(detail: ActivityDetail, session: io.github.atombrak
 }
 
 @Composable
-private fun ActivitySeriesChart(points: List<ActivityDetail.Point>) {
+private fun ActivitySeriesChart(points: List<ActivityDetail.Point>, picked: Finding.Place? = null) {
     val min = points.minOfOrNull { it.v } ?: 0.0
     val max = points.maxOfOrNull { it.v } ?: 1.0
     val span = (max - min).coerceAtLeast(1.0)
     Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+        picked?.let { ChartSpan.of(it, points) }?.let { (from, to) ->
+            drawRect(PICKED.copy(alpha = 0.22f), Offset(from * size.width, 0f), androidx.compose.ui.geometry.Size((to - from) * size.width, size.height))
+        }
         val line = Path()
         points.forEachIndexed { index, point ->
             val x = if (points.size <= 1) size.width / 2 else size.width * index / (points.size - 1)
@@ -611,13 +679,23 @@ private suspend fun compressPhoto(context: Context, uri: android.net.Uri): ByteA
 }
 
 /**
- * One of an activity's findings as the web activity page shows it (templates/_elevation.html) and the iPhone app's FindingCard: a question in
+ * One of an activity's findings as the web activity page shows it (templates/_checks.html) and the iPhone app's FindingCard: a question in
  * the warning colours while it waits, else a card to undo the answer. The title, text and buttons come from the server, so a kind this app
  * doesn't know yet still shows and can be answered; a climb adds the recorded and the map's climbs and the stretches where the recording left
- * the ground.
+ * the ground, and an uplift day its climbs to tick as lifts. Where it is can be picked out on the map and the charts.
  */
 @Composable
-private fun FindingCard(finding: Finding, units: Units, busy: Boolean, onAnswer: (Finding, Finding.Answer) -> Unit) {
+private fun FindingCard(
+    finding: Finding, units: Units, busy: Boolean, picked: Finding.Place?, onPick: (Finding.Place?) -> Unit, onAnswer: (GivenAnswer) -> Unit,
+) {
+    val lifts = finding.answers.firstNotNullOfOrNull { a -> a.input?.takeIf { it.type == "lifts" }?.options }.orEmpty()
+    var ticks by remember(finding) { mutableStateOf(lifts.map { it.ticked ?: false }) }
+    var pickLifts by remember(finding.kind) { mutableStateOf(false) }
+    val places = finding.show.orEmpty()
+
+    fun given(answer: Finding.Answer) = GivenAnswer(finding, answer, if (answer.input?.type != "lifts") null else buildJsonArray {
+        lifts.forEachIndexed { i, l -> add(buildJsonObject { put("t0", l.t0); put("t1", l.t1); put("ticked", ticks[i]) }) }
+    })
     val warning = Color(0xFFFF9800)
     androidx.compose.material3.Card(
         modifier = Modifier.fillMaxWidth().testTag("finding-${finding.kind}"),
@@ -640,10 +718,38 @@ private fun FindingCard(finding: Finding, units: Units, busy: Boolean, onAnswer:
             finding.text?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (lifts.isNotEmpty()) {
+                TextButton(onClick = { pickLifts = !pickLifts }, Modifier.testTag("finding-lifts")) {
+                    Text(if (pickLifts) "Hide the lifts" else "Pick the lifts yourself")
+                }
+                if (pickLifts) lifts.forEachIndexed { i, lift ->
+                    val climb = finding.uplift?.climbs?.getOrNull(i)?.takeIf { it.t0 == lift.t0 }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(ticks[i], { on -> ticks = ticks.toMutableList().also { it[i] = on } },
+                            Modifier.testTag("finding-lift-$i"))
+                        Column(Modifier.weight(1f)) {
+                            Text(FindingWords.lift(lift, climb, units), style = MaterialTheme.typography.bodyMedium)
+                            Text(FindingWords.why(climb?.why, finding.uplift?.snow == true), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (places.size == lifts.size) TextButton(onClick = { onPick(places[i].takeIf { it != picked }) }) {
+                            Text(if (places[i] == picked) "Clear" else "Show")
+                        }
+                    }
+                }
+            } else if (finding.waiting && places.isNotEmpty()) {
+                Text(if (places.any { it.line.isNotEmpty() }) "Show on the map:" else "Show on the charts:", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                places.forEachIndexed { i, place ->
+                    TextButton(onClick = { onPick(place.takeIf { it != picked }) }, Modifier.testTag("finding-show-$i")) {
+                        Text(place.label, color = if (place == picked) PICKED else MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
             finding.answers.forEachIndexed { i, answer ->
                 val tag = Modifier.testTag("finding-answer-${answer.id}")
-                if (i == 0 && finding.waiting) Button(onClick = { onAnswer(finding, answer) }, enabled = !busy, modifier = tag) { Text(answer.label) }
-                else OutlinedButton(onClick = { onAnswer(finding, answer) }, enabled = !busy, modifier = tag) { Text(answer.label) }
+                if (i == 0 && finding.waiting) Button(onClick = { onAnswer(given(answer)) }, enabled = !busy, modifier = tag) { Text(answer.label) }
+                else OutlinedButton(onClick = { onAnswer(given(answer)) }, enabled = !busy, modifier = tag) { Text(answer.label) }
             }
         }
     }
@@ -654,5 +760,86 @@ private fun androidx.compose.foundation.layout.RowScope.FindingStat(value: Strin
     Column(Modifier.weight(1f)) {
         Text(value, style = MaterialTheme.typography.titleSmall)
         Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** An activity's history as the web page's Changes card (api 16): what was changed and what you answered, newest first, with Undo where it can be. */
+@Composable
+private fun ChangesCard(changes: List<ActivityChange>, busy: Boolean, onUndo: (ActivityChange) -> Unit) {
+    CardContent("Changes") {
+        changes.forEachIndexed { i, c ->
+            if (i > 0) androidx.compose.material3.HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    val colour = if (c.undone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    Text(c.what, style = MaterialTheme.typography.bodyMedium, color = colour)
+                    c.figures.forEach { Text("${it.label} ${it.before} → ${it.after}", style = MaterialTheme.typography.bodySmall, color = colour) }
+                    Text(c.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!c.canUndo) c.blockedBy?.let {
+                        Text("Undo “$it” first", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (c.canUndo) OutlinedButton(onClick = { onUndo(c) }, enabled = !busy, modifier = Modifier.testTag("change-undo-${c.kind}")) { Text("Undo") }
+            }
+        }
+    }
+}
+
+/** The local date, then the time, an activity really started, for a device whose clock was wrong; onSave gets "2026-10-20T18:30". */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun StartDialog(answer: Finding.Answer, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val date = androidx.compose.material3.rememberDatePickerState()
+    val time = androidx.compose.material3.rememberTimePickerState(is24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current))
+    var day by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    val chosen = day
+    if (chosen == null) {
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                // The picker's days are midnights in UTC
+                TextButton(enabled = date.selectedDateMillis != null, onClick = {
+                    day = date.selectedDateMillis?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate() }
+                }) { Text("Next") }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        ) { androidx.compose.material3.DatePicker(date) }
+    } else AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(answer.input?.label ?: answer.label) },
+        text = { androidx.compose.material3.TimePicker(time) },
+        confirmButton = {
+            TextButton(onClick = { onSave(chosen.atTime(time.hour, time.minute).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))) }) {
+                Text(answer.label)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** The part of a map's track picked out, and the map moved to it: back to the whole track when nothing is. */
+private class ShownPart {
+    private var line: List<List<Double>> = emptyList()
+    private var overlays: List<org.osmdroid.views.overlay.Overlay> = emptyList()
+
+    fun show(map: MapView, picked: List<List<Double>>, track: List<List<Double>>) {
+        if (picked == line) return
+        line = picked
+        map.overlays.removeAll(overlays)
+        fun points(l: List<List<Double>>) = l.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null }
+        val part = points(picked)
+        overlays = if (part.isEmpty()) emptyList() else listOf(Polyline().apply {
+            // One reading has no length: drawn as a dot by its round cap, from a point beside itself
+            setPoints(if (part.size > 1) part else listOf(part[0], GeoPoint(part[0].latitude + 1e-6, part[0].longitude)))
+            outlinePaint.color = PICKED.toArgb()
+            outlinePaint.strokeWidth = 16f
+            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+            outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
+        })
+        map.overlays.addAll(overlays)
+        val fit = part.ifEmpty { points(track) }
+        if (fit.isNotEmpty()) map.zoomToBoundingBox(BoundingBox(fit.maxOf { it.latitude } + 0.001, fit.maxOf { it.longitude } + 0.001,
+            fit.minOf { it.latitude } - 0.001, fit.minOf { it.longitude } - 0.001), true, 48)
+        map.invalidate()
     }
 }
