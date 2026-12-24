@@ -69,10 +69,11 @@ struct ActivitiesView: View {
                     if !gearChoices.isEmpty, session.isOn(.gear) {
                         ToolbarItem(placement: .topBarTrailing) {
                             Menu {
-                                Picker("Gear", selection: $gear) {
-                                    Text("Any gear").tag("")
-                                    ForEach(gearChoices) { g in
-                                        Section(g.group) { ForEach(g.choices) { Text($0.label).tag($0.value) } }
+                                // A picker for each group on the same choice: inside one picker, a menu runs the sections together
+                                Picker("Gear", selection: $gear) { Text("Any gear").tag("") }
+                                ForEach(gearChoices) { g in
+                                    Section(g.group) {
+                                        Picker(g.group, selection: $gear) { ForEach(g.choices) { Text($0.label).tag($0.value) } }
                                     }
                                 }
                             } label: {
