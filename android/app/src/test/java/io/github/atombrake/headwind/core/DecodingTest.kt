@@ -110,6 +110,17 @@ class DecodingTest {
         assertEquals("Sam", detail.segments?.single()?.rivals?.single()?.name)
     }
 
+    /** As routes/api_v1._photo_list writes them for videos=1 (tests/test_strava_videos.py). */
+    @Test fun decodesAVideoAmongThePhotos() {
+        val photos = decode<ActivityDetail>(
+            """{"id":"a","photos":[{"id":1,"url":"/api/v1/photos/act_1.jpg","thumb_url":"/api/v1/photos/act_1_t.jpg","video":false},
+               {"id":2,"caption":"The drop","url":"/api/v1/photos/act_2.mp4","thumb_url":null,"video":true}]}"""
+        ).photos!!
+        assertEquals(listOf("photo", "video"), photos.map { it.noun })
+        assertEquals("/api/v1/photos/act_1_t.jpg", photos[0].thumbUrl)
+        assertTrue(photos[1].isVideo && photos[1].thumbUrl == null)
+    }
+
     @Test fun decodesWhoAnActivityWasDoneWith() {
         val detail = decode<ActivityDetail>(
             """{"id":"mine","own":true,"with":[{"activity_id":"f1_r1","rider_id":2,"rider":"Sam","own":false,"shared_s":1815,

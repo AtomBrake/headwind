@@ -10,6 +10,7 @@ import database
 from services import backup, duplicates, photos
 from services import streams as _streams
 from tests.test_strava_extras import db, jpeg, photo_files, row, run_import, strava_zip      # noqa: F401  (db is a fixture)
+from tests.test_ios_api import phone      # noqa: F401  (a fixture)
 
 
 def box(kind, body):
@@ -117,6 +118,67 @@ def test_the_app_orders_its_photos_and_the_videos_keep_their_places(db):
     assert [r['id'] for r in photos.for_activity(db, '101')] == [v1, p1, p2]
     with pytest.raises(ValueError):
         photos.reorder(db, '101', [p1])
+
+
+def _three(phone):                                      # noqa: F811
+    """A ride with a photo, a video and a photo, and what the app gets of them: (their ids, the app's calls)"""
+    from flask import current_app
+    d = database.get_db()
+    d.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDateLocal) VALUES ('r', 'r', 'Ride', 'Ride', 1, '2026-07-04T10:00:00')")
+    path = current_app.config['DATABASE']
+    photos.save(d, 'r', jpeg(), path, position=0)
+    photos.save_video(d, 'r', mp4(), path, caption='The drop', position=1)
+    photos.save(d, 'r', jpeg(), path, position=2)
+    d.commit()
+    return [r['id'] for r in photos.for_activity(d, 'r')]
+
+
+def _got(phone, method, path, **kw):                    # noqa: F811
+    r = getattr(phone, method)('/api/v1/activities/r' + path, headers=phone.H, **kw)
+    assert r.status_code == 200, r.get_json()
+    return r.get_json()['photos']
+
+
+def test_only_an_app_that_asks_gets_the_videos(phone):  # noqa: F811
+    with phone.app_.app_context():
+        p1, v1, p2 = _three(phone)
+        assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 21
+        old = _got(phone, 'get', '')
+        assert [p['id'] for p in old] == [p1, p2] and all(p['thumb_url'] for p in old)
+        new = _got(phone, 'get', '?videos=1')
+        assert [(p['id'], p['video']) for p in new] == [(p1, False), (v1, True), (p2, False)]
+        assert new[1]['thumb_url'] is None and new[1]['url'].endswith('.mp4') and new[1]['caption'] == 'The drop'
+
+
+def test_an_older_apps_order_and_a_newer_ones(phone):   # noqa: F811
+    with phone.app_.app_context():
+        p1, v1, p2 = _three(phone)
+        assert [p['id'] for p in _got(phone, 'post', '/photos/order', json={'ids': [p2, p1]})] == [p2, p1]
+        assert [p['id'] for p in _got(phone, 'get', '?videos=1')] == [p2, v1, p1]
+        assert [p['id'] for p in _got(phone, 'post', '/photos/order?videos=1', json={'ids': [v1, p1, p2]})] == [v1, p1, p2]
+        assert [p['id'] for p in _got(phone, 'get', '')] == [p1, p2]
+
+
+def test_the_app_captions_places_and_deletes_a_video(phone):        # noqa: F811
+    with phone.app_.app_context():
+        p1, v1, p2 = _three(phone)
+        v = _got(phone, 'patch', f'/photos/{v1}?videos=1', json={'caption': 'Bigger drop'})[1]
+        assert v['id'] == v1 and v['caption'] == 'Bigger drop'
+        v = _got(phone, 'patch', f'/photos/{v1}?videos=1', json={'lat': 51.7, 'lng': -3.4})[1]
+        assert (v['lat'], v['lng'], v['placed_by']) == (51.7, -3.4, 'manual')
+        assert [p['id'] for p in _got(phone, 'delete', f'/photos/{v1}?videos=1')] == [p1, p2]
+
+
+def test_a_video_is_streamed_with_the_token(phone):     # noqa: F811
+    with phone.app_.app_context():
+        _three(phone)
+        url = _got(phone, 'get', '?videos=1')[1]['url']
+        whole = phone.get(url, headers=phone.H)
+        part = phone.get(url, headers={**phone.H, 'Range': 'bytes=10-19'})
+        assert whole.status_code == 200 and whole.mimetype == 'video/mp4' and whole.headers['Accept-Ranges'] == 'bytes'
+        assert part.status_code == 206 and part.data == whole.data[10:20]
+        assert part.headers['Content-Range'] == f'bytes 10-19/{len(whole.data)}'
+        assert phone.get(url, headers={'Range': 'bytes=10-19'}).status_code == 401
 
 
 def test_video_file_names_are_served_and_backed_up():

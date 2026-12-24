@@ -373,7 +373,7 @@ def reorder(db, activity_id, ids):
     if sorted(ids) != sorted(r[0] for r in rows):
         if sorted(ids) != sorted(r[0] for r in rows if not is_video(r[1])):
             raise ValueError("ids must list every photo of the activity exactly once")
-        given = iter(ids)                               # the photos only (the app doesn't show videos): the videos keep their places
+        given = iter(ids)                               # the photos only (an app that doesn't show videos): the videos keep their places
         ids = [r[0] if is_video(r[1]) else next(given) for r in rows]
     db.executemany('UPDATE ActivityPhoto SET position=? WHERE id=?', list(enumerate(ids)))
 
