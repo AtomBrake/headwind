@@ -139,7 +139,7 @@ struct WidgetStore: Sendable {
 
     /// Whether this version of the app has been opened: until it has, a phone paired before looks unpaired to the widgets
     /// (KeychainPairingStore.load moves the pairing).
-    var isOpened: Bool { url("opened").map { FileManager.default.fileExists(atPath: $0.path()) } ?? false }
+    var isOpened: Bool { url("opened").map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? false }
     func markOpened() { if !isOpened { write([true], as: "opened") } }
 
     func clear() {
