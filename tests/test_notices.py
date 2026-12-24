@@ -75,6 +75,42 @@ def test_every_kind_in_order_from_the_frames_one_statement(client, every, statem
     assert _list(client) == [('news', False), ('check:uplift', False), ('leftover', False), ('update', False), ('startup', False)]
 
 
+def test_gear_that_is_due(client, app, statements):  # noqa: F811
+    from services import gear, kit
+    with app.app_context():
+        db = database.get_db()
+        bike = gear.create_bike(db, 1, 'R<b>x')
+        part = gear.add_part(db, bike, 'chain', name='Chain', installed_on='2026-01-01', replace_m=100_000, initial_meters=200_000)
+        db.commit()
+    text = lambda url: ' '.join(re.sub(r'<[^>]+>', ' ', client.get(url).get_data(as_text=True)).split())      # noqa: E731
+    assert _bar(client) == ['gear'] and 'Chain on R&lt;b&gt;x needs replacing. Open Gear' in text('/settings/')
+    statements.clear()
+    assert _bar(client) == ['gear']                                               # kept now: from the frame's one statement
+    assert not [s for s in statements if ('GearDue' in s or 'FROM Part' in s) and 'AS startupUnseen' not in s]
+    assert _bar(client, '/gear/') == [] and _list(client) == [('gear', False)]
+    assert 'Gear needs attention' not in client.get('/dashboard').get_data(as_text=True)
+    _not_now(client, 'gear', 1)
+    assert _bar(client) == [] and _list(client) == [('gear', True)]
+    with app.app_context():
+        db = database.get_db()
+        for i in range(4):
+            kit.create(db, 1, f'Shoes {i}', start_meters=900_000, replace_m=700_000)
+        db.commit()
+    assert _bar(client) == ['gear']                                               # more than when it was put away
+    assert '5 pieces of gear need attention. Shoes 0 (replace), Shoes 1 (replace), Shoes 2 (replace), Shoes 3 (replace) and 1 more.' in text('/dashboard')
+    with app.app_context():
+        features.save(database.get_db(), 1, ['maintenance'])
+        database.get_db().commit()
+    assert _bar(client) == [] and _list(client) == []
+    with app.app_context():
+        db = database.get_db()
+        features.save(db, 1, [])
+        db.execute('DELETE FROM Kit')
+        gear.log_service(db, bike, 'replaced', part_id=part)
+        db.commit()
+    assert _bar(client) == [] and _dismissed(app) == {}
+
+
 def test_nothing_waiting_is_no_bar_and_the_bar_never_refreshes(client, app, monkeypatch):  # noqa: F811
     assert _bar(client) == [] and _list(client) == []
     called = []
