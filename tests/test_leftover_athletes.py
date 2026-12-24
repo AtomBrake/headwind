@@ -147,6 +147,7 @@ def _no_arg_pages(app):
     return sorted(set(out))
 
 
+@pytest.mark.guard
 def test_the_leftover_is_on_no_page_but_their_own_and_the_notice(client, monkeypatch):
     # /settings/version-check asks GitHub, which refuses a busy CI runner (403, rate limit): one old release, without asking
     monkeypatch.setattr('services.update_check._json', lambda get, url, **params: [{'tag_name': 'v0.1.0-beta', 'html_url': url}])

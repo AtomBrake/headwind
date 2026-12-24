@@ -332,7 +332,8 @@ def test_the_runs_offer_a_segment_and_one_made_names_them(client, app):
         segments.rescan_activity(db, 'park')
         db.commit()
     page = client.get('/activities/park').get_data(as_text=True)
-    assert page.count(f'href="/segments/{sid}">Back down</a>') == 3 and 'segmentFromRun(' not in page
+    runs = page.split('data-sort-name="upliftRuns"')[1].split('</table>')[0]         # the segment table further down links to it too
+    assert runs.count(f'href="/segments/{sid}">Back down</a>') == 3 and 'segmentFromRun(' not in page
 
 
 def test_many_are_counted_as_uplift_days_from_a_list_and_back(client, app):
