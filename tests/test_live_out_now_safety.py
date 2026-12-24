@@ -221,7 +221,7 @@ def test_the_web_settings_tick_and_time(phone):
         s['logged_in'], s['av'] = True, av
     assert web.post('/settings/contacts', data={'name': 'Sam', 'email': 'sam@example.com', 'safetyAlerts': '1'}).status_code == 302
     assert web.post('/settings/contacts/safety', data={'minutes': '45'}).status_code == 302
-    page = web.get('/settings/').get_data(as_text=True)
+    page = web.get('/settings/sharing').get_data(as_text=True)
     assert 'name="safetyAlerts" value="1" checked' in page and '<option value="45" selected>45 minutes</option>' in page
     with phone.app_.app_context():
         d = database.get_db()

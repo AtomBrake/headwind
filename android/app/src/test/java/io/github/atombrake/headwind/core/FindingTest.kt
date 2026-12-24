@@ -57,17 +57,51 @@ class FindingTest {
         try {
             val one = Finding.Climb(912.0, 601.0, 608.0, "recorded", listOf(Finding.Stretch(7900.0, 9100.0, 301.5, 600.0)))
             assertEquals(
-                "The recording leaves the ground from 7.9 to 9.1 km (up to 302 m above it). Replacing only that stretch with the ground's " +
-                    "heights, and keeping the rest as recorded, makes the climb about 608 m.",
+                "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). " +
+                    "Replacing only that stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 608 m.",
                 FindingWords.stretches(one, Units("metric")),
             )
+            val named = FindingWords.stretches(one, Units("metric"), listOf(Finding.Place("7.9 to 9.2 km", 7900.0, 9150.0)))!!     // as its button says
+            assertTrue(named, named.startsWith("The recording leaves the ground from 7.9 to 9.2 km (302 m too high"))
             val two = one.copy(stretches = listOf(Finding.Stretch(0.0, 400.0, -120.0), Finding.Stretch(7900.0, 9100.0, 301.5)))
             val words = FindingWords.stretches(two, Units("imperial"))!!
-            assertTrue(words, words.startsWith("The recording leaves the ground from 0.0 to 0.2 mi (up to 394 ft below it) and from 4.9 to 5.7 mi"))
+            assertTrue(words, words.startsWith("The recording leaves the ground from 0.0 to 0.2 mi (394 ft too low at most, against the recording around it) and from 4.9 to 5.7 mi"))
             assertTrue(words.contains("Replacing only those stretches"))
             assertNull(FindingWords.stretches(Finding.Climb(null, 601.0, null, "recorded"), Units("metric")))
         } finally {
             Locale.setDefault(before)
         }
+    }
+
+    @Test fun theLiftsPlacesAndChanges() {
+        val d = decode<ActivityDetail>("""{"id": "u", "findings": [{"kind": "uplift", "waiting": true, "title": "This looks like an uplift day",
+            "answers": [{"id": "uplift", "label": "Count it as an uplift day", "input": {"type": "lifts", "options": [{"t0": 522, "t1": 980, "gain_m": 240.4, "ticked": true}]}}],
+            "uplift": {"snow": false, "climbs": [{"t0": 522, "t1": 980, "gain_m": 240.4, "secs": 370, "vam": 2300, "why": "fast", "lift": true}]},
+            "show": [{"label": "+8:42", "from_d": 941, "to_d": 1380, "line": [[51.1, -3.2], [51.2, -3.2]]}]}],
+            "changes": [{"id": 4, "kind": "distance", "what": "Distance taken from the GPS", "figures": [{"column": "distance", "label": "Distance",
+              "before": "43.9 km", "after": "34.2 km"}], "note": "Done automatically", "undone": false, "can_undo": true, "blocked_by": null}]}""")
+        val f = d.findings!!.single()
+        val lift = f.answers.single().input!!.options!!.single()
+        assertEquals("+8:42 · 240 m up in 6:10", FindingWords.lift(lift, f.uplift!!.climbs.single(), Units("metric")))
+        assertEquals("faster up than anyone rides", FindingWords.why(f.uplift.climbs.single().why, snow = false))
+        assertEquals(941.0, f.show!!.single().fromD, 0.0)
+        assertTrue(d.changes!!.single().canUndo && d.changes.single().figures.single().after == "34.2 km")
+    }
+
+    @Test fun theShadedPartOfAChart() {
+        val points = (0..100).map { ActivityDetail.Point(it * 10.0, 1.0) }
+        fun span(from: Double, to: Double) = ChartSpan.of(Finding.Place("", from, to), points)
+        assertEquals(0.2f to 0.4f, span(200.0, 400.0))
+        assertEquals(0f, span(0.0, 0.0)!!.first, 1e-6f)          // one reading: wide enough to see, and inside the chart
+        assertEquals(1f, span(900.0, 2000.0)!!.second, 0f)
+        assertNull(span(1200.0, 1300.0))
+    }
+
+    @Test fun theToCheckList() {
+        val page = decode<ToCheckPage>("""{"total": 2, "offset": 0, "counts": [{"kind": "climb", "n": 2, "text": "2 activities"}],
+            "items": [{"id": "s", "name": "Spiky", "sport": "Ride", "date": "2021-04-18T12:00:00", "distance_m": 30000,
+              "findings": [{"kind": "climb", "title": "This climb looks wrong", "says": null}]}]}""")
+        assertEquals("Spiky", page.items.single().activity.title)
+        assertEquals(2, page.counts.single().n)
     }
 }

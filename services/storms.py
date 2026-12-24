@@ -6,7 +6,7 @@ confirms it.
 
 NAMED_STORMS is the starting list, copied from the Met Office's season pages, 2015/16 to the time of the release: a new install has it, an older one
 gets any it lacks at its next start (ensure_schema), and the tests read it. After that the list keeps itself current: every week (the loop in
-app.py, or Check now on the Tasks page) check() reads the Met Office's UK Storm Centre page, whose table has this season's storms, adds the new ones
+app.py, or Check now on Settings → Status and logs) check() reads the Met Office's UK Storm Centre page, whose table has this season's storms, adds the new ones
 and corrects any whose days changed. A check that can't fetch or read the page changes nothing.
 """
 import logging
@@ -203,7 +203,7 @@ SOURCE = 'https://weather.metoffice.gov.uk/warnings-and-advice/uk-storm-centre'
 USER_AGENT = 'Headwind (self-hosted activity app)'
 EVERY = timedelta(days=7)
 RETRY = timedelta(days=1)                       # after a failed check
-WAKE = jobs.Wake('storm_check')                 # the Tasks page's Check now (routes/tasks.run_now) wakes the loop in app.py
+WAKE = jobs.Wake('storm_check')                 # the Status and logs page's Check now (routes/tasks.run_now) wakes the loop in app.py
 
 
 class CheckFailed(Exception):
@@ -416,7 +416,7 @@ def _storms_text(storms):
 
 
 def describe(res, db):
-    """What a check did, in a line, for the Tasks page."""
+    """What a check did, in a line, for Settings → Status and logs."""
     parts = []
     if res['added']:
         parts.append('Added ' + _storms_text(res['added']))
@@ -436,7 +436,7 @@ def describe(res, db):
 
 
 def state(db):
-    """The last check, for the Tasks page: {checkedAt, result, error, count, latest}."""
+    """The last check, for Settings → Status and logs: {checkedAt, result, error, count, latest}."""
     r = db.execute('SELECT checkedAt, result, error FROM StormCheck WHERE id=1').fetchone()
     storms = named(db)
     return {'checkedAt': r['checkedAt'] if r else None, 'result': r['result'] if r else None, 'error': r['error'] if r else None,
@@ -454,7 +454,7 @@ def due(db, now=None):
 
 
 def run_check(db, rider_id, fetch=None, today=None):
-    """check(), logged on the Tasks page and kept in StormCheck. Never raises: a check that fails keeps the list and says why. Returns check's
+    """check(), logged on Settings → Status and logs and kept in StormCheck. Never raises: a check that fails keeps the list and says why. Returns check's
     answer, or None when it failed."""
     from services import tasks
     task_id = tasks.start(db, 'storm_check', 'Named storms from the Met Office')

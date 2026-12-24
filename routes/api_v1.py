@@ -3,7 +3,7 @@
   GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes and kit for the app's pickers, and
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
-                            and features_off: what's turned off in Settings → Features (services/features.py), e.g. ["nutrition"]
+                            and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"]
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json)
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
@@ -54,6 +54,15 @@
                             Replies {id, elev_m, findings}, id the one it is kept under now (a date set may find it a copy of another);
                             409 {error} when it isn't waiting for that answer, as the web page's buttons (api 9; services/checks.answer,
                             which every kind of check moved onto it answers through)
+                            A finding waiting has show, what the web page's Show on the map picks out: [{label, from_d, to_d, line}], from_d
+                            and to_d on the charts (series' d), line the track there ([] with no GPS): a climb's stretches, a top speed's or
+                            heart rate's readings, an uplift day's climbs in order (services/phone_checks.add_places). The detail's changes
+                            are its history, newest first: [{id, kind, what, figures: [{column, label, before, after}] in words, by_athlete,
+                            at, note, undone, can_undo, blocked_by}] ([] for a friend's) (api 17)
+  POST /api/v1/activities/<id>/changes/<change>/undo   undo one of those, replying as an answer does; 409 {error} when it can't be (api 17)
+  GET  /api/v1/findings    the To check list, ?status=open (or fixed, auto, kept) &kind=&offset=&limit=: {total, offset, counts: [{kind, n,
+                            text}] waiting by kind, items: [an activity's id, name, sport, date and figures, and findings: [{kind, title,
+                            says}]]}, newest first; limit=0 for the counts alone (services/phone_checks.listed, api 17)
                             The detail's with is who it was done with, found from the tracks (services/together.py), longest together
                             first: [{activity_id, rider_id, rider, own, shared_s, shared_m, text}], own true for the phone's athlete
                             (on a friend's activity), text "Together for 1 h 10 of 2 h 05" when only part of it was, else null; each
@@ -88,6 +97,13 @@
                             DELETE /api/v1/live/share {recording} stops it (services/live_share.py). A new link is emailed to the
                             rider's contacts: GET /api/v1/live/share?recording= says to whom and how it went
   GET  /api/v1/contacts    the people live links are emailed to (services/contacts.py); POST adds one, PATCH/DELETE /api/v1/contacts/<id>
+  GET  /api/v1/notices     what's waiting for the athlete and what has happened (services/notices.for_phone), as the web dashboard's list and its
+                            News page: {count: how many aren't put away, notices: [{key ('check:uplift', 'gear', 'update', ...), level ('broken',
+                            'person', 'news', 'todo' or 'info'), text, hint, count, hidden: put away, action: {url: a path here, or a whole
+                            address with external true, label, external}, away: {label: 'Not now' or 'Dismiss', mark}}], most urgent first,
+                            news: [{id, kind ('goal', 'challenge' or 'race'), title, body, at (UTC), seen}], 90 days, newest first} (api 16)
+  POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
+  POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode> ...) accept the same token.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
@@ -132,7 +148,10 @@ def ping():
     # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
     # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
     # 15: POST /activities/known takes no_track, and an upload with a track adds it to the activity its client_id was stored as without one.
-    return jsonify({'ok': True, 'api': 15,
+    # 16: GET /notices, POST /notices/away and POST /news/<id>/open.
+    # 17: GET /findings, changes in /activities/<id> and POST /activities/<id>/changes/<change>/undo, and a finding's show.
+    # 18: gear= and with= on GET /activities, with gear_choices and with_choices on its first page.
+    return jsonify({'ok': True, 'api': 18,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -140,7 +159,7 @@ def ping():
                     'server_time': tz.now().isoformat(timespec='seconds'), 'bikes': _bikes(r['id']) if r else [],
                     'kit': _kit(r['id']) if r else [],
                     'server_url': external_url.https() or None,         # the outside address: an app that paired on another can offer to move
-                    # what's turned off in Settings → Features for this rider, parts of an upper switch that's off included
+                    # what's turned off in Settings → Features and sports for this rider, parts of an upper switch that's off included
                     # (services/features.off); no key (an older server) means everything is on
                     'features_off': sorted(features.off(r['id'])) if r else []})
 
@@ -309,6 +328,37 @@ def goals_list():
         'goals': [_goal_json(g, history=True) for g in _goals_of(rider['id'])] if features.on('goals') else None,
         'challenges': [_challenge_json(c, standings=True) for c in _challenges_of(rider['id'])] if features.on('challenges') else None,
     })
+
+
+@bp.route('/notices')
+def notices_list():
+    """What's waiting and the news, in the web's words and order (services/notices.for_phone)."""
+    from services import notices
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    return jsonify(notices.for_phone(get_db(), rider['id']))
+
+
+@bp.route('/notices/away', methods=['POST'])
+def notice_away():
+    """Not now or Dismiss, with the key and mark the list gave; replies with the list as it is after."""
+    from services import notices
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        notices.put_away_from_phone(get_db(), str(body.get('key') or ''), str(body.get('mark') or ''))
+    except ValueError:
+        return jsonify({'error': 'key and mark are what GET /api/v1/notices gave'}), 400
+    return notices_list()
+
+
+@bp.route('/news/<int:nid>/open', methods=['POST'])
+def news_open(nid):
+    """An item opened: seen, as by its link on the web (routes/news.open_item)."""
+    from services import news
+    page = news.open_item(get_db(), nid)
+    return jsonify({'url': page}) if page else (jsonify({'error': 'no such news'}), 404)
 
 
 def _labelled(w):
@@ -811,13 +861,15 @@ def activity_detail(rid):
         except Exception:
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
+    from services import phone_checks
+    found = [] if friend else phone_checks.add_places(_findings(r['id'], rider['id'], inputs=request.args.get('inputs') == '1'), streams, _downsample)
 
     def series(key):
         vals = (streams.get(key) or {}).get('data') or []
         if len(vals) < 5:
             return None
         idx = list(range(len(vals)))
-        keep = _downsample(idx, 150)
+        keep = sorted({*_downsample(idx, 150), *(i for i in phone_checks.spike_points(found, key) if i < len(vals))})
         return [{'d': round(dist[i]) if i < len(dist) else i, 'v': round(vals[i], 2)} for i in keep]
 
     def num(k, nd=None):
@@ -855,7 +907,7 @@ def activity_detail(rid):
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _photo_list(r['id']),
-        'findings': [] if friend else _findings(r['id'], rider['id'], inputs=request.args.get('inputs') == '1'),
+        'findings': found, 'changes': [] if friend else phone_checks.changes(get_db(), r['id']),
         'with': _with(r, everyone),
         'track_colour': _colour_name(whose.colour_of(r['riderId'], everyone)),
         **_segments_json(r, coords),
@@ -940,6 +992,43 @@ def answer_finding(rid, kind, answer):
     row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [now]).fetchone()
     return jsonify({'id': str(now), 'elev_m': None if not row or row[0] is None else round(row[0]),
                     'findings': _findings(now, rider['id'], inputs=request.args.get('inputs') == '1')})
+
+
+@bp.route('/activities/<rid>/changes/<int:change_id>/undo', methods=['POST'])
+def undo_change(rid, change_id):
+    """Undo one of an activity's changes (services/checks.undo), as the web page's Changes card does (api 17). 404 for an activity that isn't the
+    rider's, 409 {error} when it can't be undone. Replies as an answer does: {id, elev_m, findings}."""
+    from services import checks
+    rider = whose.rider()
+    if not rider or not _own_activity(rid):
+        return jsonify({'error': 'not found'}), 404
+    db = get_db()
+    try:
+        checks.undo(db, rid, rider['id'], change_id)
+    except (checks.NotWaiting, ValueError) as exc:
+        db.rollback()
+        return jsonify({'error': str(exc)}), 409
+    row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [rid]).fetchone()
+    return jsonify({'id': str(rid), 'elev_m': None if not row or row[0] is None else round(row[0]),
+                    'findings': _findings(rid, rider['id'], inputs=request.args.get('inputs') == '1')})
+
+
+@bp.route('/findings')
+def findings_list():
+    """The To check list (services/phone_checks.listed, api 17): ?status=open (or fixed, auto, kept) &kind=&offset=0&limit=30, limit=0 for the
+    counts alone. 400 for a status, kind or paging that makes no sense."""
+    from services import phone_checks
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    try:
+        offset, limit = max(0, int(request.args.get('offset', 0))), min(100, max(0, int(request.args.get('limit', 30))))
+    except ValueError:
+        return jsonify({'error': 'bad paging'}), 400
+    try:
+        return jsonify(phone_checks.listed(get_db(), rider['id'], request.args.get('status') or 'open', request.args.get('kind') or None, offset, limit))
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
 
 
 @bp.route('/activities/<rid>/matched')

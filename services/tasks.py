@@ -1,16 +1,16 @@
-"""What Headwind does in the background, for the Tasks page (routes/tasks.py). Jobs record their runs in TaskLog: the start-up repairs (one row each
+"""What Headwind does in the background, for Settings → Status and logs (routes/tasks.py). Jobs record their runs in TaskLog: the start-up repairs (one row each
 time one changes something), the Garmin sync and friend sync (a row per run, 'running' until it finishes). The page combines that with the state
 the jobs already keep in Settings (Garmin history and weigh-ins, the Garmin sync's last error) and in memory (an import, the MQTT link).
 
 Each run is also written to the log, and its lines carry the run's log id (services/logs.py): the request's when a page started it, else t<row id>,
-kept in TaskLog.logId so the Tasks page can point at them.
+kept in TaskLog.logId so Settings → Status and logs can point at them.
 
 Never raises into the job it describes: a logging problem must not stop a sync."""
 import logging
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from services import logs
+from services import logs, settings_pages
 
 log = logging.getLogger(__name__)
 KEEP = 300          # rows kept; older ones are pruned
@@ -30,12 +30,12 @@ def ensure_schema(db):
         status     TEXT NOT NULL,               -- running | done | failed
         result     TEXT,                        -- one line: what it did
         error      TEXT,
-        seen       INTEGER DEFAULT 0            -- start-up repairs: shown in a notice until the Tasks page has been opened
+        seen       INTEGER DEFAULT 0            -- start-up repairs: shown in a notice until Settings → Status and logs has been opened
     )''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_tasklog_task ON TaskLog(task, id)')
     have = {r[1] for r in db.execute('PRAGMA table_info(TaskLog)')}
     for col, kind in (('logId', 'TEXT'),        # the log id its lines carry
-                      ('done', 'INTEGER'),      # a long run's progress (progress()): done of total, for the Tasks page's bar
+                      ('done', 'INTEGER'),      # a long run's progress (progress()): done of total, for the Status and logs page's bar
                       ('total', 'INTEGER')):
         if col not in have:
             db.execute(f'ALTER TABLE TaskLog ADD COLUMN {col} {kind}')
@@ -110,7 +110,7 @@ def start(db, task, label):
 
 
 def progress(db, row_id, done, total):
-    """How far a running row has got, for the Tasks page's progress bar. Does not commit: the job commits it with the work it describes."""
+    """How far a running row has got, for the Status and logs page's progress bar. Does not commit: the job commits it with the work it describes."""
     if row_id is None:
         return
     try:
@@ -143,7 +143,7 @@ def unseen_startup(db):
 
 
 def overview(db):
-    """Everything the Tasks page shows: {'jobs': [card dicts], 'startup': [rows], 'history': [rows]}. A card: name, state (running | waiting | done |
+    """Everything Settings → Status and logs shows: {'jobs': [card dicts], 'startup': [rows], 'history': [rows]}. A card: name, state (running | waiting | done |
     failed | off | idle), detail line, when, and the action it offers (None, or {'url', 'label'})."""
     s = db.execute('SELECT * FROM Settings WHERE id=1').fetchone()
     s = dict(s) if s else {}
@@ -168,10 +168,10 @@ def overview(db):
     # Garmin sync (health data every interval; rides too in 'full' mode)
     g = last(db, 'garmin_sync')
     if not garmin_on:
-        jobs.append(_card('Garmin sync', 'off', 'Garmin is not connected (Settings → Garmin Connect).'))
+        jobs.append(_card('Garmin sync', 'off', 'Garmin is not connected (Settings → Garmin).'))
     elif s.get('garminSignInNeeded'):
         jobs.append(_card('Garmin sync', 'failed', garmin.SIGN_IN_AGAIN + ' Syncs carry on once you have.', s['garminSignInNeeded'],
-                          {'url': '/settings#garmin', 'label': 'Sign in again'}))
+                          {'url': settings_pages.path('garmin'), 'label': 'Sign in again'}))
     else:
         state = 'running' if g and g['status'] == 'running' else ('failed' if s.get('garminLastError') else ('done' if s.get('garminLastOk') else 'idle'))
         detail = (f"Failing ({s.get('garminFailCount') or 1} in a row): {s['garminLastError']}. Retrying within half an hour." if state == 'failed'
@@ -198,7 +198,7 @@ def overview(db):
         if not garmin_on:
             continue
         if not s.get('garminHistoryFrom'):
-            jobs.append(_card(name, 'idle', 'Waiting for you to choose how much history to fetch (Settings → Garmin Connect).'))
+            jobs.append(_card(name, 'idle', 'Waiting for you to choose how much history to fetch (Settings → Garmin).'))
         elif s.get(done):
             jobs.append(_card(name, 'done', s.get(status) or 'Complete.'))
         elif s.get(retry) and s[retry] > now():
@@ -229,7 +229,7 @@ def overview(db):
             else:
                 jobs.append(_card('Home Assistant (MQTT)', 'done', 'Connected: sensors are published when anything changes, and every 5 minutes.'))
         except Exception:
-            log.debug('MQTT card on the Tasks page failed', exc_info=True)
+            log.debug('MQTT card on Settings → Status and logs failed', exc_info=True)
 
     # The activity type check started on the Activity types page (routes/garmin.py)
     c = last(db, 'sport_check')
@@ -261,7 +261,7 @@ def overview(db):
                               f"{wx['remaining']:,} activit{'y has' if wx['remaining'] == 1 else 'ies have'} no weather yet, or only its summary line. Each sync fills in a few; "
                               'this fetches them all.', wx['finishedAt'], {'url': '/tasks/run/weather', 'label': 'Fetch now'}))
     except Exception:
-        log.debug('Weather card on the Tasks page failed', exc_info=True)
+        log.debug('Weather card on Settings → Status and logs failed', exc_info=True)
 
     # Named storms (services/storms.py): the Met Office's list, checked every week by a loop of the worker's (app._storm_check)
     try:
@@ -282,7 +282,7 @@ def overview(db):
             jobs.append(_card('Named storms', 'idle', f"{known} The Met Office's list is checked every week, the first time a few minutes after Headwind starts.",
                               None, {'url': '/tasks/run/storms', 'label': 'Check now'}))
     except Exception:
-        log.debug('Named storms card on the Tasks page failed', exc_info=True)
+        log.debug('Named storms card on Settings → Status and logs failed', exc_info=True)
 
     # The update check (services/update_check.py): a newer Headwind on the release channel, asked every day by a loop of the worker's (app._update_check)
     try:
@@ -295,14 +295,14 @@ def overview(db):
         elif st['error']:
             jobs.append(_card('Update check', 'failed', f"{line} {'Tried again within six hours.' if not st['off'] else ''}".strip(), st['checkedAt'], now_))
         elif st['off']:
-            jobs.append(_card('Update check', 'off', f"{line} The daily check is off (Settings → This server).", st['checkedAt'], now_))
+            jobs.append(_card('Update check', 'off', f"{line} The daily check is off (Settings → Updates).", st['checkedAt'], now_))
         elif st['checkedAt']:
             jobs.append(_card('Update check', 'done', f"{line} Checked every day against the {st['channel']} channel on GitHub.", st['checkedAt'], now_))
         else:
             jobs.append(_card('Update check', 'idle', 'GitHub is asked for a newer version every day, the first time a few minutes after Headwind starts.',
                               None, now_))
     except Exception:
-        log.debug('Update check card on the Tasks page failed', exc_info=True)
+        log.debug('Update check card on Settings → Status and logs failed', exc_info=True)
 
     # An import started on the Import page, running or in the last day (routes/import_rides: a job the worker runs)
     try:
@@ -321,7 +321,7 @@ def overview(db):
                 jobs.append(_card('Import', 'done', f"{st.get('imported', 0)} imported, {st.get('skipped', 0)} skipped, {st.get('errors', 0)} errors.", None,
                                   {'url': '/import', 'label': 'Open'}))
     except Exception:
-        log.debug('Import card on the Tasks page failed', exc_info=True)
+        log.debug('Import card on Settings → Status and logs failed', exc_info=True)
 
     # Changes to many activities at once (services/bulk_jobs.py): those running or waiting, and the last one done in a day. The rest are in the history
     try:
@@ -336,7 +336,7 @@ def overview(db):
                 jobs.append(_card('Change to many activities', m['state'], f"{m['label']}: {m['text']}." if m['state'] == 'waiting' else m['text'],
                                   m['finishedAt']))
     except Exception:
-        log.debug('Cards of changes to many activities on the Tasks page failed', exc_info=True)
+        log.debug('Cards of changes to many activities on Settings → Status and logs failed', exc_info=True)
 
     # The auto-import folder (services/import_folder.py), when HEADWIND_IMPORT_DIR sets one: a loop of the worker's looks in it every minute
     try:
@@ -352,7 +352,7 @@ def overview(db):
                 jobs.append(_card('Auto-import folder', 'done' if f['lookedAt'] else 'idle', f"Watching {f['path']}. {said}", f['lookedAt'],
                                   {'url': '/import#folder', 'label': 'Open'}))
     except Exception:
-        log.debug('Auto-import folder card on the Tasks page failed', exc_info=True)
+        log.debug('Auto-import folder card on Settings → Status and logs failed', exc_info=True)
 
     # Files being made to download (services/downloads.py): a backup started on Settings, the copy for troubleshooting below
     from services import downloads

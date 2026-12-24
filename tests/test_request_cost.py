@@ -66,13 +66,8 @@ def test_a_page_pays_for_its_frame_with_one_statement(client, statements):
     client.get('/settings/')                    # the first request after start-up also checks a rider exists
     for url, most in (('/settings/', 18), ('/friends', 7)):        # 7 and 9 before (2026-11-01); /friends lists the riders a code can share,
         # and the link requests waiting for an answer (services/connect.waiting),
-        # /settings/ the sports a favourite can be (services/favourites.choices), the contacts live links are emailed to
-        # (services/contacts.listing) and how long stopped before their safety alert (contacts.safety_after_min, 2026-12-18), how the rider counts this week (services/periods.prefs), the zip of every activity being made
-        # (services/activity_export, 2026-12-17) and the original files and photos its boxes would add (activity_export.extras, 2026-12-18), how
-        # many original files are kept (services/originals.usage), the update check's last answer (services/update_check.state, 2026-12-19), the terrain squares' last download (routes/settings._terrain_state, 2026-12-19), the links shared
-        # (services/share_links.listing, 2026-12-23), the tokens for backup scripts (services/backup_tokens.listing, 2026-12-23), and the privacy zones, the start places
-        # to offer as one (services/privacy_zones.page) and the map keys for their map (templates/_maps.html); both read the background worker's jobs (a backup being made, a friend being synced), which every
-        # process can see
+        # /settings/ how each page's settings stand (services/settings_pages.states): the Settings row, its own counts and the update check's
+        # last answer, and what the frame reads
         statements.clear()
         assert client.get(url).status_code == 200
         # per connection only the settings that aren't kept in the database file (not journal_mode)
@@ -86,7 +81,7 @@ def test_a_page_pays_for_its_frame_with_one_statement(client, statements):
 def test_the_frame_still_follows_what_changes(app, client):
     page = client.get('/settings/').get_data(as_text=True)
     assert 'data-theme="auto"' in page
-    client.post('/settings/', data={'units': 'metric', 'appearance': 'dark'})
+    client.post('/settings/display', data={'units': 'metric', 'appearance': 'dark'})
     with app.app_context():
         db = database.get_db()
         tasks.record(db, 'startup:test', 'A repair', 'did a thing')
@@ -95,8 +90,8 @@ def test_the_frame_still_follows_what_changes(app, client):
         assert tasks.unseen_startup(db) == 1
     page = client.get('/settings/').get_data(as_text=True)
     assert 'data-theme="dark"' in page and '"system": "metric"' in page
-    assert 'Tasks <span class="nav-badge">1</span>' in page          # the repair nobody has looked at
-    client.get('/tasks')                                               # seen
+    assert '>1</span>\n      </a>' in page and 'nav-badge' in page          # the repair nobody has looked at
+    client.get('/settings/status')                                               # seen
     assert 'nav-badge' not in client.get('/settings/').get_data(as_text=True)
 
 

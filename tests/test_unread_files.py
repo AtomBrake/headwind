@@ -228,17 +228,17 @@ def test_a_file_still_unreadable_is_listed_and_kept_on_the_import_page(app, clie
         done = run(export(rows, files))
         assert done['imported'] == 2 and done['unread'] == [{'id': '9', 'name': 'Tour', 'file': 'activities/9.fit'}]
         assert done['noun'] == 'rides'
-    page = client.get('/import').get_data(as_text=True)
+    page = client.get('/import/review').get_data(as_text=True)
     assert "1 file couldn't be read" in page and 'activities/9.fit' in page and '/activities/9' in page
     files['activities/9.fit'] = fit_file(track())                    # a later Headwind reads it, or a better export: off the list
     with app.app_context():
         run(export(rows, files))
         assert reimport.problems(database.get_db()) == []
-    assert "couldn't be read" not in client.get('/import').get_data(as_text=True)
+    assert "couldn't be read" not in client.get('/import/review').get_data(as_text=True)
     with app.app_context():
         run(export(rows, {**files, 'activities/9.fit': b'junk'}))
     assert client.post('/import/problems/clear').status_code == 302
-    assert "couldn't be read" not in client.get('/import').get_data(as_text=True)
+    assert "couldn't be read" not in client.get('/import/review').get_data(as_text=True)
 
 
 def test_a_copy_set_aside_is_counted_apart_and_linked(app):

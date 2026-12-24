@@ -3,6 +3,12 @@
 {% block title %}Activities{% endblock %}
 {% block page_title %}Activities{% endblock %}
 
+{% block topbar_actions %}
+<a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.index') }}">Import</a>
+<a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.review') }}">To review</a>
+<a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.deleted') }}">Recently deleted</a>
+{% endblock %}
+
 {% block content %}
 {% set endpoint = 'dashboard.activities_page' %}{% include '_rider_buttons.html' %}
 

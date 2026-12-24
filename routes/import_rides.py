@@ -17,7 +17,7 @@ from database import get_db, query_db
 from services.parser import ACTIVITY_EXTENSIONS, parse_activity_file
 from services.limits import safe_gunzip, safe_zip_read, check_zip
 from services.sports import RIDES, canonical, label
-from services import bulk_jobs, jobs
+from services import bulk_jobs, jobs, settings_pages
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -27,37 +27,43 @@ bp = Blueprint('import_rides', __name__)
 
 @bp.route('/import')
 def index():
+    """Bringing activities in: an upload, the auto-import folder and the kept Strava export. What they find to decide is on To review."""
+    from services import import_folder, strava_export, whose
+    db = get_db()
+    return render_template('import.html', owner=whose.rider_id(), kept=strava_export.kept(db, current_app.config['DATABASE']),
+                           advice=strava_export.advice(db, current_app.config['DATABASE']), folder=import_folder.status(db))
+
+
+@bp.route('/import/review')
+def review():
+    """To review: what the imports, the Garmin check and the climb check found that waits for the athlete to decide."""
     from database import query_db
-    from services import reimport, strava_gear
-    from services import strava_export
-    from services import whose, elevation
-    from services import checks, garmin, garmin_changes, import_folder, recently_deleted, segment_choice, tasks
+    from services import checks, elevation, garmin, garmin_changes, recently_deleted, reimport, segment_choice, strava_gear, tasks, whose
     from services.sports import SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_NOUNS
-    binned = recently_deleted.listing(get_db())
-    owner = whose.rider_id()
-    terrain_setting = query_db('SELECT elevationCheckOptIn FROM Settings WHERE id=1', one=True)
-    terrain_opt_in = bool(terrain_setting and terrain_setting['elevationCheckOptIn'])
-    terrain_state = elevation.backfill_state(get_db(), owner) if owner is not None else {
-        'remaining': 0, 'review': 0, 'errors': 0, 'done': 0, 'failed': 0, 'running': False}
-    terrain_pending = elevation.pending(get_db(), owner) if owner is not None else []
-    bin_job = jobs.active(get_db(), recently_deleted.RESTORE_JOB)
-    bin_last = tasks.last(get_db(), recently_deleted.TASK)
-    choices = segment_choice.pending(get_db())
-    return render_template('import.html', bin_job=bin_job, bin_last=bin_last, owner=whose.rider_id(), changes=reimport.pending(get_db()), problems=reimport.problems(get_db()),
-                           binned=binned, bin_batches=recently_deleted.batches(binned), bin_days=recently_deleted.DAYS,
-                           garmin_changes=garmin_changes.pending(get_db()), garmin_check=tasks.last(get_db(), garmin_changes.TASK),
-                           garmin_missing=garmin_changes.not_here(get_db()), garmin_deleted=garmin_changes.not_here(get_db(), deleted=True),
-                           garmin_full=bool(query_db("SELECT 1 FROM Settings WHERE id=1 AND garminSyncMode='full'", one=True)),
-                           strava_pending=strava_gear.pending(get_db(), whose.rider_id()),
-                           to_check=checks.counts(get_db(), owner) if owner is not None else [], segment_choices=choices,
-                           segment_lines={q['id']: [o['polyline'] for o in q['options'].values()] for q in choices},
+    db, owner = get_db(), whose.rider_id()
+    s = query_db('SELECT elevationCheckOptIn, garminSyncMode, garminEmail, garminPassword FROM Settings WHERE id=1', one=True)
+    choices = segment_choice.pending(db)
+    return render_template('review.html', owner=owner, changes=reimport.pending(db), problems=reimport.problems(db), out_of_step=reimport.out_of_step(db),
+                           garmin_changes=garmin_changes.pending(db), garmin_check=tasks.last(db, garmin_changes.TASK),
+                           garmin_missing=garmin_changes.not_here(db), garmin_deleted=garmin_changes.not_here(db, deleted=True),
+                           garmin_full=bool(s and s['garminSyncMode'] == 'full'), garmin_on=garmin.connected(s), bin_days=recently_deleted.DAYS,
+                           strava_pending=strava_gear.pending(db, owner), to_check=checks.counts(db, owner) if owner is not None else [],
+                           segment_choices=choices, segment_lines={q['id']: [o['polyline'] for o in q['options'].values()] for q in choices},
                            segment_labels=SEGMENT_FAMILY_LABELS, segment_icons=SEGMENT_FAMILY_ICONS, segment_nouns=SEGMENT_FAMILY_NOUNS,
-                           kept=strava_export.kept(get_db(), current_app.config['DATABASE']),
-                           advice=strava_export.advice(get_db(), current_app.config['DATABASE']),
-                           out_of_step=reimport.out_of_step(get_db()),
-                           folder=import_folder.status(get_db()),
-                           garmin_on=garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)),
-                           terrain_opt_in=terrain_opt_in, terrain_state=terrain_state, terrain_pending=terrain_pending)
+                           terrain_opt_in=bool(s and s['elevationCheckOptIn']),
+                           terrain_state=elevation.backfill_state(db, owner) if owner is not None else {
+                               'remaining': 0, 'review': 0, 'errors': 0, 'done': 0, 'failed': 0, 'running': False},
+                           terrain_pending=elevation.pending(db, owner) if owner is not None else [])
+
+
+@bp.route('/import/deleted')
+def deleted():
+    """Recently deleted (services/recently_deleted.py): each bunch deleted together, to restore or delete now."""
+    from services import recently_deleted, tasks, whose
+    db = get_db()
+    binned = recently_deleted.listing(db)
+    return render_template('deleted.html', owner=whose.rider_id(), binned=binned, bin_batches=recently_deleted.batches(binned),
+                           bin_days=recently_deleted.DAYS, bin_job=jobs.active(db, recently_deleted.RESTORE_JOB), bin_last=tasks.last(db, recently_deleted.TASK))
 
 
 @bp.route('/import/elevation/check', methods=['POST'])
@@ -68,11 +74,11 @@ def check_elevations():
     setting = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
     if not setting or not setting['elevationCheckOptIn']:
         flash('Turn on Check climbs against the map in Settings first.', 'error')
-        return redirect(url_for('settings.index') + '#terrain-elevation')
+        return redirect(settings_pages.path('terrain-elevation'))
     rider_id = whose.rider_id()
     if rider_id is None:
         flash('There is no athlete to check yet.', 'error')
-        return redirect(url_for('import_rides.index'))
+        return redirect(url_for('import_rides.review'))
     state = elevation.backfill_state(db, rider_id)
     if state['quota_reached']:
         flash('That\'s as many as can be checked today. Try the rest tomorrow.', 'error')
@@ -82,7 +88,7 @@ def check_elevations():
         flash('Already checking.', 'success')
     else:
         flash('Every activity with a GPS track has been checked.', 'success')
-    return redirect(url_for('import_rides.index') + '#terrain-elevation')
+    return redirect(url_for('import_rides.review') + '#terrain-elevation')
 
 
 @bp.route('/import/elevation/answer', methods=['POST'])
@@ -90,7 +96,7 @@ def answer_elevations():
     """The same answer for the flagged climbs ticked on the card (services/elevation.answer_many): how=stretches, ground or keep, id=...
     for each. What was recorded is kept, so each can be put back on its own page."""
     from services import elevation, whose
-    back = redirect(url_for('import_rides.index') + '#terrain-elevation')
+    back = redirect(url_for('import_rides.review') + '#terrain-elevation')
     how = request.form.get('how')
     ids = [i.strip() for i in request.form.getlist('id') if i.strip()][:5000]
     rider_id = whose.rider_id()
@@ -99,7 +105,7 @@ def answer_elevations():
         return back
     label = {'stretches': 'Fixing where the recording left the ground on ', 'ground': "Using the ground's heights on ",
              'keep': 'Keeping what was recorded on '}[how] + bulk_jobs.n_text(len(set(ids)))
-    flash(*bulk_jobs.submit(get_db(), 'climb', {'ids': ids, 'rider': rider_id, 'how': how}, label, url_for('import_rides.index') + '#terrain-elevation'))
+    flash(*bulk_jobs.submit(get_db(), 'climb', {'ids': ids, 'rider': rider_id, 'how': how}, label, url_for('import_rides.review') + '#terrain-elevation'))
     return back
 
 
@@ -140,7 +146,7 @@ def deleted_resolve(act_id, choice):
             db.commit()
         else:
             abort(400)
-        return redirect(url_for('import_rides.index') + '#deleted')
+        return redirect(url_for('import_rides.deleted'))
     if choice == 'restore':
         kept = recently_deleted.restore(db, act_id)
         if kept:
@@ -159,12 +165,12 @@ def deleted_resolve(act_id, choice):
         db.commit()
     else:
         abort(400)
-    return redirect(url_for('import_rides.index') + '#deleted')
+    return redirect(url_for('import_rides.deleted'))
 
 
 @jobs.handler('bin_restore')
 def _restore_job(job):
-    """Restore all, for a bunch in Recently deleted (deleted_resolve). Its progress (done of total) is polled by the Import page."""
+    """Restore all, for a bunch in Recently deleted (deleted_resolve). Its progress (done of total) is polled by the Recently deleted page."""
     from services import recently_deleted, tasks
     db = get_db()
     ids = job['args']['ids']
@@ -182,7 +188,7 @@ def _restore_job(job):
 
 @bp.route('/import/deleted/restoring')
 def deleted_restoring():
-    """The Restore all under way, for the Import page to poll: {'state': 'running', 'progress': '12 of 400'}, or {'state': 'done'}."""
+    """The Restore all under way, for the Recently deleted page to poll: {'state': 'running', 'progress': '12 of 400'}, or {'state': 'done'}."""
     from services import recently_deleted
     job = jobs.active(get_db(), recently_deleted.RESTORE_JOB)
     if not job:
@@ -214,17 +220,17 @@ def segment_choice_resolve(which, choice):
         flash((f"{k:,} segment{'' if k == 1 else 's'} made" + (f' from {n:,} Strava segments' if n > 1 else '')
                + ': the activities along ' + ('it are' if k == 1 else 'them are') + ' being matched.') if k
               else f"{n:,} Strava segment{'' if n == 1 else 's'} left out.", 'success')
-    return redirect(url_for('import_rides.index') + '#segment-choice')
+    return redirect(url_for('import_rides.review') + '#segment-choice')
 
 
 @bp.route('/import/problems/clear', methods=['POST'])
 def clear_problems():
-    """Take the list of files the imports couldn't read off the Import page (the activities stay as they are)."""
+    """Take the list of files the imports couldn't read off To review (the activities stay as they are)."""
     from flask import redirect, url_for
     db = get_db()
     db.execute('DELETE FROM ImportProblem')
     db.commit()
-    return redirect(url_for('import_rides.index'))
+    return redirect(url_for('import_rides.review'))
 
 
 @bp.route('/import/changes/<path:ride_id>/<choice>', methods=['POST'])
@@ -240,7 +246,7 @@ def resolve_change(ride_id, choice):
     except ValueError as e:
         db.rollback()
         flash(str(e), 'error')
-        return redirect(url_for('import_rides.index'))
+        return redirect(url_for('import_rides.review'))
     db.commit()
     if changed:
         try:
@@ -252,7 +258,7 @@ def resolve_change(ride_id, choice):
     flash({'keep': f"Kept the saved version of {n} ride{'s' if n != 1 else ''}.",
            'replace': f"Updated {changed} ride{'s' if changed != 1 else ''} from the import.",
            'fill': f"Filled in missing data on {changed} ride{'s' if changed != 1 else ''}."}[choice], 'success')
-    return redirect(url_for('import_rides.index') + '#changes')
+    return redirect(url_for('import_rides.review') + '#changes')
 
 
 @bp.route('/import/upload', methods=['POST'])
@@ -826,7 +832,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
         if reimport.unchanged(db, seen_key, seen_fp):                # the same file and row, read before by the same code: nothing new in it
             unchanged += 1
             if db.execute('SELECT 1 FROM ImportChange WHERE activityId=?', [act_id]).fetchone():
-                changed += 1                            # its differences from last time still wait on the Import page
+                changed += 1                            # its differences from last time still wait on To review
             else:
                 skipped += 1
             extras(act_id, row)
@@ -871,7 +877,7 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
                 from services.parser import crop
                 act = crop(act, start_dt, csv_num('Elapsed Time (2)') or csv_num('Elapsed Time'), _strava_csv_distance_m(row))
             act['startDateLocal'] = start_dt.isoformat()
-        cropped = act.get('cropped', False)              # kept on the act: accepting it on the Import page takes Strava's 0 m climb as a figure
+        cropped = act.get('cropped', False)              # kept on the act: accepting it on To review takes Strava's 0 m climb as a figure
         if not already and not db.execute("SELECT 1 FROM ActivityDuplicate WHERE id=? AND status IN ('parked', 'discarded', 'deleted')",
                                           [act_id]).fetchone():
             _weather_first(act)                         # a new one, before its first write (below): the weather service is slow

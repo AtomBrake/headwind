@@ -328,7 +328,7 @@ class _Before:
 
 def fill(db, on_batch=None):
     """Compare every activity not yet compared, newest first, each pair once. Returns how many pairs were found. on_batch(done, total)
-    before each batch's commit (the Tasks page's progress). Commits."""
+    before each batch's commit (the Status and logs page's progress). Commits."""
     todo = _todo(db)
     order, pairs = {aid: n for n, aid in enumerate(todo)}, 0
     for i in range(0, len(todo), _BATCH):

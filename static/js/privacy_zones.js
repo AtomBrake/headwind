@@ -1,4 +1,4 @@
-// Settings → Sharing → Privacy zones (services/privacy_zones.py): a map of the zones, each drawn as the circle that's hidden (moved off its
+// Settings → Privacy and sharing → Privacy zones (services/privacy_zones.py): a map of the zones, each drawn as the circle that's hidden (moved off its
 // point, and larger, at random), and the place for a new one, picked with a click, pasted as "lat, lng", or one of the start places offered.
 (function () {
   var el = document.getElementById('privacyMap');

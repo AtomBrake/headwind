@@ -3,6 +3,9 @@ Markup uses var(--x); Chart.js, Leaflet and canvas take cssVar('--x') (templates
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.guard
 ROOT = Path(__file__).resolve().parent.parent
 FILES = sorted([*ROOT.glob('templates/**/*.html'), *ROOT.glob('static/js/*.js'), ROOT / 'static/css/gear.css'])
 

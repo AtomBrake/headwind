@@ -57,7 +57,7 @@ def test_the_page_says_what_changed_since(app, client, tmp_path):
 def test_switched_off_nothing_new_is_kept_and_the_kept_can_be_deleted(app, client, tmp_path):
     first = _single(app, tmp_path)
     assert client.post('/settings/originals', data={'keep': '0'}).status_code == 302
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/backup').get_data(as_text=True)
     assert 'Keep each new activity' in page and '1 kept now' in page and 'Delete the kept files' in page
     other = GPX.replace('2026-07-04', '2026-07-06')
     second = _single(app, tmp_path, other, 'other.gpx')
@@ -175,7 +175,7 @@ def test_settings_backup_box_is_passed_on(app, client, tmp_path, monkeypatch):
     _single(app, tmp_path)
     started = []
     monkeypatch.setattr('services.downloads.start', lambda *a, **k: started.append(a) or True)
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/backup').get_data(as_text=True)
     assert 'Include the original files' in page
     client.post('/settings/backup/export', data={'originals': '1'})
     client.post('/settings/backup/export', data={})

@@ -15,15 +15,18 @@ To add one, write a source here: a function under @source that is given the page
 - It's left out on the page its action opens, and on the endpoints in pages.
 
 Not now hides a notice from the bar until more are waiting than when it was pressed (NoticeDismissed); one that is BROKEN, for a day. The
-dashboard goes on listing it. A source with a rule of its own (the update, by version) gives notice() its own put_away."""
+dashboard goes on listing it. A source with a rule of its own (the update, by version) gives notice() its own put_away, and a line in PUT_AWAY
+for the phone apps, which get the same list from for_phone()."""
 import json
 import logging
 import sqlite3
 from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 
-from flask import request, session, url_for
+from flask import g, request, session, url_for
 from markupsafe import Markup
+
+from services import settings_pages
 
 log = logging.getLogger(__name__)
 
@@ -62,16 +65,16 @@ def notice(text, url, label, hint='', count=1, left=None, key=None, external=Fal
                        'garminPassword', COALESCE(garminPassword, '') <> '') FROM Settings WHERE id=1"""})
 def _garmin_sync(facts):
     """The Garmin sync failing over and over (app._garmin_heartbeat counts them, and one that works clears it). Not while signed out, when it
-    doesn't run and the count stays as it was. What went wrong is on the Tasks page."""
+    doesn't run and the count stays as it was. What went wrong is on Settings → Status and logs."""
     from services import garmin
     s = json.loads(facts['garminSync'] or '{}')
     if (s.get('fails') or 0) < GARMIN_FAILS or not garmin.connected(s):
         return None
     if s['signIn']:
-        return notice('Garmin sync has stopped: sign in again.', url_for('settings.index', _anchor='garmin'), 'Sign in again',
+        return notice('Garmin sync has stopped: sign in again.', settings_pages.path('garmin'), 'Sign in again',
                       hint="Garmin no longer accepts the saved sign-in. What's missing comes in once you have.")
-    return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'Open Tasks',
-                  hint='It tries again every half hour. The Tasks page says what went wrong.')
+    return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'See why',
+                  hint='It tries again every half hour. Settings → Status and logs says what went wrong.')
 
 
 def _checks_sql():
@@ -79,10 +82,10 @@ def _checks_sql():
     return checks.open_counts_sql(page_facts.OWNER_SQL)
 
 
-@source('check', TODO, sql={'openChecks': _checks_sql}, pages=('import_rides.index',))      # the Import page has a To check card
+@source('check', TODO, sql={'openChecks': _checks_sql}, pages=('import_rides.review',))      # To review has a To check card
 def _to_check(facts):
     """To check: a notice for each kind with something waiting (services/checks), from the counts as they are. Never checks.refresh, which can
-    write: the dashboard, the Import page and the lists do that."""
+    write: the dashboard, To review and the lists do that."""
     from services import checks
     out = []
     for c in checks.lines(json.loads(facts['openChecks'] or '{}'), facts['ownerId']):
@@ -198,7 +201,7 @@ def _strava_gear_sql():
     return strava_gear.pending_sql(page_facts.OWNER_SQL)
 
 
-@source('strava_gear', TODO, sql={'stravaGear': _strava_gear_sql}, feature='gear', pages=('gear.index', 'import_rides.index'))     # both say it too
+@source('strava_gear', TODO, sql={'stravaGear': _strava_gear_sql}, feature='gear', pages=('gear.index', 'import_rides.review'))     # both say it too
 def _strava_gear(facts):
     """Bikes a Strava export named that aren't matched to the athlete's yet (services/strava_gear.py)."""
     n = facts['stravaGear']
@@ -261,12 +264,12 @@ def _update(facts):
 
 @source('startup', INFO)
 def _startup(facts):
-    """Start-up repairs nobody has looked at yet (services/tasks.unseen_startup). Opening Tasks is seeing them; the demo has no Tasks page."""
+    """Start-up repairs nobody has looked at yet (services/tasks.unseen_startup). Opening Tasks is seeing them; the demo has no Status and logs page."""
     from services import demo
     n = facts['startupUnseen']
     if n and not demo.enabled():
         return notice(f"Headwind ran {n} start-up repair{'' if n == 1 else 's'} on your data after the update.", url_for('tasks.index'),
-                      'See what changed', count=n, hint='The Tasks page says what each one did.')
+                      'See what changed', count=n, hint='Settings → Status and logs says what each one did.')
 
 
 # ---------- reading them ----------
@@ -301,11 +304,16 @@ def _hidden(n, dismissed):
     return n['left'] <= kept
 
 
+def _signed_in():
+    """A web session, or a phone's token (device_auth.verify, on the phone API's paths only)."""
+    return bool(session.get('logged_in') or 'device_id' in g)
+
+
 def current():
     """Every notice there is for the owner, in order, each with its key, level, hidden (put away with Not now) and here (this is its own
     page). [] with nobody signed in, or before the tables are made."""
     from services import features, page_facts
-    facts = page_facts.get() if session.get('logged_in') else None
+    facts = page_facts.get() if _signed_in() else None
     if not facts or 'noticesDismissed' not in facts.keys():
         return []
     dismissed = json.loads(facts['noticesDismissed'] or '{}')
@@ -332,6 +340,65 @@ def bar():
     except Exception:
         log.warning('No notices bar', exc_info=True)
         return []
+
+
+def in_full(db, rider_id):
+    """current(), once the counts the bar can be behind on (the sport's and merged gear's) are brought up to date, which can write: for the
+    dashboard's list and the phone's."""
+    from services import checks, page_facts
+    before = db.total_changes
+    checks.refresh(db, rider_id)
+    if db.total_changes != before:
+        page_facts.forget()
+    return current()
+
+
+# ---------- the phone apps ----------
+
+def _plain(text):
+    """A notice's words without the web's markup."""
+    return text.striptags() if isinstance(text, Markup) else text
+
+
+def for_phone(db, rider_id):
+    """GET /api/v1/notices (routes/api_v1.py has its shape): the dashboard's list, and the News page's. mark is what the page's form for
+    putting it away would send back: how many were waiting, the version, or the newest item."""
+    from services import news
+    found = in_full(db, rider_id)
+    out = []
+    for n in found:
+        own = n['put_away']
+        out.append({'key': n['key'], 'level': n['level'], 'text': _plain(n['text']), 'hint': _plain(n['hint']), 'count': n['count'], 'hidden': n['hidden'],
+                    'action': n['action'],
+                    'away': {'label': own['label'] if own else 'Not now', 'mark': str(next(iter(own['fields'].values())) if own else n['left'])}})
+    return {'count': sum(not n['hidden'] for n in found), 'notices': out,
+            'news': [{'id': r['id'], 'kind': r['kind'], 'title': r['title'], 'body': r['body'], 'at': r['at'], 'seen': r['seenAt'] is not None}
+                     for r in news.listing(db)]}
+
+
+def _update_away(db, mark):
+    from services import update_check
+    update_check.dismiss(db, mark[:64])
+
+
+def _news_away(db, mark):
+    from services import news
+    news.dismiss(db, int(mark))
+
+
+PUT_AWAY = {'update': _update_away, 'news': _news_away}         # the sources with a put_away of their own
+
+
+def put_away_from_phone(db, key, mark):
+    """The phone's Not now or Dismiss: key, and the mark its list gave. Raises ValueError for a mark that isn't one."""
+    from services import page_facts
+    if not mark:
+        raise ValueError('no mark')
+    if key in PUT_AWAY:
+        PUT_AWAY[key](db, mark)
+    else:
+        put_away(db, key, int(mark))
+    page_facts.forget()
 
 
 # ---------- Not now ----------

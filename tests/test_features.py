@@ -62,7 +62,7 @@ def switch(client, *off, default=False):
     if default:
         data['default'] = '1'
     r = client.post('/settings/features', data=data)
-    assert r.status_code == 302 and r.headers['Location'].endswith('/settings#features')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/settings/features#features')
 
 
 def stored(app, rider_id=1):
@@ -75,6 +75,7 @@ def is_on(app, name, rider_id=1):
 
 # ── The table of endpoints ──────────────────────────────────────────────
 
+@pytest.mark.guard
 def test_every_endpoint_and_blueprint_named_is_real(app):
     endpoints = {r.endpoint for r in app.url_map.iter_rules()}
     blueprints = set(app.blueprints)
@@ -117,7 +118,7 @@ def test_each_rider_has_their_own_and_there_is_no_default_for_new_ones(app, clie
     switch(client, 'heatmap', 'coach', default=True)
     assert stored(app, 1) == {'heatmap', 'coach'}
     assert stored(app, 2) == frozenset()                # the default didn't move
-    assert 'start new athletes' not in client.get('/settings').get_data(as_text=True)
+    assert 'start new athletes' not in client.get('/settings/features').get_data(as_text=True)
 
 
 def test_a_deleted_riders_switches_go_with_them(app, client):
@@ -138,7 +139,7 @@ def test_health_overrides_its_four_without_changing_them(app, client):
     assert stored(app) == {'health', 'steps'}          # Nutrition, Weight and Recovery are still set on
     for name in ('nutrition', 'steps', 'weight', 'recovery'):
         assert not is_on(app, name)
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/features').get_data(as_text=True)
     assert 'id="featureParts-health"' in page and 'feature-parts is-dimmed' in page
     switch(client, 'steps')                            # Health back on: the same choices as before
     assert is_on(app, 'nutrition') and is_on(app, 'weight') and is_on(app, 'recovery') and not is_on(app, 'steps')
@@ -189,7 +190,7 @@ def test_its_pages_show_the_note_not_a_404(client, name, url):
     r = client.get(url)
     page = r.get_data(as_text=True)
     assert r.status_code == 403 and 'is turned off in Settings' in page and f'data-feature="{name}"' in page
-    assert 'href="/settings/#features"' in page
+    assert 'href="/settings/features#features"' in page
     switch(client)
     assert client.get(url).status_code == 200
 
@@ -204,7 +205,7 @@ def test_its_api_answers_with_a_clear_json_error(client):
     switch(client, 'nutrition')
     r = client.get('/nutrition/api/day/2026-11-20')
     assert r.status_code == 403
-    assert r.get_json() == {'error': 'Nutrition is turned off in Settings.', 'feature_off': 'nutrition', 'settings_url': '/settings#features'}
+    assert r.get_json() == {'error': 'Nutrition is turned off in Settings.', 'feature_off': 'nutrition', 'settings_url': '/settings/features#features'}
     r = client.post('/nutrition/api/water', json={'ml': 250})
     assert r.status_code == 403 and r.get_json()['feature_off'] == 'nutrition'
 

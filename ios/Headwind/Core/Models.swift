@@ -545,6 +545,8 @@ struct ActivityDetail: Decodable {
     var segmentRate: String?
     /// What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, nil from an older server.
     var findings: [Finding]?
+    /// Its history, newest first (api 17): what the checks changed and what you answered; nil from an older server.
+    var changes: [ActivityChange]?
     /// Who it was done with, longest together first (api 10): found from the tracks on the server (services/together.py). Nil from an older
     /// server.
     var with: [Companion]?
@@ -643,7 +645,8 @@ struct ActivityDetail: Decodable {
 
 /// Something checked on an activity, with the answers it allows (api 9): GET /api/v1/activities/<id>'s findings, answered at
 /// POST /api/v1/activities/<id>/findings/<kind>/<answer>. Every kind has the same title, text and answers, so FindingsCard shows one it doesn't
-/// know; a kind it knows adds its own part (`climb`). Only "climb" so far (services/elevation.finding): the climb checked against the map's.
+/// know; a kind it knows adds its own part: `climb` (services/elevation.finding, the climb checked against the map's) and `uplift`
+/// (services/checks/uplift.finding, the climbs a lift or van may have done).
 struct Finding: Decodable, Identifiable, Hashable {
     var kind: String
     /// A question waiting for an answer; false once answered in a way that can be undone.
@@ -653,7 +656,46 @@ struct Finding: Decodable, Identifiable, Hashable {
     var text: String?
     var answers: [Answer]
     var climb: Climb?
+    var uplift: Uplift?
+    /// Where it is, to pick out on the map and the charts (api 17): a climb's stretches, a spike's readings, an uplift day's climbs in order.
+    var show: [Place]?
     var id: String { kind }
+
+    /// `fromD` to `toD` on the charts (ActivityDetail.Point.d), `line` the track there: empty with no GPS.
+    struct Place: Decodable, Hashable {
+        var label: String
+        var fromD: Double
+        var toD: Double
+        var line: [[Double]]
+    }
+
+    /// What an answer takes (sent back as {"input": ...}): "lifts", the climbs to tick, or "datetime", a local date and time. The app asks for
+    /// those with no default with ?inputs=1 (api 13).
+    struct Input: Decodable, Hashable {
+        var type: String
+        var label: String?
+        var options: [Lift]?
+    }
+
+    struct Lift: Decodable, Hashable {
+        /// Seconds into the activity.
+        var t0: Double
+        var t1: Double
+        var gainM: Double?
+        var ticked: Bool?
+    }
+
+    struct Uplift: Decodable, Hashable {
+        var snow: Bool?
+        var climbs: [Climb]
+
+        struct Climb: Decodable, Hashable {
+            var t0: Double
+            var secs: Double?
+            /// "fast", "power", "resting", "no pedalling" or "no fix" for one that looks like a lift.
+            var why: String?
+        }
+    }
 
     struct Answer: Decodable, Identifiable, Hashable {
         /// The path's last part: for a climb "stretches", "ground", "keep" or "revert".
@@ -661,6 +703,7 @@ struct Finding: Decodable, Identifiable, Hashable {
         var label: String
         /// Asked before it's sent, when there's one.
         var confirm: String?
+        var input: Input?
     }
 
     struct Climb: Decodable, Hashable {
@@ -677,7 +720,7 @@ struct Finding: Decodable, Identifiable, Hashable {
         struct Stretch: Decodable, Hashable {
             var startM: Double
             var endM: Double
-            /// How far the recording strays from the ground there: above it when positive.
+            /// How far the recording is off there, against the recording around the stretch: too high when positive.
             var peakM: Double
             var extraM: Double?
         }
@@ -689,6 +732,93 @@ struct FindingReply: Decodable {
     var id: String
     var elevM: Double?
     var findings: [Finding]
+}
+
+/// An answer's body: {"input": ...} for one that takes an input, {} for the rest.
+struct FindingAnswerBody: Encodable, Hashable {
+    enum Input: Encodable, Hashable {
+        case lifts([Tick])
+        /// "2026-10-20T18:30", the wall clock where it happened.
+        case datetime(String)
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            switch self {
+            case .lifts(let ticks): try c.encode(ticks)
+            case .datetime(let when): try c.encode(when)
+            }
+        }
+    }
+
+    struct Tick: Encodable, Hashable {
+        var t0: Double
+        var t1: Double
+        var ticked: Bool
+    }
+
+    var input: Input?
+}
+
+/// One line of an activity's history (api 17, services/phone_checks.changes), in words ready to show.
+struct ActivityChange: Decodable, Identifiable, Hashable {
+    var id: Int
+    var kind: String
+    var what: String
+    var figures: [Figure]
+    /// "You chose this, 24 Oct 2026, 14:05", or "Done automatically, ...".
+    var note: String
+    var undone: Bool
+    var canUndo: Bool
+    /// The later change to undo first, when that's what is in the way.
+    var blockedBy: String?
+
+    struct Figure: Decodable, Hashable {
+        var column: String
+        var label: String
+        var before: String
+        var after: String
+    }
+}
+
+/// GET /api/v1/findings (api 17): the activities with something to check, newest first, a page at a time.
+struct ToCheckPage: Decodable {
+    var total: Int
+    /// What waits, by kind, whatever kind the page is of.
+    var counts: [Count]
+    var items: [Item]
+
+    struct Count: Decodable, Hashable, Identifiable {
+        var kind: String
+        var n: Int
+        var text: String
+        var id: String { kind }
+    }
+
+    struct Item: Decodable, Identifiable {
+        var id: String
+        var name: String?
+        var sport: String?
+        var label: String?
+        var group: String?
+        var date: String
+        var distanceM: Double?
+        var movingS: Double?
+        var elevM: Double?
+        var city: String?
+        var findings: [Found]
+
+        struct Found: Decodable, Hashable {
+            var kind: String
+            var title: String
+            /// What was found, in figures; nil when the title says it all.
+            var says: String?
+        }
+
+        var activity: ActivityItem {
+            ActivityItem(id: id, name: name, sport: sport, label: label, group: group, date: date, distanceM: distanceM, movingS: movingS,
+                         elevM: elevM, city: city)
+        }
+    }
 }
 
 /// GET /api/v1/activities/<id>/matched (api 8): the activity against the others on its route, as the web page's Same route card has it

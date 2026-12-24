@@ -1,4 +1,4 @@
-"""Feature switches: the parts of Headwind a rider can turn off in Settings → Features, so someone who only wants their activities isn't shown
+"""Feature switches: the parts of Headwind a rider can turn off in Settings → Features and sports, so someone who only wants their activities isn't shown
 the food diary, the gear maintenance or the AI coach. A switched-off feature leaves the sidebar and the dashboard, its pages show a "turned off
 in Settings" note (templates/feature_off.html), its endpoints answer with a JSON error, its background work stops and its Home Assistant
 entities are taken down. Its data is never deleted, so switching it back on brings everything back.
@@ -35,6 +35,8 @@ import logging
 from collections import namedtuple
 
 from flask import g, has_request_context, jsonify, render_template, request
+
+from services import settings_pages
 
 log = logging.getLogger(__name__)
 
@@ -287,7 +289,7 @@ def refusal(feature):
     error the app can show."""
     f = BY_KEY[feature]
     if _wants_json():
-        return jsonify(error=f'{f.label} is turned off in Settings.', feature_off=feature, settings_url='/settings#features'), 403
+        return jsonify(error=f'{f.label} is turned off in Settings.', feature_off=feature, settings_url=settings_pages.path('features')), 403
     return render_template('feature_off.html', off_feature=f), 403
 
 

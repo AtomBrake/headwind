@@ -804,7 +804,7 @@ def add_friend(name, url, token, rider_name):
 
 
 def start_sync(friend_id, name):
-    """Sync one friend in the background worker, shown on the Tasks page: a first sync can take minutes, longer than a request should hold one
+    """Sync one friend in the background worker, shown on Settings → Status and logs: a first sync can take minutes, longer than a request should hold one
     of the server's threads. False when a sync of them is already queued or running: the page waits for that one instead."""
     db = get_db()
     if friend_id in syncing_now(db):
@@ -834,7 +834,7 @@ def _sync_job(job):
 
 @jobs.handler('friends_autosync')
 def _autosync_job(job):
-    """Every friend in turn, every Settings.friendSyncInterval minutes (app._friends_autosync queues it), as one run on the Tasks page. Its
+    """Every friend in turn, every Settings.friendSyncInterval minutes (app._friends_autosync queues it), as one run on Settings → Status and logs. Its
     progress says which friend it's on and how each went, for the Friends page (syncing_now, sync_status)."""
     from services import tasks
     db = get_db()

@@ -24,6 +24,9 @@ struct ActivitiesView: View {
     @AppStorage("activities-whose") private var whose = ""
     /// nil until asked; empty when there are none, or the server is older than GET /api/v1/friends.
     @State private var friends: [FriendList.Friend]?
+    /// How many of your activities have something to check (ToCheckView); 0 from a server before GET /api/v1/findings.
+    @State private var toCheck = 0
+    @State private var showToCheck = false
 
     private static let pageSize = 30
 
@@ -111,6 +114,7 @@ struct ActivitiesView: View {
             }
         }
         .searchable(text: $query, prompt: "Name or place")
+        .sheet(isPresented: $showToCheck, onDismiss: { Task { await load(reset: true) } }) { ToCheckSheet() }
         .onChange(of: favourites) {
             // A favourite unpicked on the web since: back to every sport rather than a filter nothing shows as chosen
             if !filter.isEmpty, !Self.menuFilters.contains(filter), !favourites.contains(where: { Self.tag($0) == filter }) { filter = "" }
@@ -169,6 +173,7 @@ struct ActivitiesView: View {
     private var list: some View {
         List(selection: $selection) {
             if !favourites.isEmpty { favouritesRow }
+            if toCheck > 0, whose.isEmpty, query.isEmpty { ToCheckRow(count: toCheck) { showToCheck = true } }
             if let error, items.isEmpty {
                 ContentUnavailableView {
                     Label("Couldn't reach Headwind", systemImage: "wifi.exclamationmark")
@@ -220,6 +225,7 @@ struct ActivitiesView: View {
         guard !loading || reset else { return }
         loading = true
         defer { loading = false }
+        if reset { Task { toCheck = await ToCheckView.count(using: session) } }
         var q = [URLQueryItem(name: "offset", value: String(reset ? 0 : items.count)), URLQueryItem(name: "limit", value: String(Self.pageSize))]
         if let f = ActivityFilter.query(filter) { q.append(f) }
         if !query.isEmpty { q.append(URLQueryItem(name: "q", value: query)) }

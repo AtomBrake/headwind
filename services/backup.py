@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import zipfile
 from datetime import datetime
-from services import downloads
+from services import downloads, settings_pages
 from services import streams as _streams
 
 MAX_DB_BYTES = 2 * 1024 ** 3
@@ -69,7 +69,7 @@ def start(database, avatar_dir, key=None, originals=True, script=None):
     args = {'database': database, 'avatars': avatar_dir, 'key': key, 'originals': originals}
     if script is not None:
         args['script'] = script
-    return downloads.start(KIND, 'Backup', args, name, '/settings#backup', url_for('settings.backup_download', name=name),
+    return downloads.start(KIND, 'Backup', args, name, settings_pages.path('backup'), url_for('settings.backup_download', name=name),
                            notify=True if script is None else 'failed')
 
 

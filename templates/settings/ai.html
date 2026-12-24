@@ -1,0 +1,72 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- AI Provider -->
+<form method="POST" action="{{ url_for('settings.save_ai') }}" class="card" id="ai">
+  <div class="card-title">Provider</div>
+  <p class="hint m-0 mb-3">Writes the coaching notes on your activities.{% if feature('coach') %} What it says and when is on the
+    <a href="{{ url_for('ai_page.index') }}">AI Coach</a> page.{% endif %}</p>
+  <div class="ai-grid">
+    <div class="form-group">
+      <label>Provider</label>
+      <select name="aiProvider" id="providerSelect" data-change="updateProvider()">
+        <option value="openai" {% if not s or s.aiProvider == 'openai' %}selected{% endif %}>OpenAI</option>
+        <option value="claude" {% if s and s.aiProvider == 'claude' %}selected{% endif %}>Claude</option>
+        <option value="ollama" {% if s and s.aiProvider == 'ollama' %}selected{% endif %}>Ollama (local)</option>
+      </select>
+    </div>
+    <div id="openaiFields" style="display:contents;">
+      <div class="form-group">
+        <label>API Key</label>
+        <input type="password" name="openaiKey" value="" autocomplete="off"
+               placeholder="{{ 'Saved: leave blank to keep it' if s and s.openaiKey else 'sk-...' }}">
+      </div>
+      <div class="form-group">
+        <label>Model</label>
+        <select name="openaiModel">
+          {% for m in openai_models %}
+          <option value="{{ m }}" {% if s and s.openaiModel == m %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div id="claudeFields" style="display:none;">
+      <div class="form-group">
+        <label>API Key</label>
+        <input type="password" name="claudeKey" value="" autocomplete="off"
+               placeholder="{{ 'Saved: leave blank to keep it' if s and s.claudeKey else 'sk-ant-...' }}">
+      </div>
+      <div class="form-group">
+        <label>Model</label>
+        <select name="claudeModel">
+          {% for m in claude_models %}
+          <option value="{{ m }}" {% if s and s.claudeModel == m %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div id="ollamaFields" style="display:none; grid-column:2/-1; display:none;">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Ollama URL</label>
+          <input type="text" name="ollamaUrl"
+                 value="{{ s.ollamaUrl if s and s.ollamaUrl else 'http://localhost:11434' }}"
+                 placeholder="http://localhost:11434">
+        </div>
+        <div class="form-group">
+          <label>Model</label>
+          <input type="text" name="ollamaModel"
+                 value="{{ s.ollamaModel if s and s.ollamaModel else 'llama3.2' }}"
+                 placeholder="llama3.2">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-5" style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="button" class="btn btn-secondary" id="aiTestBtn" data-click="testSetting('ai', this)">Test AI</button>
+    <span id="aiTestStatus" class="text-sm" style="color:var(--text-muted);"></span>
+  </div>
+</form>
+{% endblock %}

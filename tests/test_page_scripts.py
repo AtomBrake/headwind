@@ -3,6 +3,9 @@ markup the scripts build, and every data-click= and the rest (static/js/actions.
 import pathlib
 import re
 
+import pytest
+
+pytestmark = pytest.mark.guard
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEMPLATES = sorted((ROOT / 'templates').rglob('*.html'))
 SCRIPTS = sorted((ROOT / 'static' / 'js').glob('*.js'))

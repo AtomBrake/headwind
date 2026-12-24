@@ -85,7 +85,7 @@ def test_every_response_carries_a_request_id_and_actions_are_logged(client):
     rid = r.headers['X-Request-Id']
     assert len(rid) == 8
     assert f'[{rid}] headwind.request: POST /tasks/run/history → 302' in _log_text()
-    assert client.get('/tasks').headers['X-Request-Id'] != rid
+    assert client.get('/settings/status').headers['X-Request-Id'] != rid
 
 
 def test_an_unhandled_error_is_logged_with_its_id_and_quoted_on_the_page(client):
@@ -159,7 +159,7 @@ def test_a_background_run_tags_its_lines_and_the_tasks_page_points_at_them(app, 
         assert db.execute('SELECT logId FROM TaskLog WHERE id=?', [row]).fetchone()[0] == f't{row}'
     text = _log_text()
     assert f'[t{row}] routes.friends: friend unreachable' in text and f'[t{row}] services.tasks: Friend sync failed: Bob: timed out' in text
-    assert f'log lines marked <code>[t{row}]</code>' in client.get('/tasks').get_data(as_text=True)
+    assert f'log lines marked <code>[t{row}]</code>' in client.get('/settings/status').get_data(as_text=True)
 
 
 def test_diagnostics_zip_has_the_logs_and_no_secrets(client):
@@ -216,10 +216,10 @@ def test_the_logs_card_links_the_activities_a_line_names(app, client):
 
 
 def test_the_tasks_page_and_error_page_link_to_the_lines(client):
-    html = client.get('/tasks').get_data(as_text=True)
+    html = client.get('/settings/status').get_data(as_text=True)
     assert 'id="logs"' in html and 'id="logList"' in html
     r = client.get('/boom')
-    assert f'/tasks?log={r.headers["X-Request-Id"]}#logs' in r.get_data(as_text=True)
+    assert f'/settings/status?log={r.headers["X-Request-Id"]}#logs' in r.get_data(as_text=True)
 
 
 def test_reading_json_lines_and_a_mixed_file():

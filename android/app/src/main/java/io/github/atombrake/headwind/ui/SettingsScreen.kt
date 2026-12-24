@@ -24,11 +24,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.atombrake.headwind.BuildConfig
+import io.github.atombrake.headwind.core.NoticeStore
 
 /** The iPhone's Settings (ios/Headwind/Settings/SettingsView.swift), so far its Server and About parts. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(notices: NoticeStore) {
     val session = LocalSession.current
     val context = LocalContext.current
     var confirmUnpair by remember { mutableStateOf(false) }
@@ -45,6 +46,7 @@ fun SettingsScreen() {
                     Text("Open Headwind in the browser")
                 }
             }
+            notices.list?.update?.let { UpdateRow(it, notices) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             TextButton(onClick = { confirmUnpair = true }, Modifier.padding(horizontal = 8.dp)) {
                 Text("Unpair this phone", color = MaterialTheme.colorScheme.error)

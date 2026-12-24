@@ -141,7 +141,7 @@ def test_import_page_lists_changes_and_applies_a_choice(tmp_path, monkeypatch):
     with c.session_transaction() as s:
         s['logged_in'] = True
         s['av'] = av
-    html = c.get('/import').get_data(as_text=True)
+    html = c.get('/import/review').get_data(as_text=True)
     assert '1 activity in the import differs from what' in html and 'Use the file' in html and 'from Strava export' in html
     assert 'Fill in gaps</button>' not in html                                      # nothing missing from the saved ride: not offered
     assert c.post('/import/changes/all/fill').status_code == 302
@@ -150,7 +150,7 @@ def test_import_page_lists_changes_and_applies_a_choice(tmp_path, monkeypatch):
     assert c.post('/import/changes/all/replace').status_code == 302
     with app.app_context():
         assert database.get_db().execute("SELECT distance FROM Activity").fetchone()[0] == 45959.5
-    assert 'id="changes"' not in c.get('/import').get_data(as_text=True)
+    assert 'id="changes"' not in c.get('/import/review').get_data(as_text=True)
 
 
 def test_fill_in_gaps_is_offered_only_for_what_the_saved_ride_lacks(db):

@@ -213,7 +213,7 @@ def site(tmp_path, monkeypatch):
 
 
 def _notice(c):
-    html = c.get('/settings/').get_data(as_text=True)
+    html = c.get('/settings/updates').get_data(as_text=True)
     return 'data-key="update"' in html, html
 
 

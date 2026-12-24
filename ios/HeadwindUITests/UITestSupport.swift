@@ -48,6 +48,18 @@ extension XCTestCase {
         return element
     }
 
+    /// Tap something on a scrolling screen once it's clear of the bars: a tap on what has only just come into view lands on the tab bar over it.
+    func tapInTheOpen(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 12) {
+        let height = app.frame.height
+        for _ in 0..<swipes {
+            let y = element.exists ? element.frame.midY : height
+            if y > height * 0.15 && y < height * 0.8 { break }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: y >= height * 0.8 ? 0.2 : 0.8)))
+        }
+        element.tap()
+    }
+
     func snapshot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

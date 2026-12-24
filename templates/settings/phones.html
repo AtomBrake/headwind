@@ -1,0 +1,55 @@
+{% extends 'settings/_page.html' %}
+
+{% block head %}
+<style>
+  .ph-form { display:flex; gap:0.5rem; flex-wrap:wrap; align-items:end; }
+  .ph-form .form-group { flex:1; min-width:180px; margin:0; }
+  .ph-form input { width:100%; font-size:16px; min-height:44px; }
+  .ph-row { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.6rem 0; border-top:1px solid var(--border); font-size:0.9rem; }
+  .ph-row small { color:var(--text-muted); display:block; }
+  .ph-stale { color:var(--warning); }
+  .ph-live { color:var(--success-text); font-size:0.8rem; margin-left:0.3rem; }
+  .ph-note { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; font-size:0.85rem; margin:0 0 0.6rem; }
+  #phResult { display:none; text-align:center; }
+  #phResult img { width:220px; height:220px; background:var(--white); padding:6px; border-radius:10px; }
+  #phResult code { display:block; word-break:break-all; font-size:0.72rem; background:var(--border); padding:0.5rem; border-radius:6px; margin-top:0.5rem; text-align:left; }
+</style>
+{% endblock %}
+{% block cards %}
+<div class="card" id="pair">
+  <div class="card-title">Pair a phone</div>
+  <div class="ph-form">
+    <div class="form-group"><label>Name</label><input id="phName" placeholder="e.g. iPhone" value="Phone"></div>
+    <div class="form-group"><label>Server address the phone will use</label>
+      {% if server_url %}<div style="padding:0.45rem 0;"><code>{{ server_url }}</code> <span class="text-sm"><a href="{{ settings_path('address') }}">Change in Settings</a></span></div>
+      {% else %}<div class="text-md" style="padding:0.45rem 0; color:var(--danger);">⚠ {% if other_url %}<code>{{ other_url }}</code> isn't https, and the app only pairs over https.{% else %}None set yet.{% endif %}
+        Set the https address you reach Headwind on from outside the house under <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</div>{% endif %}
+    </div>
+    <button class="btn btn-primary" id="phGo" style="min-height:44px" {% if not server_url %}disabled{% endif %}>Create token</button>
+  </div>
+  <p class="text-xs m-0 mt-2" style="color:var(--text-muted);">The token is shown once; lose it and just make a new one.</p>
+  <div id="phResult" class="mt-4">
+    <img id="phQr" alt="pairing QR code">
+    <p class="text-md m-0 mt-2">Scan this in the Headwind app — or paste the link:</p>
+    <code id="phLink"></code>
+  </div>
+</div>
+
+<div class="card" id="phones">
+  <div class="card-title">Paired phones</div>
+  {% if not devices %}<p class="text-md" style="color:var(--text-muted);">None yet.</p>{% endif %}
+  {% set stale = devices | selectattr('stale') | list %}
+  {% if stale %}
+  <div class="ph-note" id="phStale"><span>{{ stale | length }} token{{ 's have' if stale | length != 1 else ' has' }} not been used for over {{ stale_days }} days. A token works until it's revoked, so revoke the ones for phones you no longer use.</span>
+    <button class="btn btn-danger-quiet btn-sm" data-click="revokeStale({{ stale | length }})">Revoke {{ 'them' if stale | length != 1 else 'it' }}</button></div>
+  {% endif %}
+  {% for d in devices %}
+  <div class="ph-row"><div>{{ d.name }}{% if d.revokedAt %} <span style="color:var(--danger)">(revoked)</span>{% endif %}
+    <small>added {{ d.createdAt | fmt_date }} · {{ ('last used ' ~ (d.lastUsedAt | fmt_when)) if d.lastUsedAt else 'never used' }}{% if d.stale %} · <span class="ph-stale">unused for over {{ stale_days }} days</span>{% endif %}</small></div>
+    {% if not d.revokedAt %}<button class="btn btn-danger-quiet btn-sm" data-click="revoke({{ d.id }})">Revoke</button>{% endif %}</div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/phones.js') }}" data-stale-days="{{ stale_days }}"></script>
+{% endblock %}

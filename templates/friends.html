@@ -213,10 +213,10 @@
     A code works once, for 15 minutes, and is shown once: if it runs out or gets lost, make a new one from the list below.
   </p>
   <p class="hint fr-intro">
-    {% if outside_address %}Codes connect to <code>{{ outside_address }}</code>. <a href="{{ url_for('settings.index') }}#address">Change in Settings</a>
+    {% if outside_address %}Codes connect to <code>{{ outside_address }}</code>. <a href="{{ settings_path('address') }}">Change in Settings</a>
     {% else %}<span style="color:var(--danger);">No https outside address is set,</span> so codes use the address this browser used,
       <code>{{ share_address }}</code>. Set the one you reach Headwind on from outside the house under
-      <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a>.{% endif %}
+      <a href="{{ settings_path('address') }}">Settings → Address and login</a>.{% endif %}
   </p>
 
   <form id="token-form" class="fr-grid fr-token">
@@ -260,7 +260,7 @@
         If your friend is told it has been used and it wasn't by them, revoke it in the list below.</div>
       <div id="new-token-warn" class="flash flash-warning" hidden>
         That address only works on your home network, so your friend's Headwind won't reach it. Set the https address you reach Headwind on
-        from outside under <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a>, and make a new code.
+        from outside under <a href="{{ settings_path('address') }}">Settings → Address and login</a>, and make a new code.
       </div>
       <details id="new-token-old">
         <summary>Their Headwind says it isn't a friend code?</summary>

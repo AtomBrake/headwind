@@ -1,10 +1,10 @@
 """Device tokens for the phone app: one per paired phone, revocable, stored only as a SHA-256 hash (shown once at pairing).
 
 A phone can make one more for its Apple Watch (create_child), so the Watch can upload a ride itself when the phone isn't with it. The Watch's token
-names the phone's (parentId): it's listed under the phone on the Phones page, can be revoked on its own, and stops working when the phone's is revoked,
+names the phone's (parentId): it's listed under the phone on Settings → Phones, can be revoked on its own, and stops working when the phone's is revoked,
 so a phone's token can't be used to leave a working one behind.
 
-A token works until it's revoked. One not used for STALE_DAYS is flagged on the Phones page, which offers to revoke them all; none is revoked
+A token works until it's revoked. One not used for STALE_DAYS is flagged on Settings → Phones, which offers to revoke them all; none is revoked
 by itself."""
 import hashlib
 import secrets

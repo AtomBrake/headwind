@@ -454,7 +454,7 @@ def scan_efforts():
 
 @jobs.handler(EFFORTS_JOB)
 def _scan_efforts_job(job):
-    """services/best_efforts.scan_all_best_efforts, with its progress on the Tasks page."""
+    """services/best_efforts.scan_all_best_efforts, with its progress on Settings → Status and logs."""
     from services import tasks
     db = get_db()
     with tasks.run(db, EFFORTS_JOB, 'Best efforts of every ride') as t:

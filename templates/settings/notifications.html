@@ -1,0 +1,82 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- Notifications through ntfy (services/notify.py): a topic's address, and a token for a server whose topics need one -->
+<form method="POST" action="{{ url_for('settings.save_ntfy') }}" class="card" id="ntfy">
+  <div class="card-title">Notifications (ntfy)</div>
+  <p class="hint m-0 mb-3"><a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> sends notifications to its app on your phone, with no
+    account. Subscribe to the same topic there. On ntfy.sh anyone who knows a topic's name can read it, so make it hard to guess.</p>
+  <details class="more-about">
+    <summary>What Headwind sends</summary>
+    <p class="hint">A goal reached, a friend overtaking you in a challenge, a new leader on a segment race's segment, someone finishing a
+      trail, a bike part or shoes coming due, a backup ready, and the AI coach's notes on a new activity.</p>
+  </details>
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="ntfyUrl">Topic address <span class="hint">(blank: off)</span></label>
+      <input type="url" id="ntfyUrl" name="ntfyUrl" value="{{ ntfy.url }}" autocomplete="off" placeholder="https://ntfy.sh/your-hard-to-guess-topic">
+    </div>
+    <div class="form-group">
+      <label for="ntfyToken">Access token <span class="hint">(optional)</span></label>
+      <input type="password" id="ntfyToken" name="ntfyToken" value="" autocomplete="off"
+             placeholder="{{ 'Saved: leave blank to keep it' if ntfy.token else 'tk_… for a topic that needs one' }}">
+      <span class="hint">Only for a server whose topics need signing in to, such as your own with access control on.</span>
+      {% if ntfy.token %}<label class="check mt-2"><input type="checkbox" name="clear_ntfyToken"> Remove the saved token</label>{% endif %}
+    </div>
+  </div>
+  <div class="mt-4" style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="button" class="btn btn-secondary" data-click="testSetting('ntfy', this)">Send a test notification</button>
+    <span id="ntfyStatus" class="text-sm" style="color:var(--text-muted);"></span>
+  </div>
+</form>
+
+<!-- Email (services/mail.py): the mail server the live links go to contacts through -->
+<form method="POST" action="{{ url_for('settings.save_email') }}" class="card" id="email">
+  <div class="card-title">Email</div>
+  <p class="hint m-0 mb-3">The mail server Headwind sends live tracking links and safety alerts through. Your email provider's SMTP settings
+    work: for Gmail, <code>smtp.gmail.com</code> with an app password.</p>
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="smtpHost">Mail server</label>
+      <input type="text" id="smtpHost" name="smtpHost" value="{{ email.host }}" autocomplete="off" placeholder="smtp.example.com">
+    </div>
+    <div class="form-group">
+      <label for="smtpSecurity">Security</label>
+      <select id="smtpSecurity" name="smtpSecurity">
+        {% for value, label in [('starttls', 'STARTTLS (usually port 587)'), ('ssl', 'TLS from the start (usually port 465)'), ('none', 'None: a relay on this network (port 25)')] %}
+        <option value="{{ value }}" {% if email.security == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="smtpPort">Port <span class="hint">(blank: the usual one)</span></label>
+      <input type="number" id="smtpPort" name="smtpPort" min="1" max="65535" value="{{ s.smtpPort if s and s.smtpPort else '' }}"
+             placeholder="{{ email_ports[email.security] }}">
+    </div>
+    <div class="form-group">
+      <label for="smtpFrom">Send from</label>
+      <input type="email" id="smtpFrom" name="smtpFrom" value="{{ email.sender }}" autocomplete="off" placeholder="headwind@example.com">
+    </div>
+    <div class="form-group">
+      <label for="smtpUser">User name <span class="hint">(optional)</span></label>
+      <input type="text" id="smtpUser" name="smtpUser" value="{{ email.user }}" autocomplete="off" placeholder="often the email address">
+    </div>
+    <div class="form-group">
+      <label for="smtpPassword">Password <span class="hint">(optional)</span></label>
+      <input type="password" id="smtpPassword" name="smtpPassword" value="" autocomplete="off"
+             placeholder="{{ 'Saved: leave blank to keep it' if email.password else '••••••••' }}">
+      {% if email.password %}<label class="check mt-2"><input type="checkbox" name="clear_smtpPassword"> Remove the saved password</label>{% endif %}
+    </div>
+    <div class="form-group">
+      <label for="smtpTestTo">Send the test to <span class="hint">(blank: the from address)</span></label>
+      <input type="email" id="smtpTestTo" name="smtpTestTo" autocomplete="off" placeholder="you@example.com">
+    </div>
+  </div>
+  <div class="mt-4" style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="button" class="btn btn-secondary" data-click="testSetting('email', this)">Send a test email</button>
+    <span id="emailStatus" class="text-sm" style="color:var(--text-muted);"></span>
+  </div>
+</form>
+{% endblock %}

@@ -44,7 +44,7 @@ DONE = {'keep': "Kept as it is, and counted in the speed and weather analytics a
         'spike': 'Left out the spike. The recording is kept.',
         'crop': 'Cropped. The whole recording is kept: Undo is under Changes.',
         'set_start': 'Moved to its real start. The track, laps and charts went with it.',
-        'delete': "Deleted. It's in Recently deleted on the Import page for 30 days.",
+        'delete': "Deleted. It's in Recently deleted for 30 days.",
         'undo': 'Back to what the file said.'}
 # The selection bar's answers on a list filtered to this kind (services/activity_filters.ActivityFilters.answers): (id, label, confirm with
 # {n} for how many are picked)
@@ -53,12 +53,12 @@ MANY = (('keep', "It's right", 'Mark {n} as right? They count in the speed and w
         ('strava_climb', "Use Strava's climb", "Use Strava's climb on {n}, where there's one to use? The file's is kept."),
         ('spike', 'Leave out the spike', "Leave out the spike in the top speed or heart rate of {n}, where it's a spike? The recording is kept."))
 STREAM_KEY = 'altitudeFile'      # where the streams keep the altitude "Use Strava's climb" dropped as impossible, for its undo
-DELETE_CONFIRM = ('Delete this activity? It goes to Recently deleted on the Import page for 30 days, to restore from there, and no sync '
+DELETE_CONFIRM = ('Delete this activity? It goes to Recently deleted for 30 days, to restore from there, and no sync '
                   'brings it back.')
 
 
 def count_text(n):
-    """The dashboard's and the Import page's line for n activities waiting."""
+    """The dashboard's and To review's line for n activities waiting."""
     return (f"{n:,} activit{'y looks' if n == 1 else 'ies look'} wrong: an impossible speed, a tiny blip, a climb that doesn't fit the distance, "
             f"a heart rate no heart has. {'It is' if n == 1 else 'They are'} left out of the speed and weather analytics until you decide.")
 
@@ -116,7 +116,7 @@ def fill(db):
     Settings.sanityAllSportsDone, hadn't run). Saving one checks it, but a recording put back in place of another (a duplicate swapped, a
     start-up repair) or one saved by a path that doesn't comes without. Kept ones stay kept, as note keeps them. Does not commit. Returns
     [(id, name, sport, reason)] for the athletes' own (not friends') that a version bump flagged and weren't flagged before, newest first,
-    for the Tasks page."""
+    for Settings → Status and logs."""
     from services.friend_rides import FRIEND_RIDERS_SQL
     try:
         rows = db.execute(f'''SELECT a.id, c.activityId IS NOT NULL AS had, a.riderId IN ({FRIEND_RIDERS_SQL}) AS friend
