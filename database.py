@@ -977,6 +977,8 @@ def _every_start(db):
     _news.prune(db)                                     # news older than its page shows
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
+    from services.gear_due import ensure_schema as _gear_due_schema
+    _gear_due_schema(db)                                # what gear is due: its triggers on Activity too
     _drop_dead_secrets(db)
     db.commit()
 
@@ -2226,6 +2228,13 @@ def _step_62(db):
     news.ensure_schema(db)
 
 
+def _step_63(db):
+    """What gear is due, kept for every page to read (services/gear_due.py): GearDue. The triggers that empty it when gear changes are
+    made at every start (_every_start). An older Headwind ignores it."""
+    from services import gear_due
+    gear_due.ensure_table(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2331,6 +2340,7 @@ STEPS = (
     (_step_60, False),
     (_step_61, False),
     (_step_62, False),
+    (_step_63, False),
 )
 LATEST = len(STEPS)
 

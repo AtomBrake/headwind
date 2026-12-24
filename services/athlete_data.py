@@ -160,6 +160,7 @@ INSTANCE = {
     'TaskLog': 'the Tasks page',
     'Wake': 'when the background loops last ran',
     'DataVersion': 'counts writes, so worked-out figures are kept until they change',
+    'GearDue': 'today\'s summary of what gear is due, emptied for everyone by any change to gear and worked out again when read',
     'SignInFail': 'failed sign-ins, by address',
     'StormCheck': 'the named-storm check',
     'UpdateCheck': 'the update check: its last answer, the daily switch and the version put off with Not now',
@@ -188,6 +189,7 @@ REFERENCES = (
     Ref('Segment', 'sourceActivityId', 'Activity'),  # the activity a segment was drawn on
     Ref('ChallengeSegment', 'leaderRiderId', RIDER),
     Ref('Friend', 'riderId', RIDER),                 # a friend's athlete here: the next sync makes it again
+    Ref('GearDue', 'riderId', RIDER),                # a summary of the gear of someone who's gone: no one reads it, and the next change empties it
     Ref('ImportFolder', 'riderId', RIDER),           # the folder's files go to the default athlete then
     Ref('ImportFolderFile', 'riderId', RIDER),       # the file stays read, so it isn't imported again for someone else
     Ref('ImportFolderFile', 'activityId', 'Activity'),
