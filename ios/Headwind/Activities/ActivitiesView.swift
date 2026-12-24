@@ -21,7 +21,7 @@ struct ActivitiesView: View {
     @State private var withChoices: [ListChoice] = []
     @State private var selection: ActivityItem?
     /// "" for your own, a friend's rider id, or "all": sent as ?rider=.
-    @AppStorage("activities-whose") private var whose = ""
+    @AppStorage(Session.whoseKey) private var whose = ""
     /// nil until asked; empty when there are none, or the server is older than GET /api/v1/friends.
     @State private var friends: [FriendList.Friend]?
     /// How many of your activities have something to check (ToCheckView); 0 from a server before GET /api/v1/findings.

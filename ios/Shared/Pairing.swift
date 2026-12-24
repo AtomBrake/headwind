@@ -1,7 +1,7 @@
 import Foundation
 
 /// One paired server: its base address and the per-device token minted on the server's Phones page (see services/device_auth.py).
-struct Pairing: Codable, Equatable, Sendable {
+struct Pairing: Codable, Hashable, Sendable {
     var server: URL
     var token: String
 }

@@ -330,7 +330,8 @@ The UI tests run against a live server and skip themselves otherwise. `RecordRid
 ride and waits for the server to accept it. `LiveShareUITests` starts a run with "Share live location" on: a server with an
 https outside address gives the share sheet and then **Stop sharing**; a local one refuses, and the test checks the reason
 is shown and the recording goes on. `ListFiltersUITests` needs a bike with rides and a friend some were done with
-(`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`). `FavouriteSportsUITests` needs a server whose favourite sports include Rides and Run, and
+(`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`). `ServerSwitchUITests` pairs with one server and then another
+(`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`), which need different activities, and the first a friend. `FavouriteSportsUITests` needs a server whose favourite sports include Rides and Run, and
 `TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. `ToCheckUITests` and `ClimbCheckUITests` need real
 activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
 the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
