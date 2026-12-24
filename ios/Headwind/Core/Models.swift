@@ -369,6 +369,29 @@ struct ActivityPage: Decodable {
     var total: Int
     var offset: Int
     var items: [ActivityItem]
+    /// What ?gear= and ?with= can be, in the web list's words: on the first page only, empty when there's nothing to offer (Gear switched off,
+    /// a friend's list, nothing done together), and nil from an older server, which can't filter by either.
+    var gearChoices: [ListChoiceGroup]?
+    var withChoices: [ListChoice]?
+}
+
+/// One choice of the Activities list's Gear or Done with menu: the value goes back as it is, "bike-3", "kit-none", "any" or a rider id.
+struct ListChoice: Decodable, Hashable, Identifiable, Sendable {
+    var value: String
+    var label: String
+    var id: String { value }
+}
+
+/// The Gear menu's choices under one heading (Bikes, Shoes and other gear); the first group has none.
+struct ListChoiceGroup: Decodable, Hashable, Identifiable, Sendable {
+    var group: String
+    var choices: [ListChoice]
+    var id: String { group }
+}
+
+extension [ListChoice] {
+    /// A choice still in the list, else "" for no filter: a bike deleted on the web since, or a friend who isn't one of someone else's list's.
+    func keeping(_ value: String) -> String { contains { $0.value == value } ? value : "" }
 }
 
 struct ActivityItem: Decodable, Identifiable, Hashable {

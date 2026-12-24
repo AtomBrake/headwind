@@ -19,7 +19,8 @@
                             Idempotent per client_id. POST /api/v1/activities/known {client_ids} says which the server has, and with
                             {no_track: true} which of them have no track, so a route that reached Apple Health after its workout was
                             sent can follow it: the same upload again, now with its file, puts the track on the activity (api 15).
-  GET  /api/v1/activities  every activity, newest first and paged; GET /api/v1/activities/<id> one, with its segment efforts as the web
+  GET  /api/v1/activities  every activity, newest first and paged, filtered by sport, words, whose, gear and who it was done with
+                            (activity_list), the first page with the gear and people to choose from; GET /api/v1/activities/<id> one, with its segment efforts as the web
                             page's table has them (segments), DELETE deletes it; GET /api/v1/activities/<id>/matched the others on the
                             same route (services/matched.compare), as the web page's Same route card (api 8). The detail's findings
                             are what was checked on one of the rider's own activities and wants an answer, or can be undone (never on a
@@ -524,12 +525,38 @@ def _listed_riders(rider, which):
     return {view.id: friends[view.id]} if view and view.how == whose.FRIEND else None
 
 
+def _list_filters(rider, riders, first):
+    """GET /api/v1/activities' ?gear= and ?with=, as the web lists take them: ([SQL conditions on Activity a], params, the choices to send).
+    first: this is the list's first page, which carries the choices; a later one works out only what it filters by. Gear is for the phone's own
+    list alone (gear is one athlete's own) and only while Gear is on; a value that isn't offered is no filter, as on the web."""
+    from routes.dashboard import _gear_filter
+    from services import together
+    from services.activity_filters import ActivityFilters
+    db, conds, params, choices = get_db(), [], [], {}
+    gear, with_ = ((request.args.get(k) or '').strip() for k in ('gear', 'with'))
+    own = list(riders) == [rider['id']]
+    if gear or first:
+        gf = _gear_filter(db, rider['id'] if own and features.on('gear', rider['id']) else None, gear)
+        if gf['sql']:
+            conds.append(gf['sql']); params += gf['params']
+        choices['gear_choices'] = [{'group': group, 'choices': [{'value': v, 'label': label} for v, label in opts]} for group, opts in gf['choices']]
+    if with_ or first:
+        people = together.people(db, f"a.riderId IN ({','.join('?' * len(riders))})", list(riders))
+        af = ActivityFilters({'with': with_} if people else {}, people)
+        conds += af.sql()
+        choices['with_choices'] = [{'value': v, 'label': label} for v, label, _ in af.with_choices] if people else []
+    return conds, params, choices if first else {}
+
+
 @bp.route('/activities', methods=['GET'])
 def activity_list():
-    """Every activity, rides and the rest, as one newest-first list, paged: ?offset=0&limit=30&sport=Ride&group=run&q=text&rider=. group is a
+    """Every activity, rides and the rest, as one newest-first list, paged: ?offset=0&limit=30&sport=Ride&group=run&q=text&rider=&gear=&with=. group is a
     family of the sport tree (services/sports.TREE: ride, run, walk, swim, water, ...), foot (runs and walks, as older apps send it) or a stat
     group (the sport itself); rider is a friend's rider id (GET /api/v1/friends) or 'all' for yours and
-    every friend's, and each item says whose it is (rider, own)."""
+    every friend's, and each item says whose it is (rider, own). gear and with are the web lists' (routes/dashboard._gear_filter,
+    services/activity_filters.WITH): none, bike-none, kit-none, bike-<id> or kit-<id>, on your own list only; any, none or a rider id. The first
+    page has what each can be: gear_choices [{group, choices: [{value, label}]}] and with_choices [{value, label}], [] when there's nothing to
+    offer (no gear or Gear off, a friend's list; nothing done together). An older server sends neither."""
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
@@ -544,10 +571,11 @@ def activity_list():
     group = (request.args.get('group') or '').strip()
     q = (request.args.get('q') or '').strip()[:100]
     who = ','.join('?' * len(riders))
+    conds, cond_args, choices = _list_filters(rider, riders, offset == 0)
     src = (
         f"SELECT CAST(id AS TEXT) id, riderId, name, sportType sport, startDateLocal, distance, movingTime, totalElevationGain elev, averageSpeed spd, "
-        f"averageHeartrate hr, calories, city, summaryPolyline FROM Activity WHERE riderId IN ({who})")
-    where, args = [], list(riders)
+        f"averageHeartrate hr, calories, city, summaryPolyline FROM Activity a WHERE {' AND '.join([f'riderId IN ({who})'] + conds)}")
+    where, args = [], list(riders) + cond_args
     theirs = [i for i in riders if i != rider['id']]
     if theirs:
         # A friend's that starts more than a day ahead (sanity.future_start, from a friend on a version that still sends them) would top the
@@ -561,7 +589,7 @@ def activity_list():
         from services import sports as sp
         names = [r[0] for r in query_db(f'SELECT DISTINCT sportType FROM Activity WHERE riderId IN ({who})', list(riders)) if sp.in_group(r[0], group)]
         if not names:
-            return jsonify({'total': 0, 'offset': offset, 'items': []})
+            return jsonify({'total': 0, 'offset': offset, 'items': [], **choices})
         where.append(f"COALESCE(sport, '') IN ({','.join('?' * len(names))})"); args += [n or '' for n in names]
     if q:
         where.append('(name LIKE ? OR city LIKE ?)'); args += [f'%{q}%', f'%{q}%']
@@ -594,7 +622,7 @@ def activity_list():
               'calories': round(r['calories']) if r['calories'] else None, 'city': r['city'],
               'rider': riders.get(r['riderId']), 'own': r['riderId'] == rider['id'],
               'with': [w['name'] for w in withs.get(r['id'], [])]} for r in rows]
-    return jsonify({'total': total, 'offset': offset, 'items': items})
+    return jsonify({'total': total, 'offset': offset, 'items': items, **choices})
 
 
 def _downsample(seq, n):

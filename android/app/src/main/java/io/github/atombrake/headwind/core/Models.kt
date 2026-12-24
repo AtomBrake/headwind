@@ -47,7 +47,21 @@ data class ActivityPage(
     val total: Int,
     val offset: Int,
     val items: List<ActivityItem>,
+    /** What ?gear= and ?with= can be: on the first page only, empty when there's nothing to offer, null from an older server. */
+    val gearChoices: List<ListChoiceGroup>? = null,
+    val withChoices: List<ListChoice>? = null,
 )
+
+/** One choice of the Activities list's Gear or Done with menu: the value goes back as it is, "bike-3", "kit-none", "any" or a rider id. */
+@Serializable
+data class ListChoice(val value: String, val label: String)
+
+/** The Gear menu's choices under one heading (Bikes, Shoes and other gear); the first group has none. */
+@Serializable
+data class ListChoiceGroup(val group: String, val choices: List<ListChoice>)
+
+/** A choice still in the list, else "" for no filter (a bike deleted on the web since). */
+fun List<ListChoice>.keeping(value: String): String = if (any { it.value == value }) value else ""
 
 @Serializable
 data class ActivityItem(
