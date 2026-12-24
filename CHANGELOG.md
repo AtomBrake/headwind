@@ -168,6 +168,7 @@
   - The page also has the steps to get the Ordnance Survey key. It tells you which API to add, and that you need the Project API Key, and not the Project API Secret.
 
 ### Fixed
+- **The heatmap zooms to the activities of the dates that you select.** Before, the map stayed where it was when you selected a different period or typed a date. Thus the activities could be out of view.
 - **iPhone and Watch: the app offers a recording again after a crash.** The app keeps a recording on the phone or the Watch while it records. Thus, if a crash or iOS stops the app, you can save the recording when you next open it. The app never wrote that file, and the recording was lost. Now it does: open **Record** (or the Watch app) and select **Save** or **Discard**.
 - **The Watch uploads a recording itself when the iPhone is not near.** It was designed to do this through Wi-Fi or its own cellular connection, if the iPhone did not take the recording in 45 seconds. But it never did, and each recording waited for the phone. If the two send the same recording, your Headwind keeps one copy.
 - **iPhone: a ride that the Watch sends two times keeps its details.** The food diary also now clears its copies of other days after the last 14, as designed.
