@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 BROKEN, PERSON, NEWS, TODO, INFO = 'broken', 'person', 'news', 'todo', 'info'
 LEVELS = (BROKEN, PERSON, NEWS, TODO, INFO)
 BROKEN_FOR = timedelta(days=1)                         # how long Not now hides something that has stopped working
+NAMED = 4                                              # how many invitations are named, in the open list
 
 Source = namedtuple('Source', 'key level read sql feature pages')
 SOURCES = {}
@@ -70,6 +71,62 @@ def _to_check(facts):
         out.append(notice(text.rstrip('.') + '.', url_for('dashboard.activities_page', check=c['kind']), 'Check it' if c['n'] == 1 else 'Check them',
                           hint=f'{rest} Nothing changes until you choose.'.strip(), count=c['n'], left=c['left'], key=f"check:{c['kind']}"))
     return out
+
+
+def _link_sql():
+    from services import connect
+    return connect.WAITING_SQL
+
+
+@source('link', PERSON, sql={'linkRequests': _link_sql}, feature='friends', pages=('challenges.index',))       # both pages have them to answer
+def _link(facts):
+    """Someone in a challenge asks to link with the athlete (services/connect.py)."""
+    w = json.loads(facts['linkRequests'])
+    n = w['count']
+    if not n:
+        return None
+    text = f"{w['name']} asks to link with you." if n == 1 else f'{n} people ask to link with you.'
+    hint = f"From {w['challenge']}." if n == 1 else f"The newest is {w['name']}, from {w['challenge']}."
+    return notice(text, url_for('friends.index'), 'Answer', hint=hint, count=n)
+
+
+def _suggestion_sql():
+    from services import page_facts, suggestions
+    return suggestions.waiting_sql(page_facts.OWNER_SQL)
+
+
+@source('suggestion', PERSON, sql={'suggestions': _suggestion_sql}, feature='challenges')
+def _suggestion(facts):
+    """Changes friends suggest to the challenges started here (services/suggestions.py)."""
+    w = json.loads(facts['suggestions'])
+    n = w['count']
+    if not n:
+        return None
+    if n == 1:
+        return notice(f"{w['name']} suggests a change to {w['challenge']}.", url_for('challenges.index'), 'See it',
+                      hint='It changes nothing unless you accept it.')
+    return notice(f'{n} changes to your challenges are suggested.', url_for('challenges.index'), 'See them', count=n,
+                  hint=f"The newest is {w['name']}'s, to {w['challenge']}. They change nothing unless you accept them.")
+
+
+def _invitation_sql():
+    from services import challenge_invites, page_facts
+    return challenge_invites.waiting_sql(page_facts.OWNER_SQL)
+
+
+@source('invitation', PERSON, sql={'invitations': _invitation_sql}, feature='challenges')
+def _invitation(facts):
+    """Challenges friends invite the athlete to, not answered yet (services/challenge_invites.waiting_sql)."""
+    from services import challenge_invites
+    waiting = challenge_invites.unanswered(facts['invitations'])
+    if not waiting:
+        return None
+    if len(waiting) == 1:
+        who, name = waiting[0]
+        return notice(f'{who or "A friend"} invites you to {name}.', url_for('challenges.index'), 'Answer')
+    names = [name for _, name in waiting]
+    return notice(f'{len(names)} challenge invitations are waiting.', url_for('challenges.index'), 'Answer', count=len(names),
+                  hint=', '.join(names[:NAMED]) + (f' and {len(names) - NAMED} more.' if len(names) > NAMED else '.'))
 
 
 def _news_sql():

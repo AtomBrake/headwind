@@ -111,6 +111,63 @@ def test_gear_that_is_due(client, app, statements):  # noqa: F811
     assert _bar(client) == [] and _dismissed(app) == {}
 
 
+def _people(app):
+    """Sam and Kim, friends, with a link request, a suggested change and an invitation of Sam's waiting on Tom."""
+    for sql in ("INSERT INTO Friend (id, name, url, token) VALUES (1, 'Sam', 'https://sam.example', 't'), (2, 'Kim', 'https://kim.example', 't')",
+                "INSERT INTO Challenge (id, uid, riderId, name, metric, sport, startDate, endDate, mine, joined, creatorName, viaFriendId) VALUES "
+                "(1, 'a', 1, 'Mine', 'distance', 'all', '2026-01-01', '2099-01-01', 1, 1, NULL, NULL), "
+                "(2, 'b', 1, 'S<b>x', 'distance', 'all', '2026-01-01', '2099-01-01', 0, 0, 'Sam', 1)",
+                "INSERT INTO ConnectRequest (rid, kind, challengeId, name, viaFriendId) VALUES ('r1', 'in', 1, 'Carol', 1)",
+                "INSERT INTO ChallengeSuggestion (rid, kind, challengeId, friendId, was, now, status, createdAt) SELECT 's1', 'in', 1, 1, d, d, 'open', '2026-12-01' "
+                """FROM (SELECT '{"name": "Mine", "metric": "distance", "sport": "all", "startDate": "2026-01-01", "endDate": "2099-01-01", "target": null, """
+                """"segClass": null, "sports": null}' AS d)"""):
+        _sql(app, sql)
+
+
+def _text(client, url='/settings/'):
+    return ' '.join(re.sub(r'<[^>]+>', ' ', client.get(url).get_data(as_text=True)).split())
+
+
+def test_people_waiting(client, app, statements):  # noqa: F811
+    _people(app)
+    assert _bar(client) == ['link', 'suggestion', 'invitation']
+    text = _text(client)
+    assert 'Carol asks to link with you. From Mine. Answer' in text and 'Sam suggests a change to Mine. It changes nothing unless you accept it. See it' in text
+    assert 'Sam invites you to S&lt;b&gt;x. Answer' in text
+    statements.clear()
+    assert _bar(client) == ['link', 'suggestion', 'invitation']                    # from the frame's one statement
+    assert not [s for s in statements if any(t in s for t in ('ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ')) and 'AS startupUnseen' not in s]
+    assert _bar(client, '/challenges') == [] and _bar(client, '/friends') == ['suggestion', 'invitation']      # each on the page that answers it
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert [k for k, _ in _list(client)] == ['link', 'suggestion', 'invitation'] and 'challenge invitation' not in page       # not said twice
+
+    _not_now(client, 'link', 1)
+    _not_now(client, 'invitation', 1)
+    assert _bar(client) == ['suggestion']
+    _sql(app, "INSERT INTO ConnectRequest (rid, kind, challengeId, name, viaFriendId) VALUES ('r2', 'in', 2, 'Dan', 1), ('r3', 'relay', 1, 'Eve', 1)")
+    _sql(app, "INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, mine, joined, creatorName, viaFriendId, dismissed) VALUES "
+              "('c', 1, 'Over', 'distance', 'all', '2026-01-01', '2026-01-31', 0, 0, 'Sam', 1, 0), ('d', 1, 'No thanks', 'distance', 'all', '2026-01-01', '2099-01-01', 0, 0, 'Sam', 1, 1)")
+    assert _bar(client) == ['link', 'suggestion']                                  # one over and one turned down aren't waiting
+    assert '2 people ask to link with you. The newest is Dan, from S&lt;b&gt;x.' in _text(client)
+    _sql(app, "INSERT INTO Challenge (uid, riderId, name, metric, sport, startDate, endDate, mine, joined, creatorName, viaFriendId) VALUES "
+              "('e', 1, 'No end', 'trail', 'all', NULL, NULL, 0, 0, 'Sam', 1)")
+    assert _bar(client) == ['link', 'suggestion', 'invitation']
+    assert '2 challenge invitations are waiting. No end, S&lt;b&gt;x. Answer' in _text(client)
+    _sql(app, "UPDATE ConnectRequest SET status='linked'")
+    _sql(app, "UPDATE ChallengeSuggestion SET status='declined'")
+    _sql(app, 'UPDATE Challenge SET joined=1')
+    assert _bar(client) == [] and _dismissed(app) == {}
+
+
+def test_people_waiting_go_with_their_features(client, app):  # noqa: F811
+    _people(app)
+    for off, left in ((['friends'], ['suggestion', 'invitation']), (['challenges'], ['link']), (['friends', 'challenges'], [])):
+        with app.app_context():
+            features.save(database.get_db(), 1, off)
+            database.get_db().commit()
+        assert _bar(client) == left and [k for k, _ in _list(client)] == left
+
+
 def test_nothing_waiting_is_no_bar_and_the_bar_never_refreshes(client, app, monkeypatch):  # noqa: F811
     assert _bar(client) == [] and _list(client) == []
     called = []

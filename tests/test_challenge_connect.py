@@ -2,6 +2,7 @@
 it (services/connect.py). Three throwaway Headwinds: Alice starts the challenge and is linked with Tom and Carol, who aren't linked with each
 other. Peer HTTP goes to the other instances' test clients."""
 import io
+import json
 from datetime import date
 
 import pytest
@@ -13,6 +14,14 @@ from services import challenges, connect, feed_tokens, peer_http
 from tests.test_goals import on, ride
 
 URLS = {'alice': 'https://alice.example', 'tom': 'https://tom.example', 'carol': 'https://carol.example'}
+
+
+def waiting_on(app):
+    """connect.waiting, which the notices bar's SQL counts and names the newest of."""
+    found = on(app, connect.waiting)
+    bar = json.loads(on(app, lambda d: d.execute(connect.WAITING_SQL).fetchone()[0]))
+    assert (bar['count'], bar['name'], bar['challenge']) == (len(found), *((found[0]['name'], found[0]['challenge']) if found else (None, None)))
+    return found
 
 
 def make(path, rider, links):
@@ -134,13 +143,13 @@ def test_asking_carol_links_the_two_headwinds(trio):
     assert on(tom, lambda d: challenges.invitable(d)) == [{'id': 1, 'name': 'Alice'}]       # nor can it be invited to a challenge
 
     sync(carol, 'Alice')                                               # Alice's feed passes it on to Carol
-    waiting = on(carol, connect.waiting)
+    waiting = waiting_on(carol)
     assert [(w['name'], w['via'], w['challenge'], w['url']) for w in waiting] == [('Tom', 'Alice', 'October climbing', URLS['tom'])]
     sync(carol, 'Alice')
-    assert len(on(carol, connect.waiting)) == 1                        # once, however often it comes
+    assert len(waiting_on(carol)) == 1                        # once, however often it comes
 
     assert on(carol, lambda d: connect.approve(d, waiting[0]['id'], URLS['carol'], 'Carol')) == (None, 'Tom')
-    assert on(carol, connect.waiting) == []
+    assert waiting_on(carol) == []
     assert on(tom, lambda d: [tuple(r) for r in d.execute('SELECT name, url FROM Friend ORDER BY id')]) == \
         [('Alice', URLS['alice']), ('Carol', URLS['carol'])]
     assert on(carol, lambda d: [tuple(r) for r in d.execute('SELECT name, url FROM Friend ORDER BY id')]) == \
@@ -162,12 +171,12 @@ def test_a_no_takes_the_pending_token_away(trio):
     on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom']))
     sync(carol, 'Alice')
     on(carol, lambda d: connect.decline(d, connect.waiting(d)[0]['id']))
-    assert on(carol, connect.waiting) == []
+    assert waiting_on(carol) == []
     assert card(tom)['others'][0]['request']['status'] == 'declined'
     assert on(tom, lambda d: d.execute("SELECT COUNT(*) FROM FeedToken WHERE name='Carol'").fetchone()[0]) == 0
     assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) == "You've asked Carol already."
     sync(carol, 'Alice')
-    assert on(carol, connect.waiting) == []                            # Alice still passing it on doesn't bring it back
+    assert waiting_on(carol) == []                            # Alice still passing it on doesn't bring it back
 
 
 def test_a_withdrawn_request_goes_from_carols_list(trio):
@@ -186,7 +195,7 @@ def test_a_withdrawn_request_goes_from_carols_list(trio):
         connect._over_job({'args': json.loads(job['args'])})
     assert on(alice, lambda d: d.execute("SELECT COUNT(*) FROM ConnectRequest").fetchone()[0]) == 0
     sync(carol, 'Alice')
-    assert on(carol, connect.waiting) == []
+    assert waiting_on(carol) == []
 
 
 def test_saying_yes_to_a_withdrawn_request_says_so(trio):
@@ -273,7 +282,7 @@ def test_the_invitation_follows_a_member_to_a_new_code(trio):
     c = card(tom)
     assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) is None
     sync(carol, 'Alice')
-    assert [w['name'] for w in on(carol, connect.waiting)] == ['Tom']
+    assert [w['name'] for w in waiting_on(carol)] == ['Tom']
 
 
 def test_a_key_alone_invites_nobody(trio):
@@ -306,7 +315,7 @@ def test_removing_the_starter_drops_the_list_and_the_requests(trio):
     on(carol, lambda d: challenges.forget_friend(d, 1))
     assert card(tom)['others'] == []
     assert on(tom, lambda d: d.execute("SELECT COUNT(*) FROM FeedToken WHERE name='Carol'").fetchone()[0]) == 0
-    assert on(carol, connect.waiting) == []
+    assert waiting_on(carol) == []
 
 
 # ── The pages ──────────────────────────────────────────────────────────

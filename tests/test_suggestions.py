@@ -50,9 +50,12 @@ def row(app):
 
 
 def waiting(app):
-    """[(who, {label: (was, now)}, error)] as the starter sees them."""
+    """[(who, {label: (was, now)}, error)] as the starter sees them, which the notices bar's SQL counts and names the newest of."""
+    found = on(app, lambda d: suggestions.waiting(d, 1))
+    bar = json.loads(on(app, lambda d: d.execute(suggestions.waiting_sql('1')).fetchone()[0]))
+    assert (bar['count'], bar['name'], bar['challenge']) == (len(found), *((found[0]['from'], found[0]['challenge']) if found else (None, None)))
     return [(s['from'], {c['label']: (c['was'], c['now']) if 'was' in c else [i['name'] for i in c['items']] for c in s['changes']}, s['error'])
-            for s in on(app, lambda d: suggestions.waiting(d, 1))]
+            for s in found]
 
 
 def mine(app):

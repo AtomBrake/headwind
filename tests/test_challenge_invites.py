@@ -165,8 +165,13 @@ def standing(app):
 
 
 def note(app):
+    """The card's friend_invite. The notices bar has the invitation while its card offers a yes (_challenge_invites.html, answer_buttons)."""
     c = card(app)
-    return c and c['friend_invite']
+    i = c and c['friend_invite']
+    asks = c and c['invitation'] and c['status'] != 'finished' and not (i and i['request'] and (i['request']['status'] in ('asked', 'declined') or not i['by']))
+    bar = on(app, lambda d: invites.unanswered(d.execute(invites.waiting_sql('1')).fetchone()[0]))
+    assert bar == ([(i['by'][0] if i and not i['invited'] else c['creator'], c['name'])] if asks else [])
+    return i
 
 
 def lines(net, me, reader, kind):
