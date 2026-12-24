@@ -174,7 +174,7 @@ enum LiveRecipients {
         !recipients.contains(where: \.isSending)
     }
 
-    /// "Sent to Sam and Alex.", "Emailing Sam…", "Couldn't send to Jo: <why>.", together as they apply. Nil when there was nobody to send to.
+    /// "Sent to Sam and Alex.", "Emailing Sam…", "Could not send to Jo: <why>.", together as they apply. Nil when there was nobody to send to.
     static func summary(_ recipients: [LiveShareRecipient]) -> String? {
         guard !recipients.isEmpty else { return nil }
         var parts: [String] = []

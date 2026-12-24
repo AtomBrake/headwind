@@ -676,7 +676,7 @@ async function pmEstimate() {
   const fd = new FormData();
   pmFiles.forEach(f => fd.append('photo', f.file)); fd.append('hint', hint);
   document.getElementById('pmError').textContent = '';
-  document.getElementById('pmStage').textContent = pmFiles.length ? 'Looking at your meal…' : 'Working it out…';
+  document.getElementById('pmStage').textContent = pmFiles.length ? 'Looking at your meal…' : 'Estimating…';
   pmShow('Busy');
   let w = 15; const bar = document.getElementById('pmBar'); bar.style.width = '15%';
   clearInterval(pmTimer); pmTimer = setInterval(() => { w = Math.min(92, w + 4); bar.style.width = w + '%'; }, 700);
@@ -1740,7 +1740,7 @@ async function fdSaveNutrition() {
               satFat: num('fdEdSatFat'), salt: num('fdEdSalt') };
   const t0 = fdComputeTotals();
   const grams = t0.servG;              // grams these totals describe (serving × quantity)
-  if (T.kcal == null) { alert('Calories are required.'); return; }
+  if (T.kcal == null) { alert('Enter the calories.'); return; }
   if (!grams) { alert('First set a serving size in grams. Headwind needs it to save the values per 100g.'); return; }
   const per100 = v => v == null ? null : Math.round(v / grams * 100 * 10) / 10;
   const per100salt = v => v == null ? null : Math.round(v / grams * 100 * 100) / 100;        // salt is a few grams at most: two places
@@ -1889,7 +1889,7 @@ document.getElementById('cancelMyFood').addEventListener('click', () => document
 document.getElementById('saveMyFood').addEventListener('click', async () => {
   const name = document.getElementById('mfName').value.trim();
   const kcal = parseFloat(document.getElementById('mfKcal').value);
-  if (!name || isNaN(kcal)) { alert('Name and calories (per 100g) are required.'); return; }
+  if (!name || isNaN(kcal)) { alert('Enter a name and the calories (per 100g).'); return; }
   const payload = {
     name, brand: document.getElementById('mfBrand').value.trim() || null,
     kcal_per_100g: kcal,
@@ -2070,7 +2070,7 @@ document.getElementById('mName').addEventListener('blur', async () => {
 document.getElementById('saveManual').addEventListener('click', async () => {
   const name = document.getElementById('mName').value.trim();
   const kcal = parseFloat(document.getElementById('mKcal').value);
-  if (!name || isNaN(kcal)) { alert('Name and calories are required.'); return; }
+  if (!name || isNaN(kcal)) { alert('Enter a name and the calories.'); return; }
   await postLog({
     name, calories:kcal,
     serving_g: parseFloat(document.getElementById('mServingG').value) || null,

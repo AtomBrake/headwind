@@ -265,8 +265,8 @@ enum FindingWords {
         return f.string(from: date)
     }
 
-    /// "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). Replacing only that
-    /// stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 240 m." nil with no stretches.
+    /// "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at the maximum, compared with the recording near it). If you use
+    /// the ground's heights only for that stretch, and keep all other recorded heights, the climb is approximately 240 m." nil with no stretches.
     static func stretches(_ climb: Finding.Climb, units: Units, places: [Finding.Place] = []) -> String? {
         guard !climb.stretches.isEmpty else { return nil }
         let named = places.count == climb.stretches.count          // the server's words for each, so the text and the buttons agree

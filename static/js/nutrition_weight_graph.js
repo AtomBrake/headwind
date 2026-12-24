@@ -136,11 +136,11 @@ function render(data) {
 }
 
 // WeightLog.source values; anything else (a newer client) is shown as stored
-const SOURCE_LABELS = { manual: 'Typed in', settings: 'Typed in (Settings)', backfill: 'Backfill', homeassistant: 'Scale (Home Assistant)', garmin: 'Scale (Garmin)', apple_health: 'Apple Health' };
+const SOURCE_LABELS = { manual: 'Entered by hand', settings: 'Entered in Settings', backfill: 'Backfill', homeassistant: 'Scale (Home Assistant)', garmin: 'Scale (Garmin)', apple_health: 'Apple Health' };
 
 function sourceLabel(p) {
   const src = p.source || 'manual';
-  if (src === 'garmin' && !p.scale) return 'Typed into Garmin';
+  if (src === 'garmin' && !p.scale) return 'Entered in Garmin';
   return SOURCE_LABELS[src] || src;
 }
 

@@ -28,7 +28,7 @@
     <canvas id="matchedChart" data-series='{{ m.series | tojson }}'></canvas>
   </div>
   <div class="hint" style="margin-bottom:0.25rem;">
-    Quickest: <a href="/activities/{{ m.best.id }}">{{ m.best.movingTime | fmt_duration }}</a> on {{ m.best.startDateLocal | fmt_date }}{% if m.best.movingTime > t.movingTime %} (this one beat it){% endif %}.
+    Quickest: <a href="/activities/{{ m.best.id }}">{{ m.best.movingTime | fmt_duration }}</a> on {{ m.best.startDateLocal | fmt_date }}{% if m.best.movingTime > t.movingTime %} (this one was quicker){% endif %}.
   </div>
   {% set rows = m.recent if m.recent else m.others[:20] %}
   <details{% if m.recent | length <= 5 %} open{% endif %}>
