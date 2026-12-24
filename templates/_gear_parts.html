@@ -5,8 +5,8 @@
 
 <div class="card" id="parts" style="margin-bottom:1rem;">
   <div class="card-title">Parts on this bike</div>
-  {% if not parts %}<p class="hint">Nothing tracked yet. Add the chain, tyres, cassette, bar tape and so on below, and Headwind will count the miles on each from the day you fitted it.</p>
-  {% if item.strava %}<p class="hint">This bike's distance is the rides Strava had on <strong>{{ item.strava }}</strong>; Strava's export doesn't include the parts fitted to it. Add them below with the date each was fitted (and how far it had already gone) to start tracking wear.</p>{% endif %}{% endif %}
+  {% if not parts %}<p class="hint">There are no parts yet. Add the chain, tyres, cassette, bar tape and other parts below. Headwind counts the distance on each one from the day that you fitted it.</p>
+  {% if item.strava %}<p class="hint">The distance of this bike comes from the rides that Strava had on <strong>{{ item.strava }}</strong>. The Strava export does not include the parts. To record their wear, add them below. Give the date that you fitted each one, and the distance that it already had.</p>{% endif %}{% endif %}
   {% if parts %}
   <table class="table sortable" data-sort-name="parts">
     <thead><tr><th>Part</th><th data-first="desc">Fitted</th><th data-first="desc">Used</th><th data-first="desc">Replace</th><th data-first="desc">Check</th><th></th></tr></thead>
@@ -63,7 +63,7 @@
       <label class="wide">Notes<input name="notes" maxlength="500"></label>
       <div class="wide form-actions"><button class="btn btn-primary" type="submit">Add part</button> <span class="hint" id="partNote"></span></div>
     </form>
-    <p class="hint">The intervals are sensible starting points for each part: change them to suit how and where you ride. Leave a box empty to ignore that kind of interval.</p>
+    <p class="hint">The intervals are typical values for each part. Change them to agree with how and where you ride. If you do not want an interval, leave its box empty.</p>
   </details>
 </div>
 
@@ -78,7 +78,7 @@
       <label>Cost (optional)<input type="number" name="cost" min="0" step="0.01"></label>
       <label class="wide">Notes<input name="notes" maxlength="500" placeholder="e.g. 0.5% stretch, replaced with the new one"></label>
       <div id="replaceBox" class="wide form-grid" hidden style="display:none;">
-        <label class="check"><input type="checkbox" id="fitNew" checked data-change="fitNewChanged(this)"> Fit a new one now (same intervals, starts counting today)</label>
+        <label class="check"><input type="checkbox" id="fitNew" checked data-change="fitNewChanged(this)"> Fit a new one (same intervals, counts from the date above)</label>
         <input type="hidden" name="fit_new" id="fitNewVal" value="1">
         <label>New part name (optional)<input name="new_name" maxlength="80"></label>
       </div>
@@ -90,10 +90,10 @@
     <thead><tr><th aria-sort="descending" data-first="desc">Date</th><th>What</th><th>Part</th><th class="num" data-first="desc">Odometer</th><th class="num" data-first="desc">Cost</th><th>Notes</th><th></th></tr></thead>
     <tbody>{% for s in log %}
       <tr><td data-sort="{{ s.date }}">{{ s.date | fmt_date }}</td><td>{{ s.action | replace('_', ' ') | capitalize }}</td><td>{{ s.partName or 'Whole bike' }}</td><td class="num" data-sort="{{ s.odometerM if s.odometerM is not none }}">{{ s.odometerM | fmt_dist if s.odometerM is not none else '' }}</td><td class="num">{{ '%.2f' | format(s.cost) if s.cost else '' }}</td><td>{{ s.notes or '' }}</td>
-        <td><form method="POST" action="{{ url_for('gear.log_delete', log_id=s.id) }}" data-confirm="Delete this service log entry? The part then counts its wear from the service before it, or from when it was fitted."><button class="btn btn-danger-quiet btn-sm">Delete</button></form></td></tr>
+        <td><form method="POST" action="{{ url_for('gear.log_delete', log_id=s.id) }}" data-confirm="Delete this service log entry? Headwind then counts the time and distance since the last check from the entry before it, or from the date the part was fitted."><button class="btn btn-danger-quiet btn-sm">Delete</button></form></td></tr>
     {% endfor %}</tbody>
   </table>
-  {% else %}<p class="hint">Nothing logged yet. Record a chain swap, a clean, a bleed, anything: it also resets that part's "last checked" clock.</p>{% endif %}
+  {% else %}<p class="hint">There are no entries yet. Record all work, for example a new chain, a clean or a brake bleed. If you select a part, its "last check" also starts again from that date.</p>{% endif %}
 </div>
 
 {% if retired %}

@@ -7,16 +7,16 @@
 {% endblock %}
 {% block content %}
 {% if not bikes %}
-  <div class="card" style="text-align:center;padding:2rem 1rem;"><p class="hint">Add a bike first, then come back here to say which bike rode which rides.</p><a class="btn btn-primary" href="{{ url_for('gear.bike_form') }}">+ Add a bike</a></div>
+  <div class="card" style="text-align:center;padding:2rem 1rem;"><p class="hint">First add a bike. Then come back here to set the bike for your rides.</p><a class="btn btn-primary" href="{{ url_for('gear.bike_form') }}">+ Add a bike</a></div>
 {% else %}
-<p class="hint" style="margin-top:0;">Click days to pick them (shift-click to pick a stretch), or set a date range, then choose a bike and apply. Days with rides that have no bike yet are outlined in orange; the picked days' rides are listed under the calendar, where each can get its own bike. Walks and runs are never touched.{% if span.unassigned %} <a href="{{ url_for('dashboard.activities_page', gear='bike-none') }}">See all {{ '{:,}'.format(span.unassigned) }} rides with no bike</a>.{% endif %}</p>
+<p class="hint" style="margin-top:0;">Click days to select them (shift-click to select all the days between two), or set a date range. Then select a bike and press Apply. An orange outline shows the days that have rides with no bike. Below the calendar is a list of the rides on the selected days, where you can give each ride its own bike. This never changes walks and runs.{% if span.unassigned %} <a href="{{ url_for('dashboard.activities_page', gear='bike-none') }}">See all {{ '{:,}'.format(span.unassigned) }} rides with no bike</a>.{% endif %}</p>
 <div class="cal-wrap">
   <div class="card">
     <div class="cal-bar">
       <button class="btn btn-secondary btn-sm" id="prev" type="button">&lsaquo;</button>
       <select id="monthSel"></select><select id="yearSel"></select>
       <button class="btn btn-secondary btn-sm" id="next" type="button">&rsaquo;</button>
-      <button class="btn btn-secondary btn-sm" id="goUn" type="button" title="Jump to your oldest ride with no bike">Oldest unassigned</button>
+      <button class="btn btn-secondary btn-sm" id="goUn" type="button" title="Go to your oldest ride with no bike">Oldest unassigned</button>
       <button class="btn btn-secondary btn-sm" id="goToday" type="button">Today</button>
       <span class="hint" id="monthInfo" style="margin-left:auto;"></span>
     </div>
@@ -25,26 +25,26 @@
     <div class="day-rides" id="dayRides" hidden></div>
   </div>
   <div class="panel">
-    <h3>1. Pick the rides</h3>
-    <div class="hint" id="selInfo">Nothing picked yet.</div>
+    <h3>1. Select the rides</h3>
+    <div class="hint" id="selInfo">Nothing selected yet.</div>
     <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-bottom:.2rem;">
       <label>From<input type="date" id="from" max="{{ today }}"></label>
       <label>To<input type="date" id="to" max="{{ today }}"></label>
-      <label class="wide check"><input type="checkbox" id="toPresent"> ...all the way to today</label>
+      <label class="wide check"><input type="checkbox" id="toPresent"> ...to today</label>
     </div>
     <div class="quick">
-      <button class="btn btn-secondary btn-sm" id="qFromDay" type="button" title="Uses the first day you clicked">From picked day to today</button>
+      <button class="btn btn-secondary btn-sm" id="qFromDay" type="button" title="Uses the first day you clicked">From selected day to today</button>
       <button class="btn btn-secondary btn-sm" id="qMonth" type="button">This month</button>
       <button class="btn btn-secondary btn-sm" id="qYear" type="button">This year</button>
       <button class="btn btn-secondary btn-sm" id="qAllUn" type="button">All unassigned rides</button>
       <button class="btn btn-secondary btn-sm" id="qClear" type="button">Clear</button>
     </div>
-    <h3>2. Choose the bike</h3>
+    <h3>2. Select the bike</h3>
     <div class="form-grid" style="grid-template-columns:1fr;">
       <label><select id="bikeSel">{% for b in bikes %}<option value="{{ b.id }}" {{ 'selected' if preselect == b.id }}>{{ bike_names[loop.index0] }}</option>{% endfor %}<option value="">No bike (clear)</option></select></label>
-      <label class="check"><input type="checkbox" id="onlyUn" checked> Leave rides that already have a bike alone</label>
+      <label class="check"><input type="checkbox" id="onlyUn" checked> Do not change rides that already have a bike</label>
     </div>
-    <div class="preview" id="preview">Pick some days or a range to see what will change.</div>
+    <div class="preview" id="preview">Select some days or a range to see what will change.</div>
     <button class="btn btn-primary" id="apply" type="button" disabled style="width:100%;">Apply</button>
     <div class="hint" id="result" style="margin-top:.6rem;"></div>
   </div>

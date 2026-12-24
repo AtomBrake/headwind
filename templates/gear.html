@@ -27,20 +27,20 @@
 
 {% if garmin.pending %}
 <div class="gear-note">
-  <div><strong>{{ garmin.pending }}</strong> piece{{ 's' if garmin.pending != 1 }} of gear from Garmin Connect {{ 'are' if garmin.pending != 1 else 'is' }} waiting to be matched. Say which of yours each is, and its activities are put on it.</div>
+  <div><strong>{{ garmin.pending }}</strong> piece{{ 's' if garmin.pending != 1 }} of gear from Garmin Connect {{ 'are' if garmin.pending != 1 else 'is' }} not matched yet. Select which of yours each one is. Headwind then puts its activities on it.</div>
   <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.garmin_page') }}">Match Garmin gear</a>
 </div>
 {% endif %}
 {% if strava.pending %}
 <div class="gear-note">
-  <div><strong>{{ strava.pending }}</strong> bike{{ 's' if strava.pending != 1 }} from your Strava export {{ 'are' if strava.pending != 1 else 'is' }} waiting to be matched. Their rides get a bike once you say which of yours (or a new one) each is.</div>
+  <div><strong>{{ strava.pending }}</strong> bike{{ 's' if strava.pending != 1 }} from your Strava export {{ 'are' if strava.pending != 1 else 'is' }} not matched yet. Select which of your bikes each one is, or add it as a new bike. Its rides then get that bike.</div>
   <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.strava_page') }}">Match Strava bikes</a>
 </div>
 {% endif %}
 
 {% if merged %}
 <div class="gear-note">
-  <div><strong>{{ '{:,}'.format(merged) }}</strong> activit{{ 'y was' if merged == 1 else 'ies were' }} recorded twice on different gear: the one kept and the other recording disagree about the bike or shoes. Check which is right.</div>
+  <div><strong>{{ '{:,}'.format(merged) }}</strong> activit{{ 'y was' if merged == 1 else 'ies were' }} recorded two times, with different gear. The recording that Headwind kept has a different bike or shoes from the other recording. Check which is correct.</div>
   <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check='merged_gear') }}">Check them</a>
 </div>
 {% endif %}
@@ -49,7 +49,7 @@
 <div class="gear-note">
   <div><a href="{{ no_gear.href }}"><strong>{{ '{:,}'.format(no_gear.n) }}</strong> activit{{ 'y has' if no_gear.n == 1 else 'ies have' }} no gear</a> yet:
     {% for s, n, href in no_gear.types %}<a href="{{ href }}">{{ s | sport_icon }} {{ '{:,}'.format(n) }} {{ s | sport_label }}</a>{{ ',' if not loop.last }} {% endfor %}
-    <div class="hint">New ones get your default bike or shoes automatically. Pick the gear for each of the older ones in the list{% if span.unassigned and bikes %}, or use the calendar to say which bike rode the rides by day{% endif %}.</div></div>
+    <div class="hint">New activities get your default bike or shoes automatically. For the older ones, select the gear in the list{% if span.unassigned and bikes %}, or use the calendar to set the bike for the rides of each day{% endif %}.</div></div>
   <a class="btn btn-secondary btn-sm" href="{{ no_gear.href }}">See them</a>
   {% if span.unassigned and bikes %}<a class="btn btn-secondary btn-sm" href="{{ url_for('gear.assign_page') }}">Assign rides by calendar</a>{% endif %}
 </div>
@@ -90,7 +90,7 @@
 <div class="card empty-state">
   <div class="empty-icon">{{ bike_icon() }}</div>
   <h3>Add your first bike</h3>
-  <p>Track what is on each bike, how far every chain, tyre and cassette has gone, and get a nudge when something is due. Pick a default bike and every new ride lands on it.</p>
+  <p>Record the parts on each bike, and see the distance on each chain, tyre and cassette. Headwind tells you when a part is due. If you set a default bike, each new ride goes on it.</p>
   <a class="btn btn-primary" href="{{ url_for('gear.bike_form') }}">+ Add a bike</a>
 </div>
 {% else %}
@@ -104,7 +104,7 @@
 {% if not kit_items %}
 <div class="card" style="text-align:center;padding:1.6rem 1rem;">
   <div style="font-size:2.4rem;">👟</div>
-  <p class="hint" style="max-width:520px;margin:.4rem auto 1rem;">Track how far your running shoes, walking boots, wetsuit or skis have gone, and get a nudge when shoes are due for replacing. Make a pair the default for runs, walks or hikes and every new one lands on it.</p>
+  <p class="hint" style="max-width:520px;margin:.4rem auto 1rem;">See the distance on your running shoes, walking boots, wetsuit or skis. Headwind tells you when it is time to replace shoes. If you make a pair the default for runs, walks or hikes, each new one goes on it.</p>
   <a class="btn btn-primary" href="{{ url_for('gear.kit_form') }}">+ Add shoes or gear</a>
 </div>
 {% else %}
@@ -117,7 +117,7 @@
 {% if defaults.ride_lines or defaults.kit_lines %}
 <div class="card" id="defaults" style="margin-top:1.6rem;">
   <div class="card-title">Defaults for new activities</div>
-  <p class="hint" style="margin:.1rem 0 .8rem;">Each new activity, from Garmin, a file, the phone or typed in, is put on the gear for its kind. A commute goes on the commute default whatever its sport. Ticking Commute or changing the sport later picks again, unless you chose the gear yourself.</p>
+  <p class="hint" style="margin:.1rem 0 .8rem;">Each new activity gets the default gear for its kind. It can come from Garmin, a file or the phone, or you can type it in. A commute gets the commute default for all sports. If you select Commute or change the sport later, Headwind selects the gear again. It does not do this if you selected the gear yourself.</p>
   <form method="POST" action="{{ url_for('gear.defaults_save') }}">
     <div class="defaults-grid">
       {% if defaults.ride_lines %}
@@ -136,18 +136,18 @@
   {% if defaults.plan %}
   <form method="POST" action="{{ url_for('gear.defaults_apply') }}" class="apply-defaults" data-confirm="Put these past activities on their default gear?">
     <div class="card-title" style="margin-top:1rem;">Past activities</div>
-    <p class="hint" style="margin:.1rem 0 .4rem;">These defaults would give older activities different gear:</p>
+    <p class="hint" style="margin:.1rem 0 .4rem;">With these defaults, these older activities get different gear:</p>
     <ul class="plan">
       {% for p in defaults.plan %}<li><strong>{{ p.name }}</strong>:
         {% set bits = [] %}
         {% if p.none %}{% set _ = bits.append('{:,}'.format(p.none) ~ ' with none') %}{% endif %}
-        {% if p.auto %}{% set _ = bits.append('{:,}'.format(p.auto) ~ ' given other gear by an older default') %}{% endif %}
-        {% if p.other %}{% set _ = bits.append('{:,}'.format(p.other) ~ ' on other gear, maybe chosen by hand') %}{% endif %}
+        {% if p.auto %}{% set _ = bits.append('{:,}'.format(p.auto) ~ ' with different gear from an older default') %}{% endif %}
+        {% if p.other %}{% set _ = bits.append('{:,}'.format(p.other) ~ ' on different gear, which you possibly selected yourself') %}{% endif %}
         {{ bits | join(', ') }}</li>{% endfor %}
     </ul>
-    {% if defaults.chosen %}<label class="check"><input type="checkbox" name="include_chosen" value="1"> Also move the {{ '{:,}'.format(defaults.chosen) }} on other gear (activities from before Headwind kept track of this look the same as ones you picked by hand)</label>{% endif %}
+    {% if defaults.chosen %}<label class="check"><input type="checkbox" name="include_chosen" value="1"> Also move the {{ '{:,}'.format(defaults.chosen) }} on different gear. Some are from before Headwind recorded who selected the gear. Thus Headwind cannot know if you selected it yourself</label>{% endif %}
     <div class="form-actions" style="margin-top:.6rem;"><button class="btn btn-secondary" type="submit">Apply to past activities</button>
-      {% if defaults.easy %}<span class="hint">{{ '{:,}'.format(defaults.easy) }} change{{ 's' if defaults.easy != 1 }}{% if defaults.chosen %}, or {{ '{:,}'.format(defaults.easy + defaults.chosen) }} with the box ticked{% endif %}</span>{% endif %}</div>
+      {% if defaults.easy %}<span class="hint">{{ '{:,}'.format(defaults.easy) }} change{{ 's' if defaults.easy != 1 }}{% if defaults.chosen %}, or {{ '{:,}'.format(defaults.easy + defaults.chosen) }} if you select the box{% endif %}</span>{% endif %}</div>
   </form>
   {% endif %}
 </div>

@@ -9,37 +9,38 @@
 
 {% if not on %}
 <div class="card" style="text-align:center;padding:2rem 1rem;">
-  <p class="hint" style="max-width:520px;margin:0 auto 1rem;">Headwind isn't using your gear from Garmin Connect. Turn it on in Settings if you keep your bikes and shoes up to date there. Any matches you made before are kept.</p>
+  <p class="hint" style="max-width:520px;margin:0 auto 1rem;">Headwind does not use your gear from Garmin Connect. If you keep your bikes and shoes up to date there, set this to on in Settings. Headwind keeps all matches that you made before.</p>
   <a class="btn btn-primary" href="{{ settings_path('garmin') }}">Garmin Connect settings</a>
 </div>
 {% else %}
-<p class="hint" style="margin-top:0;max-width:760px;">Garmin Connect says which bike or shoes each activity was on. Match each to yours here, add it as new, or leave it out
-  (a loan or hire bike: its activities get no gear). Until you do, new activities on it have no gear. Gear you chose by hand is never changed.
-  To stop using Garmin's gear, <a href="{{ settings_path('garmin') }}">turn it off in Settings</a>.</p>
+<p class="hint" style="margin-top:0;max-width:760px;">Garmin Connect knows the bike or shoes of each activity. Match each one to yours here,
+  add it as new, or leave it out. For example, leave out a bike that you rented: its activities get no gear. Until you do this, new activities
+  on it have no gear. Headwind never changes gear that you selected yourself. To stop the use of gear from Garmin, <a href="{{
+  settings_path('garmin') }}">set it to off in Settings</a>.</p>
 
 <div class="card" style="margin-bottom:1rem;">
   <div class="card-title">Past activities</div>
   {% if running %}
-  <p class="hint">Reading your gear from Garmin now. <a href="{{ url_for('gear.garmin_page') }}">Reload</a> in a minute to see what it found.</p>
+  <p class="hint">Headwind reads your gear from Garmin now. <a href="{{ url_for('gear.garmin_page') }}">Load the page again</a> in one minute to see the result.</p>
   {% else %}
-  <p class="hint">{% if past %}Past activities follow Garmin's gear too.{% else %}Only activities synced since you turned this on follow Garmin's gear so far.{% endif %}
-    A check gives gear to those that have none and to those only on a default. It asks Garmin once for each piece of gear.
-    {% if unfinished %}The last one hasn't finished: it carries on after a later sync.{% endif %}
+  <p class="hint">{% if past %}Past activities also use the gear from Garmin.{% else %}Only the activities that Headwind synced after you
+    turned this on use the gear from Garmin.{% endif %} A check gives gear to past activities that have no gear, or that have only default gear. It sends
+    Garmin one request for each piece of gear. {% if unfinished %}The last check is not complete. It continues after a later sync.{% endif %}
     {% if last and (last.result or last.error) %}<br>Last time: {{ last.result or last.error }}{% endif %}</p>
   <form method="POST" action="{{ url_for('gear.garmin_past') }}"><button class="btn btn-secondary" {{ 'disabled' if not signed_in }}>Check past activities</button></form>
-  {% if not signed_in %}<p class="hint">Sign in to Garmin Connect in Settings first.</p>{% endif %}
+  {% if not signed_in %}<p class="hint">First sign in to Garmin Connect in Settings.</p>{% endif %}
   {% endif %}
 </div>
 
 {% if strava %}
 <div class="gear-note">
-  <div><strong>{{ '{:,}'.format(strava) }}</strong> activit{{ 'y is' if strava == 1 else 'ies are' }} on the gear Strava names, while Garmin says otherwise. They stay as they are unless you change them.</div>
+  <div><strong>{{ '{:,}'.format(strava) }}</strong> activit{{ 'y is' if strava == 1 else 'ies are' }} on the gear from Strava, but Garmin has different gear. Headwind does not change them. You can change them yourself.</div>
   <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check='merged_gear') }}">Check them</a>
 </div>
 {% endif %}
 
 {% if not rows %}
-<p class="hint">No gear from Garmin yet. It appears here after the next activity on it, or the daily check, or when you check past activities.</p>
+<p class="hint">There is no gear from Garmin yet. It shows here after the next activity on it, after the daily check, or when you check past activities.</p>
 {% else %}
 <form method="POST" action="{{ url_for('gear.garmin_save') }}">
   <div class="card" style="overflow-x:auto;">
@@ -64,7 +65,7 @@
             <option value="ignore" {{ 'selected' if r.choice == 'ignore' }}>Leave out (its activities get no gear)</option>
           </select></td>
         <td><select name="kind_{{ i }}" class="sb-new" aria-label="Kind of {{ r.name }}" style="width:auto;">{% for k, label in (bike_kinds if is_bike else kit_kinds) %}<option value="{{ k }}" {{ 'selected' if k == r.kind }}>{{ label }}</option>{% endfor %}</select></td>
-        <td><label class="sb-new" title="Retired gear keeps its activities but leaves the Gear page and can't be a default"><input type="checkbox" name="retired_{{ i }}" value="1" {{ 'checked' if r.retire }}> retired</label></td>
+        <td><label class="sb-new" title="Retired gear keeps its activities, but the Gear page hides it and it cannot be a default"><input type="checkbox" name="retired_{{ i }}" value="1" {{ 'checked' if r.retire }}> retired</label></td>
       </tr>
       {% endfor %}
       </tbody>
@@ -73,12 +74,13 @@
   {% if elsewhere %}
   <label class="check" style="margin:.2rem 0 1rem;max-width:760px;">
     <input type="checkbox" name="replace" value="1">
-    <span>Also change the gear on the {{ '{:,}'.format(elsewhere) }} activit{{ 'ies' if elsewhere != 1 else 'y' }} that {{ 'are' if elsewhere != 1 else 'is' }} on other gear here than in Garmin.
-      <span class="hint">Headwind can't tell whether you chose that gear: it was set before it kept track, or came with a file. Leave this off if you're not sure.</span></span>
+    <span>Also change the gear on the {{ '{:,}'.format(elsewhere) }} activit{{ 'ies' if elsewhere != 1 else 'y' }} that {{ 'are' if elsewhere != 1 else 'is' }} on different gear here
+      than in Garmin. <span class="hint">Headwind cannot know if you selected that gear yourself. It was set before Headwind recorded this, or
+      it came with a file. If you are not sure, leave this clear.</span></span>
   </label>
   {% endif %}
   <button class="btn btn-primary">Save and put the activities on their gear</button>
-  <p class="hint">Kind and retired apply to new gear only. New gear starts at 0 and adds up its activities here; Garmin's own total isn't copied, as it counts the same ones.</p>
+  <p class="hint">Kind and retired apply only to new gear. New gear starts at 0, and Headwind adds the distance of its activities here. Headwind does not copy the total from Garmin, because it includes the same activities.</p>
 </form>
 {% endif %}
 {% endif %}

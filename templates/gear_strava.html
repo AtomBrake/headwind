@@ -11,13 +11,13 @@
 
 {% if not rows %}
 <div class="card" style="text-align:center;padding:2rem 1rem;">
-  <p class="hint" style="max-width:520px;margin:0 auto 1rem;">No bikes from Strava yet. Import your Strava data export (it has <code>bikes.csv</code> and the bike on every ride in <code>activities.csv</code>) and the bikes appear here to match.</p>
+  <p class="hint" style="max-width:520px;margin:0 auto 1rem;">There are no bikes from Strava yet. Import your Strava data export. It has <code>bikes.csv</code>, and the bike of each ride in <code>activities.csv</code>. The bikes then show here, and you can match them.</p>
   <a class="btn btn-primary" href="{{ url_for('import_rides.index') }}">Import a Strava export</a>
 </div>
 {% else %}
-<p class="hint" style="margin-top:0;max-width:760px;">Your Strava export says which bike rode each ride. Match each Strava bike to one of your bikes here, add it as a new bike, or leave it out
-  (a loan or hire bike: its rides get no bike). Saving puts each ride on its bike, and the next export you import follows the same matches.
-  Shoes are left alone for now.</p>
+<p class="hint" style="margin-top:0;max-width:760px;">Your Strava export has the bike of each ride. Match each Strava bike to one of your
+  bikes here, add it as a new bike, or leave it out. For example, leave out a bike that you rented: its rides get no bike. When you save,
+  Headwind puts each ride on its bike. The next export that you import uses the same matches. This does not change shoes.</p>
 <form method="POST" action="{{ url_for('gear.strava_save') }}">
   <div class="card" style="overflow-x:auto;">
     <table class="table">
@@ -30,7 +30,7 @@
           {% if r.status == 'new' %} <span class="chip soon">to match</span>{% endif %}
           {% if r.brand or r.model %}<div class="hint">{{ [r.brand, r.model] | select | join(' ') }}</div>{% endif %}</td>
         <td>{% if r.rides %}{{ '{:,}'.format(r.rides) }}
-          <div class="hint">{{ r.first[:4] }}{% if r.last[:4] != r.first[:4] %}–{{ r.last[:4] }}{% endif %}{% if r.elsewhere %} · {{ '{:,}'.format(r.elsewhere) }} on another bike{% endif %}</div>
+          <div class="hint">{{ r.first[:4] }}{% if r.last[:4] != r.first[:4] %}–{{ r.last[:4] }}{% endif %}{% if r.elsewhere %} · {{ '{:,}'.format(r.elsewhere) }} on a different bike{% endif %}</div>
           {% else %}<span class="hint">none</span>{% endif %}</td>
         <td><select name="match_{{ i }}" class="sb-match" style="width:auto;min-width:12rem;">
             <option value="new" {{ 'selected' if r.choice == 'new' }}>Add as a new bike</option>
@@ -38,7 +38,7 @@
             <option value="ignore" {{ 'selected' if r.choice == 'ignore' }}>Leave out (its rides get no bike)</option>
           </select></td>
         <td><select name="kind_{{ i }}" class="sb-new" style="width:auto;">{% for k, label in kinds %}<option value="{{ k }}" {{ 'selected' if k == r.kind }}>{{ label }}</option>{% endfor %}</select></td>
-        <td><label class="sb-new" title="Retired bikes keep their rides and mileage but leave the Gear page and can't be the default"><input type="checkbox" name="retired_{{ i }}" value="1" {{ 'checked' if r.retire }}> retired</label></td>
+        <td><label class="sb-new" title="Retired bikes keep their rides and distance, but the Gear page hides them and they cannot be the default"><input type="checkbox" name="retired_{{ i }}" value="1" {{ 'checked' if r.retire }}> retired</label></td>
       </tr>
       {% endfor %}
       </tbody>
@@ -48,11 +48,11 @@
   <label class="check" style="margin:.2rem 0 1rem;max-width:760px;">
     <input type="checkbox" name="replace" value="1">
     <span>Also change the bike on the {{ '{:,}'.format(elsewhere) }} ride{{ 's' if elsewhere != 1 }} that are on a different bike here than in Strava.
-      <span class="hint">Leave this off to keep bikes you set yourself. Turn it on if those rides only have your default bike because they were imported before their Strava bike was known.</span></span>
+      <span class="hint">To keep the bikes that you set yourself, leave this clear. Select it if those rides have only your default bike, because you imported them before Headwind knew their Strava bike.</span></span>
   </label>
   {% endif %}
   <button class="btn btn-primary">Save and put the rides on their bikes</button>
-  <p class="hint">Kind and retired apply to new bikes only. If you have no default bike yet, the most recently ridden bike that isn't retired becomes it.</p>
+  <p class="hint">Kind and retired apply only to new bikes. If you have no default bike yet, Headwind sets one: the bike with the most recent ride, of the bikes that are not retired.</p>
 </form>
 {% endif %}
 {% endblock %}

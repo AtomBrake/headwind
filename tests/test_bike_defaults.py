@@ -232,7 +232,7 @@ def test_bike_and_kit_pages_share_their_sections(client):
     for url, noun in ((f"/gear/bike/{client.ids['road']}", 'rides'), (f"/gear/kit/{client.ids['shoes']}", 'activities')):
         html = client.get(url).get_data(as_text=True)
         for part in ('class="gear-head"', 'Distance on Headwind', 'Moving time', 'Distance by year', f'Assign {noun} to', f'Recent {noun}',
-                     'Default for</span>', 'gear_assign_range.js', 'Retire it instead to keep its history'):
+                     'Default for</span>', 'gear_assign_range.js', 'To keep its history, retire it'):
             assert part in html, (url, part)
     bike = client.get(f"/gear/bike/{client.ids['road']}").get_data(as_text=True)
     assert 'Parts on this bike' in bike and 'By sport' in bike, 'a bike ridden as two kinds of ride'
@@ -252,7 +252,7 @@ def test_the_gear_page_saves_defaults_and_applies_them(client):
     r = client.post('/gear/defaults', data={'rider': '1', 'bike_MountainBikeRide': str(mtb), 'bike_Commute': '', 'kit_Run': str(client.ids['shoes'])})
     assert r.status_code == 302
     html = client.get('/gear/').get_data(as_text=True)
-    assert 'Past activities' in html and 'on other gear, maybe chosen by hand' in html
+    assert 'Past activities' in html and 'on different gear, which you possibly selected yourself' in html
     client.post('/gear/defaults/apply', data={'rider': '1', 'include_chosen': '1'})
     with client.app_.app_context():
         assert got(database.get_db(), 'mtb1') == mtb

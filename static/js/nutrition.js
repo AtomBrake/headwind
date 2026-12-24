@@ -2260,7 +2260,7 @@ function impLookupNote(it) {
   if (it.dup) return '<div class="imp-lookup">Probably already logged, thus not selected</div>';
   if (it.filled) return '<div class="imp-lookup">Macros estimated from the day total</div>';
   const l = it.lookup;
-  if (l && l.source === 'day-total') return `<div class="imp-lookup">${l.confidence === 'estimate' && l.match.startsWith('exact') ? '✓' : '≈'} Macros ${escHtml(l.match)} . If you know the correct figures, enter them</div>`;
+  if (l && l.source === 'day-total') return `<div class="imp-lookup">${l.confidence === 'estimate' && l.match.startsWith('exact') ? '✓' : '≈'} Macros ${escHtml(l.match)}. If you know the correct figures, enter them</div>`;
   if (!l) return it.protein == null ? '<div class="imp-lookup">No macros found. Enter them, or fill them from the day totals</div>' : '';
   const how = l.source === 'history' ? 'from your earlier log' : l.source === 'recipe' ? 'from your recipe: ' + escHtml(l.match) : 'matched: ' + escHtml(l.match);
   return `<div class="imp-lookup">${l.confidence === 'high' ? '✓' : '≈'} Macros ${how}${l.confidence === 'medium' ? '. Make sure that it is the correct product' : ''}</div>`;

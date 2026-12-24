@@ -29,7 +29,7 @@
     <div class="gear-actions">
       <a class="btn btn-secondary btn-sm" href="{{ item.urls.edit }}">Edit</a>
       <form method="POST" action="{{ item.urls.retire }}">{% if item.retired %}<input type="hidden" name="undo" value="1">{% endif %}<button class="btn btn-secondary btn-sm">{{ 'Bring back' if item.retired else 'Retire' }}</button></form>
-      <form method="POST" action="{{ item.urls.delete }}" data-confirm="{{ 'Delete ' ~ item.name ~ '? Its ' ~ item.noun[1] ~ ' stay, but will have no ' ~ item.gear_word ~ (', and its parts and service log go with it' if is_bike else '') ~ '. Retire it instead to keep its history. This cannot be undone.' }}"><button class="btn btn-danger btn-sm">Delete</button></form>
+      <form method="POST" action="{{ item.urls.delete }}" data-confirm="{{ 'Delete ' ~ item.name ~ '? Its ' ~ item.noun[1] ~ ' stay, but will have no ' ~ item.gear_word ~ '.' ~ (' This also deletes its parts and service log.' if is_bike else '') ~ ' To keep its history, retire it instead. You cannot undo this.' }}"><button class="btn btn-danger btn-sm">Delete</button></form>
     </div>
   </div>
 </div>
@@ -64,8 +64,9 @@
 {% if not item.retired %}
 <div class="card" id="assign" style="margin-bottom:1rem;">
   <div class="card-title">Assign {{ item.noun[1] }} to {{ item.name }}</div>
-  <p class="hint" style="margin:.1rem 0 .6rem;">Pick a date range and every {{ item.noun[0] }} in it {% if not is_bike %}of the sports ticked {% endif %}goes on {{ 'this bike' if is_bike else item.name }}, so its figures include them.
-    {% if is_bike %}Or <a href="{{ url_for('gear.assign_page', bike=item.id) }}">pick individual days on the calendar</a>.{% endif %}</p>
+  <p class="hint" style="margin:.1rem 0 .6rem;">Select a date range. Each {{ item.noun[0] }} in it {% if not is_bike %}of the selected sports
+    {% endif %}goes on {{ 'this bike' if is_bike else item.name }}, and its figures then include them. {% if is_bike %}Or <a href="{{
+    url_for('gear.assign_page', bike=item.id) }}">select days on the calendar</a>.{% endif %}</p>
   {% if assign_sports %}
   <div class="checks" style="margin-bottom:.6rem;">
     {% for key, label, on in assign_sports %}<label class="check"><input type="checkbox" name="aSport" value="{{ key }}" {{ 'checked' if on }}> {{ label | sport_icon }} {{ label }}</label>{% endfor %}
@@ -75,14 +76,14 @@
     <label>From<input type="date" id="bFrom" max="{{ today }}"></label>
     <label>To<input type="date" id="bTo" max="{{ today }}"></label>
     <label class="check"><input type="checkbox" id="bPresent"> ...to today</label>
-    <label class="check"><input type="checkbox" id="bOnlyUn" checked> Leave {{ item.noun[1] }} on other {{ 'bikes' if is_bike else 'gear' }} alone</label>
+    <label class="check"><input type="checkbox" id="bOnlyUn" checked> Do not change {{ item.noun[1] }} on other {{ 'bikes' if is_bike else 'gear' }}</label>
   </div>
   <div class="quick">
     <button class="btn btn-secondary btn-sm" type="button" data-q="year">This year</button>
     <button class="btn btn-secondary btn-sm" type="button" data-q="30">Last 30 days</button>
     <button class="btn btn-secondary btn-sm" type="button" data-q="all">Everything with no {{ item.gear_word }}</button>
   </div>
-  <div class="preview" id="bPreview">Choose a start date to see how many {{ item.noun[1] }} will move onto {{ item.name }}.</div>
+  <div class="preview" id="bPreview">Select a start date to see how many {{ item.noun[1] }} will move to {{ item.name }}.</div>
   <button class="btn btn-primary" type="button" id="bApply" disabled>Put these {{ item.noun[1] }} on {{ item.name }}</button>
   <span class="hint" id="bResult" style="margin-left:.6rem;"></span>
 </div>
@@ -98,7 +99,7 @@
   {% if recent %}
   {% for a in recent %}{{ activity_row(a) }}{% endfor %}
   {% else %}
-  <p class="hint">Nothing on {{ item.name }} yet. Assign {{ item.noun[1] }} by date above, pick it on {{ 'a ride' if is_bike else 'an activity' }}'s page, use "{{ 'Bike' if is_bike else 'Gear' }}…" in the Select bar on the Activities page, or make it a default on the Gear page.</p>
+  <p class="hint">There is nothing on {{ item.name }} yet. Assign {{ item.noun[1] }} by date above, or select it on the page of {{ 'a ride' if is_bike else 'an activity' }}. You can also use "{{ 'Bike' if is_bike else 'Gear' }}…" in the Select bar on the Activities page, or make it a default on the Gear page.</p>
   {% endif %}
 </div>
 
