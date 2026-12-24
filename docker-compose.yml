@@ -9,13 +9,13 @@ services:
       - ./garmin_tokens:/app/.garmin_tokens
     environment:
       - DATABASE_URL=/data/bike.db
-      # Compose fills these from a .env next to this file. Leave them blank and Headwind generates a random
-      # signing key and a first-login password (printed once in `docker logs headwind`), kept in ./data.
+      # Compose reads these from a .env file adjacent to this file. If they are blank, Headwind generates a random
+      # signing key and a first password, and keeps them in ./data. `docker logs headwind` shows the password one time.
       - SECRET_KEY=${SECRET_KEY:-}
       - APP_USERNAME=${APP_USERNAME:-admin}
       - APP_PASSWORD=${APP_PASSWORD:-}
       - APP_URL=http://localhost:5001
-      - TZ=${TZ:-}                 # e.g. TZ=America/New_York in .env: the default time zone (Settings → Display Preferences can override it)
-      - LOG_LEVEL=${LOG_LEVEL:-}   # DEBUG in .env while chasing a fault; the log files are in ./data/logs
-      - WEB_WORKERS=${WEB_WORKERS:-}   # processes serving pages (2 when blank); 1 saves about 120 MB on a small machine
+      - TZ=${TZ:-}                 # the default time zone, for example TZ=America/New_York in .env (you can change it in Settings → Display)
+      - LOG_LEVEL=${LOG_LEVEL:-}   # set DEBUG in .env while you look for a fault; the log files are in ./data/logs
+      - WEB_WORKERS=${WEB_WORKERS:-}   # the number of processes that supply pages (2 if blank); 1 saves approximately 120 MB on a small machine
     restart: unless-stopped
