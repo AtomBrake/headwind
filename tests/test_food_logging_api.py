@@ -1,0 +1,124 @@
+"""What the phone's food logging leans on (ios/Headwind/Food): the nutrition endpoints with a device token, and nothing logged twice when a
+queued entry is sent again after a lost reply."""
+import re
+from pathlib import Path
+
+import pytest
+
+import database
+from routes import nutrition
+from tests.test_ios_api import phone  # noqa: F401  (a fixture)
+
+DAY = '2026-12-10'
+CID = '5F6C3D0E-0000-4000-8000-000000000001'
+
+
+def post(phone, path, body):
+    return phone.post('/nutrition/api/' + path, headers=phone.H, json=body)
+
+
+def entries(phone, day=DAY):
+    return phone.get(f'/nutrition/api/day/{day}', headers=phone.H).get_json()['entries']
+
+
+@pytest.fixture
+def meal(phone):
+    """A saved meal of two foods; its id."""
+    r = post(phone, 'saved-meals', {'name': 'Porridge and coffee', 'items': [
+        {'foodName': 'Porridge', 'calories': 300, 'protein': 10, 'servingG': 60}, {'foodName': 'Coffee', 'calories': 20, 'salt': 0}]})
+    assert r.status_code == 201
+    return r.get_json()['id']
+
+
+def test_a_food_sent_twice_is_logged_once(phone):
+    body = {'date': DAY, 'name': 'Banana', 'calories': 90, 'meal_type': 'snacks', 'client_id': CID}
+    first, again = post(phone, 'log', body).get_json(), post(phone, 'log', body).get_json()
+    assert again['duplicate'] and again['id'] == first['id']         # the id, so a queued edit or delete of it still finds it
+    assert [e['foodName'] for e in entries(phone)] == ['Banana']
+
+
+def test_a_food_deleted_before_the_retry_stays_deleted(phone):
+    body = {'date': DAY, 'name': 'Banana', 'calories': 90, 'client_id': CID}
+    eid = post(phone, 'log', body).get_json()['id']
+    assert phone.delete(f'/nutrition/api/log/{eid}', headers=phone.H).status_code == 200
+    assert post(phone, 'log', body).get_json()['duplicate']
+    assert entries(phone) == []
+
+
+def test_water_sent_twice_counts_once_and_undo_takes_it_away(phone):
+    from services import tz
+    today = tz.today().isoformat()
+    body = {'date': today, 'ml': 250, 'client_id': CID}
+    wid = post(phone, 'water', body).get_json()['id']
+    assert post(phone, 'water', body).get_json()['duplicate']
+    t = phone.get('/api/v1/today', headers=phone.H).get_json()
+    assert (t['water_ml'], t['last_water_id']) == (250, wid)
+    phone.delete(f'/nutrition/api/water/{wid}', headers=phone.H)
+    t = phone.get('/api/v1/today', headers=phone.H).get_json()
+    assert (t['water_ml'], t['last_water_id']) == (0, None)
+
+
+def test_a_saved_meal_sent_twice_is_logged_once(phone, meal):
+    body = {'date': DAY, 'meal_type': 'breakfast', 'scale': 0.5, 'client_id': CID}
+    first, again = post(phone, f'saved-meals/{meal}/log', body).get_json(), post(phone, f'saved-meals/{meal}/log', body).get_json()
+    assert again['duplicate'] and again['id'] == first['id']
+    assert [(e['foodName'], e['calories'], e['mealType']) for e in entries(phone)] == [('Porridge', 150, 'breakfast'), ('Coffee', 10, 'breakfast')]
+
+
+def test_a_saved_meals_retry_after_it_was_deleted_is_still_a_repeat(phone, meal):
+    body = {'date': DAY, 'client_id': CID}
+    post(phone, f'saved-meals/{meal}/log', body)
+    phone.delete(f'/nutrition/api/saved-meals/{meal}', headers=phone.H)
+    assert post(phone, f'saved-meals/{meal}/log', body).get_json()['duplicate']
+    assert post(phone, f'saved-meals/{meal}/log', {**body, 'client_id': CID[:-1] + '2'}).status_code == 404
+    assert post(phone, 'log', {'date': DAY, 'name': 'Tea', 'calories': 5}).status_code == 200      # the refusal left no lock behind
+
+
+def test_a_saved_meal_logs_twice_when_asked_twice(phone, meal):
+    """The web page sends no client_id: each press of + Log is a meal."""
+    for _ in range(2):
+        assert post(phone, f'saved-meals/{meal}/log', {'date': DAY, 'meal_type': 'lunch', 'scale': 1}).get_json()['ok']
+    assert len(entries(phone)) == 4
+
+
+@pytest.mark.parametrize('bad', [{'date': None}, {'date': 'today'}, {'scale': 0}, {'scale': -1}, {'scale': 'lots'}, {'scale': float('nan')}])
+def test_a_saved_meal_refuses_a_bad_day_or_scale(phone, meal, bad):
+    assert post(phone, f'saved-meals/{meal}/log', {'date': DAY, 'scale': 1, **bad}).status_code == 400
+    assert entries(phone) == []
+
+
+def test_an_edit_changes_the_entry_and_may_be_sent_again(phone):
+    eid = post(phone, 'log', {'date': DAY, 'name': 'Rice', 'calories': 200, 'serving_g': 150, 'meal_type': 'lunch', 'client_id': CID}).get_json()['id']
+    for _ in range(2):
+        post(phone, 'log', {'id': eid, 'date': DAY, 'name': 'Rice', 'calories': 100, 'serving_g': 75, 'meal_type': 'dinner'})
+    assert [(e['calories'], e['servingG'], e['mealType']) for e in entries(phone)] == [(100, 75, 'dinner')]
+
+
+def test_today_names_the_meals_as_the_nutrition_page_does(phone):
+    t = phone.get('/api/v1/today', headers=phone.H).get_json()
+    js = Path('static/js/nutrition.js').read_text(encoding='utf-8')
+    page = re.findall(r"\{ key:'(\w+)',\s+label:'([^']+)' \}", js.split('const MEALS', 1)[1].split('];', 1)[0])
+    assert [(m['key'], m['label']) for m in t['meals']] == page == list(nutrition.MEALS.items())
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 16
+
+
+def test_with_nutrition_off_today_has_no_meals_and_nothing_logs(phone):
+    from services import features
+    phone.web.post('/settings/features', data={'on': [f.key for f in features.FEATURES if f.key != 'nutrition']})
+    t = phone.get('/api/v1/today', headers=phone.H).get_json()
+    assert t['meals'] == [] and t['last_water_id'] is None
+    r = post(phone, 'log', {'date': DAY, 'name': 'Banana', 'calories': 90, 'client_id': CID})
+    assert r.status_code == 403 and r.get_json()['feature_off'] == 'nutrition'
+
+
+def test_the_lists_the_add_screen_reads_take_the_phones_token(phone, meal):
+    post(phone, 'log', {'date': DAY, 'name': 'Banana', 'calories': 90, 'meal_type': 'snacks'})
+    post(phone, 'favourites', {'foodName': 'Toast', 'calories': 120, 'servingG': 40})
+    post(phone, 'my-foods', {'name': 'Flapjack', 'kcal_per_100g': 450, 'serving_g': 60})
+    get = lambda p: phone.get('/nutrition/api/' + p, headers=phone.H).get_json()
+    recent = get('recent?meal_type=snacks&offset=0&limit=20')
+    assert [i['foodName'] for i in recent['items']] == ['Banana'] and not recent['hasMore'] and not recent['fallback']
+    assert get('recent?meal_type=dinner')['fallback']
+    assert [f['foodName'] for f in get('favourites')] == ['Toast']
+    assert [f['name'] for f in get('my-foods')] == ['Flapjack']
+    assert get('saved-meals')[0]['totalCal'] == 320
