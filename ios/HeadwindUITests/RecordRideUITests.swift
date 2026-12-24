@@ -44,6 +44,45 @@ final class RecordRideUITests: XCTestCase {
         snapshot(app, "r4-recordings")
     }
 
+    /// The app stops mid-ride: the next launch offers what was recorded, which saves and uploads. Then nothing is offered, nor after a ride
+    /// that finished normally.
+    func testARideCutOffIsOfferedAgain() throws {
+        let (server, token) = try liveServer()
+        let start = CLLocationCoordinate2D(latitude: 51.4645, longitude: -2.5879)
+        XCUIDevice.shared.location = XCUILocation(location: fix(start, metresNorth: 0))
+        var app = launchPaired(server: server, token: token)
+        app.tabBars.buttons["Record"].tap()
+        XCTAssertTrue(app.staticTexts["GPS ready"].waitForExistence(timeout: 15), "No GPS fix")
+        choose(app, "sport-picker", "Ride")
+        record(app, from: start, seconds: 15, speed: 8, startLabel: "Start ride")
+        app.terminate()
+
+        let offer = NSPredicate(format: "label BEGINSWITH 'Unfinished ride'")
+        app = XCUIApplication()
+        app.launch()
+        app.tabBars.buttons["Record"].tap()
+        XCTAssertTrue(app.staticTexts.matching(offer).firstMatch.waitForExistence(timeout: 10), "The unfinished ride isn't offered")
+        snapshot(app, "u1-offered")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Uploaded to Headwind"].waitForExistence(timeout: 60), "It didn't upload")
+        snapshot(app, "u2-uploaded")
+        app.buttons["Done"].tap()
+
+        for finished in [false, true] {
+            if finished {
+                record(app, from: start, seconds: 10, speed: 8, startLabel: "Start ride")
+                app.buttons["finish-ride"].tap()
+                app.buttons["Save ride"].tap()
+                XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+            }
+            app.terminate()
+            app.launch()
+            app.tabBars.buttons["Record"].tap()
+            XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.staticTexts.matching(offer).firstMatch.exists, finished ? "A finished ride is offered" : "A saved ride is offered again")
+        }
+    }
+
     /// Pick a sport (and a bike) before Start, record, and check the upload went where that sport goes.
     func testRecordAWalkThenAnEbikeRideOnAChosenBike() throws {
         let (server, token) = try liveServer()

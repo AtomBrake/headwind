@@ -66,11 +66,11 @@ struct RideJournal {
         return d
     }()
 
-    var exists: Bool { FileManager.default.fileExists(atPath: url.path()) }
+    var exists: Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
 
     func begin(start: Date, sport: Sport = .ride, bikeId: Int? = nil, kitId: Int? = nil, id: UUID? = nil) {
         try? FileManager.default.removeItem(at: url)
-        FileManager.default.createFile(atPath: url.path(), contents: nil)
+        FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
         write(Event(start: start, sport: sport.rawValue, bike: bikeId, kit: kitId, id: id?.uuidString))
     }
 

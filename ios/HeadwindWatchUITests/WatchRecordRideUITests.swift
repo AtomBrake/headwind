@@ -63,10 +63,52 @@ final class WatchRecordRideUITests: XCTestCase {
         snapshot(app, "log-sent")
     }
 
+    /// The app stops mid-ride: the next launch offers what was recorded, and nothing once that has been saved.
+    func testARideCutOffIsOfferedAgain() throws {
+        let app = launch()
+        try startRecording(app, sport: "Ride")
+        Thread.sleep(forTimeInterval: 15)
+        app.terminate()
+
+        app.launch()
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "The unfinished ride isn't offered")
+        snapshot(app, "recovered")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5), "Save didn't take it")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["watch-start-ride"].waitForExistence(timeout: 10))
+        XCTAssertFalse(save.exists, "A saved ride is offered again")
+    }
+
+    /// With no phone in reach, the Watch uploads a ride itself after the 45 s it gives the phone. Needs a server and a token
+    /// (TEST_RUNNER_HW_SERVER, TEST_RUNNER_HW_TOKEN) and the paired iPhone simulator shut.
+    func testTheWatchUploadsARideItself() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["HW_SERVER"], let token = env["HW_TOKEN"] else { throw XCTSkip("Set TEST_RUNNER_HW_SERVER and TEST_RUNNER_HW_TOKEN.") }
+        let app = launch(["HW_WATCH_SERVER": server, "HW_WATCH_TOKEN": token])
+        try startRecording(app, sport: "Ride")
+        Thread.sleep(forTimeInterval: 15)
+        app.swipeRight()
+        app.buttons["watch-end-ride"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 30), "No summary after ending")
+        let uploaded = app.staticTexts["Uploaded to Headwind"]
+        for _ in 0..<24 where !uploaded.waitForExistence(timeout: 5) { app.activate() }      // the screen would sleep, and the app with it
+        snapshot(app, "uploaded-itself")
+        XCTAssertTrue(uploaded.exists, "The Watch didn't upload the ride")
+        app.buttons["Done"].tap()
+        app.terminate()
+        app.launch()                                        // finished normally: nothing left to offer
+        XCTAssertTrue(app.buttons["watch-start-ride"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Save"].exists, "A finished ride is offered again")
+    }
+
     // MARK: - Steps
 
-    private func launch() -> XCUIApplication {
+    private func launch(_ environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment = environment
         app.launch()
         // A ride left over from an earlier run would show its recovery prompt first.
         if app.buttons["Discard"].waitForExistence(timeout: 2) { app.buttons["Discard"].tap() }

@@ -113,8 +113,18 @@ struct GPXWriterTests {
 }
 
 struct RideJournalTests {
+    /// With a space in its name, as Application Support has.
     private func tempJournal() -> RideJournal {
-        RideJournal(url: FileManager.default.temporaryDirectory.appending(path: "journal-\(UUID().uuidString).jsonl"))
+        RideJournal(url: FileManager.default.temporaryDirectory.appending(path: "journal \(UUID().uuidString).jsonl"))
+    }
+
+    @Test func itIsThereFromTheStartUntilItIsCleared() {
+        let journal = tempJournal()
+        #expect(!journal.exists)
+        journal.begin(start: .now)
+        #expect(journal.exists)
+        journal.clear()
+        #expect(!journal.exists)
     }
 
     @Test func recoversSegmentsAfterACrash() throws {
@@ -157,7 +167,7 @@ struct RideSummaryTests {
 }
 
 private func tempURL(_ name: String) -> URL {
-    FileManager.default.temporaryDirectory.appending(path: "\(name)-\(UUID().uuidString)")
+    FileManager.default.temporaryDirectory.appending(path: "\(name) \(UUID().uuidString)")      // a space, as in Application Support
 }
 
 /// A journal holding a ride left behind by a crash.
@@ -193,6 +203,23 @@ struct PhoneRideRecorderTests {
         #expect(!journal.exists)
     }
 
+    /// The next launch offers a recording that was cut off, and nothing after one that was discarded (or finished: RecordRideUITests).
+    @Test func onlyAnUnfinishedRecordingIsOffered() throws {
+        let journal = RideJournal(url: tempURL("journal").appendingPathExtension("jsonl"))
+        defer { journal.clear() }
+        let defaults = UserDefaults(suiteName: "journal-\(UUID().uuidString)")!
+        func launch() -> PhoneRideRecorder { PhoneRideRecorder(journal: journal, choices: RecordChoices(defaults: defaults)) }
+
+        let first = launch()
+        first.choose(sport: .yoga)                          // timed: a test has no location to rely on
+        first.start()
+        let id = first.recordingID
+        journal.note(.init(at: .now, active: 600, distance: nil, heartRate: nil))
+        #expect(launch().recovered?.id == id)               // as if the app had stopped there
+        first.discard()
+        #expect(launch().recovered == nil && !journal.exists)
+    }
+
     @Test func startingWaitsForTheRecoveredRide() {
         let journal = crashedJournal()
         defer { journal.clear() }
@@ -221,8 +248,25 @@ struct WatchInboxTests {
 
         #expect(store.rides.count == 2)
         #expect(store.rides.contains { $0.summary == summary && $0.source == .watch })
-        #expect(try FileManager.default.contentsOfDirectory(atPath: inbox.path()).isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: inbox.path(percentEncoded: false)).isEmpty)
         // And the index survives a relaunch.
         #expect(RideStore(directory: recordings).rides.count == 2)
+    }
+
+    @Test func aRideSentTwiceKeepsItsTrackAndDetails() throws {
+        let inbox = tempURL("inbox"), recordings = tempURL("recordings"), id = UUID()
+        defer { try? FileManager.default.removeItem(at: inbox); try? FileManager.default.removeItem(at: recordings) }
+        let store = RideStore(directory: recordings), bridge = WatchBridge(store: store, inbox: inbox)
+        let summary = RideSummary(start: Date(timeIntervalSince1970: 1_760_000_000), distance: 1_000, movingTime: 200, elapsedTime: 210, elevationGain: 5)
+        let gpx = GPXWriter.gpx(segments: [ride(seconds: 3)], name: "Morning Ride")
+        for _ in 0..<2 {                                    // the second comes before the first has been taken from the inbox
+            let received = tempURL("received")
+            try gpx.write(to: received)
+            try bridge.hold(received, summary: summary, id: id, kind: WatchLink.rideKind)
+        }
+        #expect(try Data(contentsOf: inbox.appending(path: "\(id.uuidString).gpx")) == gpx)
+        #expect(try JSONDecoder().decode(RideSummary.self, from: Data(contentsOf: inbox.appending(path: "\(id.uuidString).json"))) == summary)
+        bridge.drainInbox()
+        #expect(store.rides.map(\.id) == [id] && store.rides.first?.summary == summary)
     }
 }
