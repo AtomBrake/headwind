@@ -4,6 +4,11 @@ import WidgetKit
 // The Home and Lock Screen widgets: today's calories and water, and the week's totals. WidgetLoader (Shared/WidgetFigures.swift) works out
 // what they show.
 
+private extension Color {
+    /// The app's orange, from the extension's own asset catalogue. `Color.accentColor` is the system's blue in a widget.
+    static let headwind = Color("AccentColor")
+}
+
 struct FiguresEntry<Figures: Equatable & Sendable>: TimelineEntry {
     var date: Date
     var content: WidgetContent<Figures>
@@ -122,7 +127,7 @@ private struct MessageView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: message.symbol).font(.title2).foregroundStyle(Color.accentColor)
+                Image(systemName: message.symbol).font(.title2).foregroundStyle(Color.headwind)
                 Spacer(minLength: 0)
                 Text(message.title).font(.headline)
                 Text(message.detail).font(.caption).foregroundStyle(.secondary)
@@ -151,7 +156,7 @@ private struct FoodView: View {
     var old: String?
     @Environment(\.widgetFamily) private var family
 
-    private var tint: Color { figures.isOver ? .orange : .accentColor }
+    private var tint: Color { figures.isOver ? .orange : .headwind }
 
     var body: some View {
         switch family {
@@ -305,7 +310,7 @@ private struct WeekView: View {
 
     private func row(_ group: WeekFigures.Group) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: ActivitySport.groupImage(group.key)).foregroundStyle(Color.accentColor).frame(width: 18)
+            Image(systemName: ActivitySport.groupImage(group.key)).foregroundStyle(Color.headwind).frame(width: 18)
             if family != .systemSmall {
                 Text(group.label)
                 Spacer()
