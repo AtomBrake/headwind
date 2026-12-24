@@ -4,23 +4,38 @@ struct TodayView: View {
     @Environment(Session.self) private var session
     @Environment(FoodDiary.self) private var diary
     @State private var sheet: FoodSheet?
-    /// The entry just deleted, while Undo is offered.
-    @State private var deleted: DiaryRow?
+    /// What was just done, along the bottom for a moment.
+    @State private var said: Said?
+    /// Save as meal, while its name is asked for, and Copy yd, while it's asked whether to.
+    @State private var saving: (meal: Today.Meal, foods: [FoodLogBody])?
+    @State private var mealName = ""
+    @State private var copying: Copy?
 
+    /// Each with the day it was opened for, which what's done there goes on.
     private enum FoodSheet: Identifiable {
-        case add(Today.Meal)
-        case edit(DiaryRow)
+        case add(Today.Meal, day: String)
+        case edit(DiaryRow, day: String)
 
         var id: String {
             switch self {
-            case .add(let meal): "add-\(meal.key)"
-            case .edit(let row): "edit-\(row.id)"
+            case .add(let meal, _): "add-\(meal.key)"
+            case .edit(let row, _): "edit-\(row.id)"
             }
         }
     }
 
+    private enum Said: Equatable {
+        /// An entry just deleted, while Undo is offered.
+        case deleted(DiaryRow, day: String)
+        case saved(String)
+    }
+
+    private struct Copy { var meal: Today.Meal?, day: String }
+
     /// Food can be logged: the server knows how, and Nutrition is on.
     private var canLog: Bool { session.info?.canLogFood == true }
+    /// Other days than today, Save as meal and Copy yd.
+    private var wholeDiary: Bool { session.info?.hasWholeDiary == true }
     @Environment(NoticeStore.self) private var notices
     @Environment(\.scenePhase) private var scenePhase
     @State private var showNotices = false
@@ -29,20 +44,25 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            Loaded(value: diary.today, error: diary.error, retry: load) { today in
+            Loaded(value: diary.shown, error: diary.error, retry: load) { today in
                 ScrollView {
                     // Each card goes with its switch in the server's Settings → Features, as on the web. The server leaves out what's off
                     // too (steps, goals and challenges come as null), but sends empty food totals with Nutrition off, so that one is asked.
                     let food = session.isOn(.nutrition)
                     let steps = today.steps.flatMap { session.isOn(.steps) ? $0 : nil }
+                    if food, wholeDiary {
+                        DiaryDayBar(meals: today.meals ?? [], canLog: canLog) { copying = Copy(meal: $0, day: today.date) }
+                            .padding([.horizontal, .top], 16)
+                    }
                     CardColumns {
                         DiaryNotice()
-                        if let list = notices.list {
+                        if diary.isToday, let list = notices.list {
                             NoticesCard(list: list) { showNotices = true }
                         }
                         if food {
-                            CaloriesCard(today: today)
-                            MacrosCard(today: today)
+                            // A day that hasn't been loaded isn't one with nothing eaten
+                            CaloriesCard(today: today).redacted(reason: diary.isLoaded ? [] : .placeholder)
+                            MacrosCard(today: today).redacted(reason: diary.isLoaded ? [] : .placeholder)
                         }
                         if food {
                             WaterCard(today: today, canLog: canLog)
@@ -60,19 +80,21 @@ struct TodayView: View {
                         }
                         if let weight = today.weight, weight.raw != nil || weight.trend != nil {
                             if session.info?.hasWeightTrend == true {
-                                NavigationLink { WeightView() } label: { WeightCard(weight: weight, linked: true) }
+                                NavigationLink { WeightView() } label: { WeightCard(weight: weight, isToday: diary.isToday, linked: true) }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("weight-card")
                             } else {
-                                WeightCard(weight: weight)
+                                WeightCard(weight: weight, isToday: diary.isToday)
                             }
                         }
                         if let workouts = today.workouts, !workouts.isEmpty {
                             ActivitiesCard(workouts: workouts, units: session.units)
                         }
                         if food {
-                            DiaryCard(meals: today.meals ?? [], rows: diary.rows, canLog: canLog, add: { sheet = .add($0) }, edit: { sheet = .edit($0) },
-                                      delete: delete)
+                            DiaryCard(meals: today.meals ?? [], rows: diary.rows, canLog: canLog, add: { sheet = .add($0, day: today.date) },
+                                      edit: { sheet = .edit($0, day: today.date) }, delete: { delete($0, on: today.date) },
+                                      save: wholeDiary ? { save($0, $1, on: today.date) } : nil,
+                                      copy: wholeDiary ? { copying = Copy(meal: $0, day: today.date) } : nil)
                         }
                     }
                     .padding(16)
@@ -94,14 +116,15 @@ struct TodayView: View {
                     Button("Notices", systemImage: notices.count > 0 ? "bell.badge" : "bell") { showNotices = true }
                         .accessibilityIdentifier("notices")
                 }
-                if canLog, let meals = diary.today?.meals, let meal = meals.first(where: { $0.key == MealGuess.key() }) ?? meals.first {
-                    Button("Add Food", systemImage: "plus") { sheet = .add(meal) }.accessibilityIdentifier("add-food")
+                if canLog, let day = diary.shown?.date, let meals = diary.shown?.meals, let meal = meals.first(where: { $0.key == MealGuess.key() }) ?? meals.first {
+                    Button("Add Food", systemImage: "plus") { sheet = .add(meal, day: day) }.accessibilityIdentifier("add-food")
                 }
             }
-            .safeAreaInset(edge: .bottom) { undoBar }
+            .safeAreaInset(edge: .bottom) { saidBar }
             .navigationDestination(isPresented: $showNotices) {
                 NoticesView(showGoals: (diary.today?.activityGoals ?? []).isEmpty ? nil : {
                     showNotices = false
+                    diary.go(to: nil)
                     withAnimation { position = "goals" }
                 })
             }
@@ -112,9 +135,21 @@ struct TodayView: View {
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .add(let meal): AddFoodView(meal: meal)
-            case .edit(let row): EditFoodView(row: row)
+            case .add(let meal, let day): AddFoodView(meal: meal, day: day)
+            case .edit(let row, let day): EditFoodView(row: row, day: day)
             }
+        }
+        .alert("Save as meal", isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } })) {
+            TextField("Meal name…", text: $mealName)
+            Button("Save") { if let saving { Task { await keep(saving.foods, as: mealName.trimmingCharacters(in: .whitespaces)) } } }
+                .disabled(mealName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(saving?.meal.label ?? ""): under Recipes, when you add food.")
+        }
+        .alert(copyQuestion, isPresented: Binding(get: { copying != nil }, set: { if !$0 { copying = nil } })) {
+            Button("Copy") { if let copying { diary.copy(copying.meal, to: copying.day) } }
+            Button("Cancel", role: .cancel) {}
         }
         .alert("Food diary", isPresented: Binding(get: { diary.problem != nil && sheet == nil }, set: { if !$0 { diary.problem = nil } })) {
             Button("OK", role: .cancel) {}
@@ -129,37 +164,62 @@ struct TodayView: View {
     }
 
     /// Deleted straight away with an Undo, as on the web: a mis-tap shouldn't cost an entry.
-    private func delete(_ row: DiaryRow) {
+    private func delete(_ row: DiaryRow, on day: String) {
         guard let ref = row.ref else { return }
-        diary.delete(ref, name: row.entry.foodName)
-        deleted = row
+        diary.delete(ref, name: row.entry.foodName, on: day)
+        said = .deleted(row, day: day)
     }
 
-    @ViewBuilder private var undoBar: some View {
-        if let deleted {
+    private var copyQuestion: String {
+        guard let copying else { return "" }
+        return "Copy \(copying.meal?.label ?? "whole day") from \(diary.label(DiaryDay.move(copying.day, by: -1)))?"
+    }
+
+    private func save(_ meal: Today.Meal, _ rows: [DiaryRow], on day: String) {
+        mealName = ""
+        saving = (meal, rows.map { FoodLogBody(again: $0.entry, date: day) })
+    }
+
+    private func keep(_ foods: [FoodLogBody], as name: String) async {
+        do throws(AppError) {
+            try await diary.saveMeal(name: name, foods: foods)
+            said = .saved(name)
+        } catch {
+            diary.problem = "Couldn't save “\(name)” as a meal: \(error.localizedDescription)"
+        }
+    }
+
+    @ViewBuilder private var saidBar: some View {
+        if let said {
             HStack {
-                Text("Deleted \(deleted.entry.foodName)").lineLimit(1)
-                Spacer()
-                Button("Undo") {
-                    diary.log(FoodLogBody(again: deleted.entry, date: diary.day))
-                    self.deleted = nil
+                switch said {
+                case .deleted(let row, let day):
+                    Text("Deleted \(row.entry.foodName)").lineLimit(1)
+                    Spacer()
+                    Button("Undo") {
+                        diary.log(FoodLogBody(again: row.entry, date: day))
+                        self.said = nil
+                    }
+                    .bold()
+                    .accessibilityIdentifier("undo-delete")
+                case .saved(let name):
+                    Text("Saved “\(name)” under Recipes").lineLimit(1).accessibilityIdentifier("meal-saved")
+                    Spacer()
                 }
-                .bold()
-                .accessibilityIdentifier("undo-delete")
             }
             .font(.subheadline)
             .padding(14)
             .background(.regularMaterial, in: .rect(cornerRadius: 14))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
-            .task(id: deleted.id) {
+            .task(id: said) {
                 try? await Task.sleep(for: .seconds(6))
-                if !Task.isCancelled { self.deleted = nil }
+                if !Task.isCancelled { self.said = nil }
             }
         }
     }
 
-    private var title: String { diary.today.map { Self.title(for: $0.date) } ?? "Today" }
+    private var title: String { diary.shown.map { Self.title(for: $0.date) } ?? "Today" }
 
     /// Nothing for the cards that don't hang on Nutrition or Steps: with those off the screen would be blank, so it says so instead.
     nonisolated static func isEmpty(_ today: Today) -> Bool {
@@ -170,10 +230,7 @@ struct TodayView: View {
     /// "Today", or the day the server's date is ("Friday 16 October"). The server sends a local calendar date, so it's read as
     /// midnight here, not in UTC: read as UTC, west of Greenwich it fell on the evening before.
     nonisolated static func title(for day: String, now: Date = .now, calendar: Calendar = .current) -> String {
-        let parts = day.prefix(10).split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
-            return "Today"
-        }
+        guard let date = DiaryDay.date(String(day.prefix(10)), calendar: calendar) else { return "Today" }
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         var style = Date.FormatStyle.dateTime.weekday(.wide).day().month()
         style.timeZone = calendar.timeZone
@@ -235,16 +292,17 @@ private struct MacrosCard: View {
     }
 }
 
-/// Today's weight and trend. `linked` when it opens WeightView: a chevron says so.
+/// The day's weight and trend. `linked` when it opens WeightView: a chevron says so.
 private struct WeightCard: View {
     var weight: Today.WeightSnapshot
+    var isToday = true
     var linked = false
 
     var body: some View {
         Card(title: "Weight") {
             HStack {
                 Stat(value: weight.trend.map { Units.weight(kg: $0, unit: weight.unit) } ?? "–", caption: "Trend")
-                Stat(value: weight.raw.map { Units.weight(kg: $0, unit: weight.unit) } ?? "Not logged", caption: "Today")
+                Stat(value: weight.raw.map { Units.weight(kg: $0, unit: weight.unit) } ?? "Not logged", caption: isToday ? "Today" : "That day")
                 if let fat = weight.bodyFat {
                     Stat(value: fat.formatted(.number.precision(.fractionLength(1))) + "%", caption: "Body fat")
                 }

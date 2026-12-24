@@ -105,6 +105,8 @@ struct AuthedImage: View {
     var contentMode: ContentMode? = .fill
     /// Decode it no bigger than this on its longer side: a Zwift world's map is 8192 px across, about 200 MB once decoded whole.
     var maxPixels: Int?
+    /// Called when it can't be loaded, for a caller that would rather show nothing.
+    var onFailure: () -> Void = {}
     @Environment(Session.self) private var session
     @State private var image: UIImage?
     @State private var failed = false
@@ -134,11 +136,12 @@ struct AuthedImage: View {
         let relative = path.hasPrefix("/api/v1/") ? String(path.dropFirst("/api/v1/".count)) : path
         do throws(AppError) {
             let data = try await session.call { client async throws(AppError) in try await client.data(relative, query: query) }
-            guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; return }
+            guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; onFailure(); return }
             ImageCache.shared.setObject(loaded, forKey: key as NSString)
             image = loaded
         } catch {
             failed = true
+            onFailure()
         }
     }
 
