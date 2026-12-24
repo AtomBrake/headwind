@@ -9,7 +9,7 @@ enum AppError: LocalizedError {
     case validationError(message: String)
     /// No server paired yet.
     case notPaired
-    /// The server rejected this phone's token (revoked on the Phones page).
+    /// The server rejected this phone's token (revoked under Settings → Phones).
     case unauthorised
     /// The server answered with an error status; `message` is its `{"error": …}` text when it sent one.
     case serverError(status: Int, message: String?)
@@ -29,7 +29,7 @@ enum AppError: LocalizedError {
         case .notPaired:
             return "This phone isn't paired with a Headwind server yet."
         case .unauthorised:
-            return "The server no longer accepts this phone's token. It may have been revoked on the Phones page. Pair again."
+            return "The server no longer accepts this phone's token. It may have been revoked on your Headwind, under Settings → Phones. Pair again."
         case .serverError(let status, let message):
             return message ?? "The server answered with an error (HTTP \(status))."
         case .unexpectedResponse:
@@ -61,7 +61,7 @@ enum AppError: LocalizedError {
 // Validation messages used in more than one place (and checked by the tests).
 extension AppError {
     static let notAPairingLink = AppError.validationError(
-        message: "That isn't a Headwind pairing code. On your server, open Phones and create a new pairing.")
+        message: "That isn't a Headwind pairing code. On your server, open Settings → Phones and create a new pairing.")
     static let missingServer = AppError.validationError(
         message: "Enter your Headwind address, e.g. https://bike.example.com.")
     static let insecureServer = AppError.validationError(

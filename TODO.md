@@ -69,7 +69,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### iPhone and Watch
 
-- [ ] **The app names web pages that have moved.** Phones is now Settings → Phones, the outside address is under Settings → Address and login, and live links and contacts are under Settings → Privacy and sharing. The old addresses still arrive, so nothing breaks, but the wording is out of date in `ios/Shared/AppError.swift`, `ios/Headwind/Settings/SettingsView.swift` and the comments that say "Phones page".
 - [ ] **Turn-by-turn directions while following a route** (the rest of **Follow a route on the iPhone and Watch**, asked 2026-11-22; the route picker, map, finish time, off-route alerts and the live link following it are done). Turns worked out from the route's bends (or from the planner's routing, once it works), with an alert before each one on the Watch and the phone. The line the apps follow is `live_share.route_line`'s, from `GET /api/v1/routes/<id>`.
 
 - [ ] **Test on devices.** Each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then the Bluetooth sensors with real ones, which no simulator has: pairing, reconnecting when one drops mid-ride, readings with the screen locked, a timed indoor ride's samples and distance, and iOS handing the connections back if it ends the app mid-ride (`SensorManager`'s restore identifier).
@@ -197,10 +196,10 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Merge two segments by hand** (left from **Keep friends' segments**, built: see the changelog). Two copies of one segment are made one when `services/segments.same_segment` takes them for the same (`services/segment_sources.py`), and **Not the same** splits a wrong guess back off. Maybe: **Merge with...** on a segment's page, for two the test calls different but you know are one (a friend's drawn a little longer, or with a different finish line): `segment_sources.merge_into`, which moves the sources, race links and efforts across, and a source that stays merged at the next sync (its line is found by its source, so it would).
 
-- [ ] **Friend codes: what's left.** One-time codes and QR codes are done (`services/friend_codes.py`, the Friends page and the iPhone app).
-  - [ ] The iPhone app: say when a code runs out (`expires`, `expires_in` in the reply of `POST /api/v1/friends/tokens`) and offer a new one, which needs an `/api/v1` twin of `friends.renew_code`. `ShareResult` (`ShareWithFriendView.swift`) still says anyone with the code can read what it shares, and `FriendShare.token` must be there though it's always empty: drop it from the app, then from the reply.
+- [ ] **Friend codes: what's left.** One-time codes and QR codes are done (`services/friend_codes.py`, the Friends page and the iPhone app, which both say when one runs out and make a new one).
+  - [ ] Drop `token` from the reply of `POST /api/v1/friends/tokens` (`routes/api_v1.friend_token`): it's always empty, and only iPhone apps from before phone API 23 need the key there. Once nobody has one of those.
   - [ ] "Scan QR code" in Add a Friend on the web (camera in the browser, via `BarcodeDetector` or a small JS decoder). Today the web takes a pasted code only; Safari and Firefox have no `BarcodeDetector`.
-  - [ ] The Android app: make a code (with its **Out now** tick, `out_now` on `POST /api/v1/friends/tokens`), and add a friend from one.
+  - [ ] The Android app: make a code (with its **Out now** and **Photos** ticks, `out_now` and `photos` on `POST /api/v1/friends/tokens`), say when it runs out (`expires_in`) and offer a new one (`POST /api/v1/friends/tokens/<id>/code`), as `ShareWithFriendView.swift` does, and add a friend from one.
 
 ### Routes and maps
 
@@ -216,7 +215,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 ### iPhone and Watch
 
-- [ ] **Friends' photos in the app.** The web shows them on a friend's activity (`services/friend_photos.py`), but `_photo_list` (`routes/api_v1.py`) lists only our own: list `FriendPhoto` there for a friend's activity, serve each through an `/api/v1` twin of `activities.friend_photo`, and hide the app's add, caption and delete for them. Add a **Photos** switch to **Share with a friend** (`ShareWithFriendView.swift`): `POST /api/v1/friends/tokens` already takes `photos`. The Android app gets the same.
 - [ ] **Smart trainers on the iPhone, and what's left of the sensors.** Bluetooth LE sensors are done on the iPhone (`Headwind/Sensors/`, `Shared/GATT.swift`: Cycling Power, Speed and Cadence, Heart Rate, Fitness Machine) and on the Watch (HealthKit's `cyclingPower` / `cyclingCadence`); power and cadence go up in the GPX, which `parse_gpx` already reads. iPhones and the Watch have no ANT+.
   - [ ] Add byte strings captured from real sensors to the parsing tests (log `characteristic.value` in `SensorManager`), since devices differ in which optional fields they send.
   - [ ] A wheel sensor as a check on GPS distance in a tunnel, and the wheel circumference per bike on the server (it's on the phone now).
