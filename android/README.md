@@ -63,6 +63,9 @@ From `android/`:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+With other builds or test runs going on the same computer, start Gradle through `python3 ../scripts/one_at_a_time.py`, which has them take
+turns and leaves no Gradle daemon in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
+
 A debug build's ID ends in `.debug`, so it installs beside a release build rather than over it.
 
 ## Trying it against a server on your computer
