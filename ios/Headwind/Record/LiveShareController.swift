@@ -131,23 +131,28 @@ final class LiveShareController {
         do throws(AppError) {
             outcome = try await client.startLiveShare(body)
         } catch {
+            AppLog.live.error("Starting a link for \(id: id): \(why: error)")
             wanted = false
             problem = Problem(message: "Couldn't start the live link: \(error.localizedDescription) The recording goes on.", settings: nil)
             return
         }
         switch outcome {
         case .refused(let refusal):
+            AppLog.live.error("The server won't make a link for \(id: id) (HTTP 409)")
             wanted = false
             problem = Problem(message: refusal.error, settings: refusal.settings(on: pairing.server))
         case .shared(let reply):
             guard recorder.recordingID == id else {
                 // Finished while the server answered: its idle post may have come first, so end the link rather than leave it running.
+                AppLog.live.info("The link for \(id: id) came after the recording ended: ending it")
                 _ = try? await client.stopLiveShare(recording: id.uuidString)
                 return
             }
             link = Link(recording: id.uuidString, url: reply.url, expiresAt: Date(timeIntervalSince1970: reply.expiresAt), ended: reply.ended,
                         recipients: reply.contacts, routeMissing: route != nil && reply.route == nil)
             recorder.sharingEvery = reply.sendEveryS ?? LiveCadence.sharing
+            AppLog.live.info("Link running for \(id: id), a reading every \(seconds: recorder.liveInterval)\(fixed: route != nil && reply.route == nil ? ", without its route" : "")")
+            LiveRecipients.log(reply.contacts, recording: id)
             if !LiveRecipients.anyReached(reply.contacts) {
                 outgoing = Outgoing(url: reply.url, sport: sport)       // nobody else is getting it: the share sheet, to send it
             }
@@ -170,6 +175,7 @@ final class LiveShareController {
         guard var l = link, l.recording == recording, l.recipients != recipients else { return }
         l.recipients = recipients
         link = l
+        LiveRecipients.log(recipients, recording: UUID(uuidString: recording))
     }
 
     /// "Show my route" switched: before Start it's kept for the link to come; with the link running, the server is told (asking for the
@@ -190,6 +196,7 @@ final class LiveShareController {
                 link = l
             }
         } catch {
+            AppLog.live.error("Changing the link for \(id: id): \(why: error)")
             showRoute = was
             problem = Problem(message: "Couldn't change the live link: \(error.localizedDescription)", settings: nil)
         }
@@ -210,12 +217,14 @@ final class LiveShareController {
         defer { busy = false }
         do throws(AppError) {
             try await APIClient(pairing: pairing).stopLiveShare(recording: link.recording)
+            AppLog.live.info("Stopped the link for \(id: UUID(uuidString: link.recording))")
             following?.cancel()
             self.link = nil
             notifier?.withdraw(recording: link.recording)
             if recorder.recordingID?.uuidString == link.recording { recorder.sharingEvery = nil }
             wanted = false
         } catch {
+            AppLog.live.error("Stopping the link for \(id: UUID(uuidString: link.recording)): \(why: error)")
             problem = Problem(message: "Couldn't stop the live link: \(error.localizedDescription) Try again, or stop it on the server.",
                               settings: nil)
         }
@@ -239,6 +248,7 @@ final class LiveShareController {
     /// sheet opens when the notification is tapped (`offer`). One sent again (the Watch's message delivered twice, or again once the server
     /// has emailed the contacts) isn't announced again, but brings who it was sent to.
     func adopt(fromWatch message: LiveLinkMessage) {
+        AppLog.live.info("The Watch says the link for \(id: UUID(uuidString: message.recording)) \(fixed: message.stopped ? "was stopped" : message.ended ? "has ended" : "is running")")
         if message.stopped {                    // stopped on the Watch: gone for everyone, so from here too
             if link?.recording == message.recording {
                 following?.cancel()

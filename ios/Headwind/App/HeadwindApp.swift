@@ -42,7 +42,12 @@ struct HeadwindApp: App {
             // Best effort: Home Assistant missing one position doesn't matter; the ride itself is journalled.
             // Not through session.call, so a 401 here doesn't unpair the phone mid-ride.
             guard let pairing = session.pairing else { return }
-            _ = try? await APIClient(pairing: pairing).post("live", json: update, as: Ignored.self)
+            do throws(AppError) {
+                _ = try await APIClient(pairing: pairing).post("live", json: update, as: Ignored.self)
+                LivePostLog.shared.note(update, error: nil)
+            } catch {
+                LivePostLog.shared.note(update, error: error)
+            }
         }
         let routes = RouteStore()
         let guide = RouteGuide(store: routes)
@@ -102,6 +107,7 @@ struct HeadwindApp: App {
                 .onChange(of: liveShare.isSharing(recorder.recordingID)) { lockScreen.follow() }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase != .inactive { AppLog.sync.info("The app is \(fixed: phase == .active ? "in front" : "in the background")") }
             // Retry anything that failed to upload while offline, and send what Apple Health has new.
             if phase == .active {
                 Task {

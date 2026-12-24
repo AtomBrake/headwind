@@ -107,6 +107,8 @@ struct SettingsView: View {
                     LabeledContent("App version", value: AppVersion.display)
                     LabeledContent("Server API", value: session.info?.api.map(String.init) ?? "–")
                 }
+
+                LogsSection()
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $addingFriend) { AddFriendView() }

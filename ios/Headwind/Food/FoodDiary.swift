@@ -383,6 +383,7 @@ final class FoodDiary {
                 if let id = op.serverID, op.target == nil { sentIDs[op.id] = id }
                 put(op)
             } catch {
+                AppLog.sync.error("A food diary change wasn't taken: \(why: error)")
                 switch Self.outcome(of: error) {
                 case .unreachable:
                     op.attempted = before || !error.neverArrived
