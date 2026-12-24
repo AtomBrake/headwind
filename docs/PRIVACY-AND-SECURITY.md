@@ -47,7 +47,7 @@ A file you import is checked before anything is added: its size, its version, an
 
 ### Shared links
 
-**Share** on a route's or an activity's page makes a link that anyone who has it can open, without signing in. It shows the line on a map, the distance, climb and heights, the name you gave the link, and a GPX file of the same. It never carries an activity's date, times, speed, heart rate, photos, notes, sport or own name, or who you are, though the address of your Headwind is in the link. The points are thinned, since a recording has one a second and the gaps between them would give your speed.
+**Share** on a route's or an activity's page, or in the phone apps, makes a link that anyone who has it can open, without signing in. It shows the line on a map, the distance, climb and heights, the name you gave the link, and a GPX file of the same. It never carries an activity's date, times, speed, heart rate, photos, notes, sport or own name, or who you are, though the address of your Headwind is in the link. The points are thinned, since a recording has one a second and the gaps between them would give your speed.
 
 Your privacy zones are cut out each time the link is opened. With no zones, the whole line shows, its start and finish included, and the Share dialog says so. Switch a link off at any time, on the same page or under **Settings → Privacy and sharing → Shared links**, or give it an expiry when you make it. One that has ended looks the same as one that never existed. Anyone who has already downloaded the GPX file keeps it. The map's tiles come from Esri, which sees the viewer's IP address, as on any map.
 

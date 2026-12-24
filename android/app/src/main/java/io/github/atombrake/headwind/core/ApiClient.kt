@@ -37,8 +37,8 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
     }
 
     /** The bytes at a path, e.g. a photo (GET /api/v1/photos/<name>), which needs the token. */
-    suspend fun data(path: String): ByteArray {
-        val req = request(path).newBuilder().header("Accept", "*/*").build()
+    suspend fun data(path: String, query: Map<String, String> = emptyMap()): ByteArray {
+        val req = request(path, query).newBuilder().header("Accept", "*/*").build()
         val (status, body) = perform(req)
         if (status !in 200..299) throw failure(status, body)
         return body

@@ -71,7 +71,7 @@ DENIED_ENDPOINTS = {
     'tasks.index', 'tasks.old_address', 'tasks.background', 'tasks.bulk_done', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
     'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.update_check_switch', 'settings.update_dismiss', 'settings.backup_status', 'backup_api.start', 'backup_api.status', 'backup_api.file', 'api_v1.contacts_list', 'api_v1.contacts_safety', 'api_v1.friend_list', 'api_v1.live_share',
     'live_share.page', 'live_share.data', 'setup.wizard',
-    'share_links.page', 'share_links.page_gpx', 'share_links.links', 'share_links.target_gpx',     # share links: none can be made here
+    'share_links.page', 'share_links.page_gpx', 'share_links.links', 'share_links.target_gpx', 'api_v1.shares', 'api_v1.share_gpx',     # share links: none can be made here
     'places.search',        # a typed place name goes to Nominatim (services/place_search.py); the page's own box says it's off here
 }
 # reads checked as safe to show anyone: pages and APIs over the demo's own made-up data. Add a new page here only after looking at what it shows.

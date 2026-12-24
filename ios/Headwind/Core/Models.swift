@@ -38,6 +38,9 @@ struct PingInfo: Codable, Equatable {
     /// The server has what food logging needs (api 19): the meals and last water in /today, and a saved meal that a retry can't log twice.
     var canLogFood: Bool { (api ?? 0) >= 19 && isOn(.nutrition) }
 
+    /// GET /api/v1/shares/<kind>/<id> is there (api 20): links anyone can open to a route or an activity's track.
+    var hasShareLinks: Bool { (api ?? 0) >= 20 }
+
     /// A meal from photos or a description (api 22: what it logs, a retry can't log twice). Without an AI provider the screen says so.
     var canEstimateMeal: Bool { (api ?? 0) >= 22 && canLogFood }
 
@@ -518,6 +521,8 @@ struct ActivityDetail: Decodable {
     var id: String
     /// False for a friend's, synced from their instance: shown here, changed only there (the server refuses any change).
     var own: Bool?
+    /// Your own, with a GPS track outdoors: its line can go on a link anyone can open (api 20, ShareTrackSheet); nil from an older server.
+    var canShare: Bool?
     var rider: String?
     /// When a friend's was last synced ("2026-10-20 08:00:00", the server's UTC); nil for your own.
     var synced: String?
@@ -638,11 +643,25 @@ struct ActivityDetail: Decodable {
         var id: Int
         var caption: String?
         var url: String
-        var thumbUrl: String
+        /// nil for a video, which has no thumbnail on the server.
+        var thumbUrl: String?
+        /// A video from a Strava export (api 21, for a request with videos=1); nil from an older server, which sends the pictures only.
+        var video: Bool?
         /// Where it's pinned on the activity's map, or nil for nowhere; placedBy is "exif", "time" or "manual" (services/photos.place).
         var lat: Double?
         var lng: Double?
         var placedBy: String?
+
+        var isVideo: Bool { video == true }
+        var noun: String { isVideo ? "video" : "photo" }
+        /// What VoiceOver calls it: its caption, saying so when it's a video.
+        var spoken: String { isVideo ? caption.map { "Video: \($0)" } ?? "Video" : caption ?? "Photo" }
+
+        /// "photos", "videos" or "photos and videos", for what's in `these`.
+        static func nouns(_ these: [Photo]) -> String {
+            let videos = these.filter(\.isVideo).count
+            return videos == 0 ? "photos" : videos == these.count ? "videos" : "photos and videos"
+        }
     }
 
     /// A Zwift world: its map (GET /api/v1/zwift/<slug>.png) covers `bounds` exactly, [[south, west], [north, east]].

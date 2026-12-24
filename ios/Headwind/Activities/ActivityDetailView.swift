@@ -3,7 +3,7 @@ import MapKit
 import SwiftUI
 
 /// One activity from the server (GET /api/v1/activities/<id>): its map (a Zwift world's for a virtual ride), the numbers that suit its sport, the Commute
-/// switch, its charts, the other times on the same route (SameRouteCard) and its photos (PhotosCard, which adds, deletes, orders and captions them).
+/// switch, its charts, the other times on the same route (SameRouteCard) and its photos and videos (PhotosCard, which adds photos, and deletes, orders and captions both).
 /// Its findings (FindingCard): what the checks ask about is at the top, and where it is can be picked out on the map and the charts. What was
 /// changed can be undone under the charts (ChangesCard). An answer or an undo loads the activity again, so the stats and charts follow.
 /// Who it was done with (WithCard): "With Sam", from the tracks on the server, each opening theirs.
@@ -17,6 +17,8 @@ struct ActivityDetailView: View {
     @State private var error: AppError?
     @State private var actionError: AppError?
     @State private var confirmDelete = false
+    /// The Share sheet, open: links anyone can open to the way this went, and its GPX file.
+    @State private var sharing: ShareTarget?
     /// A photo opened from its pin on the map.
     @State private var mapPhoto: ActivityDetail.Photo?
     /// Where a finding is, picked out on the map and the charts.
@@ -109,6 +111,12 @@ struct ActivityDetailView: View {
         .navigationTitle(detail?.name ?? item.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if own, detail?.canShare == true {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Share", systemImage: "square.and.arrow.up") { sharing = .activity(id) }
+                        .accessibilityIdentifier("share-track")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if let server = session.pairing?.server {
@@ -141,6 +149,7 @@ struct ActivityDetailView: View {
         } message: { e in
             Text(e.localizedDescription)
         }
+        .sheet(item: $sharing) { ShareTrackSheet(target: $0) }
         .sheet(item: $mapPhoto) { photo in PhotoViewer(photo: photo) }      // to look at: changes are in the Photos card
         .task { await load() }
     }
@@ -189,7 +198,7 @@ struct ActivityDetailView: View {
     private func load() async {
         do throws(AppError) {
             // inputs: this app can give an answer's input that has no default, the date to set (api 13)
-            detail = try await session.load(path, query: [URLQueryItem(name: "inputs", value: "1")], as: ActivityDetail.self)
+            detail = try await session.load(path, query: [URLQueryItem(name: "inputs", value: "1")] + PhotoList.withVideos, as: ActivityDetail.self)
             error = nil
             Task { await loadSameRoute() }
         } catch {
