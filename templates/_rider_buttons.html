@@ -21,7 +21,7 @@
   {% endfor %}
   {% if friend_riders > 1 or friends_list %}
   {% call pill(url_for(endpoint, rider='friends'), friends_list) %}
-    <span class="rider-initial" style="width:28px;height:28px;flex-shrink:0;" title="Every friend's activities together">{% include 'icons/_users.svg' %}</span>
+    <span class="rider-initial" style="width:28px;height:28px;flex-shrink:0;" title="The activities of all friends together">{% include 'icons/_users.svg' %}</span>
     Friends
   {% endcall %}
   {% endif %}

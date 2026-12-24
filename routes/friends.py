@@ -68,7 +68,7 @@ def friend_code():
     Headwind from before it answers 404."""
     wait = _code_limiter.check(request.remote_addr or '?')
     if wait:
-        resp = jsonify(error='Too many tries: wait a minute.')
+        resp = jsonify(error='Too many tries. Wait one minute.')
         resp.status_code = 429
         resp.headers['Retry-After'] = str(wait)
         return resp
@@ -478,7 +478,7 @@ def nudged():
     if row['paused']:
         abort(403)
     status = nudge.receive(get_db(), row)
-    return jsonify({'ok': True} if status == 200 else {'error': 'Too many: the next timed sync will do.'}), status
+    return jsonify({'ok': True} if status == 200 else {'error': 'Too many requests. The next automatic sync gets the changes.'}), status
 
 
 @bp.route('/friends/connect/<int:req_id>/<action>', methods=['POST'])
@@ -495,7 +495,7 @@ def connect_reply(req_id, action):
         if err:
             flash(err, 'error')
         else:
-            flash(f'Linked with {name}: they are on your Friends page, and each of your Headwinds is syncing the other now.', 'success')
+            flash(f'You are now linked with {name}. They are on your Friends page, and the two Headwinds now sync with each other.', 'success')
     elif action == 'decline':
         connect.decline(db, req_id)
     else:
@@ -657,7 +657,7 @@ def another_code(tid, url):
     return _code_json(tid, invite, url) if invite else None
 
 
-_CODE_USED = "That code has been used already, or revoked: there's nothing to replace. Reload the page to see how it stands."
+_CODE_USED = "That code was already used or revoked, thus you cannot replace it. Load the page again to see its status."
 
 
 @bp.route('/friends/tokens/<int:tid>/code', methods=['POST'])
@@ -704,7 +704,7 @@ def revoke_token(tid):
     return redirect(url_for('friends.index') + '#feed-tokens')
 
 
-NOT_A_CODE = "That isn't a friend code from Headwind. It starts hwfc_ (or headwind://friend)."
+NOT_A_CODE = "That is not a friend code from Headwind. A friend code starts with hwfc_ (or headwind://friend)."
 
 
 def code_riders(url, invite):
@@ -744,14 +744,14 @@ def probe_riders(url, token):
         return json.loads(resp.read()), None
     except urllib.error.HTTPError as e:
         if e.code == 403:
-            return None, 'Invalid token — check the feed token and try again'
+            return None, 'Their Headwind does not accept that feed token. Check the token and try again.'
         if e.code == 404:
             # Older instance without /api/riders — return a synthetic default entry
             return [{'id': None, 'name': 'Default rider', 'isDefault': 1}], None
-        return None, f'HTTP {e.code} from remote instance'
+        return None, f'Their Headwind answered with an error (HTTP {e.code}).'
     except json.JSONDecodeError:
         log.warning('Fetching riders from a friend: not JSON', exc_info=True)
-        return None, "That address answered, but not like a Headwind instance — check the URL"
+        return None, "That address answered, but not as a Headwind does. Check the address."
     except ValueError as e:                              # open_peer: not an http(s) address
         return None, str(e)
     except Exception:
@@ -770,7 +770,7 @@ def add():
     if name and code:
         _, error = add_from_code(name, code, rider_name)
         if error:
-            flash(f"{name} wasn't added. {error}", 'error')
+            flash(f"Headwind did not add {name}. {error}", 'error')
     elif name and url:
         add_friend(name, url, token, rider_name)
     return redirect(url_for('friends.index'))
@@ -914,7 +914,7 @@ def sync_status(fid):
         else:
             continue
         return jsonify({'running': False, 'ok': err is None, 'synced': count, 'error': err})
-    return jsonify({'running': False, 'ok': False, 'error': 'No sync of this friend has run lately.'})
+    return jsonify({'running': False, 'ok': False, 'error': 'No sync of this friend has run recently.'})
 
 
 @bp.route('/friends/<int:fid>/connection', methods=['POST'])
@@ -936,20 +936,20 @@ def set_connection(fid):
         url = (request.form.get('url') or '').strip().rstrip('/') or friend['url']
         token = (request.form.get('token') or '').strip() or friend['token'] or ''     # read opened (vault.row_factory)
     if not invite and url == friend['url'] and token == (friend['token'] or ''):
-        flash(f"That's the address and token {friend['name']} already has: nothing changed.", 'warning')
+        flash(f"{friend['name']} already uses that address and token. Nothing changed.", 'warning')
         return back
     riders, error = code_riders(url, invite) if invite else probe_riders(url, token)
     if error:
-        flash(f"Nothing changed for {friend['name']}, as the new connection didn't work: {error}", 'error')
+        flash(f"Nothing changed for {friend['name']}, because the new connection did not work. {error}", 'error')
         return back
     names = {r.get('name') for r in (riders if isinstance(riders, list) else []) if isinstance(r, dict) and r.get('id') is not None}
     if friend['riderName'] and names and friend['riderName'] not in names:
-        flash(f"Nothing changed for {friend['name']}: the Headwind at {url} has no athlete called {friend['riderName']}.", 'error')
+        flash(f"Nothing changed for {friend['name']}. The Headwind at {url} has no athlete with the name {friend['riderName']}.", 'error')
         return back
     if invite:                                           # only now, so a code that turns out to be someone else's isn't used up
         answer, error = friend_codes.ask(url, invite)
         if error:
-            flash(f"Nothing changed for {friend['name']}, as the new connection didn't work: {error}", 'error')
+            flash(f"Nothing changed for {friend['name']}, because the new connection did not work. {error}", 'error')
             return back
         token = answer['token']
     db = get_db()
@@ -957,7 +957,7 @@ def set_connection(fid):
     db.commit()
     log.info('Friends: connection for "%s" changed%s', friend['name'], f' to {url}' if url != friend['url'] else ' (new token)')
     start_sync(fid, friend['name'])
-    flash(f"{friend['name']} now connects to {url}. Syncing from there now.", 'success')
+    flash(f"{friend['name']} now connects to {url}. The sync from there has started.", 'success')
     return back
 
 
@@ -1005,8 +1005,8 @@ def keep_segments(fid):
     from services import segment_sources
     n = segment_sources.keep_all(db, fid)
     db.commit()
-    flash(f"{n} of {friend['name']}'s segment{'' if n == 1 else 's'} kept: they're yours now, and stay if {friend['name']} goes."
-          if n else f"{friend['name']}'s segments are all yours already.", 'success')
+    flash(f"{n} of {friend['name']}'s segments {'is' if n == 1 else 'are'} now yours. {'It stays' if n == 1 else 'They stay'} if you remove {friend['name']}."
+          if n else f"All of {friend['name']}'s segments are already yours.", 'success')
     return redirect(url_for('friends.index'))
 
 
@@ -1224,7 +1224,7 @@ def _read_feed(db, pull, resp):
     except Exception:
         log.warning('Friends sync: stream error for "%s"', pull.name, exc_info=True)
         db.commit()  # save whatever we got
-        return logs.failed('The feed from their server stopped part-way')
+        return logs.failed('The feed from their server stopped before the end')
     finally:
         resp.close()
 

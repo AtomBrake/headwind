@@ -49,7 +49,7 @@ def test_keeping_the_generated_password_still_changes_the_username(app_client):
     step2 = c.get('/setup?step=2')
     assert step2.status_code == 200                            # this session stays signed in
     text = step2.get_data(as_text=True)
-    assert 'Your username is now alex' in text and 'saved your login as admin, update it there' in text
+    assert 'Your username is now alex' in text and 'saved your login as admin, change it there' in text
 
 
 def test_the_username_and_password_are_saved_together(app_client):
@@ -94,7 +94,7 @@ def test_a_username_that_cant_be_saved_says_so(app_client, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(credentials, 'save_login', refuse)
         r = c.post('/setup', data={'riders[]': 'Alex', 'username': 'alex'})
-    assert 'Couldn&#39;t save your login' in r.get_data(as_text=True) and _riders(a) == []
+    assert 'Headwind could not save your login' in r.get_data(as_text=True) and _riders(a) == []
     assert credentials.check('admin', pw)
 
 

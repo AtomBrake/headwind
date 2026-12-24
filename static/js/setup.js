@@ -23,7 +23,7 @@ function garminConnect() {
   var email = document.getElementById('garminEmail').value.trim();
   var password = document.getElementById('garminPassword').value;
   if (!email || !password) {
-    showGarminStatus('error', 'Enter your Garmin email and password first.');
+    showGarminStatus('error', 'First enter your Garmin email and password.');
     return;
   }
   var btn = document.getElementById('garminConnectBtn');
@@ -44,7 +44,7 @@ function garminConnect() {
     if (data.needs_mfa) {
       garminMfaToken = data.token;
       document.getElementById('mfaBox').classList.add('show');
-      showGarminStatus('pending', 'Garmin needs a verification code — check your phone or email.');
+      showGarminStatus('pending', 'Garmin needs a verification code. Look at your phone or email.');
       document.getElementById('garminMfaCode').focus();
       return;
     }
@@ -55,7 +55,7 @@ function garminConnect() {
   })
   .catch(function() {
     btn.disabled = false;
-    showGarminStatus('error', 'Could not reach the server — check your connection and try again.');
+    showGarminStatus('error', 'Headwind did not reply. Check your connection and try again.');
   });
 }
 
@@ -85,7 +85,7 @@ function garminHistory() {
   })
   .catch(function() {
     btn.disabled = false;
-    showGarminStatus('error', 'Could not reach the server — check your connection and try again.');
+    showGarminStatus('error', 'Headwind did not reply. Check your connection and try again.');
   });
 }
 
@@ -104,7 +104,7 @@ function garminVerify() {
   .then(function(data) {
     btn.disabled = false;
     if (data.error) {
-      showGarminStatus('error', data.error + ' — check the code and try again.');
+      showGarminStatus('error', data.error + '. Check the code and try again.');
       return;
     }
     if (data.ok) {
@@ -114,7 +114,7 @@ function garminVerify() {
   })
   .catch(function() {
     btn.disabled = false;
-    showGarminStatus('error', 'Could not reach the server — check your connection and try again.');
+    showGarminStatus('error', 'Headwind did not reply. Check your connection and try again.');
   });
 }
 
@@ -241,7 +241,7 @@ if (document.getElementById('haUrl')) {
     const {ok, d} = await haPost('/test', haCreds());
     if (!ok) { haSay('haConnStatus', '✗ ' + d.error, false); return; }
     const s = await haSave();
-    haSay('haConnStatus', s.ok ? `✓ Connected to ${d.name || 'Home Assistant'} and saved` : '✗ Connected, but saving failed: ' + s.d.error, s.ok);
+    haSay('haConnStatus', s.ok ? `✓ Connected to ${d.name || 'Home Assistant'} and saved` : '✗ Connected, but not saved: ' + s.d.error, s.ok);
   };
 
   document.getElementById('haLoadBtn').onclick = async function () {
@@ -250,7 +250,7 @@ if (document.getElementById('haUrl')) {
     const {ok, d} = await haPost('/entities', haCreds());
     if (!ok) { haSay('haPickStatus', '✗ ' + d.error, false); return; }
     haEntities = d;
-    haSay('haPickStatus', `${d.filter(e => e.domain !== 'weather').length} entities — likely health ones first`);
+    haSay('haPickStatus', `${d.filter(e => e.domain !== 'weather').length} entities. The probable health entities are first`);
     haRenderEnts();
     document.getElementById('haSearch').focus();
   };

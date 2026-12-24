@@ -706,7 +706,7 @@ def upload_avatar(rid):
     except Exception as e:
         # Never store the raw upload: an unparseable image may be active content (SVG/HTML) served same-origin
         log.warning('Avatar rejected, not a decodable image: %s', e)
-        flash('That picture is too large (over 50 megapixels).' if limits.image_too_large(e) else 'That file is not a picture Headwind can read.', 'error')
+        flash('That picture is too large. The maximum is 50 megapixels.' if limits.image_too_large(e) else 'That file is not a picture that Headwind can read.', 'error')
         return redirect(url_for('riders.detail', rid=rid))
 
     log.info('Avatar saved as %s', filename)
@@ -757,7 +757,7 @@ def move(rid):
         abort(no[0])
     back = _move_back(rid)
     if not athlete_move.start(db, rid, current_app.config['DATABASE'], _avatar_dir(), back=back):
-        flash('A move is already being made: wait for it to finish, then start this one.', 'error')
+        flash('A different move is already in progress. Wait until it finishes, then start this one.', 'error')
     return redirect(back)
 
 
@@ -782,7 +782,7 @@ def move_download(name):
     from services import athlete_move, downloads
     made = downloads.ready(athlete_move.KIND)
     if not made:
-        flash('That zip is no longer kept: make it again.', 'error')
+        flash('Headwind no longer has that zip. Make it again.', 'error')
         return redirect(url_for('riders.index'))
     if name != made[1]:
         abort(404)
