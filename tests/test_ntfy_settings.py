@@ -125,7 +125,7 @@ def test_the_test_button_sends_to_what_is_typed_and_says_what_went_wrong(client,
     assert 'Authorization' not in posts[0][2]
     assert stored(client)['ntfyUrl'] is None                                # a test saves nothing
 
-    assert client.post('/settings/test-ntfy', data={'ntfyUrl': ''}).get_json()['error'] == 'Give your topic’s address first'
+    assert client.post('/settings/test-ntfy', data={'ntfyUrl': ''}).get_json()['error'] == 'Give the address of your topic first'
     assert 'topic on the end' in client.post('/settings/test-ntfy', data={'ntfyUrl': 'https://ntfy.sh'}).get_json()['error']
 
     posts.status = 403

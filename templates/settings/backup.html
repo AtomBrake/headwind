@@ -5,41 +5,41 @@
 <div class="card" id="backup">
   <div class="card-title">Back up</div>
   <p class="hint mb-4">
-    Everything in Headwind in one file, to move to another machine or put back after a problem.
+    One file with all the data in Headwind. Use it to move to a different computer, or to get your data back after a problem.
   </p>
   {% if backup_job.state == 'running' %}
   <p class="m-0 mb-4" style="padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('settings.backup_status') }}">Making the backup:
-    <span id="backupProgress" data-progress>{{ backup_job.progress or 'starting' }}</span>… You can leave this page: the backup is offered here, and at
-    the top of whatever page you're on, when it's ready.</p>
+    <span id="backupProgress" data-progress>{{ backup_job.progress or 'starting' }}</span>… You can leave this page. When the backup is ready,
+    you can download it here, and each page shows a link at the top.</p>
   {% elif backup_job.state == 'ready' %}
   <div class="m-0 mb-4" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
-    <span style="flex:1 1 12rem;"><strong>Your backup is ready</strong> ({{ backup_job.size_text }}). It's kept here for a day, or until
-      you make another.</span>
+    <span style="flex:1 1 12rem;"><strong>Your backup is ready</strong> ({{ backup_job.size_text }}). Headwind keeps it here for one day, or
+      until you make a new one.</span>
     <a class="btn btn-primary" href="{{ backup_job.url }}">Download</a>
     <form method="POST" action="{{ url_for('settings.backup_delete') }}" class="m-0"><button class="btn btn-danger-quiet">Delete it</button></form>
   </div>
   {% elif backup_job.state == 'failed' %}
-  <p class="hint m-0 mb-4" style="color:var(--danger-text);">The last backup failed: {{ backup_job.error }}. The
-    <a href="{{ url_for('tasks.index') }}">Status and logs</a> has its log lines.</p>
+  <p class="hint m-0 mb-4" style="color:var(--danger-text);">The last backup failed: {{ backup_job.error }}. <a href="{{
+    url_for('tasks.index') }}">Status and logs</a> has its log lines.</p>
   {% endif %}
     {% if backup_job.state != 'running' %}
     <form method="POST" action="{{ url_for('settings.backup_export') }}" style="max-width:32rem;">
       <button class="btn btn-primary">Make backup</button>
-      <div class="text-xs mt-2" style="color:var(--text-muted);">A <code>.zip</code> of the database and photos, made
-        in the background and offered to download when it's ready{% if last_backup %}. The last one, <span data-backup-when="{{ last_backup.finishedAt }}">{{ last_backup.finishedAt[:10] }}</span>,
-        was {{ (last_backup.result or '').split(',')[0] }}{% endif %}.</div>
+      <div class="text-xs mt-2" style="color:var(--text-muted);">A <code>.zip</code> of the database and photos. Headwind makes it in the
+        background, and you can download it when it is ready{% if last_backup %}. The last one, <span data-backup-when="{{
+        last_backup.finishedAt }}">{{ last_backup.finishedAt[:10] }}</span>, was {{ (last_backup.result or '').split(',')[0] }}{% endif %}.</div>
       {% if originals_kept %}
       <label class="text-sm mt-2" style="display:flex; gap:0.4rem; align-items:flex-start;">
         <input type="checkbox" name="originals" value="1" checked class="mt-1">
         <span>Include the original files ({{ originals_size }})
-          <span class="text-xs" style="display:block; color:var(--text-muted);">The file each activity came in. Without them the backup is
-            smaller, and a restore keeps everything else.</span></span>
+          <span class="text-xs" style="display:block; color:var(--text-muted);">The file from which each activity came. Without these files,
+            the backup is smaller, and a restore keeps all other data.</span></span>
       </label>
       {% endif %}
       <label class="text-sm mt-2" style="display:flex; gap:0.4rem; align-items:flex-start;">
         <input type="checkbox" name="secrets" value="1" class="mt-1">
         <span>Include the secrets key
-          <span class="text-xs" style="display:block; color:var(--text-muted);">Restoring on another server then keeps your saved keys and passwords. Anyone who gets the zip can read them too.</span></span>
+          <span class="text-xs" style="display:block; color:var(--text-muted);">A restore on a different server then keeps your saved keys and passwords. But each person who gets the zip can also read them.</span></span>
       </label>
     </form>
     {% endif %}
@@ -47,7 +47,7 @@
 
 <div class="card" id="restore">
   <div class="card-title">Restore a backup</div>
-  <p class="hint m-0 mb-3">Replaces everything here with what's in the backup, so back up first.</p>
+  <p class="hint m-0 mb-3">A restore replaces all data here with the data in the backup. Make a backup first.</p>
   <form method="POST" action="{{ url_for('settings.backup_import') }}" enctype="multipart/form-data" id="importForm" class="m-0">
     <label class="btn btn-secondary m-0" style="cursor:pointer;">
       Choose a backup
@@ -58,18 +58,19 @@
 
 <div class="card" id="originals">
     <div class="card-title">Original files</div>
-    <p class="hint mb-3">The FIT, GPX or TCX file each activity came in, so its <strong>⋯</strong> menu can give it back as it was. About 60 KB
-      each. {% if originals_kept %}{{ '{:,}'.format(originals_kept) }} kept now, {{ originals_size }}.{% else %}None kept yet.{% endif %}</p>
+    <p class="hint mb-3">Headwind can keep the FIT, GPX or TCX file from which each activity came. The <strong>⋯</strong> menu of the activity
+      then gives you this file without changes. Each file is approximately 60 KB. {% if originals_kept %}{{ '{:,}'.format(originals_kept) }}
+      kept now, {{ originals_size }}.{% else %}None kept yet.{% endif %}</p>
     <form method="POST" action="{{ url_for('settings.originals_setting') }}" class="m-0" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
       <label class="m-0" style="display:flex; gap:0.4rem; align-items:center;">
         <input type="hidden" name="keep" value="0">
         <input type="checkbox" name="keep" value="1" {{ 'checked' if keep_originals }} data-autosubmit>
-        <span>Keep each new activity's original file</span>
+        <span>Keep the original file of each new activity</span>
       </label>
     </form>
     {% if originals_kept and not keep_originals %}
     <form method="POST" action="{{ url_for('settings.originals_delete') }}" class="m-0 mt-2"
-          data-confirm="Delete the {{ '{:,}'.format(originals_kept) }} original files kept ({{ originals_size }})? The activities stay as they are; only their files go.">
+          data-confirm="Delete the {{ '{:,}'.format(originals_kept) }} original files kept ({{ originals_size }})? The activities do not change. Headwind deletes only their files.">
       <button class="btn btn-danger-quiet">Delete the kept files</button>
     </form>
     {% endif %}
@@ -78,15 +79,16 @@
 <!-- Tokens for a script that fetches backups (services/backup_tokens.py, docs/BACKUPS.md) -->
 <div class="card" id="backup-tokens">
     <div class="card-title">Backups from a script</div>
-    <p class="hint mb-3">A token lets a script on another computer make a backup and fetch it, every night say. A backup holds everything in
-      Headwind, so keep a token as safe as your password. <a href="https://github.com/AtomBrake/headwind/blob/main/docs/BACKUPS.md#backups-from-a-script" target="_blank" rel="noopener">A
-      script to use</a>.</p>
+    <p class="hint mb-3">With a token, a script on a different computer can make a backup and download it, for example each night. A backup
+      contains all the data in Headwind. Thus keep a token as safe as your password. <a
+      href="https://github.com/AtomBrake/headwind/blob/main/docs/BACKUPS.md#backups-from-a-script" target="_blank" rel="noopener">A script to
+      use</a>.</p>
     <form data-submit="makeBackupToken(event)" class="m-0" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-      <input id="backupTokenName" maxlength="60" placeholder="What it's for, e.g. NAS" aria-label="What the token is for" style="flex:0 1 16rem;">
+      <input id="backupTokenName" maxlength="60" placeholder="Its purpose, e.g. NAS" aria-label="The purpose of the token" style="flex:0 1 16rem;">
       <button class="btn btn-secondary">Make token</button>
     </form>
     <div id="backupTokenMade" class="mt-3" style="padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" hidden>
-      <div class="mb-2"><strong>Copy it now:</strong> it isn't shown again.</div>
+      <div class="mb-2"><strong>Copy it now:</strong> Headwind does not show it again.</div>
       <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
         <input id="backupToken" readonly aria-label="The new token" style="flex:1 1 16rem; font-family:monospace;">
         <button type="button" class="btn btn-secondary btn-sm" data-click="copyBackupToken(this)">Copy</button>
@@ -97,30 +99,30 @@
       <div>{{ t.name }}
         <div class="hint">Made {{ t.createdAt | fmt_when }}, {{ ('last used ' ~ (t.lastUsedAt | fmt_when)) if t.lastUsedAt else 'never used' }}</div></div>
       <form method="POST" action="{{ url_for('settings.backup_token_revoke', token_id=t.id) }}" class="m-0"
-            data-confirm="Revoke the token {{ t.name }}? A script using it can't fetch backups any more."><button class="btn btn-danger-quiet btn-sm">Revoke</button></form>
+            data-confirm="Revoke the token {{ t.name }}? A script that uses it can then no longer download backups."><button class="btn btn-danger-quiet btn-sm">Revoke</button></form>
     </div>
     {% endfor %}
 </div>
 
 <div class="card" id="export-activities">
     <div class="card-title">Export every activity</div>
-    <p class="hint mb-3">For another app, or to keep: a <code>.zip</code> of a GPX or TCX file for each activity and a spreadsheet
-      (<code>activities.csv</code>) of them all.</p>
+    <p class="hint mb-3">Use this for a different app, or to keep. It is a <code>.zip</code> with a GPX or TCX file for each activity, and a
+      spreadsheet (<code>activities.csv</code>) of all activities.</p>
     {% if export_job.state == 'running' %}
     <p class="m-0" style="padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;" data-poll="{{ url_for('settings.activities_export_status') }}">Making the zip:
-      <span data-progress>{{ export_job.progress or 'starting' }}</span>… You can leave this page: it's offered here, and at the top of
-      whatever page you're on, when it's ready.</p>
+      <span data-progress>{{ export_job.progress or 'starting' }}</span>… You can leave this page. When the zip is ready, you can download it
+      here, and each page shows a link at the top.</p>
     {% else %}
     {% if export_job.state == 'ready' %}
     <div class="m-0 mb-3" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;">
-      <span style="flex:1 1 12rem;"><strong>Your activities are ready</strong> ({{ export_job.size_text }}). Kept here for a day, or until
-        you make another.</span>
+      <span style="flex:1 1 12rem;"><strong>Your activities are ready</strong> ({{ export_job.size_text }}). Headwind keeps the zip here for
+        one day, or until you make a new one.</span>
       <a class="btn btn-primary" href="{{ export_job.url }}">Download</a>
       <form method="POST" action="{{ url_for('settings.activities_export_delete') }}" class="m-0"><button class="btn btn-danger-quiet">Delete it</button></form>
     </div>
     {% elif export_job.state == 'failed' %}
-    <p class="hint m-0 mb-3" style="color:var(--danger-text);">The last one failed: {{ export_job.error }}. The
-      <a href="{{ url_for('tasks.index') }}">Status and logs</a> has its log lines.</p>
+    <p class="hint m-0 mb-3" style="color:var(--danger-text);">The last one failed: {{ export_job.error }}. <a href="{{ url_for('tasks.index')
+      }}">Status and logs</a> has its log lines.</p>
     {% endif %}
     <form method="POST" action="{{ url_for('settings.activities_export') }}" class="m-0" style="max-width:32rem;">
       <button class="btn btn-secondary">Export all activities</button>
@@ -128,16 +130,17 @@
       <label class="text-sm mt-2" style="display:flex; gap:0.4rem; align-items:flex-start;">
         <input type="checkbox" name="originals" value="1" checked class="mt-1">
         <span>Include the original files ({{ '{:,}'.format(export_extras.originals[0]) }}, {{ export_extras.originals[1] }})
-          <span class="text-xs" style="display:block; color:var(--text-muted);">The FIT, GPX or TCX each activity came in, as it was, in an
-            <code>originals</code> folder named as its rebuilt file is. Only those kept: see <strong>Original files</strong> above.</span></span>
+          <span class="text-xs" style="display:block; color:var(--text-muted);">The FIT, GPX or TCX file from which each activity came,
+            without changes. The files are in an <code>originals</code> folder, with the same names as the new files. This includes only the
+            files that Headwind kept: refer to <strong>Original files</strong> above.</span></span>
       </label>
       {% endif %}
       {% if export_extras and export_extras.photos %}
       <label class="text-sm mt-2" style="display:flex; gap:0.4rem; align-items:flex-start;">
         <input type="checkbox" name="photos" value="1" checked class="mt-1">
         <span>Include the photos{{ ' and videos' if export_extras.videos }} ({{ '{:,}'.format(export_extras.photos[0]) }}, {{ export_extras.photos[1] }})
-          <span class="text-xs" style="display:block; color:var(--text-muted);">In a <code>photos</code> folder, named after their
-            activity, in its order.</span></span>
+          <span class="text-xs" style="display:block; color:var(--text-muted);">In a <code>photos</code> folder, with the name of their
+            activity, in the same sequence.</span></span>
       </label>
       {% endif %}
     </form>

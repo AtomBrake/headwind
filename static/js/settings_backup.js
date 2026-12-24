@@ -27,7 +27,7 @@ function makeBackupToken(event) {
       document.getElementById('backupTokenMade').hidden = false;
       name.value = '';
     })
-    .catch(function () { alert('Could not make a token. Reload the page and try again.'); });
+    .catch(function () { alert('Headwind could not make a token. Load the page again and try again.'); });
 }
 
 function copyBackupToken(btn) {

@@ -17,13 +17,14 @@
 {% if privacy %}
 <div class="card" id="privacy">
   <div class="card-title">Privacy zones</div>
-  <p class="hint m-0 mb-3">Places such as home or work, cut out of everything of yours that leaves Headwind. Your own pages still show the whole
-    track. The shaded circles are what's hidden.</p>
+  <p class="hint m-0 mb-3">Headwind removes places such as home or work from all your data that leaves Headwind. Your own pages still show the
+    full track. The shaded circles show the hidden areas.</p>
   <details class="more-about">
-    <summary>What a zone covers</summary>
-    <p class="hint">The activities your friends' Headwinds sync, your live tracking links, the routes and activities you share by link, the
-      tracks sent to Home Assistant and the heatmap's HD image. A zone hides at least the distance you choose all round the place, and more on
-      one side, chosen at random, so the cut ends of your tracks don't point to the door.</p>
+    <summary>What a zone hides</summary>
+    <p class="hint">A zone applies to the activities that the Headwinds of your friends sync, your live tracking links, and the routes and
+      activities that you share by link. It also applies to the tracks that go to Home Assistant, and to the HD image of the heatmap. A zone
+      hides a minimum of the selected distance around the place. It hides more on one side, which Headwind selects at random. Thus the ends of
+      your tracks do not show the exact place.</p>
   </details>
   <div id="privacyMap" class="privacy-map"></div>
   {% for z in privacy.zones %}
@@ -37,12 +38,12 @@
     <button class="btn btn-danger-quiet btn-sm" formaction="{{ url_for('settings.delete_privacy_zone', zone_id=z.id) }}" formnovalidate>Remove</button>
   </form>
   {% else %}
-  <p class="hint m-0 mb-2">No privacy zones yet: friends' Headwinds, your live links and your shared links get your whole tracks.</p>
+  <p class="hint m-0 mb-2">No privacy zones yet. The Headwinds of your friends, your live links and your shared links get your full tracks.</p>
   {% endfor %}
   {% if privacy.zones|length < privacy.max %}
   <form method="POST" action="{{ url_for('settings.add_privacy_zone') }}" class="privacy-add" data-busy>
-    <p class="hint m-0" style="flex-basis:100%;">Click the map where the new zone goes, or paste its latitude and longitude.
-      {% if privacy.suggest %}Or pick one of the places your activities most often start from, outside any zone:{% endif %}</p>
+    <p class="hint m-0" style="flex-basis:100%;">Click the map at the location of the new zone, or paste its latitude and longitude. {% if
+      privacy.suggest %}You can also select one of the places where your activities start most often, and that are not in a zone:{% endif %}</p>
     {% if privacy.suggest %}<div style="display:flex; gap:0.4rem; flex-wrap:wrap; flex-basis:100%;">
       {% for p in privacy.suggest %}<button type="button" class="btn btn-secondary btn-sm" data-click="pickZonePlace({{ p.lat }}, {{ p.lng }})">Start place {{ loop.index }}: {{ '{:,}'.format(p.count) }} activities</button>{% endfor %}
     </div>{% endif %}
@@ -63,10 +64,10 @@
 {% if feature('segments') and feature('friends') %}
 <form method="POST" action="{{ url_for('settings.save_segment_privacy') }}" class="card" id="segment-privacy">
   <div class="card-title">Private segments</div>
-  <p class="hint m-0 mb-3">Your segments go to the friends you share segments with, unless one starts or ends in a privacy zone. A private one
-    goes to nobody. Each segment's own page has the switch too.</p>
+  <p class="hint m-0 mb-3">Your segments go to the friends with whom you share segments, unless a segment starts or ends in a privacy zone. A
+    private segment goes to no person. The page of each segment also has the switch.</p>
   <label class="check m-0 mb-3"><input type="checkbox" name="newSegmentsPrivate" value="1"
-    {{ 'checked' if s and s.newSegmentsPrivate }}> New segments start private: the ones you make, import from Strava or a file, or add from a friend</label>
+    {{ 'checked' if s and s.newSegmentsPrivate }}> New segments start private: segments that you make, import from Strava or a file, or add from a friend</label>
   <button type="submit" class="btn btn-primary">Save</button>
 </form>
 {% endif %}
@@ -74,8 +75,8 @@
 <!-- Shared links (services/share_links.py): made with Share on a route's or an activity's page; listed and switched off here -->
 <div class="card" id="shared-links">
   <div class="card-title">Shared links</div>
-  <p class="hint m-0 mb-3">Links made with <strong>Share</strong> on a route's or an activity's page. Anyone with one sees the line on a map, its
-    distance, climb and heights, and nothing else. Your privacy zones are cut out.</p>
+  <p class="hint m-0 mb-3">These are the links that you made with <strong>Share</strong> on the page of a route or an activity. Each person
+    with a link sees the line on a map, its distance, climb and heights, and nothing more. Headwind removes your privacy zones from it.</p>
   {% if shared_links %}
   <div class="table-wrap">
     <table class="table">
@@ -87,9 +88,9 @@
             <div class="hint">{{ 'Route' if l.kind == 'route' else 'Activity' }}{% if l.state == 'gone' %}, deleted{% else %}:
               <a href="{{ url_for('saved_routes.route', route_id=l.targetId) if l.kind == 'route' else url_for('activities.detail', rid=l.targetId) }}">{{ l.title or 'open' }}</a>{% endif %}</div></td>
           <td class="wide-only">{{ l.created | fmt_when }}</td>
-          <td>{% if l.state == 'off' %}Switched off {{ l.ended | fmt_when }}{% elif l.state == 'expired' %}Ended {{ l.expires | fmt_when }}{% elif l.state == 'gone' %}Doesn't open{% elif l.expires %}{{ l.expires | fmt_when }}{% else %}You switch it off{% endif %}</td>
+          <td>{% if l.state == 'off' %}Switched off {{ l.ended | fmt_when }}{% elif l.state == 'expired' %}Ended {{ l.expires | fmt_when }}{% elif l.state == 'gone' %}Does not open{% elif l.expires %}{{ l.expires | fmt_when }}{% else %}Until you switch it off{% endif %}</td>
           <td class="num">{% if l.state in ('on', 'gone') %}<form method="POST" action="{{ url_for('share_links.switch_off', link_id=l.id) }}" class="m-0"
-              data-confirm="Switch off the link {{ l.name }}? Anyone who opens it will see that it has ended. This cannot be undone."><button class="btn btn-danger-quiet btn-sm">Switch off</button></form>{% endif %}</td>
+              data-confirm="Switch off the link {{ l.name }}? A person who opens it will see that it has ended. You cannot undo this."><button class="btn btn-danger-quiet btn-sm">Switch off</button></form>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -104,8 +105,8 @@
 {% if feature('live') %}
 <div class="card" id="liveLinks">
   <div class="card-title">Live tracking links</div>
-  {% if not shares %}<p class="text-md" style="color:var(--text-muted);">None lately. A link is started from the phone or the Watch while recording.</p>
-  {% else %}<p class="text-md m-0 mb-2" style="color:var(--text-muted);">Running and recent links. A link works until it's stopped, or until {{ 'an hour' if after_end_min == 60 else after_end_min ~ ' minutes' }} after the activity ends; stop one here if it went to the wrong person.</p>{% endif %}
+  {% if not shares %}<p class="text-md" style="color:var(--text-muted);">No recent links. You start a link from the phone or the Watch during a recording.</p>
+  {% else %}<p class="text-md m-0 mb-2" style="color:var(--text-muted);">These are the current and recent links. A link works until you stop it, or until {{ 'one hour' if after_end_min == 60 else after_end_min ~ ' minutes' }} after the activity ends. If a link went to the wrong person, stop it here.</p>{% endif %}
   {% for s in shares %}
   <div class="ph-row"><div>{{ s.icon }} {{ s.sport }}{% if s.rider %} · {{ s.rider }}{% endif %}{% if s.route %} · following a route{% endif %}
     {% if s.state == 'running' %}<span class="ph-live">running</span>{% endif %}
@@ -122,21 +123,21 @@
 {% if feature('live') %}
 <div class="card" id="contacts">
   <div class="card-title">Contacts and safety alerts</div>
-  <p class="hint m-0 mb-3">People to email each live tracking link to as it starts. The app's Settings has the same list.</p>
+  <p class="hint m-0 mb-3">Headwind emails each live tracking link to these people when it starts. The Settings of the app have the same list.</p>
   <details class="more-about">
     <summary>When a safety alert is sent</summary>
-  <p class="hint">A <b>safety alert</b> goes to the contacts ticked for it when you've stopped moving for the
-    time below with a link running, away from home: not in a privacy zone, nor near where you started. It has the link, so they can see
-    where you stopped, and a second email follows when you move on or finish. One stop sends one alert. Pausing the recording, or losing
-    signal, sends none.</p>
+  <p class="hint">Headwind sends a <b>safety alert</b> to the contacts with <b>Safety alerts</b> selected. It does this if you stop for the
+    time below while a link runs, and you are away from home. "Away from home" means not in a privacy zone and not near your start. The alert
+    has the link, thus they can see where you stopped. When you move again or finish, they get a second email. One stop sends one alert. If
+    you pause the recording or lose the signal, Headwind sends no alert.</p>
   </details>
   <form method="POST" action="{{ url_for('settings.save_safety_after') }}" class="m-0 mb-3" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-    <label for="safetyAfter" class="m-0">Send a safety alert after stopping for</label>
+    <label for="safetyAfter" class="m-0">Send a safety alert after you stop for</label>
     <select id="safetyAfter" name="minutes" data-autosubmit style="width:auto;">
       {% for m in safety_choices %}<option value="{{ m }}" {% if m == safety_after %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
     </select>
   </form>
-  {% if email_problem %}<p class="hint m-0 mb-3" style="color:var(--warning);">{{ email_problem }} Nothing is sent until then.</p>{% endif %}
+  {% if email_problem %}<p class="hint m-0 mb-3" style="color:var(--warning);">{{ email_problem }} Headwind sends nothing until then.</p>{% endif %}
   {% for c in contacts %}
   <form method="POST" action="{{ url_for('settings.save_contact', contact_id=c.id) }}" class="m-0 mb-2" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
     <input type="text" name="name" value="{{ c.name }}" maxlength="60" required aria-label="Name" style="flex:1 1 9rem; width:auto;">

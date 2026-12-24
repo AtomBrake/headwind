@@ -48,8 +48,8 @@
 <div class="card" id="home-assistant">
   <div class="card-title">Connection</div>
   <p class="hint mb-3">
-    Pulls readings (e.g. your Bluetooth scale) from Home Assistant. In HA: your profile &rarr; Security &rarr;
-    <b>Long-lived access tokens</b> &rarr; Create token.
+    Headwind gets readings from Home Assistant, for example from your Bluetooth scale. To get a token, open Home Assistant: your profile
+    &rarr; Security &rarr; <b>Long-lived access tokens</b> &rarr; Create token.
   </p>
   <div class="form-group">
     <label>Home Assistant URL</label>
@@ -57,7 +57,7 @@
   </div>
   <div class="form-group">
     <label>Long-lived access token</label>
-    <input type="password" id="haToken" placeholder="{{ '•••••••• saved — leave blank to keep' if has_token else 'Paste token' }}" autocomplete="off">
+    <input type="password" id="haToken" placeholder="{{ '•••••••• saved — leave blank to keep it' if has_token else 'Paste token' }}" autocomplete="off">
   </div>
   <div class="ha-row">
     <button class="btn btn-secondary" id="haTest">Test connection</button>
@@ -68,8 +68,8 @@
 
 <div class="card" id="ha-entities">
   <div class="card-title">Health readings from Home Assistant</div>
-  <p class="hint mb-3">Choose which Home Assistant entities Headwind reads, and what each one is: weight, body fat and other
-    smart scale figures, resting heart rate or steps.</p>
+  <p class="hint mb-3">Select the Home Assistant entities that Headwind reads, and what each one is: weight, body fat and other figures from
+    smart scales, resting heart rate or steps.</p>
   <div id="haMaps"></div>
   <button class="btn btn-secondary" id="haLoad" style="width:100%;">+ Add a health entity</button>
   <div id="haPicker" class="ha-overlay">
@@ -77,7 +77,7 @@
       <h3>Add a health entity</h3>
       <button type="button" class="ha-overlay-close" id="haPickerClose" aria-label="Close">&times;</button>
     </div>
-    <input type="text" id="haSearch" placeholder="Search e.g. weight, body fat…" autocapitalize="off">
+    <input type="text" id="haSearch" placeholder="Search, e.g. weight, body fat…" autocapitalize="off">
     <div class="ha-status" id="haPickStatus"></div>
     <div class="ha-ents" id="haEnts"></div>
   </div>
@@ -85,15 +85,14 @@
     <label>Check for new readings every (minutes)</label>
     <input type="number" id="haMinutes" min="5" max="1440" value="{{ minutes }}" inputmode="numeric" data-change="autoSave()">
   </div>
-  <div class="ha-status">Weight goes into your weight graph. Your scale is the source of truth: it replaces a hand-typed weigh-in for the same day, and the last reading each day wins.</div>
+  <div class="ha-status">Weight goes into your weight graph. The data from your scale replaces a weigh-in that you typed for the same day. Headwind uses the last reading of each day.</div>
 </div>
 
 <div class="card" id="ha-weather">
   <div class="card-title">Current weather <span style="font-weight:400; color:var(--text-muted);">(optional)</span></div>
   <p class="ha-status mb-3">
-    Shows live conditions on your Dashboard, pulled straight from an existing HA weather entity —
-    no separate API key to manage. Works with Met Office, OpenWeatherMap, accuweather, or any other
-    HA weather integration you already have.
+    Your Dashboard can show the current weather from a weather entity in Home Assistant. You do not need an API key for this. It works with
+    Met Office, OpenWeatherMap, accuweather, or any other weather integration that you have in Home Assistant.
   </p>
   {% if weather_condition %}
   <div class="ha-status mb-2">
@@ -121,7 +120,7 @@
     <button class="btn btn-secondary" id="haSync10">Re-import last 10 days</button>
   </div>
   <div class="ha-status mt-2" id="haSyncStatus">
-    {% if last_result %}Last run: {{ last_result }}{% else %}Not run yet.{% endif %}
+    {% if last_result %}Last run: {{ last_result }}{% else %}No sync yet.{% endif %}
   </div>
   {% if weights or recent %}
   <table class="table mt-3">
@@ -134,8 +133,8 @@
 <!-- Sensors out, over MQTT (services/mqtt.py; routes/settings.save_mqtt) -->
 <form method="POST" action="{{ url_for('settings.save_mqtt') }}" class="card" id="mqtt">
   <div class="card-title">Sensors out (MQTT)</div>
-  <p class="hint m-0 mb-4">Gives Home Assistant sensors of your totals and last activity, through your MQTT broker. For notifications on your phone, set
-    the <strong>HA Device</strong> on your <a href="{{ url_for('riders.index') }}">profile</a>.</p>
+  <p class="hint m-0 mb-4">Headwind gives Home Assistant sensors for your totals and your last activity, through your MQTT broker. To get
+    notifications on your phone, set the <strong>HA Device</strong> on your <a href="{{ url_for('riders.index') }}">profile</a>.</p>
   <div class="form-grid">
     <div class="form-group">
       <label>Broker Host</label>
@@ -166,36 +165,36 @@
   <div class="form-grid mt-3">
     <div class="form-group">
       <label class="check"><input type="checkbox" name="mqttTls" value="1" id="mqttTls" {{ 'checked' if s and s.mqttTls }} data-change="mqttTlsPort(this)"> Use TLS</label>
-      <p class="hint">Encrypts the connection, username and password included. Brokers usually take TLS on port 8883.</p>
+      <p class="hint">TLS encrypts the connection, which includes the username and the password. Brokers usually use port 8883 for TLS.</p>
     </div>
     <div class="form-group">
       <label>CA certificate file <span class="hint">(optional)</span></label>
       <input type="text" name="mqttCaFile" value="{{ s.mqttCaFile if s and s.mqttCaFile else '' }}" placeholder="/data/mqtt-ca.crt">
-      <p class="hint">For a broker with a self-signed certificate: the path, on this server, of the CA certificate that signed it. Blank uses the system's.</p>
+      <p class="hint">For a broker with a self-signed certificate, give the path on this server of the CA certificate that signed it. If this is blank, Headwind uses the certificates of the system.</p>
     </div>
     <div class="form-group" id="mqtt-prefix">
       <label for="mqttPrefix">Prefix</label>
       {% if mqtt_prefix.env %}
       <input type="text" id="mqttPrefix" value="{{ mqtt_prefix.env }}" readonly>
-      <p class="hint">Set by <code>HEADWIND_MQTT_PREFIX</code> in the environment: change it there.</p>
+      <p class="hint">The environment variable <code>HEADWIND_MQTT_PREFIX</code> sets this. Change it there.</p>
       {% elif mqtt_prefix.stored %}
       <input type="text" id="mqttPrefix" name="mqttPrefix" value="{{ mqtt_prefix.stored }}" maxlength="40" pattern="[a-z0-9_]+" autocomplete="off" spellcheck="false">
       {% if mqtt_prefix.taken %}
-      <label class="check mt-2"><input type="checkbox" name="mqttPrefixTakeOver" value="1"> Take it over: the other Headwind using it is this one before it moved</label>
+      <label class="check mt-2"><input type="checkbox" name="mqttPrefixTakeOver" value="1"> Take it over: the other Headwind that uses it is this one, before it moved</label>
       {% endif %}
       {% else %}
       <input type="text" id="mqttPrefix" value="" placeholder="{{ mqtt_prefix.planned }}" disabled>
       {% endif %}
       <p class="hint">
         {% if mqtt_prefix.current %}
-        The start of this Headwind's topics and entity ids, such as <code>sensor.{{ mqtt_prefix.current }}_total_rides</code>. Notifications go to
-        <code>{{ mqtt_prefix.current }}/new_ride</code> and the water button to <code>{{ mqtt_prefix.water }}</code>. Each Headwind on a broker needs
-        its own. Change it only on purpose: the entity ids change with it, so Home Assistant drops the old entities, and dashboards, cards and
-        automations need the new ids.
+        The topics and entity ids of this Headwind start with this prefix, such as <code>sensor.{{ mqtt_prefix.current }}_total_rides</code>.
+        Notifications go to <code>{{ mqtt_prefix.current }}/new_ride</code>, and the water button to <code>{{ mqtt_prefix.water }}</code>.
+        Each Headwind on a broker needs its own prefix. Change it only if it is necessary. The entity ids change with it, and Home Assistant
+        removes the old entities. Your dashboards, cards and automations then need the new ids.
         {% else %}
-        Chosen when you save, from your first name: <code>{{ mqtt_prefix.planned }}</code>, with a short ending if another Headwind on the broker
-        uses that. It's the start of every entity id, such as <code>sensor.{{ mqtt_prefix.planned }}_total_rides</code>, and stays as it is
-        if you're renamed.
+        When you save, Headwind makes the prefix from your first name: <code>{{ mqtt_prefix.planned }}</code>. It adds a short ending if a
+        different Headwind on the broker uses that prefix. Each entity id starts with it, such as <code>sensor.{{ mqtt_prefix.planned
+        }}_total_rides</code>. It does not change if you change your name.
         {% endif %}
       </p>
     </div>

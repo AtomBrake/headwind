@@ -57,8 +57,8 @@ def test_the_page_says_what_changed_since(app, client, tmp_path):
 def test_switched_off_nothing_new_is_kept_and_the_kept_can_be_deleted(app, client, tmp_path):
     first = _single(app, tmp_path)
     assert client.post('/settings/originals', data={'keep': '0'}).status_code == 302
-    page = client.get('/settings/backup').get_data(as_text=True)
-    assert 'Keep each new activity' in page and '1 kept now' in page and 'Delete the kept files' in page
+    page = ' '.join(client.get('/settings/backup').get_data(as_text=True).split())
+    assert 'Keep the original file of each new activity' in page and '1 kept now' in page and 'Delete the kept files' in page
     other = GPX.replace('2026-07-04', '2026-07-06')
     second = _single(app, tmp_path, other, 'other.gpx')
     with app.app_context():

@@ -23,7 +23,7 @@
       <label class="check"><input type="radio" name="tempUnit" value="{{ value }}" {% if (s.tempUnit if s and s.tempUnit else 'C') == value %}checked{% endif %}> {{ label }}</label>
       {% endfor %}
     </div>
-    <p class="hint m-0 mt-1">For the weather. Its wind follows the units above.</p>
+    <p class="hint m-0 mt-1">This is for the weather. The wind uses the units above.</p>
   </fieldset>
   <fieldset id="appearance">
     <legend>Appearance</legend>
@@ -36,7 +36,7 @@
       </label>
       {% endfor %}
     </div>
-    <p class="hint m-0 mt-1">Auto follows each device. Light and Dark apply on every device.</p>
+    <p class="hint m-0 mt-1">Auto follows the setting of each device. Light and Dark apply to all devices.</p>
   </fieldset>
   <fieldset id="periods">
     <legend>Count this week and this month as</legend>
@@ -44,13 +44,13 @@
       <label class="check"><input type="radio" name="periodMode" value="rolling" {% if period_prefs.mode == 'rolling' %}checked{% endif %}> Past 7 and 28 days</label>
       <label class="check"><input type="radio" name="periodMode" value="calendar" {% if period_prefs.mode == 'calendar' %}checked{% endif %}> Calendar weeks and months</label>
     </div>
-    <p class="hint m-0 mt-1">Used by the dashboard, goals, the phone app and Home Assistant. Years are calendar years either way.</p>
+    <p class="hint m-0 mt-1">The dashboard, goals, the phone app and Home Assistant use this. Years are always calendar years.</p>
     <div class="form-group mt-2">
       <label for="weekStart">Week starts on</label>
       <select name="weekStart" id="weekStart" style="max-width:12rem;">
         {% for name in week_days %}<option value="{{ loop.index0 }}" {% if period_prefs.week_start == loop.index0 %}selected{% endif %}>{{ name }}</option>{% endfor %}
       </select>
-      <p class="hint">For calendar weeks, and always for the food diary's week.</p>
+      <p class="hint">This applies to calendar weeks, and always to the week of the food diary.</p>
     </div>
   </fieldset>
   <div class="form-group" id="time-zone">
@@ -59,7 +59,7 @@
       <option value="">The server's ({{ server_zone }})</option>
       {% for z in zones %}<option value="{{ z }}" {% if s and s.timeZone == z %}selected{% endif %}>{{ z.replace('_', ' ') }}</option>{% endfor %}
     </select>
-    <p class="hint">What "today" means for the food diary, goals and weekly stats.<span id="tzBrowser"></span></p>
+    <p class="hint">This sets the start of "today" for the food diary, goals and weekly stats.<span id="tzBrowser"></span></p>
   </div>
   <button type="submit" class="btn btn-primary mt-5">Save</button>
 </form>

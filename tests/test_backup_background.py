@@ -136,7 +136,7 @@ def test_a_second_press_while_one_runs_starts_nothing(setup):
     c.post('/settings/backup/export', data={'secrets': '1'})
     assert _queued(app) == 1
     with c.session_transaction() as s:
-        assert any('already being made' in m for _, m in s.get('_flashes', []))
+        assert any('already making a backup' in m for _, m in s.get('_flashes', []))
     jobs.run_queued(app)
     assert c.get('/settings/backup/status').get_json()['state'] == 'ready'
 

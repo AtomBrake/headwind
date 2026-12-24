@@ -109,7 +109,7 @@ def test_a_refused_map_key_is_not_saved_over_one_that_works(client, provider, st
     provider.update(status=200, type='image/png')
     _save(client, osMapsKey='good')
     provider.update(status=status, type='text/xml')
-    assert 'so the key you had is kept' in _save(client, osMapsKey='bad')
+    assert 'thus Headwind keeps your old key' in _save(client, osMapsKey='bad')
     assert _keys(client)['os'] == 'good'
 
 

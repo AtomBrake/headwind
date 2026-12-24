@@ -69,18 +69,18 @@ function garminConnect() {
       var box = document.getElementById('garminMfaBox');
       box.style.display = 'flex';
       box.style.alignItems = 'center';
-      showGarminConnectStatus('pending', 'Garmin needs a verification code — check your phone or email.');
+      showGarminConnectStatus('pending', 'Garmin needs a verification code. Look at your phone or email.');
       document.getElementById('garminMfaCode').focus();
       return;
     }
     if (data.ok) {
-      showGarminConnectStatus('ok', 'Garmin connected — reloading…');
+      showGarminConnectStatus('ok', 'Garmin connected. The page loads again…');
       setTimeout(() => location.reload(), 800);
     }
   })
   .catch(() => {
     btn.disabled = false;
-    showGarminConnectStatus('error', 'Could not reach the server — check your connection and try again.');
+    showGarminConnectStatus('error', 'Headwind did not reply. Check your connection and try again.');
   });
 }
 
@@ -91,7 +91,7 @@ function garminSignOut(btn) {
     .then(() => location.reload())
     .catch(() => {
       btn.disabled = false;
-      showGarminConnectStatus('error', 'Could not reach the server — check your connection and try again.');
+      showGarminConnectStatus('error', 'Headwind did not reply. Check your connection and try again.');
     });
 }
 
@@ -100,8 +100,8 @@ function garminGearSwitch(box) {
   var status = document.getElementById('garminGearStatus');
   box.disabled = true;
   fetch('/garmin/gear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: box.checked }) })
-    .then(r => { if (!r.ok) throw new Error(); status.textContent = box.checked ? 'Saved: on from the next sync.' : 'Saved: off.'; })
-    .catch(() => { box.checked = !box.checked; status.textContent = 'Not saved: check your connection and try again.'; })
+    .then(r => { if (!r.ok) throw new Error(); status.textContent = box.checked ? 'Saved. It is on from the next sync.' : 'Saved. It is off.'; })
+    .catch(() => { box.checked = !box.checked; status.textContent = 'Not saved. Check your connection and try again.'; })
     .finally(() => { box.disabled = false; });
 }
 
@@ -117,17 +117,17 @@ function garminVerifyMfa() {
   .then(r => r.json())
   .then(data => {
     if (data.error) {
-      showGarminConnectStatus('error', data.error + ' — check the code and try again.');
+      showGarminConnectStatus('error', data.error + '. Check the code and try again.');
       return;
     }
     if (data.ok) {
       document.getElementById('garminMfaBox').style.display = 'none';
-      showGarminConnectStatus('ok', 'Garmin connected — reloading…');
+      showGarminConnectStatus('ok', 'Garmin connected. The page loads again…');
       setTimeout(() => location.reload(), 800);
     }
   })
   .catch(() => {
-    showGarminConnectStatus('error', 'Could not reach the server — check your connection and try again.');
+    showGarminConnectStatus('error', 'Headwind did not reply. Check your connection and try again.');
   });
 }
 
@@ -149,7 +149,7 @@ function garminHistory() {
   })
   .catch(() => {
     btn.disabled = false;
-    showGarminConnectStatus('error', 'Could not reach the server — check your connection and try again.');
+    showGarminConnectStatus('error', 'Headwind did not reply. Check your connection and try again.');
   });
 }
 
@@ -210,5 +210,5 @@ function garminActivitySync() {
     }, function (state, error) {
       if (!shown) failed(error || 'the sync stopped');
     });
-  }).catch(function () { failed('Connection lost'); });
+  }).catch(function () { failed('the connection stopped'); });
 }

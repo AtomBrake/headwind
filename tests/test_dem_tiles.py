@@ -365,7 +365,7 @@ def test_choosing_the_squares_downloads_them_in_the_background(app, client, cach
         add_ride(d, 'up', lat=50.5, lng=-3.5)
         tracks.fill(d)
     page = client.get('/settings/maps').get_data(as_text=True)
-    assert 'On this server' in page and 'gives away roughly' in page and 'Delete downloaded squares' not in page
+    assert 'On this server' in page and 'can thus see approximately where you were' in ' '.join(page.split()) and 'Delete downloaded squares' not in page
 
     client.post('/settings/climbs', data={'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30'})
     assert not host.calls                                               # nothing downloads while the page waits
@@ -628,7 +628,7 @@ def test_choosing_not_to_keep_them_deletes_those_here_and_queues_no_download(app
     monkeypatch.setattr(dem_tiles.requests, 'get', lambda *a, **kw: pytest.fail('the tile host was asked'))
     form = {'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30', 'terrainKeep': '0'}
     page = client.post('/settings/climbs', data=form, follow_redirects=True).get_data(as_text=True)
-    assert 'Deleted the 1 terrain square kept here' in page
+    assert 'Deleted the 1 terrain square on this server' in page
     assert dem_tiles.on_disk() == set()
     with app.app_context():
         d = database.get_db()
@@ -700,7 +700,7 @@ def test_keeping_the_latest_squares_queues_no_background_download(app, client, c
     form = {'units': 'metric', 'elevationCheckOptInShown': '1', 'elevationCheckOptIn': '1', 'terrainSource': 'glo30', 'terrainKeep': '2',
             'terrainKeepRecent': '1'}
     page = client.post('/settings/climbs', data=form, follow_redirects=True).get_data(as_text=True)
-    assert 'Deleted 1 terrain square' in page and 'keeping the 1 your latest 1 activity pass through' in page
+    assert 'Deleted 1 terrain square' in page and 'Kept 1 for your latest activity.' in page
     assert dem_tiles.on_disk() == {'N50_00_W004_00'}
     with app.app_context():
         d = database.get_db()
@@ -715,7 +715,7 @@ def test_keeping_the_latest_squares_queues_no_background_download(app, client, c
     assert dem_tiles.on_disk() == {'N50_00_W004_00'}
     form['terrainKeep'] = '0'                                           # delete them all: none kept, the count remembered
     page = client.post('/settings/climbs', data=form, follow_redirects=True).get_data(as_text=True)
-    assert 'Deleted the 1 terrain square kept here' in page and dem_tiles.on_disk() == set()
+    assert 'Deleted the 1 terrain square on this server' in page and dem_tiles.on_disk() == set()
     with app.app_context():
         assert tuple(database.get_db().execute('SELECT terrainKeep, terrainKeepRecent FROM Settings WHERE id=1').fetchone()) == (0, 1)
 

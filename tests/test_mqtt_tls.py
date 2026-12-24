@@ -259,7 +259,7 @@ def test_settings_connection_test(client, broker):
     ok = client.post('/settings/test-mqtt', data=form).get_json()
     assert ok['ok'] is True and not ok['warning']
     r = client.post('/settings/test-mqtt', data={**form, 'mqttCaFile': ''})
-    assert r.status_code == 400 and "certificate could not be verified" in r.get_json()['error']
+    assert r.status_code == 400 and "could not verify the certificate" in r.get_json()['error']
     r = client.post('/settings/test-mqtt', data={**form, 'mqttCaFile': '/no/such/ca.crt'})
     assert r.get_json()['error'] == 'There is no CA file at /no/such/ca.crt on this server'
     assert client.post('/settings/test-mqtt', data={**form, 'mqttTls': ''}).status_code == 400      # plain MQTT to a TLS port

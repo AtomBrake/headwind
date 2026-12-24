@@ -73,15 +73,15 @@ def test_settings_refuses_what_isnt_an_address(app, typed):
     _save(c, 'https://good.example')
     _save(c, typed)
     assert _saved(app) == 'https://good.example'
-    assert "That address won" in c.get('/settings/address').get_data(as_text=True)
+    assert "Headwind cannot use that address" in c.get('/settings/address').get_data(as_text=True)
 
 
 def test_settings_says_which_is_in_use_and_warns_about_http(app):
     c = _client(app)
     page = c.get('/settings/address').get_data(as_text=True)
-    assert 'id="address"' in page and 'from the <code>APP_URL</code> environment variable' in page and "isn't https" in page
+    assert 'id="address"' in page and 'from the <code>APP_URL</code> environment variable' in page and "is not https" in page
     _save(c, 'http://192.168.1.5')
-    assert 'the phone apps only pair over https, so they can' in c.get('/settings/address').get_data(as_text=True)
+    assert 'The phone apps pair only with https, thus they cannot use it' in c.get('/settings/address').get_data(as_text=True)
     _save(c, 'https://bike.example.com')
     page = c.get('/settings/address').get_data(as_text=True)
     assert 'In use: this one.' in page and 'value="https://bike.example.com"' in page

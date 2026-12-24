@@ -28,8 +28,8 @@ def create():
     d = request.get_json() or {}
     url = external_url.https()                          # Settings → Address and login is the one place it's set
     if not url:
-        return jsonify({'error': "The app only talks to an https:// address (it refuses plain http, even on your home network). "
-                                 "Set the address you reach Headwind on from outside the house under Settings → Address and login first."}), 400
+        return jsonify({'error': "The app connects only to an https:// address. It refuses http, also on your home network. "
+                                 "First set the address that you use for Headwind when you are away from home, in Settings → Address and login."}), 400
     token, did = device_auth.create(d.get('name') or 'Phone')
     link = f"headwind://pair?u={quote(url, safe='')}&t={token}"
     return jsonify({'id': did, 'token': token, 'server_url': url, 'link': link, 'qr': qr.data_url(link)})

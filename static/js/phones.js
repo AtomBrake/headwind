@@ -8,12 +8,12 @@ if (document.getElementById('phGo')) document.getElementById('phGo').addEventLis
   document.getElementById('phQr').src = j.qr; document.getElementById('phLink').textContent = j.link;
   document.getElementById('phResult').style.display = 'block';
 });
-async function revoke(id) { if (!confirm('Revoke this phone? The app on it will stop working.')) return; await fetch('/phones/' + id + '/revoke', {method:'POST'}); location.reload(); }
+async function revoke(id) { if (!confirm('Revoke this phone? The app on it will no longer work.')) return; await fetch('/phones/' + id + '/revoke', {method:'POST'}); location.reload(); }
 async function revokeStale(n) {
-  if (!confirm('Revoke ' + (n === 1 ? 'the token' : 'the ' + n + ' tokens') + ' not used for over ' + STALE_DAYS + ' days? The app on those phones, and their Apple Watches, will stop working until paired again.')) return;
+  if (!confirm('Revoke ' + (n === 1 ? 'the token' : 'the ' + n + ' tokens') + ' not used for more than ' + STALE_DAYS + ' days? The app on those phones and their Apple Watches will not work until you pair them again.')) return;
   await fetch('/phones/revoke-stale', {method:'POST'}); location.reload();
 }
 async function stopLive(id) {
-  if (!confirm('Stop this live tracking link? Anyone who has it will see that it has ended.')) return;
+  if (!confirm('Stop this live tracking link? A person who has the link will see that it has ended.')) return;
   await fetch('/phones/live/' + id + '/stop', {method:'POST'}); location.reload();
 }

@@ -180,7 +180,7 @@ def test_the_environment_variable_wins(make, broker, monkeypatch):
         mqtt_prefix.forget()
         assert mqtt._prefix() == 'by_hand'
     html = c.get('/settings/home-assistant/').get_data(as_text=True)
-    assert 'Set by <code>HEADWIND_MQTT_PREFIX</code>' in html
+    assert 'The environment variable <code>HEADWIND_MQTT_PREFIX</code> sets this' in html
     assert '<label for="mqttPrefix">Prefix</label>' in html and '<input type="text" id="mqttPrefix" value="by_hand" readonly>' in html
 
 
@@ -242,10 +242,10 @@ def test_another_headwinds_prefix_given_by_hand_is_refused(make, broker):
     broker.retained['headwind_alex/instance'] = OTHER.encode()
     c = make(mqttHost='127.0.0.1', mqttPort=broker.port, mqttPrefix='headwind_sam')
     t = c.post('/settings/test-mqtt', data=_card(broker, mqttPrefix='headwind_alex')).get_json()
-    assert t['warning'] and 'choose another' in t['message']
+    assert t['warning'] and 'Select a different prefix' in t['message']
     c.post('/settings/mqtt', data=_card(broker, mqttPrefix='headwind_alex'))
     assert _stored(c) == 'headwind_sam'
-    assert 'another Headwind on this broker uses headwind_alex' in _flashes(c)
+    assert 'A different Headwind on this broker uses headwind_alex' in _flashes(c)
     c.post('/settings/mqtt', data=_card(broker, mqttPrefix='Not Valid!'))
     assert _stored(c) == 'headwind_sam' and 'lowercase letters' in _flashes(c)
 
