@@ -122,8 +122,9 @@ final class WatchRecordRideUITests: XCTestCase {
                     toggle.tap()
                 }
                 for _ in 0..<3 { alert.swipeUp() }
-                // Read access ends by asking how far back: Done stays greyed until one is picked.
-                let history = carousel.descendants(matching: .any).matching(NSPredicate(format: "label == 'Full History'")).firstMatch
+                // Read access ends by asking how far back: Done stays greyed until one is picked. ("Full History" before watchOS 27.2.)
+                let history = carousel.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label == 'Full History' OR label CONTAINS[c] 'and future data'")).firstMatch
                 if !pickedHistory, history.exists, history.isHittable {
                     history.tap()
                     pickedHistory = true
