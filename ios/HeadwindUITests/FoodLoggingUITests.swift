@@ -28,10 +28,11 @@ final class FoodLoggingUITests: XCTestCase {
         app.buttons.matching(identifier: "diary-entry").containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
     }
 
-    private func replaceText(of field: XCUIElement, with text: String) {
+    /// Types over what's in a number box as a person would, with a tap and no deleting.
+    private func typeOver(_ field: XCUIElement, with text: String) {
         field.tap()
-        let old = field.value as? String ?? ""
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
     }
 
     func testLoggingAFoodEachWay() throws {
@@ -66,9 +67,12 @@ final class FoodLoggingUITests: XCTestCase {
         app.cells.containing(.button, identifier: "quick-add").firstMatch.staticTexts.firstMatch.tap()
         let grams = app.textFields["serving-grams"]
         XCTAssertTrue(grams.waitForExistence(timeout: 5))
-        replaceText(of: grams, with: "50")
+        typeOver(grams, with: "50")
         snapshot(app, "4-card")
         app.buttons["save-food"].tap()
+
+        let weetabix = app.buttons.matching(NSPredicate(format: "identifier == 'diary-entry' AND label CONTAINS[c] 'weetabix' AND label CONTAINS '50g'"))
+        XCTAssertTrue(scrollTo(weetabix.firstMatch, in: app).waitForExistence(timeout: 10))
 
         // A barcode, typed
         XCTAssertTrue(app.buttons["add-food"].waitForExistence(timeout: 5))
@@ -111,7 +115,7 @@ final class FoodLoggingUITests: XCTestCase {
         flapjack.tap()
         let quantity = app.textFields["serving-quantity"]
         XCTAssertTrue(quantity.waitForExistence(timeout: 5))
-        replaceText(of: quantity, with: "2")
+        typeOver(quantity, with: "2")
         app.buttons["save-food"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test flapjack' AND label CONTAINS '600'")).firstMatch
             .waitForExistence(timeout: 10))

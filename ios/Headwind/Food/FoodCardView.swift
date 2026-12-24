@@ -175,13 +175,15 @@ private struct NutrientGrid: View {
     }
 }
 
-/// A labelled box for a number, as text so that an empty box means unknown.
+/// A labelled box for a number, as text so that an empty box means unknown. A tap selects what's there: the cursor can land in front of it, and a 2
+/// typed over a quantity of 1 mustn't make 21.
 struct NumberRow: View {
     var label: String
     @Binding var text: String
     var prompt = ""
     var unit: String?
     var id: String
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack {
@@ -192,9 +194,16 @@ struct NumberRow: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(maxWidth: 110)
+                .focused($focused)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(id)
             if let unit { Text(unit).foregroundStyle(.secondary) }
+        }
+        .onChange(of: focused) {
+            guard focused, !text.isEmpty else { return }
+            DispatchQueue.main.async {                                    // once the tap has placed its cursor
+                UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+            }
         }
     }
 }
