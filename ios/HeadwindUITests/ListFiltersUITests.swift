@@ -41,6 +41,8 @@ final class ListFiltersUITests: XCTestCase {
         // The sport filter on top: nothing on a bike is a swim, and the menus stay to undo it
         pick("Sport", "Swims", in: app)
         XCTAssertTrue(app.staticTexts["Nothing found"].waitForExistence(timeout: 10), "Swims on a bike?")
+        XCTAssertTrue(app.staticTexts["Nothing found"].isHittable, "Nothing found is out of sight (below the to-check row?)")
+        snapshot(app, "4b-nothing-found")
         XCTAssertTrue(app.navigationBars.buttons["Gear"].exists && app.navigationBars.buttons["Done with"].exists, "The menus went with the list")
         pick("Sport", "Every sport", in: app)
         XCTAssertTrue(waitUntil { !app.staticTexts["Nothing found"].exists })
