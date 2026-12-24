@@ -4,113 +4,204 @@
 
 **Your rides and runs. Your food. Your hardware. Your friends.**
 
-Self-hosted training analytics for cycling, running, swimming and every other sport, plus nutrition and body tracking — no cloud, no subscription, no one else touching your data.
+Headwind is a self-hosted app for training analytics, nutrition and body tracking. It is for cycling, running, swimming and all other sports. It has no cloud service and no subscription, and no other person has your data.
 
 ## 👉 [**Try the live demo**](https://headwind-demo.atombrake.info)
 
-Press **Enter the demo**: no sign-up, no password. A made-up athlete's two years of rides, walks, runs, hikes, swims and paddles in four national parks, on generated tracks, with a friend, bikes, food and sleep. Play with anything; it resets every night.
+Press **Enter the demo**. You do not need an account or a password. The demo shows two years of data for an athlete who is not real: rides, walks, runs, hikes, swims and paddles in four national parks. The tracks are generated. The demo also has a friend, bikes, food and sleep data. You can try all the controls, because the demo resets each night.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange.svg)](CHANGELOG.md)
 [![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED.svg?logo=docker&logoColor=white)](https://github.com/AtomBrake/headwind/pkgs/container/headwind)
 
-Built on [lordmaa's original Headwind](https://github.com/lordmaa/headwind), and now a separate project going its own way: see [Where Headwind came from](#where-headwind-came-from). Found a bug or want something added? [Open an issue](../../issues).
+Headwind started from [lordmaa's original Headwind](https://github.com/lordmaa/headwind). It is now a separate project: see [Where Headwind came from](#where-headwind-came-from). To report a bug or to ask for a feature, [open an issue](../../issues).
 
 <img src="docs/promo/headwind-hero.jpg" alt="Headwind: every sport, your data. A self-hosted training and health app." width="900">
-
-
 
 </div>
 
 ---
 
----
-
 ## What is Headwind?
 
-Headwind is a single self-hosted web app that brings together the things most athletes spread across four or five services. It started as a cycling app, and rides are still its deepest part, but runs, walks, hikes, swims, ski days, paddles, strength sessions and the rest are first-class activities too.
+Headwind is one self-hosted web app that replaces the four or five services that most athletes use. It started as a cycling app, and rides still have the most functions. But runs, walks, hikes, swims, ski days, paddles, strength sessions and other sports are also full activities.
 
-- **Activity analytics** — import from Garmin Connect, FIT/GPX/TCX files or a Strava export; see maps (with your photos pinned where you took them), photos and a Strava export's videos on the web and in the apps, streams, weather, wind, splits, laps, best times and records for each sport, segments, comparisons with the other times you've done the same route, goals, saved routes with a predicted time from your recent pace and climbing (or typical figures for the sport, adjusted for your fitness) that you can send to Garmin as courses, follow in the iPhone and Watch app or share with anyone by a link, and a GPS heatmap of everywhere you've been.
-- **Gear and maintenance** — bikes, shoes and other kit with photos, a default for each kind of activity (changeable per activity), a calendar to say which bike rode which rides, and mileage on the parts that wear out (chains, cassettes, tyres, bar tape, sealant...) with service log and "due" alerts.
-- **Nutrition and body tracking** — a fast food diary with barcode scanning, per-meal "recent foods", saved meals, hydration, weight trend and calorie goals that account for your training. Log any day from the web or the iPhone app, with or without a connection in the app (the day's calories and water are on the iPhone's Home and Lock Screen widgets too), or from a photo of the plate with an AI provider set up.
-- **Coaching and automation** — optional AI analysis of your rides, runs, swims and every other sport with your own key (or local Ollama), on demand or as each one arrives; Home Assistant sensors over MQTT; push notifications; and one line on every page, and in the phone apps, for what's waiting for you and what's new.
-- **A social layer without a central server** — link your instance to a friend's directly to share activities, their photos (on the web and in the apps), profile pictures, segment leaderboards, the heatmap and challenges, see which of your activities you did together (found from the tracks: "With Sam", their track on your map, your speed and heart rate side by side, and a filter for the ones done with each friend), and see on your Friends page when one of them is out with a live tracking link. A challenge invitation, its answer or a new activity reaches a friend within seconds.
+**Activity analytics**
 
-It runs on a Raspberry Pi, a NAS, a spare PC or a VPS. Your data lives in one SQLite file you can copy, back up and inspect. It only talks to services you explicitly configure (plus a few public data APIs listed [below](docs/PRIVACY-AND-SECURITY.md#privacy)).
+- Import activities from Garmin Connect, from FIT, GPX or TCX files, or from a Strava export.
+- See each activity on a map, with your photos at the places where you took them. Photos, and the videos from a Strava export, show on the web and in the apps.
+- See streams, weather, wind, splits, laps, and best times and records for each sport.
+- Compare an activity with the other times that you did the same route.
+- Use segments, goals and a GPS heatmap of all the places where you were.
+- Save routes, with a predicted time. The prediction uses your recent pace and climbing, or typical figures for the sport, adjusted for your fitness.
+- Send a saved route to Garmin as a course, follow it in the iPhone and Watch app, or share it with a link.
+
+**Gear and maintenance**
+
+- Record bikes, shoes and other kit, with photos.
+- Set default gear for each kind of activity. You can change the gear for each activity.
+- Use a calendar to set which bike you used for which rides.
+- See the distance on the parts that wear out, such as chains, cassettes, tyres, bar tape and sealant. Each part has a service log and "due" alerts.
+
+**Nutrition and body tracking**
+
+- Use a fast food diary with a barcode scanner, recent foods for each meal, saved meals and hydration.
+- See your weight trend, and set calorie goals that include your training.
+- Log food for any day on the web or in the iPhone app. The app also works without a connection.
+- See the calories and water of the day on the Home Screen and Lock Screen widgets of the iPhone.
+- Log food from a photo of the plate, if you set up an AI provider.
+
+**Coaching and automation**
+
+- Get an optional AI analysis of an activity in any sport. Use your own key or a local Ollama. The analysis runs when you ask for it, or when each activity arrives.
+- Send sensors to Home Assistant through MQTT.
+- Get push notifications.
+- See one line on each page, and in the phone apps, that tells you what is new and what needs an answer.
+
+**A social layer without a central server**
+
+- Link your Headwind directly to the Headwind of a friend. You then share activities, their photos (on the web and in the apps), profile pictures, segment leaderboards, the heatmap and challenges.
+- See which activities you did together. Headwind finds them from the tracks and shows "With Sam", the track of your friend on your map, and your speeds and heart rates together. A filter shows the activities that you did with each friend.
+- See on your Friends page when a friend is out with a live tracking link.
+- A challenge invitation, its answer or a new activity gets to a friend in seconds.
+
+Headwind runs on a Raspberry Pi, a NAS, a spare PC or a VPS. Your data is in one SQLite file that you can copy, back up and examine. Headwind connects only to the services that you configure, and to some public data APIs. [Privacy](docs/PRIVACY-AND-SECURITY.md#privacy) lists these APIs.
 
 **Design principles**
 
-- **Yours.** One folder of data. Export any activity as GPX or TCX, or all of them with a CSV of the list, their original files and their photos, back up everything as one zip, no lock-in.
-- **Quiet.** No account, no analytics, no ads, and nothing sent back to the developer.
-- **One person per instance.** Your stats, your PRs, your coaching, and one login. Someone else needs a Headwind of their own, a second container beside yours ([how](docs/INSTALL.md#a-headwind-for-a-second-person)), and you link the two as friends.
-- **Honest.** It's a beta; this README lists what's rough. The AI coach is deliberately blunt rather than flattering.
+- **Yours.** All the data is in one folder. You can export one activity as GPX or TCX. You can also export all activities, with a CSV list, their original files and their photos. You can back up all the data as one zip file.
+- **Quiet.** There is no account, no analytics and no advertising. Headwind sends nothing to the developer.
+- **One person per instance.** The stats, the PRs, the coaching and the login are for one person. A second person needs a different Headwind, in a second container ([procedure](docs/INSTALL.md#a-headwind-for-a-second-person)). You then link the two as friends.
+- **Honest.** Headwind is a beta, and this README lists its limits. The AI coach is direct and does not flatter you.
 
 ---
 
 ## Where Headwind came from
 
-Headwind was created by [lordmaa](https://github.com/lordmaa), who wrote the original app ([lordmaa/headwind](https://github.com/lordmaa/headwind)) and released it under the MIT licence. Thank you for building it and sharing it openly: none of this would exist without it.
+[lordmaa](https://github.com/lordmaa) made the original Headwind ([lordmaa/headwind](https://github.com/lordmaa/headwind)) and released it under the MIT licence. Thank you to lordmaa, who built it and shared it: without that work, this project would not exist.
 
-This repository began as a fork of it in October 2026, from the original's 0.5.3-beta, and is now a separate project going in a different direction: every sport rather than cycling first, an iPhone and Apple Watch app, more ways to import your history, and a lot of fixes along the way. The two no longer share code, and each is maintained on its own, so please report problems with this version **here**, not on the original. The original has since been rewritten (its 0.8 onwards). If you run the original, its 0.5 or the rewrite, and want to try this one, see [Moving from the original Headwind](docs/MOVING.md#moving-from-the-original-headwind), which lists the releases tested and what comes across.
+This repository started in October 2026 as a fork of the original at version 0.5.3-beta. It is now a separate project with different aims:
+
+- all sports, not cycling first
+- an iPhone and Apple Watch app
+- more ways to import your history
+- many corrections.
+
+The two projects no longer share code, and each has its own maintenance. Report problems with this version **here**, not to the original project. The original is now rewritten, from its version 0.8. To move from the original (0.5 or the rewrite) to this version, see [Moving from the original Headwind](docs/MOVING.md#moving-from-the-original-headwind). That section lists the releases that we tested and the data that moves.
 
 ---
 
 ## Beta status — read this first
 
-Headwind is a real, working application used daily by its maintainer. The first public release (0.1.0-beta) went through a security and reliability review (restore safety, login hardening, injection fixes, Garmin sync reliability, resource limits), and every release since is listed in the [CHANGELOG](CHANGELOG.md), with any migration it runs at the first start. It is still a beta:
+Headwind is a real application, and its maintainer uses it each day. The first public release (0.1.0-beta) had a security and reliability review. The review included restore safety, login security, injection faults, Garmin sync reliability and resource limits. The [CHANGELOG](CHANGELOG.md) lists each release since then, and the database migrations that it does at the first start. But Headwind is still a beta:
 
-- **Expect rough edges.** Report them — [open an issue](../../issues).
-- **One login, for one person.** There is one login for the whole instance, and the instance holds one person's activities. It is not a multi-user system: a second person needs a second container of their own, with its own port and data folder ([A Headwind for a second person](docs/INSTALL.md#a-headwind-for-a-second-person)), and the two link as friends. Don't give your login to anyone you don't trust with your data.
-- **Back up before you upgrade** and before you import years of history.
-- **The iPhone and Apple Watch app isn't on the App Store** — build it yourself with Xcode (see [ios/README.md](ios/README.md)). It hasn't yet been tried on every device it supports.
-- **The arm64 (Raspberry Pi) image is new**, and Docker Desktop on Windows has had little testing so far.
-- **Don't expose it to the internet without HTTPS** — see [Putting it on the internet safely](docs/REMOTE-ACCESS.md).
+- **You can find faults.** If you find one, [open an issue](../../issues).
+- **There is one login, for one person.** The instance holds the activities of one person. It is not a multi-user system. A second person needs a second container, with a different port and data folder. See [A Headwind for a second person](docs/INSTALL.md#a-headwind-for-a-second-person). You can then link the two as friends. Do not give your login to a person if you do not trust that person with your data.
+- **Make a backup before you upgrade**, and before you import years of history.
+- **The iPhone and Apple Watch app is not on the App Store.** You must build it with Xcode (see [ios/README.md](ios/README.md)). We did not test it on all the devices that it supports.
+- **The arm64 (Raspberry Pi) image is new**, and Docker Desktop on Windows has had only a small quantity of tests.
+- **Do not connect Headwind to the internet without HTTPS.** See [Putting it on the internet safely](docs/REMOTE-ACCESS.md).
 
 ---
 
 ## A quick tour
 
-> All images: the [public demo](#public-demo)'s made-up athlete "Alex", with generated activities in four UK national parks. [Features](docs/FEATURES.md) goes into each page in detail, and [Every page and feature](docs/SCREENSHOTS.md) has all 78 screens.
+> All images show "Alex", the athlete in the [public demo](#public-demo). Alex is not a real person. The activities are generated, in four UK national parks. [Features](docs/FEATURES.md) describes each page in detail. [Every page and feature](docs/SCREENSHOTS.md) shows all 78 screens.
 
 <img src="docs/promo/riding-analytics.jpg" alt="Every activity, every place: maps, segments, best efforts and a heatmap of the lot" width="900">
 
 ### Dashboard
-Lifetime totals, a 12-week chart, your goals and your recent activities. **Sync** pulls in Garmin Connect, Home Assistant's weigh-ins and every linked friend at once.
+The dashboard shows lifetime totals, a 12-week chart, your goals and your recent activities. **Sync** gets new data from Garmin Connect, the Home Assistant weigh-ins and all linked friends at the same time.
 
 <img src="docs/screenshots/dashboard.jpg" alt="Dashboard" width="900">
 
 ### Activity detail
-A map with wind, direction and distance markers, and charts of elevation, heart rate, speed or pace, power and cadence against distance or time. **Share**, on the web or in the phone apps, makes a link to the way it went (or to a saved route) that anyone can open, your privacy zones cut out. Each page fits its sport (splits for a run, SWOLF for a pool swim, each run of a ski day, and a bike park or ski day's lifts left out of its time, climb and speed), with the weather at the start, a headwind or tailwind call, and a ranking against every other time you've done the same route. If you like, Headwind checks each activity's climb, new ones as they arrive, against the height of the ground along it (from Open-Meteo, or from terrain it downloads to the server, keeping it all, only what your latest activities need, or deleting each piece once checked, so no track leaves the server) and offers the ground's heights where a barometer drifted or nothing was recorded, or just where a spike or a wrong start height left the ground, one activity at a time or all the ones you tick together, with the dashboard's **To check** card counting what's waiting for an answer: activities that look wrong (an impossible speed, a blip, a climb that doesn't fit, a heart rate no heart has, a date the device's clock got wrong), which stay out of the speed and weather analytics until you answer; for an impossible top speed or heart rate the card says where along the activity it is, picks it out on the map and the charts, and, when it's a spike (a GPS jump as the watch found its position, a strap losing contact), offers **Leave out the spike**, which works the top figure out again without it and keeps the recording for **Undo**; climbs that look wrong against the map, days that might be uplift days, sports that may be wrong (a walk or run saved as a ride because of its pace, a type Garmin lists differently, or another recording of it that says another sport) and, with Gear on, an activity recorded twice on different bikes or kit. Each one's **Check them** opens the list of them, where the selection bar answers many at once. The iPhone app has the same list and questions, and each activity's changes, with **Undo**. Each activity's **Changes** card lists what a check changed and what you answered, an elapsed time or a date put right, an uplift day counted and a sport changed (by a check or by hand) included, with **Undo**. What Headwind puts right without asking, because it can't be real (a distance a faulty speed sensor made up, a top speed from a GPS spike, a file's impossible climb in a Strava export, a moving time far off the track's, a ride in Zwift's made-up worlds), goes there too, with **Undo** to keep what was recorded; it isn't counted as something to check, but the list's **Fixed without asking** filter and a line on **Settings → Status and logs** show what was. The iPhone and Android apps ask about an activity, a climb or a sport that looks wrong too, with the same answers.
+The page has a map with wind, direction and distance markers. Its charts show elevation, heart rate, speed or pace, power and cadence against distance or time. The page also shows the weather at the start, and tells you if you had a headwind or a tailwind. It ranks the activity against the other times that you did the same route.
+
+**Each page is correct for its sport.** A run has splits, a pool swim has SWOLF, and a ski day shows each run. For a bike park day or a ski day, the time, climb and speed do not include the lifts.
+
+**Share**, on the web or in the phone apps, makes a link to the track of an activity or to a saved route. Any person with the link can open it. Headwind removes your privacy zones from it.
+
+**Climb checks** are optional. Headwind compares the climb of each activity with the height of the ground along the track. It checks new activities when they arrive. The heights come from one of these sources:
+
+- Open-Meteo.
+- Terrain data that Headwind downloads to the server. With this source, no track leaves the server. You can keep all the terrain data, keep only the data for your latest activities, or delete each piece after the check.
+
+If a barometer drifted or recorded nothing, Headwind offers the heights of the ground. If only a spike or an incorrect start height is wrong, it offers the heights only for that part. You can answer for one activity, or for all the activities that you select.
+
+**The To check card** on the dashboard shows how many activities need an answer. **Check them** opens the list for each kind of check, and its selection bar answers many at the same time. The kinds are:
+
+- **Activities that look wrong**: an impossible speed, a very short recording, a climb that does not agree, an impossible heart rate, or an incorrect date from the clock of the device. These activities stay out of the speed and weather analytics until you answer.
+- **Climbs that look wrong** against the map.
+- **Days that are possibly uplift days.**
+- **Sports that are possibly wrong**: a walk or a run that was saved as a ride because of its pace, a type that is different in Garmin, or a second recording with a different sport.
+- **Gear that does not agree**, when Gear is on: one activity that two devices recorded, on different bikes or kit.
+
+For an impossible top speed or heart rate, the card tells you where it is and shows it on the map and the charts. The cause can be a spike, for example a GPS jump while the watch finds its position, or a strap that loses contact. For a spike, the card offers **Leave out the spike**. Headwind then calculates the top figure again without the spike, and keeps the recording so that **Undo** can restore it.
+
+**The Changes card** on each activity lists what a check changed and what you answered. It includes a corrected elapsed time or date, an uplift day, and a change of sport by a check or by you. Each change has **Undo**.
+
+**Headwind corrects impossible data without a question.** Examples are:
+
+- a distance from a defective speed sensor
+- a top speed from a GPS spike
+- an impossible climb from a file in a Strava export
+- a moving time that is very different from the track
+- a ride in the virtual worlds of Zwift.
+
+These corrections also go on the Changes card, and **Undo** restores the recorded data. They do not count as activities to check. To see them, use the **Fixed without asking** filter in the list, or the line on **Settings → Status and logs**.
+
+**In the phone apps**, the iPhone app has the same list and questions, and the changes of each activity with **Undo**. The iPhone and Android apps both ask about an activity, a climb or a sport that looks wrong, with the same answers.
 
 <img src="docs/screenshots/ride-detail.jpg" alt="Ride detail" width="900">
 
 ### Heatmap
-Everywhere you've been, by date and sport, yours and your friends' in their own colours, with an HD export. Click a track to open its activity.
+The heatmap shows all the places where you were, by date and sport. Your activities and those of each friend have different colours. You can export it in HD. Click a track to open its activity.
 
 <img src="docs/screenshots/heatmap.jpg" alt="Heatmap" width="900">
 
 ### Segments and leaderboards
-Draw a segment on any activity with a map (a ride, a run, an open-water swim, a paddle, a kite, a ski day) and Headwind finds every effort of that kind in your history, each lap included, with PRs, a trend chart and linked friends on the same leaderboard. The Segments page maps them all, and its list follows the map as you zoom and drag it. Export yours as a file to send to anyone with a Headwind, and import theirs.
+Draw a segment on any activity that has a map: a ride, a run, an open-water swim, a paddle, a kite session or a ski day. Headwind then finds all efforts of that kind in your history, and it includes each lap. The segment page shows PRs, a trend chart, and linked friends on the same leaderboard.
+
+The Segments page shows all segments on a map. When you zoom or move the map, the list changes to agree with it. You can export your segments as a file for any person who has a Headwind, and you can import their file.
 
 <img src="docs/screenshots/segment-leaderboard.jpg" alt="Segment leaderboard" width="900">
 
 ### Analytics
-Speed or pace over time, monthly distance, year on year, the weather, and best times and records for each sport.
+This page shows speed or pace over time, monthly distance, a comparison of years, the weather, and best times and records for each sport.
 
 <img src="docs/screenshots/analytics.jpg" alt="Analytics" width="900">
 
 <img src="docs/promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Nutrition and weight
-A food diary built for speed: barcode scan, recent foods for each meal, saved meals, drinks with their units, water, a copy of yesterday's breakfast, and calorie goals that count your training. Scale a meal or change an item's weight and the macros follow. Fibre, total sugar, saturated fat and salt are counted too, with the UK's daily limits for saturated fat and salt unless you set your own. With an AI provider set up, snap the plate (and its packet or the menu), or just say what you had ("a pint of Guinness and a bag of crisps"): the AI estimates the calories and macros, a drink's alcohol units and its water, and you check each item before it's logged, as one entry or one per item, on the web or in the iPhone app. The iPhone app has the same diary, for any day. Weigh-ins get a smoothed trend line and progress towards your goal.
+The food diary is fast to use:
+
+- Scan a barcode, or select from the recent foods for each meal and your saved meals.
+- Log drinks with their alcohol units, and log water.
+- Copy the breakfast from yesterday.
+- Set calorie goals that include your training.
+- Change the size of a meal or the weight of an item. The macros change to agree.
+
+The diary also counts fibre, total sugar, saturated fat and salt. For saturated fat and salt it uses the daily limits of the UK, unless you set your own.
+
+If you set up an AI provider, you can take a photo of the plate, the packet or the menu. You can also write or say what you had, for example "a pint of Guinness and a bag of crisps". The AI estimates the calories, the macros, the alcohol units and the water. You examine each item before Headwind logs it, as one entry or as one entry per item. This works on the web and in the iPhone app.
+
+The iPhone app has the same diary, for any day. Your weigh-ins get a smoothed trend line and show your progress to your goal.
 
 <img src="docs/screenshots/nutrition-day.jpg" alt="Nutrition diary" width="900">
 
 ### Goals and challenges
-Distance, climbing, time or activity-count goals for each week, month or year, for the sports you pick. Race linked friends in a **challenge**: a total over set dates, a **segment race** on the segments you choose, or a **trail challenge** that follows a long route such as the Coast to Coast a stretch at a time, over months.
+Set goals for distance, climb, time or number of activities. A goal is for each week, month or year, and for the sports that you select.
+
+Race linked friends in a **challenge**. There are three kinds:
+
+- a total between two dates
+- a **segment race** on the segments that you select
+- a **trail challenge** that follows a long route, such as the Coast to Coast, one part at a time, during many months.
 
 ### Gear
-Bikes, shoes and other kit, a default for each kind of activity, and the distance on parts that wear out, with a service log and alerts when something is due. It can take which bike or shoes you used from Garmin Connect or a Strava export ([the gear guide](docs/GEAR.md)).
+Record bikes, shoes and other kit, with a default for each kind of activity. Headwind shows the distance on parts that wear out, keeps a service log, and alerts you when a service is due. It can read which bike or shoes you used from Garmin Connect or from a Strava export (see [the gear guide](docs/GEAR.md)).
 
 <img src="docs/screenshots/gear-overview.jpg" alt="Gear: your bikes, with what needs attention" width="900">
 
@@ -118,7 +209,7 @@ Bikes, shoes and other kit, a default for each kind of activity, and the distanc
 
 ## Install
 
-Headwind runs as a Docker image, the same one on a Windows PC, a Mac, a Raspberry Pi or a Linux server. You need Docker with the Compose plugin ([how to get it](docs/INSTALL.md#docker) on Windows, a Mac, a Raspberry Pi or Linux). Then, with no clone required:
+Headwind runs as a Docker image. The image is the same on a Windows PC, a Mac, a Raspberry Pi and a Linux server. You need Docker with the Compose plugin ([how to install it](docs/INSTALL.md#docker) on each platform). You do not need to clone the repository. Run these commands:
 
 ```bash
 mkdir headwind && cd headwind
@@ -129,57 +220,85 @@ docker compose up -d
 docker logs headwind 2>&1 | grep -A3 "generated one"
 ```
 
-Open **http://localhost:5001** and sign in as `admin` with the password the log printed. It's printed only once. A setup wizard then asks you to choose your username (from your name) and, if you like, your own password, then your units and, if you like, to connect Garmin and Home Assistant. To update, run `docker compose pull && docker compose up -d`.
+1. Open **http://localhost:5001**.
+2. Sign in as `admin`, with the password from the log. The log shows the password only one time.
+3. Follow the setup wizard. It asks for your username (it suggests one from your name) and your units. The wizard also lets you set a password and connect Garmin and Home Assistant. These steps are optional.
 
-[Install](docs/INSTALL.md) has the rest: each platform, Docker Desktop without Compose, which image tag to run, and a second Headwind for someone else. Coming from the original Headwind or the old Windows app? See [Moving to Headwind](docs/MOVING.md).
+To update, run `docker compose pull && docker compose up -d`.
+
+[Install](docs/INSTALL.md) has the full instructions: each platform, Docker Desktop without Compose, the image tags, and a second Headwind for a different person. If you have the original Headwind or the old Windows app, see [Moving to Headwind](docs/MOVING.md).
 
 ---
 
 ## Documentation
 
 - [Install](docs/INSTALL.md): Windows, Mac, Raspberry Pi and Linux, the first start, image tags, a Headwind for a second person, and the setup wizard.
-- [Moving to Headwind](docs/MOVING.md): from the original Headwind or the Windows app, and moving an athlete to a Headwind of their own.
-- [Features](docs/FEATURES.md): every feature in detail, and the iPhone and Apple Watch app. [Every page and feature](docs/SCREENSHOTS.md) has screenshots of all 78 screens.
+- [Moving to Headwind](docs/MOVING.md): how to move from the original Headwind or the Windows app, and how to move an athlete to a different Headwind.
+- [Features](docs/FEATURES.md): each feature in detail, and the iPhone and Apple Watch app. [Every page and feature](docs/SCREENSHOTS.md) has screenshots of all 78 screens.
 - [Gear](docs/GEAR.md): bikes, shoes, parts and the service log.
-- [Configuration](docs/CONFIGURATION.md): environment variables, turning features off, and what's in the data folder.
+- [Configuration](docs/CONFIGURATION.md): environment variables, how to turn features off, and the contents of the data folder.
 - [Integrations](docs/INTEGRATIONS.md): Garmin Connect, Home Assistant and MQTT, AI coaching, friends and notifications.
-- [Putting it on the internet safely](docs/REMOTE-ACCESS.md): a Cloudflare Tunnel or another reverse proxy.
+- [Putting it on the internet safely](docs/REMOTE-ACCESS.md): a Cloudflare Tunnel or a different reverse proxy.
 - [Backups, updates and your data](docs/BACKUPS.md).
-- [Privacy and security](docs/PRIVACY-AND-SECURITY.md): what leaves your machine, privacy zones, and the security notes.
+- [Privacy and security](docs/PRIVACY-AND-SECURITY.md): the data that leaves your machine, privacy zones, and security notes.
 - [Troubleshooting](docs/TROUBLESHOOTING.md).
-- [The iPhone and Apple Watch app](ios/README.md): building it and installing it on your phone.
-- [Development](docs/DEVELOPMENT.md): running from source, tests, and how the code is laid out.
-- [CHANGELOG](CHANGELOG.md): what each release changed.
+- [The iPhone and Apple Watch app](ios/README.md): how to build it and install it on your phone.
+- [Development](docs/DEVELOPMENT.md): how to run Headwind from source, the tests, and the structure of the code.
+- [How to write for Headwind](docs/WRITING.md): the rules for the documentation and the changelog.
+- [CHANGELOG](CHANGELOG.md): the changes in each release.
 
 ---
 
 ## Bugs, ideas and feature requests
 
-Please [open an issue](../../issues) for anything: a bug, something confusing, a sport or a device that isn't handled well, an import that went wrong, or a feature you'd like. Small requests are welcome too, and so are "this works but it's annoying". Headwind grows from what people ask for.
+[Open an issue](../../issues) for any of these:
 
-**New issue** offers a form for a bug and one for a feature request, which ask for what's below. For a bug, it helps to include the version (**Settings → Updates**, beside **Check for update**), how you run it (Docker on Linux, Docker Desktop on Windows or a Mac, a Raspberry Pi, or from source), what you did and what you expected. **Settings → Status and logs** has a **Download diagnostics** button for the logs; look through it before attaching it, as it can hold activity names and places. For a problem in the iPhone or Watch app, attach the file from the app's **Settings → Export logs** too.
+- a bug, or an import that failed
+- a page or an instruction that is not clear
+- a sport or a device that does not work correctly
+- a feature that you want
+- a function that works but is not easy to use.
+
+Small requests are also welcome. The requests of users decide how Headwind grows.
+
+**New issue** has one form for a bug and one form for a feature request. In a bug report, include this information:
+
+- the version (**Settings → Updates**, adjacent to **Check for update**)
+- how you run Headwind: Docker on Linux, Docker Desktop on Windows or a Mac, a Raspberry Pi, or from source
+- what you did, and the result that you expected.
+
+To get the logs, use **Download diagnostics** on **Settings → Status and logs**. Read the file before you attach it, because it can contain the names and places of activities. For a problem in the iPhone or Watch app, also attach the file from **Settings → Export logs** in the app.
 
 ---
 
 ## Known limitations and roadmap
 
 **Known limitations**
-- One login, for one person: there are no accounts or roles. A second person runs a [Headwind of their own](docs/INSTALL.md#a-headwind-for-a-second-person), and the two link as friends.
-- The arm64 image is new and lightly tested, and so is Docker Desktop on Windows.
-- Strava's live API is closed to new apps, so Strava is import-only (export zip).
-- Large imports, changes to many activities and bulk AI analyses run in the background worker, and can still take a while on small hardware.
+- There is one login, for one person. There are no accounts or roles. A second person needs a [different Headwind](docs/INSTALL.md#a-headwind-for-a-second-person), and you link the two as friends.
+- The arm64 image and Docker Desktop on Windows have had only a small quantity of tests.
+- Strava does not let new apps use its live API. Thus Headwind can only import a Strava export zip.
+- Large imports, changes to many activities and large sets of AI analyses run in the background worker. They can be slow on small hardware.
 
 **Roadmap (no promises)**
 - Per-device scopes.
-- More analytics and a deeper recovery view.
+- More analytics, and more detail in the recovery view.
 
 ---
 
 ## Acknowledgements and licence
 
-Headwind began as [lordmaa's original Headwind](https://github.com/lordmaa/headwind); see [Where Headwind came from](#where-headwind-came-from). It stands on a lot of generous open data and software: [Open Food Facts](https://openfoodfacts.org), [Open-Meteo](https://open-meteo.com), [OpenStreetMap](https://www.openstreetmap.org) contributors, [Esri](https://www.esri.com) imagery, [OpenTopoMap](https://opentopomap.org), [CyclOSM](https://www.cyclosm.org), [Waymarked Trails](https://waymarkedtrails.org), [Leaflet](https://leafletjs.com), [Chart.js](https://www.chartjs.org), [Flask](https://flask.palletsprojects.com), [garminconnect](https://github.com/cyberjunky/python-garminconnect), [fitdecode](https://github.com/polyvertex/fitdecode), [gpxpy](https://github.com/tkrajina/gpxpy), [paho-mqtt](https://github.com/eclipse/paho.mqtt.python) and [Home Assistant](https://www.home-assistant.io).
+Headwind started from [lordmaa's original Headwind](https://github.com/lordmaa/headwind); see [Where Headwind came from](#where-headwind-came-from).
 
-Released under the [MIT licence](LICENSE), which keeps the original's copyright notice alongside this project's.
+Headwind uses open data and software from these projects: [Open Food Facts](https://openfoodfacts.org), [Open-Meteo](https://open-meteo.com), [OpenStreetMap](https://www.openstreetmap.org) contributors, [Esri](https://www.esri.com) imagery, [OpenTopoMap](https://opentopomap.org), [CyclOSM](https://www.cyclosm.org), [Waymarked Trails](https://waymarkedtrails.org), [Leaflet](https://leafletjs.com), [Chart.js](https://www.chartjs.org), [Flask](https://flask.palletsprojects.com), [garminconnect](https://github.com/cyberjunky/python-garminconnect), [fitdecode](https://github.com/polyvertex/fitdecode), [gpxpy](https://github.com/tkrajina/gpxpy), [paho-mqtt](https://github.com/eclipse/paho.mqtt.python) and [Home Assistant](https://www.home-assistant.io).
+
+Headwind has the [MIT licence](LICENSE). The licence file keeps the copyright notice of the original, together with the notice of this project.
 
 ## Public demo
-**[Try it at headwind-demo.atombrake.info](https://headwind-demo.atombrake.info).** Demo mode (`HEADWIND_DEMO=1`) runs a Headwind anyone can try: every page and action is shut unless it's been checked as safe to show, it connects to nothing on the network around it, visitors press **Enter the demo** to sign in, and the data resets every night. Its data is a made-up athlete's two years in four national parks, on tracks drawn by a routing engine, so no real track is in it; only coordinate-free patterns (how often, how far, how fast and how hard) come from a real database, and an audit refuses to publish anything else of it. [demo/README.md](demo/README.md) says how to build it and run it behind a Cloudflare tunnel.
+**[Try it at headwind-demo.atombrake.info](https://headwind-demo.atombrake.info).** Demo mode (`HEADWIND_DEMO=1`) runs a Headwind that any person can try:
+
+- Each page and action is off, unless we made sure that it is safe to show.
+- The demo does not connect to the network around it.
+- Visitors press **Enter the demo** to sign in.
+- The data resets each night.
+
+The data shows two years of an athlete who is not real, in four national parks. A routing engine drew the tracks, so the demo contains no real track. Only patterns without coordinates come from a real database: how frequently, how far, how fast and how hard. An audit stops the build if it finds other data from that database. [demo/README.md](demo/README.md) tells you how to build the demo and run it behind a Cloudflare tunnel.

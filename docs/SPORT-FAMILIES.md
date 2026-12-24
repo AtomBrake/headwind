@@ -1,28 +1,31 @@
 # Sport families: a draft tree, and where FIT's sports land in it
 
-Draft for the TODO item **Sport lists in tiers: each family, then its sports**. Nothing here is built yet.
+This is a draft for the TODO item **Sport lists in tiers: each family, then its sports**. Nothing in it is built yet.
 
-The FIT lists below come from Garmin's FIT SDK **21.222.0** (`Profile['types']['sport']` and `['sub_sport']`). Garmin adds values with each SDK release, so check against a newer SDK before building from this.
+The FIT lists below come from the Garmin FIT SDK **21.222.0** (`Profile['types']['sport']` and `['sub_sport']`). Garmin adds values with each SDK release. Thus, compare the lists with a newer SDK before you build from this draft.
 
 ## What FIT gives
 
-- **`sport`**: 82 values in one flat list. Most are sports of their own (`cycling`, `kayaking`, `rafting`, `canoeing` and `stand_up_paddleboarding` are separate values). A few are broad buckets added in newer SDKs: `water_sport` (78), `winter_sport` (58), `team_sport` (70), `racket` (64), `motor_sports` (81) and `para_sport` (68). FIT never uses them as parents of the others: kayaking is `sport=kayaking`, not `water_sport` + something. `all` (254) is for goals only.
-- **`sub_sport`**: 113 values, also one flat list, valid under any sport. The comment beside each value in the profile names the sport it's meant for (`gravel_cycling  # Cycling`, `amrap  # HIIT`). That comment is the only parent link FIT has, and it isn't enforced.
-- **No family level.** FIT has nothing above `sport`. The top tier below is Headwind's own.
+- **`sport`**: 82 values in one list without levels.
+  - Most are separate sports. For example, `cycling`, `kayaking`, `rafting`, `canoeing` and `stand_up_paddleboarding` are separate values.
+  - Some are general groups from newer SDKs: `water_sport` (78), `winter_sport` (58), `team_sport` (70), `racket` (64), `motor_sports` (81) and `para_sport` (68). FIT never uses them as parents of the others. Kayaking is `sport=kayaking`, and not `water_sport` with a second value.
+  - `all` (254) is only for goals.
+- **`sub_sport`**: 113 values, also in one list, and valid for all sports. In the profile, a comment adjacent to each value names its sport (`gravel_cycling  # Cycling`, `amrap  # HIIT`). That comment is the only link to a parent in FIT, and nothing makes it a rule.
+- **There is no family level.** FIT has nothing above `sport`. Headwind makes the top tier below.
 
-So a FIT file names a sport for tier 2 and sometimes a variant (indoor, trail, gravel). Which family it belongs to is up to Headwind.
+Thus a FIT file names a sport for tier 2, and sometimes a variant (indoor, trail, gravel). Headwind decides its family.
 
 ## The proposed tree
 
-Tier 1 is the family. Tier 2 lists Headwind's sport names (`services/sports.py` `SPORTS`). Names marked *new?* don't exist yet and are open decisions (see the end).
+Tier 1 is the family. Tier 2 lists the sport names of Headwind (`services/sports.py` `SPORTS`). Names with the mark *new?* do not exist yet. They are open decisions (see the end).
 
 | Family | Sports |
 |---|---|
 | **Ride** | Ride, GravelRide, MountainBikeRide, EBikeRide, VirtualRide (indoor) |
 | **Run** | Run, VirtualRun (indoor); *TrailRun new?* |
 | **Walk and hike** | Walk, Hike |
-| **Water sports** | Swim, Surf, Kitesurf, Wingfoil, Paddle, Row; *Sail new?*, *Windsurf new?*, *Dive new?*, *WaterSport new?* (the family's catch-all) |
-| **Snow and ice** | Ski; *Snowboard / NordicSki new?*, *Snowshoe new?*, *IceSkate new?*, *WinterSport new?* (catch-all) |
+| **Water sports** | Swim, Surf, Kitesurf, Wingfoil, Paddle, Row; *Sail new?*, *Windsurf new?*, *Dive new?*, *WaterSport new?* (for all other sports of the family) |
+| **Snow and ice** | Ski; *Snowboard / NordicSki new?*, *Snowshoe new?*, *IceSkate new?*, *WinterSport new?* (for all other sports of the family) |
 | **Gym** | Strength, HIIT, Yoga; *Elliptical new?*, *StairStepper new?*, *Pilates new?* |
 | **Other** | Climb, Golf, Skate, Other; *Racket new?*, *TeamSport new?* |
 
@@ -33,13 +36,13 @@ Tier 1 is the family. Tier 2 lists Headwind's sport names (`services/sports.py` 
 ### Ride
 | FIT sport | Today | Proposed |
 |---|---|---|
-| cycling (2) | Ride | Ride; the sub-sport picks the variant (table below) |
+| cycling (2) | Ride | Ride. The sub-sport selects the variant (table below). |
 | e_biking (21) | EBikeRide | EBikeRide |
 
 ### Run
 | FIT sport | Today | Proposed |
 |---|---|---|
-| running (1) | Run | Run; `treadmill`, `indoor_running` and `virtual_activity` give VirtualRun |
+| running (1) | Run | Run. `treadmill`, `indoor_running` and `virtual_activity` give VirtualRun. |
 | wheelchair_push_run (66) | Run | Run |
 
 ### Walk and hike
@@ -89,8 +92,8 @@ Tier 1 is the family. Tier 2 lists Headwind's sport names (`services/sports.py` 
 | FIT sport | Today | Proposed |
 |---|---|---|
 | hiit (62) | HIIT | HIIT (`amrap`, `emom` and `tabata` too) |
-| training (10) | by sub-sport: `strength_training` → Strength, `yoga` → Yoga, `hiit` → HIIT, anything else → Other | as today, plus **`cardio_training` → HIIT** and **`flexibility_training` → Yoga**? |
-| fitness_equipment (4) | by sub-sport: `indoor_cycling` → VirtualRide, `treadmill` → VirtualRun, `indoor_rowing` → Row, anything else → Other | as today, plus `elliptical` → **Elliptical** *new?*, `stair_climbing` → **StairStepper** *new?*, `pilates` → **Pilates** *new?* |
+| training (10) | by sub-sport: `strength_training` → Strength, `yoga` → Yoga, `hiit` → HIIT, all others → Other | as today, plus **`cardio_training` → HIIT** and **`flexibility_training` → Yoga**? |
+| fitness_equipment (4) | by sub-sport: `indoor_cycling` → VirtualRide, `treadmill` → VirtualRun, `indoor_rowing` → Row, all others → Other | as today, plus `elliptical` → **Elliptical** *new?*, `stair_climbing` → **StairStepper** *new?*, `pilates` → **Pilates** *new?* |
 | boxing (47) | Other | **HIIT**? or Other |
 | mixed_martial_arts (80) | Other | as boxing |
 | jump_rope (84) | Other | **HIIT** |
@@ -113,7 +116,7 @@ Tier 1 is the family. Tier 2 lists Headwind's sport names (`services/sports.py` 
 | generic (0) | Other | Other |
 
 ### Not human-powered
-These stay Other. Decide whether they should count in totals at all.
+These stay Other. We must decide if they count in totals.
 
 | FIT sport | Today |
 |---|---|
@@ -122,15 +125,15 @@ These stay Other. Decide whether they should count in totals at all.
 ### Not a sport
 | FIT sport | What to do |
 |---|---|
-| multisport (18) | A triathlon file holds one session per leg, each with its own sport. Read each session's sport, not this one. |
-| transition (3) | A T1/T2 session between legs. Fold it into the next leg or drop it; never save it as an activity of its own. |
-| all (254) | Only for goals. It never appears in an activity. |
+| multisport (18) | A triathlon file has one session for each leg, with its own sport. Read the sport of each session, and not this one. |
+| transition (3) | A T1/T2 session between legs. Add it to the next leg or remove it. Never save it as a separate activity. |
+| all (254) | Only for goals. It is never in an activity. |
 
 ## FIT `sub_sport`s that matter for tier 2
 
-Most sub-sports only matter under their own sport. These are the ones that change which Headwind sport a file becomes. The rest (`navigate`, `track_me`, `map`, the `fly_*` and diving modes, `trucker_workout`, `esport`) change nothing.
+Most sub-sports have a meaning only under their own sport. The sub-sports in this table change the Headwind sport of a file. The others (`navigate`, `track_me`, `map`, the `fly_*` and diving modes, `trucker_workout`, `esport`) change nothing.
 
-| Sub-sport (meant for) | Under | Today | Proposed |
+| Sub-sport (its sport) | Under | Today | Proposed |
 |---|---|---|---|
 | road, cyclocross, track_cycling, bmx, recumbent, hand_cycling, commuting, mixed_surface, spin (Cycling) | cycling | Ride | Ride |
 | mountain, downhill, enduro (Cycling) | cycling | MountainBikeRide | MountainBikeRide |
@@ -148,26 +151,26 @@ Most sub-sports only matter under their own sport. These are the ones that chang
 | cardio_training, flexibility_training (Training) | training | Other | HIIT? / Yoga? |
 | indoor_rowing (Fitness Equipment) | rowing or fitness_equipment | Row | Row |
 | lap_swimming, open_water (Swimming) | swimming | Swim | Swim (pool and open water stay one sport) |
-| resort, backcountry (Alpine Skiing / Snowboarding), skate_skiing (XC) | skiing | Ski | Ski, or the split if it's made |
-| triathlon, duathlon, brick, swim_run, pool_triathlon, adventure_race (Multisport) | multisport | Other | per session (see above) |
+| resort, backcountry (Alpine Skiing / Snowboarding), skate_skiing (XC) | skiing | Ski | Ski, or the separate sports, if we make them |
+| triathlon, duathlon, brick, swim_run, pool_triathlon, adventure_race (Multisport) | multisport | Other | for each session (see above) |
 
 ## Fixed in `from_type`, 2026-11-23
 
-These came wrong from a FIT file read directly (an upload or an import; Garmin sync uses Garmin Connect's own type):
+These were incorrect when Headwind read a FIT file directly (an upload or an import). The Garmin sync uses the type from Garmin Connect.
 
 1. `training` + `strength_training` / `yoga` (and `hiit`, `amrap`, `emom`, `tabata`) gave Other. They now give Strength, Yoga and HIIT.
 2. `fitness_equipment` + `indoor_cycling` / `treadmill` / `indoor_rowing` gave Other. They now give VirtualRide, VirtualRun and Row.
-3. `water_skiing` (and jet skis) gave Ski, from the `'ski'` needle. They now give Other until there's a water family.
+3. `water_skiing` (and jet skis) gave Ski, because the text contains `'ski'`. They now give Other until there is a water family.
 
-Still Other although each has an obvious place: `snowshoeing`, `sailing`, `pool_apnea`, `geocaching`. They wait on the decisions below.
+These still give Other, although each has a clear place: `snowshoeing`, `sailing`, `pool_apnea`, `geocaching`. They wait for the decisions below.
 
 ## Open decisions
 
-1. **New sports, or keep folding into existing ones?** Each *new?* above. They fall into four groups:
-   - Splits that Strava already makes, so Strava imports would keep them: TrailRun, NordicSki, Snowboard, Snowshoe, Sail, Windsurf, Elliptical, StairStepper, Pilates.
-   - Catch-alls so FIT's broad sports have a home: WaterSport, WinterSport.
+1. **Do we add new sports, or continue to use the existing ones?** This is about each *new?* above. There are three groups:
+   - Sports that Strava already separates, so Strava imports would keep them: TrailRun, NordicSki, Snowboard, Snowshoe, Sail, Windsurf, Elliptical, StairStepper, Pilates.
+   - General sports for the general groups of FIT: WaterSport, WinterSport.
    - New groups: Racket, TeamSport, Dive.
-2. **Skate.** Ice skating belongs with snow and ice, inline skating doesn't. Split it into two, or keep one Skate under Other.
-3. **Indoor variants.** Today VirtualRide and VirtualRun are separate sports. An indoor row, swim or ski would need the same, or an `indoor` flag on the activity in place of separate sports.
-4. **Motorised sports.** Keep them under Other, or give them a family that totals and goals leave out.
-5. **Run vs. Walk and hike.** The TODO item splits them; the code's `FAMILIES` has one `foot` family, and segments and PRs use `foot` (`CLASSES`). Families for menus can split while the segment class stays `foot`.
+2. **Skate.** Ice skating is in the snow and ice family, and inline skating is not. Do we make two sports, or keep one Skate under Other?
+3. **Indoor variants.** Today VirtualRide and VirtualRun are separate sports. An indoor row, swim or ski would need the same. As an alternative, an `indoor` flag on the activity could replace the separate sports.
+4. **Motorised sports.** Do we keep them under Other, or give them a family that does not count in totals and goals?
+5. **Run vs. Walk and hike.** The TODO item separates them. `FAMILIES` in the code has one `foot` family, and segments and PRs use `foot` (`CLASSES`). The menus can have two families while the segment class stays `foot`.

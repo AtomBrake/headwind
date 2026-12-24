@@ -1,17 +1,17 @@
 name: Feature request
-description: Something you'd like Headwind to do, or do better.
+description: A function that you want in Headwind, or an improvement.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Headwind grows from what people ask for, so small requests are welcome. A sport or a device that isn't handled well counts too.
+        The requests of users decide how Headwind grows, so small requests are welcome. You can also tell us about a sport or a device that does not work correctly.
 
   - type: textarea
     id: goal
     attributes:
-      label: What are you trying to do?
-      description: The thing you want to get done, and what gets in the way today. This matters more than a particular solution.
+      label: What do you want to do?
+      description: Tell us the result that you want, and what prevents it today. This is more important than a specific solution.
     validations:
       required: true
 
@@ -30,19 +30,19 @@ body:
         - Paddling or rowing
         - Strength or gym
         - Not about a sport (nutrition, gear, setup...)
-        - Other (say below)
+        - Other (tell us below)
     validations:
       required: true
 
   - type: textarea
     id: idea
     attributes:
-      label: How might it work?
-      description: Optional. A sketch, a screenshot of another app that does it well, or where on which page you'd expect it.
+      label: How could it work?
+      description: Optional. Add a sketch, a screenshot of a different app that does it well, or the page and position where you expect it.
 
   - type: input
     id: version
     attributes:
-      label: Version you're on
-      description: Optional. **Settings → This server**, beside **Check for update**.
-      placeholder: e.g. 0.7.56-beta
+      label: Your version
+      description: Optional. Find it in **Settings → Updates**, adjacent to **Check for update**.
+      placeholder: for example 0.7.56-beta

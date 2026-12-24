@@ -1,110 +1,141 @@
 # Gear: bikes, parts, service, shoes and other gear
 
-Track which bike rode which ride, what is fitted to each bike, how far every chain, tyre and cassette has gone, and get a nudge when something is due.
-Everything is computed from your rides, so correcting a ride's bike corrects all the mileage. It lives in **Gear** in the sidebar.
+With Gear you can record which bike you used for each ride, and which parts are on each bike. You see the distance of each chain, tyre and cassette, and get an alert when something is due.
+Headwind calculates all the values from your rides. Thus, if you correct the bike of a ride, you correct all the distances. Open it with **Gear** in the sidebar.
 
 ## 1. Add your bikes
-**Gear > + Add bike.** Name, type, brand, model, year, an optional photo, and any mileage the bike already had before you started using Headwind.
-The first bike you add becomes your **default**: every new ride (Garmin sync, a file you import, a phone recording, an activity you type in) is put on it automatically.
+Use **Gear > + Add bike.** Enter the name, type, brand, model and year, and add a photo if you want. If you used the bike before you started with Headwind, enter that distance.
+The first bike becomes your **default**. Headwind puts each new ride on it automatically: rides from the Garmin sync, imported files, phone recordings and activities that you type in.
 
-With more than one bike, give each kind of ride its own: **Defaults for new activities** at the bottom of the Gear page has a line for commutes,
-mountain bike, gravel, e-bike and indoor rides (and any other kind you've ridden), and one for every other ride. Or tick them in a bike's form
-under "Default for new rides". A commute goes on the commute bike whatever its sport; otherwise a ride takes the bike for its kind, else the one
-for every other ride. Retired bikes are skipped. Garmin's mountain biking and gravel types come in as mountain bike and gravel rides; rides an
-older sync saved as plain rides can be given their kind back with "Check activity types with Garmin" in Settings. A Strava bike's default sport types
-(bikes.csv) become its defaults when you match it, where you have none yet.
+**Defaults for each kind of ride.** If you have more than one bike, use **Defaults for new activities** at the bottom of the Gear page. It has a line for commutes, mountain bike, gravel, e-bike and indoor rides, and for each other kind that you rode. It also has one line for all other rides. As an alternative, select the kinds under "Default for new rides" in the form of a bike.
 
-A bike whose type is **E-bike** makes the rides on it e-bike rides: a ride you put on it (by hand, on the phone, from a Strava export, with
-Assign rides) becomes one, and so do its rides when you change a bike's type to E-bike. Most head units don't say e-bike in their files, so the
-bike is often the only way to tell. A default bike a ride was given automatically doesn't count, being a guess. Moved to a bike that isn't an
-e-bike, or its bike's type changed back, the ride goes back to the sport it had, unless you've changed its sport yourself since.
+- A commute goes on the commute bike, for all kinds of ride.
+- Other rides go on the bike for their kind. If there is none, they go on the bike for all other rides.
+- Headwind does not use retired bikes.
+- Mountain biking and gravel types from Garmin come in as mountain bike and gravel rides. An older sync possibly saved some of these as plain rides. Use "Check activity types with Garmin" in Settings to correct them.
+- The default sport types of a Strava bike (bikes.csv) become its defaults when you match it, if you do not have a default for them yet.
 
-Changing a default only affects rides that arrive afterwards. Ticking **Commute** or changing a ride's sport later picks its bike again, as long
-as the bike was given by a default; one you chose yourself (or the phone, or a Strava export, named) stays. To bring older rides in line, the
-defaults card lists how many would move and **Apply to past activities** moves them: rides with no bike or still on the bike a default gave
-them, and, if you tick it, rides on another bike too (rides from before Headwind kept track can't be told apart from ones you picked by hand).
-Rides whose Strava bike you haven't matched yet wait for the match.
+**E-bikes.** If the type of a bike is **E-bike**, the rides on it become e-bike rides. This occurs when you put a ride on it by hand, on the phone, from a Strava export or with Assign rides. It also occurs when you change the type of a bike to E-bike. Most head units do not record in their files that the bike is an e-bike, so the bike is frequently the only source.
 
-When an activity is recorded twice (a Garmin and its Strava copy, say), the recording set aside hands its bike or shoes to the one kept only when
-that one has none. When both have gear and it differs, the activity is listed under **Gear to check** (linked from the Gear page and the
-dashboard, and shown on the activity itself): **Use** the other recording's gear, or say the one it has is right, for each or for all at once.
-The other recording's gear counts when it was chosen on it (by hand, the phone, a file upload) or named by its Strava export once that bike or
-pair of shoes is matched; a default it was given doesn't.
+A bike that a default gave to a ride does not have this effect, because it is only an estimate. If you move the ride to a bike that is not an e-bike, or change the type of the bike back, the ride gets its earlier sport again. This does not occur if you changed the sport yourself after that.
 
-Photos are resized to a JPEG and stored beside your database (`bikeimg/`), so they are included in backups and survive upgrades.
+**When you change a default**, only later rides change. If you select **Commute** or change the sport of a ride later, Headwind selects its bike again. But it does this only if a default gave the bike. A bike that you, the phone or a Strava export selected stays.
+
+To change older rides also, use the defaults card. It shows how many rides would change, and **Apply to past activities** changes them. This includes rides without a bike and rides that still have the bike from a default. If you select the option, it also includes rides on a different bike. Headwind did not always record who selected the bike, so it cannot recognise older rides that you set by hand. If you did not match the Strava bike of a ride yet, the ride waits for the match.
+
+**When there are two recordings of an activity**, for example from Garmin and Strava, Headwind keeps one. The kept recording gets the bike or shoes of the other one only if it has none. If the two have different gear, the activity goes into the list **Gear to check**. The Gear page and the dashboard have a link to this list, and the activity shows it also. You can press **Use** to accept the gear of the other recording, or confirm the current gear. You can answer for one activity or for all.
+
+The gear of the other recording counts in these conditions:
+
+- A person, the phone or a file upload selected it.
+- Its Strava export names it, and you matched that bike or pair of shoes.
+
+Gear from a default does not count.
+
+**Photos.** Headwind changes the size of a photo, saves it as a JPEG and keeps it adjacent to your database (`bikeimg/`). Thus photos are in the backups and stay after an upgrade.
 
 ## 2. Say which bike rode the older rides
-You will have years of rides with no bike. **Gear > Assign rides** opens a calendar:
+You possibly have years of rides without a bike. **Gear > Assign rides** opens a calendar:
 
-* click days to pick them, shift-click to pick a stretch, or set a **From / To** range (tick "all the way to today" for an open end);
-* quick buttons: **From picked day to today**, This month, This year, **All unassigned rides**;
-* pick the bike, and decide whether rides that already have a bike are left alone (the default);
-* Headwind shows exactly how many rides will change *before* you press Apply.
+1. Select the days:
+   * Click a day to select it. Shift-click to select a range.
+   * As an alternative, set a **From / To** range. Select "all the way to today" for a range without an end.
+   * As a third method, use a button: **From picked day to today**, This month, This year, **All unassigned rides**.
+2. Select the bike.
+3. Decide if rides that already have a bike stay as they are (this is the default).
+4. Read how many rides will change. Headwind shows the exact number *before* you press Apply.
+5. Press Apply.
 
-Days with rides that still have no bike are outlined in orange, and each ride day carries a colour stripe for the bike(s) it was on. The picked days' rides are listed under the calendar, each with its own bike picker, so a day with a road ride and a mountain-bike ride can be split. Walks, runs and hikes are never touched.
+Days with rides that have no bike have an orange outline. Each day with rides has a stripe in the colour of its bikes. The rides of the selected days are in a list below the calendar, and each one has its own bike menu. Thus you can use different bikes for a road ride and a mountain-bike ride on the same day. Headwind never changes walks, runs and hikes here.
 
-To go through them one by one instead, click the count in the Gear page's "activities have no gear" note, or one of the types after it (rides, runs, walks, ...). It opens the Activities page filtered to them (the **Gear** filter in the search form, "No gear"), every year's together, with a row of types and their counts above it to show one sport alone. Each row has a picker at the end: a bike for a ride, shoes or other gear for anything else. Only sports you have gear for are counted: runs once a pair of shoes is the default for runs or has been on one, but never yoga or a swim you've no gear for. An activity leaves the list as soon as it has some. The same filter lists a bike's rides or a pair of shoes' activities.
+**To set the gear one activity at a time**, click the number in the "activities have no gear" note on the Gear page. You can also click one of the types after it (rides, runs, walks and so on). The Activities page opens and shows only these activities, for all years. This is the "No gear" value of the **Gear** filter. A row of types with their numbers lets you show one sport only.
 
-On any single ride, the **Bike** dropdown at the top of the ride page changes just that ride.
+Each row has a menu at the end: a bike for a ride, and shoes or other gear for other activities. Headwind counts only the sports for which you have gear. For example, it counts runs when a pair of shoes is the default for runs or was used on a run. It does not count yoga, or a swim for which you have no gear. When you set the gear, the activity goes from the list. The same filter also lists the rides of a bike or the activities of a pair of shoes.
+
+**To change one ride**, use the **Bike** menu at the top of the page of the ride.
 
 ## 3. Track the parts that wear out
-Open a bike and use **+ Add a part**. Pick from the list (chain, cassette, chainrings, tyres, tubeless sealant, brake pads and rotors, brake fluid, cables, bar tape,
-headset and wheel bearings, bottom bracket, cleats, suspension service...) or "Other part". Each part starts with sensible default intervals which you can change:
+Open a bike and use **+ Add a part**. Select a part from the list, or "Other part". The list includes the chain, cassette, chainrings, tyres, tubeless sealant, brake pads and rotors, brake fluid, cables, bar tape,
+headset and wheel bearings, bottom bracket, cleats and suspension service. Each part has default intervals, which you can change:
 
 | Interval | Meaning |
 |---|---|
-| **Replace every** (miles/km and/or days) | when it should be swapped |
-| **Check every** (miles/km and/or days) | when to look at it, measure it, lube it or top it up |
+| **Replace every** (miles/km and/or days) | when you must replace it |
+| **Check every** (miles/km and/or days) | when you must examine, measure, lubricate or fill it |
 
-Use distance, days, or both (whichever comes first). Sealant and bar tape are good "days" parts; a chain is a distance part.
-If a part was already worn when you fitted it (a second-hand wheelset, say) enter how much under "already worn when fitted".
+Use distance, days, or the two together. With the two together, the interval that ends first applies. For example, use days for sealant and bar tape, and distance for a chain.
+If a part was already worn when you installed it, such as a second-hand wheelset, enter that distance under "already worn when fitted".
 
-A part's mileage is the distance of the rides on that bike since the day you fitted it, so it is always up to date and always consistent with your assignments.
+The distance of a part is the distance of the rides on that bike since the day that you installed it. Thus it always agrees with your rides.
 
 ## 4. Log the work
-**Service log > + Log some work:** replaced, serviced, inspected, cleaned, adjusted, topped up. Logging an inspection or service restarts that part's **check** clock.
-Logging **Replaced** retires the old part (its lifetime stays in "Retired parts") and, if you leave "Fit a new one" ticked, fits a fresh one with the same intervals.
+Use **Service log > + Log some work** and select the type: replaced, serviced, inspected, cleaned, adjusted or topped up. If you log an inspection or a service, the **check** interval of that part starts again.
+If you log **Replaced**, Headwind retires the old part and keeps its distance in "Retired parts". If "Fit a new one" stays selected, Headwind also installs a new part with the same intervals.
 
 ## 5. Alerts
-A part is **soon** at 90% of an interval, **due** at 100% and **overdue** at 125%. You see this as coloured bars on the bike page, a "Needs attention" list on the Gear page and a card on the dashboard.
-You are also notified (ntfy, and a Home Assistant push if MQTT is set up) once for each level, never repeatedly: the alert resets when you check or replace the part.
-Turn alerts off per part, or untick **Maintenance warnings** on a bike or an item of kit to leave all of it out: no alerts, nothing on the Gear page's Needs attention or the dashboard, and a "No warnings" chip on its card instead of Due. Its wear still shows on its own page, and ticking it again sends any alert it missed (`Bike.noWarnings`, `Kit.noWarnings`). Time-based parts are re-checked about hourly, so sealant becomes due even if you do not ride.
+A part is **soon** at 90% of an interval, **due** at 100% and **overdue** at 125%. You see this in three places: the coloured bars on the page of the bike, the "Needs attention" list on the Gear page, and a card on the dashboard.
+
+Headwind also sends one message for each level (through ntfy, and a Home Assistant push if you set up MQTT). It does not send the same message again. When you check or replace the part, the alert starts again.
+
+You can turn off the alerts for one part. To turn them off for a full bike or an item of kit, clear **Maintenance warnings** (`Bike.noWarnings`, `Kit.noWarnings`):
+
+- There are no alerts.
+- The Needs attention list and the dashboard do not show it.
+- Its card has a "No warnings" chip in place of Due. Its own page still shows the wear.
+- When you select the option again, Headwind sends the alerts that it did not send before.
+
+Headwind examines parts with a time interval approximately each hour. Thus sealant becomes due even if you do not ride.
 
 ## 6. Shoes and other gear
-Below the bikes, **Shoes and other gear** keeps everything else an activity is done in or on: shoes, a wetsuit, skis, a board, a boat. **Gear > + Add shoes or gear**:
-name, type, brand, model, when you bought it, any distance it had before Headwind, and a **replace at** distance (700 km to start with for shoes; blank for never).
+Below the bikes, **Shoes and other gear** keeps all other equipment for an activity: shoes, a wetsuit, skis, a board or a boat. Use **Gear > + Add shoes or gear**.
+Enter the name, type, brand, model, the date when you bought it, and its distance before Headwind. Also enter a **replace at** distance. The initial value for shoes is 700 km. Leave it blank for never.
 
-* Tick the sports it's the **default** for (runs, walks, hikes, ..., and commutes): each new activity of those sports is put on it, as a new ride is put on its bike. A sport has one default; ticking it on another item moves it there. They're on the Gear page's defaults card too, and follow the same rules as bikes: a commute first, a change of sport or commute picks again unless you chose the gear yourself, and **Apply to past activities** brings older ones in line.
-* Its distance and time are added up from its activities, so moving an activity to other shoes corrects both pairs.
-* At 90%, 100% and 125% of its replace-at distance you get the same nudge as a bike part, once each, and it shows under "Needs attention" and on the dashboard.
-* **Retire** a pair when it's done: it keeps its history and the date, stops being a default and stops nudging. It can still be picked for an activity, listed last and marked retired, so an old run can be put in the shoes it was done in. Retired bikes are the same.
-* Its page is laid out like a bike's: a photo, its figures, distance by year and by sport, **Assign activities to it** by date for the sports you tick, and the recent ones with "See all". Only a bike has parts and a service log.
-* On an activity's page the **Gear** dropdown changes that activity; on the Activities page, **Select** then **Gear…** changes many. That one picker lists your bikes and your other kit: a bike goes on the picked rides, kit on the picked activities of every other sport, and a group that fits none of the picked ones is greyed out. Rides keep their bike and never take kit.
-* In the iPhone and Apple Watch app, the Record screen has a kit picker beside the sport for anything that isn't a ride, as it has a bike picker for a ride. It starts on the sport's default (a treadmill or trail run with none of its own on the runs'), or on what you last chose for that sport on that device, and **Kit** in a recording's menu under Recordings changes it afterwards. The bike picker likewise starts on the default for that kind of ride: an e-bike ride on the e-bike rides' bike.
+* **Default sports.** Select the sports for which it is the **default** (runs, walks, hikes and so on, and commutes). Headwind puts each new activity of those sports on it, as it puts a new ride on its bike.
+  * A sport has one default. If you select the sport on a different item, the default moves to that item.
+  * The defaults card on the Gear page shows these defaults also, with the same rules as for bikes. A commute comes first. If you change the sport or the commute, Headwind selects the gear again, unless you selected it yourself. **Apply to past activities** changes older activities.
+* **Distance and time** are the totals of its activities. If you move an activity to different shoes, you correct the two pairs.
+* **Alerts.** At 90%, 100% and 125% of its replace-at distance you get one message each, as for a bike part. It also shows under "Needs attention" and on the dashboard.
+* **Retire** a pair when you stop using it. It keeps its history and the date. It is no longer a default, and it sends no more alerts. You can still select it for an activity: it is last in the list, with the mark retired. Thus you can put an old run in the correct shoes. Retired bikes work in the same way.
+* **Its page** is similar to the page of a bike. It has a photo, its figures, distance by year and by sport, and the recent activities with "See all". **Assign activities to it** works by date, for the sports that you select. Only a bike has parts and a service log.
+* **To change the gear of an activity**, use the **Gear** menu on its page. To change many activities, use **Select** and then **Gear…** on the Activities page. This menu lists your bikes and your other kit. A bike goes on the selected rides, and kit goes on the selected activities of all other sports. If a group agrees with none of the selected activities, it is grey. Rides keep their bike and never get kit.
+* **In the iPhone and Apple Watch app**, the Record screen has a kit menu adjacent to the sport, for all sports except rides. For a ride, it has a bike menu.
+  * The kit menu starts on the default for the sport, or on your last selection for that sport on that device. A treadmill or trail run without its own default uses the default for runs.
+  * **Kit** in the menu of a recording under Recordings changes it later.
+  * The bike menu also starts on the default for that kind of ride. For example, an e-bike ride starts on the bike for e-bike rides.
 
 ## 7. Gear from Garmin Connect
-If you keep your bikes and shoes up to date in Garmin Connect, Headwind can use them. Tick **Use gear from Garmin Connect** in Settings > Garmin Connect. It's off until you do, and while it's
-off Headwind never asks Garmin about gear: leave it off if your gear there is wrong, and gear from a Strava export works as before.
+If your bikes and shoes are up to date in Garmin Connect, Headwind can use them. Select **Use gear from Garmin Connect** in Settings > Garmin Connect. It is off by default, and while it is
+off, Headwind never asks Garmin about gear. If your gear in Garmin is wrong, leave it off. Gear from a Strava export continues to work as before.
 
-* **New activities** go on the bike or shoes Garmin says, in place of your default. One Garmin has no gear for, or that couldn't be looked up, gets the default; the daily check puts the latter right.
-* **Matching.** Garmin gear with the same name (or make and model) as just one of yours, or as a Strava bike or pair you matched, is matched by itself. The rest wait on **Gear > Garmin gear**: pick one of
-  yours, add it as new, or leave it out (a hire bike). You're asked once: renaming it in Garmin changes nothing. Until then new activities on that bike or those shoes have no gear. New gear starts at 0 km, as
-  Garmin's total counts the same activities. The bar at the top of every page says when some are waiting, as it does for bikes from a Strava export.
-* **Past activities** are left alone until you press **Check past activities** on that page. It gives Garmin's gear to those with none or only a default. Those on other gear stay, and the page
-  offers to change the ones Headwind can't tell were chosen by you.
-* **Gear you chose by hand is never changed**, picking your default bike yourself included.
-* **Changed in Garmin later:** the daily check looks at the latest 100 activities of each item in use, and Full re-sync at all of them. An activity still on what Garmin gave it follows. Gear
-  taken off an activity in Garmin stays on it here.
-* **On Strava too:** only the recording kept counts, so no distance is counted twice. When its Strava export and Garmin name different gear it stays on Strava's and is listed under **Gear to check**.
-* **Requests:** one for each new activity, or with more than 20 at once, one for your list of gear and one for each item (one more for every further 1,000 activities on it), as for past activities. The daily check
-  makes one, and one for each item not retired. When Garmin asks Headwind to slow down, gear waits an hour and carries on from there; the sync itself isn't held up.
+* **New activities** go on the bike or shoes from Garmin, and not on your default. If Garmin has no gear for an activity, or if the request fails, the activity gets the default. After a failed request, the daily check corrects the gear.
+* **Matching.** Headwind matches Garmin gear automatically if only one of your items has the same name, or the same make and model. It also uses the Strava bikes and pairs that you matched. The other Garmin gear waits on **Gear > Garmin gear**.
+  * For each item, select one of yours, add it as new, or leave it out (for example, a hire bike). Headwind asks one time. If you change the name in Garmin, nothing changes.
+  * Until you answer, new activities on that bike or those shoes have no gear.
+  * New gear starts at 0 km, because the total in Garmin includes the same activities.
+  * The bar at the top of each page tells you when some gear waits. It does this also for bikes from a Strava export.
+* **Past activities** do not change until you press **Check past activities** on that page. Headwind then gives the gear from Garmin to activities that have no gear or only a default. Activities on other gear stay as they are. If Headwind cannot know who selected that gear, the page offers to change it.
+* **Headwind never changes gear that you selected by hand.** This includes your default bike, if you selected it yourself.
+* **Changes in Garmin.** The daily check reads the latest 100 activities of each item in use. Full re-sync reads all of them. If an activity still has the gear from Garmin, it changes also. If you remove the gear of an activity in Garmin, the gear stays here.
+* **Activities that are also on Strava.** Only the kept recording counts, so Headwind does not count a distance two times. If the Strava export and Garmin have different gear, the activity keeps the gear from Strava and goes into the list **Gear to check**.
+* **Requests.** Headwind makes one request for each new activity.
+  * If there are more than 20 at the same time, it makes one request for your list of gear and one for each item. It makes one more for each further 1,000 activities on the item. It does the same for past activities.
+  * The daily check makes one request, and one for each item that is not retired.
+  * If Garmin tells Headwind to slow down, the gear waits one hour and then continues from the same point. The sync itself does not wait.
 
 ## 8. Shoes from a Strava export
-Importing a **Strava export** makes an item for each pair of shoes your walks, runs and hikes name in it, and puts those activities on it. Pairs last worn more than a year ago come in retired.
+When you import a **Strava export**, Headwind makes an item for each pair of shoes that your walks, runs and hikes name. It puts those activities on the pair. If you last used a pair more than one year ago, it comes in as retired.
 
 ## Data and backups
-Gear adds tables `Bike`, `Part`, `ServiceLog`, `PartAlert` and `BikeDefault`, a `bikeId` and `bikeAuto` on rides and a `defaultBikeId` on riders; shoes and other gear add `Kit`, `KitDefault`, `KitAlert` and `StravaKit`, and a `kitId` and `kitAuto` on activities (`*Auto`: the gear a default gave it, -1 when you chose its gear by hand); gear from Garmin adds `GarminGearItem`, `GarminGearSeen` and `GarminGearUse`. They are created automatically on upgrade (nothing is dropped).
-Bike and kit photos live in `<data folder>/bikeimg/`: `/data/bikeimg/` in Docker. Settings > Backup includes them and Restore brings them back.
+Gear adds these items to the database. An upgrade creates them automatically and removes nothing.
+
+- For bikes: the tables `Bike`, `Part`, `ServiceLog`, `PartAlert` and `BikeDefault`, the columns `bikeId` and `bikeAuto` on rides, and `defaultBikeId` on riders.
+- For shoes and other gear: the tables `Kit`, `KitDefault`, `KitAlert` and `StravaKit`, and the columns `kitId` and `kitAuto` on activities.
+- For gear from Garmin: the tables `GarminGearItem`, `GarminGearSeen` and `GarminGearUse`.
+
+The `*Auto` columns contain the gear that a default gave to the activity, or -1 if you selected its gear by hand.
+Photos of bikes and kit are in `<data folder>/bikeimg/`, which is `/data/bikeimg/` in Docker. Settings > Backup includes them, and Restore brings them back.
 
 ## Not in v1 (planned)
-The phone app does not have a Gear screen yet, nor a bike or kit picker on an activity's screen (it has one for a recording, under Recordings). Components cannot yet be moved between bikes (log a replacement on the new bike instead).
+- The phone app does not have a Gear screen yet.
+- The phone app has no bike or kit menu on the screen of an activity. It has one for a recording, under Recordings.
+- You cannot move a component between bikes yet. Log a replacement on the new bike.

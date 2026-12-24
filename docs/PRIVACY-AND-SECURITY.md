@@ -4,97 +4,166 @@
 
 ## Privacy
 
-**What leaves your machine** — only to services you configure or the public APIs below:
+**The data that leaves your machine** goes only to the services that you configure and to the public APIs below:
 
-| Service | What for | What's sent |
+| Service | Purpose | What Headwind sends |
 |---|---|---|
-| Garmin Connect | Activity/health sync | Your login (to Garmin), requests for your own data |
-| Open-Meteo | Weather; heights for routes; checking climbs against the map | Weather: an activity's start point and time. Routes: a drawn route's points, when it's exported as GPX or sent to Garmin. Climbs: a point every 90 m or so of each track, none inside your privacy zones, and only once **Settings → Maps and climbs → Check climbs against the map** is on |
-| Met Office (`weather.metoffice.gov.uk`) | The list of named storms, checked once a week (**Settings → Status and logs → Named storms**) | A request for its UK Storm Centre page |
-| Open Food Facts | Food search/barcodes | The barcode or search text |
-| Zwift's CDN (`cdn.zwift.com`) | A Zwift world's map, fetched by the server the first time it's drawn | A request for the map image |
-| Map tile hosts: Esri, OpenTopoMap, CyclOSM (OpenStreetMap France), Waymarked Trails, and Thunderforest or Ordnance Survey if you save a key | Map tiles in your browser, for the map type you pick; the heatmap's HD export fetches the screen's tiles through the server (Thunderforest's straight from your browser). Saving under **Settings → Maps and climbs → Extra map types** fetches one tile over London through the server for each key you have, to test it | Normal tile requests (your browser's IP, or the server's for an export); your Thunderforest or OS key with theirs |
-| GitHub (`api.github.com`) | The update check: once a day, and when you press **Check for update** (**Settings → Updates**, where **Check every day** turns the daily one off) | A request for this project's published releases; on the Dev channel, its last `:dev` image build and a comparison with the commit you run. Nothing about you or your data, though GitHub sees the server's IP address, as any request shows it |
-| Your AI provider (if configured) | Coaching, photo estimates | Activity summaries / the image you submit |
-| Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values / notifications |
-| Nominatim: OpenStreetMap's, or your own, or none (**Settings → Maps and climbs → Place search**) | Finding a place name typed in a "near" box, such as the race picker's | What you typed, from the server |
-| Your ntfy topic (if configured) | Notifications | Each notification's title and text, and a link back to the page on your outside address |
-| Your mail server (if configured) | Live tracking links and safety alerts emailed to your contacts | The email: the link, and who it's to; an alert also says how long you've been stopped, since when, and the phone's battery |
-| Linked friends (if configured) | P2P sync | Activities and segments you've chosen to share, and challenges you send (a trail challenge's line, and which of your activities you left out of it). To the friend who started a challenge you're in, a change you suggest to it: its name, dates, sports and target as you'd have them, and for a segment race the segments, with the line of each one you'd add (never a private one, or one that starts or ends in a privacy zone). To a code ticked **Photos**, the photos on the activities it can see, with their captions and places on the map. To a code ticked **Out now**, while a live tracking link runs, the sport, when it started and the link itself. In a challenge you started, the names of the others in it, and their link requests to each other. To the starter of a challenge you invite a friend to, that friend's name, and their request to join; to the friend, the challenge and the starter's name ([who learns what](#when-a-friend-invites-a-friend-to-a-challenge)). When something they're waiting on changes, a request to sync you now, which says nothing about what changed |
+| Garmin Connect | Activity and health sync | Your login (to Garmin), and requests for your own data |
+| Open-Meteo | Weather, heights for routes, and climb checks against the map | Weather: the start point and time of an activity. Routes: the points of a drawn route, when you export it as GPX or send it to Garmin. Climbs: one point approximately each 90 m along each track, and none inside your privacy zones. Headwind sends these only when **Settings → Maps and climbs → Check climbs against the map** is on. |
+| Met Office (`weather.metoffice.gov.uk`) | The list of named storms, one time each week (**Settings → Status and logs → Named storms**) | A request for its UK Storm Centre page |
+| Open Food Facts | Food search and barcodes | The barcode or the search text |
+| The CDN of Zwift (`cdn.zwift.com`) | The map of a Zwift world. The server downloads it the first time that Headwind draws it. | A request for the map image |
+| Map tile hosts: Esri, OpenTopoMap, CyclOSM (OpenStreetMap France), Waymarked Trails, and Thunderforest or Ordnance Survey if you save a key | Map tiles in your browser, for the map type that you select. For the HD export of the heatmap, the server downloads the tiles of the screen (but the Thunderforest tiles come directly from your browser). When you save under **Settings → Maps and climbs → Extra map types**, the server downloads one tile of London for each key, as a test. | Normal tile requests, which show the IP address of your browser, or of the server for an export. Requests to Thunderforest or OS also contain your key. |
+| GitHub (`api.github.com`) | The update check, one time each day and when you press **Check for update** (**Settings → Updates**). **Check every day** turns the daily check off. | A request for the published releases of this project. On the Dev channel, a request for the last `:dev` image build and a comparison with your commit. The requests contain nothing about you or your data, but GitHub sees the IP address of the server. |
+| Your AI provider (if configured) | Coaching and photo estimates | Activity summaries, or the image that you submit |
+| Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values and notifications |
+| Nominatim: the server of OpenStreetMap, your own server, or none (**Settings → Maps and climbs → Place search**) | The search for a place name that you type in a "near" box, such as the box in the race picker | The text that you typed. The request comes from the server. |
+| Your ntfy topic (if configured) | Notifications | The title and text of each notification, and a link to the page on your outside address |
+| Your mail server (if configured) | Live tracking links and safety alerts, by email to your contacts | The email, with the link and the address of the contact. An alert also tells the contact how long you did not move, since when, and the battery level of the phone. |
+| Linked friends (if configured) | P2P sync | The data in [What linked friends get](#what-linked-friends-get) |
 
-**Nothing else.** Headwind sends no usage data, install pings or analytics anywhere, to its developers or anyone else.
+**Headwind sends no other data.** It sends no usage data, installation messages or analytics to its developers or to other people.
 
-**Checking climbs against the map** is off until you turn it on. Then **Check** under **To review** sends Open-Meteo a point every 90 m or so along each activity with a GPS track, leaving out what's inside your privacy zones, at most 500 requests (of up to 100 points) a day. No activity changes unless you choose the ground's heights for it, and what was recorded is kept so you can go back to it.
+**Climb checks against the map** are off until you turn them on. **Check** under **To review** then sends Open-Meteo one point approximately each 90 m along each activity with a GPS track. It does not send points inside your privacy zones. The limit is 500 requests each day, with a maximum of 100 points in each. Headwind changes an activity only when you select the heights of the ground for it. It keeps the recorded data, so you can go back to it.
+
+### What linked friends get
+
+A linked friend gets the activities and segments that you select to share, and the challenges that you send. For a trail challenge, this includes its line and the activities that you left out of it. In some conditions, a friend gets more data:
+
+- **The friend who started a challenge that you are in** gets each change that you suggest: the name, dates, sports and target. For a segment race, this includes the segments, with the line of each segment that you want to add. Headwind never sends a private segment, or a segment that starts or ends in a privacy zone.
+- **A friend whose code has Photos on** gets the photos on the activities that they can see, with the captions and the places on the map.
+- **A friend whose code has Out now on** gets the sport, the start time and the link while a live tracking link is on.
+- **The people in a challenge that you started** get the names of the others in it, and the link requests that they send to each other.
+- **The starter of a challenge to which you invite a friend** gets the name of that friend and their request to join. The friend gets the challenge and the name of the starter ([who learns what](#when-a-friend-invites-a-friend-to-a-challenge)).
+- **A friend who waits for a change** gets a request to sync with you immediately. The request does not tell what changed.
 
 ### Privacy zones
 
-**Settings → Privacy and sharing → Privacy zones** keeps places such as home or work out of what you share. Click the map where the zone goes, paste its latitude and longitude, or pick one of the places your activities most often start from, then choose its size, 200 m to 1.6 km. Inside a zone nothing is sent:
+**Settings → Privacy and sharing → Privacy zones** removes places such as your home or work from the data that you share. To add a zone:
 
-- to friends' Headwinds: your activities' positions, and the heart rate, power and the rest recorded there, are taken out, the start point becomes the first one outside, a segment that starts or ends in a zone isn't shared, and nor is a photo taken in one, as far as Headwind knows: its pin, the time it was taken, or an activity that never left the zone. A photo with no place or time, as from a Strava export, can't be told apart, so it's sent to a code ticked **Photos**: delete it, or pin it on the map where it was taken, to keep it back;
-- on a live tracking link (its track, your position, and the route it follows);
-- on a link you share to a route or an activity (its line, heights, distance and climb, and its GPX file), including links sent before you made the zone;
-- in a file of your segments: one whose line goes into a zone at any point is left out, unless you tick **Include** under the list of them;
-- to Home Assistant, in the latest ride's and run's tracks;
-- in the heatmap's HD image.
+1. Click the map at the correct place. As an alternative, paste its latitude and longitude, or select one of the places where your activities start most frequently.
+2. Select the size of the zone, from 200 m to 1.6 km.
 
-Your own pages still show every track whole. A zone hides at least the size you chose all round the place, and more on one side, moved a random way when you make it, so the cut ends of many tracks don't draw a circle round your door. Adding, resizing or removing a zone sends the activities near it to friends again, cut the new way. The copy for troubleshooting (**Settings → Status and logs**) leaves your zones out, and with GPS left in, cuts them out of everything it keeps: the tracks and the readings taken inside, start points, laps, planned routes, segments that go inside, and the other copies of an activity.
+Headwind does not send data from inside a zone to these places:
+
+- **The Headwinds of friends.** Headwind removes the positions, heart rate, power and other data that you recorded in the zone. The start point becomes the first point outside the zone. Headwind does not share a segment that starts or ends in a zone. For photos, see below.
+- **A live tracking link**: its track, your position, and the route that it follows.
+- **A link that you share** to a route or an activity: its line, heights, distance and climb, and its GPX file. This includes links that you sent before you made the zone.
+- **A file of your segments.** Headwind leaves out each segment that goes into a zone at any point. To include such a segment, select **Include** under the list.
+- **Home Assistant**: the tracks of the latest ride and run.
+- **The HD image of the heatmap.**
+
+**Photos in a zone.** Headwind does not send a photo if it knows that you took it in a zone. It knows this from the pin of the photo, from the time of the photo, or because the full activity is in the zone. A photo from a Strava export can have no place and no time. Headwind cannot know where you took it, so it sends the photo to a code with **Photos** on. To prevent this, delete the photo, or pin it on the map where you took it.
+
+**The shape of a zone.** Your own pages still show each full track. When you make a zone, Headwind moves it by a random quantity. The zone hides a minimum of the size that you selected on all sides, and more on one side. Thus the cut ends of many tracks do not make a circle around your door.
+
+**Changes to a zone.** When you add, remove or change the size of a zone, Headwind sends the activities near it to friends again, with the new cut.
+
+**The copy for troubleshooting** (**Settings → Status and logs**) does not contain your zones. If you keep the GPS data in the copy, Headwind cuts the zones out of all the data in it. This includes the tracks and readings inside a zone, start points, laps, planned routes, segments that go inside, and the other copies of an activity.
 
 ### A file of your segments
 
-**Export or import** on the Segments page makes a file anyone can read, and once it's sent you can't take it back. It has your own segments' names, kinds, lines, lengths and climbs, and no times, dates, activities, ids or name of yours. The names go as you wrote them, so check for any that name a person or a place you'd keep to yourself. Your private segments, and those that go into a privacy zone, are in it only if you tick them. With no zones set, nothing is warned about.
+**Export or import** on the Segments page makes a file that any person can read. After you send the file, you cannot get it back. The file contains the names, kinds, lines, lengths and climbs of your own segments. It does not contain times, dates, activities, ids or your name.
 
-A file you import is checked before anything is added: its size, its version, and each segment's position, line and length. What doesn't pass is left out, and the page says why.
+Headwind does not change the names that you gave the segments. Make sure that no name contains a person or a place that you want to keep private. Private segments, and segments that go into a privacy zone, are in the file only if you select them. If you have no zones, Headwind gives no warning.
+
+When you import a file, Headwind first checks its size and version, and the position, line and length of each segment. It leaves out the segments that fail the check, and the page tells you why.
 
 ### Shared links
 
-**Share** on a route's or an activity's page, or in the phone apps, makes a link that anyone who has it can open, without signing in. It shows the line on a map, the distance, climb and heights, the name you gave the link, and a GPX file of the same. It never carries an activity's date, times, speed, heart rate, photos, notes, sport or own name, or who you are, though the address of your Headwind is in the link. The points are thinned, since a recording has one a second and the gaps between them would give your speed.
+**Share** on the page of a route or an activity, or in the phone apps, makes a link. Any person who has the link can open it without a login.
 
-Your privacy zones are cut out each time the link is opened. With no zones, the whole line shows, its start and finish included, and the Share dialog says so. Switch a link off at any time, on the same page or under **Settings → Privacy and sharing → Shared links**, or give it an expiry when you make it. One that has ended looks the same as one that never existed. Anyone who has already downloaded the GPX file keeps it. The map's tiles come from Esri, which sees the viewer's IP address, as on any map.
+- **The link shows** the line on a map, the distance, climb and heights, the name that you gave the link, and a GPX file of the same data.
+- **The link does not show** the date, times, speed, heart rate, photos, notes, sport or name of the activity, or who you are. But the link contains the address of your Headwind.
+- **Headwind removes some of the points.** A recording has one point each second, so the distances between the points would show your speed.
+
+Headwind cuts out your privacy zones each time that a person opens the link. If you have no zones, the link shows the full line, with its start and finish. The Share dialog tells you this.
+
+You can turn off a link at any time, on the same page or under **Settings → Privacy and sharing → Shared links**. You can also set an expiry when you make it. A link that ended looks the same as a link that never existed. A person who downloaded the GPX file keeps the file. The map tiles come from Esri, which sees the IP address of the viewer, as it does for other maps.
 
 ### When a friend invites a friend to a challenge
 
-Say Alice starts a challenge with **Friends can invite others** ticked, Sam is in it, and Sam invites Carol, who isn't linked with Alice.
+In this example, Alice starts a challenge with **Friends can invite others** on. Sam is in the challenge and invites Carol. Carol is not linked with Alice.
 
 | When | Who learns what |
 | --- | --- |
-| Sam invites Carol | Alice: that Sam invited Carol, by the name Sam's Headwind has for her. Carol: the challenge, that Sam invites her and that Alice started it. Neither gets the other's address. |
-| Carol accepts, having been told it means linking with Alice | Alice: Carol's address, passed on by Sam's Headwind, which knew it already. The code that goes with it reads nothing. |
-| Alice says yes | Carol: Alice's address and a code, straight from Alice's Headwind. Carol's gives a new code back the same way, so no working code ever passes through Sam's. From then on they share what any two friends do. |
-| Alice says no, or doesn't answer | Carol: that Alice said no, or that she's still waiting. Never Alice's address. Sam: only that Carol isn't joining. |
+| Sam invites Carol | Alice learns that Sam invited Carol, with the name that the Headwind of Sam has for Carol. Carol learns the challenge, that Sam sends the invitation, and that Alice started the challenge. Alice and Carol do not get the address of each other. |
+| Carol accepts. Headwind first tells Carol that this links Carol with Alice. | Alice gets the address of Carol from the Headwind of Sam, which already had it. The code that comes with it gives no access. |
+| Alice says yes | Carol gets the address of Alice and a code, directly from the Headwind of Alice. The Headwind of Carol sends a new code back in the same way. Thus no active code goes through the Headwind of Sam. After that, Alice and Carol share the same data as other friends. |
+| Alice says no, or does not answer | Carol learns that Alice said no, or that there is no answer yet. Carol never gets the address of Alice. Sam learns only that Carol does not join. |
 
-If Carol and Alice are linked already, Carol's yes goes straight to Alice, and the challenge is all it changes. Carol's Headwind can tell that they are from a scrambled list Alice's sends with the invitation, which tells nobody else who Alice's friends are, or how many.
+If Carol and Alice are already linked, the answer of Carol goes directly to Alice, and only the challenge changes. The Headwind of Carol knows about this link from a scrambled list, which the Headwind of Alice sends with the invitation. Other people cannot use the list to find who the friends of Alice are, or how many there are.
 
-As with any introduction, you rely on the friend who makes it: Sam's Headwind carries the request, so a dishonest one could take it to somebody else calling themselves Alice. The Friends page shows the address of everyone you're linked with.
+You must trust the friend who makes the introduction. The Headwind of Sam sends the request, so a dishonest Sam could send it to a person who pretends to be Alice. The Friends page shows the address of each person with whom you are linked.
 
 ## Security notes
 
-The first public release, 0.1.0-beta, shipped after a dedicated review. In short:
+The first public release, 0.1.0-beta, had a special security review. These were the results:
 
-- **No default credentials** — placeholder logins are rejected; a random key and password are generated per install.
-- **Login throttling** (8 failures from one address, or 30 from all addresses together, in 5 minutes), **session revocation** when the password changes, **cross-site request blocking**, open-redirect fix.
-- **Restore** is hardened (no path-chosen uploads, archive allow-list and size limits, integrity check, atomic swap).
-- **Stored-content injection** (ride/friend/segment names, friend-supplied route shapes) is escaped or validated; avatars that aren't decodable images are rejected.
-- **Resource limits** on imports, archives and peer feeds; peer redirects restricted to the same host.
+- **There are no default credentials.** Headwind refuses placeholder logins. Each installation generates a random key and password.
+- **Sign-in has limits.** It locks after 8 failures from one address, or 30 from all addresses together, in 5 minutes.
+- **A new password ends the other sessions.**
+- **Headwind blocks cross-site requests**, and we corrected an open redirect.
+- **Restore is safe.** An upload cannot select its path. Archives have a list of permitted contents and size limits. Headwind checks the integrity of the data, and replaces the database in one atomic step.
+- **Headwind escapes or validates stored content**: the names of rides, friends and segments, and the route shapes from friends. It refuses an avatar that is not an image that it can decode.
+- **Imports, archives and the feeds of friends have resource limits.** Headwind follows a redirect from a friend only to the same host.
 
-Since then:
+Later releases added these:
 
-- **Saved secrets are encrypted** — the AI keys, Home Assistant token, MQTT password, friends' feed tokens and the Garmin sign-in are encrypted in the database with a key kept beside it (`.secrets_key`), and never sent back to the Settings pages.
-- **The Garmin password isn't kept** — only the sign-in tokens Garmin gives back.
-- **The login password is stored as a hash** (scrypt, in `.admin_login`) and never written to `.env`; new passwords need at least 10 characters. A password saved in plain text by an older version is hashed at the next start, and browsers signed in then stay signed in.
-- **Feed tokens are per friend**, each sharing only you, and only what's ticked for it, sent in a header only and compared in constant time; `X-Forwarded-*` headers are only believed from a trusted proxy. A token made for a link request reads nothing until the request is accepted. A friend's Headwind passes a request on only between people in a challenge it started, at most 10 at a time from one friend, and names the person asking as it knows them.
-- **A friend's code works once, for 15 minutes.** The code and its QR code hold an invite, not the feed token, and your Headwind keeps only the invite's hash. Your friend's Headwind exchanges it for the token (`POST /api/friend-code`), so a photo or screenshot of the code opens nothing once it's used or has run out. Until then, whoever has it can use it, so send it privately. If the reply gets lost, only the Headwind that used the code can ask again, for a day, by a secret of its own. A wrong, used, expired or revoked code gets one and the same answer, and one address can try 20 times a minute. A feed token is shown only if you press **Make a token instead**, for a friend whose Headwind is too old for codes. Codes from before this, and those an older Headwind makes, hold the token and work until it's revoked. So do the codes challenges pass between Headwinds, which nobody sees and which wait for someone's yes.
-- **A friend can suggest a change to a challenge you started** (`POST /api/challenge-suggestion`, or on their feed), and it changes nothing until you accept it. Your Headwind takes one only from someone in that challenge, with a live code, checks it as it checks a challenge itself, and keeps one from each friend for each challenge, at most 10 in a day from one friend. What you accept is held to your own rules: a segment that's private here, or starts or ends in one of your privacy zones, is refused.
-- **Friends invite to your challenge only while you allow it.** With **Friends can invite others** ticked, your Headwind takes an invitation (`POST /api/challenge-invite`) only from someone in that challenge, with a live code, and keeps a record of it, so nobody can join with a made-up one, nor claim after you've turned it off that they were invited before. At most 20 invitations from one friend can wait at a time, and each lets in one person. Someone you aren't linked with never gets in, or gets your address or a code, unless you say yes.
-- **Photos go only to a code ticked for them** (`GET /api/feed-photo/<id>`), and every request is checked again: the code is live and shares photos, the photo is on an activity it can see, and it isn't in a privacy zone or a video. Any other photo is a 404, as if it weren't there. A friend's Headwind stores the list, never the pictures, so deleting a photo or unticking **Photos** stops it at once; like anything on a screen, one they've already looked at could have been saved. Yours passes a friend's picture to your browser or phone app only if it's a JPEG, and as nothing else.
-- **A friend's Headwind can ask yours to sync it now** (`POST /api/nudge`), and only that: it takes a live code (not revoked, paused or pending), its body is ignored, one friend can start at most 6 syncs in 10 minutes this way, and it does nothing with the automatic sync off.
-- **To know which friend holds which code**, the feed carries a hash for each friend's code your Headwind holds, made for the reader alone: it means nothing without the code itself. Until a friend's Headwind and yours have recognised each other, the number of hashes tells them how many friends you follow; after that they get only their own.
-- **A script's backup token does only backups** (`/api/backup`). A backup holds the whole database, so whoever has a token can read everything in it: keep one as safe as the login password, and send it only over https or your own network. It's shown once, stored as a hash, sent in a header only, and works until you revoke it under **Settings → Backup and export**, which shows when each was last used; changing the login password doesn't revoke it. A phone's token, a friend's code or a signed-in browser gets nothing there, and a backup token gets nothing anywhere else. A script can't ask for the secrets key, and can fetch only backups a script started, so never one made in Settings with the key in it. A restore keeps the server's own tokens, so one you've revoked doesn't come back with an old backup.
-- **Shared links are looked up by a hash**, with the link itself kept encrypted, as live tracking links are, and opening them is limited to 60 requests a minute from one address.
-- **A friend's activities can't be changed** on your instance.
-- **Phone tokens not used for 90 days** are flagged in **Settings → Phones**, with a button to revoke them.
+**Passwords and secrets**
+
+- **Headwind encrypts the saved secrets** in the database: the AI keys, the Home Assistant token, the MQTT password, the feed tokens of friends and the Garmin sign-in. The key (`.secrets_key`) is adjacent to the database. Headwind never sends the secrets back to the Settings pages.
+- **Headwind does not keep the Garmin password.** It keeps only the sign-in tokens from Garmin.
+- **Headwind keeps the login password as a hash** (scrypt, in `.admin_login`) and never writes it to `.env`. A new password must have a minimum of 10 characters. If an older version saved a password as plain text, Headwind changes it to a hash at the next start. Browsers that were signed in at that time stay signed in.
+
+**Friends**
+
+- **Each friend has a different feed token.** A token shares only your data, and only the items that you selected for it. Headwind sends it only in a header, and compares it in constant time. Headwind accepts `X-Forwarded-*` headers only from a trusted proxy.
+- **A token for a link request gives no access** until the person accepts the request. The Headwind of a friend sends a request on only between people in a challenge that it started. The limit is 10 requests at a time from one friend. It shows the name that it has for the person who asks.
+- **The code of a friend works one time, for 15 minutes.**
+  - The code and its QR code contain an invite, and not the feed token. Your Headwind keeps only the hash of the invite.
+  - The Headwind of your friend exchanges the invite for the token (`POST /api/friend-code`). After the code is used or expires, a photo or screenshot of it gives no access.
+  - Until then, any person who has the code can use it, so send it privately.
+  - If the answer is lost, only the Headwind that used the code can ask again, for one day, with its own secret.
+  - An incorrect, used, expired or revoked code always gets the same answer. One address can try 20 times each minute.
+  - Headwind shows a feed token only if you press **Make a token instead**, for a friend whose Headwind is too old for codes.
+  - Older codes, and codes from an older Headwind, contain the token and work until you revoke it. The codes that challenges send between Headwinds do the same. No person sees those codes, and they give no access until a person agrees.
+- **A friend can suggest a change to a challenge that you started** (`POST /api/challenge-suggestion`, or on their feed). The change has no effect until you accept it.
+  - Your Headwind accepts a suggestion only from a person in that challenge who has an active code. It does the same checks as for a challenge.
+  - It keeps one suggestion from each friend for each challenge, with a maximum of 10 in one day from one friend.
+  - Your own rules apply to a change that you accept. Headwind refuses a segment that is private here, or that starts or ends in one of your privacy zones.
+- **Friends can invite people to your challenge only while you permit it.** This needs **Friends can invite others**.
+  - Your Headwind accepts an invitation (`POST /api/challenge-invite`) only from a person in that challenge who has an active code.
+  - It records each invitation. Thus nobody can join with a false invitation, or say after you turn it off that they had an invitation before.
+  - A maximum of 20 invitations from one friend can wait at a time, and each one is for one person.
+  - A person with whom you are not linked cannot join, and does not get your address or a code, unless you agree.
+- **Photos go only to a code that has Photos on** (`GET /api/feed-photo/<id>`). Headwind checks each request again:
+  - The code must be active and must share photos.
+  - The photo must be on an activity that the code can see.
+  - The photo must not be in a privacy zone, and must not be a video. All other photos get a 404, as if they did not exist.
+  - The Headwind of a friend keeps the list, but never the pictures. Thus, when you delete a photo or turn off **Photos**, access stops immediately. But a friend can save a picture while they look at it.
+  - Your Headwind sends the picture of a friend to your browser or phone app only if it is a JPEG, and only as a JPEG.
+- **The Headwind of a friend can ask yours to sync with it now** (`POST /api/nudge`), and can do nothing else with this request. The request needs an active code (not revoked, paused or pending), and Headwind ignores its body. One friend can start a maximum of 6 syncs in 10 minutes in this way. If the automatic sync is off, the request has no effect.
+- **The feed contains hashes, to show which friend has which code.** There is one hash for each code of a friend that your Headwind has. It is only for the reader of the feed, and has no meaning without the code. Until the two Headwinds recognise each other, the number of hashes shows your friend how many friends you follow. After that, they get only their own hash.
+- **You cannot change the activities of a friend** on your instance.
+
+**Backup tokens**
+
+- **The backup token of a script can only make and download backups** (`/api/backup`).
+  - A backup contains the full database, so a person who has a token can read all its data. Protect a token as you protect the login password. Send it only through https or on your own network.
+  - Headwind shows the token one time, keeps it as a hash, and accepts it only in a header.
+  - The token works until you revoke it under **Settings → Backup and export**, which shows when each token was last used. A change of the login password does not revoke it.
+  - The token of a phone, the code of a friend and a signed-in browser cannot use this endpoint. A backup token cannot use other endpoints.
+  - A script cannot ask for the secrets key. It can download only the backups that a script started. Thus it cannot get a backup from Settings that contains the key.
+  - A restore keeps the tokens of the server, so an old backup does not bring back a token that you revoked.
+
+**Links, phones and the server**
+
+- **Headwind finds shared links by a hash**, and encrypts the link itself, as it does for live tracking links. One address can open them a maximum of 60 times each minute.
+- **Settings → Phones marks phone tokens that were not used for 90 days**, with a button to revoke them.
 - **MQTT can use TLS**, with your own CA certificate for a self-signed broker.
-- **Pictures over 50 megapixels are refused** before they're decoded (activity, gear, avatar and food photos), so one upload can't take half a gigabyte of memory.
-- **The Docker image has no shell or package manager** — only Python, the app and the libraries they load, on a distroless Debian 13 base, so it gives an intruder no tools and a scanner far less to flag. The entrypoint gives up root before the app starts.
-- **Only Headwind's own script files run** — the Content-Security-Policy allows scripts from the server's own files and nothing inline, so text that slipped into a page unescaped still couldn't run as script. Pages can't be framed by other sites (`frame-ancestors 'none'`).
+- **Headwind refuses pictures larger than 50 megapixels** before it decodes them (activity, gear, avatar and food photos). Thus one upload cannot use half a gigabyte of memory.
+- **The Docker image has no shell and no package manager.** It has only Python, the app and the libraries that they load, on a distroless Debian 13 base. Thus an intruder has no tools, and a scanner finds much less to report. The entrypoint stops being root before the app starts.
+- **Only the script files of Headwind can run.** The Content-Security-Policy permits scripts from the files of the server, and no inline scripts. If text gets into a page without an escape, it still cannot run as a script. Other sites cannot put the pages in a frame (`frame-ancestors 'none'`).
 
-Known limits: one login, for one person, with no accounts or roles. See [Known limitations](../README.md#known-limitations-and-roadmap). To report a vulnerability, please [open a private security advisory](https://github.com/AtomBrake/headwind/security/advisories/new) on GitHub rather than a public issue.
+**Known limits:** there is one login, for one person, without accounts or roles. See [Known limitations](../README.md#known-limitations-and-roadmap). To report a vulnerability, [open a private security advisory](https://github.com/AtomBrake/headwind/security/advisories/new) on GitHub. Do not use a public issue.
