@@ -82,7 +82,7 @@ def test_incomplete_terrain_coverage_is_not_offered_as_a_correction(monkeypatch)
     monkeypatch.setattr(elevation, 'fetch_elevation_m',
                         lambda points, **kw: [0, 0] + [None] * (len(points) - 2))
 
-    with pytest.raises(elevation.NotComparable, match='at least 80%'):
+    with pytest.raises(elevation.NotComparable, match='The minimum is 80%'):
         elevation._terrain_report(streams, None)
 
 
@@ -283,7 +283,7 @@ def test_the_pages_show_a_flagged_climb_and_its_answers(app, client, monkeypatch
     page = client.get('/import/review').get_data(as_text=True)
     assert 'Climbs against the map' in page and 'Canal run' in page and "Use the ground's" in page
     page = client.get('/activities/run1').get_data(as_text=True)
-    assert 'This climb looks wrong' in page and 'its climb is far from the ground' in page
+    assert 'This climb looks wrong' in page and 'its climb is very different from the climb of the ground' in page
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
     assert client.post('/activities/run1/checks/climb/ground').status_code == 302
@@ -443,7 +443,7 @@ def test_fixing_stretches_needs_a_check_that_found_some(db, monkeypatch):
     check_row(db, 'a')
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
 
-    with pytest.raises(ValueError, match='no stretches'):
+    with pytest.raises(ValueError, match='no parts'):
         elevation.apply(db, 'a', 1, stretches_only=True)
     assert db.execute("SELECT elevationSource FROM Activity WHERE id='a'").fetchone()[0] == 'recorded'
 
@@ -560,7 +560,7 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
         assert [c['n'] for c in checks.counts(d, 1)] == [1]
 
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'id="notices"' in page and '1 activity climbs far from what the ground does' in page and 'check=climb' in page
+    assert 'id="notices"' in page and '1 activity has a climb that is very different from the ground' in page and 'check=climb' in page
     old = client.get('/activities?climb=check')                                         # the old link is sent on to the new one
     assert old.status_code == 302 and old.headers['Location'].endswith('/activities?check=climb')
     for url in ('/activities?check=climb', '/activities?climb=check'):
@@ -646,7 +646,7 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
     r = client.post('/import/elevation/answer', data={'how': 'ground', 'id': ['run1', 'run2']})
     assert r.status_code == 302 and r.headers['Location'].endswith('/import/review#terrain-elevation')
     page = client.get('/import/review').get_data(as_text=True)
-    assert 'Using the ground&#39;s heights on 2 activities.' in page and 'id="terrainBatch"' not in page
+    assert 'The ground&#39;s heights are now in use on 2 activities.' in page and 'id="terrainBatch"' not in page
     with app.app_context():
         rows = database.get_db().execute("SELECT status FROM ActivityCheck WHERE kind='climb' ORDER BY activityId").fetchall()
         assert [r[0] for r in rows] == ['fixed', 'fixed']

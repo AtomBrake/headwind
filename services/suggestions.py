@@ -242,7 +242,7 @@ def can_suggest(db, c):
         'SELECT 1 FROM ChallengeMember m JOIN Friend f ON f.id = m.friendId WHERE m.challengeId=? AND m.friendId=?', [c['id'], c['viaFriendId']]).fetchone())
 
 
-CHANGED = 'The challenge changed while this page was open. Here it is as it is now.'
+CHANGED = 'The challenge changed after you opened this page. The page now shows the latest version.'
 
 
 def suggest(db, challenge_id, rider_id, form):
@@ -251,7 +251,7 @@ def suggest(db, challenge_id, rider_id, form):
     from services.peer_http import post_peer
     c = db.execute('SELECT * FROM Challenge WHERE id=? AND riderId IS ?', [challenge_id, rider_id]).fetchone()
     if c is None or not can_suggest(db, c):
-        return 'Only someone in a friend’s challenge can suggest a change to it, while the friend who started it is in it too.', None
+        return 'You can suggest a change only if you and the friend who started the challenge are in it.', None
     f = challenges.read_form(db, rider_id, form, c, suggest=True)
     if isinstance(f, str):
         return f, None
@@ -265,11 +265,11 @@ def suggest(db, challenge_id, rider_id, form):
         known = {_seg_key(s) for s in kept}
         now['segments'] = [_segment(s, whole=_seg_key(s) not in known) for s in f['shapes']]
     if not _suggested(was, now) and [_seg_key(s) for s in was.get('segments') or []] == [_seg_key(s) for s in now.get('segments') or []]:
-        return 'You haven’t changed anything to suggest.', None
+        return 'You did not change anything, thus there is no suggestion to send.', None
     rid = secrets.token_hex(12)
     payload = {'rid': rid, 'uid': c['uid'], 'was': was, 'now': now}
     if len(json.dumps(payload)) > MAX_BYTES:
-        return 'That’s too many new segments for one suggestion. Suggest some of them, then the rest once it’s answered.', None
+        return 'That is too many new segments for one suggestion. Suggest some of them now, and the others after you get an answer.', None
     via = db.execute('SELECT * FROM Friend WHERE id=?', [c['viaFriendId']]).fetchone()
     # Here first, and committed: no write lock is held while their server answers, and our feed lists it from before theirs has it (forget_missing)
     sid = db.execute(f"""INSERT INTO ChallengeSuggestion (rid, kind, challengeId, friendId, was, now, status, createdAt)
@@ -288,10 +288,10 @@ def suggest(db, challenge_id, rider_id, form):
     db.commit()
     log.info('Suggestions: suggested a change to "%s" to %s (%s)', c['name'], via['name'], status or 'not delivered yet')
     if not status:
-        return None, (f"{via['name']}'s Headwind didn't answer, so your suggestion is waiting here. It gets there with their next sync of you.")
+        return None, (f"{via['name']}'s Headwind did not reply, thus your suggestion waits here. They get it at their next sync with you.")
     if status == 'made':
-        return None, f"{via['name']} has made that change already. You get it with your next sync."
-    return None, f"Sent to {via['name']}, who can accept it or turn it down. Nothing changes until then."
+        return None, f"{via['name']} already made that change. You get it at your next sync."
+    return None, f"Sent to {via['name']}, who can accept it or not. Nothing changes until then."
 
 
 def _post(post, via, payload):
@@ -305,11 +305,11 @@ def _post(post, via, payload):
         return None, None
     error = answer.get('error') if isinstance(answer.get('error'), str) else None
     if code == 404 and not error:                      # no such address there; receive's own 404 says why
-        return None, f"{via['name']}'s Headwind is older than suggesting changes to a challenge, so it can't take this one."
+        return None, f"{via['name']}'s Headwind is too old to get suggestions for a challenge."
     if code in (502, 503, 504):                          # a proxy in front of a Headwind that's down
         return None, None
     if code != 200:
-        return None, error or f"{via['name']}'s Headwind refused it (HTTP {code})."
+        return None, error or f"{via['name']}'s Headwind did not accept it (HTTP {code})."
     return answer.get('status') if answer.get('status') in STATUSES else 'open', None
 
 
@@ -355,18 +355,19 @@ def receive(db, friend_id, payload):
         return 400, {'error': 'No suggestion id.'}
     c = db.execute('SELECT * FROM Challenge WHERE uid=? AND mine=1 AND riderId=?', [str(payload.get('uid') or ''), owner_rider_id()]).fetchone()
     if not c or not db.execute('SELECT 1 FROM ChallengeMember WHERE challengeId=? AND friendId=?', [c['id'], friend_id]).fetchone():
-        return 404, {'error': "That challenge isn't one you're in there, as far as their Headwind knows. If you've just joined, try again in a minute."}
+        return 404, {'error': ('Their Headwind does not know yet that you are in that challenge. If you joined a short time ago, try again in a '
+                               'minute.')}
     old = db.execute("SELECT status FROM ChallengeSuggestion WHERE kind='in' AND friendId=? AND rid=?", [friend_id, rid]).fetchone()
     if old:                                              # sent again: our answer to the first didn't reach them
         return 200, {'ok': True, 'status': old['status'] if old['status'] in STATUSES else 'declined'}
     if db.execute("SELECT COUNT(*) FROM ChallengeSuggestion WHERE kind='in' AND friendId=? AND createdAt > datetime('now', '-1 day')",
                   [friend_id]).fetchone()[0] >= MAX_A_DAY:
-        return 429, {'error': f'That’s {MAX_A_DAY} suggestions in a day, the most their Headwind takes. Try again tomorrow.'}
+        return 429, {'error': f'You sent {MAX_A_DAY} suggestions today, which is the maximum. Try again tomorrow.'}
     was, now = clean(payload.get('was')), clean(payload.get('now'))
     if was is None or now is None or len(json.dumps([was, now])) > 2 * MAX_BYTES:
-        return 400, {'error': "Their Headwind can't read the suggestion. One of the two may need updating."}
+        return 400, {'error': 'Their Headwind cannot read the suggestion. Update the two Headwinds.'}
     if not challenges.kind(c['metric']) == challenges.kind(was['metric']) == challenges.kind(now['metric']):
-        return 400, {'error': 'A challenge keeps its kind: a total, a segment race or a trail.'}
+        return 400, {'error': 'You cannot change the type of a challenge: a total, a segment race or a trail.'}
     made = not _anything(*_left(db, details(db, c, lines=True), was, now))
     _over(db, "status='open' AND challengeId=? AND friendId=?", [c['id'], friend_id])                        # this one replaces it
     sid = db.execute(f"""INSERT INTO ChallengeSuggestion (rid, kind, challengeId, friendId, was, now, status, createdAt)
@@ -384,7 +385,7 @@ def receive_posted(db, token_row, payload):
     Commits."""
     from services import challenges
     if not token_row['shareActivities'] or token_row['paused']:
-        return 403, {'error': 'Your code there no longer shares activities, so it has no challenges.'}
+        return 403, {'error': 'Your code there does not share activities now, thus it has no challenges.'}
     status, answer = receive(db, challenges.member_by_code(db, token_row, payload.get('uid'))[1], payload)
     db.commit()
     return status, answer
@@ -445,15 +446,15 @@ def _applied(db, c, was, now):
     fields, race = _left(db, cur, was, now)
     new = {**cur, **{f: now[f] for f in fields}}
     if 'target' in fields and now['metric'] != new['metric']:
-        return (f"The target was suggested for {goals.METRIC_LABELS[now['metric']].lower()}, and the challenge is on "
-                f"{goals.METRIC_LABELS[new['metric']].lower()} now.")
+        return (f"The suggested target is for {goals.METRIC_LABELS[now['metric']].lower()}, but the challenge now counts "
+                f"{goals.METRIC_LABELS[new['metric']].lower()}.")
     shapes, sport, sports = None, new['sport'], c['sports']
     if race:
         sport, mine_ = segment_race.CLASS_FAMILY[new['segClass']], {_seg_key(s): s for s in _race(db, c['id'])}
         if not race['new']:
-            return 'It would leave the race with no segments.'
+            return 'The race needs at least one segment.'
         if len(race['new']) > segment_race.MAX_SEGMENTS:
-            return f'It would give the race more than {segment_race.MAX_SEGMENTS} segments, the most it can have.'
+            return f'The maximum for a race is {segment_race.MAX_SEGMENTS} segments. This suggestion makes more.'
         zones, shapes = privacy_zones.hider(db, c['riderId']), []
         for n in race['new']:
             s = race['shapes'][n]
@@ -461,10 +462,10 @@ def _applied(db, c, was, now):
                 return segment_race.family_error(new['segClass'])
             if n not in race['cur']:
                 if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
-                    return f'“{s["name"]}” starts or ends in one of your privacy zones, so it can’t go to friends.'
+                    return f'“{s["name"]}” starts or ends in one of your privacy zones, thus Headwind cannot send it to friends.'
                 here = db.execute('SELECT private FROM Segment WHERE id=?', [race['local'][n]]).fetchone() if race['local'][n] else None
                 if here and here['private']:
-                    return f'“{s["name"]}” is private here, so it can’t go to friends.'
+                    return f'“{s["name"]}” is private here, thus Headwind cannot send it to friends.'
             shapes.append(mine_.get(_seg_key(s)) or segment_race.clean(s))
         if race['new'] == race['cur']:
             shapes = _race(db, c['id'])                     # as it is, to the last detail
@@ -476,7 +477,7 @@ def _applied(db, c, was, now):
     if err:
         return err
     if new['startDate'] and new['endDate'] and new['endDate'] < new['startDate']:
-        return 'It would end before it starts.'
+        return 'The challenge cannot end before it starts.'
     return {'name': new['name'], 'metric': new['metric'], 'sport': sport, 'sports': sports, 'first': new['startDate'], 'last': new['endDate'],
             'target': new['target'], 'seg_class': new['segClass'], 'shapes': shapes}
 
@@ -487,7 +488,7 @@ def _for_answer(db, suggestion_id, rider_id):
                          WHERE s.id=? AND s.kind='in' AND s.status='open' AND c.mine=1 AND c.riderId IS ?""", [suggestion_id, rider_id]).fetchone()
 
 
-GONE = 'That suggestion has gone: it was answered, withdrawn or replaced by another.'
+GONE = 'That suggestion does not exist now. It has an answer, or the person withdrew or replaced it.'
 
 
 def accept(db, suggestion_id, rider_id, seen=None):
@@ -499,7 +500,7 @@ def accept(db, suggestion_id, rider_id, seen=None):
         return GONE, None
     c = db.execute('SELECT * FROM Challenge WHERE id=?', [r['challengeId']]).fetchone()
     if seen and seen != print_of(details(db, c)):
-        return 'The challenge has changed since that page was made. Here’s the suggestion against it as it is now.', r['sender']
+        return 'The challenge changed after you opened that page. The page now compares the suggestion with the latest version.', r['sender']
     f = _applied(db, c, json.loads(r['was']), json.loads(r['now']))
     if isinstance(f, str):
         return f, r['sender']

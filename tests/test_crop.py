@@ -64,7 +64,7 @@ def test_the_end_and_the_start_are_cut_off_and_come_back(db):
     assert st['time']['data'][0] == 0 and st['distance']['data'][0] == 0 and {len(x['data']) for x in st.values()} == {1440}
     assert now['startLat'] == st['latlng']['data'][0][0] > 51 and now['weatherSummary'] == 'Rain'      # the same hour: the same weather
     (h,) = checks.history(db, 'w')
-    assert h['what'] == 'Cropped: the first 1:00 and the last 0:25 cut off, the recording kept' and h['can_undo'] and h['byAthlete']
+    assert h['what'] == 'Cropped: the first 1:00 and the last 0:25 removed, with the recording kept' and h['can_undo'] and h['byAthlete']
     checks.undo(db, 'w', 1, h['id'])
     assert SAME(get(db, 'w')) == SAME(before) and stream_store.load(db, 'w') == s
     assert not db.execute('SELECT 1 FROM ActivityCrop').fetchone() and not checks.history(db, 'w')[0]['can_undo']
@@ -103,7 +103,7 @@ def test_what_cannot_be_cropped_says_why(db):
     s['latlng']['data'] = s['latlng']['data'][:-5]
     save(db, 'odd', s)
     save(db, 'lifts', walk(), sport='Ride', uplift=1)
-    for aid, word in (('odd', "don't match up"), ('lifts', 'uplift day')):
+    for aid, word in (('odd', 'do not agree'), ('lifts', 'uplift day')):
         with pytest.raises(crop.CantCrop, match=word):
             crop.apply(db, aid, 0, 1000)
     assert not db.execute('SELECT 1 FROM ActivityCrop').fetchone() and not checks.history(db, 'w')
@@ -203,7 +203,7 @@ def test_a_drive_home_is_offered_to_crop(db):
     save(db, 'w', walk())
     (f,) = [x for x in checks.findings(db, 'w', 1) if x['kind'] == 'looks_wrong']
     assert [a['id'] for a in f['answers']] == ['crop', 'keep'] and f['answers'][0]['label'] == 'Crop off the last 0:25'
-    assert "It's at the end, so the last 0:25 can be cropped off" in f['text'] and f['looks_wrong']['crop']['end_s'] == 1499
+    assert "The problem is at the end, thus you can crop the last 0:25" in f['text'] and f['looks_wrong']['crop']['end_s'] == 1499
     checks.answer(db, 'w', 1, 'looks_wrong', 'crop')
     r = checks.row(db, 'w', 'looks_wrong')
     assert (r['status'], r['answer']) == ('fixed', 'crop') and get(db, 'w')['flagReason'] is None and get(db, 'w')['maxSpeed'] == 1.5
@@ -248,14 +248,14 @@ def test_the_page(app, client):  # noqa: F811
     assert 'href="/activities/w/crop"' in html and '/activities/w/crop?start=0&amp;end=1499' in html
     assert '/crop"' not in client.get('/activities/typed').get_data(as_text=True)
     assert "can&#39;t be cropped" in client.get('/activities/typed/crop').get_data(as_text=True) or \
-        'It has no recording to crop' in client.get('/activities/typed/crop').get_data(as_text=True)
+        'This activity has no recording to crop' in client.get('/activities/typed/crop').get_data(as_text=True)
     html = client.get('/activities/w/crop?start=0&end=1499').get_data(as_text=True)
     page = json.loads(html.split('id="cropData">')[1].split('</script>')[0])
     assert (page['start'], page['end'], page['last'], page['clock_s']) == (0, 1499, 1524, 9 * 3600) and len(page['ll']) == len(page['t']) == 1525
     assert client.post('/activities/w/crop', data={'start': 'x'}).status_code == 400
     r = client.post('/activities/w/crop', data={'start': '0', 'end': '1524'}, follow_redirects=True)
-    assert 'the whole recording' in r.get_data(as_text=True)
+    assert 'the full recording' in r.get_data(as_text=True)
     r = client.post('/activities/w/crop', data={'start': '0', 'end': '1499'})
     assert r.status_code == 302 and r.headers['Location'].endswith('/activities/w#changesCard')
     html = client.get('/activities/w').get_data(as_text=True)
-    assert 'Cropped: the last 0:25 cut off' in html and client.get('/activities/nope/crop').status_code == 404
+    assert 'Cropped: the last 0:25 removed' in html and client.get('/activities/nope/crop').status_code == 404

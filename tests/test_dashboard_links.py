@@ -170,7 +170,7 @@ def test_activity_type_page_counts_what_garmin_says_and_the_activity_asks_it(cli
     html = client.get('/garmin/sports').get_data(as_text=True)
     assert "1 activity has another sport than Garmin's" in html and 'check=sport&amp;why=garmin' in html
     page = client.get('/activities/good').get_data(as_text=True)
-    assert 'Garmin lists it as lap swimming (Swim).' in page and 'it would leave your rides' in page          # nothing happens until answered
+    assert 'In Garmin, it is lap swimming (Swim).' in page and 'your rides and their totals do not include it' in page          # nothing happens until answered
     assert client.post('/activities/good/checks/sport/use').status_code == 302
     with client.application.app_context():
         db = database.get_db()

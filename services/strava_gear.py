@@ -304,7 +304,7 @@ def save(db, rider_id, choices, replace=False):
         else:
             b = gear.get_bike(db, int(match)) if match.isdigit() else None
             if not b or b['riderId'] != rider_id:
-                raise ValueError(f'pick a bike for {name}')
+                raise ValueError(f'select a bike for {name}')
             bid = b['id']
         db.execute('UPDATE StravaBike SET bikeId=?, status=? WHERE riderId=? AND name=?', [bid, MATCHED if bid else IGNORED, rider_id, name])
         moved += _move(db, rider_id, name, bid, prev=prev, replace=replace)

@@ -86,7 +86,7 @@ def test_fix_the_stretches_then_revert(phone, flagged):
     assert r.status_code == 200 and r.get_json()['elev_m'] == 900
     assert r.get_json()['findings'][0]['waiting'] is True                            # the question stands again
     again = _answer(phone, 's', 'revert')
-    assert again.status_code == 409 and again.get_json()['error'] == 'This activity already has its recorded heights'
+    assert again.status_code == 409 and again.get_json()['error'] == 'This activity already uses its recorded heights'
 
 
 def test_use_the_grounds_heights(phone, flagged):
@@ -100,7 +100,7 @@ def test_keep_what_was_recorded(phone, flagged):
     r = _answer(phone, 's', 'keep')
     assert r.status_code == 200 and r.get_json() == {'id': 's', 'elev_m': 900, 'findings': []}
     nothing = _answer(phone, 's', 'keep')
-    assert nothing.status_code == 409 and nothing.get_json()['error'] == 'There is no map climb waiting for an answer'
+    assert nothing.status_code == 409 and nothing.get_json()['error'] == 'This activity has no question about its climb'
     assert _answer(phone, 's', 'ground').status_code == 409
     assert _answer(phone, 's', 'revert').status_code == 409
 
@@ -112,7 +112,7 @@ def test_no_stretches_to_fix_is_a_409(phone, flagged):
         d.commit()
     assert [a['id'] for a in _detail(phone, 's')['findings'][0]['answers']] == ['ground', 'keep']
     r = _answer(phone, 's', 'stretches')
-    assert r.status_code == 409 and 'no stretches' in r.get_json()['error']
+    assert r.status_code == 409 and 'no parts' in r.get_json()['error']
 
 
 def test_unknown_kinds_answers_and_activities_are_404(phone, flagged):

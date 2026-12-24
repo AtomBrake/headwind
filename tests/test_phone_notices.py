@@ -52,7 +52,7 @@ def test_the_dashboards_list_in_its_words_and_order(phone, client, every):  # no
         assert '<' not in n['text'].replace('S<b>x', '') and '&' not in n['hint'].replace(' && ', '')       # the web's markup is out, a name's own stays
         assert n['action']['label'] and n['action']['url'].startswith('https://' if n['action']['external'] else '/')
     by = {n['key']: n for n in got['notices']}
-    assert by['update']['text'] == 'Headwind 1.0.0-beta.6 is out. You have 1.0.0-beta.5.'
+    assert by['update']['text'] == 'Headwind 1.0.0-beta.6 is available. You have 1.0.0-beta.5.'
     assert 'docker compose pull && docker compose up -d' in by['update']['hint']
     assert by['invitation']['text'] == 'Sam invites you to S<b>x.'
     assert by['check:uplift']['action'] == {'url': '/activities?check=uplift', 'label': 'Check them', 'external': False}

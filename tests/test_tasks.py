@@ -23,9 +23,10 @@ def client(tmp_path, monkeypatch):
         database.migrate_db()
         db = database.get_db()
         db.execute("INSERT OR IGNORE INTO Settings (id) VALUES (1)")
-        db.execute("UPDATE Settings SET utcStartFixDone=0, garminEmail='e', garminPassword='p', garminSyncMode='full', "
-                   "garminLastError='HTTP 503', garminFailCount=2, garminHistoryFrom='all', garminWeightsRetryAt='2999-01-01T00:00:00+00:00', "
-                   "garminWeightsStatus='Weight history: could not reach Garmin; trying again at 14:20.', garminHistoryDone=1, garminHistoryStatus='Health history complete.'")
+        db.execute("UPDATE Settings SET utcStartFixDone=0, garminEmail='e', garminPassword='p', garminSyncMode='full', garminLastError='HTTP "
+                   "503', garminFailCount=2, garminHistoryFrom='all', garminWeightsRetryAt='2999-01-01T00:00:00+00:00', "
+                   "garminWeightsStatus='Weight history: could not reach Garmin. Headwind will try again at 14:20.', garminHistoryDone=1, "
+                   "garminHistoryStatus='Health history complete.'")
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (1, 'Tom', 1)")
         db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime) "
                    "VALUES ('555', 'Zwift', 'VirtualRide', 1, '2026-08-03T06:15:00', '2026-08-03T06:15:00', 20000, 1800, 1800)")
@@ -75,7 +76,7 @@ def test_run_now_wakes_the_jobs(client):
 def test_the_named_storm_check_has_a_card_and_check_now(client):
     from services import storms
     html = client.get('/settings/status').get_data(as_text=True)
-    assert 'Named storms' in html and 'storms known, the latest Storm Boelo' in html and 'action="/tasks/run/storms"' in html
+    assert 'Named storms' in html and 'storms. The latest is Storm Boelo' in html and 'action="/tasks/run/storms"' in html
     storms.WAKE.clear()
     client.post('/tasks/run/storms')
     assert storms.WAKE.is_set()
@@ -83,7 +84,7 @@ def test_the_named_storm_check_has_a_card_and_check_now(client):
     with client.application.app_context():
         storms.run_check(database.get_db(), None, fetch=lambda url: '<p>Down for maintenance</p>')
     html = client.get('/settings/status').get_data(as_text=True)
-    assert "The Met Office&#39;s page has no table of storm names. The list of storms is kept as it was. The next check is within a day." in html
+    assert 'The page of the Met Office has no table of storm names. The list of storms did not change. The next check is in a day or less.' in html
 
 
 def test_task_log_runs_failures_orphans_and_pruning(client):

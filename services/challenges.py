@@ -108,9 +108,9 @@ def check_kind(metric, sport, seg_class=None):
     """An error text for a challenge that can't be measured, else None: a total as a goal's (services/goals.check), a segment race's class with the
     group (Challenge.sport) its segments are in. A trail counts any sports (Challenge.sports); its sport is only what an older Headwind reads."""
     if metric == TRAIL:
-        return None if sport in ('ride', 'foot', 'swim', 'all') else 'Pick the sports that count.'
+        return None if sport in ('ride', 'foot', 'swim', 'all') else 'Select the sports that count.'
     if metric == SEGMENTS:
-        return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Pick which sport the race is for.')
+        return segment_race.check(seg_class) or (None if segment_race.CLASS_FAMILY[seg_class] == sport else 'Select the sport of the race.')
     return check(metric, sport)
 
 
@@ -119,7 +119,7 @@ def _title(c):
         t = c.get('trail')
         keys = favourites.parse_set(c.get('sports'))
         what = f"{t['name']}, {units.fmt_dist(t['distanceM'], places=0)}" if t else 'a trail'
-        return f"The whole of {what}" + (f", {favourites.nouns(keys)}" if keys is not None else ', any sport')
+        return f'All of {what}' + (f", {favourites.nouns(keys)}" if keys is not None else ', any sport')
     if c['metric'] == SEGMENTS:
         n = c['segments']
         return f"Fastest on {n} segment{'s' if n != 1 else ''} ({segment_race.CLASS_LABELS[c['segClass']].lower()})" if n else 'Segment race'
@@ -164,7 +164,7 @@ def read_form(db, rider_id, form, row=None, suggest=False):
     (services/suggestions.py), which has no say in who is invited or may invite (no friends_invite)."""
     metric, sport = form.get('metric'), form.get('sport') or 'all'
     if row is not None and kind(metric) != kind(row['metric']):
-        return 'A challenge keeps its kind: a total, a segment race or a trail.'
+        return 'You cannot change the type of a challenge: a total, a segment race or a trail.'
     seg_class, shapes, keys, path = None, None, None, None
     if metric == TRAIL:
         if row is None:
@@ -174,7 +174,7 @@ def read_form(db, rider_id, form, row=None, suggest=False):
         if not form.get('every'):
             keys = [k for k in form.getlist('sports') if favourites.describe(k)]
             if not keys:
-                return 'Pick at least one sport, or every sport.'
+                return 'Select at least one sport, or every sport.'
         sport = trail.group_for(keys)
     if metric == SEGMENTS:
         seg_class = form.get('segClass')
@@ -192,10 +192,10 @@ def read_form(db, rider_id, form, row=None, suggest=False):
         old = {r[0] for r in db.execute('SELECT tokenId FROM ChallengeInvite WHERE challengeId=?', [row['id']])}
         tokens |= (old - can) | (old & joined_tokens(db, row['id']))
     if can and not tokens and metric != TRAIL and not suggest:
-        return 'Pick at least one friend to invite.'
+        return 'Select at least one friend to invite.'
     first, last = _date(form.get('startDate')), _date(form.get('endDate'))
     if (not first or not last) and metric != TRAIL:
-        return 'Pick the first and last day.'
+        return 'Select the first and last day.'
     if first and last and last < first:
         first, last = last, first
     target = None
@@ -205,7 +205,7 @@ def read_form(db, rider_id, form, row=None, suggest=False):
             if row is not None and row['metric'] == metric and row['target'] is not None and target == to_stored(metric, to_typed(metric, row['target'])):
                 target = row['target']                      # left as the form gave it, rounded: a target set in miles isn't changed by a page in km
         except ValueError:
-            return f'Type the target as a number of {unit_label(metric)}, or leave it blank for "the most wins".'
+            return f'Enter the target as a number of {unit_label(metric)}, or leave it blank for "the most wins".'
     if metric == TRAIL:
         default = path[0] if path else (row['name'] if row is not None else 'Trail')
     else:
@@ -254,7 +254,7 @@ def edit_challenge(db, challenge_id, rider_id, form):
     their next complete sync, and one who had joined keeps racing it. Returns an error text, or None. Commits."""
     row = db.execute('SELECT * FROM Challenge WHERE id=? AND mine=1 AND riderId IS ?', [challenge_id, rider_id]).fetchone()
     if row is None:
-        return 'That challenge isn’t one you started.'
+        return 'You did not start that challenge, thus you cannot change it.'
     f = read_form(db, rider_id, form, row)
     if isinstance(f, str):
         return f

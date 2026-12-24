@@ -54,9 +54,9 @@ def keys(db):
 # What a key is tried on when it's saved: one tile over London, and what to look at when it's refused
 _CHECKS = {
     'thunderforest': ('Thunderforest', 'https://tile.thunderforest.com/cycle/10/511/340.png?apikey={key}',
-                      'Copy the API key again from your Thunderforest account.'),
+                      'Copy the API key from your Thunderforest account again.'),
     'os': ('OS Maps', LAYERS['os'][0].format(z=10, x=511, y=340, key='{key}'),
-           'Use the Project API Key, not the Project API Secret, and check that the OS Maps API is in the project.'),
+           'Use the Project API Key, not the Project API Secret. Make sure that the OS Maps API is in the project.'),
 }
 
 
@@ -73,13 +73,13 @@ def check(name, key):
         r = requests.get(url.format(key=quote(key, safe='')), timeout=8, headers={'User-Agent': USER_AGENT})
     except requests.RequestException as e:
         log.warning('Could not check the %s key: %s', who, type(e).__name__)
-        return None, f"{who} could not be reached, so the key hasn't been tested. Press Save again later to test it."
+        return None, f'Headwind could not connect to {who}, thus it did not test the key. To test the key, press Save again later.'
     if r.status_code == 200 and r.headers.get('Content-Type', '').startswith('image/'):
-        return True, f'{who} key works: a test map tile loaded.'
+        return True, f'{who} key works. Headwind loaded a map tile as a test.'
     if r.status_code in (401, 403):
-        return False, f'{who} refused the key. {refused}'
+        return False, f'{who} did not accept the key. {refused}'
     log.warning('Could not check the %s key: it answered %s', who, r.status_code)
-    return None, f"{who} answered with an error ({r.status_code}), so the key hasn't been tested. Press Save again later to test it."
+    return None, f'{who} replied with an error ({r.status_code}), thus Headwind did not test the key. To test the key, press Save again later.'
 
 
 def fetch(db, name, z, x, y):

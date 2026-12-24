@@ -184,7 +184,7 @@ def test_apply_moves_a_ride_with_a_copy_set_aside_and_throws_the_copy_away(db):
     sport_fix.scan(db, api, 1)
     assert [p['parked'] for p in sport_fix.pending(db, 1)] == [1]
     [f] = checks.findings(db, 'garmin_20', 1)
-    assert 'deleted with the change' in f['answers'][0]['confirm']                 # the question says a copy goes with it
+    assert 'deletes that recording when you change the sport' in f['answers'][0]['confirm']                 # the question says a copy goes with it
 
     assert checks.answer(db, 'garmin_20', 1, 'sport', 'use')
     assert db.execute("SELECT sportType FROM Activity").fetchone()[0] == 'HIIT'                 # a sport of its own since Strength, HIIT and Yoga
@@ -198,7 +198,7 @@ def test_changing_one_ride_by_hand_still_asks_to_settle_its_copy_first(db):
     from services import convert
     add_ride(db, 'garmin_21', dist=0.0, day='2024-05-30')
     _park_phone_copy(db, 'garmin_21')
-    with pytest.raises(ValueError, match='set aside'):
+    with pytest.raises(ValueError, match='has a second recording'):
         convert.change_sport(db, 'ride', 'garmin_21', 'Other')
 
 
@@ -244,7 +244,8 @@ def test_workouts_converted_before_the_origin_was_kept_are_matched_up(db):
 
 
 def test_the_review_list_says_what_a_change_does():
-    assert 'would leave your rides' in sport_fix.what_changes('Ride', 'Swim')
-    assert 'would stay a ride' in sport_fix.what_changes('Ride', 'MountainBikeRide')
-    assert 'would join your rides' in sport_fix.what_changes('Other', 'Ride')
-    assert sport_fix.what_changes('Yoga', 'Pilates') == 'Changed to Pilates, it would count as Pilates in your totals and filters instead of Yoga.'
+    assert 'your rides and their totals do not include it' in sport_fix.what_changes('Ride', 'Swim')
+    assert 'it is still a ride' in sport_fix.what_changes('Ride', 'MountainBikeRide')
+    assert 'your rides and their totals include it' in sport_fix.what_changes('Other', 'Ride')
+    assert sport_fix.what_changes('Yoga', 'Pilates') == ('If you change it to Pilates, your totals and filters count it as Pilates, and not as '
+                                                         'Yoga.')

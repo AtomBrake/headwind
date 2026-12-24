@@ -83,7 +83,7 @@ def test_many_are_queued_followed_and_reported(client):
     assert flashes(client)[0].startswith(f'Deleting {N} activities. ')
     p = pill(client)
     assert (p['state'], p['text'], p['pct']) == ('running', f'Deleting {N} activities · 0 / {N}', 0)
-    assert f'Deleting {N} activities: 0 of {N} done.' in client.get('/settings/status').get_data(as_text=True)
+    assert f'Deleting {N} activities: 0 of {N} complete.' in client.get('/settings/status').get_data(as_text=True)
     assert run(client) == 1
     assert left(client) == 0 and client.pushed == [False]               # Home Assistant told once
     p = pill(client)
@@ -133,7 +133,7 @@ def test_one_that_fails_keeps_what_it_did_and_says_where_it_stopped(client, monk
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE id IN ('r0','r1','r2','r3')") == [(0,)]
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE id='r4'") == [(1,)]       # half done: put back
     p = pill(client)
-    assert p['state'] == 'failed' and f'stopped after about 4 of {N}: disk full' in p['text']
+    assert p['state'] == 'failed' and f'stopped after approximately 4 of {N}: disk full' in p['text']
 
 
 def test_a_restart_cuts_one_short_and_the_pill_says_so(client):
@@ -157,7 +157,7 @@ def claim(client):
 def test_a_second_waits_its_turn_and_they_are_made_in_order(client):
     change(client, 'GravelRide')
     change(client, 'MountainBikeRide')
-    assert 'once a change to many activities has finished' in flashes(client)[1]
+    assert 'after a change to many activities' in flashes(client)[1]
     assert claim(client) == bulk_jobs.KIND and claim(client) is None        # never two at once
     label = f'Changing the type of {N} activities'
     assert [p['text'] for p in pills(client)] == [f'{label} · 0 / {N} · 1 more waiting']      # one pill: the header has no room for each
@@ -186,7 +186,7 @@ def test_one_waits_for_the_import_folder(client):
         db = database.get_db()
         held = jobs.hold(db, 'import_folder', also=('import', bulk_jobs.KIND))
     delete(client)
-    assert 'once the import folder has finished' in flashes(client)[0]
+    assert 'after the import folder' in flashes(client)[0]
     assert run(client) == 0 and left(client) == N and pill(client)['text'].endswith('waiting for the import folder')
     with client.application.app_context():
         jobs.finish(database.get_db(), held)
@@ -220,7 +220,7 @@ def test_renames_are_done_at_once_however_many(client):
 
 def test_a_change_that_cannot_be_made_is_refused_before_it_is_queued(client):
     client.post('/activities/bulk', data={'action': 'sport', 'sport': 'Quidditch', 'id': IDS})
-    assert flashes(client)[0].startswith('pick one of') and run(client) == 0
+    assert flashes(client)[0].startswith('select one of') and run(client) == 0
 
 
 def test_the_type_of_every_result_says_what_was_that_already(client):
@@ -229,7 +229,7 @@ def test_the_type_of_every_result_says_what_was_that_already(client):
     client.post('/activities/bulk-sport', data={'sport': 'GravelRide', 'ids': ','.join(IDS), 'back': '/activities'})
     assert run(client) == 1
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE sportType='GravelRide'") == [(N,)]
-    assert pill(client)['text'] == f'✓ Changed the type of {N - 2} activities. 2 were that already.'
+    assert pill(client)['text'] == f'✓ Changed the type of {N - 2} activities. 2 were already correct.'
 
 
 def test_blips_go_in_the_background_too(client):
@@ -251,7 +251,7 @@ def test_the_import_pages_climbs(client):
     assert pill(client)['text'] == f'Keeping what was recorded on {N} activities · 0 / {N}'
     run(client)
     p = pill(client)                                                    # none was waiting
-    assert p['text'] == f'✓ Kept what was recorded on 0 activities. {N} had been answered already.'
+    assert p['text'] == f'✓ Headwind kept the recorded heights on 0 activities. {N} already had an answer.'
 
 
 def test_everything_deleted_in_garmin(client):

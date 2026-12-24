@@ -3,7 +3,7 @@ field again, and this instance's bikes, kit, notes, photos or AI coach mean noth
 of it and every route that changes an activity refuses one of these."""
 
 FRIEND_RIDERS_SQL = 'SELECT riderId FROM Friend WHERE riderId IS NOT NULL'
-REFUSED = "This is a friend's activity: it can only be changed on their instance."
+REFUSED = 'This is the activity of a friend. Only they can change it, on their own Headwind.'
 
 
 def friend_riders(db):

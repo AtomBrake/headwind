@@ -210,7 +210,7 @@ def test_a_garmin_course_list_that_fails_says_so(client, monkeypatch):
     monkeypatch.setattr('routes.saved_routes._garmin_on', lambda: True)
     monkeypatch.setattr('services.garmin._client', refuse)
     r = client.get('/routes/import/garmin/courses')
-    assert r.status_code == 400 and 'sign in again' in r.get_json()['error']
+    assert r.status_code == 400 and 'Sign in again' in r.get_json()['error']
     monkeypatch.setattr('services.garmin._client', down)
     r = client.get('/routes/import/garmin/courses')
     assert r.status_code == 502 and 'Could not reach Garmin' in r.get_json()['error']
@@ -226,4 +226,4 @@ def test_a_garmin_sign_in_that_fails_says_so(app, client, monkeypatch):
     job = client.post('/routes/import/garmin', json={'ids': ['11']}).get_json()['job']
     jobs.run_queued(app)
     st = client.get(f'/routes/import/garmin/{job}').get_json()
-    assert st['state'] == 'failed' and 'sign in again' in st['error']
+    assert st['state'] == 'failed' and 'Sign in again' in st['error']

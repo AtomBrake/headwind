@@ -99,13 +99,14 @@ def link_base(what='where you are'):
     from services import external_url
     url = external_url.get()
     if not url:
-        return None, 'Headwind has no outside address, so nobody away from home could open the link. Set one in Settings → Address and login.'
+        return None, ('Headwind has no outside address, thus a person away from your home cannot open the link. Set one in Settings → Address '
+                      'and login.')
     host = urlsplit(url).hostname
     if _home_only(host):
-        return None, (f'The outside address ({host}) only works at home, so nobody you send the link to could open it. Set the address '
-                      'Headwind is reached on from outside in Settings → Address and login.')
+        return None, (f'The outside address ({host}) works only at your home, thus the person who gets the link cannot open it. In Settings → '
+                      'Address and login, set the address of Headwind from outside.')
     if not url.startswith('https://'):
-        return None, (f'The outside address is not https://, and a link to it would send {what} unencrypted. Set the https address in '
+        return None, (f'The outside address does not start with https://, thus a link sends {what} without encryption. Set the https address in '
                       'Settings → Address and login.')
     return url, None
 
@@ -568,10 +569,9 @@ def link_message(db, share, url):
     what = _what(share)
     rate = 'pace' if sports.rate_style(sport) in ('pace', 'swim') else 'speed'
     after = 'an hour' if AFTER_END_S == 3600 else f'{AFTER_END_S // 60} minutes'
-    text = (f"{name} has started {_with_article(what)} and chose you to follow along. This link shows where {name} is now, the track so "
-            f"far, and the distance, time and {rate}:\n\n{url}\n\n"
-            f"It opens in any browser, with no account to make. It stops working {after} after the {what} ends.\n\n"
-            f"{name} set this up in Headwind, which sent this email, so a reply to it may not reach {name}.\n")
+    text = (f'{name} started {_with_article(what)} and wants you to follow it. This link shows the position of {name} now, the track, and the '
+            f'distance, time and {rate}:\n\n{url}\n\nIt opens in all browsers, and you do not need an account. It stops {after} after the {what} '
+            f'ends.\n\nHeadwind sent this email because {name} set it to do this. If you reply to it, {name} possibly does not get your reply.\n')
     return f"Follow {name}'s {what} live", text, f'{name} via Headwind'
 
 
@@ -585,7 +585,7 @@ def _send_link(job):
     share = db.execute('SELECT * FROM LiveShare WHERE id=?', [sid]).fetchone()
     token = token_of(share) if share and share['revokedAt'] is None and share['expiresAt'] > time.time() else None
     if not token:
-        contacts.fail(db, about(sid), 'The link was stopped before it could be sent.')
+        contacts.fail(db, about(sid), 'The link stopped before Headwind could send it.')
         return
     base, why = link_base()
     if not base:                            # the outside address was changed since the share started
@@ -687,31 +687,30 @@ def safety_message(db, share, args, url):
     'stopped'). url: the live link, or None when it can't be given (stopped, or the outside address changed)."""
     name = first_name(db, share['riderId']) or 'Someone'
     what = _what(share)
-    sign = f"{name} set this up in Headwind, which sent this email, so a reply to it may not reach {name}.\n"
+    sign = f'Headwind sent this email because {name} set it to do this. If you reply to it, {name} possibly does not get your reply.\n'
     kind = args.get('kind')
     if kind == 'alert':
         mins = max(args.get('minutes') or 0, 1)
         battery = (json.loads(share['reading']) if share['reading'] else {}).get('battery')
-        where = (f"This link shows where {name} stopped, and whether they've moved on since:\n\n{url}\n\n" if url else
-                 f"Headwind couldn't put the live link in this email, so it can't show you where {name} is.\n\n")
-        text = (f"{name} has been stopped for {mins} minutes, since {_clock_at(args.get('stopped'))}, away from home, during {_with_article(what)} "
-                f"{name} is sharing live. {name} chose you to hear when that happens.\n\n"
-                f"It may well be nothing: a café, a puncture, a chat. If you're worried, try to reach {name}.\n\n" + where +
-                (f"{name}'s phone battery was at {int(battery)}% at the last reading.\n\n" if battery is not None else '') +
-                f"Headwind will email you again when {name} moves on or the {what} ends.\n\n" + sign)
+        where = (f'This link shows where {name} stopped, and if they moved after that:\n\n{url}\n\n' if url else
+                 f'Headwind could not include the live link in this email, thus it cannot show you the position of {name}.\n\n')
+        text = (f"{name} stopped {mins} minutes ago, at {_clock_at(args.get('stopped'))}, away from home. {name} shares this {what} live, and "
+                'asked Headwind to tell you when this occurs.\n\nThere is possibly no problem: for example a café, a puncture or a conversation. '
+                f'If you are worried, contact {name}.\n\n' + where +
+                (f"The last reading of {name}'s phone battery was {int(battery)}%.\n\n" if battery is not None else '') +
+                f'Headwind will send you an email again when {name} moves or the {what} ends.\n\n' + sign)
         return f"{name} has stopped for {mins} minutes", text, f'{name} via Headwind'
     alerted = _clock_at(args.get('alerted'))
     at = _clock_at(args.get('at'))
     if kind == 'moving':
-        text = (f"{name} is moving again, from where they stopped at {_clock_at(args.get('stopped'))}, so the safety alert sent at {alerted} "
-                f"can be set aside.\n\n" + (f"The live link still shows where {name} is:\n\n{url}\n\n" if url else '') + sign)
+        text = (f"{name} is moving again, from where they stopped at {_clock_at(args.get('stopped'))}. You can ignore the safety alert from "
+                f'{alerted}.\n\n' + (f'The live link still shows the position of {name}:\n\n{url}\n\n' if url else '') + sign)
         return f"{name} is moving again", text, f'{name} via Headwind'
     if kind == 'finished':
-        text = f"{name} finished the {what} at {at}, after the safety alert sent at {alerted}, so it can be set aside.\n\n" + sign
-        return f"{name} has finished the {what}", text, f'{name} via Headwind'
-    text = (f"{name} stopped sharing the {what} live at {at}, after the safety alert sent at {alerted}: {name} did that on the phone or "
-            f"watch, so it can be set aside.\n\n" + sign)
-    return f"{name} has stopped sharing the {what}", text, f'{name} via Headwind'
+        text = f'{name} finished the {what} at {at}. You can ignore the safety alert from {alerted}.\n\n' + sign
+        return f'{name} finished the {what}', text, f'{name} via Headwind'
+    text = (f'{name} stopped the live link of the {what} at {at}, on the phone or watch. You can ignore the safety alert from {alerted}.\n\n' + sign)
+    return f'{name} stopped the live link of the {what}', text, f'{name} via Headwind'
 
 
 @jobs.handler(SAFETY_JOB, quick=True)
@@ -726,10 +725,10 @@ def _send_safety(job):
     share = db.execute('SELECT * FROM LiveShare WHERE id=?', [sid]).fetchone()
     working = share is not None and share['revokedAt'] is None and share['expiresAt'] > time.time()
     if args['kind'] == 'alert' and not working:
-        contacts.fail(db, what, 'The link was stopped before the alert could be sent.')
+        contacts.fail(db, what, 'The link stopped before Headwind could send the alert.')
         return
     if share is None:
-        contacts.fail(db, what, 'The link has gone.')
+        contacts.fail(db, what, 'The link does not exist now.')
         return
     token = token_of(share) if working else None
     base, _ = link_base()

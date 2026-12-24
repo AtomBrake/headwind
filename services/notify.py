@@ -33,16 +33,16 @@ def clean_url(value):
     if not url:
         return ''
     if any(c.isspace() for c in url):
-        raise ValueError('an address has no spaces in it')
+        raise ValueError('an address cannot contain spaces')
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname:
-        raise ValueError('give the whole address, starting https:// (for example https://ntfy.sh/your-topic)')
+        raise ValueError('enter the full address, which starts with https:// (for example https://ntfy.sh/your-topic)')
     if parts.query or parts.fragment:
-        raise ValueError('give the topic\'s address on its own, without anything after a ? or #')
+        raise ValueError('enter only the address of the topic, without a ? or # and the text after it')
     if parts.username or parts.password:
-        raise ValueError('put the access token in its own box, not in the address')
+        raise ValueError('enter the access token in its own box, and not in the address')
     if not parts.path.strip('/'):
-        raise ValueError('the address needs the topic on the end (for example https://ntfy.sh/your-topic)')
+        raise ValueError('the address must end with the topic (for example https://ntfy.sh/your-topic)')
     return url
 
 
@@ -69,16 +69,16 @@ def send(url, token, title, body, click_url=None):
     try:
         r = requests.post(url, data=body.encode('utf-8'), headers=headers, timeout=TIMEOUT_S, allow_redirects=False)
     except requests.Timeout:
-        return f'no answer from {urlsplit(url).hostname} in {TIMEOUT_S} s'
+        return f'no reply from {urlsplit(url).hostname} in {TIMEOUT_S} s'
     except requests.RequestException as e:
-        return f'couldn\'t reach {urlsplit(url).hostname} ({type(e).__name__})'
+        return f'could not connect to {urlsplit(url).hostname} ({type(e).__name__})'
     if r.status_code in (401, 403):
-        return ('the server wants an access token for this topic' if not token else
-                'the server refused the access token (check it, and that it may write to this topic)')
+        return ('this topic needs an access token' if not token else
+                'the server did not accept the access token. Make sure that it is correct and that it can write to this topic')
     if 300 <= r.status_code < 400:
-        return f'the server sent it elsewhere ({r.status_code}): give the address it ends up at'
+        return f'the server sent the message to a different address ({r.status_code}). Enter that address'
     if r.status_code >= 400:
-        return f'the server answered {r.status_code}'
+        return f'the server returned the status {r.status_code}'
     return None
 
 

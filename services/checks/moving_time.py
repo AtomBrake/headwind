@@ -20,13 +20,13 @@ READS = frozenset({'track'})
 WRITES = frozenset({'figures'})
 ANSWER_IDS = ('undo',)
 COLUMNS = ('movingTime',)
-WHAT = "Moving time from the track, in place of the device's, which was far off it"
-WHAT_STRAVA = "Moving time from the track, in place of Strava's, which counted every stop"
-DONE = {'undo': "Back to the moving time recorded, and kept as recorded: it won't be put right again."}
+WHAT = 'Moving time from the track, because the time from the device was very different'
+WHAT_STRAVA = 'Moving time from the track, because the time from Strava included every stop'
+DONE = {'undo': 'The recorded moving time is in use again. Headwind will not correct it again.'}
 
 
 def count_text(n):
-    return f"{n:,} moving time{'' if n == 1 else 's'} far off the track's, taken from the track"
+    return f"{n:,} moving time{'' if n == 1 else 's'} from the track, because the recorded time was very different"
 
 
 def logged(device, track):

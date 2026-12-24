@@ -218,9 +218,9 @@ def test_a_missing_folder_is_said_and_nothing_breaks(app, box):
     assert _run(app, import_folder.Watcher()) == 0
     with app.app_context():
         st = import_folder.status(database.get_db())
-    assert st['error'].startswith("Can't read the folder") and st['lookedAt']
+    assert st['error'].startswith("Headwind cannot read the folder") and st['lookedAt']
     page = _client(app).get('/import').get_data(as_text=True)
-    assert "Can&#39;t read the folder" in page or "Can't read the folder" in page
+    assert "Can&#39;t read the folder" in page or "Headwind cannot read the folder" in page
 
 
 def test_the_folder_is_the_owners_and_the_page_can_look_now(app, box):

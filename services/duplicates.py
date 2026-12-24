@@ -429,11 +429,12 @@ def _whole_beats_fragment(existing, new):
         if no_gps or short:
             mins = max(1, round(_secs(span(part)) / 60))
             what = 'with no GPS track' if no_gps else f'with {round(100 * dp / dw)}% of its distance'
-            reason = (f'Kept the whole activity: the other recording is only a {mins}-minute piece of it, {what} '
-                      '(a phone app or sensor that recorded part of it, or a device that stopped early).')
+            reason = (f'Kept the whole activity: the other recording is only a {mins}-minute piece of it, {what} (from a phone app or sensor '
+                      'that recorded a part of it, or from a device that stopped too early).')
             if _gps_points(whole) == 0 and not no_gps:  # the totals need the whole ride, but the map, profile and segments are on the piece
-                reason += (' This activity has no GPS track and the piece has one: its map, elevation profile and segment efforts are on the '
-                           'other recording. View it, or keep both if you would rather have the track than the right totals.')
+                reason += (' This activity has no GPS track, but the piece has one. Thus the map, elevation profile and segment efforts are on '
+                           'the other recording. You can view that recording. If the track is more important to you than correct totals, keep '
+                           'the two recordings.')
             return whole, part, reason
     return None
 
@@ -446,8 +447,8 @@ def _app_beats_watch(existing, new):
         s = span(app)
         if (_virtual(app) and _virtual(watch) and _gps_points(app) > 0 and _gps_points(watch) == 0
                 and float(app['distance'] or 0) > 0 and s and _secs(s) > 0):
-            return app, watch, ('Kept the Zwift (or other app) recording: it has the route, and the distance the app rode or ran; a watch '
-                                'counts an indoor ride\'s or treadmill run\'s distance its own way.')
+            return app, watch, ('Kept the recording from Zwift (or a different app), because it has the route and the distance from the app. A '
+                                'watch calculates the distance of an indoor ride or a treadmill run in a different way.')
     return None
 
 
@@ -471,8 +472,8 @@ def _real_beats_empty(existing, new):
     """(real, empty, reason) when one of the two recorded nothing (is_empty), else None."""
     for real, empty in ((existing, new), (new, existing)):
         if is_empty(empty) and not is_empty(real):
-            return real, empty, ('Kept the ' + source_label(real) + ' recording: the other has nothing in it (no distance, speed, heart rate, '
-                                 'power or GPS track).')
+            return real, empty, ('Kept the ' + source_label(real) + ' recording: the other recording has no data (no distance, speed, heart '
+                                                                    'rate, power or GPS track).')
     return None
 
 
@@ -636,7 +637,7 @@ def _cropped_wins(db, existing, new):
     if a == b:
         return None
     winner, loser = (existing, new) if a else (new, existing)
-    return winner, loser, 'Kept the ' + source_label(winner) + ' recording (you cropped it here).'
+    return winner, loser, 'Kept the ' + source_label(winner) + ' recording, because you cropped it here.'
 
 
 def resolve(db, new_id):
@@ -656,7 +657,8 @@ def resolve(db, new_id):
         winner, loser, reason = _cropped_wins(db, other, current) or pick_winner(other, current)
         take_start = clock_shift(winner, loser) and not _zone_known(winner) and _zone_known(loser)
         if take_start:
-            reason += ' Its start was out by a time zone or clock mistake: it now has the other recording\'s, whose time zone is known.'
+            reason += (' Its start time was wrong because of the time zone or the clock. It now has the start time of the other recording, which '
+                       'has a known time zone.')
         if not park(db, loser['id'], winner['id'], reason):
             continue
         if take_start:

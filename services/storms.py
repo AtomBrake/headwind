@@ -321,7 +321,7 @@ def read(page_html):
             else:
                 problems.append(f'the days of {name} ("{when}")')
         return storms, problems, p.links
-    raise CheckFailed("the Met Office's page has no table of storm names")
+    raise CheckFailed('the page of the Met Office has no table of storm names')
 
 
 def _fetch(url):
@@ -329,9 +329,9 @@ def _fetch(url):
     try:
         r = requests.get(url, timeout=20, headers={'User-Agent': USER_AGENT})
     except requests.RequestException as e:
-        raise CheckFailed(f"couldn't reach the Met Office ({e.__class__.__name__})") from e
+        raise CheckFailed(f'Headwind could not connect to the Met Office ({e.__class__.__name__})') from e
     if r.status_code != 200:
-        raise CheckFailed(f'the Met Office answered {r.status_code} for {url}')
+        raise CheckFailed(f'the Met Office returned the status {r.status_code} for {url}')
     r.encoding = r.encoding if r.encoding and r.encoding.lower() != 'iso-8859-1' else 'utf-8'
     return r.text
 
@@ -426,7 +426,7 @@ def describe(res, db):
         parts.append(f"{res['claimed']} activit{'y' if res['claimed'] == 1 else 'ies'} on {'its' if len(res['added'] + res['corrected']) == 1 else 'their'} days "
                      'now counted as Storm')
     if res['released']:
-        parts.append(f"{res['released']} no longer on a storm day handed back to the weather lookup")
+        parts.append(f"{res['released']} not on a storm day now, and Headwind gets their weather again")
     if not parts:
         storms = named(db)
         latest = f', the latest {_storms_text([storms[-1]])}' if storms else ''
@@ -463,14 +463,14 @@ def run_check(db, rider_id, fetch=None, today=None):
         res = check(db, rider_id, fetch, today)
     except CheckFailed as e:
         db.rollback()
-        error = f'{str(e)[:1].upper()}{str(e)[1:]}. The list of storms is kept as it was.'
+        error = f'{str(e)[:1].upper()}{str(e)[1:]}. The list of storms did not change.'
     except Exception as e:
         db.rollback()
         log.warning('Named-storm check failed', exc_info=True)
         error = f'The check failed ({e.__class__.__name__}: {str(e)[:200]}).'
     result = describe(res, db) if res else None
     if res and res['problems']:                   # the rest of the page was read: the result says what came of it, the error what didn't
-        error = f"{result} Couldn't read {'; '.join(res['problems'])}."
+        error = f"{result} Headwind could not read {'; '.join(res['problems'])}."
     db.execute('INSERT OR REPLACE INTO StormCheck (id, checkedAt, result, error) VALUES (1, ?, ?, ?)',
                [datetime.now(timezone.utc).isoformat(timespec='seconds'), result, error])
     db.commit()

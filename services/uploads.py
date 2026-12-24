@@ -231,7 +231,7 @@ def _ride(db, rider_id, client_id, source, data, filename, bike_id):
         except OSError:
             pass
     if done.get('errors') or not (done.get('activity') or {}).get('id'):
-        raise Refused('could not parse that recording', 500)
+        raise Refused('Headwind could not read that recording', 500)
     act_id = str(done['activity']['id'])
     if done.get('imported'):                           # recorded on a phone, not a file imported on the web (the list's source filter)
         db.execute(r"UPDATE Activity SET source=? WHERE id=? AND source IS NULL AND id LIKE 'imp\_%' ESCAPE '\'",

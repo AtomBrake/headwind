@@ -199,7 +199,7 @@ def test_a_download_is_kept_with_where_it_came_from_and_resumes(cache, tmp_path,
         dem_tiles.download('N50_00_W004_00')
     assert (cache / 'N50_00_W004_00.part').stat().st_size == 300
     assert dem_tiles.status()['partial'] == 1 and dem_tiles.status()['count'] == 0
-    with pytest.raises(dem_tiles.TileError, match='a moment ago'):     # not hammered again straight away
+    with pytest.raises(dem_tiles.TileError, match='a short time ago'):     # not hammered again straight away
         dem_tiles.download('N50_00_W004_00')
     assert len(host.calls) == 1
 
@@ -460,7 +460,7 @@ def test_a_download_never_leaves_the_disk_short(db, tmp_path, monkeypatch):
     monkeypatch.setattr(dem_tiles.requests, 'get', host.get)
     monkeypatch.setattr(dem_tiles, 'room_needed', lambda: 1 << 30)
     monkeypatch.setattr(dem_tiles, 'free_bytes', lambda: (1 << 30) + dem_tiles.SQUARE_MAX - 1)
-    with pytest.raises(dem_tiles.NoRoom, match='Headwind always leaves 1.0 GB'):
+    with pytest.raises(dem_tiles.NoRoom, match='Headwind always keeps 1.0 GB'):
         dem_tiles.download('N50_00_W004_00')
     assert not host.calls                                               # not even asked for
     with pytest.raises(dem_tiles.NoRoom):
@@ -496,7 +496,7 @@ def test_short_of_room_not_keeping_makes_room_and_gives_up_only_on_what_cant_fit
     assert elevation.backfill_missing(db, 1, pause=0) == (3, 1)
     status = dict(db.execute("SELECT activityId, status FROM ActivityCheck WHERE kind='climb'").fetchall())
     assert status == {'n1': 'open', 'n2': 'open', 'west': 'open', 'cross': 'failed'}
-    assert 'at once' in db.execute("SELECT error FROM ActivityCheck WHERE activityId='cross' AND kind='climb'").fetchone()[0]
+    assert 'enough free space' in db.execute("SELECT error FROM ActivityCheck WHERE activityId='cross' AND kind='climb'").fetchone()[0]
     assert asked(host) == ['N52_00_E001_00', 'N50_00_W004_00']          # N51 never fetched for nothing
     assert dem_tiles.on_disk() == set()
 

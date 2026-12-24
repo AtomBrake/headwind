@@ -50,7 +50,7 @@ def test_only_the_newest_change_to_the_same_figures_can_be_undone(db):
     assert [x['id'] for x in checks.history(db, 'a')] == [kept, later, first]          # newest first
     assert h[later]['can_undo'] and not h[first]['can_undo'] and h[first]['blocked_by'] == 'Something else'
     assert not h[kept]['can_undo'] and not h[kept]['blocked_by']                     # an answer that changed nothing has nothing to undo
-    with pytest.raises(checks.NotWaiting, match='Undo the later change first'):
+    with pytest.raises(checks.NotWaiting, match='First undo the later change'):
         checks.undo(db, 'a', 1, first)
     assert checks.mark_undone(db, 'a', 'climb') == later
     h = {x['id']: x for x in checks.history(db, 'a')}
@@ -96,7 +96,7 @@ def test_the_lists_and_the_dashboard_count_only_what_waits(db):
     assert checks.set_status(db, 'b', 'climb', checks.KEPT, 'keep', only_from=(checks.OPEN,))
     assert not checks.set_status(db, 'b', 'climb', checks.KEPT, 'keep', only_from=(checks.OPEN,))
     assert [(c['kind'], c['n']) for c in checks.counts(db, 1)] == [('climb', 1)]
-    assert checks.counts(db, 1)[0]['text'].startswith('1 activity climbs far from')
+    assert checks.counts(db, 1)[0]['text'].startswith('1 activity has a climb that is very different from')
     assert [r[0] for r in db.execute(f"SELECT id FROM Activity a WHERE {checks.open_sql('a', 'climb')}")] == ['a']
     assert [r[0] for r in db.execute(f"SELECT id FROM Activity a WHERE {checks.status_sql('a', (checks.KEPT,))}")] == ['b']
     with pytest.raises(ValueError):

@@ -54,10 +54,10 @@ def clean(value):
     if not url:
         return ''
     if any(c.isspace() for c in url):
-        raise ValueError('an address has no spaces in it')
+        raise ValueError('an address cannot contain spaces')
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname:
-        raise ValueError('give the whole address, starting https:// (for example https://headwind.example.com)')
+        raise ValueError('enter the full address, which starts with https:// (for example https://headwind.example.com)')
     if parts.query or parts.fragment:
-        raise ValueError('give the address on its own, without anything after a ? or #')
+        raise ValueError('enter only the address, without a ? or # and the text after it')
     return url

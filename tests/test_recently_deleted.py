@@ -314,7 +314,7 @@ def test_a_bunch_is_restored_together(app_client):
         add(db, 'garmin_2', day='2026-10-08')
     assert c.post('/activities/bulk', data={'action': 'delete', 'ids': 'garmin_1,garmin_2', 'back': '/'}).status_code == 302
     page = c.get('/import/deleted').get_data(as_text=True)
-    assert 'id="deleted"' in page and 'picked on an activity list' in page and 'Restore all 2' in page
+    assert 'id="deleted"' in page and 'selected on an activity list' in page and 'Restore all 2' in page
     assert c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1', 'garmin_2']}).status_code == 302
     # in the background, so a big bunch can't outlast the web server's timeout and stop part-way: queued, not done yet
     with a.app_context():

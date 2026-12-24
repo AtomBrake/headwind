@@ -69,7 +69,7 @@ def test_a_challenge_isnt_offered_to_a_token_that_doesnt_share_rides(pair):
 def test_a_challenge_goes_only_to_the_friends_invited(pair):
     tom, alex = pair
     sam = on(tom, lambda d: d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam', ?)", [feed_tokens._hash('for-sam')]).lastrowid)
-    assert start(tom, tokens=[]) == 'Pick at least one friend to invite.'
+    assert start(tom, tokens=[]) == 'Select at least one friend to invite.'
     assert start(tom, tokens=[sam]) is None                              # Sam only
     sync(alex)
     assert board(alex) == []
@@ -136,8 +136,8 @@ def test_a_changed_challenge_reaches_the_friend(pair):
     assert round(row['target']) == round(5000 / 3.28084)                 # feet, as no units are set
     assert board(alex) == [('Autumn climbing', False, [('Alex', 450), ('Tom', 300)])]
 
-    assert edit(tom, metric='segments', segClass='bike') == 'A challenge keeps its kind: a total, a segment race or a trail.'
-    assert edit(alex, cid=cid) == 'That challenge isn’t one you started.'        # only the one who started it changes it
+    assert edit(tom, metric='segments', segClass='bike') == 'You cannot change the type of a challenge: a total, a segment race or a trail.'
+    assert edit(alex, cid=cid) == 'You did not start that challenge, thus you cannot change it.'        # only the one who started it changes it
 
 
 def test_an_edit_keeps_who_has_joined_and_takes_back_the_rest(pair):
@@ -180,7 +180,7 @@ def test_changing_a_challenge_from_its_page(client):
     assert 'The most distance' in cards and 'The most time' not in cards
     r = client.post('/challenges/1/edit', data={'metric': 'distance', 'sport': 'ride', 'startDate': 'soon', 'endDate': '2026-11-15'})
     assert '/challenges/1/edit?' in r.headers['Location'] and 'error=' in r.headers['Location']
-    assert 'Pick the first and last day.' in client.get(r.headers['Location']).get_data(as_text=True)
+    assert 'Select the first and last day.' in client.get(r.headers['Location']).get_data(as_text=True)
     assert client.get('/challenges/99/edit').status_code == 404
 
 

@@ -252,11 +252,11 @@ ${(A.segs || []).length ? `<span><span style="color:#f472b6">━</span> segment<
 
 
 def ride_map():
-    return map_card(N + 'ride_route', 'Last ride route', 'No route recorded for the latest ride yet.', "(A.mi ? ' · ' + A.mi + ' mi' : '')")
+    return map_card(N + 'ride_route', 'Last ride route', 'There is no route for the last ride yet.', "(A.mi ? ' · ' + A.mi + ' mi' : '')")
 
 
 def run_map():
-    return map_card(N + 'run_route', 'Last run route', 'No run recorded yet.', "(A.m ? ' · ' + (A.m / 1609.344).toFixed(1) + ' mi' : '')")
+    return map_card(N + 'run_route', 'Last run route', 'There is no run yet.', "(A.m ? ' · ' + (A.m / 1609.344).toFixed(1) + ' mi' : '')")
 
 
 
@@ -312,7 +312,7 @@ ${r.hr ? `<div style="text-align:center;margin-top:10px;font-size:13px;color:${M
 def run_bests():
     return _run_card(N + 'run_stats', """
 const B = R.bests || [];
-if (!B.length) return head('Best times', '') + `<div style="margin-top:8px;font-size:13px;color:${MUTED}">Best times appear once a run covers 1 km.</div>`;
+if (!B.length) return head('Best times', '') + `<div style="margin-top:8px;font-size:13px;color:${MUTED}">This card shows your best times after you record a run of 1 km or more.</div>`;
 const today = Date.now();
 const rows = B.map(b => { const fresh = (today - new Date(b.date + 'T12:00:00').getTime()) / 864e5 <= 14;
   const gap = b.next ? ` · ${dur(b.next - b.secs)} quicker than next best` : ' · only one run this far so far';
@@ -353,7 +353,7 @@ return head('Recent runs', '') + `<div style="margin-top:4px">${rows}</div>`;"""
 
 
 def view_running():
-    s1 = {'type': 'grid', 'cards': [title('Running', 'Worked out from your recorded runs'), run_hero(), run_map(), run_bests(), segments_card(N + 'run_segments', run=True)]}
+    s1 = {'type': 'grid', 'cards': [title('Running', 'Calculated from your recorded runs'), run_hero(), run_map(), run_bests(), segments_card(N + 'run_segments', run=True)]}
     s2 = {'type': 'grid', 'cards': [heading('Volume', 'mdi:chart-bar'), run_totals(), run_weekly(), run_recent()]}
     return {'title': 'Running', 'path': 'running', 'icon': 'mdi:run-fast', 'type': 'sections', 'max_columns': 3, 'sections': [s1, s2]}
 
@@ -379,7 +379,7 @@ const v = e => s(e), num = e => parseFloat(s(e)), ok = x => !isNaN(x);
 if (!riding) {
   const lr = s('@@LASTRIDE@@'), d = s('@@LASTDATE@@'), mi = num('@@LASTDIST@@');
   return `<div style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:${MUTED}">Live ride</div>
-  <div style="font-size:26px;font-weight:800;margin:6px 0 4px">Not out on a ride</div>
+  <div style="font-size:26px;font-weight:800;margin:6px 0 4px">No ride in progress</div>
   <div style="font-size:13px;color:${MUTED};line-height:1.4;white-space:normal">Start recording in the Headwind app with <b>Share live</b> on and this page fills in: position, speed, distance, shake and tilt, and how far from home you are.</div>
   ${lr && lr !== 'unavailable' && lr !== 'unknown' ? `<div style="margin-top:12px;font-size:13px">Last ride: <b>${lr}</b>${d && d !== 'unknown' ? ' · ' + fdate(d) : ''}${ok(mi) ? ' · ' + mi + ' mi' : ''}</div>` : ''}`;
 }
@@ -404,7 +404,7 @@ def live_map():
 
 def view_live():
     hist = lambda name, ent, color: graph([{'entity': ent, 'name': name, 'color': color}], name + ' · last hour', 1, line_width=2, smoothing=True)
-    s1 = {'type': 'grid', 'cards': [title('Live ride', 'Streamed from the Headwind app while you record'), live_hero(), live_map()]}
+    s1 = {'type': 'grid', 'cards': [title('Live ride', 'Live data from the Headwind app while you record'), live_hero(), live_map()]}
     s2 = {'type': 'grid', 'cards': [heading('Last hour', 'mdi:chart-line'), hist('Speed (mph)', LIVE_IDS['speed'], '#38bdf8'), hist('Roughness (m/s²)', LIVE_IDS['roughness'], '#fbbf24'), hist('Lean (°)', LIVE_IDS['lean'], '#a78bfa')]}
     return {'title': 'Live', 'path': 'live', 'icon': 'mdi:radar', 'type': 'sections', 'max_columns': 3, 'sections': [s1, s2]}
 
@@ -526,7 +526,7 @@ ${{row(dCal, over, 'Stay within ' + f(kGoal) + ' kcal', f(eaten) + ' / ' + f(kGo
 
     PLAN = N + 'plan'
     my_plan = chart_card(PLAN, """
-if (A.status !== 'ok') return panel('My plan', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Fill in your profile in Headwind → Nutrition → Goals → Smart goals.</div>`);
+if (A.status !== 'ok') return panel('My plan', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Complete your profile in Headwind → Nutrition → Goals → Smart goals.</div>`);
 const row = (l, v, sub) => `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-top:1px solid rgba(255,255,255,.08)"><span style="font-size:13px;color:${MUTED}">${l}</span><span style="font-size:14px;font-weight:700">${v}<span style="font-size:11px;font-weight:400;color:${MUTED}">${sub || ''}</span></span></div>`;
 const k = x => Math.round(x).toLocaleString('en-GB');
 const drift = A.plan_goal !== A.saved_goal ? `<div style="white-space:normal;overflow-wrap:break-word;line-height:1.35;font-size:12px;color:#fbbf24;margin-top:8px">Plan currently works out at ${k(A.plan_goal)} — the goal only moves once it is ${A.drift}+ kcal away.</div>` : '';
@@ -549,10 +549,10 @@ return panel('My plan', A.auto ? 'auto-adjusting' : 'manual', null, `
   <div style="font-size:11px;color:${MUTED};margin-top:10px;white-space:normal;line-height:1.35">Training never changes the goal — only your weight does. Exercise is a fixed allowance, so a big week is extra room, not a reason to eat more.</div>`);""")
 
     next_cut = chart_card(PLAN, """
-if (A.status !== 'ok') return panel('Next calorie change', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Needs your profile and a weigh-in.</div>`);
+if (A.status !== 'ok') return panel('Next calorie change', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">This card needs your profile and a weigh-in.</div>`);
 const k = x => Math.round(x).toLocaleString('en-GB');
 const rate = A.rate_lb_wk;
-const pace = rate && rate > 0.05 ? `At your current pace (${rate.toFixed(1)} lb/week)` : `<span style="color:#fbbf24">Not losing over the recent window, so no dates yet</span>`;
+const pace = rate && rate > 0.05 ? `At your current pace (${rate.toFixed(1)} lb/week)` : `<span style="color:#fbbf24">No weight loss in the recent period, thus there are no dates yet</span>`;
 const eta = d => d == null ? '' : d < 1 ? ' · any day' : ' · about ' + (d < 14 ? d + ' days' : Math.round(d / 7) + ' weeks');
 const rows = (A.next_down || []).map((d, i) => `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:9px 12px;margin-top:6px;background:rgba(255,255,255,.06);border-radius:12px">
   <span><b style="font-size:16px">${k(d.goal)}</b> <span style="font-size:12px;color:${MUTED}">kcal</span></span>
@@ -588,19 +588,19 @@ return `
   <div style="text-align:right"><div style="font-size:24px;font-weight:800;line-height:1">${{fmt(kc)}}</div><div style="font-size:11px;color:${{MUTED}}">kcal</div></div>
 </div>`;""", pad=14), 12)})
     empty = {'type': 'conditional', 'conditions': [{'condition': 'numeric_state', 'entity': eaten, 'below': 1}],
-             'card': cols({'type': 'markdown', 'content': '_Nothing logged yet today — open Headwind and add breakfast._'}, 12)}
+             'card': cols({'type': 'markdown', 'content': '_There is no food for today yet. Open Headwind and add your breakfast._'}, 12)}
 
     RC = N + 'reality_check'
     reality = chart_card(RC, """
 if (A.status !== 'ok') {
-  return panel('Reality check', '', null, `<div style="color:${MUTED};font-size:13px;padding:10px 0">Needs about 7 logged days and 5 weigh-ins over that period to judge — ${A.days_logged || 0} days and ${A.weigh_ins || 0} weigh-ins so far. Weigh in a few more times and this fills itself in.</div>`);
+  return panel('Reality check', '', null, `<div style="color:${MUTED};font-size:13px;padding:10px 0">This card needs approximately 7 logged days and 5 weigh-ins in that period. You have ${A.days_logged || 0} days and ${A.weigh_ins || 0} weigh-ins. When you have more weigh-ins, the card shows the result.</div>`);
 }
 const target = A.target_lb_wk, rate = -A.rate_lb_wk;                       // rate > 0 means losing
 const pace = rate / target;
 const verdict = pace > 1.15 ? ['Losing faster than your ' + target + ' lb/week plan', '#34d399']
               : pace >= 0.85 ? ['Right on your ' + target + ' lb/week plan', '#34d399']
               : pace > 0 ? ['Losing, but slower than your ' + target + ' lb/week plan', '#fbbf24']
-              : ['Not losing over this period', '#f87171'];
+              : ['No weight loss in this period', '#f87171'];
 const box = (v, l, c) => `<div style="text-align:center;background:rgba(255,255,255,.06);border-radius:14px;padding:9px 4px">
   <div style="font-size:19px;font-weight:800;color:${c}">${v}</div><div style="font-size:11px;color:${MUTED};margin-top:2px">${l}</div></div>`;
 const diff = A.model_burn ? A.observed_burn - A.model_burn : null;
@@ -656,7 +656,7 @@ return panel('Total sugar · last 3 weeks', fmt(last(su) || 0, 1) + ' g today', 
   chart({labels: tail(A.d, L), series: [{v: su, color: '#f472b6', type: 'bar'}], goal: (A.goal || {}).su || 50, zero: true, dec: 0}));""")
     activity_trend = chart_card(N + 'activity_weekly', """
 const d = A.d || [];
-if (d.length < 2) return panel('Activity trend', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Needs a few weeks of data.</div>`);
+if (d.length < 2) return panel('Activity trend', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">This card needs some weeks of data.</div>`);
 const cur = A.mode === 'rolling' ? d.length : d.length - 1;   // a calendar week still in progress is drawn dim and left out of the averages; the past 7 days are whole
 const roll = v => v.map((_, i) => { if (i >= cur) return null; const w = v.slice(0, i + 1).filter(x => x != null); const t = w.slice(-4); return t.length >= 2 ? t.reduce((a, b) => a + b, 0) / t.length : null; });
 const cmp = v => { const done = v.slice(0, cur).filter(x => x != null); if (done.length < 8) return null;
@@ -718,8 +718,8 @@ return `<div style="text-align:center">
 
     GPJ = N + 'goal_projection'
     goal = chart_card(GPJ, """
-if (A.status === 'no_goal') return panel('Road to goal', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Set a goal weight in Headwind → Nutrition → Goals.</div>`);
-if (A.status === 'need_more_data') return panel('Road to goal', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Needs a few more weigh-ins.</div>`);
+if (A.status === 'no_goal') return panel('Road to goal', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">Enter a goal weight in Headwind → Nutrition → Goals.</div>`);
+if (A.status === 'need_more_data') return panel('Road to goal', '', null, `<div style="color:${MUTED};font-size:13px;padding:8px 0">This card needs some more weigh-ins.</div>`);
 const st = lb => (Math.abs(lb - Math.round(lb)) < 0.05 ? Math.round(lb) : lb.toFixed(1)) + ' lb';
 if (A.status === 'reached') return panel('Road to ' + st(A.goal_lb), '', null, `<div style="font-size:20px;font-weight:800;color:#34d399;padding:10px 0">Goal reached 🎉</div>`);
 const pct = Math.round((A.progress || 0) * 100);
@@ -732,12 +732,12 @@ return panel('Road to ' + st(A.goal_lb), pct + '%', null, `
   <div style="display:flex;justify-content:space-between;font-size:11px;color:${MUTED}"><span>${st(A.start_lb)}</span><span>${st(A.goal_lb)}</span></div>
   ${A.eta_now ? `<div style="margin-top:14px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:${MUTED}">At your current pace (${dl.toFixed(1)} lb/week)</div>
     <div style="font-size:26px;font-weight:800;color:#34d399;margin-top:2px">${eta(A.eta_now)}<span style="font-size:14px;color:${MUTED}"> · ${A.weeks_now} weeks</span></div>
-    <div style="font-size:12px;color:${MUTED};margin-top:4px">If it slows to 70% of that: ${eta(A.eta_slow)} · at your ${A.target_lb_wk} lb/week plan: ${eta(A.eta_plan)}</div>`
-   : `<div style="margin-top:12px;font-size:14px;color:#fbbf24">Not losing over the recent window, so there's no date to project yet.</div>`}
+    <div style="font-size:12px;color:${MUTED};margin-top:4px">If the pace decreases to 70% of that: ${eta(A.eta_slow)} · at your ${A.target_lb_wk} lb/week plan: ${eta(A.eta_plan)}</div>`
+   : `<div style="margin-top:12px;font-size:14px;color:#fbbf24">No weight loss in the recent period, thus there is no date yet.</div>`}
   ${(A.milestones || []).length ? `<div style="margin-top:14px;display:flex;flex-direction:column;gap:6px">${A.milestones.map(m => `
     <div style="display:flex;justify-content:space-between;font-size:13px;padding:6px 10px;background:rgba(255,255,255,.06);border-radius:10px"><span>${m.label}</span><span style="color:${MUTED}">${eta(m.eta)}</span></div>`).join('')}</div>` : ''}
   ${brk}
-  <div style="font-size:11px;color:${MUTED};margin-top:10px;white-space:normal;overflow-wrap:break-word;line-height:1.35">A guide from your recent weigh-ins, not a promise: weight loss rarely stays this fast, and a few days away or a gain will move it.</div>`);""")
+  <div style="font-size:11px;color:${MUTED};margin-top:10px;white-space:normal;overflow-wrap:break-word;line-height:1.35">This is an estimate from your recent weigh-ins. Weight loss usually becomes slower, and some days away or a gain in weight change the date.</div>`);""")
 
     s1 = {'type': 'grid', 'cards': [
         title('Body', "Etekcity scale · last weigh-in {{ relative_time(states.%s.last_changed) }} ago" % w),
@@ -789,7 +789,7 @@ return panel('BMI' + (change != null ? ' · ' + (change > 0 ? '+' : '') + change
 
     s3 = {'type': 'grid', 'cards': [
         heading('Scale readings', 'mdi:heart-pulse'),
-        cols({'type': 'markdown', 'content': '<small>Bio-impedance scales estimate these — trust the direction over time, not the exact number.</small>'}, 12),
+        cols({'type': 'markdown', 'content': '<small>Bio-impedance scales only estimate these figures. Use the trend, and not the exact number.</small>'}, 12),
         tile('Body water', SC + 'body_water_percentage', '%', '#60a5fa', 1, 4),
         tile('Muscle', SC + 'muscle_mass', ' lb', '#fbbf24', 1, 4),
         tile('Fat-free', SC + 'fat_free_weight', ' lb', '#34d399', 1, 4),

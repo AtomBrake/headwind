@@ -78,7 +78,7 @@ def _track_summaries(app):
             if not db.execute('SELECT bestEffortsKmDone FROM Settings WHERE id=1').fetchone()[0] and not best_times_redo.due(db):     # it does the km too
                 task_id = tasks.start(db, 'best_efforts_km', 'Best efforts in kilometres')
                 n = best_efforts.fill_km(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
-                tasks.finish(db, task_id, f"Worked out for {n:,} ride{'' if n == 1 else 's'}: 5 to 160 km, shown when the units are metric")
+                tasks.finish(db, task_id, f"Calculated for {n:,} ride{'' if n == 1 else 's'}: 5 to 160 km, shown when the units are metric")
     except Exception as e:
         log.warning('Best efforts in km: %s', e)
     try:                                        # then which rides and ski days might be uplift days (services/checks/uplift.py): every one
@@ -94,7 +94,7 @@ def _track_summaries(app):
                 db.commit()
                 uplift.fill(db, on_batch=lambda done, total: tasks.progress(db, task_id, done, total))
                 n = db.execute(f"SELECT COUNT(*) FROM Activity a WHERE {checks.open_sql('a', uplift.KIND)}").fetchone()[0]
-                tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} looked at: {n:,} might be uplift days")
+                tasks.finish(db, task_id, f"{todo:,} activit{'y' if todo == 1 else 'ies'} looked at: {n:,} possibly uplift days")
     except Exception as e:
         log.warning('Uplift guesses: %s', e)
     try:                                        # then which activities were done together with a friend (services/together.py): every one
@@ -172,7 +172,8 @@ def _mqtt_heartbeat(app):
                     n = recently_deleted.purge(get_db(), app.config['DATABASE'])
                     if n:
                         tasks.record(get_db(), 'bin_purge', 'Recently deleted',
-                                     f"{n} activit{'y' if n == 1 else 'ies'} deleted more than {recently_deleted.DAYS} days ago deleted for good")
+                                     (f"{n} activit{'y' if n == 1 else 'ies'} that you deleted more than {recently_deleted.DAYS} days ago "
+                                      f"{'is' if n == 1 else 'are'} now permanently deleted"))
                         get_db().commit()
         except Exception as e:
             log.warning('Emptying Recently deleted failed: %s', e)
@@ -230,7 +231,7 @@ def _garmin_heartbeat(app):
                         days, sweep = health_days(s['garminDeviceSync'], dev_sync, s['garminSweepAt'])
                         read = sync_garmin(rider_id, days=days, api=api, strict=True)   # an outage must not count as read
                         if days and not read:                # Recovery, Steps and Nutrition all off (services/garmin.health_reads)
-                            result.append('Health data not read: turned off in Settings')
+                            result.append('Headwind did not read the health data, because it is off in Settings')
                             dev_sync = None                  # not read, so not marked as read: switched on again, it's read then
                         else:
                             result.append(f"Health data synced ({days} day{'s' if days != 1 else ''})" if days else 'No new watch upload')
@@ -635,7 +636,7 @@ def create_app():
                 return None
             wait = _limiter.check(_demo.client_ip(request), cost=(4 if request.method in _demo.WRITE_METHODS else 1))
             if wait:
-                resp = jsonify(error='Too many requests: slow down a little.')
+                resp = jsonify(error='There are too many requests. Wait for some seconds, then try again.')
                 resp.status_code = 429
                 resp.headers['Retry-After'] = str(wait)
                 return resp

@@ -156,7 +156,7 @@ def dated(db, rid, local, utc=None, **kw):
 def test_a_start_after_today_is_flagged(db):
     from datetime import datetime, timedelta, timezone
     dated(db, 'avinox', '2106-02-08T23:46:37')                                    # a clock reset to 1970, wrapped round to 2106
-    assert "starts on 8 Feb 2106, which hasn't happened yet: the device's clock was wrong" in sanity.flag(db, 'avinox')
+    assert 'starts on 8 Feb 2106, which is in the future: the clock of the device was wrong' in sanity.flag(db, 'avinox')
     soon = (datetime.now(timezone.utc) + timedelta(hours=14)).strftime('%Y-%m-%dT%H:%M:%S')
     dated(db, 'kiwi', soon, sport='Run')                                          # New Zealand's evening is still today here
     assert sanity.flag(db, 'kiwi') is None
@@ -252,15 +252,15 @@ def test_a_spike_as_the_gps_settles_is_found_where_it_is_and_can_be_left_out():
     assert sp['kind'] == 'speed' and sp['stream'] == 'velocity_smooth' and sp['fixable']
     assert [(r['i0'], r['i1'], r['t'], r['n']) for r in sp['runs']] == [(1, 2, 1, 2)]     # the 39 km/h is the same spike settling
     assert sp['top_after'] == 4.5 and sp['counted_m'] == 6
-    assert sp['text'] == ("The 102 km/h is 2 readings at the start, 0:01 in; the distance moved only 6 m then, so it's the GPS jumping, "
-                          "not real speed.")
+    assert sp['text'] == ('The 102 km/h is 2 readings at the start, 0:01 in, but the distance changed only 6 m then. Thus this is a GPS error, '
+                          'and not real speed.')
 
 
 def test_a_spike_mid_way_says_how_far_and_how_long_in():
     s = track(n=2000)
     s['velocity_smooth']['data'][1400] = 28.33
     (sp,) = sanity.spikes(act_row(), s, 'metric')
-    assert sp['fixable'] and sp['text'].startswith('The 102 km/h is one reading at 4.2 km, 23:20 in;')
+    assert sp['fixable'] and sp['text'].startswith('The 102 km/h is one reading at 4.2 km, 23:20 in, but')
 
 
 def test_a_walk_that_ends_in_a_car_is_not_a_spike():
@@ -272,14 +272,14 @@ def test_a_walk_that_ends_in_a_car_is_not_a_spike():
         s['distance']['data'][i] = s['distance']['data'][i - 1] + v
     (sp,) = sanity.spikes(act_row('Walk', top=21.1), s, 'metric')
     assert not sp['fixable'] and sp['runs'][0]['i0'] == 575 and sp['runs'][0]['end']    # from where the car set off, to the end
-    assert "that's real movement, faster than anyone on foot, not a GPS spike, so it can't just be left out" in sp['text']
+    assert "This is real movement, faster than anyone on foot, and not a GPS spike. Thus Headwind cannot remove it" in sp['text']
 
 
 def test_minutes_over_the_limit_are_more_than_a_spike():
     s = track()
     s['velocity_smooth']['data'][100:300] = [28.0] * 200
     (sp,) = sanity.spikes(act_row(top=28.0), s, 'metric')
-    assert not sp['fixable'] and 'over 3:20 in all: more than a spike' in sp['text']
+    assert not sp['fixable'] and 'over 3:20 in total. This is more than a spike' in sp['text']
 
 
 def test_a_heart_rate_spike_is_found_and_left_out_below_the_limit():
@@ -291,20 +291,21 @@ def test_a_heart_rate_spike_is_found_and_left_out_below_the_limit():
     assert [g['kind'] for g in got] == ['hr']                                # its top speed is fine
     (sp,) = got
     assert sp['fixable'] and sp['stream'] == 'heartrate' and sp['top_after'] == 182
-    assert sp['text'] == 'The 243 bpm is 4 readings at 2.4 km, 6:36 in, of up to 239 bpm: a strap that lost contact, not a heart.'
+    assert sp['text'] == ('The 243 bpm is 4 readings at 2.4 km, 6:36 in, of up to 239 bpm. The strap lost contact, thus this is not your heart '
+                          'rate.')
 
 
 def test_with_nothing_to_look_in_it_says_so_and_offers_nothing():
     got = sanity.spikes(act_row('Ride', top=60.0, hr_max=260), {}, 'metric')
     assert [(g['kind'], g['fixable']) for g in got] == [('speed', False), ('hr', False)]
-    assert got[0]['text'] == "There's no recorded speed or track to find where the 216 km/h came from, so it can't be left out."
-    assert got[1]['text'] == "There's no recorded heart rate to find where the 260 bpm came from, so it can't be left out."
+    assert got[0]['text'] == 'There is no recorded speed or track that shows where the 216 km/h is from, thus Headwind cannot remove it.'
+    assert got[1]['text'] == 'There is no recorded heart rate that shows where the 260 bpm is from, thus Headwind cannot remove it.'
 
 
 def test_a_device_top_speed_that_is_not_in_the_recording_takes_the_recordings():
     (sp,) = sanity.spikes(act_row(top=28.33), track(), 'metric')
     assert sp['fixable'] and sp['runs'] == [] and sp['top_after'] == 3.0
-    assert sp['text'] == "The recording's own top speed is 11 km/h: the device's 102 km/h isn't in it."
+    assert sp['text'] == "The top speed in the recording is 11 km/h, but the 102 km/h from the device is not in it."
 
 
 def test_a_gps_jump_the_distance_counted_is_not_left_out():

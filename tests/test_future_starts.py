@@ -46,7 +46,7 @@ def test_start_up_flags_what_was_saved_before_the_check(app):
         database.migrate_db()                           # the next start
         db = database.get_db()
         flags = dict(db.execute('SELECT id, flagReason FROM Activity').fetchall())
-        assert 'the device\'s clock was wrong' in flags['imp_avinox'] and flags['ok'] is None
+        assert 'the clock of the device was wrong' in flags['imp_avinox'] and flags['ok'] is None
         note = db.execute("SELECT result FROM TaskLog WHERE task='startup:future_starts'").fetchone()[0]
         assert note.startswith('1 activity starts after today') and 'the real date' in note and '(8 Feb 2106)' in note
 
@@ -61,7 +61,7 @@ def test_the_page_asks_for_the_real_date_and_takes_it(app, client):
     r = client.post(url, data={'input': '2107-01-01T10:00'})
     assert r.status_code == 302 and r.headers['Location'].endswith('/activities/imp_avinox#checksCard')     # said on the page
     with client.session_transaction() as s:
-        assert ('error', "That's in the future too.") in s.pop('_flashes')
+        assert ('error', 'That date is also in the future.') in s.pop('_flashes')
     r = client.post(url, data={'input': '2025-04-21T14:30'})
     assert r.status_code == 302 and r.headers['Location'].split('#')[0].rsplit('/', 1)[1] in ('imp_avinox', 'imp_twin')   # it may meet its copy
     with app.app_context():
@@ -73,7 +73,7 @@ def test_the_page_asks_for_the_real_date_and_takes_it(app, client):
 def test_it_says_friends_wont_see_it_until_its_date_is_fixed(app, client):
     with app.app_context():
         database.migrate_db()
-    note = "Friends you share with won't see it until its date is fixed"
+    note = 'Your friends cannot see it until you correct its date'
     assert note in client.get('/activities/imp_avinox').get_data(as_text=True).replace('&#39;', "'")
     assert "1 activity looks wrong" in client.get('/dashboard').get_data(as_text=True), "and in the dashboard's To check"
     with app.app_context():

@@ -184,8 +184,8 @@ def test_a_target_for_something_no_longer_counted_cant_be_accepted(linked):
     suggest(tom, target='5000')
     edit(alice, metric='distance')
     before = row(alice)
-    assert 'suggested for climbing, and the challenge is on distance now' in waiting(alice)[0][2]
-    assert 'suggested for climbing' in answer(alice)[0]
+    assert 'suggested target is for climbing, but the challenge now counts distance' in waiting(alice)[0][2]
+    assert 'suggested target is for climbing' in answer(alice)[0]
     assert row(alice) == before and len(waiting(alice)) == 1
     edit(alice, metric='climb')
     assert waiting(alice)[0][2] is None
@@ -195,7 +195,7 @@ def test_what_no_longer_fits_together_cant_be_accepted(linked):
     alice, tom, _, _ = linked
     suggest(tom, startDate='2026-10-20')
     edit(alice, endDate='2026-10-10')
-    assert waiting(alice)[0][2] == 'It would end before it starts.'
+    assert waiting(alice)[0][2] == 'The challenge cannot end before it starts.'
 
 
 def test_a_target_left_alone_isnt_a_change_in_other_units(linked):
@@ -207,7 +207,7 @@ def test_a_target_left_alone_isnt_a_change_in_other_units(linked):
     from services import goals
     with tom.app_context():
         typed = goals.to_typed('distance', 160934.4)
-    assert suggest(tom, metric='distance', target=str(typed)) == ('You haven’t changed anything to suggest.', None)
+    assert suggest(tom, metric='distance', target=str(typed)) == ('You did not change anything, thus there is no suggestion to send.', None)
     assert suggest(tom, metric='distance', target=str(typed), endDate='2026-11-07')[0] is None
     assert list(waiting(alice)[0][1]) == ['Last day']
 
@@ -217,7 +217,7 @@ def test_the_page_shown_against_another_challenge_isnt_accepted(linked):
     suggest(tom, endDate='2026-11-07')
     seen = on(alice, lambda d: suggestions.waiting(d, 1)[0]['seen'])
     edit(alice, endDate='2026-11-30')
-    assert 'has changed since' in answer(alice, seen=seen)[0]
+    assert 'changed after you opened' in answer(alice, seen=seen)[0]
     assert row(alice)['endDate'] == '2026-11-30'
 
 
@@ -228,7 +228,7 @@ def test_with_the_starter_offline_the_timed_sync_brings_it(linked, monkeypatch):
     post = peer_http.post_peer
     offline(monkeypatch)
     err, notice = suggest(tom, endDate='2026-11-07')
-    assert err is None and "didn't answer" in notice and mine(tom) == 'unsent' and waiting(alice) == []
+    assert err is None and "did not reply" in notice and mine(tom) == 'unsent' and waiting(alice) == []
     monkeypatch.setattr(peer_http, 'post_peer', post)
     sync(alice, 'Tom')
     assert len(waiting(alice)) == 1
@@ -262,7 +262,7 @@ def test_an_older_headwind_cant_take_it_and_tom_is_told(linked, monkeypatch):
     _, tom, _, _ = linked
     monkeypatch.setattr(peer_http, 'post_peer', lambda *a, **kw: (404, {}))
     err, notice = suggest(tom, endDate='2026-11-07')
-    assert err == "Alice's Headwind is older than suggesting changes to a challenge, so it can't take this one." and notice is None
+    assert err == "Alice's Headwind is too old to get suggestions for a challenge." and notice is None
     assert mine(tom) is None and nudges(tom) == []
 
 
@@ -363,7 +363,7 @@ def test_a_deleted_challenge_leaves_nobody_to_answer(linked):
     sync(tom, 'Alice')
     assert mine(tom) == 'gone'
     assert on(tom, lambda d: suggestions.can_suggest(d, d.execute('SELECT * FROM Challenge').fetchone())) is False
-    assert suggest(tom, endDate='2026-11-09')[0].startswith('Only someone in')
+    assert suggest(tom, endDate='2026-11-09')[0].startswith('You can suggest a change only if')
 
 
 def test_an_ended_challenge_can_still_be_answered(linked):
@@ -501,14 +501,14 @@ def test_a_friend_has_a_limit_a_day(linked):
 
 def test_nothing_changed_or_an_old_page_is_refused_here(linked):
     alice, tom, _, sent = linked
-    assert suggest(tom) == ('You haven’t changed anything to suggest.', None)
+    assert suggest(tom) == ('You did not change anything, thus there is no suggestion to send.', None)
     seen = on(tom, lambda d: suggestions.print_of(suggestions.details(d, d.execute('SELECT * FROM Challenge').fetchone())))
     edit(alice, name='Up and up')
     sync(tom, 'Alice')
     assert suggest(tom, endDate='2026-11-07', seen=seen) == (suggestions.CHANGED, None)
-    assert suggest(alice, endDate='2026-11-07')[0].startswith('Only someone in')          # her own
+    assert suggest(alice, endDate='2026-11-07')[0].startswith('You can suggest a change only if')          # her own
     on(tom, lambda d: d.execute('UPDATE Challenge SET joined=0'))
-    assert suggest(tom, endDate='2026-11-07')[0].startswith('Only someone in')            # not joined
+    assert suggest(tom, endDate='2026-11-07')[0].startswith('You can suggest a change only if')            # not joined
     assert sent == []
 
 
@@ -518,7 +518,7 @@ def test_already_so_when_it_arrives(linked):
     edit(alice, endDate='2026-11-07')
     on(alice, lambda d: d.execute('DELETE FROM Job'))
     err, notice = suggest(tom, endDate='2026-11-07')
-    assert err is None and 'made that change already' in notice and mine(tom) == 'made' and waiting(alice) == []
+    assert err is None and 'already made that change' in notice and mine(tom) == 'made' and waiting(alice) == []
     assert on(alice, lambda d: d.execute('SELECT COUNT(*) FROM Job').fetchone()[0]) == 0        # no news
 
 
@@ -660,7 +660,7 @@ def test_a_race_cant_be_left_with_no_segments_or_another_familys(pair):
     tom, alex = pair
     suggest_race(alex, ['Hill'])
     edit_race(tom, ['Bank'])
-    assert waiting(tom)[0][2] == 'It would leave the race with no segments.' and answer(tom)[0] == waiting(tom)[0][2]
+    assert waiting(tom)[0][2] == 'The race needs at least one segment.' and answer(tom)[0] == waiting(tom)[0][2]
     assert names(tom) == ['Bank']
 
 
@@ -734,7 +734,7 @@ def test_a_trails_sports_and_dates_not_its_line(linked, monkeypatch):
 
 def test_a_challenge_keeps_its_kind(linked):
     alice, tom, _, _ = linked
-    assert suggest(tom, metric='trail', every='1')[0].startswith('A challenge keeps its kind')
+    assert suggest(tom, metric='trail', every='1')[0].startswith('You cannot change the type of a challenge')
     was = good(alice)['was']
     kind = {**was, 'metric': 'trail', 'sports': None}
     assert post(alice, 'a-for-tom', **good(alice, was=kind, now={**kind, 'name': 'x'})) == 400
@@ -775,7 +775,7 @@ def test_a_failed_suggestion_says_why_on_the_form(client, monkeypatch):      # n
     _friends_challenge(client)
     monkeypatch.setattr(peer_http, 'post_peer', lambda *a, **kw: (404, {}))
     r = client.post('/challenges/1/suggest', data={**OCTOBER, 'endDate': '2036-11-07', 'rider': '1'})
-    assert 'older than suggesting changes' in client.get(r.headers['Location']).get_data(as_text=True)
+    assert 'too old to get suggestions' in client.get(r.headers['Location']).get_data(as_text=True)
 
 
 def test_no_button_or_page_for_an_invitation(client):      # noqa: F811
@@ -801,7 +801,7 @@ def test_the_starter_answers_from_the_page(client):      # noqa: F811
     html = client.get(r.headers['Location']).get_data(as_text=True)
     assert 'Changed, as Alice suggested' in html and '7 Nov 2036' in html
     r = client.post('/challenges/suggestions/1/decline', data={'rider': '1'})
-    assert 'That suggestion has gone' in client.get(r.headers['Location']).get_data(as_text=True)
+    assert 'That suggestion does not exist now' in client.get(r.headers['Location']).get_data(as_text=True)
     assert client.post('/challenges/suggestions/1/other', data={'rider': '1'}).status_code == 404
 
 

@@ -217,7 +217,7 @@ def test_a_rate_limit_stops_the_lookups_for_an_hour(db):
     assert sync(api)['imported'] == 3 and len(api.asked) == 1 and on_(db, 1) == road
     api.acts.append(act(4, '2026-03-04'))
     sync(api)
-    assert 'slow down' in gg.recent(db, api, 1) and len(api.asked) == 1
+    assert 'fewer requests' in gg.recent(db, api, 1) and len(api.asked) == 1
     db.execute("UPDATE Settings SET garminGearRetryAt='2020-01-01T00:00:00+00:00'"); db.commit()
     api.fail = {}
     gg.recent(db, api, 1)
@@ -413,7 +413,7 @@ def test_past_activities_wait_for_the_button(db):
     garmin_changes.full(db, api, 1)
     assert on_(db, 1) == d
     api.asked.clear()
-    assert '1 activity put on' in past(db, api)
+    assert '1 activity now has' in past(db, api)
     assert on_(db, 1) == g and [c for c, _ in api.asked] == ['list', 'used']
 
 
@@ -457,7 +457,7 @@ def test_gear_changed_or_taken_off_in_garmin_later(db):
     api.on, api.asked = {1: [uid(2)], 2: []}, []
     res = garmin_changes.run(db, api, 1)
     assert on_(db, 1) == b and on_(db, 2) == a                     # taken off there, kept here
-    assert '1 activity put on the gear' in garmin_changes.describe(res)
+    assert '1 activity now has the gear' in garmin_changes.describe(res)
     assert [c for c, _ in api.asked] == ['list', 'used', 'used']  # not the retired one
     assert db.execute("SELECT COUNT(*) FROM GarminGearUse WHERE activityId='garmin_1'").fetchone()[0] == 1
     assert (gear.bike_stats(db, a)['distance'], gear.bike_stats(db, b)['distance']) == (20000, 20000)
@@ -499,7 +499,7 @@ def test_strava_and_garmin_disagreeing_is_asked(db, kept, aside):
     [c] = merged_gear.conflicts(db, 1)
     assert c['fromGarmin'] and c['other']['name'] == 'G' and not c['fromStrava']
     f = checks.findings(db, kept, 1)[0]
-    assert 'Garmin Connect says G' in f['text']
+    assert 'Garmin Connect has G' in f['text']
     checks.answer(db, kept, 1, 'merged_gear', 'use')
     assert on_(db, kept) == g and gear.bike_stats(db, s)['distance'] == 0
     checks.answer(db, kept, 1, 'merged_gear', 'undo')
@@ -574,7 +574,7 @@ def test_the_switch_the_match_page_and_the_job(client, monkeypatch):
         jobs.HANDLERS['garmin_gear_past'](dict(job, args=json.loads(job['args'])))
         d.execute("UPDATE Job SET state='done'"); d.commit()
     page = text('/gear/garmin')
-    assert '&lt;b&gt;Bike' in page and '<b>Bike' not in page and 'Read 2 pieces of gear' in page and 'Decide later' in page
+    assert '&lt;b&gt;Bike' in page and '<b>Bike' not in page and 'Headwind read 2 pieces of gear' in page and 'Decide later' in page
     assert 'not matched yet' in text('/gear/')
     r = client.post('/gear/garmin', data={'uuid': [uid(1), uid(2)], 'match_0': 'new', 'was_0': 'new:', 'kind_0': 'road', 'match_1': 'later', 'was_1': 'new:'})
     assert 'Added+1+new' in r.headers['Location'] or 'Added%201%20new' in r.headers['Location']

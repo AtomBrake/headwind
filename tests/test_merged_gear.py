@@ -148,7 +148,7 @@ def client(tmp_path, monkeypatch):
 def test_the_ride_page_dashboard_and_gear_page_point_at_the_difference(client):
     ride = client.get('/activities/garmin_1').get_data(as_text=True)
     assert 'id="check-merged_gear"' in ride and 'Use Charles' in ride and 'Amflow is right' in ride
-    assert '1 activity was recorded twice on different gear' in client.get('/dashboard').get_data(as_text=True)
+    assert '1 activity was recorded two times with different gear' in client.get('/dashboard').get_data(as_text=True)
     assert 'check=merged_gear' in client.get('/gear/').get_data(as_text=True)
     page = client.get('/activities?check=merged_gear').get_data(as_text=True)
     assert 'garmin_1' in page and 'data-check="merged_gear" data-answer="use"' in page

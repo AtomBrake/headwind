@@ -15,13 +15,13 @@ READS = frozenset({'track', 'sport'})
 WRITES = frozenset({'figures'})
 ANSWER_IDS = ('undo',)
 COLUMNS = ('distance',)
-WHAT = 'Distance taken from the GPS where the speed sensor made it up'
+WHAT = 'Distance from the GPS where the speed sensor was wrong'
 STREAM_KEY = 'distance'                                  # where the streams keep the device's distance
-DONE = {'undo': "Back to the device's distance, and kept as recorded: it won't be put right again."}
+DONE = {'undo': 'The distance from the device is in use again. Headwind will not correct it again.'}
 
 
 def count_text(n):
-    return f"{n:,} activit{'y' if n == 1 else 'ies'} whose speed sensor made distance up, taken from the GPS there"
+    return f"{n:,} activit{'y' if n == 1 else 'ies'} with distance from the GPS where the speed sensor was wrong"
 
 
 def finding(db, act_id, rider_id, web=False, inputs=False):

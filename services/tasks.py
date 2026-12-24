@@ -153,7 +153,7 @@ def overview(db):
 
     # One-off runs after an update that report how far they've got (progress()): the map summaries, best efforts in km
     for r in db.execute("SELECT label, done, total FROM TaskLog WHERE status='running' AND total IS NOT NULL ORDER BY id"):
-        jobs.append(_card(r['label'], 'running', f"{r['done'] or 0:,} of {r['total']:,} done.",
+        jobs.append(_card(r['label'], 'running', f"{r['done'] or 0:,} of {r['total']:,} complete.",
                           progress=(r['done'] or 0, r['total'])))
 
     # The worker (services/worker.py), which runs everything below: a stopped one leaves queued jobs waiting and timed ones not running
@@ -161,20 +161,20 @@ def overview(db):
     if not _jobs.worker_alive(db):
         waiting = db.execute("SELECT COUNT(*) FROM Job WHERE state='queued'").fetchone()[0]
         jobs.append(_card('Background worker', 'failed',
-                          "Not running, so syncs, checks and other background work wait"
+                          'The background worker does not operate, thus syncs, checks and other background work wait'
                           + (f" ({waiting} job{'s' if waiting != 1 else ''} queued)" if waiting else '')
-                          + '. It starts with Headwind: restart Headwind, and look in the log for why it stopped.'))
+                          + '. It starts with Headwind. Restart Headwind, and look in the log for the cause.'))
 
     # Garmin sync (health data every interval; rides too in 'full' mode)
     g = last(db, 'garmin_sync')
     if not garmin_on:
         jobs.append(_card('Garmin sync', 'off', 'Garmin is not connected (Settings → Garmin).'))
     elif s.get('garminSignInNeeded'):
-        jobs.append(_card('Garmin sync', 'failed', garmin.SIGN_IN_AGAIN + ' Syncs carry on once you have.', s['garminSignInNeeded'],
+        jobs.append(_card('Garmin sync', 'failed', garmin.SIGN_IN_AGAIN + ' Syncs continue after that.', s['garminSignInNeeded'],
                           {'url': settings_pages.path('garmin'), 'label': 'Sign in again'}))
     else:
         state = 'running' if g and g['status'] == 'running' else ('failed' if s.get('garminLastError') else ('done' if s.get('garminLastOk') else 'idle'))
-        detail = (f"Failing ({s.get('garminFailCount') or 1} in a row): {s['garminLastError']}. Retrying within half an hour." if state == 'failed'
+        detail = (f"Failing ({s.get('garminFailCount') or 1} in a row): {s['garminLastError']}. Headwind tries again in half an hour or less." if state == 'failed'
                   else (g or {}).get('result') or 'Health data' + (' and activities' if s.get('garminSyncMode') == 'full' else '') + f", every {_hours(s.get('garminSyncHours'))}.")
         jobs.append(_card('Garmin sync', state, detail, (g or {}).get('finishedAt') or s.get('garminLastOk'),
                           {'url': '/tasks/run/garmin', 'label': 'Sync now'} if state != 'running' else None))
@@ -183,13 +183,13 @@ def overview(db):
         from services import garmin_failures
         gone = garmin_failures.given_up(db)
         if gone:
-            why = {'download': "wouldn't download", 'parse': "its file couldn't be read", 'insert': "couldn't be saved"}
+            why = {'download': 'Headwind could not download it', 'parse': 'Headwind could not read its file', 'insert': 'Headwind could not save it'}
             listed = '; '.join(f"{r['name'] or 'activity ' + r['activityId']} ({r['startDate'] or 'no date'}): {why.get(r['kind'], r['kind'])}"
                                for r in gone[:5])
             more = f' and {len(gone) - 5} more' if len(gone) > 5 else ''
             jobs.append(_card('Garmin activities not imported', 'failed',
-                              f"{len(gone)} activit{'y' if len(gone) == 1 else 'ies'} the sync gave up on: {listed}{more}. "
-                              'Each is tried once more after Headwind is updated.',
+                              f"{len(gone)} activit{'y' if len(gone) == 1 else 'ies'} that the sync could not import: {listed}{more}. Headwind "
+                              'tries each one again after you update Headwind.',
                               gone[0]['lastAt'], {'url': '/tasks/run/garmin-retry', 'label': 'Try again'}))
 
     # Garmin health history and weigh-ins (Settings columns kept by services/garmin.backfill_history / backfill_weigh_ins)
@@ -198,11 +198,11 @@ def overview(db):
         if not garmin_on:
             continue
         if not s.get('garminHistoryFrom'):
-            jobs.append(_card(name, 'idle', 'Waiting for you to choose how much history to fetch (Settings → Garmin).'))
+            jobs.append(_card(name, 'idle', 'Select how much history to get in Settings → Garmin.'))
         elif s.get(done):
             jobs.append(_card(name, 'done', s.get(status) or 'Complete.'))
         elif s.get(retry) and s[retry] > now():
-            jobs.append(_card(name, 'waiting', s.get(status) or 'Waiting to try again.', None, {'url': f'/tasks/run/{key}', 'label': 'Try now'}))
+            jobs.append(_card(name, 'waiting', s.get(status) or 'Headwind will try again later.', None, {'url': f'/tasks/run/{key}', 'label': 'Try now'}))
         else:
             jobs.append(_card(name, 'running', s.get(status) or 'Starting…'))
 
@@ -225,23 +225,24 @@ def overview(db):
             if fails:
                 wait = max(0, int(retry_at - time.time()))
                 jobs.append(_card('Home Assistant (MQTT)', 'waiting' if wait else 'failed',
-                                  f"Can't reach the MQTT broker ({fails} attempt{'s' if fails != 1 else ''})" + (f'; next try in {wait // 60 + 1} min.' if wait else '.')))
+                                  f"Headwind cannot connect to the MQTT broker ({fails} attempt{'s' if fails != 1 else ''})" + (f'; next try in {wait // 60 + 1} min.' if wait else '.')))
             else:
-                jobs.append(_card('Home Assistant (MQTT)', 'done', 'Connected: sensors are published when anything changes, and every 5 minutes.'))
+                jobs.append(_card('Home Assistant (MQTT)', 'done', 'Connected. Headwind sends the sensors when data changes, and every 5 minutes.'))
         except Exception:
             log.debug('MQTT card on Settings → Status and logs failed', exc_info=True)
 
     # The activity type check started on the Activity types page (routes/garmin.py)
     c = last(db, 'sport_check')
     if c:
-        jobs.append(_card('Activity type check', c['status'], c['error'] or c['result'] or 'Asking Garmin for the type of each Garmin ride…',
+        jobs.append(_card('Activity type check', c['status'], c['error'] or c['result'] or ('Headwind is getting the type of each Garmin ride '
+                                                                                            'from Garmin…'),
                           c['finishedAt'], {'url': '/garmin/sports', 'label': 'Open'}))
 
     # New rides analysed by the AI coach as they're imported (services/auto_analyse.py), when that's on
     if s.get('aiAutoAnalyse'):
         a = last(db, 'ai_analysis')
         jobs.append(_card('AI analysis of new rides', a['status'] if a else 'idle',
-                          f"{a['label']}: {a['error'] or a['result'] or 'in progress…'}" if a else 'Waiting for a new ride.',
+                          f"{a['label']}: {a['error'] or a['result'] or 'in progress…'}" if a else 'There are no new rides to analyse.',
                           (a or {}).get('finishedAt'), {'url': '/ai', 'label': 'AI Coach'}))
 
     # Weather for activities that have none, or only the summary line (services/weather.backfill_missing): each sync fills in a few, Fetch now the rest at once
@@ -249,17 +250,17 @@ def overview(db):
         from services import weather
         wx = weather.backfill_state(db)
         if wx['running']:
-            jobs.append(_card('Weather for older activities', 'running', f"{wx['done']:,} fetched, {wx['remaining']:,} to go.",
+            jobs.append(_card('Weather for older activities', 'running', f"{wx['done']:,} complete, {wx['remaining']:,} to go.",
                               progress=(wx['done'], wx['done'] + wx['remaining'])))
         elif not wx['remaining']:
-            jobs.append(_card('Weather for older activities', 'done', 'Every activity with a place to ask about has its weather.', wx['finishedAt']))
+            jobs.append(_card('Weather for older activities', 'done', 'Every activity with a position has its weather.', wx['finishedAt']))
         elif not weather.backfill_offered(wx):
-            jobs.append(_card('Weather for older activities', 'done', f"Open-Meteo had nothing for the {wx['remaining']:,} still without weather.",
+            jobs.append(_card('Weather for older activities', 'done', f"Open-Meteo has no data for the {wx['remaining']:,} without weather.",
                               wx['finishedAt']))
         else:
             jobs.append(_card('Weather for older activities', 'idle',
-                              f"{wx['remaining']:,} activit{'y has' if wx['remaining'] == 1 else 'ies have'} no weather yet, or only its summary line. Each sync fills in a few; "
-                              'this fetches them all.', wx['finishedAt'], {'url': '/tasks/run/weather', 'label': 'Fetch now'}))
+                              f"{wx['remaining']:,} activit{'y has' if wx['remaining'] == 1 else 'ies have'} no weather yet, or only a summary "
+                              'line. Each sync gets the weather for some of them. This job gets all of it.', wx['finishedAt'], {'url': '/tasks/run/weather', 'label': 'Fetch now'}))
     except Exception:
         log.debug('Weather card on Settings → Status and logs failed', exc_info=True)
 
@@ -267,19 +268,20 @@ def overview(db):
     try:
         from services import demo, storms
         st, run = storms.state(db), last(db, 'storm_check')
-        known = f"{st['count']} storms known, the latest {st['latest']}." if st['latest'] else 'No storms known yet.'
+        known = f"Headwind knows {st['count']} storms. The latest is {st['latest']}." if st['latest'] else 'Headwind does not know any storms yet.'
         if demo.enabled():
-            jobs.append(_card('Named storms', 'off', f'{known} The demo never asks the Met Office for new ones.'))
+            jobs.append(_card('Named storms', 'off', f'{known} The demo does not ask the Met Office for new storms.'))
         elif run and run['status'] == 'running':
-            jobs.append(_card('Named storms', 'running', "Reading the Met Office's list…"))
+            jobs.append(_card('Named storms', 'running', 'Headwind is reading the list from the Met Office…'))
         elif st['error']:
-            again = 'The next check is within a day.' if not st['result'] else 'Checked every week.'
+            again = 'The next check is in a day or less.' if not st['result'] else 'Headwind checks this every week.'
             jobs.append(_card('Named storms', 'failed', f"{st['error']} {again}", st['checkedAt'], {'url': '/tasks/run/storms', 'label': 'Check now'}))
         elif st['checkedAt']:
-            jobs.append(_card('Named storms', 'done', f"{st['result']} Checked against the Met Office's list every week.", st['checkedAt'],
+            jobs.append(_card('Named storms', 'done', f"{st['result']} Headwind reads the list from the Met Office every week.", st['checkedAt'],
                               {'url': '/tasks/run/storms', 'label': 'Check now'}))
         else:
-            jobs.append(_card('Named storms', 'idle', f"{known} The Met Office's list is checked every week, the first time a few minutes after Headwind starts.",
+            jobs.append(_card('Named storms', 'idle', (f'{known} Headwind reads the list from the Met Office every week. The first time is some '
+                                                       'minutes after Headwind starts.'),
                               None, {'url': '/tasks/run/storms', 'label': 'Check now'}))
     except Exception:
         log.debug('Named storms card on Settings → Status and logs failed', exc_info=True)
@@ -291,15 +293,16 @@ def overview(db):
         now_ = {'url': '/tasks/run/update', 'label': 'Check now'}
         line = update_check.describe(st)
         if demo.enabled():
-            jobs.append(_card('Update check', 'off', 'The demo never asks GitHub for a newer version.'))
+            jobs.append(_card('Update check', 'off', 'The demo does not ask GitHub for a newer version.'))
         elif st['error']:
-            jobs.append(_card('Update check', 'failed', f"{line} {'Tried again within six hours.' if not st['off'] else ''}".strip(), st['checkedAt'], now_))
+            jobs.append(_card('Update check', 'failed', f"{line} {'Headwind tries again in six hours or less.' if not st['off'] else ''}".strip(), st['checkedAt'], now_))
         elif st['off']:
             jobs.append(_card('Update check', 'off', f"{line} The daily check is off (Settings → Updates).", st['checkedAt'], now_))
         elif st['checkedAt']:
-            jobs.append(_card('Update check', 'done', f"{line} Checked every day against the {st['channel']} channel on GitHub.", st['checkedAt'], now_))
+            jobs.append(_card('Update check', 'done', f"{line} Headwind checks the {st['channel']} channel on GitHub every day.", st['checkedAt'], now_))
         else:
-            jobs.append(_card('Update check', 'idle', 'GitHub is asked for a newer version every day, the first time a few minutes after Headwind starts.',
+            jobs.append(_card('Update check', 'idle', ('Headwind asks GitHub for a newer version every day. The first time is some minutes after '
+                                                       'Headwind starts.'),
                               None, now_))
     except Exception:
         log.debug('Update check card on Settings → Status and logs failed', exc_info=True)
@@ -330,7 +333,7 @@ def overview(db):
         going = [m for m in many if m['state'] in ('running', 'waiting')]
         for m in going + [m for m in many if m not in going][-1:]:
             if m['state'] == 'running':
-                jobs.append(_card('Change to many activities', 'running', f"{m['label']}: {m['done']:,} of {m['total']:,} done.",
+                jobs.append(_card('Change to many activities', 'running', f"{m['label']}: {m['done']:,} of {m['total']:,} complete.",
                                   progress=(m['done'], m['total'])))
             else:
                 jobs.append(_card('Change to many activities', m['state'], f"{m['label']}: {m['text']}." if m['state'] == 'waiting' else m['text'],
@@ -345,11 +348,12 @@ def overview(db):
         if f:
             run = last(db, 'import_folder')
             if f['error']:
-                jobs.append(_card('Auto-import folder', 'failed', f"{f['error']} Headwind keeps looking every minute.", f['lookedAt'],
+                jobs.append(_card('Auto-import folder', 'failed', f"{f['error']} Headwind looks again every minute.", f['lookedAt'],
                                   {'url': '/import#folder', 'label': 'Open'}))
             else:
-                said = f"Last time: {run['result']}." if run else 'Nothing imported from it yet.'
-                jobs.append(_card('Auto-import folder', 'done' if f['lookedAt'] else 'idle', f"Watching {f['path']}. {said}", f['lookedAt'],
+                said = f"Last time: {run['result']}." if run else 'Headwind did not import a file from it yet.'
+                jobs.append(_card('Auto-import folder', 'done' if f['lookedAt'] else 'idle', (f"Headwind looks for new files in {f['path']}. "
+                                                                                              f'{said}'), f['lookedAt'],
                                   {'url': '/import#folder', 'label': 'Open'}))
     except Exception:
         log.debug('Auto-import folder card on Settings → Status and logs failed', exc_info=True)

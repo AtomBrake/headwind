@@ -84,7 +84,7 @@ def send(db, api, route_id):
     cid = _course_id(got)
     if cid is None:
         if not isinstance(got, dict) or not got:
-            raise NotSent('Garmin read the route but sent no course back')
+            raise NotSent('Garmin read the route but did not return a course')
         course = {k: v for k, v in got.items() if k not in ('courseId', 'id')}
         course['courseName'] = row['name']
         if row['sportType'] in _TYPE_PK:

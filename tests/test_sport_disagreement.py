@@ -308,7 +308,7 @@ def client(tmp_path, monkeypatch):
 
 def test_the_activity_page_asks_and_takes_the_other_sport(client):
     page = client.get('/activities/garmin_0').get_data(as_text=True)
-    assert 'id="check-sport"' in page and 'Strava recorded it as E-bike ride; Garmin as Ride.' in page
+    assert 'id="check-sport"' in page and 'Strava recorded it as E-bike ride, and Garmin as Ride.' in page
     assert 'action="/activities/garmin_0/checks/sport/use"' in page and 'Use E-bike ride' in page
     r = client.post('/activities/garmin_0/checks/sport/use')
     assert r.status_code == 302 and '/activities/garmin_0' in r.headers['Location']
@@ -317,9 +317,9 @@ def test_the_activity_page_asks_and_takes_the_other_sport(client):
 
 
 def test_the_dashboard_and_import_page_count_them_and_the_list_answers_them_at_once(client):
-    assert '2 activities may have the wrong sport' in client.get('/dashboard').get_data(as_text=True)
+    assert '2 activities possibly have the wrong sport' in client.get('/dashboard').get_data(as_text=True)
     page = client.get('/import/review').get_data(as_text=True)
-    assert '2 activities may have the wrong sport' in page and 'check=sport' in page
+    assert '2 activities possibly have the wrong sport' in page and 'check=sport' in page
     page = client.get('/activities?check=sport').get_data(as_text=True)
     assert 'data-check="sport" data-answer="use"' in page
     r = client.post('/checks/sport/use', data={'id': ['garmin_0', 'garmin_1'], 'back': '/activities?check=sport'})

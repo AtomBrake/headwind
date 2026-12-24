@@ -169,7 +169,7 @@ def states(db, s):
     say('display', ', '.join(['Metric' if get('units') == 'metric' else 'Imperial', '°' + (get('tempUnit') or 'C'),
                               {'light': 'light', 'dark': 'dark'}.get(get('appearance'), 'light or dark from each device')]))
     off = [f for f in features.stored(whose.rider_id()) if f in features.BY_KEY]
-    say('features', f'{len(off)} switched off' if off else 'Everything on')
+    say('features', f'{len(off)} set to off' if off else 'Everything on')
     pct = get('calorieAdjustPct')
     say('body', f'{pct:g}% off calorie burn' if pct else 'Calorie burn as recorded')
     address = external_url.describe(s)
@@ -180,7 +180,7 @@ def states(db, s):
     if not garmin.connected(s):
         say('garmin', 'Not connected', 'off')
     elif get('garminSignInNeeded'):
-        say('garmin', 'Sign in again: the sync stopped', 'bad')
+        say('garmin', 'Sign in again, because the sync stopped', 'bad')
     elif get('garminLastError'):
         say('garmin', 'The last sync failed', 'bad')
     else:
@@ -197,6 +197,6 @@ def states(db, s):
     say('notifications', ' and '.join(to).capitalize() + ' set up' if to else 'Not set up', 'ok' if to else 'off')
     say('backup', 'Last made' if n['backedUp'] else 'No backup made yet', 'ok' if n['backedUp'] else 'off', n['backedUp'])
     up = update_check.state(db)
-    say('updates', f"{up['latest']} is out: this is {__version__}" if up.get('newer') and up.get('latest') else f'Version {__version__}')
+    say('updates', f"{up['latest']} is available. You have {__version__}" if up.get('newer') and up.get('latest') else f'Version {__version__}')
     say('status', f"{repairs} new start-up repair{'' if repairs == 1 else 's'} to see" if repairs else 'Background work and logs')
     return out

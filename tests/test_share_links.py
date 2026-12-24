@@ -309,7 +309,7 @@ def test_without_an_outside_address_there_is_a_reason_and_still_the_file(tmp_pat
     from services import external_url
     monkeypatch.setattr(external_url, 'get', lambda: 'http://h.example')
     got = app.web.get('/shares/activity/a1').get_json()
-    assert 'would send the route unencrypted' in got['why']
+    assert 'sends the route without encryption' in got['why']
     assert app.web.post('/shares/activity/a1', json={}).status_code == 409
     assert app.web.get('/shares/activity/a1/route.gpx').status_code == 200
 

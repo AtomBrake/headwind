@@ -191,7 +191,7 @@ def test_a_release_that_advises_it_asks_for_the_export_again(app, client, monkey
     _advise(monkeypatch, 'Photos on runs')
     page = client.get('/import').get_data(as_text=True)
     assert 'Import your Strava export again' in page and 'Photos on runs' in page and "Headwind kept the export here" in page
-    assert 'worth importing again' in client.get('/settings/').get_data(as_text=True)          # the notices bar says so on every other page
+    assert 'Import your Strava export again' in client.get('/settings/').get_data(as_text=True)          # the notices bar says so on every other page
     _post(client, '/import/strava-export/1/again', {})
     assert 'Strava export again' not in client.get('/import').get_data(as_text=True)
 

@@ -5,7 +5,7 @@ from services import crop
 KIND = crop.KIND
 READS = frozenset()
 ANSWER_IDS = ()                      # nothing to answer
-DONE = {'undo': 'The whole recording is back.'}
+DONE = {'undo': 'The full recording is back.'}
 
 
 def can_undo(db, act_id, change):
@@ -20,7 +20,7 @@ def undo(db, act_id, rider_id, change):
     r = db.execute('SELECT * FROM ActivityChange WHERE id=? AND activityId=? AND kind=?', [change['id'], act_id, KIND]).fetchone()
     if not r or r['undoneAt'] or friend_rides.friend_of(db, act_id) or \
             not db.execute('SELECT 1 FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone():
-        raise NotWaiting('There is no such change to this activity')
+        raise NotWaiting('This activity does not have that change')
     if not crop.undo(db, act_id, r):
-        raise NotWaiting("That change can't be undone")
+        raise NotWaiting('You cannot undo that change')
     db.commit()

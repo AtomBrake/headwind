@@ -133,23 +133,23 @@ def read_file(db, root, rel, rid):
                 check_zip(zf)
                 names = set(zf.namelist())
                 if 'activities.csv' in names:
-                    return 'failed', 'A Strava export: import it on the Import page, where its options are', None
+                    return 'failed', 'This is a Strava export. Import it on the Import page, which has the options for it', None
                 done = None
                 for ev in _events(import_rides._process_generic_zip(zf, names, rid)):
                     if ev.get('complete'):
                         done = ev
             if done is None:
-                return 'failed', "Couldn't be read", None
+                return 'failed', 'Headwind could not read this file', None
             imported, skipped, changed, errors = (done.get(k) or 0 for k in ('imported', 'skipped', 'changed', 'errors'))
             parts = [f'{imported:,} imported'] if imported else []
             if skipped:
                 parts.append(f'{skipped:,} already here')
             if changed:
-                parts.append(f'{changed:,} differ from what\'s saved (under To review)')
+                parts.append(f'{changed:,} different from the saved activities (see To review)')
             if errors:
-                parts.append(f"{_plural(errors, 'file')} couldn't be read")
+                parts.append(f"{_plural(errors, 'file')} that Headwind could not read")
             if not (imported or skipped or changed):
-                return 'failed', '; '.join(parts) or 'No activity files in it', None
+                return 'failed', '; '.join(parts) or 'There are no activity files in it', None
             return ('imported' if imported else 'skipped'), '; '.join(parts), None
 
         done, error = None, None
@@ -159,19 +159,19 @@ def read_file(db, root, rel, rid):
             if ev.get('complete'):
                 done = ev
         if error or done is None or done.get('errors'):
-            return 'failed', error or "Couldn't be read", None
+            return 'failed', error or 'Headwind could not read this file', None
         act_id = (done.get('activity') or {}).get('id')
         if (done.get('duplicate') or {}).get('parked'):        # the same activity from another device or service: one is kept
             if done.get('imported'):
-                return 'imported', 'Imported; the copy already here was set aside under it', act_id
-            return 'skipped', 'Already here from another source: set aside under it', act_id
+                return 'imported', 'Imported. The old copy is now a second recording of this activity', act_id
+            return 'skipped', 'Already here from a different source, and now a second recording of that activity', act_id
         if done.get('imported'):
             return 'imported', 'Imported', act_id
         if done.get('changed'):
-            return 'skipped', "Already here, but differs from what's saved: under To review", act_id
+            return 'skipped', 'Already here, but different from the saved activity. See To review', act_id
         return 'skipped', 'Already here', act_id
     except zipfile.BadZipFile:
-        return 'failed', 'Not a valid zip file', None
+        return 'failed', 'This is not a valid zip file', None
     except Exception as e:
         log.error('Auto-import folder: %s failed', rel, exc_info=True)
         try:
@@ -228,7 +228,7 @@ class Watcher:
                 sleep(QUICK_S)
             now = look(root)
         except OSError as e:
-            self._looked(db, f"Can't read the folder: {e.strerror or e}")
+            self._looked(db, f'Headwind cannot read the folder: {e.strerror or e}')
             return 0
         ready = sorted((rel for rel, sig in now.items() if self.last.get(rel) == sig), key=lambda r: (now[r][1], r))
         self.last = now
@@ -268,7 +268,7 @@ class Watcher:
             if counts['skipped']:
                 said.append(f"{counts['skipped']:,} already here")
             if counts['failed']:
-                said.append(f"{counts['failed']:,} couldn't be imported (moved to {FAILED_DIR}/)")
+                said.append(f"{counts['failed']:,} not imported (moved to {FAILED_DIR}/)")
             tasks.record(db, 'import_folder', 'Auto-import folder', f"{_plural(n, 'file')}: " + ', '.join(said),
                          status='failed' if counts['failed'] and not (counts['imported'] or counts['skipped']) else 'done')
             db.commit()

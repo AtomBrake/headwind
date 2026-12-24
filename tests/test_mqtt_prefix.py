@@ -199,7 +199,7 @@ def test_a_new_choice_another_headwind_has_gets_an_ending(make, broker):
     c.post('/settings/mqtt', data=_card(broker))
     p = _stored(c)
     assert re.fullmatch(r'headwind_sam_[0-9a-f]{4}', p)
-    assert 'Another Headwind on this broker uses headwind_sam' in _flashes(c) and p in _flashes(c)
+    assert 'A different Headwind on this broker uses headwind_sam' in _flashes(c) and p in _flashes(c)
     assert broker.retained['headwind_sam/instance'] == OTHER.encode(), 'theirs is left alone'
 
 
@@ -218,10 +218,10 @@ def test_a_prefix_in_use_here_is_kept_with_a_warning_and_can_be_taken_over(make,
     broker.retained['bike_tracker/instance'] = OTHER.encode()            # two older Headwinds both on bike_tracker: the other claimed it
     c = make(mqttHost='127.0.0.1', mqttPort=broker.port, mqttPrefix='bike_tracker')
     t = c.post('/settings/test-mqtt', data=_card(broker)).get_json()
-    assert t['ok'] and t['warning'] and 'Another Headwind on this broker publishes under the prefix bike_tracker' in t['message']
+    assert t['ok'] and t['warning'] and 'A different Headwind on this broker also uses the prefix bike_tracker' in t['message']
     r = c.post('/settings/mqtt', data=_card(broker, mqttPrefix='bike_tracker'))
     assert 'prefix_taken=1' in r.headers['Location'] and _stored(c) == 'bike_tracker'
-    assert 'Give one of them another prefix' in _flashes(c)
+    assert 'Give one of them a different prefix' in _flashes(c)
     page = c.get(r.headers['Location']).get_data(as_text=True)
     assert 'name="mqttPrefixTakeOver"' in page
     assert broker.retained['bike_tracker/instance'] == OTHER.encode()

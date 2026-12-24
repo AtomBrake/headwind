@@ -7,7 +7,7 @@ none of these."""
 from services.checks import auto as _auto
 
 KIND = 'zwift_sport'
-LIST_LABEL = "Zwift's made-up worlds made indoor"
+LIST_LABEL = 'Activities in the virtual worlds of Zwift changed to indoor'
 ASK = False
 SHOWN = 94
 VERSION = 1
@@ -15,12 +15,12 @@ READS = frozenset({'sport', 'track'})
 WRITES = frozenset({'sport'})
 ANSWER_IDS = ('undo',)
 COLUMNS = ('sportType',)
-WHAT = "Made an indoor one: it starts in one of Zwift's made-up worlds, out at sea"
-DONE = {'undo': "Back to the sport it had, and kept as recorded: it won't be made an indoor one again."}
+WHAT = 'Changed to an indoor activity, because it starts in a virtual world of Zwift'
+DONE = {'undo': 'The activity has its old sport again. Headwind will not change it to indoor again.'}
 
 
 def count_text(n):
-    return f"{n:,} ride{'' if n == 1 else 's'} or run{'' if n == 1 else 's'} in Zwift's made-up worlds made indoor"
+    return f"{n:,} ride{'' if n == 1 else 's'} or run{'' if n == 1 else 's'} in the virtual worlds of Zwift changed to indoor"
 
 
 def finding(db, act_id, rider_id, web=False, inputs=False):

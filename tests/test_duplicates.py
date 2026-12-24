@@ -233,9 +233,9 @@ def test_a_whole_ride_with_no_track_keeps_the_totals_and_says_where_the_track_is
     piece = _row(id='7583231610', distance=11500.0, elapsedTime=9000, movingTime=2600, streams=_timed_gps(900))
     winner, loser, reason = dup.pick_winner(piece, whole)
     assert winner['id'] == '7583442007' and loser['id'] == '7583231610'
-    assert 'no GPS track and the piece has one' in reason and 'keep both' in reason
+    assert 'no GPS track, but the piece has one' in reason and 'keep the two recordings' in reason
     with_track = _row(id='w', distance=46000.0, elapsedTime=21000, movingTime=10500, streams=_timed_gps(2100))
-    assert 'no GPS track and the piece has one' not in dup.pick_winner(piece, with_track)[2]
+    assert 'no GPS track, but the piece has one' not in dup.pick_winner(piece, with_track)[2]
 
 
 def test_a_manual_strava_row_is_typed_in_by_hand():

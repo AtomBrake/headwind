@@ -23,10 +23,10 @@ _SHOWN = whose.shown('riderId', or_none=True)
 # How an activity was deleted (ActivityDuplicate.reason), as the list says it after "Deleted <when>"
 HOW = {'page': 'on its page',
        'phone': 'in the phone app',
-       'list': 'picked on an activity list',
-       'blips': 'with Delete all blips (under 160 m, or nothing recorded)',
+       'list': 'selected on an activity list',
+       'blips': 'with Delete all blips (under 160 m, or no recorded data)',
        'check': 'from its "looks wrong" question',
-       'garmin': 'here after it was deleted in Garmin'}
+       'garmin': 'here after you deleted it in Garmin'}
 
 
 def put(db, row, how='page'):

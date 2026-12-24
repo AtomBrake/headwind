@@ -112,7 +112,7 @@ def test_a_bulk_action_skips_a_friends_activities_and_says_so(client):
                     follow_redirects=True)
     assert row(client, 'r1')['name'] == 'Renamed'
     assert row(client, 'f1_r1')['name'] == row(client, 'f1_w1')['name'] == 'Morning'
-    assert "2 are friends&#39; activities, changed only on their instance." in r.get_data(as_text=True)
+    assert "2 are the activities of friends. Only the friend can change them" in r.get_data(as_text=True)
     client.post('/activities/bulk', data={'action': 'delete', 'id': ['f1_r1'], 'back': '/dashboard'})
     assert row(client, 'f1_r1')
 

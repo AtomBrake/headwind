@@ -144,12 +144,12 @@ def create(db, kind, target_id, name='', days=None, now=None):
     Commits."""
     now = time.time() if now is None else now
     if days is not None and days not in EXPIRY_DAYS:
-        raise ValueError('Choose one of the times offered.')
+        raise ValueError('Select one of the times in the list.')
     t = target(db, kind, target_id)
     if not t:
         raise ValueError('There is no track here to share.')
     if not shown(db, t):
-        raise ValueError('All of it is inside your privacy zones, so there would be nothing to see.')
+        raise ValueError('All of it is in your privacy zones, thus there is nothing to share.')
     token = PREFIX + secrets.token_urlsafe(24)
     cur = db.execute('INSERT INTO SharedLink (riderId, kind, targetId, name, tokenHash, sealedToken, createdAt, expiresAt) '
                      'VALUES (?,?,?,?,?,?,?,?)', [t['riderId'], kind, str(t['id']), _clean_name(name), live_share._hash(token),

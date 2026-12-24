@@ -95,11 +95,11 @@ def _newest_dev(commit, get):
     runs = _json(get, f'{API}/actions/workflows/docker.yml/runs', branch='dev', status='success', per_page=1).get('workflow_runs') or []
     head = runs[0].get('head_sha') if runs and isinstance(runs[0], dict) else None
     if not head:
-        return {'latest': None, 'url': None, 'newer': False, 'detail': 'No :dev image has been built yet'}
+        return {'latest': None, 'url': None, 'newer': False, 'detail': 'There is no :dev image yet'}
     out = {'latest': head[:7], 'url': f'https://github.com/{RELEASES_REPO}/commit/{head}'}
     if not commit:
         return {**out, 'newer': False,
-                'detail': "This copy doesn't say which commit it was built from, so it can't be compared with the :dev image"}
+                'detail': 'This copy does not contain the name of its commit, thus Headwind cannot compare it with the :dev image'}
     if head.startswith(commit) or commit.startswith(head):
         return {**out, 'newer': False, 'detail': None}
     r = get(f'{API}/compare/{commit}...{head}', timeout=TIMEOUT, headers=HEAD)
@@ -112,7 +112,7 @@ def _newest_dev(commit, get):
         return {**out, 'newer': False, 'detail': None}
     # ahead, or diverged: the dev branch went another way since (a history rewrite); either way the image is one this build isn't
     return {**out, 'newer': True, 'url': cmp.get('html_url') or out['url'],
-            'detail': f"{ahead} change{'' if ahead == 1 else 's'} since yours" if ahead else 'The dev branch has moved on since yours'}
+            'detail': f"{ahead} change{'' if ahead == 1 else 's'} since yours" if ahead else 'The dev branch has newer changes than yours'}
 
 
 def check(chan, get=None, build=None):
@@ -130,10 +130,10 @@ def check(chan, get=None, build=None):
             return {**out, **_newest_dev(b.get('commit'), get)}
         found = _published(get)
     except _NotOnGitHub:
-        return {**out, 'detail': "This build's commit isn't on GitHub, so it can't be compared with the :dev image"}
+        return {**out, 'detail': 'The commit of this build is not on GitHub, thus Headwind cannot compare it with the :dev image'}
     except Exception:
         log.warning('Update check failed', exc_info=True)
-        return {**out, 'error': 'Could not reach GitHub'}
+        return {**out, 'error': 'Headwind could not connect to GitHub'}
     if not found:
         return {**out, 'error': 'No releases found'}
     latest = versions.newest([v for v, _ in found], chan)
@@ -232,11 +232,11 @@ def describe(st):
     if st.get('error'):
         return f"{st['error']}."
     if not st.get('checkedAt'):
-        return 'Not checked yet.'
+        return 'Headwind did not check yet.'
     if st.get('newer'):
         if chan == 'dev':
-            return f"A newer :dev build is out ({st['latest']}{', ' + st['detail'] if st.get('detail') else ''})."
-        return f"Headwind {st['latest']} is out."
+            return f"There is a newer :dev build ({st['latest']}{', ' + st['detail'] if st.get('detail') else ''})."
+        return f"Headwind {st['latest']} is available."
     if st.get('detail'):
         return f"{st['detail']}."
     if chan == 'dev':

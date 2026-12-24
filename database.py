@@ -2099,8 +2099,9 @@ def _step_49(db):
     since = auto.last_change_id(db)
     auto.migrate(db)
     file_climb.migrate(db)
-    auto.notice(db, since, ["A top speed fixed before this has nothing kept of what it was, so it can't be undone; neither moving times nor "
-                            "Zwift's made-up worlds kept what they replaced before, so only those fixed from now on are listed."])
+    auto.notice(db, since, ['You cannot undo the correction of a top speed from before this version, because Headwind did not keep the old '
+                            'value. For moving times and for activities in the virtual worlds of Zwift, the list shows only the corrections from '
+                            'now on.'])
     have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
     if 'sanityAllSportsDone' in have and db.execute('SELECT 1 FROM Settings WHERE id=1 AND COALESCE(sanityAllSportsDone, 0) = 0').fetchone():
         db.execute(f"UPDATE ActivityCheck SET version=0 WHERE kind='{looks_wrong.KIND}'")

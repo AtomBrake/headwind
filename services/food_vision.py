@@ -110,7 +110,8 @@ def extract_foods(images, progress=None):
         try:
             _prepare(raw)
         except Exception as e:
-            raise ValueError('One of the files is too large (over 50 megapixels).' if limits.image_too_large(e) else 'One of the files is not a readable image.')
+            raise ValueError('One of the files is too large. The maximum is 50 megapixels.' if limits.image_too_large(e) else ('Headwind cannot read one '
+                                                                                                                      'of the files as an image.'))
 
     results = [None] * len(images)
     try:
@@ -121,7 +122,7 @@ def extract_foods(images, progress=None):
                 if progress:
                     progress('read', done, len(images))
     except (ValueError, TypeError):
-        raise ValueError('The AI returned something unreadable — try again.')
+        raise ValueError('Headwind could not read the reply from the AI. Try again.')
 
     items, dropped = merge_scrolls([r[0] for r in results])
     cals = [r[1]['calories'] for r in results if r[1].get('calories') is not None]
@@ -217,7 +218,8 @@ def extract_recipes(images, progress=None):
         try:
             _prepare(raw)
         except Exception as e:
-            raise ValueError('One of the files is too large (over 50 megapixels).' if limits.image_too_large(e) else 'One of the files is not a readable image.')
+            raise ValueError('One of the files is too large. The maximum is 50 megapixels.' if limits.image_too_large(e) else ('Headwind cannot read one '
+                                                                                                                      'of the files as an image.'))
     found = {}
     try:
         with ThreadPoolExecutor(max_workers=min(4, len(images))) as pool:
@@ -231,7 +233,7 @@ def extract_recipes(images, progress=None):
                 if progress:
                     progress('read', done, len(images))
     except (ValueError, TypeError):
-        raise ValueError('The AI returned something unreadable — try again.')
+        raise ValueError('Headwind could not read the reply from the AI. Try again.')
     return {'recipes': [v[1] for v in found.values()]}
 
 
@@ -323,7 +325,7 @@ def estimate_meal(images=(), hint=None):
     images = list(images or [])[:MAX_MEAL_PHOTOS]
     hint = (hint or '').strip()
     if not images and not hint:
-        raise ValueError('Take a photo, or say what you had.')
+        raise ValueError('Take a photo, or describe what you had.')
     chat = get_chat()
     if chat is None:
         raise ValueError(missing_key_message('to estimate meals'))
@@ -332,7 +334,8 @@ def estimate_meal(images=(), hint=None):
         try:
             parts.append(_prepare(raw))
         except Exception as e:
-            raise ValueError('That picture is too large (over 50 megapixels).' if limits.image_too_large(e) else 'That file is not a readable image.')
+            raise ValueError('That picture is too large. The maximum is 50 megapixels.' if limits.image_too_large(e) else ('Headwind cannot read that '
+                                                                                                                  'file as an image.'))
     if images:
         text = MEAL_PROMPT + (f"\n\nThe person adds this note about the meal: {hint[:600]}" if hint else '')
     else:
@@ -341,12 +344,12 @@ def estimate_meal(images=(), hint=None):
     try:
         d = json.loads(reply)
     except (ValueError, TypeError):
-        raise ValueError('The AI returned something unreadable — try again.')
+        raise ValueError('Headwind could not read the reply from the AI. Try again.')
 
     items = [i for i in (_meal_item(it) for it in d.get('items') or [] if isinstance(it, dict)) if i]
     if not items:
-        raise ValueError("I couldn't see any food or drink in that photo — try a closer, brighter shot." if images else
-                         "I couldn't tell what that was — say what you ate or drank, and roughly how much.")
+        raise ValueError('The AI did not find food or drink in that photo. Take a photo that is nearer and brighter.' if images else
+                         'The AI did not understand the description. Describe what you ate or drank, and the approximate quantity.')
     totals = {k: round(sum(i[k] for i in items), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre')}
     for k, dp in (('sugar', 1), ('sat_fat', 1), ('salt', 2)):
         given = [i[k] for i in items if i[k] is not None]

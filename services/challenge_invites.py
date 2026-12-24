@@ -63,8 +63,8 @@ DECLINE_JOB = 'challenge_invite_decline'
 _RID = re.compile(r'^[0-9a-f]{16,40}$')
 _KEY = re.compile(r'^[0-9a-f]{32}$')
 _NOW = "strftime('%Y-%m-%d %H:%M:%f', 'now')"       # to the millisecond, to compare with when a sync began (forget_missing)
-GONE = 'That invitation no longer stands: it was taken back, the friend who sent it has left the challenge, or the challenge has gone.'
-ENDED = 'The challenge has ended.'
+GONE = 'That invitation is not valid now. The friend withdrew it or left the challenge, or the challenge does not exist now.'
+ENDED = 'The challenge is complete.'
 
 
 def ensure_schema(db):
@@ -119,7 +119,7 @@ def _ask(friend, payload, old, timeout=15):
     """POST to a friend's Headwind: (its answer or None, an error text or None, whether it couldn't be reached). old: the error for one from
     before this."""
     from services.peer_http import post_peer
-    off = f"{friend['name']}'s Headwind didn't answer. Try again later."
+    off = f"{friend['name']}'s Headwind did not reply. Try again later."
     try:
         status, answer = post_peer(friend['url'].rstrip('/') + PATH, {'User-Agent': 'Headwind/1.0', 'X-Feed-Token': friend['token'] or ''}, payload,
                                    timeout=timeout)
@@ -181,19 +181,19 @@ def invite(db, challenge_id, rider_id, friend_ids):
     from services import privacy_zones, segment_race
     c = db.execute('SELECT * FROM Challenge WHERE id=? AND riderId IS ?', [challenge_id, rider_id]).fetchone()
     if c is None or not can_invite(db, c):
-        return 'You can invite friends to a challenge you’re in, while it’s on, if the friend who started it allows it.', None
+        return 'You can invite friends to a challenge that you are in, until it ends, if the friend who started it permits this.', None
     via = db.execute('SELECT * FROM Friend WHERE id=?', [c['viaFriendId']]).fetchone()
     if not nudge.holding(db, [r[0] for r in db.execute('SELECT id FROM FeedToken WHERE friendId=? AND shareActivities=1', [via['id']])]):
-        return (f"{via['name']}'s Headwind doesn't read your activities, as far as yours knows, so a friend's answer couldn't reach them. Give them a "
-                "code that shares activities on the Friends page, or sync with them there and try again."), None
+        return (f"{via['name']}'s Headwind possibly does not read your activities, thus it cannot get the answer of a friend. On the Friends "
+                'page, give them a code that shares activities, or sync with them. Then try again.'), None
     if c['metric'] == 'segments' and not segment_race.line_segments(db, c['id'], privacy_zones.hider(db, rider_id)):
-        return 'All of the race’s segments start or end in your privacy zones, so your Headwind can’t send it to a friend.', None
+        return 'All the segments of the race start or end in your privacy zones, thus your Headwind cannot send the race to a friend.', None
     picked = [f for f in _candidates(db, c) if f['id'] in friend_ids]
     if not picked:
-        return 'Pick at least one friend to invite.', None
+        return 'Select at least one friend to invite.', None
 
     def check(f):
-        return _ask(f, {'action': 'check'}, f"{f['name']}'s Headwind is older than invitations from a friend in a challenge, so it can't show one.", 8)
+        return _ask(f, {'action': 'check'}, f"{f['name']}'s Headwind is too old to show an invitation from a friend in a challenge.", 8)
     with ThreadPoolExecutor(max_workers=min(8, len(picked))) as pool:
         answers = list(pool.map(check, picked))
     errors, sent, later = [], [], []
@@ -207,7 +207,7 @@ def invite(db, challenge_id, rider_id, friend_ids):
                              VALUES (?,'out',?,?,?,'unsent',{_NOW})""", [rid, c['id'], f['id'], f['name']]).lastrowid
         db.commit()
         answer, err, _ = _ask(via, {'action': 'invite', 'rid': rid, 'uid': c['uid'], 'name': f['name']},
-                              f"{via['name']}'s Headwind is older than friends inviting others, so it can't take the invitation.")
+                              f"{via['name']}'s Headwind is too old to accept an invitation from you for a different friend.")
         if err:
             db.execute('DELETE FROM ChallengeInvitation WHERE id=?', [iid])
             db.commit()
@@ -220,9 +220,10 @@ def invite(db, challenge_id, rider_id, friend_ids):
     log.info('Challenge invitations: invited %d of %d friends to "%s"', len(sent) + len(later), len(picked), c['name'])
     notice = []
     if sent:
-        notice.append(f"Invited {_and(sent)}. They'll see it within seconds, or after their next timed sync.")
+        notice.append(f'Invited {_and(sent)}. They see the invitation in some seconds, or after their next automatic sync.')
     if later:
-        notice.append(f"Invited {_and(later)}, whose Headwind didn't answer just now: they'll see it when it next syncs with yours, if it's new enough.")
+        notice.append((f'Invited {_and(later)}, but their Headwind did not reply. They see the invitation after its next sync with yours, if '
+                       'their version is new enough.'))
     return ' '.join(dict.fromkeys(errors)) or None, ' '.join(notice) or None
 
 
@@ -235,9 +236,9 @@ def take_back(db, invitation_id, rider_id):
     r = db.execute("""SELECT i.*, c.viaFriendId FROM ChallengeInvitation i JOIN Challenge c ON c.id = i.challengeId
                       WHERE i.id=? AND i.kind='out' AND i.status='open' AND c.riderId IS ?""", [invitation_id, rider_id]).fetchone()
     if not r:
-        return 'That invitation has gone already.'
+        return 'That invitation does not exist now.'
     if db.execute("SELECT 1 FROM ConnectRequest WHERE kind='relay' AND joining=1 AND invite=?", [r['rid']]).fetchone():
-        return f"{r['name']} has said yes already."
+        return f"{r['name']} already accepted."
     db.execute('DELETE FROM ChallengeInvitation WHERE id=?', [invitation_id])
     nudge.send(db, [r['friendId'], r['viaFriendId']])
     db.commit()
@@ -259,10 +260,10 @@ def _accept(db, token_row, payload):
         return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
     db.execute("DELETE FROM ConnectRequest WHERE kind='relay' AND joining=1 AND invite=?", [rid])          # sent again: our answer didn't arrive
     if db.execute("SELECT COUNT(*) FROM ConnectRequest WHERE kind='relay' AND fromTokenId=?", [token_row['id']]).fetchone()[0] >= connect.MAX_RELAYS:
-        return 429, {'error': f'{connect.MAX_RELAYS} requests are waiting already: withdraw one, or wait for an answer.'}
+        return 429, {'error': f'{connect.MAX_RELAYS} requests already wait for an answer. Withdraw one, or wait for an answer.'}
     if not db.execute(f"""INSERT OR IGNORE INTO ConnectRequest (rid, kind, challengeId, name, fromTokenId, shareCode, joining, invite, createdAt)
                           VALUES (?,'relay',?,?,?,?,1,?,{_NOW})""", [request, o['challengeId'], o['name'], token_row['id'], vault.seal(code), rid]).rowcount:
-        return 400, {'error': 'That request was sent before.'}
+        return 400, {'error': 'You already sent that request.'}
     nudge.send(db, [o['viaFriendId']])                  # what they pressed there: the starter's Headwind fetches it from our feed now
     log.info('Challenge invitations: passing on %s\'s request to join', o['name'])
     return 200, {'ok': True}
@@ -282,22 +283,23 @@ def _vouch(db, token_row, payload):
     from services import challenges
     c, friend_id = challenges.member_by_code(db, token_row, payload.get('uid'))
     if not c:
-        return 404, {'error': "The Headwind it was started on doesn't know yet that you're in this challenge. If you've just joined, try again in a minute."}
+        return 404, {'error': ('The Headwind of the friend who started the challenge does not know yet that you are in it. If you joined a short '
+                               'time ago, try again in a minute.')}
     name = _name(payload.get('name'))
     if not name:
         return 400, {'error': 'No name.'}
     if not c['friendsInvite']:
-        return 403, {'error': 'The friend who started the challenge doesn’t let the others invite to it now.'}
+        return 403, {'error': 'The friend who started the challenge does not permit other athletes to invite friends now.'}
     if ended(c):
         return 409, {'error': ENDED}
     if db.execute("SELECT COUNT(*) FROM ChallengeInvitation WHERE kind='vouched' AND status='open' AND friendId=?", [friend_id]).fetchone()[0] >= MAX_OPEN:
-        return 429, {'error': f'{MAX_OPEN} of your invitations are waiting for an answer already: take one back, or wait.'}
+        return 429, {'error': f'{MAX_OPEN} of your invitations already wait for an answer. Withdraw one, or wait.'}
     if _places(db, c['id']) >= challenges.MAX_PEOPLE:
-        return 409, {'error': f'The challenge is full: {challenges.MAX_PEOPLE} people are in it or invited.'}
+        return 409, {'error': f'The challenge is full: {challenges.MAX_PEOPLE} people are in it or have an invitation.'}
     by = db.execute('SELECT COALESCE(r.name, f.name) FROM Friend f LEFT JOIN Rider r ON r.id = f.riderId WHERE f.id=?', [friend_id]).fetchone()[0]
     if not db.execute(f"""INSERT OR IGNORE INTO ChallengeInvitation (rid, kind, challengeId, friendId, name, byName, status, createdAt)
                           VALUES (?,'vouched',?,?,?,?,'open',{_NOW})""", [payload['rid'], c['id'], friend_id, name, by]).rowcount:
-        return 409, {'error': 'That invitation was sent before.'}
+        return 409, {'error': 'You already sent that invitation.'}
     log.info('Challenge invitations: %s invited someone to "%s"', by, c['name'])
     return 200, {'ok': True, 'keys': _keys(db, payload['rid'])}
 
@@ -503,9 +505,9 @@ def accept(db, challenge_id, rider_id, my_url):
     rows, request = (_held(db, challenge_id), _request(db, challenge_id)) if c else ([], None)
     name = (c['creatorName'] if c else None) or 'the person who started it'
     if request and request['status'] == 'asked':
-        return f'You’ve said yes already: {name} has yet to answer.', None
+        return f'You already accepted. {name} did not answer yet.', None
     if request and request['status'] == 'declined':
-        return f'{name} said no to linking, so you can’t join this one.', None
+        return f'{name} did not accept the link, thus you cannot join this challenge.', None
     if not rows:
         return GONE, None
     if ended(c):
@@ -515,18 +517,18 @@ def accept(db, challenge_id, rider_id, my_url):
         starter = _starter(db, r)
         if starter:
             _, err, _ = _ask(starter, {'action': 'join', 'rid': r['rid'], 'uid': c['uid']},
-                             f"{starter['name']}'s Headwind is older than friends inviting others, so it can't let you in.")
+                             f"{starter['name']}'s Headwind is too old to accept a person that a different friend invited.")
             if not err:
                 _in(db, challenge_id, starter['id'])
                 from routes.friends import start_sync
                 start_sync(starter['id'], starter['name'])      # their line, with who is in it and any change
-                return None, f"You're in {c['name']}."
+                return None, f"You are now in {c['name']}."
             continue
         token, token_id = feed_tokens.create(name, connect.SHARES, pending=True)       # committed: no write lock held while theirs answers
         rid = secrets.token_hex(12)
         inviter = {'name': r['label'], 'url': r['url'], 'token': r['token']}
         _, err, _ = _ask(inviter, {'action': 'accept', 'rid': r['rid'], 'uid': c['uid'], 'request': rid, 'code': feed_tokens.share_code(my_url, token)},
-                         f"{r['by']}'s Headwind is older than friends inviting others, so it can't pass your answer on.")
+                         f"{r['by']}'s Headwind is too old to send your answer to the friend who started the challenge.")
         if err:
             feed_tokens.discard(db, token_id)
             db.commit()
@@ -536,7 +538,7 @@ def accept(db, challenge_id, rider_id, my_url):
                        VALUES (?,'out',?,?,?,?,1,?,{_NOW})""", [rid, challenge_id, name, r['friendId'], token_id, r['rid']])
         db.commit()
         log.info('Challenge invitations: asked to link with the starter of "%s", through %s', c['name'], r['label'])
-        return None, f"Asked {name} to link, through {r['by']}. You're in {c['name']} once {name} says yes."
+        return None, f"Headwind asked {name} to link with you, through {r['by']}. When {name} accepts, you are in {c['name']}."
     return err, None
 
 
@@ -605,8 +607,8 @@ def _news_job(job):
     if not a or not a['by']:
         return
     goal_news._send(f"{_and(a['by'])} invites you to {c['name']}", f"{a['starter']} started it." if a['linked'] else
-                    f"{a['starter']} started it, and you aren't linked with them. Accepting also asks {a['starter']} to link with you, which shares your "
-                    f"activities and segments with each other.", '/challenges', c['riderId'], 'challenge')
+                    f"{a['starter']} started it, and you are not linked with them. If you accept, Headwind also asks {a['starter']} to link with "
+                    'you. The link shares your activities and segments with each other.', '/challenges', c['riderId'], 'challenge')
 
 
 @jobs.handler(JOIN_NEWS_JOB, quick=True)
@@ -618,8 +620,9 @@ def _join_news_job(job):
     r = next((r for r in connect.waiting(db) if r['id'] == job['args']['request']), None)
     c = db.execute('SELECT riderId FROM Challenge WHERE id=?', [r['challengeId']]).fetchone() if r else None
     if c and 'challenges' not in features.off(c['riderId']):
-        goal_news._send(f"{r['name']} would like to join {r['challenge']}", f"{r['via'] or 'A friend'} invited them. You aren't linked: saying yes links "
-                        'your Headwinds, which shares your activities and segments with each other.', '/challenges', c['riderId'], 'challenge')
+        goal_news._send(f"{r['name']} wants to join {r['challenge']}", f"{r['via'] or 'A friend'} invited them. You are not linked. If you "
+                                                                            'accept, Headwind links your two Headwinds, and this shares your '
+                                                                            'activities and segments with each other.', '/challenges', c['riderId'], 'challenge')
 
 
 # ── Between Headwinds ──
@@ -634,7 +637,7 @@ def receive(db, token_row, payload):
     if not isinstance(payload.get('rid'), str) or not _RID.match(payload['rid']):
         return 400, {'error': 'No invitation id.'}
     if not token_row['shareActivities'] or token_row['paused']:
-        return 403, {'error': 'Your code there no longer shares activities, so it has no challenges.'}
+        return 403, {'error': 'Your code there does not share activities now, thus it has no challenges.'}
     out = act(db, token_row, payload)
     db.commit()
     return out

@@ -129,8 +129,8 @@ def test_a_code_links_and_the_token_is_never_in_it(net):
 def test_a_used_code_is_useless_to_anyone_else(net):
     code = code_for(net.alice)['code']
     assert add(net.sam, code) is None
-    assert 'has been used' in add(net.eve, code) and friends_of(net.eve) == []
-    assert 'has been used' in net.eve.test_client().post('/friends/probe', json={'code': code}).get_json()['error']
+    assert 'already used' in add(net.eve, code) and friends_of(net.eve) == []
+    assert 'already used' in net.eve.test_client().post('/friends/probe', json={'code': code}).get_json()['error']
     assert net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']}).status_code == 200
 
 
@@ -139,8 +139,8 @@ def test_a_code_runs_out(net):
     age(net.alice, 899)
     assert net.sam.test_client().post('/friends/probe', json={'code': code}).get_json()['riders']
     age(net.alice, 2)
-    assert 'run out' in net.sam.test_client().post('/friends/probe', json={'code': code}).get_json()['error']
-    assert 'run out' in add(net.sam, code) and friends_of(net.sam) == []
+    assert 'expired' in net.sam.test_client().post('/friends/probe', json={'code': code}).get_json()['error']
+    assert 'expired' in add(net.sam, code) and friends_of(net.sam) == []
 
 
 def test_wrong_used_expired_and_revoked_get_one_answer(net):
@@ -205,16 +205,16 @@ def test_one_lost_reply_is_asked_again_by_itself(net):
 def test_after_lost_replies_the_same_headwind_can_try_again_and_nobody_else(net):
     code = code_for(net.alice)['code']
     net.lose = 2
-    assert "didn't answer" in add(net.sam, code) and friends_of(net.sam) == []
+    assert "did not reply" in add(net.sam, code) and friends_of(net.sam) == []
     assert rows(net.alice, 'SELECT inviteUsedAt FROM FeedToken')[0]['inviteUsedAt']                     # used up over there
-    assert 'has been used' in add(net.eve, code)
+    assert 'already used' in add(net.eve, code)
     age(net.alice, 3600)                                                                                # the 15 minutes are long over
     assert net.sam.test_client().post('/friends/probe', json={'code': code}).get_json()['riders'][0]['name'] == 'Alice'
     assert add(net.sam, code) is None
     assert net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']}).status_code == 200
     assert add(net.sam, code) is None and len(friends_of(net.sam)) == 1                                 # a second press adds no second friend
     age(net.alice, friend_codes.RETRY_S + 1, 'inviteUsedAt')
-    assert 'has been used' in add(net.sam, code)                                                        # and not for ever
+    assert 'already used' in add(net.sam, code)                                                        # and not for ever
 
 
 def test_a_code_made_up_with_someone_elses_invite_cant_collect_the_claim(net):
@@ -231,7 +231,7 @@ def test_a_new_code_replaces_one_never_read_with(net):
     page = net.alice.test_client().get
     new = net.alice.test_client().post(f"/friends/tokens/{old['id']}/code").get_json()
     assert new['id'] == old['id'] and new['code'] != old['code'] and new['expires_in'] == 900
-    assert 'has been used' in add(net.eve, old['code'])
+    assert 'already used' in add(net.eve, old['code'])
     assert add(net.sam, new['code']) is None
     assert rows(net.alice, 'SELECT name, shareFoods, pending FROM FeedToken') == [{'name': 'Sam', 'shareFoods': 0, 'pending': 0}]
     page('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']})                      # now they read with it
@@ -291,7 +291,7 @@ def test_for_an_older_headwind_a_token_is_made_only_when_asked_for(net):
     got = net.alice.test_client().post(f"/friends/tokens/{made['id']}/plain").get_json()
     assert got['url'] == 'https://alice.example'
     assert net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': got['token']}).get_json()[0]['name'] == 'Alice'
-    assert 'has been used' in add(net.sam, made['code'])
+    assert 'already used' in add(net.sam, made['code'])
 
 
 def test_a_code_from_an_older_headwind_still_works(net):
@@ -309,14 +309,14 @@ def test_the_maker_gone_back_to_an_older_version_is_said(net):
 
 def test_friends_off_over_there_is_said(net, monkeypatch):
     monkeypatch.setattr(peer_http, 'post_peer', lambda *a, **k: (403, {'error': 'off', 'feature_off': 'friends'}))
-    assert 'switched off' in add(net.sam, code_for(net.alice)['code'])
+    assert 'set to off' in add(net.sam, code_for(net.alice)['code'])
 
 
 @pytest.mark.parametrize('answer', [{}, {'riders': []}, {'token': 'x', 'riders': []}, {'token': 'hwf_a', 'riders': 'x'}])
 def test_an_answer_that_isnt_one_adds_nobody(net, monkeypatch, answer):
     code = code_for(net.alice)['code']
     monkeypatch.setattr(peer_http, 'post_peer', lambda *a, **k: (200, dict(answer)))
-    assert 'not like a Headwind' in add(net.sam, code) and friends_of(net.sam) == []
+    assert 'it is not a Headwind' in add(net.sam, code) and friends_of(net.sam) == []
 
 
 def test_tokens_from_before_the_step_keep_working(tmp_path):
@@ -366,7 +366,7 @@ def test_the_app_adds_a_friend_with_a_one_time_code(net):
         assert r.status_code == 201 and r.get_json() == {'id': 2, 'name': 'Alice A'}
     net.eve.register_blueprint(api_v1.bp)
     r = net.eve.test_client().post('/api/v1/friends', json={'code': code, 'rider': 'Alice', 'name': 'Alice A'})
-    assert r.status_code == 502 and 'has been used' in r.get_json()['error'] and friends_of(net.eve) == []
+    assert r.status_code == 502 and 'already used' in r.get_json()['error'] and friends_of(net.eve) == []
 
 
 def test_the_app_replaces_a_code_that_ran_out(net):

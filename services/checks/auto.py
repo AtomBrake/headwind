@@ -205,12 +205,12 @@ def undo(db, act_id, rider_id, change, put_back):
     r = db.execute('SELECT * FROM ActivityChange WHERE id=? AND activityId=?', [change['id'], act_id]).fetchone()
     if not r or friend_rides.friend_of(db, act_id) or \
             not db.execute('SELECT 1 FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone():
-        raise NotWaiting('There is no such change to this activity')
+        raise NotWaiting('This activity does not have that change')
     ch = dict(r)
     ch['before'], ch['after'] = json.loads(r['before'] or '{}') or {}, json.loads(r['after'] or '{}') or {}
     m = module(r['kind'])
     if r['undoneAt'] or not m.can_undo(db, act_id, ch):
-        raise NotWaiting("That change can't be undone")
+        raise NotWaiting('You cannot undo that change')
     facets, columns, derived = put_back(db, act_id, ch)
     db.execute("UPDATE ActivityChange SET undoneAt=datetime('now') WHERE id=?", [ch['id']])
     checks.set_status(db, act_id, r['kind'], checks.KEPT, 'keep')
@@ -315,7 +315,8 @@ def notice(db, since_id, why=None):
         if got.get(k):
             m = module(k)
             parts.append(m.count_text(got[k]))
-    text = ('Put right without asking, each now in its activity\'s Changes card, with Undo where what it replaced was kept: '
+    text = (('Headwind corrected these automatically. The Changes card of each activity shows the correction, with Undo if Headwind kept the old '
+             'value: ')
             + '; '.join(parts) + '.')
     if why:
         text += ' ' + ' '.join(why)

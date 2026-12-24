@@ -342,7 +342,7 @@ def recent(db, api, rider_id):
     if _state(db)['garminGearReadAt']:
         return whole(db, api, rider_id)                     # one is owed or unfinished: it covers these too
     if retry_at(db):
-        return 'Gear not checked: Garmin asked Headwind to slow down.'
+        return 'Headwind did not check the gear, because Garmin asked it to send fewer requests.'
     since = _now()
     try:
         _read_list(db, api, rider_id)
@@ -354,13 +354,13 @@ def recent(db, api, rider_id):
         db.rollback()
         limit = _failed(db, e, 'the daily check')
         _apply_safely(db, rider_id)
-        return f"Gear not checked: {'Garmin asked Headwind to slow down' if limit else 'Garmin did not answer'}."
+        return f"Headwind did not check the gear. Cause: {'Garmin asked Headwind to send fewer requests' if limit else 'Garmin did not answer'}."
     n = _apply_safely(db, rider_id)
     return _moved_line(n) if n else None
 
 
 def _moved_line(n):
-    return f"{n:,} activit{'y' if n == 1 else 'ies'} put on the gear Garmin has for {'it' if n == 1 else 'them'}."
+    return f"{n:,} activit{'y' if n == 1 else 'ies'} now {'has' if n == 1 else 'have'} the gear from Garmin."
 
 
 def _to_read(db, rider_id, extra=''):
@@ -395,7 +395,7 @@ def whole(db, api, rider_id, begin=False):
             for i in items:
                 if i['readAt'] != since:
                     if not on(db, rider_id):
-                        return 'Gear from Garmin was turned off.'
+                        return 'Gear from Garmin is off.'
                     _record_list(db, i, _read_activities(api, i['uuid'], whole=True), since)
                     db.execute('UPDATE GarminGearItem SET readAt=? WHERE uuid=?', [since, i['uuid']])
                     db.commit()
@@ -406,11 +406,11 @@ def whole(db, api, rider_id, begin=False):
     n = _apply_safely(db, rider_id)
     line = _moved_line(n)
     if problem:
-        return f"{problem} after {done} of {left or '?'} pieces of gear: the rest are read at a later sync. {line}"
+        return f"{problem} after {done} of {left or '?'} pieces of gear. Headwind reads the others at a later sync. {line}"
     db.execute('UPDATE Settings SET garminGearReadAt=NULL WHERE id=1 AND garminGearReadAt=?', [since])
     db.commit()
     wait = pending(db, rider_id)
-    return f"Read {done} piece{'' if done == 1 else 's'} of gear in Garmin. {line}" + \
+    return f"Headwind read {done} piece{'' if done == 1 else 's'} of gear in Garmin. {line}" + \
         (f" {wait} to match on the Gear page." if wait else '')
 
 
@@ -644,7 +644,7 @@ def save(db, rider_id, choices, replace=False):
         if not i or match == 'later':
             continue
         if c.get('was') is not None and c['was'] != _was(i):
-            raise ValueError(f"{i['name']} has been matched since this page was opened: check it and save again")
+            raise ValueError(f"{i['name']} got a match after you opened this page. Check it and save again")
         is_bike = i['kind'] == BIKE
         if match == 'new':
             if is_bike:
@@ -659,7 +659,7 @@ def save(db, rider_id, choices, replace=False):
         else:
             gid = int(match) if match.isdigit() else None
             if gid not in {g['id'] for g in _mine(db, rider_id, i['kind'])}:
-                raise ValueError(f"pick {'a bike' if is_bike else 'gear'} for {i['name']}")
+                raise ValueError(f"select {'a bike' if is_bike else 'gear'} for {i['name']}")
         _match(db, i, gid, MATCHED if gid else IGNORED)
     moved = apply(db, rider_id, replace=replace)
     for is_bike, gid in retire:

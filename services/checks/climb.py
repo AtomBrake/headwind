@@ -12,23 +12,23 @@ VERSION = 1
 READS = frozenset({'track', 'heights', 'sport'})
 ANSWER_IDS = ('stretches', 'ground', 'keep', 'revert', 'undo')       # 'revert' is the phone API's word for 'undo' since api 9
 # The selection bar's answers on a list filtered to this kind (services/activity_filters.ActivityFilters.answers): (id, label, confirm)
-MANY = (('stretches', 'Fix where it left the ground', "Use the ground's heights where the recording left it, on {n}? What was recorded is kept."),
-        ('ground', "Use the ground's heights", "Use the ground's heights throughout {n}? What was recorded is kept."),
-        ('keep', 'Keep what was recorded', 'Keep what was recorded on {n}, and not ask again?'))
+MANY = (('stretches', 'Fix where it left the ground', ("Use the ground's heights where the recording left it, on {n}? Headwind keeps the "
+                                                       'recorded heights.')),
+        ('ground', "Use the ground's heights", "Use the ground's heights for all of {n}? Headwind keeps the recorded heights."),
+        ('keep', 'Keep what was recorded', 'Keep the recorded heights on {n}? Headwind will not ask again.'))
 STATUS_FROM_OLD = {'review': 'open', 'checked': 'fine', 'dismissed': 'kept', 'applied': 'fixed', 'error': 'failed', 'skipped': 'skipped'}
 WHAT = {'ground': "Heights from the map, in place of the recording's",
         'stretches': 'Heights from the map where the recording left the ground',
         'keep': 'The recorded heights kept, though the climb looked wrong against the map'}
-DONE = {'stretches': 'Fixed where the recording left the ground. What was recorded is kept.',     # what the web page says once answered
-        'ground': "Using the ground's heights. What was recorded is kept.",
-        'keep': 'Kept what was recorded.',
-        'undo': 'Back to the recorded heights.', 'revert': 'Back to the recorded heights.'}
+DONE = {'stretches': 'Headwind corrected the heights where the recording left the ground. It keeps the recorded heights.',     # what the web page says once answered
+        'ground': 'The heights are now those of the ground. Headwind keeps the recorded heights.',
+        'keep': 'Headwind kept the recorded heights.',
+        'undo': 'The recorded heights are in use again.', 'revert': 'The recorded heights are in use again.'}
 
 
 def count_text(n):
     """The dashboard's and To review's line for n climbs waiting."""
-    return (f"{n:,} activit{'y climbs' if n == 1 else 'ies climb'} far from what the ground does along {'its' if n == 1 else 'their'} track, by "
-            'the map.')
+    return (f"{n:,} activit{'y has' if n == 1 else 'ies have'} a climb that is very different from the ground along the track, from the map.")
 
 
 def finding(db, act_id, rider_id, web=False, inputs=False):
@@ -45,12 +45,12 @@ def answer(db, act_id, rider_id, answer_id, given=None):
         done = elevation.dismiss(db, act_id, rider_id)
     elif answer_id in ('undo', 'revert'):
         if not elevation.revert(db, act_id, rider_id):
-            raise NotWaiting('This activity already has its recorded heights')
+            raise NotWaiting('This activity already uses its recorded heights')
         return True
     else:
         done = elevation.apply(db, act_id, rider_id, stretches_only=answer_id == 'stretches')
     if not done:
-        raise NotWaiting('There is no map climb waiting for an answer')
+        raise NotWaiting('This activity has no question about its climb')
     return True
 
 
@@ -58,7 +58,7 @@ def answer_many(db, act_ids, rider_id, answer_id, on_each=None):
     """To review's and the lists' answer for many: elevation.answer_many's counts."""
     from services import elevation
     if answer_id not in elevation.ANSWERS:
-        raise LookupError(f'{answer_id!r} is not an answer for many climbs')
+        raise LookupError(f'{answer_id!r} is not an answer for more than one climb')
     return elevation.answer_many(db, act_ids, rider_id, answer_id, on_each)
 
 
@@ -72,7 +72,7 @@ def undo(db, act_id, rider_id, change):
     from services import elevation
     from services.checks import NotWaiting
     if not elevation.revert(db, act_id, rider_id):
-        raise NotWaiting('This activity already has its recorded heights')
+        raise NotWaiting('This activity already uses its recorded heights')
 
 
 def migrate(db):

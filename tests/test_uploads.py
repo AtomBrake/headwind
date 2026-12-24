@@ -127,7 +127,7 @@ def test_another_riders_client_id_is_not_this_ones(phone):
 
 def test_a_session_that_cant_be_kept_is_a_400_saying_why(phone):
     r = phone.post('/api/v1/activities', headers=phone.H, json={'sport': 'Ride', 'date': '2999-01-01', 'duration_s': 60, 'distance_m': 1})
-    assert r.status_code == 400 and r.get_json() == {'error': 'that is in the future'}
+    assert r.status_code == 400 and r.get_json() == {'error': 'that date and time are in the future'}
 
 
 def one_moment(points=5, at='2026-11-03T07:30:00Z', last=None):

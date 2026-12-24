@@ -55,7 +55,7 @@ def test_a_start_before_the_floor_is_a_reason():
         why = sanity.reasons(dict(base, startDate=f'{day}T08:00:00', startDateLocal=f'{day}T09:00:00'))
         assert any(r.startswith('dated ') for r in why) == flagged, day
     why = sanity.reasons(dict(base, startDate='1970-01-01T00:00:00', startDateLocal='1970-01-01T01:00:00'))
-    assert why == ["dated 1 Jan 1970, before 2000: the device's clock was wrong"]
+    assert why == ["dated 1 Jan 1970, before 2000: the clock of the device was wrong"]
     assert sanity.reason_groups(why[0]) == ['early']
 
 
@@ -82,7 +82,7 @@ def test_a_phone_recording_before_the_floor_is_saved_and_flagged(db):
 def test_a_typed_in_activity_before_the_floor_is_refused(db):
     assert manual_activity.create(db, 1, 'Walk', f'{FLOOR}T10:00', 1800, 3000)['created']
     for day in (DAY_BEFORE, '1970-01-01'):
-        with pytest.raises(ValueError, match='too far in the past: the earliest is 2000'):
+        with pytest.raises(ValueError, match='too early. The earliest date is in 2000'):
             manual_activity.create(db, 1, 'Walk', f'{day}T10:00', 1800, 3000)
 
 
@@ -91,7 +91,7 @@ def test_setting_the_real_start_refuses_a_date_before_the_floor(db):
                "VALUES ('c', 'c', 'Ride', 'Ride', '1970-01-01T00:00:00', '1970-01-01T01:00:00', 20000, 3600, 3600, 1, '{}')")
     sanity.flag(db, 'c')
     assert _early(_flag(db, 'c'))
-    assert sanity.set_start(db, 'c', f'{DAY_BEFORE}T10:00') == "That's before 2000 too."
+    assert sanity.set_start(db, 'c', f'{DAY_BEFORE}T10:00') == 'That date is also before 2000.'
     assert sanity.set_start(db, 'c', '2026-07-01T10:00') is None
     assert _flag(db, 'c') is None
 

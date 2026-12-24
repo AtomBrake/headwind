@@ -165,7 +165,7 @@ def test_the_date_is_set_and_undone(app):
         assert [a['id'] for a in f['answers']] == []                         # nothing an app without inputs can send
         f = checks.findings(d, 'avinox', 1, inputs=True)[0]
         assert f['answers'][0]['id'] == 'set_start' and f['answers'][0]['input']['type'] == 'datetime'
-        assert "won't see it until its date is fixed" in f['text']
+        assert "cannot see it until you correct its date" in f['text']
         with pytest.raises(ValueError):
             checks.answer(d, 'avinox', 1, 'looks_wrong', 'set_start', '2107-01-01T10:00')
         with pytest.raises(ValueError):
@@ -250,7 +250,7 @@ def test_a_spike_is_found_left_out_and_undone(app):
         assert [a['id'] for a in f['answers']] == ['spike', 'keep']           # the fix first
         assert f['answers'][0]['label'].startswith('Leave out the spike (top speed ')
         assert [(s['kind'], s['fixable'], [(r['i0'], r['i1']) for r in s['runs']]) for s in lw['spikes']] == [('speed', True, [(1, 2)])]
-        assert 'is 2 readings at the start, 0:01 in' in f['text'] and "it's the GPS jumping" in f['text']   # the apps' words too
+        assert 'is 2 readings at the start, 0:01 in' in f['text'] and "this is a GPS error" in f['text']   # the apps' words too
 
         checks.answer(d, 'spiky', 1, 'looks_wrong', 'spike')
         assert _row(d, 'spiky')['maxSpeed'] == 3.0 and not _row(d, 'spiky')['flagReason'] and _status(d, 'spiky') == ('fixed', 'spike')
@@ -308,7 +308,7 @@ def test_no_fix_without_streams_or_for_a_stretch(app):
         stream_store.save(d, 'car', s)
         for a in ('nostreams', 'car'):
             sanity.flag(d, a)
-        for a, words in (('nostreams', "There's no recorded speed or track to find where the"), ('car', "that's real movement")):
+        for a, words in (('nostreams', 'There is no recorded speed or track that shows where the'), ('car', 'This is real movement')):
             (f,) = checks.findings(d, a, 1)
             assert 'spike' not in [x['id'] for x in f['answers']] and words in f['text']
             with pytest.raises(checks.NotWaiting):
@@ -340,7 +340,7 @@ def test_the_page_says_where_the_spike_is_and_leaves_it_out(app, client):
     r = client.post('/activities/spiky/checks/looks_wrong/spike')
     assert r.status_code == 302
     html = client.get('/activities/spiky').get_data(as_text=True)
-    assert 'id="changesCard"' in html and 'A spike left out, the recording kept: Top speed' in html
+    assert 'id="changesCard"' in html and 'A spike removed from the top figure, with the recording kept: Top speed' in html
 
 
 
@@ -414,6 +414,6 @@ def test_the_phone_gets_it_first_and_answers_it(phone):
     assert [a['id'] for a in f['answers']] == ['set_start']
     url = '/api/v1/activities/avinox/findings/looks_wrong/set_start?inputs=1'
     r = phone.post(url, headers=phone.H, json={'input': '2107-01-01T10:00'})
-    assert r.status_code == 409 and r.get_json()['error'] == "That's in the future too."
+    assert r.status_code == 409 and r.get_json()['error'] == 'That date is also in the future.'
     r = phone.post(url, headers=phone.H, json={'input': '2025-04-21T14:30'})
     assert r.status_code == 200 and r.get_json()['id'] == 'avinox' and r.get_json()['findings'][0]['answers'][0]['id'] == 'undo'

@@ -56,9 +56,8 @@ def submit(db, what, args, label, back, slow=True):
     db.commit()                                         # so enqueue commits the job
     after = waits_for(db)
     jobs.enqueue(db, KIND, {'what': what, 'args': args, 'label': label, 'back': back}, once=False)
-    start = f"It's done in the background{f', once {after} has finished' if after else ''}"
-    return (f'{label}. {start}, so you can leave this page: the top of every page shows how far it has got, and what was done once it has '
-            'finished.'), 'success'
+    start = f"Headwind does this in the background{f', after {after}' if after else ''}"
+    return (f'{label}. {start}. You can leave this page. The top of every page shows the progress, and then the result.'), 'success'
 
 
 @jobs.handler(KIND)
@@ -113,16 +112,16 @@ def _list(db, args, on_each):
     friends, no_lifts, same = res['friends'], res['no_lifts'], res['same']
     others = res['skipped'] - friends - no_lifts - same
     if same:
-        msg += f" {same:,} {'was' if same == 1 else 'were'} that already."
+        msg += f" {same:,} {'was' if same == 1 else 'were'} already correct."
     if others:
         msg += f" {others:,} could not be changed" + {'bike': ' (only rides take a bike)', 'kit': ' (rides take a bike, not other gear)',
                                                     'uplift': ' (only rides outdoors and ski days can be uplift days)'}.get(action, '') + '.'
     if no_lifts:
-        msg += (f" {no_lifts:,} had no climb that looks like a lift's: open {'it' if no_lifts == 1 else 'them'} to tick the climbs a lift or van "
-                "did.")
+        msg += (f" {no_lifts:,} had no climb that looks like a lift. Open {'it' if no_lifts == 1 else 'them'} to select the climbs that you did "
+                'in a lift or a van.')
     if friends:
-        whose = "is a friend's activity" if friends == 1 else "are friends' activities"
-        msg += f' {friends:,} {whose}, changed only on their instance.'
+        whose = 'is the activity of a friend' if friends == 1 else 'are the activities of friends'
+        msg += f" {friends:,} {whose}. Only the friend can change {'it' if friends == 1 else 'them'}, on their own Headwind."
     return msg, 'success'
 
 
@@ -147,8 +146,8 @@ def _check(db, args, on_each):
     msg = f'{answer_label(args)}: {n_text(n)}.'
     left = len(ids) - n
     if left:
-        msg += f" {left:,} {'was' if left == 1 else 'were'} left as {'it was' if left == 1 else 'they were'}: the answer doesn't fit " \
-               f"{'it' if left == 1 else 'them'}, or {'it was' if left == 1 else 'they were'} answered already."
+        msg += (f" {left:,} did not change, because the answer does not apply to {'it' if left == 1 else 'them'}, or "
+                f"{'it' if left == 1 else 'they'} already had an answer.")
     return msg, 'success' if n else 'error'
 
 
@@ -163,20 +162,21 @@ def _climb(db, args, on_each):
     how = args['how']
     counts = elevation.answer_many(db, args['ids'], args['rider'], how, on_each)
     done = counts['done']
-    said = {'stretches': 'Fixed where the recording left the ground on {}.', 'ground': 'Using the ground\'s heights on {}.',
-            'keep': 'Kept what was recorded on {}.'}[how].format(n_text(done))
+    said = {'stretches': 'Fixed where the recording left the ground on {}.', 'ground': "The ground's heights are now in use on {}.",
+            'keep': 'Headwind kept the recorded heights on {}.'}[how].format(n_text(done))
     if how != 'keep' and done:
-        said += ' What was recorded is kept, so each can go back on its own page.'
+        said += ' Headwind keeps the recorded heights. To use them again, open the page of the activity.'
     notes = []
     if counts['no_stretches']:
         n = counts['no_stretches']
-        notes.append(f'{n:,} had no stretches to fix and {"is" if n == 1 else "are"} still listed')
+        notes.append(f'{n:,} had no parts to correct and {"is" if n == 1 else "are"} still in the list')
     if counts['failed']:
         n = counts['failed']
-        notes.append(f'{n:,} couldn\'t be changed: the map\'s heights no longer fit {"its" if n == 1 else "their"} track')
+        notes.append((f'Headwind could not change {n:,}, because the heights from the map do not agree with {"its" if n == 1 else "their"} track '
+                      'now'))
     if counts['not_waiting']:
         n = counts['not_waiting']
-        notes.append(f'{n:,} had been answered already')
+        notes.append(f'{n:,} already had an answer')
     return ' '.join([said] + [s + '.' for s in notes]), 'error' if counts['failed'] or not done else 'success'
 
 
@@ -203,10 +203,10 @@ def _garmin(db, args, on_each):
     if failed and not settled:
         return why, 'error'
     msg = (f'Deleted {n_text(deleted)}.' if choice == 'delete' else
-           f"Took Garmin's name or sport for {n_text(changed)}." if choice == 'garmin' else
+           f'The name or sport from Garmin is now in use for {n_text(changed)}.' if choice == 'garmin' else
            f"Kept {n_text(len(settled))} as {'they are' if len(settled) != 1 else 'it is'} here.")
     if failed:
-        msg += f" {failed:,} could not be changed and {'is' if failed == 1 else 'are'} still listed: {why}."
+        msg += f" Headwind could not change {failed:,}, and {'it is' if failed == 1 else 'they are'} still in the list: {why}."
     return msg, 'error' if failed else 'success'
 
 
@@ -239,7 +239,8 @@ def _view(db, job):
         return out
     if job['state'] == 'failed':
         return {**out, 'state': 'failed', 'category': 'error',
-                'text': f"{a['label']} stopped after about {out['done']:,} of {total:,}: {job['error']}. What it had done is kept; do it again for the rest."}
+                'text': (f"{a['label']} stopped after approximately {out['done']:,} of {total:,}: {job['error']}. Headwind kept the changes that "
+                         'were complete. Do it again for the other activities.')}
     return {**out, 'state': 'done', 'text': p.get('text') or f"{a['label']}: done.", 'category': p.get('category') or 'success'}
 
 

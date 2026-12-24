@@ -134,9 +134,9 @@ def test_an_uploaded_run_is_asked_about_and_changed_on_yes(app, tmp_path):
     assert _sport(app, rid) == 'Ride'                                               # nothing changes until the rider says
     c = _client(app)
     page = c.get(f'/activities/{rid}').get_data(as_text=True)
-    assert 'Was this a run?' in page and 'Strava writes whatever the sport' in page and 'id="check-sport"' in page
-    assert '1 activity may have the wrong sport' in c.get('/import/review').get_data(as_text=True)
-    assert '1 activity may have the wrong sport' in c.get('/dashboard').get_data(as_text=True)
+    assert 'Was this a run?' in page and 'Strava writes for every sport' in page and 'id="check-sport"' in page
+    assert '1 activity possibly has the wrong sport' in c.get('/import/review').get_data(as_text=True)
+    assert '1 activity possibly has the wrong sport' in c.get('/dashboard').get_data(as_text=True)
     assert rid in c.get('/activities?check=sport&why=pace').get_data(as_text=True)
     r = c.post(f'/activities/{rid}/checks/sport/use')
     assert r.status_code == 302 and f'/activities/{rid}' in r.headers['Location']
@@ -163,7 +163,7 @@ def test_changing_the_sport_by_hand_answers_it(app, tmp_path):
         d = database.get_db()
         assert sport_guess.for_activity(d, rid) is None
         assert (checks.row(d, rid, 'sport')['status'], checks.row(d, rid, 'sport')['answer']) == ('fixed', 'set')
-        assert [h['what'] for h in checks.history(d, rid)] == ['The sport changed by hand']
+        assert [h['what'] for h in checks.history(d, rid)] == ['The sport that you selected']
 
 
 def test_a_zip_of_files_counts_the_ones_it_asks_about_and_all_can_be_changed_at_once(app):

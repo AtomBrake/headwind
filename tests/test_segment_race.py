@@ -350,7 +350,7 @@ def test_a_race_on_snow(pair):
     on(tom, lambda d: add_ride(d, 'ski', '2026-10-05', up(9), sport='AlpineSki'))
     on(tom, lambda d: add_ride(d, 'ride', '2026-10-05', up(6)))
     assert start(tom, [piste], seg_class='foot') == 'A race on foot needs segments on foot.'
-    assert start(tom, [piste], seg_class='zorb') == 'Pick which sport the race is for.'
+    assert start(tom, [piste], seg_class='zorb') == 'Select the sport of the race.'
     assert start(tom, [piste], seg_class='snow') is None
     sync(alex, 'Tom')
     join(alex)
@@ -427,8 +427,8 @@ def test_a_segment_in_a_privacy_zone_cant_be_picked(pair):
     on(tom, lambda d: privacy_zones.add(d, 1, 'Home', *at(0, 150), radius=200))
     assert [s['name'] for s in on(tom, lambda d: segment_race.pickable(d, 1))] == ['Far']
     assert 'privacy zones' in start(tom, [other, hill])
-    assert start(tom, []) == 'Pick at least one segment.'
-    assert start(tom, [other] * 1 + [hill + 100]) == 'One of those segments has gone. Pick again.'
+    assert start(tom, []) == 'Select at least one segment.'
+    assert start(tom, [other] * 1 + [hill + 100]) == 'One of those segments does not exist now. Select the segments again.'
     assert start(tom, [other]) is None
 
 
@@ -666,7 +666,7 @@ def test_changing_a_race_keeps_a_segment_only_in_it(pair):
     assert rows(tom, 'SELECT position, segmentId, name FROM ChallengeSegment ORDER BY position') == [(1, kept[0], 'Hill'), (2, far, 'Far hill')]
     assert rows(tom, 'SELECT segClass FROM Challenge') == [('ride',)]
     assert edit(tom, kept, seg_class='foot') == 'A race on foot needs segments on foot.'
-    assert edit(tom, [hill]) == 'One of those segments has gone. Pick again.'
+    assert edit(tom, [hill]) == 'One of those segments does not exist now. Select the segments again.'
 
 
 # ── The pages ─────────────────────────────────────────────────────
@@ -717,7 +717,7 @@ def test_a_race_of_all_rides_on_its_page(client):
     hill = in_app(client, add_segment)
     in_app(client, lambda d: add_ride(d, 'zoom', today, up(9), sport='EBikeRide'))
     form = client.get('/challenges/new?kind=segments').get_data(as_text=True)
-    assert '<option value="ride" data-family="ride" data-hint="Every ride counts, pedalled or on an e-bike.">🚴⚡ All rides</option>' in form
+    assert '<option value="ride" data-family="ride" data-hint="All rides count, with or without a motor.">🚴⚡ All rides</option>' in form
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'ride', 'segments': [str(hill)], 'startDate': today, 'endDate': today})
     assert r.status_code == 302 and 'error' not in r.headers['Location']
     assert 'Fastest on 1 segment (all rides)' in client.get('/challenges').get_data(as_text=True)
@@ -738,7 +738,7 @@ def test_a_race_only_segment_isnt_on_the_segments_page(client):
 def test_a_bad_race_form_says_why(client):
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'startDate': '2026-10-01', 'endDate': '2026-10-31'},
                     follow_redirects=True)
-    assert 'Pick at least one segment.' in r.get_data(as_text=True)
+    assert 'Select at least one segment.' in r.get_data(as_text=True)
     hill = in_app(client, add_segment)
     in_app(client, lambda d: privacy_zones.add(d, 1, 'Home', *at(0, 1400), radius=200))
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'segments': [str(hill)], 'startDate': '2026-10-01',
@@ -773,7 +773,8 @@ def test_changing_a_race_on_its_page(client):
     loc = r.headers['Location']
     assert f'/challenges/{cid}/edit?' in loc and 'segClass=ebike' in loc
     page = client.get(loc).get_data(as_text=True)
-    assert 'Pick at least one segment.' in page and 'value="ebike" data-family="ride" data-hint="E-bikes only: a pedalled ride doesn’t count." selected' in page
+    assert 'Select at least one segment.' in page and ('value="ebike" data-family="ride" data-hint="Only rides on an e-bike count. Rides on a bike '
+                                                     'without a motor do not count." selected') in page
 
 
 # ── Picking a race's segments (/challenges/new?kind=segments) ─────
@@ -862,7 +863,7 @@ def test_the_pickers_form_goes_back_to_it_with_what_was_wrong(client):
     loc = r.headers['Location']
     assert r.status_code == 302 and '/challenges/new?kind=segments' in loc and f'segment={hill}' in loc and 'segClass=ebike' in loc
     page = client.get(loc).get_data(as_text=True)
-    assert f'A race has at most {segment_race.MAX_SEGMENTS} segments.' in page and 'value="ebike" data-family="ride"' in page
+    assert f'The maximum for a race is {segment_race.MAX_SEGMENTS} segments.' in page and 'value="ebike" data-family="ride"' in page
     assert in_app(client, lambda d: d.execute('SELECT COUNT(*) FROM Challenge').fetchone()[0]) == 0
 
 

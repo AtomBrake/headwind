@@ -123,7 +123,7 @@ def test_an_empty_recording_beside_a_real_ride_is_set_aside_whatever_its_length(
     assert dup.same_ride(RIDE, EMPTY) and dup.same_ride(EMPTY, RIDE)          # 48% of the ride: longer than a piece may be
     for existing, new in ((RIDE, EMPTY), (EMPTY, RIDE)):
         winner, loser, reason = dup.pick_winner(existing, new)
-        assert winner is RIDE and 'nothing in it' in reason
+        assert winner is RIDE and 'has no data' in reason
     assert not dup.same_ride(RIDE, dict(EMPTY, startDate='2022-09-14T18:50:00'))          # mostly after the ride
     assert not dup.same_ride(RIDE, dict(EMPTY, startDate='2022-09-14T18:50:00'), fragments=False)
     for something in ({'distance': 5.0}, {'averageHeartrate': 90}, {'averageWatts': 120}, {'maxSpeed': 1.2}, {'streams': _track(60)},

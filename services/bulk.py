@@ -12,13 +12,13 @@ def check(action, sport=None, bike_id=None, name=None, commute=None, kit_id=None
     if action not in ACTIONS:
         raise ValueError('unknown action')
     if action == 'sport' and sport not in convert.SPORTS:
-        raise ValueError('pick one of: ' + ', '.join(convert.SPORTS))
+        raise ValueError('select one of: ' + ', '.join(convert.SPORTS))
     if action == 'rename' and not (name or '').strip():
         raise ValueError('type a name')
     if action == 'commute' and commute not in ('0', '1'):
-        raise ValueError('pick commute or not a commute')
+        raise ValueError('select commute or not a commute')
     if action == 'uplift' and uplift_day not in ('0', '1'):
-        raise ValueError('pick uplift day or not an uplift day')
+        raise ValueError('select uplift day or not an uplift day')
 
 
 def apply(db, action, ids, sport=None, bike_id=None, name=None, commute=None, kit_id=None, how='list', uplift_day=None, on_each=None):

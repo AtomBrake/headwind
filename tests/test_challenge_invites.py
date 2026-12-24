@@ -232,7 +232,7 @@ def test_a_friend_of_a_friend_joins_by_linking_with_the_starter(net, nudged):
     err, notice = accept(net)
     assert err is None and 'through Tom' in notice
     assert note(carol)['request']['status'] == 'asked' and not card(carol)['joined']
-    assert accept(net)[0].startswith('You’ve said yes already')
+    assert accept(net)[0].startswith('You already accepted')
     settle()
     assert [(w['name'], w['via'], w['url'], w['joining']) for w in on(alice, connect.waiting)] == [('Carol', 'Tom', 'https://carol.example', 1)]
     assert card(tom)['inviting']['sent'][0]['status'] == 'asked'
@@ -252,9 +252,9 @@ def test_a_friend_of_a_friend_joins_by_linking_with_the_starter(net, nudged):
     assert one(tom, "SELECT COUNT(*) FROM ConnectRequest") == 0
     assert one(carol, "SELECT COUNT(*) FROM FeedToken WHERE pending=1") == 0
     told = [(t[0], t[1]) for t in net.told]
-    assert ('Tom invites you to Hills', 'Alice started it, and you aren\'t linked with them. Accepting also asks Alice to link with you, which shares '
-            'your activities and segments with each other.') in told
-    assert [t for t, _ in told].count('Carol would like to join Hills') == 1 and len(told) == 2
+    assert ('Tom invites you to Hills', 'Alice started it, and you are not linked with them. If you accept, Headwind also asks Alice to link '
+                                        'with you. The link shares your activities and segments with each other.') in told
+    assert [t for t, _ in told].count('Carol wants to join Hills') == 1 and len(told) == 2
 
 
 def test_someone_linked_with_the_starter_is_in_at_once(net):
@@ -266,7 +266,7 @@ def test_someone_linked_with_the_starter_is_in_at_once(net):
     work(net)
     assert note(net['Carol'])['linked'] and note(net['Carol'])['starter'] == 'Alice'
     assert [(t[0], t[1]) for t in net.told] == [('Tom invites you to Hills', 'Alice started it.')]
-    assert accept(net) == (None, "You're in Hills.")
+    assert accept(net) == (None, 'You are now in Hills.')
     work(net)
     timed(net)
     finished_well(net)
@@ -299,7 +299,7 @@ def test_switched_off_after_inviting(net, linked):
     invite(net)
     switch_off(net)
     # Tom's hasn't heard yet: Alice's refuses
-    assert invite(net, 'Tom', 'Sam')[0] == 'The friend who started the challenge doesn’t let the others invite to it now.'
+    assert invite(net, 'Tom', 'Sam')[0] == 'The friend who started the challenge does not permit other athletes to invite friends now.'
     assert one(net['Tom'], "SELECT COUNT(*) FROM ChallengeInvitation WHERE name='Sam'") == 0
     work(net)
     assert card(net['Tom'])['inviting']['can'] is False
@@ -366,7 +366,7 @@ def test_the_starter_says_no(net):
     timed(net)
     carol = net['Carol']
     assert note(carol)['request']['status'] == 'declined' and not card(carol)['joined']
-    assert accept(net)[0] == 'Alice said no to linking, so you can’t join this one.'
+    assert accept(net)[0] == 'Alice did not accept the link, thus you cannot join this challenge.'
     assert one(carol, "SELECT COUNT(*) FROM FeedToken WHERE name='Alice'") == 0
     assert card(net['Tom'])['inviting']['sent'][0]['status'] == 'declined'      # which doesn't say whose no it was
     assert card(net['Alice'])['invited_by_friends'][0]['status'] == 'declined'
@@ -538,7 +538,7 @@ def test_linked_already_with_a_code_that_shares_no_activities(net):
     work(net)
     link(net, 'Alice', 'Carol')
     on(net['Alice'], lambda d: d.execute("UPDATE FeedToken SET shareActivities=0 WHERE name='Carol'"))
-    assert 'Tick Activities' in answer(net)[0]
+    assert 'select Activities' in answer(net)[0]
     assert len(on(net['Alice'], connect.waiting)) == 1
 
 
@@ -839,7 +839,7 @@ def test_notifications_from_one_friend_are_limited(net, monkeypatch):
 def test_an_older_starter(net):
     begin(net)
     net.old.add('Alice')
-    assert invite(net) == ("Alice's Headwind is older than friends inviting others, so it can't take the invitation.", None)
+    assert invite(net) == ("Alice's Headwind is too old to accept an invitation from you for a different friend.", None)
     assert one(net['Tom'], 'SELECT COUNT(*) FROM ChallengeInvitation') == 0
 
 
@@ -847,7 +847,7 @@ def test_an_older_friend_invited(net):
     begin(net)
     net.old.add('Carol')
     err, notice = invite(net)
-    assert notice is None and err == "Carol's Headwind is older than invitations from a friend in a challenge, so it can't show one."
+    assert notice is None and err == "Carol's Headwind is too old to show an invitation from a friend in a challenge."
     assert one(net['Alice'], 'SELECT COUNT(*) FROM ChallengeInvitation') == 0
 
 
@@ -860,22 +860,22 @@ def test_gone_back_to_an_older_one_before_the_yes(net, linked):
     work(net)
     net.old.add('Alice' if linked else 'Tom')
     err, _ = accept(net)
-    assert err.startswith(("Alice's" if linked else "Tom's") + ' Headwind is older') and not card(net['Carol'])['joined']
+    assert err.startswith(("Alice's" if linked else "Tom's") + ' Headwind is too old') and not card(net['Carol'])['joined']
 
 
 def test_offline(net):
     begin(net)
     net.down.add('Alice')
-    assert invite(net) == ("Alice's Headwind didn't answer. Try again later.", None)
+    assert invite(net) == ("Alice's Headwind did not reply. Try again later.", None)
     net.down = {'Carol'}
     err, notice = invite(net)
-    assert err is None and "whose Headwind didn't answer just now" in notice
+    assert err is None and "but their Headwind did not reply" in notice
     work(net)
     net.down = set()
     sync(net, 'Carol', 'Tom')
     assert note(net['Carol'])['by'] == ['Tom']
     net.down = {'Tom'}
-    assert accept(net)[0] == "Tom's Headwind didn't answer. Try again later."
+    assert accept(net)[0] == "Tom's Headwind did not reply. Try again later."
     assert one(net['Carol'], 'SELECT COUNT(*) FROM FeedToken WHERE pending=1') == 0
 
 
@@ -886,7 +886,7 @@ def test_the_starter_answers_while_the_invited_is_offline(net):
     accept(net)
     work(net)
     net.down.add('Carol')
-    assert "didn't answer" in answer(net)[0]
+    assert "did not reply" in answer(net)[0]
     alice = net['Alice']
     assert len(on(alice, connect.waiting)) == 1 and one(alice, 'SELECT COUNT(*) FROM FeedToken') == 2 and one(alice, 'SELECT COUNT(*) FROM ChallengeInvite') == 2
     net.down.clear()
@@ -896,7 +896,7 @@ def test_the_starter_answers_while_the_invited_is_offline(net):
 def test_a_code_the_starter_doesnt_read(net):
     begin(net)
     on(net['Tom'], lambda d: d.execute("UPDATE FeedToken SET shareActivities=0 WHERE name='Alice'"))
-    assert "doesn't read your activities" in invite(net)[0]
+    assert "possibly does not read your activities" in invite(net)[0]
 
 
 def test_an_older_headwinds_reader_ignores_the_new_lines(net):
@@ -926,7 +926,7 @@ def test_taking_one_back(net):
     work(net)
     accept(net)
     iid = card(tom)['inviting']['sent'][0]['id']
-    assert on(tom, lambda d: invites.take_back(d, iid, 1)) == 'Carol has said yes already.'
+    assert on(tom, lambda d: invites.take_back(d, iid, 1)) == 'Carol already accepted.'
 
 
 def test_a_sync_never_sends_a_nudge(net):
@@ -1009,7 +1009,7 @@ def test_the_invitation_on_the_page_names_everyone(client, monkeypatch):      # 
     monkeypatch.setattr(peer_http, 'post_peer', lambda url, headers, payload, timeout=15: (200, {'ok': True}))
     r = client.post('/challenges/1/join', data={'rider': '1'})
     html = client.get(r.headers['Location']).get_data(as_text=True)
-    assert 'Asked Alice to link, through Carol.' in html and 'You join when Alice agrees' in html and 'Withdraw' in html
+    assert 'Headwind asked Alice to link with you, through Carol.' in html and 'You join when Alice agrees' in html and 'Withdraw' in html
     with client.application.app_context():
         assert database.get_db().execute('SELECT joined FROM Challenge').fetchone()[0] == 0
 

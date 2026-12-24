@@ -197,13 +197,13 @@ def test_weekly_count_is_the_riders_weekly_goal_of_a_number_of_activities(pair):
 
 def test_goals_that_cant_be_measured_are_refused(pair):
     tom, _ = pair
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'distance', 'week', 'all', '10')).startswith('A distance goal needs sports whose distances add up')
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'distance', 'week', ['group:ride', 'sport:Run'], '10')).startswith('A distance goal needs')
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', ['sport:Swim'], '10')) == 'Swims have no climbing.'
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', ['sport:Kitesurf'], '10')) == 'None of those sports has climbing.'
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'count', 'week', [], '3')).startswith('Pick at least one sport')
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'count', 'week', ['nonsense'], '3')).startswith('Pick at least one sport')
-    assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', 'swim', '10')) == 'Swims have no climbing.'
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'distance', 'week', 'all', '10')).startswith('For a distance goal, select sports with distances that you can add together')
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'distance', 'week', ['group:ride', 'sport:Run'], '10')).startswith('For a distance goal')
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', ['sport:Swim'], '10')) == 'Swims do not have climbing.'
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', ['sport:Kitesurf'], '10')) == 'Those sports do not have climbing.'
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'count', 'week', [], '3')).startswith('Select at least one sport')
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'count', 'week', ['nonsense'], '3')).startswith('Select at least one sport')
+    assert on(tom, lambda d: goals.add_goal(d, 1, 'climb', 'week', 'swim', '10')) == 'Swims do not have climbing.'
     assert on(tom, lambda d: goals.add_goal(d, 1, 'time', 'week', 'ride', 'lots')).startswith('Type the target')
     assert on(tom, lambda d: goals.add_goal(d, 1, 'time', 'week', 'ride', '-3')).startswith('Type the target')
     assert on(tom, lambda d: d.execute('SELECT COUNT(*) FROM Goal').fetchone()[0]) == 0

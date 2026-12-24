@@ -16,13 +16,13 @@ def clean(kg, day, label):
     try:
         kg = float(kg)
     except (TypeError, ValueError):
-        raise ValueError('Give the weight to aim for.') from None
+        raise ValueError('Enter your target weight.') from None
     if not MIN_SANE_KG <= kg <= MAX_SANE_KG:                    # NaN isn't either
         raise ValueError(f'The weight must be between {MIN_SANE_KG} and {MAX_SANE_KG} kg.')
     try:
         d = date.fromisoformat(str(day or ''))
     except ValueError:
-        raise ValueError('Give the date to reach it by.') from None
+        raise ValueError('Enter the target date.') from None
     if d < EARLIEST:
         raise ValueError(f'The date must be in {EARLIEST.year} or later.')
     return kg, d.isoformat(), ' '.join(str(label or '').split())[:MAX_LABEL].strip() or None

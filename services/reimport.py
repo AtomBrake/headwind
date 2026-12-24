@@ -277,7 +277,7 @@ def resolve(db, ride_id, choice):
     nothing). Re-checks the ride and rebuilds its best efforts and segment efforts when anything changed. Returns True if the ride changed.
     Raises ValueError for an unknown choice. Does not commit."""
     if choice not in ('keep', 'replace', 'fill'):
-        raise ValueError('choose keep, replace or fill')
+        raise ValueError('select keep, replace or fill')
     row = db.execute('SELECT * FROM ImportChange WHERE activityId=?', [ride_id]).fetchone()
     if not row:
         return False

@@ -84,5 +84,5 @@ def test_same_type_is_a_no_op_and_bad_input_is_a_clear_error(db):
 def test_a_ride_with_a_parked_duplicate_must_be_settled_first(db):
     add_ride(db, 'garmin_1'); add_ride(db, 'imp_phone')
     duplicates.park(db, 'imp_phone', 'garmin_1', 'test'); db.commit()
-    with pytest.raises(ValueError, match='set aside'):
+    with pytest.raises(ValueError, match='has a second recording'):
         convert.change_sport(db, 'ride', 'garmin_1', 'Walk')

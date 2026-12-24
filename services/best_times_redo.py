@@ -80,16 +80,16 @@ def _redo_job(job):
     with tasks.run(db, JOB, 'Best times worked out again') as t:
         res = redo(db, whose.owner_rider_id(), on_batch=lambda done, total: tasks.progress(db, t.id, done, total))
         n = res['scanned']
-        t.result = f"Worked out for {n:,} ride{'' if n == 1 else 's'} and every run and swim"
+        t.result = f"Calculated for {n:,} ride{'' if n == 1 else 's'} and every run and swim"
     labels = {k: dict(sport_records.DISTANCES[k]) for k in sport_records.DISTANCES}
     moved = [(units.localise(f'{d:g} miles') if k == 'ride' else labels[k].get(d, f'{d:g} m')) + f' {k}: {_mmss(old)} → {_mmss(new)}'
              for k, d, old, new in res['changed'] if old and new]
     tasks.record(db, 'startup:best_efforts_spread', 'Best times worked out again',
-                 f"Best times worked out again for {n:,} rides and every run and swim, reading the device's distance from one change to the next: a "
-                 "watch that writes it every 30 seconds or so lost most of it to the GPS check, and a pool swim's, written a length at a time, let "
-                 "a best time take in a length it didn't swim. "
-                 + ("Stretches that can't be real (faster than 108 km/h on a bike, or the speed sensor's distance far ahead of the GPS) are left "
-                    'out. ' if todo['clean'] else '')
+                 f'Best times worked out again for {n:,} rides and every run and swim, because the old method had two errors. It lost most of '
+                 'the distance from watches that record it only every 30 seconds. It also let a best time in a pool include a length that was '
+                 'not complete. '
+                 + ('Headwind does not include parts that are not possible (faster than 108 km/h on a bike, or a distance from the speed sensor '
+                    'that is much more than the GPS distance). ' if todo['clean'] else '')
                  + (f"Records that changed: {'; '.join(moved[:8])}{'…' if len(moved) > 8 else ''}." if moved else 'No record changed.')
-                 + (' It was stopped partway and started again, so any that changed before that aren\'t listed.' if cut_short else ''))
+                 + (' This job stopped and started again, thus the list does not show the records that changed before that.' if cut_short else ''))
     db.commit()

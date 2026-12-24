@@ -134,7 +134,7 @@ def test_activities_older_than_the_listing_reaches_are_not_judged(db):
 def test_most_of_them_missing_at_once_is_not_taken_as_deletions(db):
     acts = [act(i, f'2026-09-{i:02d}') for i in range(1, 15)]
     imported(db, *acts)
-    res = gc.check(db, FakeAPI([acts[0], acts[-1]]), 1, '2026-08-01', '2026-10-01')        # 12 of 14 gone: another account, or a broken list
+    res = gc.check(db, FakeAPI([acts[0], acts[-1]]), 1, '2026-08-01', '2026-10-01')        # 12 of 14 gone: the correct account, or a broken list
     assert res['suspect'] and gc.pending(db) == []
 
 
@@ -147,7 +147,7 @@ def test_full_resync_judges_the_oldest_and_many_deleted_at_once(db):
     assert res['whole'] and not res['suspect'] and res['deleted'] == 12
     assert set(flags(db)) == {f'garmin_{i}' for i in range(1, 13)}
     assert db.execute("SELECT COUNT(*) FROM Activity").fetchone()[0] == 14              # flagged, not deleted
-    assert gc.describe(res).startswith('Checked all 2 activities in Garmin. Flagged for review: 12 deleted in Garmin')
+    assert gc.describe(res).startswith('Headwind checked all 2 activities in Garmin. For you to review: 12 deleted in Garmin')
 
 
 def test_full_resync_without_a_matching_count_keeps_the_usual_guards(db):
@@ -155,14 +155,14 @@ def test_full_resync_without_a_matching_count_keeps_the_usual_guards(db):
     imported(db, *acts)
     res = gc.full(db, FakeAPI(acts[-2:], count=50), 1)         # Garmin counts more than it listed: maybe cut short
     assert not res['whole'] and gc.pending(db) == []
-    assert "didn't match its list" in gc.describe(res)
+    assert "did not agree with its list" in gc.describe(res)
 
 
 def test_full_resync_with_none_of_them_listed_flags_nothing(db):
     imported(db, act(1, '2026-09-01'), act(2, '2026-09-05'))
     res = gc.full(db, FakeAPI([act(7, '2026-09-02')]), 1)       # another Garmin account
     assert res['whole'] and res['suspect'] and gc.pending(db) == []
-    assert 'another account' in gc.describe(res)
+    assert 'the correct account' in gc.describe(res)
 
 
 def missing_ids(db):
@@ -187,7 +187,7 @@ def test_full_resync_brings_in_skipped_gym_activities_and_lists_the_rest(db):
     assert db.execute("SELECT type FROM Activity WHERE id='garmin_2'").fetchone()[0] not in ('Ride', 'VirtualRide', 'EBikeRide')
     assert missing_ids(db) == ['4']
     line = gc.describe(res)
-    assert 'Brought in 2 strength, yoga or other gym activities' in line and "1 other activity in Garmin isn't here" in line
+    assert 'Headwind imported 2 strength, yoga or other gym activities' in line and "1 other activity in Garmin is not here" in line
     res = gc.full(db, FakeAPI(here + left), 1)                   # again: nothing new, the same one listed
     assert res['imported'] == 0 and missing_ids(db) == ['4']
 
@@ -248,7 +248,7 @@ def test_one_deleted_here_is_listed_with_garmins_details_and_brought_back(db):
     assert res['deleted_here'] == 2 and res['missing'] == 0 and not res['deleted']
     assert [(m['garminId'], m['name'], m['startDateLocal']) for m in gc.not_here(db, deleted=True)] == \
         [('9', 'ride 9', '2026-09-20T09:00:00'), ('2', 'Hill reps', '2026-09-10T09:00:00')]
-    assert '2 you deleted here are still in Garmin' in gc.describe(res)
+    assert '2 that you deleted here are still in Garmin' in gc.describe(res)
     assert gc.bring_in(db, FakeAPI(acts), ['2']) == (1, 0)
     assert db.execute("SELECT name FROM Activity WHERE id='garmin_2'").fetchone()[0] == 'Hill reps'
     assert deleted_ids(db) == ['9']
@@ -422,7 +422,7 @@ def test_one_typed_in_and_saved_empty_takes_garmins_figures(db):
     assert (r['distance'], r['movingTime'], r['elapsedTime'], r['source'], r['flagReason']) == (500, 2400, 2400, 'manual', None)
     assert r['averageSpeed'] == pytest.approx(500 / 2400) and r['caloriesRaw'] == 180
     assert res['filled'] == 1 and res['recordings'] == 0 and reimport.pending(db) == []
-    assert "given Garmin's" in gc.describe(res)
+    assert 'the values from Garmin' in gc.describe(res)
     assert gc.check(db, FakeAPI([a]), 1, '2016-10-01', '2016-12-01')['filled'] == 0
 
 
@@ -682,7 +682,7 @@ def test_one_stored_out_of_step_is_read_again_and_put_right_once(db, monkeypatch
     db.commit()
     api = counted(FakeAPI([ride]))
     res = gc.check(db, api, 1, '2026-08-01', '2026-10-01')
-    assert res['in_step'] == 1 and api.downloads == 1 and 'out of step' in gc.describe(res)
+    assert res['in_step'] == 1 and api.downloads == 1 and 'did not agree' in gc.describe(res)
     st = json.loads(_streams.load_json(db, 'garmin_1'))
     assert len(st['time']['data']) == len(st['latlng']['data']) == 600
     assert gc.check(db, api, 1, '2026-08-01', '2026-10-01')['in_step'] == 0 and api.downloads == 1   # once only

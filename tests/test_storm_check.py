@@ -29,7 +29,7 @@ def fetcher(pages, calls=None):
         if calls is not None:
             calls.append(url)
         if url not in pages:
-            raise storms.CheckFailed(f'the Met Office answered 404 for {url}')
+            raise storms.CheckFailed(f'the Met Office returned the status 404 for {url}')
         return pages[url]
     return fetch
 
@@ -137,8 +137,8 @@ def test_a_check_that_finds_nothing_new_changes_nothing(db):
 
 
 @pytest.mark.parametrize('pages, says', [
-    ({}, 'The Met Office answered 404'),
-    ({storms.SOURCE: '<html><body><h1>We are updating this page</h1></body></html>'}, "The Met Office's page has no table of storm names"),
+    ({}, 'The Met Office returned the status 404'),
+    ({storms.SOURCE: '<html><body><h1>We are updating this page</h1></body></html>'}, "The page of the Met Office has no table of storm names"),
     ({storms.SOURCE: '<table><tr><th>Region</th><th>Warning</th></tr><tr><td>SW</td><td>Amber</td></tr></table>'}, 'no table of storm names'),
 ])
 def test_a_page_that_cant_be_fetched_or_read_keeps_the_list(db, pages, says):
@@ -149,7 +149,7 @@ def test_a_page_that_cant_be_fetched_or_read_keeps_the_list(db, pages, says):
     assert [tuple(r) for r in db.execute('SELECT * FROM NamedStorm ORDER BY id')] == before and len(before) > 80
     assert condition(db, 'gusty')[0] == 'Storm'
     st = storms.state(db)
-    assert st['result'] is None and says in st['error'] and st['error'].endswith('The list of storms is kept as it was.')
+    assert st['result'] is None and says in st['error'] and st['error'].endswith('The list of storms did not change.')
     assert db.execute("SELECT status FROM TaskLog WHERE task='storm_check'").fetchone()[0] == 'failed'
     assert not storms.due(db) and storms.due(db, datetime.now(timezone.utc) + timedelta(days=1, minutes=1))    # tried again the next day
 
@@ -159,7 +159,7 @@ def test_a_row_that_cant_be_read_doesnt_stop_the_rest(db):
     res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: odd}), today=date(2026, 12, 4))
     assert [s[0] for s in res['added']] == ['Boelo'] and res['problems'] == ['the days of Austen ("Late October")']
     st = storms.state(db)
-    assert st['error'] == 'Added Storm Boelo (24–25 Oct 2026). Couldn\'t read the days of Austen ("Late October").'
+    assert st['error'] == 'Added Storm Boelo (24–25 Oct 2026). Headwind could not read the days of Austen ("Late October").'
     assert not storms.due(db, datetime.now(timezone.utc) + timedelta(days=2))        # asking again tomorrow would read the same row: a week
 
 
@@ -184,7 +184,7 @@ def test_in_september_the_season_just_ended_is_read_once_more(db):
     assert calls == [storms.SOURCE, SEASON_URL]
     assert res['corrected'] == [] and [s[0] for s in res['added']] == ['Austen', 'Boelo']       # the starting list agrees with the archive
     res = storms.run_check(db, 1, fetch=fetcher({storms.SOURCE: CENTRE}), today=date(2026, 9, 15))  # the season's page gone: the rest still counts
-    assert res['problems'] == ["the 2025-26 season's own page (the Met Office answered 404 for " + SEASON_URL + ')']
+    assert res['problems'] == ["the 2025-26 season's own page (the Met Office returned the status 404 for " + SEASON_URL + ')']
 
 
 def test_a_new_install_has_the_starting_list_and_an_update_adds_to_it(db):

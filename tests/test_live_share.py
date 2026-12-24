@@ -198,10 +198,10 @@ def test_a_share_started_mid_recording_takes_the_track_so_far(phone):
 
 @pytest.mark.parametrize('address, says', [
     ('', 'no outside address'),
-    ('http://localhost:5000', 'only works at home'),
-    ('https://192.168.1.20', 'only works at home'),
-    ('https://headwind.local', 'only works at home'),
-    ('http://h.example', 'not https'),
+    ('http://localhost:5000', 'works only at your home'),
+    ('https://192.168.1.20', 'works only at your home'),
+    ('https://headwind.local', 'works only at your home'),
+    ('http://h.example', 'does not start with https'),
 ])
 def test_no_link_without_an_address_others_can_open(tmp_path, monkeypatch, address, says):
     app = _make_app(tmp_path, monkeypatch, address)
@@ -343,7 +343,7 @@ def test_each_contact_says_whether_it_reached_them(phone, monkeypatch):
     _run_jobs(phone)
     got = {c['name']: c for c in _status(phone).get_json()['contacts']}
     assert got['Sam']['state'] == 'sent' and got['Sam']['error'] is None
-    assert got['Nobody']['state'] == 'failed' and 'would not send to this address' in got['Nobody']['error']
+    assert got['Nobody']['state'] == 'failed' and 'did not accept this address' in got['Nobody']['error']
     assert [m['To'] for m in server.sent] == ['sam@example.com']
 
 
@@ -354,7 +354,7 @@ def test_a_mail_server_that_doesnt_answer_fails_each_contact_saying_why(phone, m
     start(phone)
     _run_jobs(phone)                    # the job itself ends normally
     (c,) = _status(phone).get_json()['contacts']
-    assert c['state'] == 'failed' and "didn't answer" in c['error'] and 'smtp.example.com' in c['error']
+    assert c['state'] == 'failed' and "did not reply" in c['error'] and 'smtp.example.com' in c['error']
 
 
 def test_without_email_set_up_the_contacts_are_told_failed_at_once(phone):
@@ -391,7 +391,7 @@ def test_the_sport_and_name_in_the_email(phone, monkeypatch):
     _run_jobs(phone)
     m = server.sent[0]
     assert m['Subject'] == "Follow Tom's trail run live"
-    assert 'Tom has started a trail run' in m.get_content() and 'distance, time and pace' in m.get_content()
+    assert 'Tom started a trail run' in m.get_content() and 'distance, time and pace' in m.get_content()
 
 
 def test_asking_for_a_link_that_isnt_running(phone):
@@ -453,7 +453,7 @@ def test_contacts_and_email_on_the_web_settings_page(phone):
     from services import contacts, mail, vault
     web = _web(phone)
     page = web.get('/settings/sharing').get_data(as_text=True)
-    assert 'id="contacts"' in page and 'Email isn&#39;t set up' in page
+    assert 'id="contacts"' in page and 'Email is not set up' in page
     assert web.post('/settings/email', data={'smtpHost': 'smtp.example.com', 'smtpSecurity': 'ssl', 'smtpPort': '',
                                              'smtpUser': 'tom', 'smtpPassword': 'hunter22', 'smtpFrom': 'headwind@example.com'}).status_code == 302
     with phone.app_.app_context():
@@ -470,7 +470,7 @@ def test_contacts_and_email_on_the_web_settings_page(phone):
         assert mail.config(database.get_db())['sender'] == 'headwind@example.com'
     assert web.post('/settings/contacts', data={'name': 'Sam', 'email': 'sam@example.com', 'liveLinks': '1'}).status_code == 302
     page = web.get('/settings/sharing').get_data(as_text=True)
-    assert 'value="sam@example.com"' in page and 'Email isn&#39;t set up' not in page
+    assert 'value="sam@example.com"' in page and 'Email is not set up' not in page
     with phone.app_.app_context():
         (sam,) = contacts.listing(database.get_db(), 1)
     web.post(f"/settings/contacts/{sam['id']}", data={'name': 'Sam S', 'email': 'sam@example.com'})        # unticked: posts nothing

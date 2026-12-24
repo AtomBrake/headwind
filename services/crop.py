@@ -130,12 +130,13 @@ def why_not(row, streams):
     """Why this activity can't be cropped at all, in words, or None."""
     t = _data(streams, 'time')
     if len(t) < MIN_POINTS + 1 or any(v is None for v in t) or t[-1] - t[0] <= MIN_S:
-        return 'It has no recording to crop.'
+        return 'This activity has no recording to crop.'
     ll = _data(streams, 'latlng')
     if ll and len(ll) != len(t):
-        return "Its track and its times don't match up, so it can't be cut in the right place. Importing its file again puts that right."
+        return 'The track and the times do not agree, thus Headwind cannot crop at the correct place. To correct this, import the file again.'
     if 'uplift' in row.keys() and row['uplift'] == 1:
-        return "It's counted as an uplift day, with its lifts left out. Undo that first, crop it, then count its lifts again."
+        return ('This activity is an uplift day, and does not count its lifts. First undo that, then crop the activity, then select the lifts '
+                'again.')
     return None
 
 
@@ -151,10 +152,10 @@ def cut(row, streams, start_s, end_s):
     n = len(t)
     keep = [i for i, x in enumerate(t) if start_s <= x <= end_s]
     if len(keep) < MIN_POINTS or t[keep[-1]] - t[keep[0]] < MIN_S:
-        raise CantCrop('That would leave nothing of it.')
+        raise CantCrop('That crop removes all of the activity.')
     lo, hi = keep[0], keep[-1] + 1
     if lo == 0 and hi == n:
-        raise CantCrop("That's the whole recording: choose where to cut.")
+        raise CantCrop('That is the full recording. Select where to crop.')
     col = lambda c: row[c] if c in row.keys() else None
     off = t[lo] if lo else 0
     elapsed = _num(col('elapsedTime'))
@@ -311,7 +312,7 @@ def apply(db, act_id, start_s, end_s):
     now = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
     last = max(_data(whole, 'time')[-1], _num(row['elapsedTime']))
     parts = ([f'the first {clock(off)}'] if off else []) + ([f'the last {clock(last - end)}'] if last - end >= 0.5 else [])
-    checks.record(db, act_id, KIND, 'Cropped: ' + ' and '.join(parts) + ' cut off, the recording kept', KIND,
+    checks.record(db, act_id, KIND, 'Cropped: ' + ' and '.join(parts) + ' removed, with the recording kept', KIND,
                   before={c: row[c] for c in RECORDED}, after={c: now[c] for c in RECORDED}, stream_key='crop:' + token)
     _changed(db, act_id)
     if climb and climb['status'] not in checks.ANSWERED:

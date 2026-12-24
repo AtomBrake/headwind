@@ -267,7 +267,7 @@ def test_the_page_offers_it_then_shows_the_runs_and_the_lifts(client, app):
     page = client.get('/activities/park').get_data(as_text=True)
     assert 'Uplift day' in page and 'upliftRuns' in page and 'Not an uplift day' in page and 'id="check-uplift"' not in page
     assert page.index('id="upliftCard"') > page.index('id="typeCard"')     # counted: the runs, further down
-    assert 'Counted as an uplift day, the lifts left out' in page[page.index('id="changesCard"'):]
+    assert 'Counted as an uplift day, without the lifts' in page[page.index('id="changesCard"'):]
     with app.app_context():
         assert _row(database.get_db(), 'park')['uplift'] == 1
     client.post(KEEP)
@@ -305,7 +305,7 @@ def test_the_dashboard_lists_the_ones_to_check(client, app):
         assert checks.counts(database.get_db(), 2) == []
     page = client.get('/dashboard').get_data(as_text=True)
     card = page[page.index('id="notices"'):]
-    assert 'data-key="check:uplift"' in card and '1 activity climbed at lift or van speed' in card and 'check=uplift' in card
+    assert 'data-key="check:uplift"' in card and '1 activity climbed at the speed of a lift or a van' in card and 'check=uplift' in card
     assert 'upliftCheck' not in page and 'Uplift days to check' not in page
     client.post(KEEP)
     assert 'id="notices"' not in client.get('/dashboard').get_data(as_text=True)
@@ -341,7 +341,7 @@ def test_many_are_counted_as_uplift_days_from_a_list_and_back(client, app):
     assert r.status_code == 302
     with client.session_transaction() as sess:
         said = dict(sess['_flashes'])['success']
-    assert said.startswith('Marked 1 activity as uplift days.') and "1 had no climb that looks like a lift's" in said
+    assert said.startswith('Marked 1 activity as uplift days.') and "1 had no climb that looks like a lift" in said
     with app.app_context():
         db = database.get_db()
         park = _row(db, 'park')

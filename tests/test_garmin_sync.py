@@ -320,7 +320,7 @@ def test_rate_limit_keeps_its_place_and_resumes(henv):
     api = FakeHistoryAPI(active={'2026-09-20', '2026-06-01'}, limit_before='2026-07-01')
     msg = run(api, 'all')
     st = state()
-    assert 'slow down' in msg and st['done'] == 0 and st['r'] and st['c'] > '2026-07-01'
+    assert 'fewer requests' in msg and st['done'] == 0 and st['r'] and st['c'] > '2026-07-01'
     assert days() == ['2026-09-20']
     db.execute('UPDATE Settings SET garminHistoryRetryAt=NULL')
     run(api)
@@ -438,7 +438,7 @@ def test_weight_history_retries_after_an_outage(wbenv):
     db, run, weights = wbenv
     msg = run(YearlyWeighAPI({}, down=True), 'all')
     s = db.execute('SELECT garminWeightsDone, garminWeightsRetryAt, garminWeightsStatus FROM Settings').fetchone()
-    assert 'could not reach Garmin' in msg and s[0] == 0 and s[1] and s[2] == msg
+    assert 'could not connect to Garmin' in msg and s[0] == 0 and s[1] and s[2] == msg
 
 
 # ── Late uploads, and how many days the regular sync reads ───────

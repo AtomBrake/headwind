@@ -261,6 +261,6 @@ def test_startup_takes_the_weather_off_what_it_put_right(tmp_path, monkeypatch):
         r = db.execute("SELECT sportType, weatherSummary, weatherTempC FROM Activity WHERE id='zrun'").fetchone()
         assert tuple(r) == ('VirtualRun', None, None)
         note = db.execute("SELECT result FROM TaskLog WHERE task='startup:fixed_without_asking'").fetchone()[0]
-        assert "1 ride or run in Zwift's made-up worlds made indoor" in note and 'their start time is on your clock' in note
+        assert '1 ride or run in the virtual worlds of Zwift changed to indoor' in note and 'their start time is on your clock' in note
         (h,) = checks.history(db, 'zrun')                                       # in its history, undoable (services/checks/zwift_sport.py)
         assert h['kind'] == 'zwift_sport' and not h['byAthlete'] and h['can_undo']
