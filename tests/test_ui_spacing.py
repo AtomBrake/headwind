@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.guard
 ROOT = Path(__file__).resolve().parent.parent
 CONVERTED = ['templates/activity.html', 'templates/import.html', 'templates/review.html', 'templates/deleted.html',
              *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'templates' / 'settings').glob('*.html'))]

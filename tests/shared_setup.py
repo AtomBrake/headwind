@@ -77,7 +77,7 @@ _turn = []           # the lock file, open for as long as this process runs: the
 def _whole_suite(config):
     if hasattr(config, 'workerinput') or os.environ.get('CI') or os.environ.get('HEADWIND_TESTS_NO_QUEUE'):
         return False
-    if config.option.collectonly or config.option.keyword:
+    if config.option.collectonly or config.option.keyword or config.option.markexpr == 'guard':      # the guard tests take seconds
         return False
     paths = [a.split('::')[0] for a in config.args]
     return len(set(paths)) > MANY_FILES or any(os.path.isdir(p) for p in paths)
