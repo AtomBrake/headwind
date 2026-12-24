@@ -85,6 +85,8 @@ def _signed_in_as(email):
         # a different account has its own history: ask the first-run question again
         db.execute('''UPDATE Settings SET garminHistoryFrom=NULL, garminHistoryCursor=NULL, garminHistoryDone=0, garminWeightsDone=0, garminWeightsStatus=NULL,
                       garminHistoryStatus=NULL, garminHistoryRetryAt=NULL WHERE id=1''')
+        from services import garmin_gear
+        garmin_gear.other_account(db)
     db.commit()
 
 
@@ -98,6 +100,29 @@ def disconnect():
     db.execute('UPDATE Settings SET garminPassword=NULL, garminSignInNeeded=NULL WHERE id=1')
     db.commit()
     return jsonify({'ok': True})
+
+
+@bp.route('/garmin/gear', methods=['POST'])
+def gear_switch():
+    """Settings' "Use gear from Garmin Connect" (services/garmin_gear.py): JSON {on}. Off, nothing asks Garmin about gear."""
+    from services import garmin_gear
+    value = (request.get_json(silent=True) or {}).get('on')
+    if not isinstance(value, bool):
+        return jsonify({'error': 'on must be true or false'}), 400
+    db = get_db()
+    garmin_gear.switch(db, value)
+    db.commit()
+    return jsonify({'on': value})
+
+
+@jobs.handler('garmin_gear_past')
+def _gear_past_job(job):
+    """The match page's Check past activities (routes/gear.garmin_past)."""
+    from services import garmin_gear, tasks
+    from services.garmin import _client
+    db = get_db()
+    with tasks.run(db, garmin_gear.TASK, 'Garmin gear') as t:
+        t.result = garmin_gear.whole(db, _client(), job['args']['rider'])
 
 
 def _garmin_on():

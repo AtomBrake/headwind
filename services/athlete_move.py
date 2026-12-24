@@ -60,7 +60,7 @@ CLEARED = {
     'personal': ("the owner's own figures and goals, not the athlete's: the new Headwind asks for them", (
         'heightCm', 'sex', 'birthYear', 'birthDate', 'birthDateGuessed', 'activityFactor', 'lossLbPerWeek', 'goalWeightKg', 'dietStartDate',
         'calorieAdjustPct', 'goalAuto', 'goalAutoLast', 'rideKcalWeek', 'rideGoalWeek', 'stepGoal', 'stepsSource', r'nutrition\w*Goal\w*',
-        'nutritionBmrKcal', 'holidayStart', 'holidayEnd', 'coachingGoals', 'coachProgressFrom')),
+        'nutritionBmrKcal', 'calGoalTrim', 'calGoalTrimFrom', r'weightTarget\w+', 'holidayStart', 'holidayEnd', 'coachingGoals', 'coachProgressFrom')),
     'address': ("this Headwind's outside address: the new one has its own", ('externalUrl', 'webhookSubId')),
     'Home Assistant and MQTT': ('two Headwinds would publish the same entities to the same broker', (r'mqtt\w+', r'ha[A-Z]\w*')),
     'Garmin': ("this Headwind's Garmin account, its sign-in and how far its sync has got", (r'garmin\w+',)),

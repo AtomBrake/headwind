@@ -594,8 +594,8 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         if client_id:
             db.execute('UPDATE Activity SET clientId=? WHERE id=?', [client_id, act['id']])
         if bike_id:                                     # before the segment scan, so an e-bike's efforts race for e-bike PRs from the start
-            db.execute('UPDATE Activity SET bikeId=? WHERE id=?', [bike_id, act['id']])
             from services import gear as _gear
+            db.execute('UPDATE Activity SET bikeId=?, bikeAuto=? WHERE id=?', [bike_id, _gear.BY_HAND, act['id']])
             _gear.ebike_sport(db, [act['id']])          # a ride on an e-bike is an e-bike ride
         from services.best_efforts import save_best_efforts
         save_best_efforts(db, act.get('id'), act.get('startDateLocal'), act.get('streams'))
@@ -899,16 +899,17 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
 
         # Strava's own distance and moving time win over the file's: they carry the rider's crops and "correct distance" on Strava, its moving
         # time from the track, and a ski day's distance without the lifts. The file's are what the device wrote (a speed sensor gone wrong,
-        # auto-pause off), but for a speed sensor that made distance up, which Strava keeps too (services/sensor_distance). The track itself
-        # is kept as the file has it.
+        # auto-pause off), but for a speed sensor that made distance up, which Strava keeps too (services/sensor_distance), and the few moving
+        # times where Strava counted every stop (services/moving_time.take_stravas). The track itself is kept as the file has it.
         from services.checks import auto
         strava_moving, strava_dist = csv_num('Moving Time'), _strava_csv_distance_m(row)
         if strava_moving:
-            auto.drop(act, 'moving_time')               # Strava's, not one the file's was put right to
-            act['movingTime'] = int(strava_moving)
-            raw = json.loads(act.get('rawData') or '{}')
-            raw['stravaMoving'] = int(strava_moving)     # so a repair that works moving time out from the track leaves it (services/moving_time)
-            act['rawData'] = json.dumps(raw)
+            from services import moving_time
+            if not act.get('elapsedTime') and csv_num('Elapsed Time'):
+                act['elapsedTime'] = int(csv_num('Elapsed Time'))
+            saved = db.execute('SELECT sportType FROM Activity WHERE id=?', [act_id]).fetchone() if already else None
+            moving_time.take_stravas(act, strava_moving, sport=saved and saved['sportType'],      # the sport it has here, if changed since:
+                                     distance=strava_dist)                                         # judged as the start-up repair judges it
         elif not act.get('movingTime'):
             t = csv_num('Elapsed Time')
             if t:

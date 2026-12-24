@@ -6,11 +6,15 @@ The opposite: a device with auto-pause off counts every stop, so a bike park day
 says 2. FIT and TCX imports now take the track's then too (parser.pick_moving_time); repair_paused() puts right those already stored.
 
 Neither touches a moving time that is Strava's (stravas()): a Strava export gives its own from activities.csv, which counts slow movement the
-track's 0.3 m/s floor doesn't (a bike park day of uplifts), so it can be well over or under the track's and still be right."""
+track's 0.3 m/s floor doesn't (a bike park day of uplifts), so it can be well over or under the track's and still be right.
+
+But for a few recordings Strava's is the whole elapsed time, every stop counted (parser.strava_counted_stops). Those take the track's too: as an
+export is imported (take_stravas) and once for what's stored (repair_stravas). They then have no rawData.stravaMoving, as the moving time isn't
+Strava's."""
 import json
 import logging
 
-from services.parser import PAUSED_SLACK, track_moving_time
+from services.parser import PAUSED_SLACK, STRAVA_WHOLE, strava_counted_stops, track_moving_time
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -25,6 +29,67 @@ def stravas(row):
     except (TypeError, ValueError, AttributeError):
         return False
     return strava is not None and abs((row['movingTime'] or 0) - strava) <= 1
+
+
+def take_stravas(act, secs, sport=None, distance=None):
+    """Strava's moving time onto a parsed activity, and rawData.stravaMoving to say it's Strava's, so that no repair works it out from the track.
+    When it counted every stop, the track's instead, with no stravaMoving, and the fix kept for the history. The activity's elapsed time must be
+    the one it's saved with. The average speed is the caller's. Returns True when the track's was taken."""
+    from services.checks import auto
+    from services.checks.moving_time import WHAT_STRAVA
+    secs = int(secs)
+    auto.drop(act, 'moving_time')                           # Strava's, not one the file's was put right to
+    raw = json.loads(act.get('rawData') or '{}') or {}
+    raw.pop('stravaMoving', None)
+    try:
+        streams = json.loads(act.get('streams') or '{}')
+    except ValueError:
+        streams = {}
+    on_track = strava_counted_stops(secs, streams, act.get('elapsedTime'), sport or act.get('sportType'), distance or act.get('distance'))
+    if on_track:
+        act['movingTime'] = on_track
+        auto.fix(act, 'moving_time', {'movingTime': secs}, {'movingTime': on_track}, what=WHAT_STRAVA)
+    else:
+        act['movingTime'] = raw['stravaMoving'] = secs
+    act['rawData'] = json.dumps(raw)
+    return bool(on_track)
+
+
+def _calories(db, row, rec, secs):
+    """{'caloriesRaw', 'calories'} for this moving time, when the saved ones are Headwind's own estimate from the old one (a ride whose file had
+    none: import_rides._insert): exactly what estimate_ride_calories gives for the weight on the day it was saved. {} when they're a device's,
+    Strava's or typed in, or can't be told."""
+    from services.calorie_adjust import pair
+    from services.parser import estimate_ride_calories
+    from services.sports import RIDES
+    was = rec.get('caloriesRaw')
+    if not was or row['sportType'] not in RIDES or not row['createdAt']:
+        return {}
+    logs = db.execute("""SELECT weightKg, logDate >= date(?, '-7 days') FROM WeightLog WHERE riderId=? AND logDate <= date(?)
+                         ORDER BY logDate DESC LIMIT 12""", [row['createdAt'], row['riderId'], row['createdAt']]).fetchall()
+    if not logs:
+        return {}
+    recent = [r[0] for r in logs if r[1]]                   # as goal_model.current_weight_kg had it that day
+    kg = sum(recent) / len(recent) if recent else logs[0][0]
+    if estimate_ride_calories(rec['distance'], rec['movingTime'], kg) != was:
+        return {}
+    return dict(zip(('caloriesRaw', 'calories'), pair(estimate_ride_calories(rec['distance'], secs, kg))))
+
+
+def put(db, act_id, secs):
+    """Write a moving time over the recorded one, with the average speed and any calories estimated from it (_calories). On an uplift day it's the
+    recording under the day that changes, and the day's own figures follow (services/uplift.refresh). Does not commit. Returns the Activity
+    columns newly recorded, for checks.changed: none on an uplift day, whose recording has them already."""
+    from services import uplift
+    row = db.execute('SELECT * FROM Activity WHERE id=?', [act_id]).fetchone()
+    rec = uplift.recorded(row)
+    new = {'movingTime': secs, 'averageSpeed': round((rec['distance'] or 0) / secs, 4), **_calories(db, row, rec, secs)}
+    if row['uplift'] == 1:
+        db.execute('UPDATE Activity SET upliftRaw=? WHERE id=?', [json.dumps({**rec, **new}), act_id])
+        uplift.refresh(db, act_id)
+        return ()
+    db.execute(f"UPDATE Activity SET {', '.join(f'{c}=?' for c in new)} WHERE id=?", [*new.values(), act_id])
+    return tuple(new)
 
 
 def _note(db, r, on_track):
@@ -102,3 +167,70 @@ def repair_paused(db):
     if fixed:
         log.info('Moving times without the stops, from the track: %d activities', len(fixed))
     return {'ran': True, 'fixed': fixed}
+
+
+def repair_stravas(db):
+    """Run once (Settings.stravaMovingDone): every activity whose moving time is Strava's (stravas()) and counted every stop
+    (parser.strava_counted_stops) gets the track's, as an import now gives it, with what follows from it (put), and loses rawData.stravaMoving. Each
+    is in its history, with Undo. An uplift day is judged and put right as recorded. Not one kept as recorded, nor a friend's: their own
+    Headwind makes this repair and sends them again. Changes from an earlier import still waiting on the Import page are put right too, or
+    accepting one would bring Strava's time back. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}, as recorded."""
+    from services import checks, uplift
+    from services.checks import auto
+    from services.checks.moving_time import WHAT_STRAVA
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    s = db.execute('SELECT stravaMovingDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['stravaMovingDone']:
+        return {'ran': False}
+    fixed = []
+    kept = auto.kept_ids(db, 'moving_time')
+    ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE instr(rawData, '"stravaMoving"') > 0
+                                          AND (movingTime >= ? * elapsedTime OR uplift = 1)
+                                          AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL}) AND {_streams.has_sql()}""", [STRAVA_WHOLE])
+           if r[0] not in kept]
+    for i in range(0, len(ids), _BATCH):
+        chunk = ids[i:i + _BATCH]
+        for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
+            rec = uplift.recorded(r)
+            if not stravas({'rawData': r['rawData'], 'movingTime': rec['movingTime']}):
+                continue
+            try:
+                streams = json.loads(r['streams'] or '{}')
+            except ValueError:
+                continue
+            on_track = strava_counted_stops(rec['movingTime'], streams, r['elapsedTime'], r['sportType'], rec['distance'])
+            if not on_track:
+                continue
+            raw = json.loads(r['rawData'])
+            del raw['stravaMoving']
+            db.execute('UPDATE Activity SET rawData=? WHERE id=?', [json.dumps(raw), r['id']])
+            columns = put(db, r['id'], on_track)
+            auto.note(db, r['id'], 'moving_time', {'movingTime': rec['movingTime']}, {'movingTime': on_track}, what=WHAT_STRAVA)
+            checks.changed(db, r['id'], {'figures'}, columns=columns)
+            fixed.append((r['id'], r['name'], rec['movingTime'], on_track))
+        db.commit()
+    _repair_waiting(db, kept)
+    db.execute('UPDATE Settings SET stravaMovingDone=1 WHERE id=1')
+    db.commit()
+    if fixed:
+        log.warning("Strava's moving times that counted every stop, now the track's: %s", ', '.join(f'{f[0]} ({f[2]} s -> {f[3]} s)' for f in fixed))
+    return {'ran': True, 'fixed': fixed}
+
+
+def _repair_waiting(db, kept):
+    """The changes an earlier import left waiting on the Import page (ImportChange) that hold a moving time of Strava's that counted every stop:
+    compared again with the track's, and gone when nothing else differs. Does not commit."""
+    from services import reimport
+    rows = db.execute("""SELECT activityId, source, act, streams FROM ImportChange WHERE instr(act, 'stravaMoving') > 0""").fetchall()
+    for c in rows:
+        saved = db.execute('SELECT * FROM Activity WHERE id=?', [c['activityId']]).fetchone()
+        try:
+            act = _streams.together(c['act'], c['streams'])
+        except ValueError:
+            continue
+        if not saved or saved['id'] in kept or not stravas({'rawData': act.get('rawData'), 'movingTime': act.get('movingTime')}):
+            continue
+        if take_stravas(act, act['movingTime'], sport=saved['sportType']):
+            act['averageSpeed'] = round((act.get('distance') or 0) / act['movingTime'], 4)
+            db.execute('DELETE FROM ImportChange WHERE activityId=?', [saved['id']])
+            reimport.propose(db, saved, act, c['source'])

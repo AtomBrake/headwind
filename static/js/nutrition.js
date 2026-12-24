@@ -905,6 +905,7 @@ async function sgLoad() {
   document.getElementById('sgRides').value = p.ride_kcal_week;
   sgExercise(d.exercise);
   sgLossShow(p.loss_lb_week, d.weight_unit);
+  sgCutShow(p.cut);
   document.getElementById('sgSteps').value = p.step_goal;
   document.getElementById('sgAuto').checked = !!p.auto;
   sgRender(d.plan, d.current);
@@ -964,6 +965,15 @@ function sgBornShow(p) {
   document.getElementById('sgBorn').value = (!p.birth_date_guessed && p.birth_date) || '';
   document.getElementById('sgBornHint').textContent = p.birth_date_guessed ? `Only the year (${p.birth_date.slice(0, 4)}) is known: enter the full date.` : (p.age ? `Age ${p.age}` : '');
 }
+function sgCutShow(cut) {
+  document.getElementById('sgCut').value = cut ? cut.kcal : '';
+  sgCutFromShow(cut);
+}
+function sgCutFromShow(cut) {
+  const box = document.getElementById('sgCutFrom');
+  box.value = (cut && cut.from) || '';
+  box.dispatchEvent(new Event('input', { bubbles: true }));     // app.js dims an empty date
+}
 function sgRender(pl, cur) {
   const box = document.getElementById('sgPlan');
   document.getElementById('sgApply').disabled = !!pl.error;
@@ -973,28 +983,49 @@ function sgRender(pl, cur) {
   box.innerHTML =
     `<b>${f(pl.goal)} kcal</b> a day &nbsp;·&nbsp; P ${pl.protein}g · C ${pl.carbs}g · F ${pl.fat}g<br>` +
     `<span style="color:var(--text-muted)">Weight ${pl.weight_kg} kg → BMR ${f(pl.bmr)} × ${pl.profile.activity} = ${f(pl.neat)}, + exercise allowance ${f(pl.rides_per_day)}/day ` +
-    `(${f(pl.rides_week)}/week) = ~${f(pl.tdee)} − ${f(pl.deficit)} deficit${pl.floored ? ' (held at the ' + f(pl.floor) + ' floor)' : ''}.</span>` +
+    `(${f(pl.rides_week)}/week) = ~${f(pl.tdee)} − ${f(pl.deficit)} deficit${pl.cut && pl.cut.active ? ' − ' + f(pl.cut.kcal) + ' extra' : ''}${pl.floored ? ' (held at the ' + f(pl.floor) + ' floor)' : ''}.</span>` +
+    (pl.cut ? `<br>${escHtml(pl.cut.text)}` : '') +
     (diff != null ? `<br>You have <b>${f(cur.cal)}</b> saved${diff ? ` — this is ${diff > 0 ? '+' : '−'}${Math.abs(diff)} kcal` : ' — the same'}.` : '');
 }
-async function sgSave() {
+// One save at a time: a change made during one is saved after it, so an older answer is never drawn over a newer one. Gives a promise that's
+// done once everything is saved, which the form's buttons wait for (sgSaved): changing a field and pressing one fires both at once.
+let sgSaved = null, sgAgain = false;
+function sgSave() {
+  sgAgain = true;
+  if (!sgSaved) sgSaved = (async () => {
+    try { while (sgAgain) { sgAgain = false; await sgSaveOnce(); } }
+    finally { sgSaved = null; }
+  })();
+  return sgSaved;
+}
+async function sgSaveOnce() {
   const r = await fetch('/nutrition/api/goal-profile', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
     sex: document.getElementById('sgSex').value, birth_date: document.getElementById('sgBorn').value, height_cm: document.getElementById('sgHeight').value,
     ride_kcal_week: document.getElementById('sgRides').value, exercise_sports: sgExKeys(), loss_lb_week: sgLossLb(),
-    step_goal: document.getElementById('sgSteps').value, auto: document.getElementById('sgAuto').checked }) });
+    step_goal: document.getElementById('sgSteps').value, cut_kcal: document.getElementById('sgCut').value,
+    cut_from: document.getElementById('sgCutFrom').value, auto: document.getElementById('sgAuto').checked }) });
   const d = await r.json();
+  if (sgAgain && !d.applied) return;
   if (!r.ok) { document.getElementById('sgPlan').textContent = d.error; return; }
   sgBornShow(d.profile);
   sgExercise(d.exercise);
+  if (d.profile.cut && !document.getElementById('sgCutFrom').value) sgCutFromShow(d.profile.cut);     // no date given: from today
   const cur = await (await fetch('/nutrition/api/goals')).json();
+  if (d.applied) { sgShowSaved(cur); loadDay(); }
   sgRender(d.plan, cur);
 }
-['sgSex','sgBorn','sgHeight','sgRides','sgLoss','sgSteps','sgAuto'].forEach(id => document.getElementById(id).addEventListener('change', sgSave));
+// The goals just saved, in the form's own fields: its Save would otherwise put the old ones back
+function sgShowSaved(g) {
+  document.getElementById('gCal').value = g.cal || ''; document.getElementById('gProtein').value = g.protein || '';
+  document.getElementById('gCarbs').value = g.carbs || ''; document.getElementById('gFat').value = g.fat || '';
+}
+['sgSex','sgBorn','sgHeight','sgRides','sgLoss','sgSteps','sgCut','sgCutFrom','sgAuto'].forEach(id => document.getElementById(id).addEventListener('change', sgSave));
 document.getElementById('sgApply').addEventListener('click', async () => {
+  await sgSaved;
   const r = await fetch('/nutrition/api/goal-plan/apply', { method: 'POST' });
   if (!r.ok) return;
   const g = await (await fetch('/nutrition/api/goals')).json();
-  document.getElementById('gCal').value = g.cal || ''; document.getElementById('gProtein').value = g.protein || '';
-  document.getElementById('gCarbs').value = g.carbs || ''; document.getElementById('gFat').value = g.fat || '';
+  sgShowSaved(g);
   sgLoad(); loadDay();
 });
 
@@ -1044,6 +1075,7 @@ document.getElementById('btnGoals').addEventListener('click', async () => {
 document.getElementById('closeGoals').addEventListener('click',  () => document.getElementById('goalsModal').classList.remove('open'));
 document.getElementById('cancelGoals').addEventListener('click', () => document.getElementById('goalsModal').classList.remove('open'));
 document.getElementById('saveGoals').addEventListener('click', async () => {
+  await sgSaved;                                        // it may put a new goal in the fields below
   await fetch('/nutrition/api/goals', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({

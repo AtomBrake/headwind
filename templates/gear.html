@@ -5,6 +5,7 @@
 
 {% block topbar_actions %}
   {% if strava.any %}<a href="{{ url_for('gear.strava_page') }}" class="btn btn-secondary">Strava bikes</a>{% endif %}
+  {% if garmin.on %}<a href="{{ url_for('gear.garmin_page') }}" class="btn btn-secondary">Garmin gear</a>{% endif %}
   <a href="{{ url_for('gear.assign_page') }}" class="btn btn-secondary">Assign rides</a>
   <a href="{{ url_for('gear.kit_form') }}" class="btn btn-secondary">+ Add shoes or gear</a>
   <a href="{{ url_for('gear.bike_form') }}" class="btn btn-primary">+ Add bike</a>
@@ -24,6 +25,12 @@
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {% if done %}<div class="flash flash-success">{{ done }}</div>{% endif %}
 
+{% if garmin.pending %}
+<div class="gear-note">
+  <div><strong>{{ garmin.pending }}</strong> piece{{ 's' if garmin.pending != 1 }} of gear from Garmin Connect {{ 'are' if garmin.pending != 1 else 'is' }} waiting to be matched. Say which of yours each is, and its activities are put on it.</div>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.garmin_page') }}">Match Garmin gear</a>
+</div>
+{% endif %}
 {% if strava.pending %}
 <div class="gear-note">
   <div><strong>{{ strava.pending }}</strong> bike{{ 's' if strava.pending != 1 }} from your Strava export {{ 'are' if strava.pending != 1 else 'is' }} waiting to be matched. Their rides get a bike once you say which of yours (or a new one) each is.</div>

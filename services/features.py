@@ -238,6 +238,7 @@ ENDPOINTS = {
     'nutrition.steps_delete': 'steps',
     # Weight
     'nutrition.weight_graph_page': 'weight', 'nutrition.weight_backfill_page': 'weight', 'nutrition.weight_graph_data': 'weight',
+    'nutrition.save_weight_target': 'weight', 'nutrition.delete_weight_target': 'weight',
     'nutrition.body_metrics': 'weight', 'nutrition.weight_backfill_preview': 'weight', 'nutrition.weight_backfill_confirm': 'weight',
     'nutrition.get_weight_settings': _WEIGHT_SHARED, 'nutrition.save_weight_settings': _WEIGHT_SHARED, 'nutrition.log_weight': _WEIGHT_SHARED,
     'nutrition.delete_weight': _WEIGHT_SHARED, 'nutrition.weight_refresh': _WEIGHT_SHARED,
@@ -252,6 +253,7 @@ ENDPOINTS = {
     'api_v1.health_days': ('steps', 'weight', 'recovery', 'nutrition'), 'api_v1.health_summary': ('steps', 'weight', 'recovery', 'nutrition'),
     'api_v1.friend_token': 'friends', 'api_v1.friend_probe': 'friends', 'api_v1.friend_add': 'friends', 'api_v1.friend_list': 'friends',
     'api_v1.set_bike': 'gear', 'api_v1.set_kit': 'gear',
+    'garmin.gear_switch': 'gear',
     'api_v1.goals_list': ('goals', 'challenges'),        # either half is null with its own switch off
     'api_v1.weight': 'weight',
     'api_v1.segment_detail': 'segments',
