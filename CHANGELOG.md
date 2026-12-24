@@ -36,6 +36,7 @@
 - **Docker Hub lists only versions, `beta` and `dev`.** The image of each single `dev` commit (`:sha-<commit>`) is now published to `ghcr.io` only.
 - **Updating from 1.0.0-beta.2 or earlier keeps the pages closed for much less time.** The first start read every activity's recording three times before a page would open, which took 11 minutes or more on a small server with 6,000 activities (friends' count too). Two of those looked for the same thing and are now one, which needs far less work, and best times are worked out again in the background once pages are open, yours first and then your friends'. Until that's done, some best times are the old ones; its progress is on **Settings → Status and logs**, and what changed is listed there afterwards. If Headwind is stopped partway, it starts that again by itself. The results are the same as before. Already on beta 3? This work is done, and isn't done again.
 - **Docker waits longer before calling a first start unhealthy:** 30 minutes, not 10, so a tool that restarts unhealthy containers doesn't cut a long update short.
+- **Settings → Home Assistant says what it reads.** The card called **Readings in** is now **Health readings from Home Assistant**, and lists what they can be: weight, body fat and other smart scale figures, resting heart rate or steps.
 
 ### Fixed
 - **A total you type in the AI estimate's review is logged when there's water in the meal too.** With plain water counted towards the day's water, a calorie or macro total typed over the AI's was shown but not logged.
