@@ -106,6 +106,14 @@ fun ActivitiesScreen() {
     /** null until asked; empty when there are none, or Friends is switched off. */
     var friends by remember { mutableStateOf<List<FriendList.Friend>?>(null) }
 
+    /** How many of your activities have something to check (ToCheckScreen); 0 from a server before GET /api/v1/findings. */
+    var toCheck by remember { mutableIntStateOf(0) }
+    var showToCheck by remember { mutableStateOf(false) }
+
+    if (showToCheck) {
+        ToCheckScreen(kind = null, onBack = { showToCheck = false })
+        return
+    }
     selectedActivity?.let { selected ->
         ActivityDetailScreen(
             item = selected,
@@ -171,6 +179,7 @@ fun ActivitiesScreen() {
         load(reset = true)
     }
 
+    LaunchedEffect(Unit) { toCheck = toCheckCount(session) }        // and again on coming back from the list, or from an activity
     val listState = rememberLazyListState()
     // The next page once the last row is in sight.
     val nearEnd by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 1 } }
@@ -205,6 +214,7 @@ fun ActivitiesScreen() {
                     refreshing = true
                     loadFriends()
                     load(reset = true)
+                    toCheck = toCheckCount(session)
                     refreshing = false
                 }
             },
@@ -226,6 +236,10 @@ fun ActivitiesScreen() {
                 }
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
+                if (toCheck > 0 && whose.isEmpty() && query.isEmpty()) item(key = "to-check") {
+                    ToCheckRow(toCheck) { showToCheck = true }
+                    HorizontalDivider()
+                }
                 items(items, key = { it.id }) { item ->
                     ActivityRow(item, session.units, showWhose = whose == "all", onClick = { selectedActivity = item })
                     HorizontalDivider(Modifier.padding(start = 58.dp))
