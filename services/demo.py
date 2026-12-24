@@ -123,14 +123,14 @@ def decide(method, endpoint):
     if endpoint in _STATIC or endpoint is None or endpoint in ('demo.counter', 'demo.health'):
         return None
     if endpoint in DENIED_ENDPOINTS:
-        return 'This is switched off in the demo.'
+        return 'This is not available in the demo.'
     if endpoint in ALLOWED_WRITES:
         return None
     if method in WRITE_METHODS:
-        return 'That is switched off in the demo (it could change settings, reach other servers or touch files). Everything resets every night.'
+        return 'That is not available in the demo, because it could change settings, connect to other servers or change files. The demo resets every night.'
     if endpoint in SAFE_READS:
         return None
-    return 'This is switched off in the demo.'
+    return 'This is not available in the demo.'
 
 
 # ---------------------------------------------------------------- nothing on the network around it

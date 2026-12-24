@@ -30,7 +30,7 @@ function baseScales(yUnit, opts) {
 
 // Weekly bars, one stack per group: a week of runs and a ride shows both, each in its own colour. With one group it is a plain bar.
 function weekly(label, value, fmt) {
-  return { type: 'bar', label, sub: 'Last 12 weeks', labels: weeklyData.map(w => w.label), links: weekLinks, hint: 'Click to see this week\'s activities', stacked: true, fmt,
+  return { type: 'bar', label, sub: 'Last 12 weeks', labels: weeklyData.map(w => w.label), links: weekLinks, hint: 'Click to see the activities of this week', stacked: true, fmt,
            datasets: chartGroups.map(g => ({ label: g.label, color: g.color, data: weeklyData.map(w => value(w.by[g.key] || {})) })) };
 }
 const onePlace = v => +(v || 0).toFixed(1);

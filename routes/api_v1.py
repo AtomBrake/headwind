@@ -780,7 +780,7 @@ def live_share():
         token = share_svc.token_of(row)
         base, _ = share_svc.link_base()
         if not row or not token or not base:
-            return jsonify({'error': 'This recording has no live link running.'}), 404
+            return jsonify({'error': 'This recording has no live link.'}), 404
         return jsonify(_share_json(db, row, share_svc.link(base, token)))
     base, why = share_svc.link_base()
     if not base:
@@ -1379,7 +1379,7 @@ def add_photo(rid):
     data = f.read(photos.MAX_BYTES + 1)
     db = get_db()
     if db.execute('SELECT COUNT(*) FROM ActivityPhoto WHERE activityId=?', [str(rid)]).fetchone()[0] >= MAX_PHOTOS:
-        return jsonify({'error': f'an activity can have at most {MAX_PHOTOS} photos'}), 413
+        return jsonify({'error': f'The maximum is {MAX_PHOTOS} photos for each activity.'}), 413
     try:
         photos.save(db, rid, data, current_app.config['DATABASE'], caption=(request.form.get('caption') or '')[:photos.MAX_CAPTION] or None,
                     lat=request.form.get('lat') or None, lng=request.form.get('lng') or None, taken=request.form.get('taken') or None,
@@ -1654,7 +1654,7 @@ def friend_token():
     d = request.get_json(silent=True) or {}
     name = (d.get('name') or '').strip()
     if not name:
-        return jsonify({'error': "Enter your friend's name"}), 400
+        return jsonify({'error': 'Enter the name of your friend.'}), 400
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
              'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True,
              'sharePhotos': d.get('photos') is True}
@@ -1676,8 +1676,8 @@ def friend_token_renew(tid):
     from routes.friends import another_code
     made = another_code(tid, _friend_url(request.get_json(silent=True) or {}))
     if not made:
-        return jsonify({'error': "That code has been used already, or revoked, so there's nothing to replace. The Friends page on your Headwind "
-                                 'shows how it stands.'}), 409
+        return jsonify({'error': 'That code was already used or revoked, thus you cannot replace it. The Friends page on your Headwind '
+                                 'shows its status.'}), 409
     return jsonify(made), 201
 
 
@@ -1689,7 +1689,7 @@ def friend_probe():
     from services import feed_tokens
     shared = feed_tokens.read_code((request.get_json(silent=True) or {}).get('code'))
     if not shared:
-        return jsonify({'error': "That isn't a friend code from Headwind."}), 400
+        return jsonify({'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}), 400
     url, token, invite = shared
     riders, error = code_riders(url, invite) if invite else probe_riders(url, token)
     if error:
@@ -1705,11 +1705,11 @@ def friend_add():
     from services import feed_tokens
     d = request.get_json(silent=True) or {}
     if not feed_tokens.read_code(d.get('code')):
-        return jsonify({'error': "That isn't a friend code from Headwind."}), 400
+        return jsonify({'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}), 400
     rider = (d.get('rider') or '').strip()
     name = (d.get('name') or '').strip()[:60] or rider
     if not name:
-        return jsonify({'error': 'Enter a name to show them as'}), 400
+        return jsonify({'error': 'Enter the name to show for this friend.'}), 400
     rider = None if rider in ('', 'Default rider') else rider
     fid, error = add_from_code(name, d['code'], rider)
     if error:

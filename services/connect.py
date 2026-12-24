@@ -178,7 +178,7 @@ def answer(db, token_row, payload):
     if payload.get('answer') == 'yes':
         shared = feed_tokens.parse_share_code(payload.get('code'))
         if not shared:
-            return 400, {'error': "That isn't a friend code from Headwind."}
+            return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
         url, token = shared
         token_id = r['tokenId']
         if r['joining']:                                           # the one passed on is never live: they get one nobody else has seen
@@ -235,7 +235,7 @@ def relay(db, token_row, payload):
     if not target or target['tokenId'] == token_row['id']:
         return 404, {'error': "They're no longer in it."}
     if not feed_tokens.parse_share_code(payload.get('code')):
-        return 400, {'error': "That isn't a friend code from Headwind."}
+        return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
     _expire(db)
     if db.execute("SELECT COUNT(*) FROM ConnectRequest WHERE kind='relay' AND fromTokenId=?", [token_row['id']]).fetchone()[0] >= MAX_RELAYS:
         return 429, {'error': f'{MAX_RELAYS} requests are waiting already: withdraw one, or wait for an answer.'}

@@ -7,19 +7,19 @@
     <span class="goal-title">{{ g.icon }} {{ g.title }}</span>
     <span class="chip {{ 'ok' if g.status != 'behind' else 'soon' }}">{{ {'done': 'Done', 'ahead': 'On track', 'behind': 'Not yet' if g.rolling else 'Behind'}[g.status] }}</span>
   </div>
-  <div class="goal-bar"{% if not g.rolling %} title="The tick is where an even pace would be by the end of today"{% endif %}>
+  <div class="goal-bar"{% if not g.rolling %} title="The mark shows where an even pace puts you at the end of today"{% endif %}>
     <div class="goal-fill {{ g.status }}" style="width:{{ g.pct }}%;"></div>
     {% if g.status != 'done' and not g.rolling %}<div class="goal-tick" style="left:{{ g.expected_pct }}%;"></div>{% endif %}
   </div>
   <div class="hint">
     <span title="{{ g.period_dates }}">{{ g.period_label }}</span>: <strong>{{ g.done_fmt }}</strong> of {{ g.target_fmt }}
     {%- if g.status != 'done' %} · {{ g.to_go_fmt }} to go{% if g.rolling %}{% elif g.per_day_fmt and g.days_left > 1 %}, {{ g.per_day_fmt }} a day for {{ g.days_left }} days{% elif g.days_left == 1 %}, today{% endif %}{% endif %}
-    {%- if g.streak > 1 %} · hit {{ g.streak }} {{ ({'week': '7-day blocks', 'month': '28-day blocks'}[g.period]) if g.rolling else g.period ~ 's' }} in a row{% endif %}
+    {%- if g.streak > 1 %} · reached {{ g.streak }} {{ ({'week': '7-day blocks', 'month': '28-day blocks'}[g.period]) if g.rolling else g.period ~ 's' }} in a row{% endif %}
   </div>
   {% if not compact and g.history %}
   <div class="goal-hist" aria-label="Earlier {{ g.period }}s">
     {% for h in g.history %}
-    <div class="goal-hist-col" title="{{ h.label }}: {{ h.fmt }}{{ ' (hit)' if h.hit }}">
+    <div class="goal-hist-col" title="{{ h.label }}: {{ h.fmt }}{{ ' (reached)' if h.hit }}">
       <div class="goal-hist-bar"><div class="goal-hist-fill{{ ' hit' if h.hit }}" style="height:{{ [h.pct, 3] | max }}%;"></div></div>
       <div class="goal-hist-label">{{ h.short }}</div>
     </div>
@@ -57,8 +57,8 @@
     <span class="standing-value">{{ s.fmt }}</span>
   </div>
   {% else %}
-  <p class="hint">Nobody is in it yet.</p>
+  <p class="hint">There are no athletes in this challenge yet.</p>
   {% endfor %}
-  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync hasn’t finished.</p>{% endif %}
+  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but the first sync is not complete.</p>{% endif %}
 </div>
 {% endmacro %}

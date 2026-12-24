@@ -5,13 +5,13 @@
 {% if unseen %}
 <form method="POST" action="{{ url_for('news.dismiss') }}" style="margin:0;">
   <input type="hidden" name="upto" value="{{ news[0].id }}">
-  <button class="btn btn-secondary" type="submit" title="Mark all of it as seen">Dismiss</button>
+  <button class="btn btn-secondary" type="submit" title="Mark all the news as seen">Dismiss</button>
 </form>
 {% endif %}
 {% endblock %}
 {% block content %}
 {% if news %}
-<p class="hint" style="margin:0 0 0.75rem;">Goals you've reached and what's happened in your challenges, over the last {{ days }} days.</p>
+<p class="hint" style="margin:0 0 0.75rem;">The goals that you reached and the events in your challenges, for the last {{ days }} days.</p>
 <div class="card">
   {% for n in news %}
   <div style="padding:0.65rem 0;{% if not loop.first %} border-top:1px solid var(--border);{% endif %}">
@@ -26,7 +26,7 @@
 <div class="card empty-state">
   <div class="empty-icon">📰</div>
   <h3>No news yet</h3>
-  <p>When you reach a goal, a friend overtakes you in a challenge, someone finishes a trail or a segment race has a new leader, it's listed here for {{ days }} days.</p>
+  <p>This page shows when you reach a goal, when a friend overtakes you in a challenge, when a person finishes a trail, and when a segment race has a new leader. Each item stays here for {{ days }} days.</p>
 </div>
 {% endif %}
 {% endblock %}

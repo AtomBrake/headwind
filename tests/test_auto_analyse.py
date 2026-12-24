@@ -192,7 +192,7 @@ def test_the_ai_page_saves_the_sports(app, chat):
     with app.app_context():
         assert database.get_db().execute('SELECT aiAutoSports FROM Settings WHERE id=1').fetchone()[0] is None
     r = c.post('/ai/auto-analyse', data={'auto': '1'}, follow_redirects=True)      # on, with nothing picked: refused
-    assert 'Pick at least one sport' in r.get_data(as_text=True)
+    assert 'Select at least one sport' in r.get_data(as_text=True)
 
 
 def test_a_failing_provider_leaves_the_ride_and_records_a_failed_task(app, monkeypatch, tmp_path):

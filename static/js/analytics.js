@@ -135,16 +135,16 @@ function computeEfforts() {
   const st  = document.getElementById('effortsStatus');
   if (btn) btn.disabled = true;
   st.style.display = 'block';
-  st.textContent = 'Scanning rides in the background: you can leave this page, and Tasks shows how far it has got.';
+  st.textContent = 'Headwind is reading your rides in the background. You can leave this page. Settings → Status and logs shows the progress.';
   fetch('/data/scan-efforts', { method: 'POST' })
     .then(r => r.json())
     .then(d => followJob(d.job, () => {}, (state, error) => {
-      st.textContent = state === 'done' ? '✓ Scanned every ride — reload to see records.'
-                     : state === 'lost' ? 'Lost touch with Headwind: the scan carries on, and Tasks shows how it went.'
-                     : `Scan failed: ${error}`;
+      st.textContent = state === 'done' ? '✓ The scan is complete. Load the page again to see the records.'
+                     : state === 'lost' ? 'Headwind did not reply. The scan continues, and Settings → Status and logs shows the result.'
+                     : `The scan failed: ${error}`;
       if (btn) btn.disabled = false;
     }))
-    .catch(() => { st.textContent = 'Scan failed.'; if (btn) btn.disabled = false; });
+    .catch(() => { st.textContent = 'The scan failed.'; if (btn) btn.disabled = false; });
 }
 
 // ── Global defaults ──────────────────────────────────────────────
@@ -478,7 +478,7 @@ new Chart(document.getElementById('dowChart'), {
       openDay(cell);
     });
     const legend = document.getElementById('heatLegendNote');
-    if (legend) legend.textContent = 'Each square is a day (' + (HEAT_UNIT === 'min' ? 'minutes of activity' : UNITS.distWord) + '). Scroll sideways for earlier years.';
+    if (legend) legend.textContent = 'Each square is a day (' + (HEAT_UNIT === 'min' ? 'minutes of activity' : UNITS.distWord) + '). Scroll to the left for earlier years.';
   };
 
   // A click on a day with activity: a box under its square listing that day's activities (GET /data/day, with the page's athlete and sport
@@ -549,7 +549,7 @@ new Chart(document.getElementById('dowChart'), {
       if (openCell === cell) { fill(ds, data); place(cell); }
     }).catch(() => {
       if (openCell !== cell) return;
-      box.lastChild.textContent = 'Couldn\'t load this day.';
+      box.lastChild.textContent = 'Headwind could not load this day.';
     });
   }
 
@@ -709,9 +709,9 @@ function stormPick(id, what) {
   fetch('/activities/' + id + '/weather', { method: 'POST', body: new URLSearchParams({ condition: what }) })
     .then(function(r) { return r.json(); })
     .then(function(d) {
-      if (d.error) { alert('Could not save: ' + d.error); return; }
+      if (d.error) { alert('Headwind could not save this: ' + d.error); return; }
       var row = document.getElementById('storm_' + id);
-      if (row) row.innerHTML = '<span style="color:var(--text-muted);">' + (what === 'Storm' ? 'Counted as a storm ride. Refresh to update the chart.' : 'Taken back to ' + (d.condition || 'its own condition') + '.') + '</span>';
+      if (row) row.innerHTML = '<span style="color:var(--text-muted);">' + (what === 'Storm' ? 'This is now a storm ride. Load the page again to update the chart.' : 'The condition is again ' + (d.condition || 'the original one') + '.') + '</span>';
     });
 }
 
@@ -719,8 +719,8 @@ function fogPick(id, what) {
   fetch('/activities/' + id + '/weather', { method: 'POST', body: new URLSearchParams({ condition: what }) })
     .then(function(r) { return r.json(); })
     .then(function(d) {
-      if (d.error) { alert('Could not save: ' + d.error); return; }
+      if (d.error) { alert('Headwind could not save this: ' + d.error); return; }
       var row = document.getElementById('fog_' + id);
-      if (row) row.innerHTML = '<span style="color:var(--text-muted);">' + (what === 'Fog' ? 'Marked as fog. Refresh to update the chart.' : 'Kept as it was.') + '</span>';
+      if (row) row.innerHTML = '<span style="color:var(--text-muted);">' + (what === 'Fog' ? 'This is now a fog ride. Load the page again to update the chart.' : 'The condition did not change.') + '</span>';
     });
 }

@@ -49,7 +49,7 @@ def save():
     d = request.get_json() or {}
     url = (d.get('url') or '').strip().rstrip('/')
     if url and not url.startswith(('http://', 'https://')):
-        return jsonify({'error': 'URL must start with http:// or https://'}), 400
+        return jsonify({'error': 'The URL must start with http:// or https://'}), 400
     try:
         minutes = max(5, min(int(d.get('minutes') or 15), 1440))
     except (TypeError, ValueError):
@@ -77,7 +77,7 @@ def save():
 def test():
     url, token = _creds()
     if not url or not token:
-        return jsonify({'error': 'Enter the Home Assistant URL and a token first.'}), 400
+        return jsonify({'error': 'Enter the Home Assistant URL and a token.'}), 400
     try:
         return jsonify({'ok': True, **ha.test(url, token)})
     except ha.HAError as e:

@@ -14,7 +14,7 @@ bp = Blueprint('mqtt', __name__)
 def do_publish():
     s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
     if not s or not s['mqttHost']:
-        return jsonify({'error': 'MQTT host not configured'}), 400
+        return jsonify({'error': 'Enter the MQTT host in Settings first.'}), 400
 
     try:
         rid = sensor_rider()

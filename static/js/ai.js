@@ -139,7 +139,7 @@ function startBulk() {
   body.append('to', to);
   body.append('sport', bulkSport());
   fetch('/ai/bulk-analyse', { method: 'POST', body: body }).then(function (r) { return r.json(); }).then(function (r) {
-    if (!r.job) return lost('Could not start the analysis.');
+    if (!r.job) return lost('Headwind could not start the analysis.');
     var finished = false;
     followJob(r.job, function (d) {
       if (d.type === 'start') {

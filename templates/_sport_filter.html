@@ -24,12 +24,12 @@
     {% endif %}
     {% if total > 1 or only %}
     <details class="sport-menu" data-form="{{ form_id }}">
-      <summary aria-label="{{ f.label }}: the sports in it" title="{{ f.label }}: pick the sports"></summary>
+      <summary aria-label="{{ f.label }}: the sports in it" title="{{ f.label }}: select the sports"></summary>
       <div class="sport-menu-list">
         {% if total > 1 %}{% for s, lab, n in f.sports %}
         <label title="{{ n }} activit{{ 'y' if n == 1 else 'ies' }}"><input type="checkbox" form="{{ form_id }}" data-sport data-in="{{ f.key }}" value="{{ s }}" {% if s not in sf.skip %}checked{% endif %} data-change="sportMenuTick(this)"> {{ s | sport_icon }} {{ lab }}<span class="sport-menu-n">{{ n }}</span></label>
         {% endfor %}{% endif %}
-        {% if only %}<a class="sport-only{{ ' active' if only[3] }}" href="{{ only[2] }}" title="Leave every other sport out">Only {{ only[0] | lower }}</a>{% endif %}
+        {% if only %}<a class="sport-only{{ ' active' if only[3] }}" href="{{ only[2] }}" title="Show only these activities">Only {{ only[0] | lower }}</a>{% endif %}
       </div>
     </details>
     {% endif %}

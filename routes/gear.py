@@ -500,7 +500,7 @@ def bike_photo(bike_id):
     db = get_db()
     _bike_or_404(bike_id)
     if os.environ.get('HEADWIND_DEMO') == '1':
-        return _flash_redirect(url_for('gear.bike', bike_id=bike_id), 'Picture uploads are switched off in the demo.')
+        return _flash_redirect(url_for('gear.bike', bike_id=bike_id), 'You cannot upload pictures in the demo.')
     try:
         if request.form.get('remove'):
             gear.remove_photo(db, bike_id, current_app.config['DATABASE'])

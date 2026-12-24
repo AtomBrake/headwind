@@ -20,7 +20,7 @@
   <div class="card">
     {{ goal_progress(g) }}
     <form method="POST" action="{{ url_for('goals.delete_goal', gid=g.id) }}" style="margin-top:0.6rem;"
-          data-confirm="Delete the goal {{ g.title }}? Your activities stay. This cannot be undone.">
+          data-confirm="Delete the goal {{ g.title }}? Your activities stay. You cannot undo this.">
       {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button>
     </form>
   </div>
@@ -30,7 +30,7 @@
 <div class="card empty-state">
   <div class="empty-icon">🎯</div>
   <h3>No goals yet</h3>
-  <p>Set a distance, climbing, time or activity target for every week, month or year, and see each day whether you're on track.</p>
+  <p>Set a target for distance, climbing, time or activities for each week, month or year. Each day you can see if you are on track.</p>
 </div>
 {% endif %}
 
@@ -44,7 +44,7 @@
     <fieldset class="wide">
       <legend>Sports it counts</legend>
       {{ sport_picker('sports', sport_choices, none, first=true) }}
-      <p class="hint">Pick as many as you like: "3 activities a week" can be rides or runs. Rides takes in every kind of ride, Runs every kind of run, and Every sport any you start later too. A distance goal needs sports whose distances add up: rides, or runs and walks, not both.</p>
+      <p class="hint">You can select more than one sport: for example, "3 activities a week" can be rides or runs. Rides includes every type of ride, and Runs includes every type of run. Every sport also includes each sport that you start later. For a distance goal, select sports with distances that you can add together: for example rides, or runs and walks, but not rides and runs.</p>
     </fieldset>
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Add goal</button></div>
   </form>

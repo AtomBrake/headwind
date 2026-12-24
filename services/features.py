@@ -45,22 +45,22 @@ Feature = namedtuple('Feature', 'key label hint parent')
 FEATURES = (
     Feature('health',      'Health',           'Nutrition, Steps, Weight and Recovery together, and the Health heading in the sidebar.', None),
     Feature('nutrition',   'Nutrition',        'The food diary, water and the calorie goals.', 'health'),
-    Feature('steps',       'Steps',            'The Steps page. With it off the calorie goals count your exercise only.', 'health'),
+    Feature('steps',       'Steps',            'The Steps page. If Steps is off, the calorie goals count only your exercise.', 'health'),
     Feature('weight',      'Weight',           'The Weight page and its backfill page.', 'health'),
-    Feature('recovery',    'Recovery',         "The Recovery page, the dashboard's Recovery Today card and the Garmin health sync.", 'health'),
-    Feature('gear',        'Gear',             'Bikes, shoes and other kit, and picking them on an activity.', None),
-    Feature('maintenance', 'Gear maintenance', "Parts, wear and the service log on a bike, kit's replace-at distance, and the alerts when something "
+    Feature('recovery',    'Recovery',         "The Recovery page, the Recovery Today card on the dashboard, and the Garmin health sync.", 'health'),
+    Feature('gear',        'Gear',             'Bikes, shoes and other kit, and their selection on an activity.', None),
+    Feature('maintenance', 'Gear maintenance', 'The parts, wear and service log on a bike, the replace-at distance of kit, and the alerts when a part '
                                                'is due. Bikes and kit stay.', 'gear'),
-    Feature('segments',    'Segments',         "Segments and their leaderboards, and an activity's efforts.", None),
+    Feature('segments',    'Segments',         "Segments and their leaderboards, and the efforts of an activity.", None),
     Feature('routes',      'Routes',           'Saved routes.', None),
     Feature('heatmap',     'Heatmap',          'The map of every track.', None),
     Feature('goals',       'Goals',            'Your weekly, monthly and yearly goals, and their card on the dashboard.', None),
-    Feature('challenges',  'Challenges',       "Races with friends over set dates, and their place on the dashboard's Goals card.", None),
-    Feature('coach',       'AI coach',         'The coaching notes on an activity, written as it arrives or when asked.', None),
-    Feature('friends',     'Friends',          "Friends' activities, the feed they read from here, and the automatic sync.", None),
-    Feature('live',        'Live tracking',    'Live tracking links to send while recording, and the contacts they go to.', None),
+    Feature('challenges',  'Challenges',       "Races with friends between two dates, and their place on the Goals card of the dashboard.", None),
+    Feature('coach',       'AI coach',         'The coaching notes on an activity. Headwind writes them when the activity arrives, or when you ask.', None),
+    Feature('friends',     'Friends',          "The activities of friends, the feed that they read from your Headwind, and the automatic sync.", None),
+    Feature('live',        'Live tracking',    'Live tracking links that you send while you record, and the contacts who get them.', None),
     Feature('roughness',   'Roughness',        'The road roughness map from the phone.', None),
-    Feature('planner',     'Route planner',    'Planning a route on the map.', None),
+    Feature('planner',     'Route planner',    'A page to plan a route on the map.', None),
 )
 BY_KEY = {f.key: f for f in FEATURES}
 NAMES = tuple(BY_KEY)
@@ -289,7 +289,7 @@ def refusal(feature):
     error the app can show."""
     f = BY_KEY[feature]
     if _wants_json():
-        return jsonify(error=f'{f.label} is turned off in Settings.', feature_off=feature, settings_url=settings_pages.path('features')), 403
+        return jsonify(error=f'{f.label} is off in Settings.', feature_off=feature, settings_url=settings_pages.path('features')), 403
     return render_template('feature_off.html', off_feature=f), 403
 
 

@@ -106,7 +106,7 @@ def test_a_second_start_is_refused_whoever_started_the_first(app):
     c, h = app.test_client(), _bearer(_token(app))
     assert c.post('/api/backup', headers=h).status_code == 202
     r = c.post('/api/backup', headers=h)
-    assert r.status_code == 409 and r.get_json()['state'] == 'busy' and 'already being made' in r.get_json()['error'] and 'id' not in r.get_json()
+    assert r.status_code == 409 and r.get_json()['state'] == 'busy' and 'already in progress' in r.get_json()['error'] and 'id' not in r.get_json()
     assert _queued(app) == 1
     jobs.run_queued(app)
     _client(app).post('/settings/backup/export')
@@ -239,7 +239,7 @@ def test_the_script_in_the_docs_works(app, tmp_path):
         worker.join()
         _client(app).post('/settings/backup/export')             # one being made
         r = run()
-        assert r.returncode == 1 and 'already being made' in r.stderr
+        assert r.returncode == 1 and 'already in progress' in r.stderr
         auth.write_text('Authorization: Bearer hwb_wrong\n', encoding='utf-8')
         r = run()
         assert r.returncode == 1 and 'not started' in r.stderr and 'needs a backup token' in r.stderr
