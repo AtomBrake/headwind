@@ -58,7 +58,13 @@ final class PhoneLink: NSObject {
 
     /// How long the phone has to take a ride before the Watch sends it itself: long enough for a phone in the jersey pocket, short enough
     /// that a ride from a run without the phone is on the server before the Watch is back on its charger.
-    static let directGrace: Duration = .seconds(45)
+    static let directGrace: Duration = {
+        #if DEBUG
+        // WatchRecordRideUITests doesn't wait the whole of it out.
+        if let seconds = ProcessInfo.processInfo.environment["HW_WATCH_GRACE"].flatMap(Int.init) { return .seconds(seconds) }
+        #endif
+        return .seconds(45)
+    }()
 
     /// The upload session's identifier, which watchOS wakes the app with when its uploads have replies (`backgroundTask(.urlSession)`).
     static let uploadSessionID = "io.github.atombrake.headwind.watch.uploads"
