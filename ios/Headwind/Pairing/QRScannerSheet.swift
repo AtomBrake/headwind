@@ -1,4 +1,5 @@
 import SwiftUI
+import Vision
 import VisionKit
 
 /// Full-screen QR scanner (VisionKit's DataScanner). Calls `onCode` once with the first QR payload it reads.
@@ -11,7 +12,7 @@ struct QRScannerSheet: View {
         NavigationStack {
             Group {
                 if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                    QRScanner(onCode: onCode)
+                    CodeScanner(symbologies: [.qr], onCode: onCode)
                         .ignoresSafeArea()
                 } else {
                     ContentUnavailableView(
@@ -32,12 +33,14 @@ struct QRScannerSheet: View {
     }
 }
 
-private struct QRScanner: UIViewControllerRepresentable {
+/// The camera reading codes of the given kinds: calls `onCode` once, with the first it reads. The food scanner's barcodes use it too.
+struct CodeScanner: UIViewControllerRepresentable {
+    var symbologies: [VNBarcodeSymbology]
     var onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: [.qr])],
+            recognizedDataTypes: [.barcode(symbologies: symbologies)],
             qualityLevel: .balanced,
             isHighlightingEnabled: true
         )

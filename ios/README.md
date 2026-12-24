@@ -6,7 +6,7 @@ with an older one is refused, and an app already paired with one says the server
 
 | Tab | Shows | Endpoint |
 |---|---|---|
-| Today | Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, today's other activities with their own icons | `GET /api/v1/today`, `/weight` |
+| Today | Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, to add to, change and delete from (recent foods, Go-Tos, saved meals, My Foods, search, barcode, by hand), water with a tap, today's other activities with their own icons | `GET /api/v1/today`, `/weight`, and `/nutrition/api/` (`log`, `water`, `recent`, `favourites`, `saved-meals`, `my-foods`, `search`, `lookup`, `image`) |
 | Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike or in chosen kit; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
 | Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, the Commute switch, charts, the other times on the same route (rank, against the last few, a chart, each opening its activity), segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) photos (add, delete, reorder, caption, pinned on the map and placed by hand), a climb that looks wrong against the map (the recorded and the map's climb, where the recording left the ground; fix those stretches, use the ground's heights or keep what was recorded, and go back), and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/segments/<id>` |
 | Overview | A card per sport group for week / month / year / all time (the week and month as the server counts them: the past 7 and 28 days, or calendar ones, with their dates), a 12-week chart of one sport by distance or every sport by time, latest recovery (Garmin's or Apple Health's) | `GET /api/v1/overview` |
@@ -100,6 +100,15 @@ minute to be kept.
   Apple Maps, so with no phone and no connection the Watch may have no tiles beyond what it has cached: the track and your position
   still draw, on MapKit's empty grid. `HeadwindWatch/MapPage.swift`; the line layer (`TrackLines`) is there for a route to be drawn
   under the track.
+- **Logging food:** shown while Nutrition is on and the server's `api` is 16 or more (`PingInfo.canLogFood`). Every change to the
+  diary (`FoodOp`: a food, a saved meal, water, an edit, a delete) goes into a queue on the phone first (`FoodDiary`, Application
+  Support/Food/queue.json), shows on Today at once, and is sent in order. What it logs carries the operation's id as `client_id`,
+  the same at every try, and the server answers a repeat with the entry it already has, so a lost reply logs nothing twice. A
+  change to an entry still in the queue waits for that entry's id. Sending stops when the server can't be reached and starts again
+  when the app opens, the connection comes back or something else is logged; only Headwind's own `{"error": …}` drops a change, and
+  the app says which. Sending and loading `/today` take turns, so an entry never shows twice. The last `/today` and the add
+  screen's lists are kept too, for opening with no connection, and forgotten on unpairing; the queue stays, for its own server.
+  A new way to add a food is a case in `AddFoodWay` (`Food/AddFoodView.swift`).
 - **Following a route:** **Follow a route** on the Record screen, before Start, lists the rider's saved routes for the chosen
   sport (`GET /api/v1/routes?sport=`: the same family, or no sport), nearest start first when the phone has a fix, with each
   one's outline, distance, climb and a search. Picking one fetches it (`GET /api/v1/routes/<id>?sport=`: its line as a live link
@@ -213,7 +222,7 @@ All recording state lives in objects made at launch (`PhoneRideRecorder`, `RideS
 fold or rotation mid-ride loses nothing. The fold-specific APIs Apple has shown (reserved regions, ArrangementView) are in the
 iOS 27.1 SDK only; the app uses only what Xcode 16 and iOS 17 have, and the system's own containers keep clear of the fold.
 
-What's planned for the apps (food logging, widgets, smart-trainer control, following a route on the iPhone and Watch) is in
+What's planned for the apps (food from a photo, widgets, smart-trainer control, following a route on the iPhone and Watch) is in
 [TODO.md](../TODO.md) under **iPhone and Watch** in each priority tier.
 
 ## Requirements
@@ -318,7 +327,9 @@ The UI tests run against a live server and skip themselves otherwise. `RecordRid
 ride and waits for the server to accept it. `LiveShareUITests` starts a run with "Share live location" on: a server with an
 https outside address gives the share sheet and then **Stop sharing**; a local one refuses, and the test checks the reason
 is shown and the recording goes on. `FavouriteSportsUITests` needs a server whose favourite sports include Rides and Run, and
-`TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. Grant location first:
+`TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. `FoodLoggingUITests` writes to
+the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
+the offline half. Grant location first:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
@@ -346,6 +357,7 @@ ios/
     App/                   entry point, root view, tabs
     Core/                  API client, models, Keychain, session, shared views
     Pairing/  Today/  Overview/  Settings/
+    Food/                  logging food from Today: the diary and its queue, the add screen, a food's card, the barcode scanner
     Friends/               share codes: make one for a friend as a QR code, add a friend from theirs
     Activities/            every activity from the server, and one in detail with its photos
     Health/                Apple Health reader (HealthSync)

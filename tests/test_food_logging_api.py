@@ -52,10 +52,10 @@ def test_water_sent_twice_counts_once_and_undo_takes_it_away(phone):
     wid = post(phone, 'water', body).get_json()['id']
     assert post(phone, 'water', body).get_json()['duplicate']
     t = phone.get('/api/v1/today', headers=phone.H).get_json()
-    assert (t['water_ml'], t['last_water_id']) == (250, wid)
+    assert (t['water_ml'], t['last_water']) == (250, {'id': wid, 'ml': 250})
     phone.delete(f'/nutrition/api/water/{wid}', headers=phone.H)
     t = phone.get('/api/v1/today', headers=phone.H).get_json()
-    assert (t['water_ml'], t['last_water_id']) == (0, None)
+    assert (t['water_ml'], t['last_water']) == (0, None)
 
 
 def test_a_saved_meal_sent_twice_is_logged_once(phone, meal):
@@ -106,7 +106,7 @@ def test_with_nutrition_off_today_has_no_meals_and_nothing_logs(phone):
     from services import features
     phone.web.post('/settings/features', data={'on': [f.key for f in features.FEATURES if f.key != 'nutrition']})
     t = phone.get('/api/v1/today', headers=phone.H).get_json()
-    assert t['meals'] == [] and t['last_water_id'] is None
+    assert t['meals'] == [] and t['last_water'] is None
     r = post(phone, 'log', {'date': DAY, 'name': 'Banana', 'calories': 90, 'client_id': CID})
     assert r.status_code == 403 and r.get_json()['feature_off'] == 'nutrition'
 

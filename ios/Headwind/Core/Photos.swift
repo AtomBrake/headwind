@@ -100,6 +100,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 struct AuthedImage: View {
     /// The server's path for it, e.g. "/api/v1/photos/act_1a2b.jpg".
     var path: String
+    var query: [URLQueryItem] = []
     /// nil stretches it to the frame it's given (a Zwift world's map, which must cover its box exactly).
     var contentMode: ContentMode? = .fill
     /// Decode it no bigger than this on its longer side: a Zwift world's map is 8192 px across, about 200 MB once decoded whole.
@@ -120,19 +121,21 @@ struct AuthedImage: View {
                 ProgressView()
             }
         }
-        .task(id: path) { await load() }
+        .task(id: key) { await load() }
     }
 
+    private var key: String { ([path] + query.map { "\($0.name)=\($0.value ?? "")" }).joined(separator: "&") }
+
     private func load() async {
-        if let cached = ImageCache.shared.object(forKey: path as NSString) {
+        if let cached = ImageCache.shared.object(forKey: key as NSString) {
             image = cached
             return
         }
         let relative = path.hasPrefix("/api/v1/") ? String(path.dropFirst("/api/v1/".count)) : path
         do throws(AppError) {
-            let data = try await session.call { client async throws(AppError) in try await client.data(relative) }
+            let data = try await session.call { client async throws(AppError) in try await client.data(relative, query: query) }
             guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; return }
-            ImageCache.shared.setObject(loaded, forKey: path as NSString)
+            ImageCache.shared.setObject(loaded, forKey: key as NSString)
             image = loaded
         } catch {
             failed = true

@@ -1,0 +1,605 @@
+import Foundation
+import Network
+import Observation
+
+/// A diary entry the phone is talking about: one the server has, or one still in the queue, known by its operation's id until then.
+enum EntryRef: Codable, Hashable, Sendable {
+    case server(Int)
+    case queued(UUID)
+}
+
+/// One change to the food diary on its way to the server. Its id is the client_id of what it logs, the same at every try, so an entry whose
+/// reply was lost isn't logged twice (routes/nutrition._claim_client_op).
+struct FoodOp: Codable, Identifiable, Equatable, Sendable {
+    enum Kind: Codable, Equatable, Sendable {
+        case log(FoodLogBody)
+        /// A saved meal; `entries` is what it comes to, for the diary to show meanwhile.
+        case meal(id: Int, name: String, scale: Double, meal: String, date: String, entries: [FoodLogBody])
+        case edit(EntryRef, FoodLogBody)
+        case delete(EntryRef, name: String)
+        case water(ml: Double, date: String)
+        case undoWater(EntryRef, ml: Double, date: String)
+    }
+
+    var id = UUID()
+    /// The server it was made for: it goes nowhere else, as recordings do (SavedRide.server).
+    var server: URL
+    var kind: Kind
+    /// Sent at least once with no answer, so the server may have it already.
+    var attempted = false
+    /// The entry's id once the server has it. Such an operation stays until /today has been loaded again, so the diary doesn't lose it between.
+    var serverID: Int?
+    var done = false
+
+    /// The entry it changes, for one that isn't new.
+    var target: EntryRef? {
+        switch kind {
+        case .edit(let ref, _), .delete(let ref, _), .undoWater(let ref, _, _): ref
+        case .log, .meal, .water: nil
+        }
+    }
+
+    mutating func retarget(_ ref: EntryRef) {
+        switch kind {
+        case .edit(_, let body): kind = .edit(ref, body)
+        case .delete(_, let name): kind = .delete(ref, name: name)
+        case .undoWater(_, let ml, let date): kind = .undoWater(ref, ml: ml, date: date)
+        case .log, .meal, .water: break
+        }
+    }
+
+    /// What it was doing, for the message when the server refuses it.
+    var what: String {
+        switch kind {
+        case .log(let body): "log \(body.name)"
+        case .meal(_, let name, _, _, _, _): "log \(name)"
+        case .edit(_, let body): "change \(body.name)"
+        case .delete(_, let name): "delete \(name)"
+        case .water: "log your water"
+        case .undoWater: "undo your water"
+        }
+    }
+}
+
+/// A request to one of the nutrition endpoints or /today: what FoodDiary sends through, so the tests can answer for the server.
+struct FoodCall: Equatable, Sendable {
+    var method = "GET"
+    var path: String
+    var query: [URLQueryItem] = []
+    var body: Data?
+}
+
+/// One row of the diary on screen.
+struct DiaryRow: Identifiable, Equatable {
+    /// nil for a food of a saved meal that isn't on the server yet: it has no entry of its own to change.
+    var ref: EntryRef?
+    var entry: FoodEntry
+    /// Not on the server yet.
+    var waiting: Bool
+    var id: String
+}
+
+/// The Today screen's data, and the food diary's changes to it. Every change is kept on the phone first and shown at once, then sent in
+/// order; one made offline waits, and goes when the app is next open with a connection. The last /today is kept too, so there's a diary to
+/// add to with no connection.
+///
+/// Sending and loading take turns (`refresh`), so a /today never comes back while an entry is in flight and shows it twice.
+@MainActor
+@Observable
+final class FoodDiary {
+    typealias Transport = @MainActor (FoodCall) async throws(AppError) -> Data
+
+    private(set) var ops: [FoodOp] = []
+    private(set) var error: AppError?
+    /// The last try didn't reach the server, so what's shown is from `loadedAt`.
+    private(set) var offline = false
+    private(set) var loadedAt: Date?
+    /// A change the server refused, or that the phone couldn't keep: said once, by TodayView.
+    var problem: String?
+    private var loaded: Today?
+    private var server: URL?
+
+    private let directory: URL
+    private let transport: Transport
+    private let canSend: @MainActor () -> Bool
+    private let now: () -> Date
+    private let calendar: Calendar
+    /// Entries sent this session, for a card still open on one by its queue id after the queue has let go of it.
+    @ObservationIgnored private var sentIDs: [UUID: Int] = [:]
+    @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var again = false
+    @ObservationIgnored private let network = NWPathMonitor()
+
+    convenience init(session: Session) {
+        self.init(transport: { call async throws(AppError) in
+            try await session.call { client async throws(AppError) in
+                try await client.data(call.path, method: call.method, query: call.query, json: call.body)
+            }
+        }, canSend: { session.info?.canLogFood == true })
+        server = session.pairing?.server
+        loadSaved()
+        network.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in
+                guard let self, self.offline || self.waitingCount > 0 else { return }
+                await self.refresh()
+            }
+        }
+        network.start(queue: .main)
+    }
+
+    init(directory: URL? = nil, now: @escaping () -> Date = { .now }, calendar: Calendar = .current, transport: @escaping Transport,
+         canSend: @escaping @MainActor () -> Bool = { true }) {
+        let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory
+        self.directory = directory ?? base.appending(path: "Food", directoryHint: .isDirectory)
+        self.transport = transport
+        self.canSend = canSend
+        self.now = now
+        self.calendar = calendar
+        try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+        if let data = try? Data(contentsOf: queueURL), let saved = try? JSONDecoder().decode([FoodOp].self, from: data) { ops = saved }
+    }
+
+    // MARK: - Which server
+
+    /// The paired server, or nil when unpaired. What was kept from another one is thrown away, but its unsent changes wait for it.
+    func use(_ server: URL?) {
+        if let server, let mine = self.server, mine.isSameServer(as: server) { return }
+        self.server = server
+        loaded = nil
+        loadedAt = nil
+        error = nil
+        offline = false
+        loadSaved()
+        if server != nil { Task { await refresh() } }
+    }
+
+    private func loadSaved() {
+        guard let server, let saved = readSaved("today"), saved.server.isSameServer(as: server) else {
+            try? FileManager.default.removeItem(at: savedFolder)
+            return
+        }
+        loaded = try? JSONDecoder.headwind.decode(Today.self, from: saved.data)
+        loadedAt = saved.at
+    }
+
+    /// The server answers at a new address (Session.move): its waiting changes follow it there.
+    func serverMoved(from old: URL, to new: URL) {
+        for i in ops.indices where ops[i].server.isSameServer(as: old) { ops[i].server = new }
+        if server?.isSameServer(as: old) == true { server = new }
+        keep()
+    }
+
+    func waitingCount(for server: URL) -> Int { ops.filter { !$0.done && $0.server.isSameServer(as: server) }.count }
+    var waitingCount: Int { server.map(waitingCount) ?? 0 }
+
+    private var mine: [FoodOp] { ops.filter { op in server.map { op.server.isSameServer(as: $0) } ?? false } }
+
+    // MARK: - What the screen shows
+
+    /// /today with this phone's own changes on it. A kept one from an earlier day is emptied: today's diary starts with nothing in it.
+    var today: Today? {
+        guard var t = loaded else { return nil }
+        if t.date != day { t = t.emptied(for: day) }
+        let mine = mine
+        guard !mine.isEmpty else { return t }
+        t.entries = rows.map(\.entry)
+        t.waterMl = max(0, mine.reduce(t.waterMl ?? 0) { sum, op in
+            switch op.kind {
+            case .water(let ml, let date) where date == t.date: sum + ml
+            case .undoWater(_, let ml, let date) where date == t.date: sum - ml
+            default: sum
+            }
+        })
+        t.countUp()
+        return t
+    }
+
+    /// The day new entries go on: the one on screen, which is the server's, unless that was loaded on an earlier day.
+    var day: String {
+        if let loaded, let loadedAt, calendar.isDate(loadedAt, inSameDayAs: now()) { return loaded.date }
+        let c = calendar.dateComponents([.year, .month, .day], from: now())
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// The diary's entries, with the waiting ones after the server's.
+    var rows: [DiaryRow] {
+        let day = day
+        var rows: [DiaryRow] = (loaded?.date == day ? loaded?.entries ?? [] : []).map {
+            DiaryRow(ref: .server($0.id), entry: $0, waiting: false, id: "s\($0.id)")
+        }
+        for op in mine {
+            switch op.kind {
+            case .log(let body):
+                rows.append(DiaryRow(ref: .queued(op.id), entry: body.entry, waiting: !op.done, id: op.id.uuidString))
+            case .meal(_, _, _, _, _, let entries):
+                for (n, body) in entries.enumerated() {
+                    rows.append(DiaryRow(ref: nil, entry: body.entry, waiting: !op.done, id: "\(op.id.uuidString)-\(n)"))
+                }
+            case .edit(let ref, let body):
+                guard let i = index(of: ref, in: rows) else { continue }
+                var entry = body.entry
+                (entry.id, entry.nutriScoreLabel, entry.tags) = (rows[i].entry.id, rows[i].entry.nutriScoreLabel, rows[i].entry.tags)
+                rows[i].entry = entry
+                rows[i].waiting = !op.done
+            case .delete(let ref, _):
+                if let i = index(of: ref, in: rows) { rows.remove(at: i) }
+            case .water, .undoWater: break
+            }
+        }
+        // Entries put on another day (a queue left overnight) aren't this day's
+        let elsewhere = Set(mine.compactMap { op -> String? in
+            switch op.kind {
+            case .log(let body) where body.date != day: op.id.uuidString
+            case .meal(_, _, _, _, let date, _) where date != day: op.id.uuidString
+            default: nil
+            }
+        })
+        return rows.filter { !elsewhere.contains(String($0.id.prefix(36))) }
+    }
+
+    private func index(of ref: EntryRef, in rows: [DiaryRow]) -> Int? {
+        rows.firstIndex { $0.ref == ref || $0.ref.map(settled) == settled(ref) }
+    }
+
+    /// A queued entry's place on the server once it has one.
+    private func settled(_ ref: EntryRef) -> EntryRef {
+        guard case .queued(let id) = ref else { return ref }
+        return (sentIDs[id] ?? ops.first { $0.id == id }?.serverID).map(EntryRef.server) ?? ref
+    }
+
+    /// The water Undo takes away: the last one added today, here or on the web. nil when there's none, or it isn't known until the next load.
+    var lastWater: (ref: EntryRef, ml: Double)? {
+        let undone = Set(mine.compactMap { op -> EntryRef? in if case .undoWater(let ref, _, _) = op.kind { settled(ref) } else { nil } })
+        for op in mine.reversed() {
+            if case .water(let ml, let date) = op.kind, date == day, !undone.contains(settled(.queued(op.id))) { return (.queued(op.id), ml) }
+        }
+        guard loaded?.date == day, let last = loaded?.lastWater, !undone.contains(.server(last.id)) else { return nil }
+        return (.server(last.id), last.ml)
+    }
+
+    // MARK: - Changes
+
+    func log(_ body: FoodLogBody) { add(.log(body)) }
+
+    func log(_ meal: SavedMeal, scale: Double, for mealKey: String) {
+        let day = day
+        let entries = meal.items.map {
+            FoodLogBody(date: day, name: $0.foodName, nutrients: $0.nutrients.scaled(by: scale), grams: $0.servingG.map { $0 * scale }, meal: mealKey,
+                        source: "saved_meal")
+        }
+        add(.meal(id: meal.id, name: meal.name, scale: scale, meal: mealKey, date: day, entries: entries))
+    }
+
+    func change(_ ref: EntryRef, to body: FoodLogBody) { add(.edit(settled(ref), body)) }
+
+    func delete(_ ref: EntryRef, name: String) {
+        if !takeBack(ref) { add(.delete(settled(ref), name: name)) }
+    }
+
+    func addWater(ml: Double) { add(.water(ml: ml, date: day)) }
+
+    func undoWater() {
+        guard let last = lastWater else { return }
+        if !takeBack(last.ref) { add(.undoWater(settled(last.ref), ml: last.ml, date: day)) }
+    }
+
+    /// An entry that has never been sent just leaves the queue, with whatever was done to it since.
+    private func takeBack(_ ref: EntryRef) -> Bool {
+        guard case .queued(let id) = ref, let op = ops.first(where: { $0.id == id }), !op.attempted, !op.done else { return false }
+        ops.removeAll { $0.id == id || $0.target == ref }
+        keep()
+        return true
+    }
+
+    private func add(_ kind: FoodOp.Kind) {
+        guard let server else { return }
+        ops.append(FoodOp(server: server, kind: kind))
+        keep()
+        Task { await refresh() }
+    }
+
+    // MARK: - Sending and loading
+
+    /// Send what's waiting, then load the day. A call made meanwhile has the running one go round again, and waits for it.
+    func refresh() async {
+        if let running {
+            again = true
+            await running.value
+            return
+        }
+        guard server != nil else { return }
+        let work = Task {
+            repeat {
+                again = false
+                let reached = await send()
+                await load(quietly: !reached)
+            } while again
+            running = nil                       // nothing is awaited since `again` was read, so no call is missed
+        }
+        running = work
+        await work.value
+    }
+
+    /// In order, oldest first. False when the server couldn't be reached. One the server fails over (a 500) waits for the next time, with
+    /// whatever else is about its entry; the others go on.
+    private func send() async -> Bool {
+        var held = Set<EntryRef>()
+        for queued in mine where !queued.done {
+            guard canSend() else { return true }            // Nutrition is off, or the server is too old: they wait
+            guard var op = mine.first(where: { $0.id == queued.id }) else { continue }      // taken back, or the pairing changed meanwhile
+            if let target = op.target {
+                let now = settled(target)
+                if held.contains(now) { continue }
+                if case .queued = now { continue }          // its entry hasn't got there
+                op.retarget(now)
+            }
+            let before = op.attempted
+            op.attempted = true
+            put(op)                                         // before it goes: if the app dies now, the server may have it
+            do throws(AppError) {
+                let data = try await transport(call(for: op))
+                // A login page or a hotel's Wi-Fi answers 200 too: only Headwind's own ok counts.
+                guard let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.ok else { throw AppError.unexpectedResponse }
+                op.serverID = reply.id
+                op.done = true
+                if let id = op.serverID, op.target == nil { sentIDs[op.id] = id }
+                put(op)
+            } catch {
+                switch Self.outcome(of: error) {
+                case .unreachable:
+                    op.attempted = before || !error.neverArrived
+                    put(op)
+                    return false
+                case .stop:
+                    return true
+                case .later:
+                    held.insert(op.target ?? .queued(op.id))
+                case .refused:
+                    ops.removeAll { $0.id == op.id || $0.target == .queued(op.id) }
+                    keep()
+                    problem = "Couldn't \(op.what): \(error.localizedDescription)"
+                }
+            }
+        }
+        return true
+    }
+
+    enum Outcome {
+        /// No answer from Headwind: the rest would get none either.
+        case unreachable
+        /// It answered, but isn't taking anything now (Nutrition switched off, too many requests).
+        case stop
+        /// It failed over this one.
+        case later
+        /// It won't have this one, now or ever.
+        case refused
+    }
+
+    /// Only the server's own word ({"error": …}) drops a change. A status alone may be a proxy's, with Headwind down behind it.
+    nonisolated static func outcome(of error: AppError) -> Outcome {
+        guard case .serverError(let status, let message) = error else { return .unreachable }
+        switch status {
+        case 403, 429: return .stop
+        case 408, 502, 503, 504: return .unreachable
+        case 400..<500 where message != nil: return .refused
+        default: return .later
+        }
+    }
+
+    private struct Reply: Decodable { var ok: Bool; var id: Int? }
+    private struct MealBody: Encodable { var client_id: String; var date: String; var meal_type: String; var scale: Double }
+    private struct WaterBody: Encodable { var client_id: String; var date: String; var ml: Double }
+
+    private func call(for op: FoodOp) throws(AppError) -> FoodCall {
+        func post(_ path: String, _ body: some Encodable) throws(AppError) -> FoodCall {
+            do {
+                return FoodCall(method: "POST", path: "/nutrition/api/\(path)", body: try JSONEncoder().encode(body))
+            } catch {
+                throw .validationError(message: "Couldn't encode the request: \(error.localizedDescription)")
+            }
+        }
+        func id(_ ref: EntryRef) -> Int { if case .server(let id) = ref { id } else { 0 } }     // send() has settled it
+        switch op.kind {
+        case .log(var body):
+            body.client_id = op.id.uuidString
+            return try post("log", body)
+        case .edit(let ref, var body):
+            body.id = id(ref)
+            return try post("log", body)
+        case .meal(let mealID, _, let scale, let meal, let date, _):
+            return try post("saved-meals/\(mealID)/log", MealBody(client_id: op.id.uuidString, date: date, meal_type: meal, scale: scale))
+        case .water(let ml, let date):
+            return try post("water", WaterBody(client_id: op.id.uuidString, date: date, ml: ml))
+        case .delete(let ref, _):
+            return FoodCall(method: "DELETE", path: "/nutrition/api/log/\(id(ref))")
+        case .undoWater(let ref, _, _):
+            return FoodCall(method: "DELETE", path: "/nutrition/api/water/\(id(ref))")
+        }
+    }
+
+    private func load(quietly: Bool) async {
+        guard let server else { return }
+        if quietly {                                        // it has just not answered: no second wait for the same
+            offline = true
+            if loaded != nil { return }
+        }
+        do throws(AppError) {
+            let data = try await transport(FoodCall(path: "today"))
+            guard self.server == server else { return }     // paired with another meanwhile
+            let fresh: Today
+            do {
+                fresh = try JSONDecoder.headwind.decode(Today.self, from: data)
+            } catch {
+                throw .unexpectedResponse
+            }
+            loaded = fresh
+            loadedAt = now()
+            error = nil
+            offline = false
+            save(SavedReply(server: server, at: now(), data: data), as: "today")
+            // It has everything sent before it was asked for. What's still waiting may be about one of those.
+            for i in ops.indices where !ops[i].done { if let ref = ops[i].target { ops[i].retarget(settled(ref)) } }
+            ops.removeAll { $0.done && $0.server.isSameServer(as: server) }
+            keep()
+        } catch {
+            guard self.server == server else { return }
+            self.error = error
+            offline = error.isNetworkError
+        }
+    }
+
+    // MARK: - The add screen's lists
+
+    /// A list as it was last loaded, for the add screen to show at once and with no connection.
+    func saved<T: Decodable>(_ list: FoodList, as type: T.Type = T.self) -> T? {
+        guard let server, let reply = readSaved(list.name), reply.server.isSameServer(as: server) else { return nil }
+        return try? JSONDecoder.headwind.decode(T.self, from: reply.data)
+    }
+
+    func fetch<T: Decodable>(_ list: FoodList, as type: T.Type = T.self) async throws(AppError) -> T {
+        guard let server else { throw .notPaired }
+        let data = try await transport(list.call)
+        let value: T = try Self.decode(data)
+        if list.isKept { save(SavedReply(server: server, at: now(), data: data), as: list.name) }
+        return value
+    }
+
+    func search(_ text: String) async throws(AppError) -> [Food] {
+        try Self.decode(try await transport(FoodCall(path: "/nutrition/api/search", query: [URLQueryItem(name: "q", value: text)])))
+    }
+
+    /// The product with this barcode, or nil when Open Food Facts doesn't know it.
+    func lookUp(barcode: String) async throws(AppError) -> Food? {
+        do throws(AppError) {
+            var food: Food = try Self.decode(try await transport(FoodCall(path: "/nutrition/api/lookup/\(barcode)")))
+            food.barcode = barcode
+            return food
+        } catch {
+            if case .serverError(404, _) = error { return nil }
+            throw error
+        }
+    }
+
+    /// A food with this barcode among those kept on the phone, for a scan with no connection.
+    func kept(barcode: String) -> Food? {
+        let foods = (loaded?.favourites ?? []) + (loaded?.recent ?? []) + rows.map { Food(entry: $0.entry) }
+        return foods.first { $0.barcode == barcode }
+    }
+
+    func addToGoTos(_ serving: Serving) async throws(AppError) {
+        struct Body: Encodable {
+            var foodName: String, barcode: String?, brand: String?, calories: Double?, protein: Double?, carbs: Double?, fat: Double?, satFat: Double?,
+                salt: Double?, servingG: Double?, imageUrl: String?
+        }
+        let food = serving.food, total = serving.total, n = total.nutrients
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(Body(foodName: food.name, barcode: food.barcode, brand: food.brand, calories: n.calories, protein: n.protein,
+                                                 carbs: n.carbs, fat: n.fat, satFat: n.satFat, salt: n.salt, servingG: total.grams, imageUrl: food.imageUrl))
+        } catch {
+            throw .unexpectedResponse
+        }
+        _ = try await transport(FoodCall(method: "POST", path: "/nutrition/api/favourites", body: data))
+    }
+
+    private static func decode<T: Decodable>(_ data: Data) throws(AppError) -> T {
+        do {
+            return try JSONDecoder.headwind.decode(T.self, from: data)
+        } catch {
+            throw .unexpectedResponse
+        }
+    }
+
+    // MARK: - Files
+
+    private struct SavedReply: Codable { var server: URL; var at: Date; var data: Data }
+
+    private var queueURL: URL { directory.appending(path: "queue.json") }
+    /// Copies of the server's replies; the queue isn't in it, so clearing it loses nothing.
+    private var savedFolder: URL { directory.appending(path: "Saved", directoryHint: .isDirectory) }
+
+    private func put(_ op: FoodOp) {
+        guard let i = ops.firstIndex(where: { $0.id == op.id }) else { return }
+        ops[i] = op
+        keep()
+    }
+
+    private func keep() {
+        do {
+            try JSONEncoder().encode(ops).write(to: queueURL, options: .atomic)
+        } catch {
+            problem = AppError.storage(underlying: error).localizedDescription
+        }
+    }
+
+    private func save(_ reply: SavedReply, as name: String) {
+        try? FileManager.default.createDirectory(at: savedFolder, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(reply).write(to: savedFolder.appending(path: "\(name).json"), options: .atomic)
+    }
+
+    private func readSaved(_ name: String) -> SavedReply? {
+        (try? Data(contentsOf: savedFolder.appending(path: "\(name).json"))).flatMap { try? JSONDecoder().decode(SavedReply.self, from: $0) }
+    }
+}
+
+/// The add screen's lists, and where each comes from.
+enum FoodList: Equatable, Sendable {
+    case recent(meal: String, offset: Int = 0)
+    case goTos, savedMeals, myFoods
+
+    static let page = 20
+
+    var call: FoodCall {
+        switch self {
+        case .recent(let meal, let offset):
+            FoodCall(path: "/nutrition/api/recent", query: [URLQueryItem(name: "meal_type", value: meal), URLQueryItem(name: "offset", value: String(offset)),
+                                                            URLQueryItem(name: "limit", value: String(Self.page))])
+        case .goTos: FoodCall(path: "/nutrition/api/favourites")
+        case .savedMeals: FoodCall(path: "/nutrition/api/saved-meals")
+        case .myFoods: FoodCall(path: "/nutrition/api/my-foods")
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .recent(let meal, _): "recent-\(meal.filter { $0.isLetter || $0 == "_" })"
+        case .goTos: "gotos"
+        case .savedMeals: "saved-meals"
+        case .myFoods: "my-foods"
+        }
+    }
+
+    /// A list's first page is kept on the phone.
+    var isKept: Bool { if case .recent(_, let offset) = self { offset == 0 } else { true } }
+}
+
+extension Today {
+    /// The same screen at the start of another day: the goals, meals and foods to pick from stay, and nothing is eaten yet.
+    func emptied(for day: String) -> Today {
+        var t = self
+        t.date = day
+        (t.entries, t.waterMl, t.lastWater, t.workouts, t.steps, t.burned, t.burnSource, t.weight) = ([], 0, nil, [], nil, nil, nil, nil)
+        t.countUp()
+        return t
+    }
+
+    /// The day's totals from its entries, as the server adds them (routes/api_v1.today).
+    mutating func countUp() {
+        let entries = entries ?? []
+        func sum(_ v: (FoodEntry) -> Double?) -> Double { (entries.reduce(0) { $0 + (v($1) ?? 0) } * 10).rounded() / 10 }
+        let eaten = Macros(calories: sum(\.calories), protein: sum(\.protein), carbs: sum(\.carbs), fat: sum(\.fat), fibre: sum(\.fibre), satFat: sum(\.satFat),
+                           salt: sum(\.salt))
+        self.eaten = eaten
+        remaining = Remaining(calories: goals?.cal.map { ($0 - (eaten.calories ?? 0)).rounded() }, protein: goals?.protein.map { ($0 - (eaten.protein ?? 0)).rounded() })
+    }
+}
+
+private extension AppError {
+    /// The request can't have reached the server: there was no connection, or no one to connect to.
+    var neverArrived: Bool {
+        guard case .networkError(let error) = self, let code = (error as? URLError)?.code else { return false }
+        return [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(code)
+    }
+}

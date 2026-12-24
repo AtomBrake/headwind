@@ -4,6 +4,8 @@ import SwiftUI
 struct HeadwindApp: App {
     @State private var session: Session
     @State private var store: RideStore
+    /// The Today screen's data and the food diary's queue. Made at launch, to send what was logged offline.
+    @State private var food: FoodDiary
     @State private var recorder: PhoneRideRecorder
     /// Made at launch so it can reconnect paired sensors, and take back the connections if iOS relaunches the app for them mid-ride.
     @State private var sensors: SensorManager
@@ -54,6 +56,7 @@ struct HeadwindApp: App {
         lockScreen.read = { (recorder, session.units, liveShare.isSharing(recorder.recordingID)) }
         _session = State(initialValue: session)
         _store = State(initialValue: store)
+        _food = State(initialValue: FoodDiary(session: session))
         _recorder = State(initialValue: recorder)
         _sensors = State(initialValue: sensors)
         _watch = State(initialValue: watch)
@@ -69,6 +72,7 @@ struct HeadwindApp: App {
             RootView()
                 .environment(session)
                 .environment(store)
+                .environment(food)
                 .environment(recorder)
                 .environment(sensors)
                 .environment(watch)
@@ -80,6 +84,7 @@ struct HeadwindApp: App {
                 .onOpenURL { session.handle(url: $0) }
                 .onChange(of: session.info, initial: true) { syncWatch() }
                 .onChange(of: session.pairing) { syncWatch() }
+                .onChange(of: session.pairing?.server) { food.use(session.pairing?.server) }
                 .onChange(of: liveShare.shareByDefault) { syncWatch() }
                 // The route chosen here goes to the Watch with the sport, to follow from there (WatchBridge.sendRoute)
                 .onChange(of: routes.chosen, initial: true) { sendRoute() }
@@ -93,7 +98,10 @@ struct HeadwindApp: App {
         .onChange(of: scenePhase) { _, phase in
             // Retry anything that failed to upload while offline, and send what Apple Health has new.
             if phase == .active {
-                Task { await session.refreshInfo() }        // what's switched on in the server's Settings → Features may have changed
+                Task {
+                    await session.refreshInfo()             // what's switched on in the server's Settings → Features may have changed
+                    await food.refresh()
+                }
                 Task { await store.uploadPending(using: session) }
                 Task { await health.syncAskingFirst(using: session) }
             }
@@ -116,6 +124,7 @@ struct RootView: View {
     @Environment(Session.self) private var session
     @Environment(PhoneRideRecorder.self) private var recorder
     @Environment(RideStore.self) private var store
+    @Environment(FoodDiary.self) private var food
     @Environment(LiveShareController.self) private var live
     /// Set while a new server is being checked before it replaces the current pairing.
     @State private var switching = false
@@ -188,7 +197,9 @@ struct RootView: View {
     private var switchMessage: String {
         let current = session.pairing?.server.host() ?? "a server"
         let waiting = session.pairing.map { store.waitingCount(for: $0.server) } ?? 0
-        let stay = waiting == 0 ? "" : " \(waiting) recording\(waiting == 1 ? "" : "s") not yet uploaded will wait for \(current)."
+        let foods = session.pairing.map { food.waitingCount(for: $0.server) } ?? 0
+        let stay = (waiting == 0 ? "" : " \(waiting) recording\(waiting == 1 ? "" : "s") not yet uploaded will wait for \(current).")
+            + (foods == 0 ? "" : " \(foods) food diary change\(foods == 1 ? "" : "s") not yet sent will wait for \(current).")
         guard let link = session.pendingLink, let new = (try? PairLink.parse(link))?.server.host() else {
             return "This phone is paired with \(current). Opening this code replaces that pairing.\(stay)"
         }
@@ -215,6 +226,7 @@ struct RootView: View {
         do throws(AppError) {
             try await session.move(to: new)
             store.serverMoved(from: old, to: new)
+            food.serverMoved(from: old, to: new)
         } catch {
             moveError = error
             moveFailed = new
