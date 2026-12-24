@@ -507,7 +507,7 @@ def fmt_secs(secs):
 
 def notify_leaders(db, send=True, today=None, challenge_id=None):
     """Each segment of the races that are on and that the rider here is in: when its top spot has a new holder (or the holder a new time), the
-    change is noted on ChallengeSegment and, with send, sent as a notification (services/notify), once. A segment whose leader was never
+    change is noted on ChallengeSegment and, with send, kept as news and sent as a notification (services/news.tell), once. A segment whose leader was never
     noted (a race just started or joined, a segment new to it) is noted without one; one noted with nobody on it notifies its first leader.
     challenge_id: that race alone. Returns the texts sent. Never raises; does not commit (a caller in the middle of an import commits
     it with the rest)."""
@@ -530,12 +530,10 @@ def notify_leaders(db, send=True, today=None, challenge_id=None):
                 if lead and was != (None, None) and lead['rider_id'] != was[0]:
                     out.append((c, s, lead))
         if send and out:
-            from services import external_url, notify
-            base = external_url.get()
-            for c, s, lead in out:
-                notify.send_notification(f'{c["name"]}: {"you" if lead["me"] else lead["name"]} took {s["name"]}',
-                                         f'{fmt_secs(lead["secs"])}, the fastest on {s["name"]} now.',
-                                         f'{base}/challenges/{c["id"]}' if base else None)
+            from services import news
+            for c, s, lead in out:                       # ntfy only, and sent with Challenges off too, though not kept then
+                news.tell(db, 'race', f'{c["name"]}: {"you" if lead["me"] else lead["name"]} took {s["name"]}',
+                          f'{fmt_secs(lead["secs"])}, the fastest on {s["name"]} now.', f'/challenges/{c["id"]}', c['riderId'])
     except Exception:
         import logging
         logging.getLogger(__name__).warning('Checking the segment races for new leaders failed', exc_info=True)

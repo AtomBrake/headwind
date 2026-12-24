@@ -56,6 +56,7 @@ ALLOWED_WRITES = {
     'route_builder.save_route', 'route_builder.delete_route', 'route_builder.from_activity',
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
     'goals.add_goal', 'goals.delete_goal',
+    'news.dismiss',
 }
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
@@ -96,6 +97,7 @@ SAFE_READS = {
     'import_rides.index', 'import_rides.progress', 'import_rides.status', 'import_rides.deleted_restoring',
     'kudos.kudos_status',
     'matched.card',
+    'news.index', 'news.open_item',         # the demo's own goals and challenges; opening an item marks it seen, until the nightly reset
     'nutrition.body_metrics', 'nutrition.day_log', 'nutrition.get_goals', 'nutrition.get_profile', 'nutrition.get_weight_settings', 'nutrition.goal_plan',
     'nutrition.image_proxy', 'nutrition.index', 'nutrition.list_custom_foods', 'nutrition.list_favourites', 'nutrition.list_recipes', 'nutrition.list_saved_meals',
     'nutrition.lookup', 'nutrition.recent_foods', 'nutrition.search_food', 'nutrition.steps_list', 'nutrition.steps_page', 'nutrition.week_index', 'nutrition.week_log',

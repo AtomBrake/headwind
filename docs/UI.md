@@ -170,6 +170,13 @@ Every kind of check on an activity (`services/checks`, `docs/CHECKS-PLAN.md`) me
 - **A crop** (`services/crop.py`, `templates/crop.html`) isn't a check, but its entry in the Changes card is like one's (kind `crop`). While it stands, a fix made before it can't be undone: the card says to undo the crop first, and a finding whose only answer is its undo isn't shown.
 - **What a kind shows once answered stays where it was**: the uplift day's runs and lifts further down (`_uplift.html`), the climb chart's "(from the map)". The page hides that card's own question while the To check card asks it (`uplift.waiting`).
 
+## News
+
+Something that has happened, and waits for no answer (a goal reached, a friend overtaking you), goes through `services/news.tell`, which keeps a row in `News` and then sends it through ntfy and Home Assistant. Never send news by itself: it would be missing from the News page. A new kind goes in `news.KINDS`, with the feature it's not kept without. What waits for an answer (an invitation, a link request, a suggestion) isn't news: it's sent with `goal_news._send`, which keeps nothing.
+
+- **The News page** (`/news`) has the last 90 days. An item's link is `news.open_item`, never the page it's about, as that is what marks it seen. **Dismiss** posts `upto`, the newest id the page showed, so news that came since stays unseen, and `next`, where to go back to.
+- **`news.UNSEEN_SQL`** is one value for `services/page_facts`: the newest unseen item under 7 days old and how many there are, read with `news.unseen()`.
+
 ## Forms
 
 One layout: the label above the field, a `.hint` below it, and an error in a `.flash.flash-error` at the top of the page or form (the route passes `error`).

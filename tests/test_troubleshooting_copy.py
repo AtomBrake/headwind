@@ -61,6 +61,7 @@ def setup(tmp_path, monkeypatch):
         d.execute("INSERT INTO SegmentEffort (segmentId, activityId, activityDate, elapsedSecs) VALUES (1, 'mine', '2026-10-01', 60), "
                   "(2, 'mine', '2026-10-01', 70)")
         d.execute("INSERT INTO FeedToken (name, tokenHash) VALUES ('Sam Smith', 'hash-of-sams-token')")
+        d.execute("INSERT INTO News (kind, title, body, page) VALUES ('challenge', 'Miles: Sam Smith overtook you', 'x', '/challenges')")
         row = {'id': 'parked', 'name': 'Morning ride (watch)', 'startLat': 51.501234, 'startLng': -0.141234, 'summaryPolyline': 'encodedpolyline',
                'streams': _streams()}
         d.execute("INSERT INTO ActivityDuplicate (id, primaryId, riderId, source, reason, rowJson) VALUES ('parked', 'mine', 1, 'garmin', 'same', ?)",

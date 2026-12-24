@@ -154,6 +154,7 @@ INSTANCE = {
     'NamedStorm': 'the named storms',
     'Athlete': "the Strava account's athlete, from before Strava sign-in went",
     'FoodCache': 'looked-up foods',
+    'News': "what has happened in the owner's goals and challenges, for the News page (services/news.py)",
     'Job': 'background jobs',
     'JobEvent': "a job's progress",
     'TaskLog': 'the Tasks page',

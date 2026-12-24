@@ -973,6 +973,8 @@ def _every_start(db):
     from services import checks as _checks
     _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity and ActivityStream too
     _checks.prune(db)                                   # ... and the rows of activities gone for good
+    from services import news as _news
+    _news.prune(db)                                     # news older than its page shows
     from services.data_version import ensure_schema as _data_version_schema
     _data_version_schema(db)
     _drop_dead_secrets(db)
@@ -2211,6 +2213,13 @@ def _step_60(db):
     goal_model.ensure_schema(db)
 
 
+def _step_61(db):
+    """News, what has happened (a goal reached, a friend overtaking you, ...), kept for the News page (services/news.py). It starts empty. An
+    older Headwind ignores it."""
+    from services import news
+    news.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2314,6 +2323,7 @@ STEPS = (
     (_step_58, False),
     (_step_59, False),
     (_step_60, False),
+    (_step_61, False),
 )
 LATEST = len(STEPS)
 
