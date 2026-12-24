@@ -327,6 +327,54 @@ struct FriendLinkTests {
         #expect(await session.pendingLink == nil)
     }
 
+    /// As routes/api_v1.friend_token and friend_token_renew write it (tests/test_friend_codes.py).
+    private func share(_ more: String = "") throws -> FriendShare {
+        try JSONDecoder.headwind.decode(FriendShare.self, from: Data("""
+        {"id": 6, "url": "https://h.example", "code": "\(code)", "link": "headwind://friend?c=\(code)"\(more)}
+        """.utf8))
+    }
+
+    @Test func aCodeRunsOut() throws {
+        let asked = Date(timeIntervalSince1970: 1_800_000_000)
+        let made = MadeCode(name: "Sam", share: try share(#", "token": "", "expires": "14:32", "expires_in": 900"#), asked: asked)
+        #expect(made.ends == asked.addingTimeInterval(900))
+        #expect(made.left(at: asked) == "15 min left" && made.left(at: asked.addingTimeInterval(1)) == "15 min left")
+        #expect(made.left(at: asked.addingTimeInterval(840)) == "1 min left" && made.left(at: asked.addingTimeInterval(860)) == "40 s left")
+        #expect(!made.hasRunOut(at: asked.addingTimeInterval(899)) && made.hasRunOut(at: asked.addingTimeInterval(900)))
+        #expect(made.left(at: asked.addingTimeInterval(2000)) == "0 s left")
+    }
+
+    @Test func anOlderServersCodeDoesntRunOut() throws {
+        let made = MadeCode(name: "Sam", share: try share(#", "token": "hwf_x""#), asked: .now)
+        #expect(made.ends == nil && made.left() == nil && !made.hasRunOut(at: .distantFuture))
+    }
+
+    @Test func photosAndNewCodesNeedApi23WithFriendsOn() throws {
+        func ping(_ json: String) throws -> PingInfo { try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)) }
+        let new = try ping(#"{"ok": true, "api": 23}"#), old = try ping(#"{"ok": true, "api": 22}"#)
+        let off = try ping(#"{"ok": true, "api": 23, "features_off": ["friends"]}"#)
+        #expect(new.hasFriendPhotos && new.canRenewFriendCode)
+        #expect(!old.hasFriendPhotos && !old.canRenewFriendCode && !off.hasFriendPhotos && !off.canRenewFriendCode)
+    }
+
+    @Test func theCodesRequestSaysWhetherPhotosAreShared() throws {
+        let body = FriendTokenRequest(name: "Sam", rides: true, segments: true, foods: false, out_now: false, photos: true, since: nil, until: nil,
+                                      server_url: "https://h.example")
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
+        #expect(sent?["photos"] as? Bool == true)
+    }
+
+    /// As routes/api_v1._friend_photo_list writes them (tests/test_friend_photos.py).
+    @Test func aFriendsPhotosAreTold() throws {
+        let photos = try JSONDecoder.headwind.decode(PhotoList.self, from: Data("""
+        {"photos": [{"id": 5, "caption": "Top", "url": "/api/v1/activities/f1_ride/friend-photo/5", "video": false, "friend": true,
+                     "thumb_url": "/api/v1/activities/f1_ride/friend-photo/5/thumb", "lat": 51.5, "lng": -0.1, "placed_by": null},
+                    {"id": 6, "url": "/api/v1/photos/a.jpg", "thumb_url": "/api/v1/photos/a_t.jpg"}]}
+        """.utf8)).photos
+        #expect(photos.map(\.isFriends) == [true, false] && photos[0].thumbUrl == "/api/v1/activities/f1_ride/friend-photo/5/thumb")
+        #expect(photos[0].coordinate != nil && photos[0].spoken == "Top")
+    }
+
     @Test func quickRangesLeaveTheEndOpen() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Europe/London")!

@@ -15,7 +15,7 @@ struct PingInfo: Codable, Equatable {
     var bikes: [Bike]?
     /// The rider's kit that isn't retired (shoes, wetsuits, ...), for the kit picker; nil from a server before api 8.
     var kit: [Kit]?
-    /// The https address the server is reached on from outside (its Settings → Outside address), or nil when none is set. When it isn't the
+    /// The https address the server is reached on from outside (its Settings → Address and login), or nil when none is set. When it isn't the
     /// address this phone paired with, RootView offers to move there.
     var serverUrl: String?
     /// What's turned off in the server's Settings → Features, e.g. ["nutrition"]; nil from an older server, which has everything on.
@@ -43,6 +43,12 @@ struct PingInfo: Codable, Equatable {
 
     /// A meal from photos or a description (api 22: what it logs, a retry can't log twice). Without an AI provider the screen says so.
     var canEstimateMeal: Bool { (api ?? 0) >= 22 && canLogFood }
+
+    /// Friends' photos (api 23): theirs on their activities, and the Photos switch in Share with a friend.
+    var hasFriendPhotos: Bool { (api ?? 0) >= 23 && isOn(.friends) }
+
+    /// POST /api/v1/friends/tokens/<id>/code is there (api 23): a new friend code in place of one that ran out.
+    var canRenewFriendCode: Bool { (api ?? 0) >= 23 && isOn(.friends) }
 
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
@@ -651,7 +657,10 @@ struct ActivityDetail: Decodable {
         var lat: Double?
         var lng: Double?
         var placedBy: String?
+        /// On a friend's activity (api 23): fetched from their Headwind each time, to look at and not to keep. nil from an older server.
+        var friend: Bool?
 
+        var isFriends: Bool { friend == true }
         var isVideo: Bool { video == true }
         var noun: String { isVideo ? "video" : "photo" }
         /// What VoiceOver calls it: its caption, saying so when it's a video.

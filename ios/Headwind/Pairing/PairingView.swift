@@ -88,7 +88,7 @@ struct PairingView: View {
     }
 
     private func pairManually() async {
-        // The token field also accepts the whole headwind://pair link, as shown in text under the QR on the Phones page.
+        // The token field also accepts the whole headwind://pair link, as shown in text under the QR code in Settings → Phones.
         guard !token.lowercased().hasPrefix("headwind://") else {
             await pair(link: token)
             return
@@ -123,7 +123,7 @@ private struct PairingHeader: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             Text("Pair with your Headwind")
                 .font(.title2.bold())
-            Text("On your Headwind server, open **Phones**, give this phone a name and create a pairing. Then scan the QR code it shows.")
+            Text("On your Headwind server, open **Settings → Phones**, give this phone a name and create a pairing. Then scan the QR code it shows.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

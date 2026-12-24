@@ -17,6 +17,7 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Activities filtered by gear and by who they were done with | ✓ | ✓ |
 | An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
 | A Strava export's videos among an activity's photos: a frame on the tile, playing, delete, reorder, caption | ✓ | ✓ |
+| A friend's photos on their activity, to look at only | ✓ | ✓ |
 | Photos and videos pinned on the activity's map, and placed on it by hand | ✓ | |
 | To check on an activity: what looks wrong, a climb against the map's, an uplift day's lifts to tick, a date to set, a doubtful sport; where it is on the map and the charts | ✓ | ✓ |
 | An activity's changes, with Undo | ✓ | ✓ |
@@ -85,8 +86,8 @@ emulator or a phone plugged in by USB:
 adb reverse tcp:5002 tcp:5002         # the device's localhost:5002 is now the computer's
 ```
 
-Then pair with `http://localhost:5002` and a token from the server's **Phones** page. That page only makes a pairing once the server has an
-https **Outside address** (Settings). For a development server without one, make a token from a Flask shell instead:
+Then pair with `http://localhost:5002` and a token from **Settings → Phones** on the server. That page only makes a pairing once the server has an
+https outside address (**Settings → Address and login**). For a development server without one, make a token from a Flask shell instead:
 `device_auth.create('Android emulator')` in `services/device_auth.py`, inside an app context with the server's `DATABASE`.
 
 To open a pairing link the way the camera would:

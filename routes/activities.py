@@ -476,15 +476,10 @@ def friend_photo(rid, pid):
     """A photo on a friend's activity, fetched from their Headwind as it's asked for and never kept (services/friend_photos.py): the
     thumbnail, or ?size=full. 404 for one they don't list, or no longer share; 502 when their Headwind can't be reached."""
     from flask import Response
-    from services import friend_photos, friend_rides
-    db = get_db()
-    friend = friend_rides.friend_of(db, rid)
-    if not friend or not db.execute('SELECT 1 FROM FriendPhoto WHERE activityId=? AND photoId=?', [rid, pid]).fetchone():
-        abort(404)
+    from services import friend_photos
     try:
-        data = friend_photos.fetch(friend, pid, full=request.args.get('size') == 'full')
+        data = friend_photos.picture(get_db(), rid, pid, full=request.args.get('size') == 'full')
     except friend_photos.Unavailable as e:
-        log.info('Photo %s of "%s" not shown: %s', pid, friend['name'], e)
         return Response('Not available', status=404 if e.gone else 502, mimetype='text/plain', headers={'Cache-Control': 'no-store'})
     return Response(data, mimetype='image/jpeg', headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
