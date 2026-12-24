@@ -96,7 +96,7 @@ fun PairingScreen() {
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { code -> code.rawValue?.let(::pair) }
-            .addOnFailureListener { e -> error = "Couldn't open the scanner: ${e.message}. Enter the details instead." }
+            .addOnFailureListener { e -> error = "The app could not open the scanner: ${e.message}. Enter the details manually." }
     }
 
     // A headwind://pair link opened from outside while unpaired: one that can't be read says why here; one that can waits for the
@@ -121,7 +121,7 @@ fun PairingScreen() {
             buildAnnotatedString {
                 append("On your Headwind server, open ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Settings → Phones") }
-                append(", give this phone a name and create a pairing. Then scan the QR code it shows.")
+                append(", enter a name for this phone and create a pairing. Then scan the QR code that it shows.")
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -132,7 +132,7 @@ fun PairingScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 Text(
-                    "The server stopped accepting this phone's token, so it was unpaired. Create a new pairing to continue.",
+                    "The server does not accept the token of this phone now, thus the phone is not paired. To continue, create a new pairing.",
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
@@ -143,7 +143,7 @@ fun PairingScreen() {
             Text("  Scan QR code")
         }
         Text(
-            "You can also point the phone's camera at the code; it will offer to open Headwind.",
+            "You can also point the camera of the phone at the code. It then shows a link that opens Headwind.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -186,7 +186,7 @@ fun PairingScreen() {
             onDismissRequest = { session.pendingLink = null },
             title = { Text("Pair with $offeredHost?") },
             text = {
-                Text("Recordings from this phone will go to $offeredHost. Only pair with a Headwind server you know.")
+                Text("Recordings from this phone will go to $offeredHost. Pair only with a Headwind server that you know.")
             },
             confirmButton = {
                 TextButton(onClick = { session.pendingLink = null; pair(pending) }) { Text("Pair") }

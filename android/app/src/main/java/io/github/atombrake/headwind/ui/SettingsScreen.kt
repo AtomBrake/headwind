@@ -52,7 +52,7 @@ fun SettingsScreen(notices: NoticeStore) {
                 Text("Unpair this phone", color = MaterialTheme.colorScheme.error)
             }
             Text(
-                "Unpairing forgets the token on this phone. To stop it working entirely, revoke it on your server too, under Settings → Phones.",
+                "If you unpair, the phone deletes its token. To make sure that no person can use the token, also revoke it on your server, in Settings → Phones.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),

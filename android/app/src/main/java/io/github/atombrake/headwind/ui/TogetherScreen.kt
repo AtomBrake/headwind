@@ -114,7 +114,7 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
             t == null && error == null -> CenterMessage { CircularProgressIndicator() }
             t == null -> CenterMessage {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Couldn't load the comparison")
+                    Text("Could not load the comparison")
                     Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { scope.launch { load() } }) { Text("Try again") }
                 }
@@ -127,8 +127,8 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
                 CardContent("Together for ${togetherDuration(t.sharedS)}") {
                     val spans = t.stretches.map { "${t.clock(it.fromS)}–${t.clock(it.toS)}" }
                     val one = t.stretches.firstOrNull()?.let { "From ${t.clock(it.fromS)} to ${t.clock(it.toS)}." }.orEmpty()
-                    Text((if (spans.size == 1) one else "${spans.size} stretches: ${spans.joinToString(", ")}. Shaded on the charts: apart.") +
-                        " The numbers are for the time together only.",
+                    Text((if (spans.size == 1) one else "${spans.size} stretches: ${spans.joinToString(", ")}. The shaded parts of the charts show the time apart.") +
+                        " The numbers are only for the time together.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 CardContent("Side by side") {
@@ -160,7 +160,7 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
                 }
                 CardContent("Heart rate · bpm") {
                     if (t.people.any { it.hr != null }) TogetherChart(t, colours, t.people.map { it.hr ?: emptyList() }, pace = false)
-                    else Text("Neither recorded heart rate.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else Text("No heart rate data in the two recordings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

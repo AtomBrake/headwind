@@ -260,7 +260,7 @@ fun ActivitiesScreen() {
                 // In the list, not behind it, where TalkBack can't reach them; and an empty list can still be pulled to refresh
                 if (shownError != null && items.isEmpty()) item {
                     Box(Modifier.fillParentMaxSize()) {
-                        Empty(Icons.Filled.WifiOff, "Couldn't reach Headwind", shownError.message) {
+                        Empty(Icons.Filled.WifiOff, "Could not connect to Headwind", shownError.message) {
                             Button(onClick = { scope.launch { load(reset = true) } }) { Text("Try again") }
                         }
                     }
@@ -268,7 +268,7 @@ fun ActivitiesScreen() {
                     val friend = friends?.firstOrNull { it.riderId.toString() == whose }
                     val title = when {
                         listOf(query, group, gear, with).any { it.isNotEmpty() } -> "Nothing found"
-                        friend != null -> "Nothing synced from ${friend.name} yet"
+                        friend != null -> "No activities synced from ${friend.name} yet"
                         else -> "No activities yet"
                     }
                     Box(Modifier.fillParentMaxSize()) { Empty(sportIcon(null), title, null) }

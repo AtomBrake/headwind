@@ -70,7 +70,7 @@ fun WeightTrendScreen(onBack: () -> Unit) {
             history == null && loading -> CenterMessage { CircularProgressIndicator() }
             history == null && error != null -> CenterMessage {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Couldn't load weight trend")
+                    Text("Could not load the weight trend")
                     Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { scope.launch { load() } }) { Text("Try again") }
                 }
@@ -78,7 +78,7 @@ fun WeightTrendScreen(onBack: () -> Unit) {
             history != null -> {
                 val data = history!!
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    error?.let { Text("Couldn't refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
+                    error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         weightPeriods.forEach { (key, label) ->
                             if (key == period) Button(onClick = { period = key }) { Text(label) }
@@ -86,7 +86,7 @@ fun WeightTrendScreen(onBack: () -> Unit) {
                         }
                     }
                     if (data.trend.isEmpty()) {
-                        EmptyPanel("No weigh-ins yet", "Log one on the web, or turn on Weight in settings, and your trend shows here.")
+                        EmptyPanel("No weigh-ins yet", "Log a weigh-in on the web. Your trend then shows here.")
                     } else {
                         CardContent("Weight trend") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -95,7 +95,7 @@ fun WeightTrendScreen(onBack: () -> Unit) {
                                 TrendStat("A week", data.summary?.let { weightChange(it.weeklyRateKg, data.unit) } ?: "–")
                             }
                             WeightChart(data)
-                            if (data.raw.isEmpty()) Text("No weigh-ins in this period: the trend carries on from the last one.", style = MaterialTheme.typography.bodySmall)
+                            if (data.raw.isEmpty()) Text("No weigh-ins in this period. The trend continues from the last one.", style = MaterialTheme.typography.bodySmall)
                         }
                         if (data.raw.isNotEmpty()) CardContent("Weigh-ins") {
                             data.raw.asReversed().take(30).forEach { reading ->

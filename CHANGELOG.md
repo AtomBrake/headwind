@@ -137,7 +137,7 @@
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
 
 ### Changed
-- **Simpler text on all the web pages, in the setup steps, in the messages from the server and in the iPhone and Watch app.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages and cards did not change. A small number of buttons and labels have a clearer name, for example **Select the lifts yourself** (before, **Pick the lifts yourself**).
+- **Simpler text on all the web pages, in the setup steps, in the messages from the server and in the iPhone, Watch and Android apps.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages and cards did not change. A small number of buttons and labels have a clearer name, for example **Select the lifts yourself** (before, **Pick the lifts yourself**).
 - **When you remove a friend, Headwind tells you that their code continues to work.** They can still read what the code shares until you revoke it in **Who Can Read Your Feed**. Before, the message did not say this.
 - **When you delete a "Replaced" entry from the service log of a bike, Headwind tells you that this does not bring back the old part.** The old part stays retired, and the new part stays on the bike, as before.
 - **All maps use the map type that you select.** If you select Satellite, OpenTopoMap or a different type on one map, all maps with a picker use it, also in other tabs, until you close the browser. After that, each kind of map uses the last type that you selected on it, as before.

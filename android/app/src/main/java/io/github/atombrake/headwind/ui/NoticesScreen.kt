@@ -161,7 +161,7 @@ fun NoticesScreen(store: NoticeStore, onBack: () -> Unit) {
         } else {
             TopAppBar(title = { Text("Notices") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
             if (list == null || (list.notices.isEmpty() && list.news.isEmpty())) {
-                CenterMessage { Text("Nothing waiting"); Text("What needs you, and what has happened, is listed here.") }
+                CenterMessage { Text("Nothing waiting"); Text("This page shows what you must do, and your news.") }
             } else LazyColumn(Modifier.fillMaxSize()) {
                 items(list.waiting, key = { it.key }) { n ->
                     NoticeRow(n, onOpen = { open(n) }, onAway = { attempt { store.putAway(n.key, n.away.mark) } })
@@ -170,7 +170,7 @@ fun NoticesScreen(store: NoticeStore, onBack: () -> Unit) {
                 if (list.putAway.isNotEmpty()) {
                     item {
                         SectionTitle("Put away")
-                        Text("Each comes back when there's more waiting than when you put it away, or after a day if something has stopped working.", Modifier.padding(horizontal = 16.dp),
+                        Text("A notice comes back when there is more to do than before. A notice about a failure comes back after one day.", Modifier.padding(horizontal = 16.dp),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(list.putAway, key = { it.key }) { n ->
@@ -243,7 +243,7 @@ fun UpdateRow(notice: Notice, store: NoticeStore) {
 private fun NoticeError(error: AppError, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("That didn't work") },
+        title = { Text("There was an error") },
         text = { Text(error.message) },
         confirmButton = { TextButton(onClick = onClose) { Text("OK") } },
     )

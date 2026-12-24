@@ -132,12 +132,12 @@ fun ToCheckScreen(kind: String?, onBack: () -> Unit) {
                 }
             }
             failed != null -> CenterMessage {
-                Text("Couldn't load what's to check")
+                Text("Could not load the list")
                 Text(failed.message, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { scope.launch { load(more = false) } }) { Text("Try again") }
             }
             total == null -> CenterMessage { CircularProgressIndicator() }
-            else -> CenterMessage { Text("Nothing to check"); Text("Every question has been answered.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            else -> CenterMessage { Text("Nothing to check"); Text("You answered all the questions.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

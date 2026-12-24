@@ -197,7 +197,7 @@ class DecodingTest {
         val e = assertThrows(AppError.Server::class.java) { ApiClient.reply("""{"error": "no rider"}""".encodeToByteArray(), 409, serializer<PingInfo>()) }
         assertEquals("no rider", e.message)
         assertEquals(AppError.Unauthorised, ApiClient.failure(401, ByteArray(0)))
-        assertEquals("The server answered with an error (HTTP 502).", ApiClient.failure(502, "<html>".encodeToByteArray()).message)
+        assertEquals("The server replied with an error (HTTP 502).", ApiClient.failure(502, "<html>".encodeToByteArray()).message)
         assertThrows(AppError.UnexpectedResponse::class.java) { ApiClient.reply("<html>login</html>".encodeToByteArray(), 200, serializer<PingInfo>()) }
     }
 }
