@@ -259,30 +259,32 @@ struct MainTabs: View {
     @Environment(Session.self) private var session
     @Environment(NoticeStore.self) private var notices
 
+    /// Paired with another server, each tab starts afresh (`.id(session.pairing)`): nothing the old one sent stays, nor a filter or an
+    /// activity opened from it. Not Record, where a ride may be under way.
     var body: some View {
         Group {
             if #available(iOS 18.0, *) {
                 TabView {
-                    Tab("Today", systemImage: todayIcon) { TodayView() }
+                    Tab("Today", systemImage: todayIcon) { TodayView().id(session.pairing) }
                         .badge(notices.count)
                     Tab("Record", systemImage: "record.circle") { RecordView() }
-                    Tab("Activities", systemImage: "list.bullet.rectangle") { ActivitiesView() }
-                    Tab("Overview", systemImage: "chart.bar") { OverviewView() }
-                    Tab("Settings", systemImage: "gearshape") { SettingsView() }
+                    Tab("Activities", systemImage: "list.bullet.rectangle") { ActivitiesView().id(session.pairing) }
+                    Tab("Overview", systemImage: "chart.bar") { OverviewView().id(session.pairing) }
+                    Tab("Settings", systemImage: "gearshape") { SettingsView().id(session.pairing) }
                 }
                 .tabViewStyle(.sidebarAdaptable)
             } else {
                 TabView {
-                    TodayView()
+                    TodayView().id(session.pairing)
                         .tabItem { Label("Today", systemImage: todayIcon) }
                         .badge(notices.count)
                     RecordView()
                         .tabItem { Label("Record", systemImage: "record.circle") }
-                    ActivitiesView()
+                    ActivitiesView().id(session.pairing)
                         .tabItem { Label("Activities", systemImage: "list.bullet.rectangle") }
-                    OverviewView()
+                    OverviewView().id(session.pairing)
                         .tabItem { Label("Overview", systemImage: "chart.bar") }
-                    SettingsView()
+                    SettingsView().id(session.pairing)
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                 }
             }

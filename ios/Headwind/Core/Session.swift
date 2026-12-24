@@ -24,6 +24,8 @@ final class Session {
     private static let infoKey = "ping-info"
     private static let lastServerKey = "last-server"
     private static let declinedMoveKey = "declined-server-move"
+    /// Whose activities the Activities list shows (ActivitiesView): a friend's rider id, which means someone else on another server.
+    static let whoseKey = "activities-whose"
 
     init(store: PairingStore = KeychainPairingStore(), defaults: UserDefaults = .standard) {
         self.store = store
@@ -59,9 +61,14 @@ final class Session {
     }
 
     func pair(with candidate: Pairing) async throws(AppError) {
+        try await pair(with: candidate, moving: false)
+    }
+
+    private func pair(with candidate: Pairing, moving: Bool) async throws(AppError) {
         let ping = try await APIClient(pairing: candidate).get("ping", as: PingInfo.self)
         guard !Self.tooOld(ping) else { throw .serverTooOld }
         store.save(candidate)
+        if !moving, lastServer?.isSameServer(as: candidate.server) != true { defaults.removeObject(forKey: Self.whoseKey) }
         pairing = candidate
         lastServer = candidate.server
         defaults.set(candidate.server, forKey: Self.lastServerKey)
@@ -82,7 +89,7 @@ final class Session {
     /// with that token, so an address that doesn't work from here leaves the pairing as it is.
     func move(to server: URL) async throws(AppError) {
         guard let pairing else { throw .notPaired }
-        try await pair(with: Pairing(server: server, token: pairing.token))
+        try await pair(with: Pairing(server: server, token: pairing.token), moving: true)
     }
 
     func declineMove() {
