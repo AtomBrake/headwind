@@ -271,9 +271,14 @@ def overview(db, rider_id):
     return out
 
 
+def pending_sql(rider):
+    """pending()'s count, for the notices bar (services/notices). rider: SQL for the athlete's id."""
+    return f"SELECT COUNT(*) FROM StravaBike WHERE riderId={rider} AND status='{NEW}'"
+
+
 def pending(db, rider_id):
     """How many of this rider's Strava bikes have not been matched yet."""
-    return db.execute('SELECT COUNT(*) FROM StravaBike WHERE riderId=? AND status=?', [rider_id, NEW]).fetchone()[0]
+    return db.execute(pending_sql('?'), [rider_id]).fetchone()[0]
 
 
 def save(db, rider_id, choices, replace=False):

@@ -89,7 +89,7 @@ off Headwind never asks Garmin about gear: leave it off if your gear there is wr
 * **New activities** go on the bike or shoes Garmin says, in place of your default. One Garmin has no gear for, or that couldn't be looked up, gets the default; the daily check puts the latter right.
 * **Matching.** Garmin gear with the same name (or make and model) as just one of yours, or as a Strava bike or pair you matched, is matched by itself. The rest wait on **Gear > Garmin gear**: pick one of
   yours, add it as new, or leave it out (a hire bike). You're asked once: renaming it in Garmin changes nothing. Until then new activities on that bike or those shoes have no gear. New gear starts at 0 km, as
-  Garmin's total counts the same activities.
+  Garmin's total counts the same activities. The bar at the top of every page says when some are waiting, as it does for bikes from a Strava export.
 * **Past activities** are left alone until you press **Check past activities** on that page. It gives Garmin's gear to those with none or only a default. Those on other gear stay, and the page
   offers to change the ones Headwind can't tell were chosen by you.
 * **Gear you chose by hand is never changed**, picking your default bike yourself included.

@@ -193,6 +193,34 @@ def _gear(facts):
     return notice(text, url_for('gear.index'), 'Open Gear', hint=hint, count=n)
 
 
+def _strava_gear_sql():
+    from services import page_facts, strava_gear
+    return strava_gear.pending_sql(page_facts.OWNER_SQL)
+
+
+@source('strava_gear', TODO, sql={'stravaGear': _strava_gear_sql}, feature='gear', pages=('gear.index', 'import_rides.index'))     # both say it too
+def _strava_gear(facts):
+    """Bikes a Strava export named that aren't matched to the athlete's yet (services/strava_gear.py)."""
+    n = facts['stravaGear']
+    if n:
+        return notice(f"{n} bike{'' if n == 1 else 's'} from your Strava export to match.", url_for('gear.strava_page'), 'Match it' if n == 1 else 'Match them',
+                      count=n, hint=f"{'Its' if n == 1 else 'Their'} rides get a bike once you say which of yours {'it' if n == 1 else 'each one'} is.")
+
+
+def _garmin_gear_sql():
+    from services import garmin_gear, page_facts
+    return garmin_gear.pending_sql(page_facts.OWNER_SQL)
+
+
+@source('garmin_gear', TODO, sql={'garminGear': _garmin_gear_sql}, feature='gear', pages=('gear.index',))
+def _garmin_gear(facts):
+    """Gear from Garmin Connect that isn't matched to the athlete's yet, while Headwind uses it (services/garmin_gear.py)."""
+    n = facts['garminGear']
+    if n:
+        return notice(f"{n} piece{'' if n == 1 else 's'} of gear from Garmin Connect to match.", url_for('gear.garmin_page'), 'Match it' if n == 1 else 'Match them',
+                      count=n, hint=f"Say which of yours {'it' if n == 1 else 'each one'} is, and its activities are put on it.")
+
+
 @source('leftover', TODO)
 def _leftover(facts):
     """Athletes left from the mode with several (services/whose.leftovers): the owner's profile moves or deletes them."""
