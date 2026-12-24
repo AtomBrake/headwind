@@ -238,21 +238,23 @@ fun ActivitiesScreen() {
             modifier = Modifier.fillMaxSize(),
         ) {
             val shownError = error
-            when {
-                shownError != null && items.isEmpty() -> Empty(Icons.Filled.WifiOff, "Couldn't reach Headwind", shownError.message) {
-                    Button(onClick = { scope.launch { load(reset = true) } }) { Text("Try again") }
-                }
-                items.isEmpty() && !loading -> {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
+                // In the list, not behind it, where TalkBack can't reach them; and an empty list can still be pulled to refresh
+                if (shownError != null && items.isEmpty()) item {
+                    Box(Modifier.fillParentMaxSize()) {
+                        Empty(Icons.Filled.WifiOff, "Couldn't reach Headwind", shownError.message) {
+                            Button(onClick = { scope.launch { load(reset = true) } }) { Text("Try again") }
+                        }
+                    }
+                } else if (items.isEmpty() && !loading) item {
                     val friend = friends?.firstOrNull { it.riderId.toString() == whose }
                     val title = when {
                         listOf(query, group, gear, with).any { it.isNotEmpty() } -> "Nothing found"
                         friend != null -> "Nothing synced from ${friend.name} yet"
                         else -> "No activities yet"
                     }
-                    Empty(sportIcon(null), title, null)
+                    Box(Modifier.fillParentMaxSize()) { Empty(sportIcon(null), title, null) }
                 }
-            }
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
                 items(items, key = { it.id }) { item ->
                     ActivityRow(item, session.units, showWhose = whose == "all", onClick = { selectedActivity = item })
                     HorizontalDivider(Modifier.padding(start = 58.dp))
