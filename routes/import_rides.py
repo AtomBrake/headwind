@@ -596,7 +596,12 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
             yield _event({'complete': True, 'imported': 0, 'skipped': 0 if differs else 1, 'changed': 1 if differs else 0, 'errors': 0, 'activity': act_summary})
             return
 
-        _insert(db, act, rider_id)
+        if not _insert(db, act, rider_id):              # the phone's copy and the Watch's at the same moment: the other was stored since the check
+            db.commit()
+            log.info('Single file import: stored by another request meanwhile id=%s', act['id'])
+            yield _progress(1, 1, 0, 1, 0)
+            yield _event({'complete': True, 'imported': 0, 'skipped': 1, 'changed': 0, 'errors': 0, 'activity': act_summary})
+            return
         if client_id:
             db.execute('UPDATE Activity SET clientId=? WHERE id=?', [client_id, act['id']])
         if bike_id:                                     # before the segment scan, so an e-bike's efforts race for e-bike PRs from the start
@@ -1300,6 +1305,7 @@ def _offer_change(db, act, source):
 
 
 def _insert(db, act, rider_id=None):
+    """Store a parsed activity. Returns False when its id is there already, and nothing was written."""
     sport = act.get('sportType') or 'Ride'
     start_utc, start_local, zone = _start_parts(act)
     avg_speed = act.get('averageSpeed') or 0
@@ -1352,6 +1358,7 @@ def _insert(db, act, rider_id=None):
     if result.rowcount and w:
         from services.weather import save_weather
         save_weather(db, act['id'], w)
+    return bool(result.rowcount)
 
 
 def _weather_first(act):

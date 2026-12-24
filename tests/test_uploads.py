@@ -4,6 +4,8 @@ server has, so Apple Health's sync can leave those out. The older /rides and /wo
 from datetime import datetime, timezone
 from io import BytesIO
 
+import pytest
+
 import database
 from tests.test_phone_sport_bike import gpx, phone  # noqa: F401  (phone is a fixture)
 
@@ -184,3 +186,48 @@ def test_the_check_reads_only_plain_gpx_times():
     assert not _no_time(gpx(seconds=1).replace(b'<time>', b'<x>').replace(b'</time>', b'</x>'))     # no times: the parsers say why
     assert not _no_time(one_moment().replace(b'2026-11-03T07:30:00Z', b'yesterday'))              # unreadable: the parsers say why
     assert not _no_time(b'\x0e\x10\x00\x00\x00\x00\x00\x00.FIT' + b'\x00' * 20)                       # a FIT file
+
+
+@pytest.mark.parametrize('sport', ['Ride', 'Walk', 'Strength', 'VirtualRide'])
+def test_the_phones_copy_and_the_watchs_at_the_same_moment_are_one_activity(phone, monkeypatch, sport):
+    """The Watch's copy is stored between the check for the phone's and its insert: the phone's is told it exists, and news of it goes out once."""
+    from routes import api_v1
+    from services import calorie_adjust
+    pair, watch, told = calorie_adjust.pair, [], []
+    monkeypatch.setattr(api_v1, '_after_upload', lambda res, rider: told.append(res['id']))
+
+    def post(client):
+        if sport in ('Ride', 'Walk'):
+            return client.post('/api/v1/activities', headers=phone.H, content_type='multipart/form-data',
+                               data={'file': (BytesIO(gpx() if sport == 'Ride' else WALK), 'a.gpx'), 'source': 'ios', 'sport': sport, 'client_id': 'rec-1'})
+        return client.post('/api/v1/activities', headers=phone.H, json={**SESSION, 'sport': sport, 'distance_m': 20000 if sport == 'VirtualRide' else None,
+                                                                        'client_id': 'rec-1'})
+
+    def meanwhile(*a, **k):                                  # the calories, worked out between the check and the insert
+        if not watch:
+            watch.append(None)
+            watch[0] = post(phone.app_.test_client())
+        return pair(*a, **k)
+    monkeypatch.setattr(calorie_adjust, 'pair', meanwhile)
+
+    late = post(phone)
+    first = watch[0].get_json()
+    assert (watch[0].status_code, first['status']) == (201, 'created')
+    assert (late.status_code, late.get_json()['status'], late.get_json()['id']) == (200, 'exists', first['id'])
+    assert sql(phone, 'SELECT id, clientId FROM Activity') == [(first['id'], 'rec-1')]
+    assert told == [first['id']]
+
+
+def test_a_failed_insert_that_isnt_a_second_copy_is_still_an_error(phone, monkeypatch):
+    import sqlite3
+
+    from services import manual_activity, uploads
+    tries = []
+
+    def broken(*a, **k):
+        tries.append(1)
+        raise sqlite3.IntegrityError('NOT NULL constraint failed: Activity.name')
+    monkeypatch.setattr(manual_activity, 'create', broken)
+    with phone.app_.app_context(), pytest.raises(sqlite3.IntegrityError):
+        uploads.receive(database.get_db(), 1, client_id='x', sport='Strength', session=SESSION)
+    assert len(tries) == 2
