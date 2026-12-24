@@ -17,7 +17,7 @@ import sqlite3
 
 log = logging.getLogger(__name__)
 
-NAMES = 4                   # how many are named, as on the dashboard
+NAMES = 4                   # how many are named, in the open list
 LOCK_WAIT_MS = 100          # a page doesn't wait longer than this to keep a summary while something else is writing
 
 
@@ -62,7 +62,7 @@ def today():
 
 
 def work_out(db, rider_id):
-    """{'count', 'items': [{'name', 'bike', 'what'}]} from due_items: kit first, then bike parts, each worst first, as the dashboard has them.
+    """{'count', 'items': [{'name', 'bike', 'what'}]} from due_items: kit first, then bike parts, each worst first.
     bike is None for kit; what is 'replace' or 'check'."""
     from services import gear, kit
     items = [{'name': d['kit']['name'], 'bike': None, 'what': 'replace'} for d in kit.due_items(db, rider_id, include_soon=False)]

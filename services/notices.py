@@ -9,7 +9,7 @@ To add one, write a source here: a function under @source that is given the page
             return notice('The Garmin sync has stopped working.', url_for('tasks.index'), 'Open Tasks')
 
 - What it reads goes in sql ({name: a SELECT of one value, no parameters}), which joins services/page_facts' one statement: the bar adds no
-  query to a page (tests/test_request_cost.py). Several values come as one JSON one. Anything slow is worked out elsewhere and kept.
+  query to a page (tests/test_request_cost.py), but for gear's summary when it's out of date. Several values come as one JSON one. Anything slow is worked out elsewhere and kept.
 - feature: the switch (services/features) it goes with; off, it isn't asked. One that raises is logged and left out.
 - It's left out on the page its action opens, and on the endpoints in pages.
 
@@ -70,6 +70,32 @@ def _to_check(facts):
         out.append(notice(text.rstrip('.') + '.', url_for('dashboard.activities_page', check=c['kind']), 'Check it' if c['n'] == 1 else 'Check them',
                           hint=f'{rest} Nothing changes until you choose.'.strip(), count=c['n'], left=c['left'], key=f"check:{c['kind']}"))
     return out
+
+
+def _gear_sql():
+    from services import gear_due, page_facts
+    return gear_due.summary_sql(page_facts.OWNER_SQL)
+
+
+@source('gear', TODO, sql={'gearDue': _gear_sql}, feature='maintenance')
+def _gear(facts):
+    """Bike parts and kit due a check or replacing, from the summary kept for it (services/gear_due.py). The first page after a change to the
+    gear, and the first of the day, works it out again: the one time a notice adds queries to a page."""
+    from database import get_db
+    from services import gear_due
+    if facts['ownerId'] is None:
+        return None
+    due = gear_due.from_sql(get_db(), facts['ownerId'], facts['gearDue'])
+    n, items = due['count'], due['items']
+    if not n:
+        return None
+    names = [f"{i['name']} on {i['bike']}" if i['bike'] else i['name'] for i in items]
+    if n == 1:
+        text, hint = f"{names[0]} needs {'replacing' if items[0]['what'] == 'replace' else 'checking'}.", ''
+    else:
+        text = f'{n} pieces of gear need attention.'
+        hint = ', '.join(f"{name} ({i['what']})" for name, i in zip(names, items)) + (f' and {n - len(items)} more.' if n > len(items) else '.')
+    return notice(text, url_for('gear.index'), 'Open Gear', hint=hint, count=n)
 
 
 @source('leftover', TODO)

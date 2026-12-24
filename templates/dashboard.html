@@ -36,15 +36,6 @@
   {% endfor %}
 </div>
 {% endif %}
-{% if gear_due %}
-<div class="card" style="margin-bottom:1.25rem;border-color:var(--due-line);">
-  <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;">
-    <strong>Gear needs attention</strong>
-    <span style="color:var(--text-muted);font-size:.9rem;flex:1;min-width:200px;">{% for d in gear_due %}{% if d.kit %}{{ d.kit.name }} (replace){% else %}{{ d.part.name }} on {{ d.bike.name }} ({{ 'replace' if d.status.due == 'replace' else 'check' }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('gear.index') }}">Open Gear</a>
-  </div>
-</div>
-{% endif %}
 {% set endpoint = 'dashboard.dashboard' %}{% include '_rider_buttons.html' %}
 
 <div class="page-greeting" style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
