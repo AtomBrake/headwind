@@ -1,20 +1,20 @@
 name: Bug report
-description: Something is broken, wrong or confusing.
+description: Something does not work, is incorrect or is not clear.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. Small things are welcome too, including "this works but it's annoying".
+        Thank you for this report. Small problems are also welcome, for example a function that works but is not easy to use.
 
-        Please don't paste anything you wouldn't want public: activity names, places, your server's address, tokens or passwords.
+        This report is public. Do not paste private data: activity names, places, the address of your server, tokens or passwords.
 
   - type: input
     id: version
     attributes:
       label: Version
-      description: "**Settings → This server**, beside **Check for update**."
-      placeholder: e.g. 0.7.56-beta
+      description: "Find it in **Settings → Updates**, adjacent to **Check for update**."
+      placeholder: for example 0.7.56-beta
     validations:
       required: true
 
@@ -28,7 +28,7 @@ body:
         - Docker Desktop or OrbStack on a Mac
         - Raspberry Pi
         - From source (development)
-        - Other (say below)
+        - Other (tell us below)
     validations:
       required: true
 
@@ -36,7 +36,7 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: What you did, step by step, and what you saw. If a page said "Headwind hit an error", quote the reference it gave.
+      description: Tell us each step that you did, and what you saw. If a page showed "Headwind hit an error", include its reference.
     validations:
       required: true
 
@@ -50,20 +50,20 @@ body:
   - type: input
     id: sport-device
     attributes:
-      label: Sport, device or import (if it matters)
-      description: e.g. a run from a Garmin watch, a Strava export, a FIT file from a bike computer, the iPhone app.
+      label: Sport, device or import (if it is related)
+      description: For example, a run from a Garmin watch, a Strava export, a FIT file from a bike computer, or the iPhone app.
 
   - type: textarea
     id: diagnostics
     attributes:
       label: Diagnostics, screenshots or logs
       description: |
-        The **Tasks** page has a **Download diagnostics** button for the logs. Look through it before attaching it: it can hold activity names and places. Drag files or screenshots here.
+        To get the logs, use **Download diagnostics** on **Settings → Status and logs**. Read the file before you attach it, because it can contain activity names and places. Drag files or screenshots here.
 
   - type: checkboxes
     id: checked
     attributes:
-      label: Before submitting
+      label: Before you submit
       options:
-        - label: I've checked what I attached for names, places and anything else I don't want public.
+        - label: I examined the files that I attached. They contain no names, places or other data that I want to keep private.
           required: true

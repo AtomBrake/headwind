@@ -2,7 +2,7 @@ blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
     url: https://github.com/AtomBrake/headwind/security/advisories/new
-    about: Please report security problems privately here, not in a public issue.
+    about: Report security problems here, in private. Do not use a public issue.
   - name: Troubleshooting
     url: https://github.com/AtomBrake/headwind/blob/HEAD/docs/TROUBLESHOOTING.md
-    about: Common problems and their fixes.
+    about: Common problems and their solutions.
