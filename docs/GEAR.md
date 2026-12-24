@@ -82,10 +82,28 @@ name, type, brand, model, when you bought it, any distance it had before Headwin
 * On an activity's page the **Gear** dropdown changes that activity; on the Activities page, **Select** then **Gear…** changes many. That one picker lists your bikes and your other kit: a bike goes on the picked rides, kit on the picked activities of every other sport, and a group that fits none of the picked ones is greyed out. Rides keep their bike and never take kit.
 * In the iPhone and Apple Watch app, the Record screen has a kit picker beside the sport for anything that isn't a ride, as it has a bike picker for a ride. It starts on the sport's default (a treadmill or trail run with none of its own on the runs'), or on what you last chose for that sport on that device, and **Kit** in a recording's menu under Recordings changes it afterwards. The bike picker likewise starts on the default for that kind of ride: an e-bike ride on the e-bike rides' bike.
 
+## 7. Gear from Garmin Connect
+If you keep your bikes and shoes up to date in Garmin Connect, Headwind can use them. Tick **Use gear from Garmin Connect** in Settings > Garmin Connect. It's off until you do, and while it's
+off Headwind never asks Garmin about gear: leave it off if your gear there is wrong, and gear from a Strava export works as before.
+
+* **New activities** go on the bike or shoes Garmin says, in place of your default. One Garmin has no gear for, or that couldn't be looked up, gets the default; the daily check puts the latter right.
+* **Matching.** Garmin gear with the same name (or make and model) as just one of yours, or as a Strava bike or pair you matched, is matched by itself. The rest wait on **Gear > Garmin gear**: pick one of
+  yours, add it as new, or leave it out (a hire bike). You're asked once: renaming it in Garmin changes nothing. Until then new activities on that bike or those shoes have no gear. New gear starts at 0 km, as
+  Garmin's total counts the same activities.
+* **Past activities** are left alone until you press **Check past activities** on that page. It gives Garmin's gear to those with none or only a default. Those on other gear stay, and the page
+  offers to change the ones Headwind can't tell were chosen by you.
+* **Gear you chose by hand is never changed**, picking your default bike yourself included.
+* **Changed in Garmin later:** the daily check looks at the latest 100 activities of each item in use, and Full re-sync at all of them. An activity still on what Garmin gave it follows. Gear
+  taken off an activity in Garmin stays on it here.
+* **On Strava too:** only the recording kept counts, so no distance is counted twice. When its Strava export and Garmin name different gear it stays on Strava's and is listed under **Gear to check**.
+* **Requests:** one for each new activity, or with more than 20 at once, one for your list of gear and one for each item (one more for every further 1,000 activities on it), as for past activities. The daily check
+  makes one, and one for each item not retired. When Garmin asks Headwind to slow down, gear waits an hour and carries on from there; the sync itself isn't held up.
+
+## 8. Shoes from a Strava export
 Importing a **Strava export** makes an item for each pair of shoes your walks, runs and hikes name in it, and puts those activities on it. Pairs last worn more than a year ago come in retired.
 
 ## Data and backups
-Gear adds tables `Bike`, `Part`, `ServiceLog`, `PartAlert` and `BikeDefault`, a `bikeId` and `bikeAuto` on rides and a `defaultBikeId` on riders; shoes and other gear add `Kit`, `KitDefault`, `KitAlert` and `StravaKit`, and a `kitId` and `kitAuto` on activities (`*Auto`: the gear a default gave it). They are created automatically on upgrade (nothing is dropped).
+Gear adds tables `Bike`, `Part`, `ServiceLog`, `PartAlert` and `BikeDefault`, a `bikeId` and `bikeAuto` on rides and a `defaultBikeId` on riders; shoes and other gear add `Kit`, `KitDefault`, `KitAlert` and `StravaKit`, and a `kitId` and `kitAuto` on activities (`*Auto`: the gear a default gave it, -1 when you chose its gear by hand); gear from Garmin adds `GarminGearItem`, `GarminGearSeen` and `GarminGearUse`. They are created automatically on upgrade (nothing is dropped).
 Bike and kit photos live in `<data folder>/bikeimg/`: `/data/bikeimg/` in Docker. Settings > Backup includes them and Restore brings them back.
 
 ## Not in v1 (planned)

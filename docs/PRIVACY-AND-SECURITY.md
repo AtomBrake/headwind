@@ -33,10 +33,17 @@
 - to friends' Headwinds: your activities' positions, and the heart rate, power and the rest recorded there, are taken out, the start point becomes the first one outside, a segment that starts or ends in a zone isn't shared, and nor is a photo taken in one, as far as Headwind knows: its pin, the time it was taken, or an activity that never left the zone. A photo with no place or time, as from a Strava export, can't be told apart, so it's sent to a code ticked **Photos**: delete it, or pin it on the map where it was taken, to keep it back;
 - on a live tracking link (its track, your position, and the route it follows);
 - on a link you share to a route or an activity (its line, heights, distance and climb, and its GPX file), including links sent before you made the zone;
+- in a file of your segments: one whose line goes into a zone at any point is left out, unless you tick **Include** under the list of them;
 - to Home Assistant, in the latest ride's and run's tracks;
 - in the heatmap's HD image.
 
 Your own pages still show every track whole. A zone hides at least the size you chose all round the place, and more on one side, moved a random way when you make it, so the cut ends of many tracks don't draw a circle round your door. Adding, resizing or removing a zone sends the activities near it to friends again, cut the new way. The copy for troubleshooting (Tasks page) leaves your zones out, and with GPS left in, cuts them out of everything it keeps: the tracks and the readings taken inside, start points, laps, planned routes, segments that go inside, and the other copies of an activity.
+
+### A file of your segments
+
+**Export or import** on the Segments page makes a file anyone can read, and once it's sent you can't take it back. It has your own segments' names, kinds, lines, lengths and climbs, and no times, dates, activities, ids or name of yours. The names go as you wrote them, so check for any that name a person or a place you'd keep to yourself. Your private segments, and those that go into a privacy zone, are in it only if you tick them. With no zones set, nothing is warned about.
+
+A file you import is checked before anything is added: its size, its version, and each segment's position, line and length. What doesn't pass is left out, and the page says why.
 
 ### Shared links
 

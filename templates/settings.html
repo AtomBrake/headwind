@@ -280,6 +280,15 @@
     {% if s and s.garminSyncMode == 'full' %}
     <div style="margin-top:0.5rem; font-size:0.8125rem;"><a href="{{ url_for('garmin.sports_page') }}">Check activity types with Garmin</a>
       <span style="color:var(--text-muted);">: finds runs, swims and other activities an older sync saved as rides.</span></div>
+    {% if feature('gear') %}
+    <label class="check" style="margin-top:0.75rem;" id="garminGear">
+      <input type="checkbox" {% if s.garminGear %}checked{% endif %} data-change="garminGearSwitch(this)">
+      <span>Use gear from Garmin Connect
+        <span class="hint">Puts each new activity on the bike or shoes Garmin says, in place of your default. Leave it off if your gear isn't kept up to date in Garmin:
+          Headwind then never asks Garmin about gear, and gear from a Strava export works as before. <a href="{{ url_for('gear.garmin_page') }}">Garmin gear</a> matches it to yours.
+          <span id="garminGearStatus"></span></span></span>
+    </label>
+    {% endif %}
     {% if garmin_on %}
     <div style="margin-top:0.75rem; display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
       <button type="submit" class="btn btn-secondary btn-sm" formaction="{{ url_for('garmin.changes_check', whole=1) }}" formnovalidate>Full re-sync</button>
@@ -728,7 +737,7 @@
       privacy zone. A private one goes to nobody: make one private on its own page, or have new ones start private here. A friend who
       already has one keeps it if they added it to their own segments.</p>
     <label class="check" style="margin:0 0 0.75rem;"><input type="checkbox" name="newSegmentsPrivate" value="1"
-      {{ 'checked' if s and s.newSegmentsPrivate }}> New segments start private: the ones you make, import from Strava or add from a friend</label>
+      {{ 'checked' if s and s.newSegmentsPrivate }}> New segments start private: the ones you make, import from Strava or a file, or add from a friend</label>
     <button type="submit" class="btn btn-primary">Save</button>
   </form>
   {% endif %}

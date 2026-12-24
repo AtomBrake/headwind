@@ -232,6 +232,16 @@ function garminSignOut(btn) {
     });
 }
 
+// Saved as it's ticked: the card's Save goes through the form every Settings card shares, which can't tell unticked from not there.
+function garminGearSwitch(box) {
+  var status = document.getElementById('garminGearStatus');
+  box.disabled = true;
+  fetch('/garmin/gear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: box.checked }) })
+    .then(r => { if (!r.ok) throw new Error(); status.textContent = box.checked ? 'Saved: on from the next sync.' : 'Saved: off.'; })
+    .catch(() => { box.checked = !box.checked; status.textContent = 'Not saved: check your connection and try again.'; })
+    .finally(() => { box.disabled = false; });
+}
+
 function garminVerifyMfa() {
   var code = document.getElementById('garminMfaCode').value.trim();
   if (!code || !garminMfaToken) return;

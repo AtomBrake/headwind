@@ -287,7 +287,7 @@ def test_a_garmin_sync_nudges_once(linked, monkeypatch):
     alice, _, _, _ = linked
     saved = []
 
-    def save(db, api, a, rider_id):
+    def save(db, api, a, rider_id, look=None):
         saved.append(a['activityId'])
         ride(db, f"garmin_{a['activityId']}", a['startTimeLocal'][:10])
     monkeypatch.setattr(garmin, 'save_activity', save)

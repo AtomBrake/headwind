@@ -77,6 +77,9 @@ OWNED = {
     'StravaExportRead': _by(),
     'StravaBike': _by(),
     'StravaKit': _by(),
+    'GarminGearItem': _by(),
+    'GarminGearSeen': (_ACT, _BIN),
+    'GarminGearUse': (_ACT, _BIN),
 
     # Gear
     'Bike': _by(),
@@ -176,6 +179,8 @@ REFERENCES = (
     Ref('ActivitySensor', 'activityId', 'Activity', also=('activityKind',)),   # as a deleted activity lets go of it (duplicates.delete_activity)
     Ref('StravaBike', 'bikeId', 'Bike'),
     Ref('StravaKit', 'kitId', 'Kit'),
+    Ref('GarminGearItem', 'bikeId', 'Bike'),
+    Ref('GarminGearItem', 'kitId', 'Kit'),
     Ref(RIDER, 'defaultBikeId', 'Bike'),
     Ref('LiveShare', 'routeId', 'PlannedRoute'),
     Ref('Segment', 'sourceActivityId', 'Activity'),  # the activity a segment was drawn on

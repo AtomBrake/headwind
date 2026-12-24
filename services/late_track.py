@@ -218,7 +218,7 @@ def _keep_gear(db, kept_id, row):
     i = 0 if col == 'bikeId' else 1
     kept = db.execute('SELECT * FROM Activity WHERE id=?', [kept_id]).fetchone()
     if duplicates.chosen_gear(kept)[i] and not duplicates.chosen_gear(row)[i]:
-        row[col] = kept[col]
+        row[col], row[col[:-2] + 'Auto'] = kept[col], kept[col[:-2] + 'Auto']      # and that it was chosen by hand (gear.BY_HAND)
 
 
 def _work_out(db, act_id, act, cols, weather):

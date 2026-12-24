@@ -17,6 +17,8 @@ Only a successful listing counts, and only for the days it reaches: an error rai
 the oldest one listed isn't judged. A Garmin copy set aside as a duplicate (ActivityDuplicate) isn't live, so it and the activity kept in its place
 are left alone.
 
+The gear Garmin has for each activity follows without asking, when that's on (services/garmin_gear.py): run() and full() read it last.
+
 Full re-sync also finds activities in Garmin that aren't here at all and that the sync has gone past (_left_behind): one of a type the sync used to
 skip is brought in, any other is listed (GarminMissing) to bring in or leave out. Those deleted here that are still in Garmin are listed too,
 with Garmin's name and date (Headwind keeps only the id), to bring back."""
@@ -399,7 +401,7 @@ def bring_in(db, api, garmin_ids):
     from services import garmin, garmin_failures, recently_deleted
     ensure_schema(db)
     done = failed = 0
-    saved_for = None
+    saved_for = look = None
     for gid in garmin_ids:
         r = db.execute('SELECT * FROM GarminMissing WHERE garminId=?', [str(gid)]).fetchone()
         if not r:
@@ -410,7 +412,11 @@ def bring_in(db, api, garmin_ids):
             done += 1
             continue
         a = json.loads(r['activity'])
-        err = garmin.save_activity(db, api, a, r['riderId'])
+        if look is None:
+            from services import garmin_gear
+            look = garmin_gear.Lookup(db, api, r['riderId'])
+            look.expect(len(garmin_ids))
+        err = garmin.save_activity(db, api, a, r['riderId'], look)
         if err:
             log.warning('Garmin activity %s %s failed: %s', gid, *err)
             garmin_failures.record(db, gid, *err, (a.get('startTimeLocal') or '')[:10], a.get('activityName'))
@@ -460,7 +466,8 @@ def run(db, api, rider_id, today=None):
         nxt = None
     db.execute('UPDATE Settings SET garminChangesBefore=? WHERE id=1', [nxt])
     db.commit()
-    return total
+    from services import garmin_gear
+    return {**total, 'gear': garmin_gear.recent(db, api, rider_id)}
 
 
 EARLIEST = EARLIEST_ACTIVITY.isoformat()     # the full check lists Garmin from here: one before it is a clock that was wrong (flagged, services/sanity)
@@ -469,7 +476,9 @@ EARLIEST = EARLIEST_ACTIVITY.isoformat()     # the full check lists Garmin from 
 def full(db, api, rider_id, today=None):
     """The whole history at once, for someone who tidied Garmin (Settings' Full re-sync): every activity, the oldest too. Commits. Returns check()'s
     counts, and 'full'."""
-    return {**check(db, api, rider_id, EARLIEST, (today or date.today()).isoformat(), whole=True), 'full': True}
+    from services import garmin_gear
+    res = check(db, api, rider_id, EARLIEST, (today or date.today()).isoformat(), whole=True)
+    return {**res, 'full': True, 'gear': garmin_gear.whole(db, api, rider_id, begin=True)}
 
 
 def describe(res):
@@ -500,6 +509,8 @@ def describe(res):
     if res['suspect']:
         line += (" None of your Garmin activities were in Garmin's list: signed in to another account? None were taken as deleted." if res.get('whole') else
                  " Many activities were missing from Garmin's list at once, so none were taken as deleted.")
+    if res.get('gear'):
+        line += ' ' + res['gear']
     return line
 
 

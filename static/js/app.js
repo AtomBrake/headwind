@@ -226,7 +226,8 @@ function getKudos(rid) {
 // ── Following a background job (services/jobs.py) ──
 // followJob(id, onEvent, onEnd): calls onEvent(event) for each event the job says, in order, and onEnd(state, error) once it has finished
 // ('done' or 'failed'), or with ('lost', ...) when the page can't reach Headwind. The job runs on whether or not the page stays open.
-window.followJob = function (id, onEvent, onEnd) {
+// onProgress(progress), if given, gets what the job keeps in Job.progress, at each look that finds any.
+window.followJob = function (id, onEvent, onEnd, onProgress) {
   var since = 0, misses = 0;
   function poll() {
     fetch('/tasks/job/' + id + '?since=' + since, { headers: { 'Accept': 'application/json' } })
@@ -235,6 +236,7 @@ window.followJob = function (id, onEvent, onEnd) {
         misses = 0;
         d.events.forEach(onEvent);
         since = d.next;
+        if (onProgress && d.progress) onProgress(d.progress);
         if (d.state === 'done' || d.state === 'failed') onEnd(d.state, d.error);
         else setTimeout(poll, 1000);
       })

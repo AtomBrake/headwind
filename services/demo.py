@@ -89,7 +89,7 @@ SAFE_READS = {
     'garmin.history_status', 'garmin.sports_page',
     'garmin_page.index',
     'gear.api_calendar', 'gear.api_day_rides', 'gear.assign_page', 'gear.bike', 'gear.bike_form', 'gear.index', 'gear.kit_form', 'gear.kit_page',
-    'gear.photo', 'gear.strava_page',
+    'gear.garmin_page', 'gear.photo', 'gear.strava_page',
     'goals.index',
     'heatmap.data', 'heatmap.index', 'heatmap.zwift_map',
     'homeassistant.index',
@@ -107,6 +107,7 @@ SAFE_READS = {
     'route_builder.get_route', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',
     'saved_routes.activities', 'saved_routes.done', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
     'segments.detail', 'segments.index', 'segments.lines',
+    'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')

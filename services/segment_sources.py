@@ -64,7 +64,7 @@ def ours(seg):
 def _num(v):
     try:
         f = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return f if f == f and abs(f) < 1e9 else None
 
@@ -118,6 +118,21 @@ def _new_segment(db, friend_id, s):
                                               sourceSegId, matchPending) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)''',
                       [s['name'] or 'Segment', s['startLat'], s['startLng'], s['endLat'], s['endLng'], s['distanceM'], s['elevationGainM'],
                        s['polyline'], s['family'], friend_id, s['id']]).lastrowid
+
+
+def add_ours(db, s, private):
+    """Make s (the FIELDS, checked) a segment of ours, from a file (services/segment_file). One here only for a race that is the same becomes it,
+    not a second copy. Returns its id: matching it is the caller's. Does not commit."""
+    near = _near(db, s, challenge_only=True)
+    gaps = sorted((gap, g['id']) for g in near for gap in [same_segment(s, g, near)] if gap is not None)
+    if gaps:
+        db.execute('UPDATE Segment SET name=?, private=?, friendId=NULL, sourceSegId=NULL, challengeOnly=0, matchPending=0 WHERE id=?',
+                   [s['name'], private, gaps[0][1]])
+        return gaps[0][1]
+    return db.execute('''INSERT INTO Segment (name, startLat, startLng, endLat, endLng, distanceM, elevationGainM, polyline, sport, private)
+                         VALUES (?,?,?,?,?,?,?,?,?,?)''',
+                      [s['name'], s['startLat'], s['startLng'], s['endLat'], s['endLng'], s['distanceM'], s['elevationGainM'], s['polyline'],
+                       s['family'], private]).lastrowid
 
 
 def _lead_on(db, sid):
@@ -248,7 +263,7 @@ def forget_unsent(db, friend_id, sent):
 
 
 def starts_private(db):
-    """Settings → Sharing: whether a segment we make, import or keep from a friend starts private. 1 or 0, for Segment.private."""
+    """Settings → Sharing: whether a segment we make, import (from Strava or a file) or keep from a friend starts private. 1 or 0, for Segment.private."""
     try:
         row = db.execute('SELECT newSegmentsPrivate FROM Settings WHERE id=1').fetchone()
     except sqlite3.OperationalError:                    # a database before step 22

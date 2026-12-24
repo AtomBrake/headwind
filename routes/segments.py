@@ -1,10 +1,10 @@
 import json
 import logging
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db, query_db
-from services import features, jobs, nudge, segment_race, segment_sources, whose
+from services import features, jobs, nudge, segment_file, segment_race, segment_sources, whose
 from services.segments import (scan_all_activities, scan_activity_against_segments, _refresh_prs,
                                clean_polyline, lap_numbers, recover_polyline, seg_sport, valid_coord, MIN_SEGMENT_M)
 from services.sports import (CLASS_ICONS, CLASS_LABELS, SEGMENT_FAMILIES, SEGMENT_FAMILY_ICONS, SEGMENT_FAMILY_LABELS, SEGMENT_FAMILY_SPORTS,
@@ -47,10 +47,15 @@ def _scan_job(job):
     else:
         label = 'Matching every segment'
     with tasks.run(db, 'segment_scan', label) as t:
-        scan_all_activities(db, ids or None, on_batch=lambda done, total: tasks.progress(db, t.id, done, total))
+
+        def on_batch(done, total):
+            tasks.progress(db, t.id, done, total)
+            jobs.progress(db, job['id'], done=done, total=total)        # for the page an import of a file is followed on
+        scan_all_activities(db, ids or None, on_batch=on_batch)
         where = f" WHERE segmentId IN ({','.join('?' * len(ids))})" if ids else ''
         n = db.execute(f'SELECT COUNT(*) FROM SegmentEffort{where}', ids or []).fetchone()[0]
         t.result = f"{n:,} effort{'' if n == 1 else 's'} found"
+        jobs.progress(db, job['id'], text=t.result)
 
 
 import math as _math
@@ -527,3 +532,54 @@ def scan():
     db = get_db()
     job = queue_scan(db) or (scanning(db, None) or {}).get('id')
     return jsonify({'ok': True, 'job': job})
+
+
+# ── A file of segments (services/segment_file.py) ──
+
+def _file_page(error=None, report=None):
+    segs = segment_file.mine(get_db())
+    good = [s for s in segs if not s['why']]
+    counts = {}
+    for s in good:
+        counts[s['family']] = counts.get(s['family'], 0) + 1
+    page = render_template('segments_file.html', error=error, report=report, n=len(good), n_plain=len(segment_file.chosen(segs)),
+                           families=[(f, SEGMENT_FAMILY_LABELS[f], counts[f]) for f in SEGMENT_FAMILIES if f in counts],
+                           private=[s for s in good if s['private']], zoned=[s for s in good if s['zone']], broken=[s for s in segs if s['why']],
+                           icons=SEGMENT_FAMILY_ICONS, max_mb=segment_file.MAX_BYTES // 1024 ** 2, max_segments=segment_file.MAX_SEGMENTS)
+    return page, 400 if error else 200
+
+
+@bp.route('/segments/file')
+def file_page():
+    """Export our segments as a file, or import someone's."""
+    return _file_page()
+
+
+@bp.route('/segments/file/export')
+def export_file():
+    """The file: ?family= one kind only, ?private=1 and ?zones=1 with the private ones and the ones touching a privacy zone, which are left
+    out unless asked for here too, not only on the page. Its name says neither whose nor when."""
+    fam = request.args.get('family') or None
+    if fam and fam not in SEGMENT_FAMILIES:
+        abort(400)
+    segs = segment_file.chosen(segment_file.mine(get_db()), fam, request.args.get('private') == '1', request.args.get('zones') == '1')
+    try:
+        data = segment_file.dump(segs)
+    except segment_file.BadFile as e:
+        return _file_page(error=str(e))
+    name = f'headwind-segments{"-" + fam if fam else ""}.json'
+    return Response(data, mimetype='application/json', headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'no-store'})
+
+
+@bp.route('/segments/file/import', methods=['POST'])
+def import_file():
+    """Add the segments in a file, and say what became of each. The matching goes on in the background (_scan_job), followed on the page."""
+    f = request.files.get('file')
+    if not f or not f.filename:
+        return _file_page(error='Choose a segment file first.')
+    try:
+        report = segment_file.add(get_db(), f.read(segment_file.MAX_BYTES + 1))     # no more of it than that is ever in memory
+    except segment_file.BadFile as e:
+        return _file_page(error=str(e))
+    log.info('Segment file: %d added, %d already here, %d rejected', len(report['added']), len(report['existing']), len(report['rejected']))
+    return _file_page(report=report)
