@@ -161,7 +161,7 @@ def overview(db):
     if not _jobs.worker_alive(db):
         waiting = db.execute("SELECT COUNT(*) FROM Job WHERE state='queued'").fetchone()[0]
         jobs.append(_card('Background worker', 'failed',
-                          'The background worker does not operate, thus syncs, checks and other background work wait'
+                          'The background worker is not running, thus syncs, checks and other background work wait'
                           + (f" ({waiting} job{'s' if waiting != 1 else ''} queued)" if waiting else '')
                           + '. It starts with Headwind. Restart Headwind, and look in the log for the cause.'))
 

@@ -84,7 +84,7 @@ def test_a_stop_away_from_home_sends_one_alert_then_word_when_moving_on(phone, m
     [m] = server.sent
     assert m['To'] == 'sam@example.com' and m['Subject'] == 'Tom has stopped for 31 minutes'
     body = m.get_content()
-    assert 'away from home' in body and '/live/hwl_' in body and 'battery was 41%' in body and 'Baker' not in body
+    assert 'away from home, and has not moved for 31 minutes.' in ' '.join(body.split()) and '/live/hwl_' in body and 'battery was 41%' in body and 'Baker' not in body
     t = _stand(phone, t, 20)                                                        # still there: nothing more
     assert _check(phone, t) == 0
     # A contact ticked after the alert doesn't get word that it's over: only the people who had the alert

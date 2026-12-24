@@ -694,8 +694,9 @@ def safety_message(db, share, args, url):
         battery = (json.loads(share['reading']) if share['reading'] else {}).get('battery')
         where = (f'This link shows where {name} stopped, and if they moved after that:\n\n{url}\n\n' if url else
                  f'Headwind could not include the live link in this email, thus it cannot show you the position of {name}.\n\n')
-        text = (f"{name} stopped {mins} minutes ago, at {_clock_at(args.get('stopped'))}, away from home. {name} shares this {what} live, and "
-                'asked Headwind to tell you when this occurs.\n\nThere is possibly no problem: for example a café, a puncture or a conversation. '
+        text = (f"{name} stopped at {_clock_at(args.get('stopped'))}, away from home, and has not moved for {mins} minutes. {name} shares this {what} "
+                'live, and asked Headwind to tell you when this occurs.\n\n'
+                'Often there is no problem: for example, a stop at a café, a puncture or a conversation. '
                 f'If you are worried, contact {name}.\n\n' + where +
                 (f"The last reading of {name}'s phone battery was {int(battery)}%.\n\n" if battery is not None else '') +
                 f'Headwind will send you an email again when {name} moves or the {what} ends.\n\n' + sign)

@@ -482,7 +482,7 @@ def readme(no_gps, no_streams):
     if no_streams:
         out.append("Headwind also removed: the activities' streams (GPS, heart rate, power and the rest, point by point).")
     out += ['', f'The copy contains: {LEFT}' + ('.' if no_gps or no_streams else ', and the GPS tracks, without the parts in your privacy zones.'), '',
-            'It is a Headwind backup with no photos: To load it into a test server, use Settings -> Backup and export -> Restore.']
+            'It is a Headwind backup without photos. To load it into a test server, use Settings -> Backup and export -> Restore.']
     return '\n'.join(out) + '\n'
 
 

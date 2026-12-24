@@ -64,7 +64,7 @@ _RID = re.compile(r'^[0-9a-f]{16,40}$')
 _KEY = re.compile(r'^[0-9a-f]{32}$')
 _NOW = "strftime('%Y-%m-%d %H:%M:%f', 'now')"       # to the millisecond, to compare with when a sync began (forget_missing)
 GONE = 'That invitation is not valid now. The friend withdrew it or left the challenge, or the challenge does not exist now.'
-ENDED = 'The challenge is complete.'
+ENDED = 'The challenge has ended.'
 
 
 def ensure_schema(db):
@@ -134,7 +134,7 @@ def _ask(friend, payload, old, timeout=15):
     if status in (502, 503, 504):
         return None, off, True
     if status != 200:
-        return None, error or f"{friend['name']}'s Headwind refused it (HTTP {status}).", False
+        return None, error or f"{friend['name']}'s Headwind did not accept it (HTTP {status}).", False
     return answer, None, False
 
 
