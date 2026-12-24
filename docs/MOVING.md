@@ -4,58 +4,101 @@
 
 ## Moving from the original Headwind
 
-If you run the original Headwind with Docker (its image is `lordmerchant99/headwind`, or one you built from its source), back up your `./data` folder, then change the `image:` line in your `docker-compose.yml` to `ghcr.io/atombrake/headwind:beta` and run:
+Use this procedure if you run the original Headwind with Docker. Its image is `lordmerchant99/headwind`, or an image that you built from its source.
+
+1. Make a backup of your `./data` folder.
+2. In your `docker-compose.yml`, change the `image:` line to `ghcr.io/atombrake/headwind:beta`.
+3. Keep `./data` and `./garmin_tokens` where they are.
+4. Run this command:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database up to date at its first start, which can take a few minutes on a big one (see the health check under [After the first start](INSTALL.md#after-the-first-start)), and **Settings → Status and logs** then lists what it brought over and put right on the way.
+At its first start, Headwind updates the database. This can take some minutes for a large database (see the health check under [After the first start](INSTALL.md#after-the-first-start)). Then **Settings → Status and logs** lists the data that it moved and corrected.
 
-**Tested:** moving from the original's 0.5.3-beta, and from 0.9.1-beta, its newest release. Its 0.8 onwards are a rewrite of their own; 0.8.0 and 0.9.0 weren't tried separately, and a release newer than 0.9.1 hasn't been tried yet, so keep the backup, and [open an issue](https://github.com/AtomBrake/headwind/issues) if it goes wrong.
+**Tested:** we moved from version 0.5.3-beta of the original, and from 0.9.1-beta, its newest release. Its versions from 0.8 are a different, rewritten app. We did not test 0.8.0 and 0.9.0 separately, and we did not test a release newer than 0.9.1. Thus, keep the backup. If the move fails, [open an issue](https://github.com/AtomBrake/headwind/issues).
 
-**What comes across:** every activity, with its map and its recorded data (heart rate, power, cadence and so on), bikes with their parts and service log, weigh-ins, food and drink, nutrition and weight goals, coaching goals and your settings. Photos on an activity come across too. A fault you logged on an activity (a puncture, a snapped chain) goes into that activity's notes, as there's no list of faults here; one on a bike is also in its service log, as it was.
+**The data that moves:**
 
-**Several riders?** The original can hold several riders in one database; this Headwind is one person's. The default rider becomes its owner. The others come across with everything of theirs, nothing deleted, but on no page: a notice on your **Profile** lists them, with **Move to their own Headwind** to give each one a Headwind of their own and **Delete here** once they've moved. See [Moving an athlete to a Headwind of their own](#moving-an-athlete-to-a-headwind-of-their-own).
+- all activities, with their maps, photos and recorded data (heart rate, power, cadence and so on)
+- bikes, with their parts and service log
+- weigh-ins, food and drink
+- nutrition goals, weight goals and coaching goals
+- your settings.
 
-**What looks different afterwards**, because this Headwind puts right what the original saved wrongly:
-- An imported activity starts at the local time where it began. The original showed its UTC time, an hour or more out in summer or abroad.
-- An activity from a Strava export with no track has its real distance. The original saved some 1,000 times too long ("This ride looks wrong").
-- An activity recorded with auto-pause off has a moving time that leaves out the stops. So has one of the few from a Strava export where Strava's moving time counted every stop.
+A fault that you logged on an activity (a puncture, a broken chain) goes into the notes of that activity, because this Headwind has no list of faults. A fault on a bike also stays in its service log.
 
-**What doesn't come across**, as this Headwind doesn't have it: where a photo was placed on the map, the verdict on each weigh-in, the food diary summaries, and the usual portion remembered for each food. They stay in the database as they were.
+**More than one rider:** the original can hold many riders in one database, but this Headwind is for one person. The default rider becomes the owner. The other riders also move with all their data, and Headwind deletes nothing, but no page shows them. A notice on your **Profile** lists them. In the notice, **Move to their own Headwind** gives a rider a different Headwind, and **Delete here** removes a rider after the move. See [Moving an athlete to a Headwind of their own](#moving-an-athlete-to-a-headwind-of-their-own).
 
-**To do by hand afterwards:**
-- If you imported a Strava export into the original's rewrite, Headwind asks you to import it again (from 0.5.3, nothing asks, but it's worth doing too). Activities already here are matched, not doubled, and the page lists what reads better now for you to accept, such as a track the original couldn't read. It also brings in the export's bikes and shoes, and its photos.
-- The original's Android app doesn't work with this Headwind, which has an iPhone and Apple Watch app of its own.
+**What looks different after the move.** This Headwind corrects data that the original saved incorrectly:
+- An imported activity starts at the local time of the place where it started. The original showed the UTC time, which is wrong by one hour or more in summer or in other countries.
+- An activity from a Strava export without a track has its correct distance. The original saved some of these at 1,000 times the correct distance ("This ride looks wrong").
+- An activity that you recorded with auto-pause off has a moving time without the stops. This is also correct for the small number of Strava export activities in which the moving time from Strava included all the stops.
+
+**The data that does not move.** This Headwind does not have these functions, and the data stays in the database without changes:
+
+- the position of a photo on the map
+- the verdict on each weigh-in
+- the food diary summaries
+- the usual portion of each food.
+
+**What you must do after the move:**
+- If you imported a Strava export into the rewrite of the original, Headwind asks you to import it again. If you move from 0.5.3, Headwind does not ask, but we recommend that you import it again. Headwind matches the activities that are already there, and does not make duplicates. The page lists the data that it can now read better, such as a track that the original could not read, and you accept the changes. The import also adds the bikes, shoes and photos from the export.
+- The Android app of the original does not work with this Headwind. This Headwind has a different app, for iPhone and Apple Watch.
 
 ## Moving from the Windows app
 
-Earlier releases had a Windows app, `Headwind.exe` with an icon in the tray. It's gone: on Windows, Headwind now runs in Docker Desktop, the same image as everywhere else. Your data comes across as it is, login and Garmin sign-in included: the image reads the Windows app's data folder as it was.
+Earlier releases had a Windows app, `Headwind.exe`, with an icon in the tray. This app is no longer available. On Windows, Headwind now runs in Docker Desktop, with the same image as on other platforms. The image reads the data folder of the Windows app without changes, and this includes the login and the Garmin sign-in.
 
-1. Install Docker Desktop and make the `headwind` folder with its two files, as under [Windows](INSTALL.md#windows), but **don't run `docker compose up -d` yet**. (If you already have, run `docker compose down` and move the new `data` folder aside.)
-2. Right-click Headwind's tray icon (bottom right, near the clock), untick **Start with Windows**, then choose **Quit Headwind**. Quitting closes the database cleanly, and the old app mustn't start again and hold port 5001.
-3. In PowerShell, in the `headwind` folder, copy your data in:
+1. Install Docker Desktop, and make the `headwind` folder with its two files, as in [Windows](INSTALL.md#windows). But **do not run `docker compose up -d` yet**. If you ran it already, run `docker compose down` and move the new `data` folder to a different place.
+2. Right-click the Headwind icon in the tray (bottom right, near the clock). Clear **Start with Windows**, then select **Quit Headwind**. This closes the database correctly. The old app must not start again, because it uses port 5001.
+3. In PowerShell, in the `headwind` folder, copy your data:
 
    ```powershell
    Copy-Item -Recurse "$env:LOCALAPPDATA\Headwind" data
    ```
 
-   If you had moved your data with `HEADWIND_DATA`, copy that folder instead.
-4. If you had set anything in `headwind.env` (in that folder), put those lines in a file called `.env` beside `docker-compose.yml` instead. `docker-compose.yml` passes on `SECRET_KEY`, `APP_USERNAME`, `APP_PASSWORD`, `TZ`, `LOG_LEVEL` and `WEB_WORKERS`; add any other under its `environment:`. Then delete `data\headwind.env` and `data\headwind.log` (the old app's console log; Headwind's own log is in `data\logs`).
-5. `docker compose up -d`, open **http://localhost:5001** and sign in as before. At its first start the container copies the Garmin sign-in from `data\garmin_tokens` to the `garmin_tokens` folder beside it, where the image keeps it. If you never chose a password of your own, the generated one isn't shown again: see **Can't sign in** under [Troubleshooting](TROUBLESHOOTING.md).
+   If you moved your data with `HEADWIND_DATA`, copy that folder.
+4. If you set values in `headwind.env` (in that folder), move those lines to a file with the name `.env`, adjacent to `docker-compose.yml`. `docker-compose.yml` sends `SECRET_KEY`, `APP_USERNAME`, `APP_PASSWORD`, `TZ`, `LOG_LEVEL` and `WEB_WORKERS` to the container. Add other variables under its `environment:`. Then delete `data\headwind.env` and `data\headwind.log`. The second file is the console log of the old app. The log of Headwind is in `data\logs`.
+5. Run `docker compose up -d`, open **http://localhost:5001** and sign in as before. At its first start, the container copies the Garmin sign-in from `data\garmin_tokens` to the adjacent `garmin_tokens` folder, where the image keeps it. If you never set your own password, Headwind does not show the generated password again. See **You cannot sign in** under [Troubleshooting](TROUBLESHOOTING.md).
 
-Two differences from the Windows app. Headwind can be reached from other machines on your network, not from this PC only; to keep it to this PC, change the `ports:` line in `docker-compose.yml` to `"127.0.0.1:5001:5001"`. And upgrading is `docker compose pull` then `docker compose up -d`, not a new zip. Once Headwind is working, delete the folder you extracted `Headwind.exe` into, and later, once you're sure, `%LOCALAPPDATA%\Headwind`.
+There are two differences from the Windows app:
+
+- Other machines on your network can connect to Headwind, not only this PC. To let only this PC connect, change the `ports:` line in `docker-compose.yml` to `"127.0.0.1:5001:5001"`.
+- To upgrade, run `docker compose pull`, then `docker compose up -d`. You do not download a new zip.
+
+When Headwind works correctly, delete the folder into which you extracted `Headwind.exe`. Later, when you are sure that you do not need it, delete `%LOCALAPPDATA%\Headwind`.
 
 ## Moving an athlete to a Headwind of their own
 
-Earlier versions, and the [original Headwind](#moving-from-the-original-headwind), could hold several athletes in one instance. Each Headwind is one person's now: its owner, and the friends they link with. An instance that upgrades with other athletes in it deletes nothing of theirs, but they're on no page or list. Your **Profile** lists them in a notice, each with their activity count, **Move to their own Headwind** and **Delete here**. The menu's **Profile** has a badge with how many there are, the dashboard a card that leads to the notice, and the log a warning at each start. Their own page, linked from the notice, has **Make the zip** and **Delete Athlete**, which do the same.
+Earlier versions, and the [original Headwind](#moving-from-the-original-headwind), could hold more than one athlete in one instance. Now each Headwind is for one person: its owner. The owner links with friends. If you upgrade an instance that has other athletes, Headwind deletes none of their data, but no page or list shows them.
 
-1. **Move to their own Headwind** makes a backup that holds that athlete alone, as its owner: their activities and photos, gear, food, weigh-ins, goals, challenges, routes, contacts and privacy zones. It's made in the background and offered on the page, as a backup is. Nothing changes on this Headwind.
-2. Start a second container for them, with its own port and data folder ([A Headwind for a second person](INSTALL.md#a-headwind-for-a-second-person)), choose **Upload Backup** on the first page of its setup wizard and give it the zip.
-3. Once their activities are there, **Delete here** in the notice (or **Delete Athlete** on their page) removes them from this Headwind. With the last one, the notice, the badge and the card go.
-4. To see each other's activities, link the two Headwinds as [friends](INTEGRATIONS.md#friends-peer-to-peer).
+You can find these athletes in four places:
 
-The zip leaves out the other athletes and what is this Headwind's own: friends, paired phones, feed codes, live tracking links, the Garmin account, the import folder, jobs and the task log, the outside address, Home Assistant and MQTT, API keys, the AI, ntfy and mail servers, and the owner's body details and goals (height, sex, birth date, step and nutrition goals, holidays, coaching goals). The new Headwind asks for those again. Units, appearance, the time zone and the other preferences come across. The segments they have a time on, drew or race in one of their challenges go with them (a friend's becomes the new Headwind's own); the other athletes' segments stay behind. A kept Strava export stays behind, as in a backup.
+- A notice on your **Profile** lists each athlete with the number of activities, **Move to their own Headwind** and **Delete here**.
+- A badge on **Profile** in the menu shows how many athletes there are.
+- A card on the dashboard opens the notice.
+- The log has a warning at each start.
 
-Friends see the change too. Your feed codes share you alone: a code that shared only one of the other athletes is paused (see [Friends](INTEGRATIONS.md#friends-peer-to-peer)), and a friend who followed one of them keeps what they had, but gets nothing new until that athlete links with them from their own Headwind.
+The notice also has a link to the page of each athlete. **Make the zip** and **Delete Athlete** on that page do the same as the two buttons in the notice.
+
+1. Press **Move to their own Headwind**. Headwind makes a backup with only that athlete, as its owner. The backup has their activities and photos, gear, food, weigh-ins, goals, challenges, routes, contacts and privacy zones. Headwind makes it in the background and offers it on the page, as it does for other backups. Nothing changes on this Headwind.
+2. Start a second container for the athlete, with a different port and data folder ([A Headwind for a second person](INSTALL.md#a-headwind-for-a-second-person)). On the first page of its setup wizard, select **Upload Backup** and give it the zip.
+3. Make sure that the activities are in the new Headwind. Then press **Delete here** in the notice (or **Delete Athlete** on the page of the athlete) to remove the athlete from this Headwind. When you remove the last one, the notice, the badge and the card go.
+4. To see the activities of each other, link the two Headwinds as [friends](INTEGRATIONS.md#friends-peer-to-peer).
+
+**The zip does not contain** the other athletes, or the data that belongs to this Headwind:
+
+- friends, paired phones, feed codes and live tracking links
+- the Garmin account, the import folder, jobs and the task log
+- the outside address, Home Assistant and MQTT
+- API keys, and the AI, ntfy and mail servers
+- the body details and goals of the owner: height, sex, birth date, step and nutrition goals, holidays and coaching goals
+- a kept Strava export, which is also not in other backups.
+
+The new Headwind asks for this data again. The units, the appearance, the time zone and the other preferences move with the athlete.
+
+**Segments:** the zip contains the segments on which the athlete has a time, the segments that they drew, and the segments that they race in a challenge. A segment from a friend becomes a segment of the new Headwind. The segments of the other athletes stay in this Headwind.
+
+**Friends** also see the change. Your feed codes now share only your data. A code that shared only one of the other athletes is paused (see [Friends](INTEGRATIONS.md#friends-peer-to-peer)). A friend who followed one of these athletes keeps the data that they had. They get no new data until that athlete links with them from the new Headwind.

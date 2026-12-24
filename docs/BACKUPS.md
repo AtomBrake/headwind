@@ -2,28 +2,90 @@
 
 [← Headwind](../README.md)
 
-- **Backup:** **Settings → Backup and export → Make backup** makes one zip: the database, athlete avatars, food photos, gear photos and activity photos and videos. It's made in the background, so a big database can't time out behind a reverse proxy: the card says how far it's got (the database copied, then files *n* of *N*), and you can leave the page. When it's ready, a notice at the top of whatever page is open links to the download (`headwind-backup-<date>.zip`), and ntfy says so too when it's set up. The zip is kept beside the database for a day, or until the next one is made, then deleted; the Settings card says how big the last one was. It deliberately excludes the Garmin token files, the kept Strava export, earlier backups, your generated login/key files and `.env`. The keys and passwords saved in Settings (AI, maps, MQTT, Home Assistant, friends' feed tokens, the Garmin email) stay encrypted in it, and the key to them (`.secrets_key`) is left out, so a backup shared by mistake doesn't give them away. Tick **Include the secrets key** to put it in (the file is then named `headwind-backup-with-secrets-<date>.zip`), so a restore on another server keeps them; anyone else with that zip can read them too. The rest of your data (rides with GPS, health, food) is in it as it is, so store it accordingly. To have one made and fetched every night, see [Backups from a script](#backups-from-a-script).
-- **Original files:** the file each activity came in is kept in `originals/` beside the database (about 60 KB an activity), unless **Settings → Backup and export → Original files** is turned off. **Make backup** includes them unless you untick **Include the original files**, and a restore puts them back; a backup without them restores everything else, and the activities then offer only the files Headwind makes from them (and, for Garmin or a kept Strava export, the original from there).
-- **Your activities as files:** a backup only goes back into a Headwind. For another app, or to keep, **Settings → Backup and export → Export all activities** makes a zip of a GPX file for each activity with GPS, a TCX file for each recorded without, and `activities.csv` listing every one (typed-in ones too) with its date, sport, name, distance, times, climb, gear and notes. It's made in the background and offered for a day, as a backup is. Two boxes add the original file each activity came in (where it was kept: see **Original files** above) in an `originals` folder, and the photos (and videos), full size, in a `photos` folder, both named after their activity and listed in the CSV. One activity's file is in its **⋯** menu, and the picked ones' under **Download** on an activity list's **Select** bar ([Features](FEATURES.md)).
-- **Restore:** **Settings → Backup and export → Restore** (or from the setup wizard on a fresh install). The uploaded database is checked for integrity, migrated and smoke-tested **before** anything live is touched; your current database is kept as `bike.db.pre-restore`; the swap itself is atomic. A backup this version can't use is rejected with "Nothing was changed". Restored on another server, the backup's saved keys and passwords can't be read: Headwind lists which to enter again. To keep them, restore a backup made with **Include the secrets key** (they're encrypted again with the new server's own key), or copy `.secrets_key` from beside the old database to beside the new one and restart.
-- **Copies made before an upgrade or a restore** (`bike.db.pre-0.7.0`, `bike.db.pre-<version>`, `bike.db.pre-restore`) stay beside the database. Their saved keys and passwords are encrypted at start, as the database's are, so restoring one on the same server keeps them; going back to an older Headwind with one means entering them again.
-- **Updating (Docker):** `docker compose pull && docker compose up -d`, which brings the newest release of the tag you run (see [the tags](INSTALL.md#which-image-tag-to-run)); Headwind checks once a day and says at the top of every page when there's one, with a link to what it changes (**Check for update** under **Settings → Updates** asks straight away). The database is brought up to date at start-up, before the web server answers. Take a backup first on a beta. **Going back** to an older version after an upgrade needs a backup made before it (or the `bike.db.pre-<version>` copy kept before a change an older version can't read): an older Headwind won't open a database a newer one has changed.
-- **Upgrading from an older compose file that used the placeholder `changeme` login:** the placeholder is no longer accepted — a random login is generated; read it from `docker logs`.
-- **Moving to a new host:** copy `./data` and `./garmin_tokens`, or restore a backup and sign in to Garmin again.
+## Make a backup
+
+**Settings → Backup and export → Make backup** makes one zip file. It contains the database, athlete avatars, food photos, gear photos, and the photos and videos of activities.
+
+Headwind makes the zip in the background, so a large database does not cause a timeout behind a reverse proxy. The card shows the progress: first the copy of the database, then files *n* of *N*. You can leave the page. When the zip is ready, a notice at the top of the page has a link to download it (`headwind-backup-<date>.zip`). If you set up ntfy, it also sends a message.
+
+Headwind keeps the zip adjacent to the database for one day, or until you make the next one. Then it deletes the zip. The card in Settings shows the size of the last backup.
+
+**The backup does not contain:**
+
+- the Garmin token files
+- the kept Strava export
+- earlier backups
+- your generated login and key files
+- `.env`.
+
+**Saved keys and passwords.** The backup contains the keys and passwords from Settings in encrypted form (AI, maps, MQTT, Home Assistant, the feed tokens of friends, the Garmin email). It does not contain the key that decrypts them (`.secrets_key`). Thus, if you share a backup by mistake, other people cannot read them.
+
+To put the key in the backup, select **Include the secrets key**. A restore on a different server then keeps the saved keys and passwords. The name of this file is `headwind-backup-with-secrets-<date>.zip`. Any person who has this zip can read the keys and passwords.
+
+**Keep each backup in a safe place.** The other data in it is not encrypted: rides with GPS, health and food. To make and download a backup each night, see [Backups from a script](#backups-from-a-script).
+
+## Original files
+
+Headwind keeps the original file of each activity in `originals/`, adjacent to the database. This uses approximately 60 KB for each activity. To stop this, turn off **Settings → Backup and export → Original files**.
+
+**Make backup** includes these files, unless you clear **Include the original files**. A restore puts them back. A backup without them restores all other data. The activities then offer only the files that Headwind makes from them. For Garmin or a kept Strava export, they also offer the original from that source.
+
+## Your activities as files
+
+You can restore a backup only into a Headwind. To use your activities in a different app, or to keep them as files, use **Settings → Backup and export → Export all activities**. It makes a zip with:
+
+- a GPX file for each activity with GPS
+- a TCX file for each recorded activity without GPS
+- `activities.csv`, which lists all activities, also those that you typed in. It has the date, sport, name, distance, times, climb, gear and notes.
+
+Two boxes add more folders to the zip:
+
+- `originals` has the original file of each activity, if Headwind kept it (see [Original files](#original-files)).
+- `photos` has the photos and videos, in full size.
+
+The files in the two folders have the name of their activity, and the CSV lists them. Headwind makes the zip in the background and offers it for one day, as it does for a backup.
+
+To get the file of one activity, use its **⋯** menu. To get the files of selected activities, use **Download** on the **Select** bar of an activity list ([Features](FEATURES.md)).
+
+## Restore
+
+Use **Settings → Backup and export → Restore**, or the setup wizard on a new installation. **Before** Headwind changes your live data, it checks the integrity of the uploaded database, migrates it and tests it. It keeps your current database as `bike.db.pre-restore`, and replaces the database in one atomic step. If this version cannot use a backup, it refuses it with "Nothing was changed".
+
+**On a different server**, Headwind cannot read the saved keys and passwords of the backup. It lists the ones that you must enter again. To keep them, do one of these:
+
+- Restore a backup that you made with **Include the secrets key**. Headwind encrypts the keys and passwords again with the key of the new server.
+- Copy `.secrets_key` from the folder of the old database to the folder of the new database, and restart.
+
+**Copies from before an upgrade or a restore** (`bike.db.pre-0.7.0`, `bike.db.pre-<version>`, `bike.db.pre-restore`) stay adjacent to the database. At each start, Headwind encrypts the saved keys and passwords in them, as it does in the database. Thus, if you restore a copy on the same server, you keep them. If you use a copy to go back to an older Headwind, you must enter them again.
+
+## Update Headwind
+
+1. Make a backup first, because Headwind is a beta.
+2. Run `docker compose pull && docker compose up -d`. This gets the newest release of your tag (see [the tags](INSTALL.md#which-image-tag-to-run)).
+
+At start-up, Headwind updates the database before the web server answers.
+
+Headwind checks for a new release one time each day. If there is one, each page shows a notice at the top, with a link to the changes. To check immediately, use **Check for update** under **Settings → Updates**.
+
+**To go back to an older version**, you need a backup from before the upgrade. You can also use the `bike.db.pre-<version>` copy, which Headwind keeps before a change that an older version cannot read. An older Headwind does not open a database that a newer one changed.
+
+**If your older compose file used the placeholder login `changeme`**, Headwind no longer accepts it. It generates a random login. Read the login from `docker logs`.
+
+**To move to a new host**, copy `./data` and `./garmin_tokens`. As an alternative, restore a backup and sign in to Garmin again.
 
 ## Backups from a script
 
-For a computer that's always on (a NAS, a Raspberry Pi, another server) to keep recent backups by itself. It needs `curl`, and nothing else.
+A computer that is always on (a NAS, a Raspberry Pi, a different server) can keep recent backups automatically. It needs only `curl`.
 
-1. In Headwind, under **Settings → Backup and export → Backups from a script**, name a token and press **Make token**. It's shown once. Anyone who has it can fetch everything in your Headwind, so treat it as a password.
-2. On the other computer, make a file `~/.headwind-backup` with one line in it, your token after `Bearer`:
+1. In Headwind, open **Settings → Backup and export → Backups from a script**. Give the token a name and press **Make token**. Headwind shows the token one time. Any person who has it can download all the data in your Headwind, so protect it as you protect a password.
+2. On the other computer, make a file `~/.headwind-backup` with one line. Put your token after `Bearer`:
 
    ```
    Authorization: Bearer hwb_your-token
    ```
 
-   Then `chmod 600 ~/.headwind-backup`, so only you can read it. The script gives curl the file rather than the token, which would show in the list of running programs.
-3. Save this as `~/headwind-backup.sh`, with your own address in `url`, and `chmod +x` it:
+   Then run `chmod 600 ~/.headwind-backup`, so that only you can read the file. The script gives curl the file, and not the token, because the list of programs that run would show the token.
+3. Save this script as `~/headwind-backup.sh`. Put your own address in `url`, and run `chmod +x` on the file:
 
    ```sh
    #!/bin/sh
@@ -72,28 +134,28 @@ For a computer that's always on (a NAS, a Raspberry Pi, another server) to keep 
    # Only now that there's a new one: the oldest go
    ls -1t "$dir"/headwind-backup-*.zip | tail -n +$((keep + 1)) | while read -r old; do rm -f "$old"; done
    ```
-4. Run it once by hand and check that a zip appears in `~/headwind-backups`. Then add it to cron with `crontab -e`, here for half past three every night:
+4. Run the script one time. Make sure that a zip appears in `~/headwind-backups`. Then add the script to cron with `crontab -e`. In this example, it runs at 03:30 each night:
 
    ```
    30 3 * * * $HOME/headwind-backup.sh
    ```
 
-   It prints only when something goes wrong, so cron emails you only then, if the computer can send mail. ntfy, when it's set up, also says when a backup failed on the server.
+   The script prints a message only when there is a problem. Thus cron sends you an email only then, if the computer can send mail. If you set up ntfy, it also tells you when a backup fails on the server.
 
-**Good to know:**
+**Notes:**
 
-- The zip is what **Make backup** makes, and restores the same way. It never has the secrets key: keep a copy of `.secrets_key` yourself, or enter the saved keys and passwords again after a restore on another server.
-- The files your activities came in are included. To leave them out, for a smaller backup, add `-d originals=0` after `-X POST` in the script.
-- Headwind keeps one prepared backup at a time, so a script's replaces one waiting in Settings. If one is already being made, the script stops with **A backup is already being made**; it doesn't wait.
-- Revoke a token on the same card, for instance when you retire the computer that has it.
-- After a restore the server's own tokens still work. On a new server there are none yet: make one.
+- The zip is the same as the zip from **Make backup**, and you restore it in the same way. It never contains the secrets key. Keep a copy of `.secrets_key` yourself. If you do not, you must enter the saved keys and passwords again after a restore on a different server.
+- The backup includes the original files of your activities. To leave them out and make a smaller backup, add `-d originals=0` after `-X POST` in the script.
+- Headwind keeps one prepared backup at a time. Thus a backup from a script replaces a backup that waits in Settings. If Headwind already makes a backup, the script does not wait. It stops with **A backup is already being made**.
+- You can revoke a token on the same card, for example when you stop using the computer that has it.
+- After a restore, the tokens of the server still work. A new server has no tokens, so you must make one.
 
-To write your own script, every request needs the header `Authorization: Bearer <token>`:
+If you write your own script, each request needs the header `Authorization: Bearer <token>`:
 
 | Request | Answer |
 |---|---|
-| `POST /api/backup` | `202` with `state` `running` and the backup's `id`, or `409` with `state` `busy` when one is already being made |
-| `GET /api/backup/<id>` | `state` (`running`, `ready` or `failed`), `progress` and `pct` while it's made, `size` in bytes once it's ready, `error` if it failed |
-| `GET /api/backup/<id>/file` | the zip, or `409` until it's ready |
+| `POST /api/backup` | `202` with `state` `running` and the `id` of the backup, or `409` with `state` `busy` if Headwind already makes one |
+| `GET /api/backup/<id>` | `state` (`running`, `ready` or `failed`), `progress` and `pct` while Headwind makes the backup, `size` in bytes when it is ready, `error` if it failed |
+| `GET /api/backup/<id>/file` | the zip, or `409` until it is ready |
 
-A token that's wrong or revoked gets `401`. An `id` that isn't a script's backup, or is no longer kept (after a day, or once another is made), gets `404`.
+An incorrect or revoked token gets `401`. An `id` gets `404` if it is not the backup of a script, or if Headwind no longer keeps the backup (after one day, or after the next backup).

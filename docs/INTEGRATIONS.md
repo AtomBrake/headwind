@@ -3,82 +3,232 @@
 [← Headwind](../README.md)
 
 ## Garmin Connect
-- Connect in the wizard or **Settings → Garmin**. MFA is handled in the browser.
-- Two things sync: **activities** (downloaded as FIT, deduplicated by Garmin activity id and start time) and **daily health** (resting HR, HRV, sleep and its stages, body battery, steps, weigh-ins).
-- Every activity type comes in: mountain bike, gravel and e-bike rides keep their kind; strength, yoga and HIIT come in as their own sports, and pilates, breathwork and the like as Other workouts with no track. Activities typed into Garmin Connect come in from Garmin's activity list, marked as typed in (the activity page says so), so a real recording of the same session is kept over them. One whose file holds nothing takes the list's distance and time too. The daily Garmin check marks ones an older version brought in, and gives Garmin's distance and time to any saved with neither. **Settings → Garmin → Check activity types with Garmin** puts right activities an older version saved with the wrong sport: for each, you pick change, keep as it is (not suggested again) or decide later, and it says what changing it does. Headwind lists them by itself when it starts, from the type Garmin last gave each one (the dashboard says when there are some to review). Another name for the same sport isn't listed: a Strava "Stand Up Paddling" or "Nordic Ski" is already Garmin's paddle or ski.
-- An activity you cropped in Garmin Connect comes in cropped. Garmin keeps the whole recording in the file it hands out, so Headwind cuts the track to the part Garmin kept and takes Garmin's distance, moving time, climb and calories. One that came in whole before this was put right is found once by the daily check (below) and offered under **To review** with the other re-imports.
-- The activity cursor re-scans the most recent day and never advances past a failed download, so activities aren't silently skipped.
-- Your Garmin password isn't stored. Headwind keeps Garmin's sign-in tokens in `garmin_tokens` (readable only by Headwind's user, and encrypted with the key beside the database) and they renew themselves. If Garmin ever stops accepting them (you changed your Garmin password, or signed out of all devices), syncing stops, and **Settings → Garmin**, **Settings → Status and logs** and, after three failed syncs, the bar at the top of every page ask you to **Sign in again**. **Sign out** deletes the tokens.
-- Signing in to a different Garmin account replaces the tokens of the old one.
-- **Courses**: **From Garmin** on the **Routes** page lists the courses you made in Garmin Connect, with their sport, distance, climb and the date you made them, and marks the ones already here. Tick the ones you want (there's a search box and **Select all shown**) and they come in as routes with their heights and sport. That runs in the background, with its progress on the page; courses already here are never brought in twice. The other way, **Send to Garmin** on a route's page makes the route a course in Garmin Connect, and sending it again replaces that course. A route that came from Garmin isn't sent back, and a course sent from here counts as here in **From Garmin**'s list.
-- An activity deleted, renamed, given another sport or cropped in Garmin Connect after it came in isn't changed here on its own. Once a day, with activity sync on, Headwind compares the last 90 days in Garmin (and a little further back each day) with what it imported, and lists what changed under **Activities → To review** and the activity's own page: keep it as it is here, or take Garmin's (delete it here too, use Garmin's name or sport). A cropped one is offered with the other re-imports. **Check now** there runs it straight away. The same check reads again, from Garmin, any activity an older Headwind stored with its GPS and times out of step, so segments can time it again and another copy of it is found.
-- **Full re-sync** (Settings → Garmin) checks everything against all of your Garmin history at once. It also lists any Garmin activity that isn't here under "In Garmin, not here", to bring in or leave out, and the ones you deleted here under "Deleted here, still in Garmin", with **Bring back** (one still in Recently deleted comes back as it was here, not as Garmin has it). Each name opens the activity on Garmin Connect, to check it before deciding.
-- **Gear**: tick **Use gear from Garmin Connect** to put activities on the bike or shoes Garmin says were used. It's off until you do, and Garmin isn't asked about gear while it's off ([the gear guide](GEAR.md#7-gear-from-garmin-connect)).
-- Upgrading from a version that stored the password: the next sync swaps it for tokens and deletes it from the database.
+
+**Connect.** Connect in the setup wizard or in **Settings → Garmin**. If Garmin asks for an MFA code, enter it in the browser.
+
+**What syncs.** Two types of data sync:
+
+- **Activities.** Headwind downloads them as FIT files, and uses the Garmin activity id and the start time to prevent duplicates.
+- **Daily health**: resting HR, HRV, sleep and its stages, body battery, steps and weigh-ins.
+
+**Activity types.** All activity types come in:
+
+- Mountain bike, gravel and e-bike rides keep their kind.
+- Strength, yoga and HIIT come in as their own sports.
+- Pilates, breathwork and similar types come in as Other workouts, without a track.
+- Activities that you typed into Garmin Connect come in from the activity list of Garmin, and the activity page shows that you typed them in. If there is also a recording of the same session, Headwind keeps the recording.
+- If the file of such an activity is empty, Headwind uses the distance and time from the list. The daily Garmin check marks the typed-in activities that an older version imported. If an activity has no distance and no time, the check adds the values from Garmin.
+
+**Incorrect types.** **Settings → Garmin → Check activity types with Garmin** corrects activities that an older version saved with the wrong sport. The page tells you the effect of each change. For each activity, you can change it, keep it (Headwind does not suggest it again) or decide later. Headwind also makes this list automatically when it starts, from the last type that Garmin gave each activity. The dashboard tells you if there are activities to review. A different name for the same sport is not in the list. For example, "Stand Up Paddling" and "Nordic Ski" in Strava are the same as the paddle and ski types in Garmin.
+
+**Cropped activities.** If you crop an activity in Garmin Connect, it comes in cropped. The file from Garmin contains the full recording, so Headwind cuts the track to the part that Garmin kept. It uses the distance, moving time, climb and calories from Garmin. An older version imported such activities in full. The daily check finds each of these one time, and offers it under **To review** with the other re-imports.
+
+**Failed downloads.** Each sync examines the most recent day again, and does not continue past a failed download. Thus Headwind does not skip an activity without a message.
+
+**Your password.** Headwind does not keep your Garmin password. It keeps the sign-in tokens from Garmin in `garmin_tokens`, and they renew automatically. Only the user of Headwind can read them, and the key adjacent to the database encrypts them.
+
+If you change your Garmin password or sign out of all devices, Garmin can refuse the tokens. The sync then stops, and these places ask you to **Sign in again**:
+
+- **Settings → Garmin**
+- **Settings → Status and logs**
+- the bar at the top of each page, after three failed syncs.
+
+**Sign out** deletes the tokens. If you sign in to a different Garmin account, its tokens replace the old tokens. If you upgrade from a version that kept the password, the next sync replaces the password with tokens and deletes it from the database.
+
+**Courses from Garmin.** On the **Routes** page, **From Garmin** lists the courses that you made in Garmin Connect. It shows the sport, distance, climb and date of each course, and marks the courses that are already here.
+
+1. Find the courses with the search box.
+2. Select the courses that you want, or use **Select all shown**.
+
+Headwind imports them as routes, with their heights and sport. The import runs in the background, and the page shows its progress. Headwind never imports a course twice.
+
+**Courses to Garmin.** **Send to Garmin** on the page of a route makes the route a course in Garmin Connect. If you send it again, it replaces that course. You cannot send a route back if it came from Garmin. The **From Garmin** list shows a course that you sent as already here.
+
+**Changes in Garmin after the import.** If you delete, rename or crop an activity in Garmin Connect, or change its sport, Headwind does not change its copy automatically. Instead, while activity sync is on, it does a check one time each day:
+
+- It compares the last 90 days in Garmin with the imported activities. Each day it also goes a small step further back.
+- It lists the changes under **Activities → To review** and on the page of the activity.
+- You can keep the activity as it is here, or accept the change from Garmin: delete it here also, or use the name or sport from Garmin.
+- A cropped activity is with the other re-imports.
+
+**Check now** on that page starts the check immediately. The same check also corrects activities that an older Headwind saved with incorrect times for the GPS points. It reads them again from Garmin, so that segments can time them and Headwind can find other copies of them.
+
+**Full re-sync** (**Settings → Garmin**) compares all activities with your full Garmin history at one time. It has two more lists:
+
+- "In Garmin, not here" shows the Garmin activities that are not in Headwind. You can import each one or ignore it.
+- "Deleted here, still in Garmin" shows the activities that you deleted here, with **Bring back**. If the activity is still in Recently deleted, it comes back as it was here, and not as it is in Garmin.
+
+Each name opens the activity in Garmin Connect, so that you can examine it before you decide.
+
+**Gear.** Select **Use gear from Garmin Connect** to put activities on the bike or shoes that Garmin shows. This setting is off by default, and while it is off, Headwind does not ask Garmin about gear. See [the gear guide](GEAR.md#7-gear-from-garmin-connect).
 
 ## Home Assistant / MQTT
-- Enter your broker in **Settings → Home Assistant**, under **Sensors out (MQTT)**. Headwind publishes retained **auto-discovery** config, so sensors appear in Home Assistant without YAML.
-- The week sensors (`week_activities`, `week_ride_distance_mi` and the rest) count the week the way you chose under **Settings → Display**, and their names say which ("Activities Past 7 Days" or "Activities This Week"). Their entity ids never change, so automations keep working when the setting does.
-- **TLS:** tick **Use TLS** so the broker's username and password don't cross the network as they are (brokers usually take TLS on port 8883, which the port changes to). A broker with a self-signed certificate needs the CA certificate that signed it: give its path on the server (with Docker, put it in the data volume, e.g. `/data/mqtt-ca.crt`); blank uses the system's. **Test connection** says when the certificate can't be verified. The publisher and the listener for Home Assistant's water button both use it.
-- Sensors cover lifetime ride totals, last-ride details, recovery metrics, calories eaten / remaining, macros, hydration and weight. State is published on events plus a periodic heartbeat.
-- **Goals and challenges:** each goal has an entity, `goal_<id>`, whose state is what's done this week, month or year. Its attributes hold the target, the percentage, whether you're ahead of an even pace, what's left and the days left. Each challenge under way that you're in has three: `challenge_<id>_place` (with every athlete's standing as an attribute), `challenge_<id>_total` (your distance, climbing, time or count, a segment race's points, or how far along a trail you are, in miles) and `challenge_<id>_leader` (a name). They appear as a goal is set or a challenge starts, and are removed when the goal is deleted, the challenge ends or you leave it, or the Goals or Challenges feature is turned off. A goal reached, a friend overtaking you and someone finishing a trail are sent on the same topic as the new-activity message, with `kind` `goal` or `challenge`, so the automation that sends that one to your phone sends these too.
-- Distances, climbs and speeds are published in mi, ft and mph whatever the units setting, so their ids and history never change, but each says it's a distance or a speed: to see one in km, m or km/h, pick the unit in the entity's settings in Home Assistant.
-- Every sensor that's a number has a unit (counts too: rides, activities, badges, steps) or is marked as a measurement, so Home Assistant draws its history as a line graph and keeps long-term statistics for it. Text sensors, like the last activity's name, stay text. A reading Headwind doesn't have shows as unknown.
-- **The prefix.** Every topic and entity id starts with this Headwind's prefix, such as `sensor.headwind_sam_total_rides`, shown under **Settings → Home Assistant**. It's chosen when you first save a broker, from your first name (`headwind_sam`), or `headwind_` and a few random letters when your name has none it can use. An install that had a broker before the prefix could be chosen keeps `bike_tracker`, so its entities, dashboards and automations stay as they are. It stays the same when you're renamed. You can change it there on purpose: Home Assistant then drops the old entities and makes them again under the new prefix, so dashboards, cards and automations need the new entity ids. `HEADWIND_MQTT_PREFIX` in the environment overrides it.
-- **Two Headwinds on one broker** each need their own prefix, or each overwrites the other's sensors. Each Headwind claims its prefix on the broker (a retained `<prefix>/instance` message). A new prefix that another Headwind already uses gets a short random ending, and Save says so. If another Headwind uses the prefix this one already has (two older installs both on `bike_tracker`), **Save** and **Test connection** warn: give one of them another prefix. If the other one is this Headwind before it moved to a new server, tick **Take it over** and save.
-- A separate connection (**Settings → Home Assistant → Connection**) lets Headwind read HA entities via a long-lived token: pick them under **Health readings from Home Assistant** (weight, body fat and other smart scale figures, resting heart rate, steps) and **Current weather**.
-- The latest ride's route and the segments it crossed, and your run stats (best times, totals, weekly distance, latest run and its route), are published as attribute sensors too, so a dashboard can draw a map and a segment table. The example dashboard in [`docs/ha`](ha) has Today, Body, Running and Riding tabs.
-- Example Home Assistant dashboard and automation builders live in [`docs/ha`](ha).
+
+**Set up the sensors.** Enter your broker in **Settings → Home Assistant**, under **Sensors out (MQTT)**. Headwind publishes retained **auto-discovery** configuration, so the sensors show in Home Assistant without YAML. The sensors include:
+
+- lifetime ride totals and the details of the last ride
+- recovery metrics
+- calories eaten and remaining, macros and hydration
+- weight.
+
+Headwind publishes the state when an event occurs, and also at regular intervals.
+
+**Week sensors.** The week sensors (`week_activities`, `week_ride_distance_mi` and the others) count the week as you set it under **Settings → Display**. Their names tell you which method they use: "Activities Past 7 Days" or "Activities This Week". Their entity ids never change, so your automations continue to work when you change the setting.
+
+**TLS.** Select **Use TLS** so that the username and password of the broker do not go across the network as plain text. The port then changes to 8883, which brokers usually use for TLS. If the broker has a self-signed certificate, enter the path of the CA certificate that signed it. The path is on the server. In Docker, put the file in the data volume, for example `/data/mqtt-ca.crt`. If the path is blank, Headwind uses the certificates of the system. **Test connection** tells you if Headwind cannot verify the certificate. The publisher uses TLS, and so does the listener for the water button in Home Assistant.
+
+**Goals.** Each goal has one entity, `goal_<id>`. Its state is the quantity that you did this week, month or year. Its attributes are the target, the percentage, whether you are ahead of an even pace, the remaining quantity and the remaining days.
+
+**Challenges.** Each current challenge that you are in has three entities:
+
+- `challenge_<id>_place`: your place, with the position of each athlete as an attribute.
+- `challenge_<id>_total`: your distance, climb, time or count, your points in a segment race, or your distance along a trail in miles.
+- `challenge_<id>_leader`: the name of the leader.
+
+The entities appear when you set a goal or when a challenge starts. Headwind removes them in these conditions:
+
+- You delete the goal.
+- The challenge ends, or you leave it.
+- You turn off the Goals or Challenges feature.
+
+Headwind also sends a message when you reach a goal, when a friend goes ahead of you, and when a person finishes a trail. These messages use the same topic as the message for a new activity, with `kind` set to `goal` or `challenge`. Thus the automation that sends the new-activity message to your phone also sends these.
+
+**Units.** Headwind always publishes distances, climbs and speeds in mi, ft and mph, so that their ids and history never change. Each sensor tells Home Assistant if it is a distance or a speed. To see a sensor in km, m or km/h, select the unit in the settings of the entity in Home Assistant.
+
+**History.** Each number sensor has a unit (counts also: rides, activities, badges, steps) or is marked as a measurement. Thus Home Assistant shows its history as a line graph and keeps long-term statistics for it. Text sensors, such as the name of the last activity, stay as text. If Headwind does not have a value, the sensor shows as unknown.
+
+**The prefix.** Each topic and entity id starts with the prefix of this Headwind, for example `sensor.headwind_sam_total_rides`. **Settings → Home Assistant** shows the prefix.
+
+- Headwind selects the prefix when you save a broker for the first time. It uses your first name (`headwind_sam`). If it cannot use your name, the prefix is `headwind_` and some random letters.
+- If your installation had a broker before this function existed, it keeps `bike_tracker`. Its entities, dashboards and automations do not change.
+- The prefix does not change when you change your name.
+- You can change the prefix on that page. Home Assistant then removes the old entities and makes new ones with the new prefix. You must then use the new entity ids in your dashboards, cards and automations.
+- `HEADWIND_MQTT_PREFIX` in the environment replaces the prefix in Settings.
+
+**Two Headwinds on one broker** must have different prefixes. If they do not, each one overwrites the sensors of the other. Each Headwind claims its prefix on the broker with a retained `<prefix>/instance` message.
+
+- If you set a new prefix that a different Headwind uses, Headwind adds a short random ending, and Save tells you.
+- If a different Headwind uses the prefix that this one already has, **Save** and **Test connection** give a warning. This can occur with two older installations that both use `bike_tracker`. Give one of them a different prefix.
+- If the other Headwind is this one before you moved it to a new server, select **Take it over** and save.
+
+**Data from Home Assistant.** A separate connection (**Settings → Home Assistant → Connection**) lets Headwind read entities with a long-lived token. Select the entities under these headings:
+
+- **Health readings from Home Assistant**: weight, body fat and other figures from a smart scale, resting heart rate, and steps.
+- **Current weather**.
+
+**Maps and tables.** Headwind also publishes attribute sensors, with which a dashboard can draw a map and a segment table. They contain the route of the latest ride, the segments that it crossed, and your run stats. The run stats are the best times, totals, weekly distance, and the latest run with its route.
+
+**Examples.** [`docs/ha`](ha) has an example dashboard with Today, Body, Running and Riding tabs. The scripts that build the example dashboard and automations are also in [`docs/ha`](ha).
 
 ## AI coaching
-- In **Settings → AI** choose OpenAI or Claude (paste your key, pick a model) **or** a local **Ollama** (URL + model). Nothing is sent anywhere until you do.
-- Pick a coaching personality and add your own goals; the model is also given recent history and the other times you've done the same route, so it can say whether you're improving.
-- Every sport can be coached. A run is compared with your other runs, a swim with your swims, and so on: every earlier one you recorded, whether or not the coach has analysed it, so the first analysis already knows your history. Everything else you did in the 30 days before it is listed as other training, so a hard run the day before explains tired legs on a ride.
-- **Progress by month**, under **Coaching Goals** on the AI Coach page: the coach is shown each month's average speed or pace, power and heart rate for the sport, up to the activity's month, to read the overall trend. Choose **The last 6 months** (the default), **The last 12 months**, **Since my comeback on…** a date, which also tells it to judge you against the rebuild rather than your old best, or **Off**.
-- The coach also sees its own verdicts on the last three activities of the same sport it analysed, a line each, so it can follow up on something it raised (a heart rate drift, a pacing question) rather than start from scratch.
-- **Analyse New Activities** (on the AI Coach page, off by default) writes the notes for each new activity from Garmin, the phone or an import as it arrives, for the sports you tick there: **Every sport**, families such as Rides or Runs, or single sports, so daily walks needn't each cost an API call. Only activities from the last 3 days are analysed, so importing your history doesn't run up a bill. **Bulk Analysis** can be limited to one sport the same way.
-- Costs are whatever your provider charges; Headwind sends ride summaries, not raw GPS.
-- The same key powers the optional food-photo estimate and screenshot import in the nutrition tracker.
+
+**Set up.** In **Settings → AI**, select OpenAI or Claude, paste your key and select a model. As an alternative, select a local **Ollama**, with its URL and model. Headwind sends no data to an AI until you do this.
+
+**Personality and goals.** Select a coaching personality and add your own goals. The model also gets your recent history and the other times that you did the same route, so it can tell you if you improve.
+
+**Sports.** The coach can analyse all sports. It compares a run with your other runs, a swim with your swims, and so on. It uses all earlier recorded activities, also those that it did not analyse. Thus the first analysis already includes your history. The coach also gets a list of all your other training in the 30 days before the activity. For example, a hard run on the day before can explain tired legs on a ride.
+
+**Progress by month** is under **Coaching Goals** on the AI Coach page. For the sport, the coach gets the average speed or pace, power and heart rate of each month, until the month of the activity. It uses these figures to read the overall trend. Select one of these:
+
+- **The last 6 months** (the default).
+- **The last 12 months**.
+- **Since my comeback on…** and a date. The coach then compares you with your progress since that date, and not with your old best results.
+- **Off**.
+
+**Earlier verdicts.** The coach also gets one line for each of its verdicts on the last three activities of the same sport that it analysed. Thus it can continue a subject that it mentioned before, such as a heart rate drift or a question about pace.
+
+**Analyse New Activities** (on the AI Coach page, off by default) writes the notes for each new activity when it arrives from Garmin, the phone or an import. Select the sports there: **Every sport**, families such as Rides or Runs, or single sports. Then, for example, you do not pay for an API call for each daily walk. Headwind analyses only activities from the last 3 days, so an import of your history does not cause a large cost. You can also limit **Bulk Analysis** to one sport.
+
+**Costs.** You pay the price that your provider sets. Headwind sends summaries of activities, and not the raw GPS data.
+
+**Nutrition.** The optional estimate from a food photo and the screenshot import in the nutrition tracker use the same key.
 
 ## Friends (peer-to-peer)
-Each Headwind is one person's, so friends are how two people's Headwinds connect, whether across the country or in the same house ([A Headwind for a second person](INSTALL.md#a-headwind-for-a-second-person)).
+Each Headwind is for one person. Two people connect their Headwinds as friends, in different countries or in the same house ([A Headwind for a second person](INSTALL.md#a-headwind-for-a-second-person)).
 
-1. On each instance open **Friends**, enter the other person's name, choose what they see and press **Create Code** (or, in the iPhone app, Settings → **Share with a friend**). It shows a QR code and a code starting `hwfc_`, once. The code works once, for 15 minutes, so a photo or screenshot of it is useless afterwards. Send it privately all the same: until your friend has used it, whoever has it can. If it runs out or gets lost, **New code** beside their name under **Who Can Read Your Feed**, or in the iPhone app once the code has run out, makes another that shares the same.
-2. The other person scans the QR code with the Headwind iPhone app (Settings → **Add a friend**, or the Camera app), or pastes the code into **Friends → Add a Friend**. (A friend on an older Headwind that shares several athletes is asked which to follow.)
-   The code carries your address: **Settings → Address and login** when it's https, otherwise the address your browser used. If that's a home-network address the page warns you, since a friend's server elsewhere can't reach it; set the outside address first. (A second Headwind on your own network can reach it, at the machine's address but not at `localhost`.)
-3. Their activities and segments sync into your database; segments you both have appear on shared leaderboards, and their activities can be shown on the heatmap. Nothing inside your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones) is sent, nor a segment you've made private.
-4. To race, start a **challenge** on the **Challenges** page and invite them; it reaches them on the feed, within seconds when their Headwind can be reached.
-5. In a friend's challenge, someone you aren't linked with is listed under **Also in it**. **Ask to link** makes a code for them and sends it through the friend who started the challenge. The code reads nothing until they say yes. The bar at the top of their Headwind's pages says you've asked, and they see the request on their Challenges and Friends pages, with your address. **Link** sends their code straight to your Headwind, and each adds the other as a friend sharing activities and segments. **No thanks** tells your Headwind, which deletes the code. You can **Withdraw** a request until it's answered. Both of you need an https outside address, and all three Headwinds need this version: a friend on an older one can't pass a request on.
-6. To ask for a change to a friend's challenge you've joined, press **Suggest a change**. Your Headwind sends it to theirs at `POST /api/challenge-suggestion`, with the code they gave you. If theirs can't be reached, it goes on your feed until it has. Their feed says how it was answered.
-7. In a friend's challenge whose starter allows it, **Invite friends** asks friends of yours. Your Headwind registers each invitation with the starter's (`POST /api/challenge-invite`), and your feed carries it to the friend you picked. If they aren't linked with the starter, their yes comes back to your Headwind, which passes it to the starter's on your feed; the starter's answer goes straight to theirs. The one invited and the starter both need an https outside address. [Who learns what](PRIVACY-AND-SECURITY.md#when-a-friend-invites-a-friend-to-a-challenge).
+1. **Make a code.** On each instance, open **Friends**, enter the name of the other person, select what they can see and press **Create Code**. In the iPhone app, use Settings → **Share with a friend**. Headwind shows a QR code and a code that starts with `hwfc_`, one time only.
+   - The code works one time, for 15 minutes. After that, a photo or screenshot of it has no use.
+   - Send the code privately. Until your friend uses it, any person who has the code can use it.
+   - If the code expires or you lose it, use **New code** adjacent to the name of your friend under **Who Can Read Your Feed**. The iPhone app also has **New code**, after the code expires. The new code shares the same data.
+2. **Use the code.** The other person scans the QR code with the Headwind iPhone app (Settings → **Add a friend**) or the Camera app. As an alternative, they paste the code into **Friends → Add a Friend**. If your friend has an older Headwind that shares more than one athlete, you must select which athlete to follow.
 
-A code shares your own activities, never anyone else's: each Headwind is one person's. On a Headwind that once held several athletes, a code that shared only another athlete (or nobody) is **paused**: it shares nothing, and the Friends page says so beside it. The friend's Headwind keeps what it already had and gets nothing new. **Share mine** makes it share your activities from then on, or revoke it. The other athlete shares again by moving to a Headwind of their own (the notice on your **Profile**: [Moving an athlete to a Headwind of their own](MOVING.md#moving-an-athlete-to-a-headwind-of-their-own)) and linking with the friend from there.
+   The code contains your address. This is the address in **Settings → Address and login**, if it is https. If not, it is the address that your browser used. If that is an address on your home network, the page gives a warning, because the server of a friend in a different place cannot connect to it. Set the outside address first. A second Headwind on your own network can connect to the address of the machine, but not to `localhost`.
+3. **Sync.** The activities and segments of your friend come into your database. Segments that you both have show on shared leaderboards, and you can show their activities on the heatmap. Headwind does not send data from inside your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones), and does not send your private segments.
+4. **Race.** Start a **challenge** on the **Challenges** page and invite your friends. They get the invitation on the feed. If your Headwind can connect to theirs, it arrives in seconds.
+5. **Link with a person in the same challenge.** In the challenge of a friend, **Also in it** lists the people with whom you are not linked. **Ask to link** makes a code for that person and sends it through the friend who started the challenge. The code gives no access until the person agrees.
+   - The bar at the top of their pages tells them that you asked. Their Challenges and Friends pages show the request with your address.
+   - **Link** sends their code directly to your Headwind. Each Headwind then adds the other as a friend who shares activities and segments.
+   - **No thanks** tells your Headwind, which deletes the code.
+   - You can **Withdraw** a request until the person answers.
+   - You both need an https outside address. All three Headwinds need this version, because an older version cannot send a request on.
+6. **Suggest a change.** To ask for a change to the challenge of a friend, press **Suggest a change**. You must be in the challenge. Your Headwind sends the suggestion to `POST /api/challenge-suggestion` on theirs, with the code that they gave you. If there is no connection, the suggestion stays on your feed until it arrives. Their feed tells you the answer.
+7. **Invite friends to the challenge of a friend.** If the starter of the challenge permits it, **Invite friends** invites your friends. Your Headwind registers each invitation with the Headwind of the starter (`POST /api/challenge-invite`). Your feed then sends the invitation to the friend.
+   - If this friend is not linked with the starter, their answer comes back to your Headwind. Your feed then sends it to the Headwind of the starter. The answer of the starter goes directly to your friend.
+   - Your friend and the starter both need an https outside address.
+   - See [who learns what](PRIVACY-AND-SECURITY.md#when-a-friend-invites-a-friend-to-a-challenge).
 
-**An older Headwind can't use a one-time code.** It says "That isn't a friend code from Headwind", and nothing is shared or used up. Your friend should update, then use a new code. If they can't, open **Their Headwind says it isn't a friend code?** under the code and press **Make a token instead**: you get your address and a feed token to send them, which work until you revoke the token. The other way round is fine: a code made by an older Headwind works in this one, and friends already linked carry on as they are. The iPhone app needs no update to make a code or add a friend, as its Headwind does the exchange; one from before this doesn't show when a code runs out.
+**Paused codes.** A code shares only your own activities. If a Headwind had more than one athlete before, some codes possibly shared only a different athlete, or nobody. Such a code is **paused**: it shares nothing, and the Friends page tells you. The Headwind of the friend keeps the data that it had and gets no new data. **Share mine** makes the code share your activities from that time. As an alternative, revoke the code. To share again, the other athlete must move to a different Headwind and link with the friend from there. Use the notice on your **Profile** ([Moving an athlete to a Headwind of their own](MOVING.md#moving-an-athlete-to-a-headwind-of-their-own)).
 
-If your friend's Headwind says there was no answer, they can try the same code again: it still works from the Headwind that used it, for a day, and from no other. If they're told a code has been used and it wasn't by them, someone else has it: press **Revoke** beside it, and make a new one.
+**An older Headwind cannot use a one-time code.** It shows "That isn't a friend code from Headwind". It shares nothing, and the code stays unused. Ask your friend to update, then make a new code. If they cannot update:
 
-If a friend moves their Headwind to a new address or sends you a new token, press **Edit** by their name on **Friends**, then paste the new code they made you, or change the address or token. The new connection is tried before it's saved, and their activities, segments and challenges stay.
+1. Open **Their Headwind says it isn't a friend code?** under the code.
+2. Press **Make a token instead**.
+3. Send your friend the address and the feed token. They work until you revoke the token.
 
-A one-time code holds your address and an invite. Your friend's Headwind sends the invite to yours, `POST /api/friend-code`, with a secret of its own, and gets their feed token back. Wrong, used, expired and revoked codes all get the same `403`, and more than 20 tries a minute from one address a `429`.
+A code from an older Headwind works in this one, and friends who are already linked stay linked. The iPhone app does not need an update to make a code or add a friend, because its Headwind does the exchange. But an older app does not show when a code expires.
 
-Sync is pull-based, over HTTP(S): your friend's Headwind reads yours at `GET /api/feed`, with that token as the `X-Feed-Token` header. When something they're waiting on changes, yours sends theirs `POST /api/nudge` with the code they gave you and an empty JSON body (`{}`): "sync me now", nothing more. Theirs answers `200` and queues its usual sync of you, or `403` for a code that isn't live, `429` past 6 syncs in 10 minutes, and `404` on a version without it. Whatever the answer, its next timed sync brings the change. For a code ticked **Photos**, the feed lists each activity's photos (id, caption, place on the map) to a Headwind that asks with `photos=1`, and the pictures are at `GET /api/feed-photo/<id>` (the thumbnail, or `?size=full`), with the same header; a version without them never asks. Peer URLs must be `http://` or `https://`; redirects to a different host are refused so a peer can't bounce your token elsewhere. Use HTTPS over the internet.
+**Problems with a code:**
+
+- **There was no answer.** Your friend can try the same code again. For one day, it works from the Headwind that used it, and from no other.
+- **The code was already used, but not by your friend.** A different person has the code. Press **Revoke** adjacent to it, and make a new one.
+
+**A new address or token.** If a friend moves their Headwind or sends you a new token, press **Edit** adjacent to their name on **Friends**. Paste their new code, or change the address or token. Headwind tests the new connection before it saves it. The activities, segments and challenges of the friend stay.
+
+**How the exchange works.** A one-time code contains your address and an invite. The Headwind of your friend sends the invite to `POST /api/friend-code` on yours, together with its own secret. It gets the feed token in the answer. Codes that are incorrect, used, expired or revoked all get the same `403`. More than 20 tries in one minute from one address get `429`.
+
+**How the sync works.** Each Headwind pulls the data through HTTP(S). The Headwind of your friend reads yours at `GET /api/feed`, with the token in the `X-Feed-Token` header.
+
+When there is a change that your friend waits for, your Headwind sends `POST /api/nudge` to theirs. The request has the code that they gave you and an empty JSON body (`{}`). It only means "sync me now". The possible answers are:
+
+| Answer | Meaning |
+|---|---|
+| `200` | Their Headwind puts its usual sync of you in the queue. |
+| `403` | The code is not active. |
+| `429` | There were more than 6 syncs in 10 minutes. |
+| `404` | The version of their Headwind does not have this function. |
+
+For all these answers, the next timed sync gets the change.
+
+**Photos.** If **Photos** is on for a code, the feed lists the photos of each activity: id, caption and place on the map. It does this only for a Headwind that asks with `photos=1`, and an older version never asks. The pictures are at `GET /api/feed-photo/<id>` (the thumbnail, or `?size=full`), with the same header.
+
+**Addresses.** The URL of a friend must start with `http://` or `https://`. Headwind refuses a redirect to a different host, so that a friend cannot send your token to a different place. Use HTTPS across the internet.
 
 ## Notifications
-Headwind tells you about things through **Home Assistant**: each message goes out on one MQTT topic, `<prefix>/new_ride` (this Headwind's prefix, shown under **Settings → Home Assistant**: a second Headwind's automation needs its own), with a `title`, a `message`, a `url` to the page, the athlete (`rider`) and a `kind`. A Home Assistant automation triggered by that topic sends it to your phone through the companion app; there's no example of one in [`docs/ha`](ha) yet. These go to Home Assistant:
 
-- a new activity synced
-- a part or item of kit coming due, due or overdue
-- a goal reached, the first time in each week, month or year
-- a friend overtaking you in a total or trail challenge
-- someone finishing a trail challenge
-- a friend suggesting a change to a challenge you started
-- a friend inviting you to a challenge someone else started, and someone a friend invited asking to join yours
+**Through Home Assistant.** Headwind sends each message on one MQTT topic, `<prefix>/new_ride`. The prefix is in **Settings → Home Assistant**, and the automation for a second Headwind needs the prefix of that Headwind. The message has a `title`, a `message`, a `url` to the page, the athlete (`rider`) and a `kind`. Make a Home Assistant automation that starts on this topic and sends the message to your phone through the companion app. [`docs/ha`](ha) does not have an example yet.
 
-Headwind can also send them through [ntfy](https://ntfy.sh), which needs no Home Assistant, to the ntfy app on your phone or a browser: give a topic's address under **Settings → Notifications and email**, such as `https://ntfy.sh/` and a name that's hard to guess (anyone who knows a topic's name on ntfy.sh can read it), or a topic on an ntfy server of your own, with an access token if its topics need one (it's kept encrypted, as the other keys are). **Send a test notification** tries what you've typed before you save it. Then subscribe to the same topic in the ntfy app. ntfy gets all of the above except the new activity, and also:
+These messages go to Home Assistant:
+
+- a new activity that synced
+- a part or an item of kit that is almost due, due or overdue
+- a goal that you reached, the first time in each week, month or year
+- a friend who goes ahead of you in a total or trail challenge
+- a person who finishes a trail challenge
+- a friend who suggests a change to a challenge that you started
+- a friend who invites you to a challenge that a different person started
+- a person who asks to join your challenge after an invitation from a friend.
+
+**Through ntfy.** Headwind can also send messages through [ntfy](https://ntfy.sh), without Home Assistant. They go to the ntfy app on your phone or to a browser.
+
+1. Under **Settings → Notifications and email**, enter the address of a topic. Use `https://ntfy.sh/` and a name that is difficult to guess, because any person who knows the name of a topic on ntfy.sh can read it. As an alternative, use a topic on your own ntfy server.
+2. If the topic needs an access token, enter it. Headwind encrypts it, as it does the other keys.
+3. Press **Send a test notification**. This tests the values before you save them.
+4. Save, then subscribe to the same topic in the ntfy app.
+
+ntfy gets all the messages above, except the new activity. It also gets these:
 
 - a new leader on a segment of a segment race
-- a backup or a copy for troubleshooting ready
-- the AI coach's notes on a new activity, when it analyses new ones
+- a backup or a copy for troubleshooting that is ready
+- the notes of the AI coach on a new activity, if it analyses new activities.
 
-Goals reached, friends overtaking you, trails finished and segment races' new leaders also show on the bar at the top of Headwind's pages, and stay on its News page for 90 days, whether or not you set up either.
+**In Headwind.** The bar at the top of the pages also shows these events: goals that you reached, friends who go ahead of you, finished trails, and new leaders in segment races. They stay on the News page for 90 days. You do not need to set up Home Assistant or ntfy for this.
