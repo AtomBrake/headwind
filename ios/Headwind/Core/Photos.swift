@@ -151,8 +151,9 @@ struct AuthedImage: View {
     }
 }
 
+/// The pictures fetched this session, and the frames of its videos (VideoFrame), by their paths.
 @MainActor
-private enum ImageCache {
+enum ImageCache {
     static let shared: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 120
