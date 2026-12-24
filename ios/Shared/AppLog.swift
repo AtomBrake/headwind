@@ -230,7 +230,7 @@ enum LogExport {
     }
 
     static func watchLogDate(_ kept: URL = watchLog) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: kept.path()))?[.modificationDate] as? Date
+        (try? FileManager.default.attributesOfItem(atPath: kept.path(percentEncoded: false)))?[.modificationDate] as? Date
     }
 
     /// The iPhone's file for the share sheet.
