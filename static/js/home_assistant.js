@@ -36,7 +36,7 @@ function renderMaps() {
         ${Object.entries(TARGETS).map(([k, v]) => `<option value="${k}" ${m.target === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}
       </select>
       <button class="ha-x" data-click="removeMap(${i})" aria-label="Remove">&times;</button>
-    </div>`).join('') || '<p class="ha-status">Nothing selected yet.</p>';
+    </div>`).join('') || '<p class="ha-status mb-3">No health entities added yet, so no health readings are coming in.</p>';
 }
 renderMaps();
 function setMapTarget(i, target) { maps[i].target = target; autoSave(); }
