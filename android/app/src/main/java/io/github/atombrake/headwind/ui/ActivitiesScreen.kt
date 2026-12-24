@@ -112,8 +112,12 @@ fun ActivitiesScreen() {
     var with by rememberSaveable { mutableStateOf("") }
     var gearChoices by remember { mutableStateOf<List<ListChoiceGroup>>(emptyList()) }
     var withChoices by remember { mutableStateOf<List<ListChoice>>(emptyList()) }
-    /** "" for your own, a friend's rider id, or "all": sent as ?rider=. Kept between launches, as the iPhone keeps it. */
-    var whose by remember { mutableStateOf(prefs.getString("activities-whose", "").orEmpty()) }
+    /** "" for your own, a friend's rider id, or "all": sent as ?rider=. Kept between launches, as the iPhone keeps it, with
+     *  the server it was chosen on: a friend's id means someone else, or no one, on another. */
+    val server = remember { session.pairing?.server }
+    var whose by remember {
+        mutableStateOf(prefs.getString("activities-whose", "").orEmpty().takeIf { prefs.getString("activities-whose-server", null) == server }.orEmpty())
+    }
     /** null until asked; empty when there are none, or Friends is switched off. */
     var friends by remember { mutableStateOf<List<FriendList.Friend>?>(null) }
 
@@ -140,7 +144,7 @@ fun ActivitiesScreen() {
 
     fun setWhose(value: String) {
         whose = value
-        prefs.edit { putString("activities-whose", value) }
+        prefs.edit { putString("activities-whose", value).putString("activities-whose-server", server) }
     }
 
     suspend fun loadFriends() {

@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -207,11 +208,14 @@ private fun MainTabs() {
                     Text(AppError.serverTooOld.message, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            when (tab) {
-                Tab.Today -> TodayTab(notices)
-                Tab.Activities -> ActivitiesScreen()
-                Tab.Overview -> OverviewScreen()
-                Tab.Settings -> SettingsScreen(notices)
+            // Paired with another server, the tab starts afresh: nothing the old one sent stays, nor a filter or an activity opened from it.
+            key(session.pairing) {
+                when (tab) {
+                    Tab.Today -> TodayTab(notices)
+                    Tab.Activities -> ActivitiesScreen()
+                    Tab.Overview -> OverviewScreen()
+                    Tab.Settings -> SettingsScreen(notices)
+                }
             }
         }
     }

@@ -202,6 +202,8 @@ data class Overview(
 data class ActivityDetail(
     val id: String,
     val own: Boolean? = null,
+    /** Your own, with a GPS track outdoors: its line can go on a link anyone can open (api 20, ShareTrackScreen); null from an older server. */
+    val canShare: Boolean? = null,
     val rider: String? = null,
     val synced: String? = null,
     val name: String? = null,
@@ -251,9 +253,16 @@ data class ActivityDetail(
     @Serializable data class Point(val d: Double, val v: Double)
     @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)
     @Serializable data class Photo(
-        val id: Int, val caption: String? = null, val url: String, val thumbUrl: String,
+        val id: Int, val caption: String? = null, val url: String,
+        /** Null for a video, which has no thumbnail on the server. */
+        val thumbUrl: String? = null,
         val lat: Double? = null, val lng: Double? = null, val placedBy: String? = null,
-    )
+        /** A video from a Strava export (api 21, for a request with videos=1); null from an older server, which sends the pictures only. */
+        val video: Boolean? = null,
+    ) {
+        val isVideo get() = video == true
+        val noun get() = if (isVideo) "video" else "photo"
+    }
     @Serializable data class SegmentEffort(
         val id: Int, val segmentId: Int, val name: String, val distanceM: Double? = null,
         val elapsedS: Double, val avgSpeedMps: Double? = null, val pr: Boolean? = null,
