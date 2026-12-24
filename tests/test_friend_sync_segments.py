@@ -315,7 +315,7 @@ def test_an_old_friends_feed_sending_the_same_rides_again_counts_none(db, monkey
 
 def test_an_old_friends_feed_that_breaks_is_not_done(db, monkeypatch):
     old_feed(monkeypatch, old_ride('r1'), fail=True)
-    assert sync(db) == (1, 'The feed from their server stopped part-way. The details are in the log.')
+    assert sync(db) == (1, 'The feed from their server stopped before the end. The details are in the log.')
     assert db.execute('SELECT lastSynced FROM Friend').fetchone()[0] is None
 
 

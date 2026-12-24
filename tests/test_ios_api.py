@@ -568,6 +568,6 @@ def test_the_app_adds_a_friend_from_their_code(phone, monkeypatch):
         f = db(phone).execute('SELECT name, url, token, riderName FROM Friend').fetchone()
         assert (f['name'], f['url'], f['token'], f['riderName']) == ('Alex P', 'https://sam.example', 'hwf_samstoken', 'Alex')
     assert phone.post('/api/v1/friends/probe', headers=phone.H, json={'code': 'nonsense'}).status_code == 400
-    monkeypatch.setattr('routes.friends.probe_riders', lambda url, token: (None, 'Invalid token — check the feed token and try again'))
+    monkeypatch.setattr('routes.friends.probe_riders', lambda url, token: (None, 'Their Headwind does not accept that feed token. Check the token and try again.'))
     r = phone.post('/api/v1/friends/probe', headers=phone.H, json={'code': code})
-    assert r.status_code == 502 and 'Invalid token' in r.get_json()['error']
+    assert r.status_code == 502 and 'does not accept that feed token' in r.get_json()['error']

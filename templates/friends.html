@@ -137,13 +137,13 @@
         <td class="act">
           <button type="button" data-click="syncFriend({{ f.id }}, this)" class="btn btn-secondary btn-sm"{% if f.id in syncing %} data-syncing="{{ f.id }}"{% endif %}>Sync</button>
           <button type="button" class="btn btn-secondary btn-sm" aria-expanded="false" data-click="toggleEdit(this, 'friend-{{ f.id }}')"
-                  title="A new address or token for {{ f.name }}; their activities stay">Edit</button>
+                  title="A new address or token for {{ f.name }}. Their activities stay">Edit</button>
           {% if f.segments.theirs %}
           <button type="button" class="fr-x" title="Remove {{ f.name }}" aria-label="Remove {{ f.name }}" aria-expanded="false"
                   aria-controls="remove-{{ f.id }}" data-click="toggleRow('remove-{{ f.id }}')">×</button>
           {% else %}
           <form method="POST" action="{{ url_for('friends.delete', fid=f.id) }}"
-                data-confirm="Remove {{ f.name }}? Their activities here are deleted; nothing changes on their own Headwind.">
+                data-confirm="Remove {{ f.name }}? This deletes their activities here. Nothing changes on their own Headwind.">
             <button type="submit" class="fr-x" title="Remove {{ f.name }}" aria-label="Remove {{ f.name }}">×</button>
           </form>
           {% endif %}
@@ -154,10 +154,12 @@
       <tr class="fr-edit-row" id="remove-{{ f.id }}" data-follows hidden>
         <td colspan="4">
           <form method="POST" action="{{ url_for('friends.delete', fid=f.id) }}" class="fr-remove">
-            <p class="hint fr-note" style="margin:0 0 0.6rem;">Remove {{ f.name }}? Their activities here are deleted; nothing changes on their own Headwind.
-              {% if f.segments.only %}{% if f.segments.only == n %}{{ 'Their segment goes' if n == 1 else 'Their ' ~ n ~ ' segments go' }}{% else %}{{ f.segments.only }} of their {{ n }} segments go (the others someone else sends you too){% endif %},
-              with everyone’s times on {{ 'it' if f.segments.only == 1 else 'them' }}, unless you keep {{ 'it' if n == 1 else 'them' }}.
-              {% else %}Their segments stay: someone else sends you each of them too.{% endif %}</p>
+            <p class="hint fr-note" style="margin:0 0 0.6rem;">Remove {{ f.name }}? This deletes their activities here. Nothing changes on
+              their own Headwind. {% if f.segments.only %}Your Headwind also deletes {% if f.segments.only == n %}{{ 'their segment' if n == 1 else
+              'their ' ~ n ~ ' segments' }}{% else %}{{ f.segments.only }} of their {{ n }} segments{% endif %}, and all times on {{ 'it' if
+              f.segments.only == 1 else 'them' }}, unless you keep {{ 'it' if n == 1 else 'them' }}.{% if f.segments.only != n %} The others
+              stay, because a different friend also sends you those.{% endif %} {% else %}Their segments stay, because a different friend also
+              sends you each of them.{% endif %}</p>
             <label class="check" style="margin-bottom:0.6rem;"><input type="checkbox" name="keepSegments" value="1"{% if f.segments.only %} checked{% endif %}>
               Keep {{ f.name }}’s {{ n }} segment{{ '' if n == 1 else 's' }} as yours</label>
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
@@ -170,29 +172,30 @@
       {% endif %}
       <tr class="fr-edit-row" id="friend-{{ f.id }}" data-follows hidden>
         <td colspan="4">
-          <p class="hint fr-note" style="margin:0 0 0.6rem;">Has {{ f.name }} moved their Headwind or sent you a new token? Paste the new code they made you,
-            or change the address or token. It's checked before it's saved, and their activities here stay.</p>
+          <p class="hint fr-note" style="margin:0 0 0.6rem;">Did {{ f.name }} move their Headwind or send you a new token? Paste the new code
+            that they made for you, or change the address or token. Headwind tests the new connection before it saves it. Their activities
+            here stay.</p>
           <form method="POST" action="{{ url_for('friends.set_connection', fid=f.id) }}" class="fr-grid fr-code">
             <label class="fr-field">Their new code
               <input name="code" type="text" placeholder="hwfc_…" autocomplete="off" required>
             </label>
             <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Save</button>
           </form>
-          <p class="fr-or">Or their address and feed token:</p>
+          <p class="fr-or">Or use their address and feed token:</p>
           <form method="POST" action="{{ url_for('friends.set_connection', fid=f.id) }}" class="fr-grid fr-connect">
             <label class="fr-field">Their Headwind address
               <input name="url" type="url" value="{{ f.url }}" required>
             </label>
-            <label class="fr-field"><span>Feed token <span class="hint">(blank keeps this one)</span></span>
+            <label class="fr-field"><span>Feed token <span class="hint">(leave blank to keep this one)</span></span>
               <input name="token" type="text" placeholder="hwf_…" autocomplete="off">
             </label>
             <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Save</button>
           </form>
           {% if f.segments.theirs %}
-          <p class="fr-or">{{ f.name }} sends you {{ f.segments.theirs }} segment{{ '' if f.segments.theirs == 1 else 's' }} you don’t have yourself.</p>
+          <p class="fr-or">{{ f.name }} sends you {{ f.segments.theirs }} segment{{ '' if f.segments.theirs == 1 else 's' }} that you do not have yourself.</p>
           <form method="POST" action="{{ url_for('friends.keep_segments', fid=f.id) }}" class="fr-keep">
             <button type="submit" class="btn btn-secondary" style="white-space:nowrap;">Keep all of {{ f.name }}’s segments</button>
-            <span class="hint">They become yours: they stay if {{ f.name }} goes or stops sharing them, can be renamed, and go to the friends you share segments with.</span>
+            <span class="hint">The segments become yours. They stay if you remove {{ f.name }}, or if they no longer share them. You can rename them. The friends that you share segments with also get them.</span>
           </form>
           {% endif %}
         </td>
@@ -201,7 +204,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="fr-intro" style="margin:0;">No friends connected yet: add one below with the code they made for you.</p>
+  <p class="fr-intro" style="margin:0;">You have no friends here yet. Add one below, with the code that they made for you.</p>
   {% endif %}
 </div>
 
@@ -209,14 +212,15 @@
 <div class="card fr-card" id="feed-tokens">
   <div class="card-title">Who Can Read Your Feed</div>
   <p class="fr-intro">
-    Give each friend their own code, so you can choose what they see and revoke one person without touching the others.
-    A code works once, for 15 minutes, and is shown once: if it runs out or gets lost, make a new one from the list below.
+    Give each friend their own code. You can then choose what each friend sees, and revoke one code without an effect on the others. A code
+    works one time, and for 15 minutes only. Headwind shows it only one time. If it expires or you lose it, make a new one from the list
+    below.
   </p>
   <p class="hint fr-intro">
     {% if outside_address %}Codes connect to <code>{{ outside_address }}</code>. <a href="{{ settings_path('address') }}">Change in Settings</a>
-    {% else %}<span style="color:var(--danger);">No https outside address is set,</span> so codes use the address this browser used,
-      <code>{{ share_address }}</code>. Set the one you reach Headwind on from outside the house under
-      <a href="{{ settings_path('address') }}">Settings → Address and login</a>.{% endif %}
+    {% else %}<span style="color:var(--danger);">No https outside address is set.</span> Thus codes use the address that this browser uses,
+      <code>{{ share_address }}</code>. Set the https address that you use for Headwind when you are away from home, in <a href="{{
+      settings_path('address') }}">Settings → Address and login</a>.{% endif %}
   </p>
 
   <form id="token-form" class="fr-grid fr-token">
@@ -228,8 +232,8 @@
         <label class="check"><input type="checkbox" name="shareActivities" value="1" checked> Activities</label>
         <label class="check"><input type="checkbox" name="shareSegments" value="1" checked> Segments</label>
         <label class="check"><input type="checkbox" name="shareFoods" value="1" checked> Foods</label>
-        <label class="check" title="While you're sharing a live tracking link, their Friends page says you're out, with the link"><input type="checkbox" name="shareOutNow" value="1"> Out now</label>
-        <label class="check" title="The photos on the activities they can see. Never one inside your privacy zones, nor videos"><input type="checkbox" name="sharePhotos" value="1"> Photos</label>
+        <label class="check" title="While you share a live tracking link, their Friends page shows that you are out, with the link"><input type="checkbox" name="shareOutNow" value="1"> Out now</label>
+        <label class="check" title="The photos on the activities that they can see. Never videos, and never photos inside your privacy zones"><input type="checkbox" name="sharePhotos" value="1"> Photos</label>
       </div>
     </div>
     <label class="fr-field">Activities from <input name="sinceDate" type="date"></label>
@@ -246,31 +250,33 @@
   <div id="new-token" class="fr-new-token" style="display:none;">
     <img id="new-token-qr" class="fr-live-code" alt="QR code for your friend">
     <div>
-      <div class="fr-live-code">Code for <b id="new-token-name"></b> — send it now, it won't be shown again. They scan the QR code with the Headwind
-        app on their iPhone, or paste the code into Friends → Add a Friend on their Headwind.</div>
+      <div class="fr-live-code">Code for <b id="new-token-name"></b>. Send it now, because Headwind does not show it again. Your friend can
+        scan the QR code with the Headwind app on their iPhone. Or they can paste the code into Friends → Add a Friend on their Headwind.</div>
       <div class="fr-copy fr-live-code">
         <code id="new-token-code"></code>
         <button type="button" class="btn btn-secondary" data-click="copyFrom('new-token-code', this)">Copy</button>
       </div>
-      <div class="fr-live-code">It works once, until <b id="new-token-expires"></b> (<span id="new-token-left"></span>).</div>
-      <div id="new-token-over" class="flash flash-warning" role="status" hidden>This code has run out.</div>
+      <div class="fr-live-code">It works one time, until <b id="new-token-expires"></b> (<span id="new-token-left"></span>).</div>
+      <div id="new-token-over" class="flash flash-warning" role="status" hidden>This code has expired.</div>
       <div id="new-token-again" hidden><button type="button" class="btn btn-primary" data-click="renewShown()">New code</button></div>
       <div>It shares <b id="new-token-shares"></b>.</div>
-      <div class="hint fr-live-code">It connects to <code id="new-token-url"></code>. Send it privately: until it's used, whoever has it can use it.
-        If your friend is told it has been used and it wasn't by them, revoke it in the list below.</div>
+      <div class="hint fr-live-code">It connects to <code id="new-token-url"></code>. Send it privately. Until it is used, each person who has
+        it can use it. If your friend sees that the code was already used, but they did not use it, revoke it in the list below.</div>
       <div id="new-token-warn" class="flash flash-warning" hidden>
-        That address only works on your home network, so your friend's Headwind won't reach it. Set the https address you reach Headwind on
-        from outside under <a href="{{ settings_path('address') }}">Settings → Address and login</a>, and make a new code.
+        That address works only on your home network, thus your friend's Headwind cannot connect to it. Set the https address that you use for
+        Headwind when you are away from home, in <a href="{{ settings_path('address') }}">Settings → Address and login</a>. Then make a new
+        code.
       </div>
       <details id="new-token-old">
-        <summary>Their Headwind says it isn't a friend code?</summary>
-        <p class="hint">Theirs is an older version, which can't use a one-time code. It's best they update it, then use a new code. If they can't,
-          you can send your address and a feed token instead. Anyone who sees the token can read what it shares until you revoke it.</p>
+        <summary>Does their Headwind say that it is not a friend code?</summary>
+        <p class="hint">Their Headwind is an older version, which cannot use a one-time code. It is best that they update it, then use a new
+          code. If they cannot update it, you can send your address and a feed token. Each person who sees the token can read what it shares,
+          until you revoke it.</p>
         <button type="button" id="new-token-plain" class="btn btn-secondary btn-sm" data-click="showPlainToken()">Make a token instead</button>
       </details>
       <div id="new-token-plain-box" hidden>
-        <p>Your address and the token, for <b>Friends → Add a Friend</b> on their Headwind. It won't be shown again, and works until you revoke it.
-          The code no longer works.</p>
+        <p>These are your address and the token, for <b>Friends → Add a Friend</b> on their Headwind. Headwind does not show the token again.
+          The token works until you revoke it. The code no longer works.</p>
         <div class="fr-copy"><code id="new-token-addr"></code>
           <button type="button" class="btn btn-secondary btn-sm" data-click="copyFrom('new-token-addr', this)">Copy</button></div>
         <div class="fr-copy"><code id="new-token-value"></code>
@@ -281,14 +287,15 @@
   </div>
 
   <p class="hint fr-note">
-    Feed URL: <code>{{ share_address }}/api/feed</code> — token sent as <code>X-Feed-Token</code> header.
-    Activities of every sport are shared: rides, runs, walks, swims and the rest.
-    <b>Out now</b>, off until you tick it: while you're sharing a live tracking link, that friend's Friends page says you're out, with the
-    sport, when you started and the link, so they can follow you on the map (Headwind 1.0 on; an older one shows nothing).
-    <b>Photos</b>, off until you tick it too, shows them the photos on the activities they can see. Never one inside your privacy zones, nor
-    videos; one with no place or time, as from a Strava export, is sent, since Headwind can't tell where it was taken. The pictures stay on your Headwind.
-    Narrowing what a token shares takes those activities off your friend's instance at their next sync (from 0.7.6; an older version keeps
-    what it already pulled). Revoking a token stops their syncs, and what they already pulled stays on their instance.
+    Feed URL: <code>{{ share_address }}/api/feed</code>. The token goes in the <code>X-Feed-Token</code> header. Headwind shares activities of
+    all sports: rides, runs, walks, swims and the others. </p> <p class="hint fr-note"> <b>Out now</b> is off until you select it. While you
+    share a live tracking link, that friend's Friends page then shows that you are out. It shows the sport, the start time and the link, thus
+    they can follow you on the map. Their Headwind must be version 1.0 or later. An older version shows nothing. </p> <p class="hint fr-note">
+    <b>Photos</b> is also off until you select it. It shows them the photos on the activities that they can see. It never sends videos, or
+    photos inside your privacy zones. If a photo has no place and no time, for example from a Strava export, Headwind cannot know where it was
+    taken. Headwind sends such a photo. The pictures stay on your Headwind. </p> <p class="hint fr-note"> If you change a token to share less,
+    your friend's Headwind removes those activities at its next sync. A version before 0.7.6 keeps what it already has. If you revoke a token,
+    their syncs stop, but what they already have stays on their Headwind.
   </p>
 
   {% if feed_tokens %}
@@ -308,16 +315,16 @@
         <td class="name">{{ t.name }}</td>
         <td class="muted" data-label="Shares">{% if t.paused and not t.revokedAt %}Nothing: paused{% else %}{{ shared | join(', ') if shared else 'Nothing' }}{% endif %}</td>
         <td class="muted" data-label="Activities" data-sort="{{ t.sinceDate or '' }}">{% if t.sinceDate or t.untilDate %}{{ t.sinceDate or 'start' }} – {{ t.untilDate or 'now' }}{% else %}All{% endif %}</td>
-        <td class="muted" data-label="Last used" data-sort="{{ t.lastUsedAt or '' }}">{% if t.revokedAt %}Revoked {{ t.revokedAt | fmt_date }}{% elif t.code == 'waiting' %}<span data-code-secs="{{ t.code_secs }}">Not used yet: the code works until {{ t.code_until }}</span>{% elif t.code == 'expired' %}The code ran out before it was used{% elif t.code == 'taken' %}Never: the code was used, and nothing has been read yet{% elif t.pending %}Waiting for them to answer your request to link: it reads nothing until they say yes{% elif t.lastUsedAt %}{{ t.lastUsedAt | fmt_when }}{% else %}Never{% endif %}</td>
+        <td class="muted" data-label="Last used" data-sort="{{ t.lastUsedAt or '' }}">{% if t.revokedAt %}Revoked {{ t.revokedAt | fmt_date }}{% elif t.code == 'waiting' %}<span data-code-secs="{{ t.code_secs }}">Not used yet. The code works until {{ t.code_until }}</span>{% elif t.code == 'expired' %}The code expired before it was used{% elif t.code == 'taken' %}Never. The code was used, but their Headwind has read nothing yet{% elif t.pending %}They did not answer your request to link yet. Their Headwind reads nothing until they accept{% elif t.lastUsedAt %}{{ t.lastUsedAt | fmt_when }}{% else %}Never{% endif %}</td>
         <td class="act">
           {% if not t.revokedAt %}
           {% if t.code %}
           <button type="button" class="btn btn-secondary btn-sm" data-name="{{ t.name }}" data-click="renewCode({{ t.id }}, this)"
-                  title="A new code for {{ t.name }}, sharing the same. The last one stops working">New code</button>
+                  title="A new code for {{ t.name }} that shares the same things. The previous code stops working">New code</button>
           {% endif %}
           <button type="button" class="btn btn-secondary btn-sm" aria-expanded="false" data-click="toggleEdit(this, 'edit-{{ t.id }}')">Edit</button>
           <form method="POST" action="{{ url_for('friends.revoke_token', tid=t.id) }}"
-                data-confirm="Revoke {{ t.name }}'s token? Their instance stops syncing from you.">
+                data-confirm="Revoke {{ t.name }}'s token? Their Headwind can then no longer sync from yours.">
             <button type="submit" class="btn btn-danger-quiet btn-sm">Revoke</button>
           </form>
           {% endif %}
@@ -332,13 +339,13 @@
             {% if t.shareSegments %}{% set _ = what.append('segments') %}{% endif %}
             {% if t.shareFoods %}{% set _ = what.append('foods') %}{% endif %}
             {% if t.sharePhotos and t.shareActivities %}{% set _ = what.append('the photos on your activities') %}{% endif %}
-            <p><b>Paused: this code shares nothing.</b> It shared another athlete who lived in this Headwind, or nobody, and not you. Each
-              Headwind is one person's now, so a code shares your activities or nothing: rather than start showing yours to {{ t.name }},
-              it was paused. Their Headwind keeps what it already has and gets nothing new.</p>
+            <p><b>Paused: this code shares nothing.</b> Before, it shared a different athlete in this Headwind, or no athlete, and not you.
+              Each Headwind is now for one person, thus a code shares your activities or nothing. Headwind paused this code, so that {{ t.name
+              }} does not start to see your activities before you agree. Their Headwind keeps what it already has and gets nothing new.</p>
             <p><b>Share mine</b> shares {% if what %}{{ what[:-1] | join(', ') }}{{ ' and ' if what | length > 1 }}{{ what[-1] }}{% else %}what you
-              tick under Edit{% endif %} with {{ t.name }} from now on; <b>Revoke</b> ends the code. The other athlete can share with
-              {{ t.name }} again from a Headwind of their own{% if leftover_count %} (move them from the notice on your
-              <a href="{{ leftover_url }}">profile</a>){% endif %}, linked with {{ t.name }} from there.</p>
+              select in Edit{% endif %} with {{ t.name }} from now on. <b>Revoke</b> stops the code permanently. The other athlete can share
+              with {{ t.name }} again from a Headwind of their own, after they link it with {{ t.name }}.{% if leftover_count %} To move the
+              other athlete, use the notice on your <a href="{{ leftover_url }}">profile</a>.{% endif %}</p>
             <form method="POST" action="{{ url_for('friends.resume_token', tid=t.id) }}"
                   data-confirm="Share your activities with {{ t.name }}? Their Headwind gets them at its next sync.">
               <button type="submit" class="btn btn-secondary btn-sm">Share mine</button>
@@ -356,8 +363,8 @@
                 <label class="check"><input type="checkbox" name="shareActivities" value="1" {% if t.shareActivities %}checked{% endif %}> Activities</label>
                 <label class="check"><input type="checkbox" name="shareSegments" value="1" {% if t.shareSegments %}checked{% endif %}> Segments</label>
                 <label class="check"><input type="checkbox" name="shareFoods" value="1" {% if t.shareFoods %}checked{% endif %}> Foods</label>
-                <label class="check" title="While you're sharing a live tracking link, their Friends page says you're out, with the link"><input type="checkbox" name="shareOutNow" value="1" {% if t.shareOutNow %}checked{% endif %}> Out now</label>
-                <label class="check" title="The photos on the activities they can see. Never one inside your privacy zones, nor videos"><input type="checkbox" name="sharePhotos" value="1" {% if t.sharePhotos %}checked{% endif %}> Photos</label>
+                <label class="check" title="While you share a live tracking link, their Friends page shows that you are out, with the link"><input type="checkbox" name="shareOutNow" value="1" {% if t.shareOutNow %}checked{% endif %}> Out now</label>
+                <label class="check" title="The photos on the activities that they can see. Never videos, and never photos inside your privacy zones"><input type="checkbox" name="sharePhotos" value="1" {% if t.sharePhotos %}checked{% endif %}> Photos</label>
               </div>
             </div>
             <label class="fr-field">Activities from <input type="date" name="sinceDate" value="{{ t.sinceDate or '' }}"></label>
@@ -382,7 +389,7 @@
 <!-- Add a friend -->
 <div class="card fr-card">
   <div class="card-title">Add a Friend</div>
-  <p class="fr-intro">Ask your friend for a code: they make one for you under Who Can Read Your Feed on their Headwind. It works once, for 15 minutes.</p>
+  <p class="fr-intro">Ask your friend for a code. They make one for you in Who Can Read Your Feed, on their Headwind. It works one time, and for 15 minutes only.</p>
 
   <!-- Step 1: connect, with a code or with the address and token -->
   <div class="fr-grid fr-code">
@@ -391,9 +398,9 @@
     </label>
     <button type="button" data-click="probeInstance('code')" class="btn btn-secondary probe-btn" style="white-space:nowrap;">Connect</button>
   </div>
-  <p class="fr-or">Or, from a Headwind that doesn't make codes, their address and a feed token:</p>
+  <p class="fr-or">If their Headwind does not make codes, use their address and a feed token:</p>
   <div class="fr-grid fr-connect">
-    <label class="fr-field"><span>Their Headwind address <span class="hint">(just the address, no path)</span></span>
+    <label class="fr-field"><span>Their Headwind address <span class="hint">(only the address, without a path)</span></span>
       <input id="probe-url" type="url" placeholder="e.g. https://sam.example.com">
     </label>
     <label class="fr-field">Their feed token
@@ -419,7 +426,7 @@
       </label>
       <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Add &amp; Sync</button>
     </div>
-    <p class="hint fr-note" style="margin-top:0.5rem;">The same address can be added more than once, with a different athlete each time.</p>
+    <p class="hint fr-note" style="margin-top:0.5rem;">You can add the same address more than one time, with a different athlete each time.</p>
   </form>
 </div>
 
@@ -427,7 +434,7 @@
 <div class="card fr-card" style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
   <div style="flex:1 1 14rem; min-width:0;">
     <div style="font-weight:600; font-size:0.875rem; margin-bottom:0.15rem;">Auto-Sync</div>
-    <div class="hint">Automatically pull new activities from all friends in the background.</div>
+    <div class="hint">Headwind gets new activities from all friends automatically, in the background.</div>
   </div>
   <form method="POST" action="{{ url_for('friends.set_sync_interval') }}">
     <select name="interval" data-autosubmit style="width:auto;">

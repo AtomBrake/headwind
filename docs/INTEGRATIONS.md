@@ -171,7 +171,7 @@ Each Headwind is for one person. Two people connect their Headwinds as friends, 
 
 **An older Headwind cannot use a one-time code.** It shows "That isn't a friend code from Headwind". It shares nothing, and the code stays unused. Ask your friend to update, then make a new code. If they cannot update:
 
-1. Open **Their Headwind says it isn't a friend code?** under the code.
+1. Open **Does their Headwind say that it is not a friend code?** under the code.
 2. Press **Make a token instead**.
 3. Send your friend the address and the feed token. They work until you revoke the token.
 

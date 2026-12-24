@@ -44,8 +44,8 @@ function rdDraw() {
     add.hidden = false;
     add.textContent = has ? 'Take out of the race' : d ? 'Add to the race' : 'Add to a race';
     add.disabled = !has && (other || full);
-    add.title = has ? 'Take this segment out of the race that you prepare'
-      : other ? 'The race that you prepare is on ' + RD_FAMILY[d.family] + ' segments. First start it or drop it'
+    add.title = has ? 'Take this segment out of your draft race'
+      : other ? 'Your draft race is on ' + RD_FAMILY[d.family] + ' segments. First start it or drop it'
       : full ? 'That race has ' + RD.max + ' segments, which is the maximum'
       : 'Put this segment in a new race, then add more segments from their pages';
   }
@@ -57,7 +57,7 @@ function rdDraw() {
     if (d.family !== seg.family) note = 'It is a race on ' + RD_FAMILY[d.family] + ' segments, thus you cannot add this one. First start the race or drop it.';
     else if (d.segs.length >= RD.max) note = 'It has ' + RD.max + ' segments, which is the maximum.';
   }
-  card.innerHTML = '<strong>🏁 The race that you prepare</strong>' +
+  card.innerHTML = '<strong>🏁 Your draft race</strong>' +
     '<ol>' + d.segs.map(function (s, i) { return '<li><span class="race-num">' + (i + 1) + '</span>' + rdEsc(s.name) + '</li>'; }).join('') + '</ol>' +
     '<a class="btn btn-primary btn-sm" href="' + rdEsc(RaceDraft.url(RD.url, d)) + '">Continue: who and when</a>' +
     '<button type="button" class="btn btn-danger-quiet btn-sm" data-click="rdDrop()">Drop it</button>' +

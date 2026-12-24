@@ -327,7 +327,7 @@ def test_one_click_enter_does_nothing_outside_the_demo(tmp_path, monkeypatch):
     c = _make_app(tmp_path, monkeypatch, False).test_client()
     assert 'Enter the demo' not in c.get('/login').get_data(as_text=True)
     r = c.post('/login', data={'enter': 'demo'})
-    assert r.status_code == 200 and 'Invalid username or password' in r.get_data(as_text=True)
+    assert r.status_code == 200 and 'The username or password is not correct' in r.get_data(as_text=True)
     with c.session_transaction() as s:
         assert not s.get('logged_in')
 

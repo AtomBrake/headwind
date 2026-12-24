@@ -99,7 +99,7 @@ def test_avatar_upload(client):
     r = client.post('/athletes/1/avatar', data={'avatar': (io.BytesIO(_png(40)), 'big.png')}, content_type='multipart/form-data')
     assert r.status_code == 302
     with client.session_transaction() as s:
-        assert ('error', 'That picture is too large (over 50 megapixels).') in s.get('_flashes', [])
+        assert ('error', 'That picture is too large. The maximum is 50 megapixels.') in s.get('_flashes', [])
 
 
 def test_food_photo_upload(client):

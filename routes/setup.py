@@ -67,7 +67,7 @@ def wizard():
             try:
                 url = external_url.clean(request.form.get('externalUrl'))
             except ValueError as e:
-                return _page('3', error=f"That address won't work: {e}.")
+                return _page('3', error=f"Headwind cannot use that address: {e}.")
             db = get_db()
             db.execute('INSERT INTO Settings (id, externalUrl) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET externalUrl=excluded.externalUrl',
                        [url or None])
@@ -85,7 +85,7 @@ def _choose_login(name, typed_username, new_pw, confirm_pw):
     cur = credentials.admin_login()
     username = credentials.clean_username(typed_username) or credentials.username_from_name(name)
     if not username:
-        return 'username', "Choose a username: your name has no letters or numbers to make one from."
+        return 'username', "Choose a username. Headwind cannot make one from your name, because it has no letters or numbers."
     if new_pw and new_pw != confirm_pw:
         return 'password', 'The passwords do not match.'
     if new_pw and len(new_pw) < credentials.MIN_PASSWORD:
@@ -98,12 +98,12 @@ def _choose_login(name, typed_username, new_pw, confirm_pw):
     except OSError:
         log.exception('Could not save the login')
         return ('password' if new_pw else 'username',
-                "Couldn't save your login: Headwind can't write to its data folder. Keep signing in as "
-                f"{cur.username} with the password you used, and change it later under Settings.")
+                "Headwind could not save your login, because it cannot write to its data folder. Continue to sign in as "
+                f"{cur.username} with the password that you used, and change it later in Settings.")
     session['av'] = credentials.auth_version()   # keep this session signed in
     if renamed:
-        flash(f"Your username is now {username}: sign in with it from now on. If your browser saved your login as {cur.username}, "
-              "update it there.", 'success')
+        flash(f"Your username is now {username}. From now on, use it to sign in. If your browser saved your login as {cur.username}, "
+              "change it there.", 'success')
     return None
 
 
@@ -147,7 +147,7 @@ def restore():
     try:
         tmp_dir, tmp_db, assets = backup.stage_upload(f)
         if backup.validate(tmp_db) == 0:
-            return _page('1', error='That backup has no athletes — download a backup from a working Headwind instance.')
+            return _page('1', error='That backup has no athletes. Download a backup from a Headwind that works.')
         backup.prepare(tmp_db)
         backup.apply(_db_path(), tmp_db, assets, _avatar_dir())
         migrate_db()

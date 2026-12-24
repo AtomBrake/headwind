@@ -45,7 +45,7 @@ def login_page():
         ip = request.remote_addr or ''
         db = get_db()
         if _locked_out(db, ip):
-            return render_template('login.html', error='Too many attempts — try again in a few minutes'), 429
+            return render_template('login.html', error='Too many attempts. Try again in 5 minutes'), 429
         if (demo.enabled() and request.form.get('enter') == 'demo') or \
                 credentials.check(request.form.get('username', ''), request.form.get('password', '')):     # the public demo's one-click way in
             session.permanent = True
@@ -60,7 +60,7 @@ def login_page():
                 nxt = url_for('dashboard.dashboard')
             return redirect(nxt)
         _failed(db, ip)
-        error = 'Invalid username or password'
+        error = 'The username or password is not correct'
     return render_template('login.html', error=error)
 
 

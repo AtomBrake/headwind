@@ -126,7 +126,7 @@ def test_friend_sync_hides_the_network_error(app, client, monkeypatch):
     r = client.post(f'/friends/{fid}/sync')
     jobs.run_queued(app)
     err = client.get(f'/friends/{fid}/sync/status').get_json()['error']
-    assert err.startswith('The feed from their server stopped part-way') and _quotes_id(err, r)
+    assert err.startswith('The feed from their server stopped before the end') and _quotes_id(err, r)
 
 
 def test_restore_hides_the_exception(client, monkeypatch):

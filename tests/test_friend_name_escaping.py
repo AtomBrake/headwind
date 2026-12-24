@@ -48,8 +48,8 @@ def test_a_friends_name_is_in_no_inline_handler(client):
     page = client.get('/friends').get_data(as_text=True)
     assert [h for h in handlers(page) if 'phones/create' in h] == []
     titles = [html.unescape(m) for m in re.findall(r'title="([^"]*)"', page)]
-    assert f'A new address or token for {EVIL}; their activities stay' in titles     # the Edit button's: an attribute, escaped
-    assert f'Has {EVIL} moved their Headwind' in html.unescape(page) and f'Has {EVIL}' not in page   # the edit row's text, escaped
+    assert f'A new address or token for {EVIL}. Their activities stay' in titles     # the Edit button's: an attribute, escaped
+    assert f'Did {EVIL} move their Headwind' in html.unescape(page) and f'Did {EVIL}' not in page   # the edit row's text, escaped
 
 
 def test_nutrition_eschtml_escapes_quotes(client):

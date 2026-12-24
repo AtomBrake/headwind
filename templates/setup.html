@@ -277,7 +277,7 @@
     <img src="{{ url_for('static', filename='logo.png') }}" alt="Headwind">
     <div class="wizard-hero-text">
       <h1>Welcome to Headwind</h1>
-      <p>Self-hosted, private training analytics for every sport — let's get you set up.</p>
+      <p>Private training analytics for every sport, on your own server. These steps set it up.</p>
     </div>
   </div>
 
@@ -301,14 +301,14 @@
     <div class="arch-row">
       <span class="arch-icon">👤</span>
       <span>
-        Headwind tracks <strong>one person</strong>: your activities, nutrition, weight and AI coaching. Connect Garmin for automatic
-        sync, or import FIT/GPX files or a Strava export — both are optional.
+        Headwind is for <strong>one person</strong>: your activities, nutrition, weight and AI coaching. Connect Garmin for automatic sync, or
+        import FIT/GPX files or a Strava export. Both are optional.
       </span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">👥</span>
       <span>
-        Want someone else tracked too? Give them their own Headwind (a second instance), then connect the two as
+        If a different person also wants to use Headwind, give them their own Headwind (a second instance). Then connect the two as
         <strong>friends</strong> to share segments and leaderboards.
       </span>
     </div>
@@ -332,7 +332,7 @@
           data-input="nameTyped()">
       </div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0.3rem 0 0;">
-        You can connect Garmin for automatic sync, or import activities from FIT, GPX or TCX files — or both.
+        You can connect Garmin for automatic sync, import activities from FIT, GPX or TCX files, or do both.
       </p>
     </div>
 
@@ -340,8 +340,8 @@
     <div style="margin:1.25rem 0;">
       <div class="section-label">Your username</div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0 0 0.5rem;">
-        You signed in as <strong style="color:var(--text);">{{ signed_in_as }}</strong>. This is the username you'll sign in with from
-        now on: it starts as your name, and you can change it here or later under Settings.
+        You signed in as <strong style="color:var(--text);">{{ signed_in_as }}</strong>. After this step, sign in with the username below. It
+        starts as your name. You can change it here, or later in Settings.
       </p>
       {% if username_error %}
       <div class="flash flash-error">{{ username_error }}</div>
@@ -359,8 +359,8 @@
         Your password <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span>
       </div>
       <p style="font-size:0.75rem; color:var(--text-muted); margin:0 0 0.5rem;">
-        You signed in with a generated password. Choose your own here (at least {{ min_password }} characters), or keep it and change it
-        later under Settings. Headwind keeps only a hash of it.
+        You signed in with a generated password. Choose your own password here (at least {{ min_password }} characters). Or leave this
+        blank to keep the generated password, and change it later in Settings. Headwind keeps only a hash of your password.
       </p>
       {% if password_error %}
       <div class="flash flash-error">{{ password_error }}</div>
@@ -400,7 +400,7 @@
              data-autosubmit>
     </label>
     <p style="font-size:0.75rem; color:var(--text-muted); text-align:center; margin:0.5rem 0 0;">
-      Restores a Headwind from its backup: activities, segments and settings, or an athlete moved from another Headwind.
+      This restores a Headwind from its backup: activities, segments and settings. It can also restore an athlete that you moved from a different Headwind.
     </p>
   </form>
 
@@ -420,7 +420,7 @@
       </label>
     </div>
     <p style="font-size:0.75rem; color:var(--text-muted); margin:-1rem 0 1.25rem;">
-      Changeable any time in Settings — this just sets your starting default.
+      You can change this at any time in Settings.
     </p>
     <button type="submit" class="btn btn-primary submit-btn">Continue →</button>
   </form>
@@ -428,11 +428,12 @@
   {% elif step == '3' %}
   <div class="step-label">Step 3 of 6 — Outside address</div>
   <div class="arch-box">
-    <div class="arch-box-title">Why it's needed</div>
+    <div class="arch-box-title">Why you need it</div>
     <div class="arch-row">
       <span class="arch-icon">📱</span>
-      <span>The https address you reach Headwind on from outside the house, through a Cloudflare Tunnel or another reverse proxy.
-        The phone app pairs with it, a friend's Headwind syncs from it, and notification links open it.</span>
+      <span>This is the https address that you use for Headwind when you are away from home. It goes through a Cloudflare Tunnel or a
+        different reverse proxy. The phone app pairs with this address, a friend's Headwind syncs from it, and the links in notifications open
+        it.</span>
     </div>
   </div>
   {% if error %}<p class="garmin-status show error">{{ error }}</p>{% endif %}
@@ -443,14 +444,14 @@
              value="{{ address }}">
     </div>
     <p style="font-size:0.75rem; color:var(--text-muted); margin:-0.5rem 0 0.75rem;">
-      This browser reached Headwind on <code>{{ browser_url }}</code>. That's usually a home-network address, which a phone on mobile data
-      or a friend's server can't reach.
+      This browser uses the address <code>{{ browser_url }}</code>. That is usually an address on your home network. A phone on mobile data,
+      or a friend's server, cannot connect to such an address.
     </p>
     <p style="margin:0 0 1rem;"><button type="button" class="btn btn-secondary btn-sm" data-click="checkAddress('externalUrl', 'addressCheck')">Check</button>
       <span id="addressCheck" style="font-size:0.8rem; margin-left:0.5rem;"></span></p>
     <button type="submit" class="btn btn-primary submit-btn">Continue →</button>
   </form>
-  <a href="/setup?step=4" class="skip-link">Not yet — I'll set it later in Settings →</a>
+  <a href="/setup?step=4" class="skip-link">Not yet — I will set it later in Settings →</a>
   <script src="{{ url_for('static', filename='js/address_check.js') }}"></script>
 
   {% elif step == '4' %}
@@ -459,14 +460,13 @@
     <div class="arch-box-title">What this connects</div>
     <div class="arch-row">
       <span class="arch-icon">⌚</span>
-      <span>Pulls resting heart rate, HRV, sleep, body battery, stress and steps from Garmin Connect
-        into your Recovery dashboard — and optionally your activities of every sport too.</span>
+      <span>Headwind gets resting heart rate, HRV, sleep, body battery, stress and steps from Garmin Connect for your Recovery dashboard. It
+        can also get your activities of all sports.</span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">🔒</span>
-      <span>Your Garmin password is sent only to Garmin, to sign in, and isn't kept. Headwind keeps the
-        sign-in Garmin gives it, which renews itself. If your account has 2-step verification, Headwind will ask
-        for the code right here — no SSH, no command line.</span>
+      <span>Headwind sends your Garmin password only to Garmin, to sign in, and never keeps it. Headwind keeps the sign-in that Garmin gives
+        it, which renews automatically. If your account uses 2-step verification, Headwind asks you for the code here.</span>
     </div>
   </div>
 
@@ -485,7 +485,7 @@
 
   <div class="mfa-box" id="mfaBox">
     <div class="field-group" style="margin-top:1rem;">
-      <label for="garminMfaCode">Garmin sent you a verification code — enter it here</label>
+      <label for="garminMfaCode">Garmin sent you a verification code. Enter it here</label>
       <input type="text" id="garminMfaCode" class="text-field" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
     </div>
     <button type="button" class="btn btn-primary submit-btn" id="garminVerifyBtn" data-click="garminVerify()">Verify code</button>
@@ -493,7 +493,7 @@
 
   <div class="mfa-box" id="historyBox">
     <div class="field-group" style="margin-top:1rem;">
-      <label for="garminHistory">How much of your past health data should Headwind fetch from Garmin?</label>
+      <label for="garminHistory">How much of your past health data must Headwind get from Garmin?</label>
       <select id="garminHistoryRange" class="text-field">
         <option value="all" selected>All of it</option>
         <option value="1825">The last 5 years</option>
@@ -501,17 +501,17 @@
         <option value="365">The last year</option>
         <option value="182">The last 6 months</option>
         <option value="91">The last 3 months</option>
-        <option value="none">None — just the last two weeks</option>
+        <option value="none">None — only the last two weeks</option>
       </select>
     </div>
     <p style="font-size:0.75rem; color:var(--text-muted); margin:-0.5rem 0 1rem;">
-      Sleep, HRV, resting heart rate, steps and weigh-ins. It downloads in the background, so carry on with setup;
-      several years can take an hour or two. You can fetch more later from Settings.
+      This is your sleep, HRV, resting heart rate, steps and weigh-ins. The download runs in the background, thus you can continue with the
+      setup. A download of many years can take one or two hours. You can get more later in Settings.
     </p>
     <button type="button" class="btn btn-primary submit-btn" id="garminHistoryBtn" data-click="garminHistory()">Continue →</button>
   </div>
 
-  <a href="/setup?step=5" class="skip-link" id="garminSkip">Skip for now — I'll connect Garmin later from Settings →</a>
+  <a href="/setup?step=5" class="skip-link" id="garminSkip">Skip for now — I will connect Garmin later in Settings →</a>
 
   {% elif step == '5' %}
   <div class="step-label">Step 5 of 6 — Home Assistant</div>
@@ -519,18 +519,16 @@
     <div class="arch-box-title">What this connects</div>
     <div class="arch-row">
       <span class="arch-icon">🌡️</span>
-      <span>Pull body-composition readings from a Bluetooth/WiFi scale, or anything else Home Assistant
-        already sees, straight into your weight graph and body metrics.</span>
+      <span>Headwind gets body measurements from a Bluetooth or WiFi scale, or from other entities in Home Assistant. They go directly to your
+        weight graph and body metrics.</span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">☀️</span>
-      <span>Show live weather on your Dashboard using a weather entity HA already has — no separate
-        API key needed.</span>
+      <span>Your Dashboard can show the current weather from a weather entity in Home Assistant. You do not need an API key for this.</span>
     </div>
     <div class="arch-row">
       <span class="arch-icon">🔒</span>
-      <span>Your token is stored locally in this instance's database. Entirely optional — skip it if
-        you don't run Home Assistant.</span>
+      <span>Headwind keeps your token in its own database. This step is optional. If you do not use Home Assistant, skip it.</span>
     </div>
   </div>
 
@@ -542,7 +540,7 @@
   <div class="field-group">
     <label for="haToken">Long-lived access token</label>
     <input type="password" id="haToken" class="text-field" autocomplete="off"
-           placeholder="{{ '•••••••• saved — leave blank to keep' if ha_has_token else 'Profile → Security → Long-lived access tokens' }}">
+           placeholder="{{ '•••••••• saved — leave blank to keep it' if ha_has_token else 'Profile → Security → Long-lived access tokens' }}">
   </div>
   <div style="display:flex; gap:0.6rem; margin-bottom:0.5rem;">
     <button type="button" class="btn btn-secondary" style="flex:1;" id="haTestBtn">Test connection</button>
@@ -580,24 +578,24 @@
   </div>
 
   <button type="button" class="btn btn-primary submit-btn" data-click="location.assign('/setup?step=6')">Continue →</button>
-  <a href="/setup?step=6" class="skip-link">Skip Home Assistant for now — I can connect it later from Settings →</a>
+  <a href="/setup?step=6" class="skip-link">Skip Home Assistant for now — I can connect it later in Settings →</a>
 
   {% elif step == '6' %}
   <div class="step-label">Step 6 of 6 — Done</div>
   <div class="done-icon">🚴</div>
-  <p class="done-text">Headwind is ready. Head to your dashboard, or import some activities to get started.</p>
+  <p class="done-text">Headwind is ready. Go to your dashboard, or import some activities.</p>
   <a href="/dashboard" class="btn btn-primary submit-btn" style="display:block; text-align:center;">Go to dashboard →</a>
 
   {% if not address %}
   <div class="also-box" style="margin-bottom:0.75rem;">
-    {% if saved_address %}Your outside address, <code>{{ saved_address }}</code>, isn't https, so the phone app won't pair with it.
-    {% else %}No outside address yet, so the phone app can't pair and friends can't sync.{% endif %} Set it under
-    <strong>Settings → Address and login</strong> once Headwind is reachable from outside the house over https.
+    {% if saved_address %}Your outside address, <code>{{ saved_address }}</code>, is not https, thus the phone app cannot pair with it. {%
+    else %}You have no outside address yet, thus the phone app cannot pair and friends cannot sync.{% endif %} When Headwind has an https
+    address that works away from home, set it in <strong>Settings → Address and login</strong>.
   </div>
   {% endif %}
   <div class="also-box">
-    Also available any time from <strong>Settings</strong>: connect <strong>Garmin</strong> if you skipped it,
-    hook up <strong>Home Assistant/MQTT</strong> for dashboards and notifications, and restore or download backups.
+    You can do more at any time in <strong>Settings</strong>. For example, connect <strong>Garmin</strong> if you skipped it, connect
+    <strong>Home Assistant/MQTT</strong> for dashboards and notifications, and restore or download backups.
   </div>
   {% endif %}
 

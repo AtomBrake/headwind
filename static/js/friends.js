@@ -105,7 +105,7 @@ document.getElementById('token-form').addEventListener('submit', function(e) {
       showCode(d, form.elements.name.value, sharesText(form));
       form.reset();
     })
-    .catch(function(err) { alert('Could not make the code: ' + err.message); });
+    .catch(function(err) { alert('Headwind could not make the code: ' + err.message); });
 });
 
 // New code for one that ran out or got lost, sharing the same
@@ -125,7 +125,7 @@ function makeAnother(id, name, shares) {
 
 // For a friend whose Headwind is too old for a one-time code: the address and a real token, only when asked for
 function showPlainToken() {
-  if (!confirm('Make a token for ' + SHOWN.name + '? The code stops working. Anyone who sees the token can read what it shares until you revoke it.')) return;
+  if (!confirm('Make a token for ' + SHOWN.name + '? The code then stops working. Each person who sees the token can read what it shares, until you revoke it.')) return;
   postJson(FRIENDS.createUrl + '/' + SHOWN.id + '/plain')
     .then(function(d) {
       SHOWN.ends = null;
@@ -140,7 +140,7 @@ function showPlainToken() {
 
 // A code in the list that runs out while the page is open
 document.querySelectorAll('[data-code-secs]').forEach(function(s) {
-  setTimeout(function() { s.textContent = 'The code ran out before it was used'; }, s.dataset.codeSecs * 1000);
+  setTimeout(function() { s.textContent = 'The code expired before it was used'; }, s.dataset.codeSecs * 1000);
 });
 
 // What a token form shares, in words: "your activities, segments and foods", or "nothing"
@@ -150,7 +150,7 @@ function sharesText(form) {
   if (el.shareSegments.checked) parts.push('segments');
   if (el.shareFoods.checked) parts.push('foods');
   if (el.sharePhotos && el.sharePhotos.checked && el.shareActivities.checked) parts.push('the photos on your activities');
-  if (el.shareOutNow && el.shareOutNow.checked) parts.push('when you\'re out now, with your live link');
+  if (el.shareOutNow && el.shareOutNow.checked) parts.push('when you are out, with your live link');
   return parts.length ? parts.slice(0, -1).join(', ') + (parts.length > 1 ? ' and ' : '') + parts[parts.length - 1] : 'nothing';
 }
 

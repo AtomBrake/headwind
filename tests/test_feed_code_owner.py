@@ -208,7 +208,7 @@ def test_the_friends_page_says_what_happened_to_a_paused_code_and_it_can_share_t
     c = _page(app, monkeypatch)
     html = _friends_page(c)
     assert html.count('Paused: this code shares nothing') == 1
-    assert 'It shared another athlete who lived in this Headwind, or nobody, and not you' in html and 'Share mine' in html
+    assert 'it shared a different athlete in this Headwind, or no athlete, and not you' in html and 'Share mine' in html
     assert 'shares your activities, segments and foods with KimOnly' in ' '.join(html.split())
     with app.app_context():
         tid = database.get_db().execute("SELECT id FROM FeedToken WHERE name='KimOnly'").fetchone()[0]
