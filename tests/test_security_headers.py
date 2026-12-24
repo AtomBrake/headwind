@@ -53,6 +53,7 @@ def test_csp_limits_script_sources(client):
     assert not any(s in script_src for s in ('*', 'https:', "'unsafe-eval'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://unpkg.com'))
 
 
+@pytest.mark.guard
 def test_no_page_loads_from_another_site():
     """The libraries are served from static/vendor (scripts/vendor.py): no script or stylesheet from a CDN, and every vendored file a
     template names is there (a version bumped in scripts/vendor.py but not in the templates would 404)."""
