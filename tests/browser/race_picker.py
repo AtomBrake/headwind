@@ -151,7 +151,7 @@ def desktop(browser):
 
     page.select_option('#rpSort', 'near')
     check('Nearest to shows its box', page.locator('#rpNearBox').is_visible(), True)
-    check('and says where names go', 'OpenStreetMap’s Nominatim, which sees what you type' in page.locator('#rpNearNote').text_content(), True)
+    check('and says where names go', 'Headwind sends the text of a place name to the Nominatim of OpenStreetMap' in ' '.join(page.locator('#rpNearNote').text_content().split()), True)
     echo = data['segments'][[s['name'] for s in data['segments']].index('Echo rise')]['start']
     pick_near(page, f'{echo[0]:.5f}, {echo[1]:.5f}', 'Coordinates')
     poll(lambda: names(page), ['Echo rise', 'Dale road', 'Castle climb', 'Beta lane', 'Alpha hill'], 'nearest to typed coordinates', page)

@@ -3,17 +3,18 @@
    and open it with data-click="openShare()". static/js/share.js. #}
 <dialog class="share-dialog" id="shareDialog" aria-labelledby="shareTitle">
   <h2 id="shareTitle">Share {{ 'this route' if share_kind == 'route' else 'the way this went' }}</h2>
-  <p class="hint">Anyone with the link sees the line on a map, the distance, climb and heights, and can download it as GPX. They don't need
-    Headwind.{% if share_kind == 'activity' %} Nothing else about the activity is shared: no date, times, heart rate or photos, nor your name.{% endif %}</p>
+  <p class="hint">Each person with the link sees the line on a map, the distance, climb and heights, and can download it as GPX. They do not
+    need Headwind.{% if share_kind == 'activity' %} The link shares nothing more about the activity: no date, times, heart rate or photos, and
+    not your name.{% endif %}</p>
   <div class="flash flash-error" id="shareError" hidden></div>
-  <p class="hint" id="shareCut" hidden>What's inside your privacy zones is left out, of the link and the GPX file.</p>
-  <p class="hint" id="shareNoZones" hidden>Nothing is left out: check it doesn't start or end at home. <a href="{{ settings_path('privacy') }}">Privacy
-    zones</a> cut out places like that.</p>
+  <p class="hint" id="shareCut" hidden>The link and the GPX file do not include the parts in your privacy zones.</p>
+  <p class="hint" id="shareNoZones" hidden>The link includes the full line. Make sure that it does not start or end at your home. <a href="{{
+    settings_path('privacy') }}">Privacy zones</a> remove such places.</p>
   <div id="shareAll">
     <div class="form-group">
       <label for="shareName">Name</label>
       <input type="text" id="shareName" maxlength="100" value="{{ share_name }}" placeholder="Shared route" data-change="shareFile()">
-      <p class="hint">Everyone who opens it sees this.</p>
+      <p class="hint">Each person who opens the link sees this.</p>
     </div>
     <form id="shareForm" data-submit="makeShare(event)">
       <div class="form-group">

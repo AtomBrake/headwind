@@ -764,7 +764,7 @@ def test_the_member_suggests_from_the_page(client, monkeypatch):      # noqa: F8
     seen = html.split('name="seen" value="')[1].split('"')[0]
     r = client.post('/challenges/1/suggest', data={**OCTOBER, 'endDate': '2036-11-07', 'rider': '1', 'seen': seen})
     html = client.get(r.headers['Location']).get_data(as_text=True)
-    assert 'Sent to Alice' in html and 'for Alice to accept or turn down' in html and 'Withdraw' in html and '7 Nov 2036' in html
+    assert 'Sent to Alice' in html and 'Alice can accept or turn down the change' in html and 'Withdraw' in html and '7 Nov 2036' in html
     assert sent[0]['now']['endDate'] == '2036-11-07' and sent[0]['was']['endDate'] == '2036-10-31'
     client.post('/challenges/suggestions/1/withdraw', data={'rider': '1'})
     assert 'for Alice to accept' not in client.get('/challenges').get_data(as_text=True)

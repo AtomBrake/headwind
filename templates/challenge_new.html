@@ -13,8 +13,8 @@
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 {{ suggest_note(edit) }}
-{% if pick_missing %}<div class="flash flash-error">A segment you came with can’t be raced: it’s private, it starts or ends in one of your privacy zones, or it’s gone.</div>{% endif %}
-<noscript><div class="flash flash-error">Picking a race’s segments needs JavaScript.</div></noscript>
+{% if pick_missing %}<div class="flash flash-error">You cannot race one of the segments. It is private, it starts or ends in one of your privacy zones, or it is deleted.</div>{% endif %}
+<noscript><div class="flash flash-error">You need JavaScript to select the segments of a race.</div></noscript>
 
 <ol class="rp-steps" id="rpSteps">
   <li data-step="1" class="on">1. {{ 'What you race on' if edit and edit.suggest else 'Who races' }}</li>
@@ -48,12 +48,12 @@
         <label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}" data-name="{{ t.name }}" data-change="rpInvite()"
           {{- ' checked' if (t.id in edit.invited if edit else tokens | length == 1) }}{{ ' disabled' if joined }}>
           {%- if joined %}<input type="hidden" name="tokens" value="{{ t.id }}">{% endif %}
-          {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}{% if not t.rider %} <span class="hint">· their activities aren’t here, so the list can’t say what they’ve done</span>{% endif %}</label>
+          {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}{% if not t.rider %} <span class="hint">· their activities are not here, thus the list cannot show what they did</span>{% endif %}</label>
         {% endfor %}
       </div>
-      <p class="hint">The friends you’ve given a feed token that shares your activities. Each sees the invitation within seconds, or after their next timed sync. Knowing who races lets the next step put first the segments you’ve all done. A friend on a Headwind from before segment races doesn’t see the invitation (nor, for a race of all rides, one from before those).{% if edit %} Someone who has joined stays in it; a friend you untick who hasn’t joined loses the invitation with their next sync.{% endif %}</p>
+      <p class="hint">These are the friends who have a feed token from you that shares your activities. Each friend sees the invitation in some seconds, or after their next timed sync. The next step then shows first the segments that all of you did. A friend with an old Headwind without segment races, or without races of all rides, does not see the invitation.{% if edit %} A friend who joined stays in it. If you clear a friend who did not join, the invitation goes away with their next sync.{% endif %}</p>
       {% else %}
-      <p class="hint">Nobody reads your feed yet: give a friend a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page so they can be invited. You can still start a race to try it on your own.</p>
+      <p class="hint">No friend reads your feed yet. To invite a friend, first give them a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page. You can also start a race alone, to try it.</p>
       {% endif %}
       {% if tokens or (edit and edit.friends_invite) %}{{ friends_switch(edit and edit.friends_invite) }}{% endif %}
     </div>
@@ -75,7 +75,7 @@
       <div class="card" id="rpMapBox" style="margin:0;">
         <button type="button" class="btn btn-secondary btn-sm" id="rpMapFold" data-click="rpFold()" style="margin-bottom:0.4rem;">Hide the map</button>
         <div id="rpMap"></div>
-        <p class="hint" style="margin:0.4rem 0 0;">Click a line to add it to the race. Zoom in to narrow the list to what’s on the map.</p>
+        <p class="hint" style="margin:0.4rem 0 0;">Click a line to add it to the race. When you zoom in, the list shows only the segments on the map.</p>
       </div>
       <div>
         <div class="rp-tools">
@@ -100,10 +100,10 @@
             {% if places.on %}<button type="button" class="btn btn-secondary btn-sm" data-click="rpNearLookup()">Find</button>{% endif %}
           </div>
           <ul class="rp-near-list" id="rpNearList" role="listbox" hidden></ul>
-          <p class="hint" id="rpNearNote">Type coordinates, or a segment or saved route by name{% if places.on %}, or a place: place names are looked up on
-            {% if places.osm %}OpenStreetMap’s Nominatim{% else %}your Nominatim ({{ places.host }}){% endif %}, which sees what you type
-            (<a href="{{ settings_path('place-search') }}">Settings</a>){% elif places.demo %}. Place names aren’t looked up in the demo{% else %}.
-            Place names aren’t looked up: <a href="{{ settings_path('place-search') }}">Settings → Maps and climbs</a>{% endif %}.</p>
+          <p class="hint" id="rpNearNote">Type coordinates, or the name of a segment or saved route{% if places.on %}, or a place. Headwind
+            sends the text of a place name to {% if places.osm %}the Nominatim of OpenStreetMap{% else %}your Nominatim ({{ places.host }}){%
+            endif %} (<a href="{{ settings_path('place-search') }}">Settings</a>){% elif places.demo %}. The demo does not look up place
+            names{% else %}. Place names are off: <a href="{{ settings_path('place-search') }}">Settings → Maps and climbs</a>{% endif %}.</p>
           <p class="hint rp-near-error" id="rpNearError" hidden></p>
         </div>
         <p class="hint" id="rpListNote" style="margin:0 0 0.4rem;"></p>
@@ -122,7 +122,7 @@
       <div class="card-title" style="margin-top:0.8rem;">The race</div>
       <ol class="race-segs" id="rpSummary"></ol>
       <p class="hint" id="rpWho"></p>
-      <p class="hint">Each athlete’s fastest time on each segment between the first and last day counts; the places on each score 10, 8, 6, 5, 4, 3, 2 and 1 points. A friend’s times show here once you follow their feed too{% if not friends %} (you don’t follow anyone yet){% endif %}.{% if edit and not edit.suggest %} The friends in it get your changes with their next sync.{% endif %}</p>
+      <p class="hint">The fastest time of each athlete on each segment counts, from the first day to the last day. The places on each segment get 10, 8, 6, 5, 4, 3, 2 and 1 points. The times of a friend show here after you also follow their feed{% if not friends %} (you do not follow a friend yet){% endif %}.{% if edit and not edit.suggest %} The friends in it get your changes with their next sync.{% endif %}</p>
     </div>
     <div class="rp-nav">
       <button type="button" class="btn btn-secondary" data-click="rpGo(2)">Back</button><span class="hint"></span>

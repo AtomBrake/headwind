@@ -65,7 +65,7 @@ def test_the_picker_race_these_and_the_segment_page_leave_a_private_one_out(clie
     assert picker(client, f'segment={hill}')['picks'] == []
     page = client.get(f'/segments/{hill}').get_data(as_text=True)
     assert 'raceDraftData' not in page and f'segment={hill}"' not in page
-    assert 'disabled\n     title="It’s private: a race sends its segments to everyone in it' in page
+    assert 'disabled\n     title="This segment is private, and a race sends its segments to all people in it' in page
     assert '<b>🔒 Private.</b>' in page and 'Share with friends' in page
     assert '🔒' in client.get('/segments').get_data(as_text=True).split('Hill</a>', 1)[1].split('</div>', 1)[0]
     assert client.post(f'/segments/{hill}/private', data={'private': '0'}).status_code == 302
@@ -90,16 +90,16 @@ def test_the_toggle_says_who_has_it_as_their_own_and_asks_first_for_one_in_a_rac
                                        [hill]))
     page = client.get(f'/segments/{hill}').get_data(as_text=True)
     assert 'except Sam, who has it as their own' in page
-    assert 'making it private doesn’t take it from them' in page
+    assert 'they keep it if you make it private' in ' '.join(page.split())
     assert 'is in the race' not in page                               # nothing to ask yet
     today = date.today().isoformat()
     assert client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'segments': str(hill), 'startDate': today,
                                             'endDate': today, 'name': 'Spring hills'}).status_code == 302
     page = client.get(f'/segments/{hill}').get_data(as_text=True)
-    assert 'data-confirm="This segment is in the race Spring hills. Make it private? The race keeps it as it was started' in page
+    assert 'data-confirm="This segment is in the race Spring hills. Make it private? The race keeps it, because the friends in the race already have it.' in page
     client.post(f'/segments/{hill}/private', data={'private': '1'})
     page = client.get(f'/segments/{hill}').get_data(as_text=True)
-    assert 'Sam already has it as their own, so it stays on' in page
+    assert 'Sam already has it as their own, thus it stays on their Headwind.' in ' '.join(page.split())
 
 
 # ── Taken back from friends ──────────────────────────────────────

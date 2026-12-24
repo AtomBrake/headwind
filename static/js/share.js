@@ -32,7 +32,7 @@ function openShare() {
     shareEl('shareForm').hidden = !!d.why;
     shareEl('shareWhy').hidden = !d.why;
     shareEl('shareWhy').firstElementChild.textContent = d.why || '';
-    if (d.hidden) { shareError('All of it is inside your privacy zones, so there is nothing to share.'); return; }
+    if (d.hidden) { shareError('All of it is in your privacy zones, thus there is nothing to share.'); return; }
     drawShareLinks(d.links);
     shareFile();
   }).catch(function (e) { shareError(e.message); });
@@ -105,7 +105,7 @@ function copyShare(field, btn) {
 }
 
 function endShare(l, btn) {
-  if (!confirm('Switch off the link ' + l.name + '? Anyone who opens it will see that it has ended. This cannot be undone.')) return;
+  if (!confirm('Switch off the link ' + l.name + '? A person who opens it will see that it has ended. You cannot undo this.')) return;
   btn.disabled = true;
   shareAsk('/shares/' + l.id + '/off', {})
     .then(function () { return shareAsk(SHARE_URL); })
@@ -115,7 +115,7 @@ function endShare(l, btn) {
 
 function sendShare(what) {
   navigator.share(what).catch(function (e) {
-    if (e.name !== 'AbortError') shareError('This browser wouldn’t share it. Copy the link or download the file instead.');   // AbortError: closed without choosing
+    if (e.name !== 'AbortError') shareError('This browser could not share it. Copy the link or download the file.');   // AbortError: closed without choosing
   });
 }
 

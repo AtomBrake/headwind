@@ -56,7 +56,7 @@ function initMap() {
       showDots();
     })
     .catch(function () {
-      document.querySelector('.segs-map-foot > span').textContent = 'The segments could not be drawn on the map.';
+      document.querySelector('.segs-map-foot > span').textContent = 'The map could not show the segments.';
       document.getElementById('fView').checked = false;
       applyFilters(true);
     });
@@ -276,15 +276,15 @@ function scanAll() {
   btn.disabled = true;
   btn.textContent = 'Scanning…';
   status.style.display = 'block';
-  status.textContent = 'Scanning every activity against the segments of its kind, in the background: you can leave this page, and Tasks shows how far it has got.';
+  status.textContent = 'Headwind now compares each activity with the segments of its type, in the background. You can leave this page. Settings → Status and logs shows the progress.';
   fetch('/segments/scan', { method: 'POST' })
     .then(r => r.json())
     .then(d => {
-      if (!d.job) { status.textContent = '✓ Scanned — reload to see updated results'; again(); return; }
+      if (!d.job) { status.textContent = '✓ Scan complete. Load the page again to see the new results'; again(); return; }
       followJob(d.job, () => {}, (state, error) => {
-        status.textContent = state === 'done' ? '✓ Scanned every activity — reload to see updated results'
-                           : state === 'lost' ? 'Lost touch with Headwind: the scan carries on, and Tasks shows how it went.'
-                           : `Scan failed: ${error}`;
+        status.textContent = state === 'done' ? '✓ Scan of all activities complete. Load the page again to see the new results'
+                           : state === 'lost' ? 'The connection to Headwind stopped, but the scan continues. Settings → Status and logs shows the result.'
+                           : `The scan failed: ${error}`;
         again();
       });
     })

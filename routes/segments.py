@@ -576,7 +576,7 @@ def import_file():
     """Add the segments in a file, and say what became of each. The matching goes on in the background (_scan_job), followed on the page."""
     f = request.files.get('file')
     if not f or not f.filename:
-        return _file_page(error='Choose a segment file first.')
+        return _file_page(error='First select a segment file.')
     try:
         report = segment_file.add(get_db(), f.read(segment_file.MAX_BYTES + 1))     # no more of it than that is ever in memory
     except segment_file.BadFile as e:

@@ -1005,11 +1005,11 @@ def test_the_invitation_on_the_page_names_everyone(client, monkeypatch):      # 
         d.commit()
     html = _get(client)
     assert '<strong>Carol</strong> invited you. <strong>Alice</strong> started it.' in html
-    assert 'Accepting also asks Alice to link with you' in html and 'Accept and ask to link' in html
+    assert 'If you accept, Headwind also asks Alice to link with you' in html and 'Accept and ask to link' in html
     monkeypatch.setattr(peer_http, 'post_peer', lambda url, headers, payload, timeout=15: (200, {'ok': True}))
     r = client.post('/challenges/1/join', data={'rider': '1'})
     html = client.get(r.headers['Location']).get_data(as_text=True)
-    assert 'Asked Alice to link, through Carol.' in html and 'You’re in it once Alice agrees' in html and 'Withdraw' in html
+    assert 'Asked Alice to link, through Carol.' in html and 'You join when Alice agrees' in html and 'Withdraw' in html
     with client.application.app_context():
         assert database.get_db().execute('SELECT joined FROM Challenge').fetchone()[0] == 0
 
@@ -1024,8 +1024,8 @@ def test_the_request_and_the_switch_on_the_starters_pages(client):      # noqa: 
                   ['b' * 24, feed_tokens.share_code('https://dana.example', 'hwf_x'), 'https://dana.example', 'a' * 24])
         d.commit()
     html = _get(client)
-    assert '<b>Dana</b>, invited by Carol, would like to join your challenge <b>Hills</b>' in html and 'https://dana.example' in html
-    assert 'said yes, waiting for you to link' in html
+    assert '<b>Dana</b>, invited by Carol, wants to join your challenge <b>Hills</b>' in html and 'https://dana.example' in html
+    assert 'said yes, waits for you to link' in html
     assert 'name="friendsInvite" value="1" checked' in _get(client, '/challenges/1/edit')
     assert 'name="friendsInvite" value="1">' in html                                    # the start form: off
     assert 'name="friendsInvite" value="1">' in _get(client, '/challenges/new?kind=segments')

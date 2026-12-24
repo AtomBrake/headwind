@@ -21,7 +21,7 @@
     <label>Sport<select name="sport">{% for k, label in groups.items() %}<option value="{{ k }}"{{ ' selected' if k == edit.sport }}>{{ group_icons[k] }} {{ label }}</option>{% endfor %}</select></label>
     <label>First day<input type="date" name="startDate" value="{{ edit.start }}" required></label>
     <label>Last day<input type="date" name="endDate" value="{{ edit.end }}" required></label>
-    <label><span>Target (<span data-unit-for="chMetric">{{ units_of[edit.metric] }}</span>, optional)</span><input type="number" name="target" min="0" step="any" value="{{ edit.target }}"><span class="hint">Blank: the most wins. Otherwise the race is to the target.</span></label>
+    <label><span>Target (<span data-unit-for="chMetric">{{ units_of[edit.metric] }}</span>, optional)</span><input type="number" name="target" min="0" step="any" value="{{ edit.target }}"><span class="hint">Blank: the largest total wins. With a target, the first to reach it wins.</span></label>
     {% if (invitable or edit.friends_invite) and not edit.suggest %}
     <fieldset class="wide">
       <legend>Invite</legend>
@@ -30,14 +30,14 @@
         <label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if t.id in edit.invited }}{{ ' disabled' if joined }}>
           {%- if joined %}<input type="hidden" name="tokens" value="{{ t.id }}">{% endif %} {{ t.name }}{% if joined %} <span class="hint">· in it</span>{% endif %}</label>
       {% endfor %}</div>
-      <p class="hint">Someone who has joined stays in it. A friend you untick who hasn’t joined loses the invitation with their next sync.</p>
+      <p class="hint">A friend who joined stays in it. If you clear a friend who did not join, the invitation goes away with their next sync.</p>
       {{ friends_switch(edit.friends_invite) }}
     </fieldset>
     {% endif %}
     <div class="wide form-actions">
       <button class="btn btn-primary" type="submit">{{ 'Send the suggestion' if edit.suggest else 'Save' }}</button>
       <a class="btn btn-secondary" href="{{ url_for('challenges.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Cancel</a>
-      {% if not edit.suggest %}<span class="hint">The friends in it get your changes within seconds, or with their next timed sync.</span>{% endif %}
+      {% if not edit.suggest %}<span class="hint">The friends in it get your changes in some seconds, or with their next timed sync.</span>{% endif %}
     </div>
   </form>
 </div>

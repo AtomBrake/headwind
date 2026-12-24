@@ -322,7 +322,7 @@ def test_a_bunch_is_restored_together(app_client):
     page = c.get('/import/deleted').get_data(as_text=True)
     assert 'Restoring: <span data-progress>starting' in page and 'Restore all 2' not in page and '>Restore</button>' not in page
     assert c.get('/import/deleted/restoring').get_json() == {'state': 'running', 'progress': 'starting'}
-    assert 'Headwind already restores a different group' in c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1']}, follow_redirects=True).get_data(as_text=True)
+    assert 'A restore of a different group is already in progress' in c.post('/import/deleted/batch/restore', data={'ids': ['garmin_1']}, follow_redirects=True).get_data(as_text=True)
     jobs.run_queued(a)
     with a.app_context():
         db = database.get_db()

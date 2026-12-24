@@ -117,7 +117,7 @@ def save_route():
     data = request.get_json(force=True)
     waypoints = data.get('waypoints') or []
     if len(waypoints) < 2:
-        return jsonify({'error': 'Need at least 2 waypoints'}), 400
+        return jsonify({'error': 'A route needs a minimum of 2 waypoints'}), 400
     try:
         waypoints = [{'lat': float(w['lat']), 'lng': float(w['lng'])} for w in waypoints]
     except (TypeError, ValueError, KeyError):
@@ -192,7 +192,7 @@ def export_current():
     name = (data.get('name') or 'Route').strip()[:100]
     waypoints = data.get('waypoints') or []
     if len(waypoints) < 2:
-        return jsonify({'error': 'Need at least 2 waypoints'}), 400
+        return jsonify({'error': 'A route needs a minimum of 2 waypoints'}), 400
     elevations = _fetch_elevation_m(waypoints)
     return _gpx_response(name, _build_gpx(name, waypoints, elevations))
 

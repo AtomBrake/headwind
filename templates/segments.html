@@ -33,7 +33,7 @@
 {% endblock %}
 
 {% block topbar_actions %}
-  <a class="btn btn-secondary" href="{{ url_for('segments.file_page') }}" title="Send your segments to someone as a file, or add the ones in theirs">Export or import</a>
+  <a class="btn btn-secondary" href="{{ url_for('segments.file_page') }}" title="Send your segments to a person as a file, or add segments from a file">Export or import</a>
   <button class="btn btn-secondary" id="scanBtn" data-click="scanAll()">Rescan<span class="wide-only"> all activities</span></button>
 {% endblock %}
 
@@ -45,7 +45,7 @@
   {% endfor %}
   {% if only_links %}
   <span style="flex:1;"></span>
-  <span style="display:flex;gap:.35rem;align-items:center;" title="Bike and e-bike rides share the ride segments; each keeps its own PRs">
+  <span style="display:flex;gap:.35rem;align-items:center;" title="Bike and e-bike rides share the ride segments, but each has its own PRs">
     {% for o in only_links %}
     <a href="{{ o.href }}" class="btn btn-secondary btn-sm{{ ' active' if o.active }}">{{ o.icon }} {{ o.label }}</a>
     {% endfor %}
@@ -62,20 +62,20 @@
     to mark a start and end point on your route. Walks, runs and hikes share these segments: one leaderboard, one PR.
     {% elif sport != 'ride' %}Open one of your {{ family_sports }} that has a map, then click <strong>Create Segment</strong>
     to mark a start and end point on your route. {{ family_sports[0] | upper }}{{ family_sports[1:] }} share these segments: one leaderboard, one PR.
-    {% if sport == 'snow' %}On a ski day counted as an uplift day, an effort partly on a lift doesn't count.{% endif %}
+    {% if sport == 'snow' %}On a ski day that counts as an uplift day, an effort that is partly on a lift does not count.{% endif %}
     {% else %}Open any ride that has a map, then click <strong>Create Segment</strong>
-    to mark a start and end point on your route. Bike and e-bike rides share these segments, each with its own PRs, and the leaderboards show either or both.
-    A ride counts as an e-bike ride when Strava or Garmin says so, or when it was ridden on a bike of kind E-bike (Gear). Indoor rides, walks and runs are not matched.
-    Other sports with a map have segments of their own: swims, paddles, wind sports, snow and skates.{% endif %}
+    to mark a start and end point on your route. Bike and e-bike rides share these segments, but each has its own PRs. The leaderboards show one type or the two together.
+    A ride counts as an e-bike ride if Strava or Garmin gives that type, or if its bike has the type E-bike (Gear). Headwind does not match indoor rides, walks and runs.
+    Other sports with a map have their own segments: swims, paddles, wind sports, snow and skates.{% endif %}
   </p>
-  <p>Has someone sent you a file of theirs? <a href="{{ url_for('segments.file_page') }}#import">Import it</a>.</p>
+  <p>Do you have a segment file from a different person? <a href="{{ url_for('segments.file_page') }}#import">Import it</a>.</p>
 </div>
 {% else %}
 <script type="application/json" id="segmentsData">{{ page | tojson }}</script>
 <div class="card">
   <div id="segmentsMap" role="region" aria-label="Map of the segments in the table"></div>
   <div class="segs-map-foot hint">
-    <span>Every segment in the table below. Click a line to open its segment; zoom and drag the map, and the table lists the ones in view.
+    <span>The map shows each segment in the table below. Click a line to open its segment. When you zoom or drag the map, the table lists the segments in view.
       {% if whose_boxes %}<span class="seg-key" style="border-color:var(--accent);"></span>Yours
       <span class="seg-key" style="border-color:var(--info);"></span>Only a friend’s{% endif %}</span>
     <a href="#" data-click="fitShown(true)">Fit the map to them all</a>
@@ -98,7 +98,7 @@
     <button type="button" class="btn btn-secondary btn-sm" id="fClear" data-click="clearFilters()" hidden>Clear</button>
     <span class="hint count" id="fCount" aria-live="polite"></span>
   </div>
-  <p class="hint" id="fNone" style="padding:1rem;" hidden>No segments here: zoom out or move the map, or change the filters.</p>
+  <p class="hint" id="fNone" style="padding:1rem;" hidden>No segments here. Zoom out or move the map, or change the filters.</p>
   <div class="table-wrap">
   <table class="table flush sortable" id="segmentsTable">
     <thead>
@@ -130,7 +130,7 @@
             <form method="POST" action="{{ url_for('segments.keep', sid=s.id) }}" style="display:inline;">
               <input type="hidden" name="next" value="{{ request.full_path }}">
               <button class="btn btn-secondary btn-sm" style="margin-left:0.3rem;padding:0.05rem 0.45rem;font-size:0.7rem;vertical-align:middle;"
-                      title="Add it to your segments: it stays if they go, can be renamed and goes to your friends">+ Mine</button>
+                      title="Add it to your segments. You then keep it if they leave, you can rename it, and it goes to your friends">+ Mine</button>
             </form>
             {% endif %}
           </div>

@@ -171,8 +171,8 @@ def test_the_picker_offers_saved_routes_and_says_where_names_go(client):
     assert [r['name'] for r in data['routes']] == ['Lakes loop']                        # one with a single point can't be near anything
     line = data['routes'][0]['line']
     assert len(line) <= segment_race.MAP_POINTS and line[0] == [54.6, -3.13] and line[-1] == [54.899, -3.13]
-    assert data['lookup'] is True and 'OpenStreetMap’s Nominatim, which sees what you type' in page and '>Find</button>' in page
+    assert data['lookup'] is True and 'Headwind sends the text of a place name to the Nominatim of OpenStreetMap' in ' '.join(page.split()) and '>Find</button>' in page
 
     in_app(client, lambda d: d.execute("UPDATE Settings SET placeSearch='off' WHERE id=1"))
     page, data = picker(client)
-    assert data['lookup'] is False and 'Place names aren’t looked up' in page and '>Find</button>' not in page
+    assert data['lookup'] is False and 'Place names are off' in page and '>Find</button>' not in page

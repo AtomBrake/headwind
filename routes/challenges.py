@@ -176,7 +176,7 @@ def edit(cid):
         error = challenges.edit_challenge(get_db(), cid, rid, request.form)
         if error:
             return redirect(url_for('challenges.edit', cid=cid, **_picked_args(rid), error=error))
-        return _back(rid, notice='Saved. Your friends get the changes within seconds, or with their next timed sync.')
+        return _back(rid, notice='Saved. Your friends get the changes in some seconds, or with their next timed sync.')
     _, active_rider, rid = _riders(request.args)
     db = get_db()
     row = db.execute('SELECT * FROM Challenge WHERE id=? AND mine=1 AND riderId IS ?', [cid, rid]).fetchone()
@@ -216,8 +216,8 @@ def suggest(cid):
     if row is None:
         abort(404)
     if not suggestions.can_suggest(db, row):
-        return _back(rid, error=request.args.get('error') or 'Only someone in a friend’s challenge can suggest a change to it, while the friend who started '
-                                                             'it is in it too.')
+        return _back(rid, error=request.args.get('error') or 'You can suggest a change only to the challenge of a friend, while you and the friend who started '
+                                                             'it are in it.')
     return _edit_page(db, active_rider, rid, row, suggest=True)
 
 
@@ -230,10 +230,10 @@ def answer_suggestion(sid, action):
         return _back(rid, notice='Withdrawn.')
     if action == 'accept':
         error, who = suggestions.accept(db, sid, rid, request.form.get('seen'))
-        return _back(rid, error, None if error else f'Changed, as {who} suggested. Everyone in it gets it within seconds, or with their next timed sync.')
+        return _back(rid, error, None if error else f'Changed, as {who} suggested. All people in it get the change in some seconds, or with their next timed sync.')
     if action == 'decline':
         error, who = suggestions.decline(db, sid, rid)
-        return _back(rid, error, None if error else f'Turned down. {who} is told within seconds, or with their next timed sync.')
+        return _back(rid, error, None if error else f'Turned down. {who} gets a message in some seconds, or with their next timed sync.')
     abort(404)
 
 
@@ -377,7 +377,7 @@ def ask_link(cid):
     ref = request.form.get('ref') or ''
     name = query_db('SELECT name FROM ChallengePerson WHERE challengeId=? AND ref=?', [cid, ref], one=True)
     err = connect.ask(db, cid, ref, share_url())
-    return _back(rid, err, None if err else f"Asked {name['name']}. They'll see it within seconds, or after their Headwind's next timed sync.")
+    return _back(rid, err, None if err else f"Asked {name['name']}. They will see it in some seconds, or after the next timed sync of their Headwind.")
 
 
 @bp.route('/challenges/link/<int:req_id>/withdraw', methods=['POST'])

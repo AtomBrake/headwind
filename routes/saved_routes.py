@@ -116,14 +116,14 @@ def send_garmin(route_id):
     if not row:
         return jsonify(error='No such route'), 404
     if row['source'] == 'garmin':
-        return jsonify(error='This route came from Garmin, so it is a course there already'), 400
+        return jsonify(error='This route came from Garmin, thus it is already a course there'), 400
     try:
         res = garmin_courses.send(db, _client(), route_id)
     except SignInNeeded as e:
         return jsonify(error=str(e)), 400
     except Exception as e:
         log.warning('Send to Garmin: route %s could not be sent (%s)', route_id, e)
-        return jsonify(error=f'Could not send it to Garmin: {e}'), 502
+        return jsonify(error=f'Headwind could not send it to Garmin: {e}'), 502
     sent = db.execute('SELECT garminSentAt FROM PlannedRoute WHERE id=?', [route_id]).fetchone()[0]
     return jsonify(**res, url=COURSE_URL.format(res['courseId']), sentAt=current_app.jinja_env.filters['fmt_when'](sent))
 
@@ -165,7 +165,7 @@ def update(route_id):
     if 'name' in data and planned_routes.rename(db, route_id, data['name']) is None:
         return jsonify(error='A route needs a name'), 400
     if 'sportType' in data and not planned_routes.set_sport(db, route_id, data['sportType']):
-        return jsonify(error='Not a sport Headwind knows'), 400
+        return jsonify(error='Headwind does not know this sport'), 400
     db.commit()
     row = db.execute('SELECT name, sportType FROM PlannedRoute WHERE id=?', [route_id]).fetchone()
     return jsonify(name=row['name'], sportType=row['sportType'])
@@ -182,19 +182,19 @@ def import_strava():
         if rider is not None:
             from services import strava_export
             if not any(k['riderId'] == rider for k in _kept_exports()):
-                return jsonify(error='That export is no longer kept'), 404
+                return jsonify(error='Headwind no longer has that export'), 404
             zf = zipfile.ZipFile(strava_export.path_for(current_app.config['DATABASE'], rider))
         else:
             f = request.files.get('zipfile')
             if not f or not f.filename:
-                return jsonify(error='Choose your Strava export, the .zip Strava emailed you'), 400
+                return jsonify(error='Select your Strava export, which is the .zip from the email of Strava'), 400
             zf = zipfile.ZipFile(f.stream)
             rider = whose.rider_id()
         with zf:
             check_zip(zf)
             names = set(zf.namelist())
             if 'routes.csv' not in names:
-                return jsonify(error="That zip isn't a Strava export with routes in it: it has no routes.csv"), 400
+                return jsonify(error="That zip is not a Strava export with routes, because it has no routes.csv"), 400
             res = planned_routes.import_strava(db, zf, names, rider)
     except zipfile.BadZipFile:
         return jsonify(error='Not a zip file'), 400
@@ -231,7 +231,7 @@ def import_garmin():
         return jsonify(error='Connect Garmin in Settings first'), 400
     ids = (request.get_json(silent=True) or {}).get('ids')
     if not isinstance(ids, list) or not ids or not all(isinstance(i, (str, int)) and not isinstance(i, bool) for i in ids):
-        return jsonify(error='Choose the courses to bring in'), 400
+        return jsonify(error='Select the courses to import'), 400
     db = get_db()
     job = jobs.enqueue(db, GARMIN_JOB, {'rider': whose.rider_id(), 'ids': [str(i) for i in ids]})
     if job is None:

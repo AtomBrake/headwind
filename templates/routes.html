@@ -47,7 +47,7 @@
   <button class="btn btn-primary" data-click="chooseGpxFiles()">Import GPX</button>
   <button class="btn btn-secondary" data-click="toggleHidden('stravaPanel')">From Strava</button>
   {% if garmin_on %}
-  <button class="btn btn-secondary" id="garminBtn" data-click="openGarmin()" title="Choose courses from Garmin Connect to bring in">From Garmin</button>
+  <button class="btn btn-secondary" id="garminBtn" data-click="openGarmin()" title="Select courses from Garmin Connect to import">From Garmin</button>
   {% endif %}
   <input type="file" id="gpxFiles" accept=".gpx,application/gpx+xml" multiple hidden data-change="importGPX(this)">
 {% endblock %}
@@ -56,25 +56,25 @@
 
 <div class="card" id="stravaPanel" hidden>
   <div class="card-title">Routes from Strava</div>
-  <p class="hint">The routes you made on Strava come in your Strava export: on strava.com, Settings › My Account › Download or delete your
-    account › Request your archive. Routes you starred from other people aren't in it: open one on Strava, choose Export GPX, then use
-    <strong>Import GPX</strong> here.</p>
+  <p class="hint">The routes that you made on Strava are in your Strava export. On strava.com: Settings › My Account › Download or delete your
+    account › Request your archive. The export does not have the routes of other people that you starred. To get one, open it on Strava,
+    select Export GPX, then use <strong>Import GPX</strong> here.</p>
   {% for k in kept %}
   <p><button class="btn btn-secondary" data-click="importStrava({{ k.riderId }}, this)">Read the routes in the export imported {{ k.keptAt | fmt_when }}</button></p>
   {% endfor %}
   <div class="form-group">
     <label for="stravaZip">{{ 'Or upload' if kept else 'Upload' }} your Strava export</label>
     <input type="file" id="stravaZip" accept=".zip,application/zip" data-change="importStravaZip(this)">
-    <p class="hint">Only its routes are read: to bring in its activities as well, use the Import page.</p>
+    <p class="hint">Headwind reads only the routes from it. To import its activities too, use the Import page.</p>
   </div>
 </div>
 
 {% if garmin_on %}
 <div class="card" id="garminPanel" hidden>
   <div class="card-title">Courses on Garmin Connect</div>
-  <p class="hint" id="garminLoading">Asking Garmin for your courses…</p>
+  <p class="hint" id="garminLoading">Headwind gets the list of your courses from Garmin…</p>
   <div id="garminChoose" hidden>
-    <p class="hint">Tick the courses to bring in as routes. The ones already here can't be chosen again.</p>
+    <p class="hint">Select the courses to import as routes. You cannot select the ones that are already here.</p>
     <div class="garmin-tools">
       <input type="search" id="garminFilter" placeholder="Find a course" aria-label="Find a course" data-input="filterGarmin()">
       <button type="button" class="btn btn-secondary btn-sm" data-click="pickGarmin(true)">Select all shown</button>
@@ -110,9 +110,9 @@
 <div class="card empty-state">
   <div class="empty-icon">🗺️</div>
   <h3>No routes yet</h3>
-  <p>Import GPX files, read the routes from your Strava export{% if garmin_on %} or bring in your Garmin Connect courses{% endif %}.
-    To keep the way you went on an activity, open it and choose <strong>Save as route</strong> from its <strong>⋯</strong> menu.
-    {% if not garmin_on %}Connect Garmin in Settings to bring in your Garmin Connect courses as well.{% endif %}</p>
+  <p>Import GPX files, read the routes from your Strava export{% if garmin_on %} or import your Garmin Connect courses{% endif %}. To make a
+    route from an activity, open the activity and select <strong>Save as route</strong> in its <strong>⋯</strong> menu. {% if not garmin_on
+    %}To import your Garmin Connect courses too, connect Garmin in Settings.{% endif %}</p>
   <button class="btn btn-primary" data-click="chooseGpxFiles()">Import GPX</button>
 </div>
 {% else %}
@@ -120,12 +120,12 @@
 <div class="card">
   <div id="routesMap" role="region" aria-label="Map of every route shown in the table"></div>
   <div class="routes-map-foot hint">
-    <span>Every route in the table below, drawn together: where they overlap the lines grow brighter. Click a line to open its route.</span>
+    <span>The map shows each route in the table below. Where routes are on top of each other, the lines are brighter. Click a line to open its route.</span>
     <a href="#" data-click="fitShown(true)">Fit the map to them all</a>
   </div>
 </div>
 
-<p class="hint">Open an activity and choose <strong>Save as route</strong> from its <strong>⋯</strong> menu to keep the way you went.</p>
+<p class="hint">To make a route from an activity, open the activity and select <strong>Save as route</strong> in its <strong>⋯</strong> menu.</p>
 
 <div class="card" style="padding:0; overflow:hidden;">
   <div class="route-filters" id="routeFilters">
@@ -159,7 +159,7 @@
         <th data-col="sport">Sport</th>
         <th class="num" data-col="dist" data-first="desc">Distance</th>
         <th class="num" data-col="climb" data-first="desc">Climb</th>
-        <th data-col="done" title="How many times you've followed the route, and when last">Done</th>
+        <th data-col="done" title="How many times you followed the route, and the last date">Done</th>
         <th data-col="from" class="wide-only">From</th>
         <th data-col="added" data-first="desc" aria-sort="descending" class="wide-only">Added</th>
         <th></th>

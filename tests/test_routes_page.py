@@ -29,7 +29,7 @@ def zip_bytes(z):
 def test_the_page_is_in_the_sidebar_and_says_how_to_get_routes_when_there_are_none(client):
     page = client.get('/routes/').get_data(as_text=True)
     assert 'No routes yet' in page and 'Save as route' in page and 'href="/routes/"' in page
-    assert 'From Garmin' not in page and 'Connect Garmin in Settings' in page      # not connected here
+    assert 'From Garmin' not in page and 'connect Garmin in Settings' in page      # not connected here
     assert 'id="routesMap"' not in page
 
 

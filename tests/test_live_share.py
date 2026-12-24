@@ -82,7 +82,7 @@ def test_a_link_shows_the_track_and_figures_to_anyone(phone):
     page = anyone.get('/live/' + token_of(share['url']))
     assert page.status_code == 200 and page.headers['Cache-Control'] == 'no-store' and 'noindex' in page.headers['X-Robots-Tag']
     html = page.get_data(as_text=True)
-    assert 'Anyone with this link can see this page' in html and 'Tom' in html and 'Baker' not in html
+    assert 'Each person with this link can see this page' in html and 'Tom' in html and 'Baker' not in html
     d = anyone.get('/live/' + token_of(share['url']) + '/data').get_json()
     assert d['status'] == 'live' and d['name'] == 'Tom' and d['sport'] == 'Ride'
     assert d['distance'] == '0.5 mi' and d['time'] == '2:20' and d['battery'] == 80
@@ -739,7 +739,7 @@ def test_a_route_not_shown_still_gives_the_distance_to_go_and_finish(phone):
         post(phone, reading(i))
     anyone = phone.app_.test_client()
     html = anyone.get('/live/' + token_of(share['url'])).get_data(as_text=True)
-    assert 'Done along the route' in html and 'the route they' not in html
+    assert 'Done along the route' in html and 'the route that they' not in html
     d = anyone.get('/live/' + token_of(share['url']) + '/data').get_json()
     assert d['hasRoute'] and d['route'] is None and d['routeShown'] is False
     assert d['routeDone'] and d['routeLeft'] and d['eta']

@@ -701,10 +701,10 @@ def test_racing_a_segment_from_its_page(client):
 
     page = client.get(f'/challenges/{cid}').get_data(as_text=True)
     assert 'id="raceMap"' in page and 'id="raceData"' in page and '/static/js/challenge_race.js' in page
-    assert '>Hill</a>' in page and 'href="/activities/r1"' in page and 'since you last looked' not in page and '>New<' not in page
+    assert '>Hill</a>' in page and 'href="/activities/r1"' in page and 'after your last visit' not in page and '>New<' not in page
     in_app(client, lambda d: add_ride(d, 'r2', today, up(9)))
     page = client.get(f'/challenges/{cid}').get_data(as_text=True)
-    assert '1 new since you last looked' in page and '>New<' in page and 'href="/activities/r2"' in page
+    assert '1 new after your last visit' in page and '>New<' in page and 'href="/activities/r2"' in page
     assert '>New<' not in client.get(f'/challenges/{cid}').get_data(as_text=True)
 
     assert f'the race <a href="/challenges/{cid}">Race: Hill</a>' in client.get(f'/segments/{hill}').get_data(as_text=True)
@@ -723,7 +723,7 @@ def test_a_race_of_all_rides_on_its_page(client):
     assert 'Fastest on 1 segment (all rides)' in client.get('/challenges').get_data(as_text=True)
     cid = in_app(client, lambda d: d.execute('SELECT id FROM Challenge').fetchone()[0])
     page = client.get(f'/challenges/{cid}').get_data(as_text=True)
-    assert "Every ride's efforts between the first and last day count" in page
+    assert "The efforts of all rides from the first day to the last day count" in page
     assert '<span title="E-bike">⚡</span> <a href="/activities/zoom">' in page
 
 
@@ -744,7 +744,7 @@ def test_a_bad_race_form_says_why(client):
     r = client.post('/challenges', data={'metric': 'segments', 'segClass': 'bike', 'segments': [str(hill)], 'startDate': '2026-10-01',
                                          'endDate': '2026-10-31'}, follow_redirects=True)
     assert 'privacy zones' in r.get_data(as_text=True)
-    assert 'can’t be raced' in client.get(f'/challenges?segment={hill}', follow_redirects=True).get_data(as_text=True)
+    assert 'You cannot race one of the segments' in client.get(f'/challenges?segment={hill}', follow_redirects=True).get_data(as_text=True)
 
 
 def test_changing_a_race_on_its_page(client):
@@ -826,7 +826,7 @@ def test_the_picker_keeps_the_order_and_the_class_of_the_segments_it_came_with(c
     page = client.get(f'/challenges/new?kind=segments&segment={trail}').get_data(as_text=True)
     assert 'value="foot" data-family="foot"' in page and 'value="foot" data-family="foot" data-hint="Runs, walks and hikes." selected' in page
     page = client.get('/challenges/new?kind=segments&segment=999').get_data(as_text=True)
-    assert 'can’t be raced' in page
+    assert 'You cannot race one of the segments' in page
     assert 'value="snow"' not in page and 'value="paddle"' not in page               # a family past ride and foot once it has segments
     piste = in_app(client, lambda d: add_segment(d, 'Red run', family='snow', x=13000))
     page = client.get(f'/challenges/new?kind=segments&segment={piste}').get_data(as_text=True)

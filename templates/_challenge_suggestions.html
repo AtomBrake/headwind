@@ -19,8 +19,8 @@
 <div class="card suggestion">
   <div class="goal-head"><span class="goal-title">✏️ {{ s.from }} suggests a change to {{ s.challenge }}</span></div>
   {{ changes(s.changes) }}
-  {% if s.error %}<p class="hint">It can’t be accepted as the challenge is now: {{ s.error }} You can change the challenge yourself with <a href="{{ url_for('challenges.edit', cid=s.challengeId, rider=rid) }}">Edit</a>, or turn the suggestion down.</p>
-  {% else %}<p class="hint">Accepting changes only this, and everyone in the challenge gets it.</p>{% endif %}
+  {% if s.error %}<p class="hint">You cannot accept it because of the current state of the challenge: {{ s.error }} You can change the challenge yourself with <a href="{{ url_for('challenges.edit', cid=s.challengeId, rider=rid) }}">Edit</a>, or turn the suggestion down.</p>
+  {% else %}<p class="hint">If you accept, only this changes, and all people in the challenge get the change.</p>{% endif %}
   <div class="form-actions">
     {% if not s.error %}
     <form method="POST" action="{{ url_for('challenges.answer_suggestion', sid=s.id, action='accept') }}">
@@ -41,12 +41,12 @@
 {% if s %}
 <div class="my-suggestion">
   <div>
-    {%- if s.status == 'accepted' %}<span class="chip ok">Accepted</span> {{ s.to }} accepted the change you suggested:
-    {%- elif s.status == 'made' %}<span class="chip ok">Made</span> {{ s.to }} made the change you suggested:
-    {%- elif s.status == 'declined' %}<span class="chip">Turned down</span> {{ s.to }} turned down the change you suggested:
-    {%- elif s.status == 'gone' %}<span class="chip">No answer</span> {% if s.starter_in %}{{ s.to }}’s Headwind no longer has the change you suggested. You can suggest it again:{% else %}{{ s.to }} is no longer in this challenge, so nobody can answer the change you suggested:{% endif %}
-    {%- elif s.status == 'unsent' %}<span class="chip soon">Not there yet</span> {{ s.to }}’s Headwind couldn’t be reached. The change you suggested gets there with its next sync of you:
-    {%- else %}<span class="chip accent">Waiting</span> The change you suggested, for {{ s.to }} to accept or turn down:
+    {%- if s.status == 'accepted' %}<span class="chip ok">Accepted</span> {{ s.to }} accepted the change that you suggested:
+    {%- elif s.status == 'made' %}<span class="chip ok">Made</span> {{ s.to }} made the change that you suggested:
+    {%- elif s.status == 'declined' %}<span class="chip">Turned down</span> {{ s.to }} turned down the change that you suggested:
+    {%- elif s.status == 'gone' %}<span class="chip">No answer</span> {% if s.starter_in %}{{ s.to }}’s Headwind no longer has the change that you suggested. You can suggest it again:{% else %}{{ s.to }} is no longer in this challenge, thus no person can answer the change that you suggested:{% endif %}
+    {%- elif s.status == 'unsent' %}<span class="chip soon">Not there yet</span> There was no connection to the Headwind of {{ s.to }}. It gets the change that you suggested at its next sync with you:
+    {%- else %}<span class="chip accent">Waiting</span> {{ s.to }} can accept or turn down the change that you suggested:
     {%- endif %}</div>
   {{ changes(s.changes) }}
   {% if s.status in ('open', 'unsent') %}
@@ -65,7 +65,7 @@
 {# On the edit form, when it's a suggestion: what sending it does. #}
 {% macro suggest_note(edit) %}
 {% if edit and edit.suggest %}
-<div class="flash">{{ edit.to }} started this challenge, so only they can change it. Change what you’d like here and send it to them: nothing changes unless they accept it.
-  {%- if edit.pending %} You have a suggestion waiting already, and sending this one replaces it.{% endif %}</div>
+<div class="flash">{{ edit.to }} started this challenge, thus only they can change it. Make your changes here and send them to {{ edit.to }}. Nothing changes unless they accept.
+  {%- if edit.pending %} One of your suggestions already waits. If you send this one, it replaces that suggestion.{% endif %}</div>
 {% endif %}
 {% endmacro %}

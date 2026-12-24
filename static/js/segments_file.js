@@ -12,16 +12,16 @@
   followJob(box.dataset.job, function () {}, function (state, error) {
     if (state === 'done') {
       at(100);
-      text.textContent = '✓ Matched your activities' + (found ? ': ' + found : '') + '.';
+      text.textContent = '✓ Comparison with your activities complete' + (found ? ': ' + found : '') + '.';
     } else {
-      text.textContent = state === 'lost' ? 'Lost touch with Headwind: the matching carries on, and Tasks shows how it went.'
-                                          : 'The matching stopped: ' + error + '. Rescan all activities, on the Segments page, does it again.';
+      text.textContent = state === 'lost' ? 'The connection to Headwind stopped, but the comparison continues. Settings → Status and logs shows the result.'
+                                          : 'The comparison stopped: ' + error + '. To do it again, use Rescan all activities on the Segments page.';
     }
   }, function (p) {
     if (p.text) found = p.text;
     else if (p.total) {
       at(Math.round(100 * p.done / p.total));
-      text.textContent = 'Matching your activities: ' + p.done.toLocaleString() + ' of the ' + p.total.toLocaleString() + ' near enough. You can leave this page.';
+      text.textContent = 'Compared: ' + p.done.toLocaleString() + ' of the ' + p.total.toLocaleString() + ' activities that are near. You can leave this page.';
     }
   });
 })();

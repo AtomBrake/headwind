@@ -36,9 +36,9 @@ Use these words:
 
 ## Confirmations
 
-Each `confirm()` names the thing. Then it says what goes with it and what stays. If you cannot undo the action, it ends with "This cannot be undone.":
+Each `confirm()` names the thing. Then it says what goes with it and what stays. If you cannot undo the action, it ends with "You cannot undo this.":
 
-> Delete Stumpjumper, its parts and its service log? Its rides stay, but will have no bike. This cannot be undone.
+> Delete Stumpjumper, its parts and its service log? Its rides stay, but will have no bike. You cannot undo this.
 
 A form asks with `data-confirm="…"` (`static/js/actions.js`). If the user selects Cancel, the form does not submit.
 

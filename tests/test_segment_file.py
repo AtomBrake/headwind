@@ -171,7 +171,7 @@ def test_one_the_import_would_refuse_isnt_exported_and_is_listed(client):
         d.execute('UPDATE Segment SET distanceM=9e5 WHERE id=?', [add_segment(d, 'Odd', x=3000)])
     on(client.application, fill)
     assert names(exported(client)) == ['Good']
-    assert '1 segment can’t be exported' in client.get('/segments/file').get_data(as_text=True)
+    assert 'Headwind cannot export 1 segment' in client.get('/segments/file').get_data(as_text=True)
 
 
 # ── Already here ─────────────────────────────────────────────────
