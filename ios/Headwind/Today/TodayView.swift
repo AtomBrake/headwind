@@ -2,36 +2,46 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(Session.self) private var session
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var today: Today?
-    @State private var error: AppError?
+    @Environment(FoodDiary.self) private var diary
+    @State private var sheet: FoodSheet?
+    /// The entry just deleted, while Undo is offered.
+    @State private var deleted: DiaryRow?
+
+    private enum FoodSheet: Identifiable {
+        case add(Today.Meal)
+        case edit(DiaryRow)
+
+        var id: String {
+            switch self {
+            case .add(let meal): "add-\(meal.key)"
+            case .edit(let row): "edit-\(row.id)"
+            }
+        }
+    }
+
+    /// Food can be logged: the server knows how, and Nutrition is on.
+    private var canLog: Bool { session.info?.canLogFood == true }
 
     var body: some View {
         NavigationStack {
-            Loaded(value: today, error: error, retry: load) { today in
+            Loaded(value: diary.today, error: diary.error, retry: diary.refresh) { today in
                 ScrollView {
                     // Each card goes with its switch in the server's Settings → Features, as on the web. The server leaves out what's off
                     // too (steps, goals and challenges come as null), but sends empty food totals with Nutrition off, so that one is asked.
                     let food = session.isOn(.nutrition)
                     let steps = today.steps.flatMap { session.isOn(.steps) ? $0 : nil }
                     CardColumns {
+                        DiaryNotice()
                         if food {
                             CaloriesCard(today: today)
                             MacrosCard(today: today)
                         }
-                        if food || steps != nil {
-                            HStack(alignment: .top, spacing: 16) {
-                                if food {
-                                    Card(title: "Water") {
-                                        GoalBar(label: "", value: today.waterMl, goal: today.waterGoalMl ?? today.goals?.water,
-                                                unit: " ml", tint: .cyan)
-                                    }
-                                }
-                                if let steps {
-                                    Card(title: "Steps") {
-                                        GoalBar(label: "", value: steps.today, goal: steps.goal, tint: .green)
-                                    }
-                                }
+                        if food {
+                            WaterCard(today: today, canLog: canLog)
+                        }
+                        if let steps {
+                            Card(title: "Steps") {
+                                GoalBar(label: "", value: steps.today, goal: steps.goal, tint: .green)
                             }
                         }
                         if let goals = today.activityGoals, !goals.isEmpty {
@@ -53,7 +63,8 @@ struct TodayView: View {
                             ActivitiesCard(workouts: workouts, units: session.units)
                         }
                         if food {
-                            DiaryCard(entries: today.entries ?? [])
+                            DiaryCard(meals: today.meals ?? [], rows: diary.rows, canLog: canLog, add: { sheet = .add($0) }, edit: { sheet = .edit($0) },
+                                      delete: delete)
                         }
                     }
                     .padding(16)
@@ -65,18 +76,63 @@ struct TodayView: View {
                 .background(Color(.systemGroupedBackground))
                 .refreshable {
                     await session.refreshInfo()
-                    await load()
+                    await diary.refresh()
                 }
             }
             .navigationTitle(title)
+            .toolbar {
+                if canLog, let meals = diary.today?.meals, let meal = meals.first(where: { $0.key == MealGuess.key() }) ?? meals.first {
+                    Button("Add Food", systemImage: "plus") { sheet = .add(meal) }.accessibilityIdentifier("add-food")
+                }
+            }
+            .safeAreaInset(edge: .bottom) { undoBar }
         }
-        .task { await load() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await load() } }
+        .task { await diary.refresh() }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .add(let meal): AddFoodView(meal: meal)
+            case .edit(let row): EditFoodView(row: row)
+            }
+        }
+        .alert("Food diary", isPresented: Binding(get: { diary.problem != nil && sheet == nil }, set: { if !$0 { diary.problem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(diary.problem ?? "")
         }
     }
 
-    private var title: String { today.map { Self.title(for: $0.date) } ?? "Today" }
+    /// Deleted straight away with an Undo, as on the web: a mis-tap shouldn't cost an entry.
+    private func delete(_ row: DiaryRow) {
+        guard let ref = row.ref else { return }
+        diary.delete(ref, name: row.entry.foodName)
+        deleted = row
+    }
+
+    @ViewBuilder private var undoBar: some View {
+        if let deleted {
+            HStack {
+                Text("Deleted \(deleted.entry.foodName)").lineLimit(1)
+                Spacer()
+                Button("Undo") {
+                    diary.log(FoodLogBody(again: deleted.entry, date: diary.day))
+                    self.deleted = nil
+                }
+                .bold()
+                .accessibilityIdentifier("undo-delete")
+            }
+            .font(.subheadline)
+            .padding(14)
+            .background(.regularMaterial, in: .rect(cornerRadius: 14))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .task(id: deleted.id) {
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { self.deleted = nil }
+            }
+        }
+    }
+
+    private var title: String { diary.today.map { Self.title(for: $0.date) } ?? "Today" }
 
     /// Nothing for the cards that don't hang on Nutrition or Steps: with those off the screen would be blank, so it says so instead.
     nonisolated static func isEmpty(_ today: Today) -> Bool {
@@ -95,15 +151,6 @@ struct TodayView: View {
         var style = Date.FormatStyle.dateTime.weekday(.wide).day().month()
         style.timeZone = calendar.timeZone
         return date.formatted(style)
-    }
-
-    private func load() async {
-        do throws(AppError) {
-            today = try await session.load("today")
-            error = nil
-        } catch {
-            self.error = error
-        }
     }
 }
 
@@ -182,58 +229,6 @@ private struct WeightCard: View {
             }
         }
         .contentShape(Rectangle())
-    }
-}
-
-private struct DiaryCard: View {
-    var entries: [FoodEntry]
-
-    /// The server's meal names, in the order the web diary shows them; anything else goes last.
-    private static let order = ["breakfast", "lunch", "dinner", "snacks", "uncategorised"]
-
-    private var meals: [(name: String, items: [FoodEntry])] {
-        let grouped = Dictionary(grouping: entries) { $0.mealType ?? "uncategorised" }
-        return grouped.keys
-            .sorted { (Self.order.firstIndex(of: $0) ?? 99, $0) < (Self.order.firstIndex(of: $1) ?? 99, $1) }
-            .map { ($0, grouped[$0]!) }
-    }
-
-    var body: some View {
-        Card(title: "Food diary") {
-            if entries.isEmpty {
-                Text("Nothing logged yet today.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(meals, id: \.name) { meal in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(meal.name == "uncategorised" ? "Other" : meal.name.capitalized)
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text("\(Units.whole(meal.items.reduce(0) { $0 + ($1.calories ?? 0) })) kcal")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    ForEach(meal.items) { item in
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.foodName)
-                                if let brand = item.brand, !brand.isEmpty {
-                                    Text(brand).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            Text(Units.whole(item.calories))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.callout)
-                    }
-                }
-                if meal.name != meals.last?.name { Divider() }
-            }
-        }
     }
 }
 

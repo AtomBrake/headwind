@@ -6,7 +6,7 @@
                             and features_off: what's turned off in Settings → Features (services/features.py), e.g. ["nutrition"]
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json); with Nutrition on, meals ([{key,
-                            label}], the diary's, in its order) and last_water_id, the entry Undo takes away (api 16)
+                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 16)
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
@@ -134,7 +134,7 @@ def ping():
     # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
     # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
     # 15: POST /activities/known takes no_track, and an upload with a track adds it to the activity its client_id was stored as without one.
-    # 16: food logging: /today's meals and last_water_id, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
+    # 16: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
     return jsonify({'ok': True, 'api': 16,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
@@ -217,6 +217,7 @@ def today():
     day = nu.day_log(d).get_json() if food else {}
     recent = nu.recent_foods().get_json() if food else []
     favs = nu.list_favourites().get_json() if food else []
+    water = query_db('SELECT id, ml FROM HydrationLog WHERE id=?', [day['last_water_id']], one=True) if day.get('last_water_id') else None
     g = query_db('SELECT steps FROM GarminDaily WHERE date=?', [d], one=True)
     goal = (query_db('SELECT stepGoal FROM Settings WHERE id=1', one=True) or {'stepGoal': None})['stepGoal'] or 8000
     eaten = {k: round(sum((e.get(k) or 0) for e in day.get('entries', [])), 1) for k in ('calories', 'protein', 'carbs', 'fat', 'fibre', 'satFat', 'salt')}
@@ -228,7 +229,8 @@ def today():
         'remaining': {'calories': round((goals.get('cal') or 0) - eaten['calories']) if goals.get('cal') else None,
                       'protein': round((goals.get('protein') or 0) - eaten['protein']) if goals.get('protein') else None},
         'meals': [{'key': k, 'label': v} for k, v in nu.MEALS.items()] if food else [],     # the diary's meals, in its order
-        'water_ml': day.get('water_ml', 0), 'water_goal_ml': goals.get('water'), 'last_water_id': day.get('last_water_id'),   # the one Undo takes away
+        'water_ml': day.get('water_ml', 0), 'water_goal_ml': goals.get('water'),
+        'last_water': dict(water) if water else None,      # the one Undo takes away
         'burned': day.get('burned'), 'burn_source': day.get('burn_source'),
         'steps': {'today': _best_steps_for(rider['id'], d, g['steps'] if g else None), 'goal': goal} if features.on('steps') else None,
         'weight': day.get('weight') if food else nu._weight_snapshot(rider['id'], d) if features.on('weight') else None,

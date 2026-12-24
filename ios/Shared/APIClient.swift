@@ -55,10 +55,15 @@ struct APIClient: Sendable {
         return try await send(req, as: type)
     }
 
-    /// The bytes at a path, e.g. a photo (GET /api/v1/photos/<name>): the request needs the token, so an AsyncImage can't fetch it.
-    func data(_ path: String) async throws(AppError) -> Data {
-        var req = request(path)
+    /// The bytes at a path, e.g. a photo (GET /api/v1/photos/<name>): the request needs the token, so an AsyncImage can't fetch it. Also any
+    /// other request whose reply the caller reads itself, with `json` its body already encoded (FoodDiary's queue).
+    func data(_ path: String, method: String = "GET", query: [URLQueryItem] = [], json: Data? = nil) async throws(AppError) -> Data {
+        var req = request(path, method: method, query: query)
         req.setValue("*/*", forHTTPHeaderField: "Accept")
+        if let json {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = json
+        }
         let (data, http) = try await perform(req)
         guard (200..<300).contains(http.statusCode) else { throw Self.failure(http.statusCode, data) }
         return data
@@ -93,8 +98,9 @@ struct APIClient: Sendable {
         String(s.unicodeScalars.filter { $0 != "\"" && $0 != "\\" && !CharacterSet.newlines.contains($0) && !CharacterSet.controlCharacters.contains($0) })
     }
 
-    private func request(_ path: String, method: String = "GET", query: [URLQueryItem] = []) -> URLRequest {
-        var url = pairing.server.appending(path: "api/v1/\(path)")
+    /// `path` is under /api/v1/, or from the server's root when it starts with "/": the nutrition endpoints, which take the same token.
+    func request(_ path: String, method: String = "GET", query: [URLQueryItem] = []) -> URLRequest {
+        var url = pairing.server.appending(path: path.hasPrefix("/") ? String(path.dropFirst()) : "api/v1/\(path)")
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url)
         request.httpMethod = method

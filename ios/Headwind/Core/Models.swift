@@ -33,6 +33,9 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/activities/<id>/matched is there (api 8), for an activity's Same route card.
     var hasSameRoute: Bool { (api ?? 0) >= 8 }
 
+    /// The server has what food logging needs (api 16): the meals and last water in /today, and a saved meal that a retry can't log twice.
+    var canLogFood: Bool { (api ?? 0) >= 16 && isOn(.nutrition) }
+
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
@@ -82,11 +85,28 @@ struct Today: Decodable {
     var steps: Steps?
     var weight: WeightSnapshot?
     var entries: [FoodEntry]?
+    /// The diary's meals in its order, and the water entry Undo takes away (api 16).
+    var meals: [Meal]?
+    var lastWater: WaterEntry?
+    /// Foods logged most and latest, whatever the meal, and the Go-Tos: what the add screen has to show before it has loaded its own lists.
+    var recent: [Food]?
+    var favourites: [Food]?
     var workouts: [Workout]?
     /// The rider's weekly, monthly and yearly goals, and the challenges under way with invitations: nil from a server before api 4, or with
     /// the feature off in Settings → Features. (`goals` above is the nutrition goals.)
     var activityGoals: [ActivityGoal]?
     var challenges: [ChallengeStanding]?
+
+    struct Meal: Decodable, Hashable, Identifiable {
+        var key: String
+        var label: String
+        var id: String { key }
+    }
+
+    struct WaterEntry: Decodable, Equatable {
+        var id: Int
+        var ml: Double
+    }
 
     struct Goals: Decodable {
         var cal: Double?
@@ -244,19 +264,6 @@ struct ChallengeStanding: Decodable, Identifiable {
         if leaderIsMe == true { return "You lead" }
         return [leader + " leads", leaderText].compactMap { $0 }.joined(separator: " · ")
     }
-}
-
-struct FoodEntry: Decodable, Identifiable {
-    var id: Int
-    var foodName: String
-    var brand: String?
-    var calories: Double?
-    var protein: Double?
-    var carbs: Double?
-    var fat: Double?
-    var servingG: Double?
-    var quantity: Double?
-    var mealType: String?
 }
 
 struct Workout: Decodable, Identifiable {
