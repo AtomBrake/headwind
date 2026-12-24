@@ -11,9 +11,10 @@ var shownWorlds = [];                  // the worlds drawn now, for the HD expor
 // Starts on the grey map that matches the page, and follows the page when it flips between light and dark (unless on another type)
 var mapTypes = HWMap.attach(map, { page: 'heatmap', base: 'scheme', position: 'topleft' });
 layerGroup.addTo(map);
-var fitNext = true;                    // zoom to the tracks on the next load: the first, and after switching whose activities are shown
+var fitNext = true;                    // zoom to the tracks on the next load: the first, and after a change of the dates, whose activities or Zwift
 var currentFrom = '', currentTo = '';
 var currentCount = 0;
+var loadNumber = 0;                    // the newest load: the answer to an older one is ignored
 
 // Each person keeps one colour in every view (services/whose.people): the owner the accent, everyone else the next data colour along
 var PEOPLE = PAGE.people;
@@ -93,10 +94,12 @@ function loadRange(from, to) {
   document.getElementById('trackCount').textContent = '';
   document.getElementById('exportBtn').disabled = true;
   currentFrom = from; currentTo = to;
+  var thisLoad = ++loadNumber;
 
   fetch('/heatmap/data?' + filterParams().toString())
     .then(r => r.json())
     .then(function(d) {
+      if (thisLoad !== loadNumber) return;
       map.closePopup();
       layerGroup.clearLayers();
       loaded = d;
@@ -127,6 +130,7 @@ function loadRange(from, to) {
       document.getElementById('exportBtn').disabled = d.count === 0;
     })
     .catch(function() {
+      if (thisLoad !== loadNumber) return;
       document.getElementById('loadingMsg').style.display = 'none';
     });
 }
@@ -305,6 +309,7 @@ function applyPreset(btn, preset) {
   document.getElementById('fromDate').value = from;
   document.getElementById('toDate').value   = to;
   setActive(btn);
+  fitNext = true;
   loadRange(from, to);
 }
 
@@ -312,6 +317,7 @@ function applyCustom() {
   var from = document.getElementById('fromDate').value;
   var to   = document.getElementById('toDate').value;
   setActive(null);
+  fitNext = true;
   loadRange(from, to);
 }
 

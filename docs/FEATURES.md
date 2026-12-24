@@ -39,7 +39,7 @@ A Zwift ride or run shows only on the map of its Zwift world. It has no weather,
 <img src="screenshots/ride-detail.jpg" alt="Ride detail" width="900">
 
 ### Heatmap
-The heatmap shows all the places where you did an activity. You can filter it by date range and sport, use any of the map types, and export it in HD (3440×1440).
+The heatmap shows all the places where you did an activity. You can filter it by date range and sport, use any of the map types, and export it in HD (3440×1440). When you change the dates, the map zooms to the activities of that period.
 
 - Each track follows your roads to less than 10 m (5 m in the HD export). It keeps the bends and the roundabouts, but a straight road has only a small number of points. Thus the page stays fast with many years of activities.
 - To see which activity a track is, click or tap the track. The pointer changes to a hand above a track. Then you can open the activity.
