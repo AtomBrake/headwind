@@ -93,9 +93,13 @@ final class PhoneLink: NSObject {
             })
         uploads = URLSession(configuration: .background(withIdentifier: Self.uploadSessionID), delegate: replies, delegateQueue: nil)
         #if DEBUG
-        // WatchRecordRideUITests' server, in place of the pairing the phone would send. Not kept.
+        // WatchRecordRideUITests' server, in place of the pairing the phone would send. Not kept. The link to the phone stays off: a simulator says
+        // the phone has a recording at once, even with the iPhone shut, and the Watch's own upload is cancelled.
         let env = ProcessInfo.processInfo.environment
-        if let server = env["HW_WATCH_SERVER"], let token = env["HW_WATCH_TOKEN"] { pairing = try? PairLink.make(server: server, token: token) }
+        if let server = env["HW_WATCH_SERVER"], let token = env["HW_WATCH_TOKEN"] {
+            pairing = try? PairLink.make(server: server, token: token)
+            return
+        }
         #endif
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self

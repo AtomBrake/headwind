@@ -83,7 +83,7 @@ final class WatchRecordRideUITests: XCTestCase {
     }
 
     /// With no phone in reach, the Watch uploads a ride itself after the 45 s it gives the phone. Needs a server and a token
-    /// (TEST_RUNNER_HW_SERVER, TEST_RUNNER_HW_TOKEN) and the paired iPhone simulator shut.
+    /// (TEST_RUNNER_HW_SERVER, TEST_RUNNER_HW_TOKEN); the app leaves its link to the phone off (PhoneLink.init).
     func testTheWatchUploadsARideItself() throws {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["HW_SERVER"], let token = env["HW_TOKEN"] else { throw XCTSkip("Set TEST_RUNNER_HW_SERVER and TEST_RUNNER_HW_TOKEN.") }
@@ -176,8 +176,8 @@ final class WatchRecordRideUITests: XCTestCase {
                 let controls = labels.map { carousel.descendants(matching: .any).matching(NSPredicate(format: "label == %@", $0)).firstMatch }
                     + [carousel.descendants(matching: .any)["UIA.Health.WatchAuthSheet.ConfigureCell.Button"]]   // the sheet's own, whatever it says
                 if let control = controls.first(where: { $0.exists && $0.isHittable }) { control.tap() }
-            } else if app.buttons["watch-start-ride"].exists && app.buttons["watch-start-ride"].isHittable {
-                app.buttons["watch-start-ride"].tap()
+            } else if start.exists && start.isEnabled && start.isHittable {        // it's disabled while a ride is starting, then goes
+                start.tap()
             }
             Thread.sleep(forTimeInterval: 1)
         }
