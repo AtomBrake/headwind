@@ -1,0 +1,13 @@
+{# The notices bar (services/notices.py): the most urgent notice on one line under the title bar, the rest below it when +3 more is opened.
+   base.html has it on every page; nothing at all with nothing waiting. #}
+{% from '_notice_line.html' import notice_line with context %}
+{% set found = notices_bar() %}
+{% if found %}
+<section class="notices notices-bar notices-{{ found[0].level }}" aria-label="Notices">
+  {{ notice_line(found[0]) }}
+  <details>
+    <summary><span class="more">{% if found | length > 1 %}+{{ found | length - 1 }} more{% else %}More{% endif %}</span><span class="less">Less</span></summary>
+    <div class="notices-rest">{% for n in found[1:] %}{{ notice_line(n) }}{% endfor %}</div>
+  </details>
+</section>
+{% endif %}

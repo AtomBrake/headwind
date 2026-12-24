@@ -163,6 +163,7 @@ INSTANCE = {
     'SignInFail': 'failed sign-ins, by address',
     'StormCheck': 'the named-storm check',
     'UpdateCheck': 'the update check: its last answer, the daily switch and the version put off with Not now',
+    'NoticeDismissed': 'the notices put away with Not now, and how many were waiting then (services/notices.py)',
     'ImportFolder': 'the import folder (HEADWIND_IMPORT_DIR) and who its files are for',
     'ImportFolderFile': "every file the import folder has read, so one it couldn't move isn't imported twice",
     'ElevationRequestDay': 'the per-instance daily terrain lookup request budget (services/elevation.py)',

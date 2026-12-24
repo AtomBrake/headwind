@@ -2214,6 +2214,12 @@ def _step_60(db):
 
 
 def _step_61(db):
+    """NoticeDismissed, the notices put away with Not now (services/notices.py). An older Headwind ignores it."""
+    from services import notices
+    notices.ensure_schema(db)
+
+
+def _step_62(db):
     """News, what has happened (a goal reached, a friend overtaking you, ...), kept for the News page (services/news.py). It starts empty. An
     older Headwind ignores it."""
     from services import news
@@ -2324,6 +2330,7 @@ STEPS = (
     (_step_59, False),
     (_step_60, False),
     (_step_61, False),
+    (_step_62, False),
 )
 LATEST = len(STEPS)
 

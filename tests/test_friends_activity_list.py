@@ -87,9 +87,10 @@ def test_one_friends_dashboard_offers_nothing_to_fix(client):
             sanity.flag(d, aid)
         d.commit()
     page = client.get('/dashboard?rider=2').get_data(as_text=True)
-    assert 'data-kind="looks_wrong"' not in page and 'delete-blips' not in page
+    assert 'id="notices"' not in page and 'delete-blips' not in page
+    assert 'notices-bar' in page and '1 activity looks wrong' in page           # the bar, about yours: not Sam's flagged one too
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'data-kind="looks_wrong"' in page and '1 activity looks wrong' in page
+    assert 'data-key="check:looks_wrong"' in page and 'delete-blips' in page and '1 activity looks wrong' in page
 
 
 def test_one_friends_dashboard_is_named_for_them_without_a_greeting(client):

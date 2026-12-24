@@ -583,7 +583,7 @@ def dashboard():
                                year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
-    gear_due, to_check, blips = [], [], 0
+    gear_due, blips, own = [], 0, {}
     friend_view = friend_rides.is_friend_rider(get_db(), rid)     # the heading names whose dashboard it is, with no greeting: it isn't them looking
     if not friend_view:
         if features.on('maintenance'):                 # the due list is maintenance's
@@ -593,9 +593,13 @@ def dashboard():
                 gear_due = (kit.due_items(get_db(), rid, include_soon=False) + gear.due_items(get_db(), rid, include_soon=False))[:4]   # shoes and the like, then bike parts
             except Exception:
                 gear_due = []
-        from services import checks
-        to_check = checks.counts(get_db(), rid)             # what the checks found waiting for an answer: looks wrong, the sport, ...
-        if any(c['kind'] == 'looks_wrong' for c in to_check):
+        from services import checks, notices, page_facts
+        before = get_db().total_changes
+        checks.refresh(get_db(), rid)                       # the bar never does: the sport's and the gear's counts are brought up to date here
+        if get_db().total_changes != before:
+            page_facts.forget()
+        own['notice_list'] = notices.current()              # in full, in place of the bar
+        if any(n['key'] == 'check:looks_wrong' for n in own['notice_list']):
             from services import sanity
             blips = len(sanity.blip_ids(get_db(), rid))     # "looks wrong"'s line offers to delete them all
 
@@ -610,7 +614,7 @@ def dashboard():
         friend_view=friend_view,
         gear_due=gear_due,
         blips=blips,
-        to_check=to_check,
+        **own,
         rider_goals=rider_goals,
         live_challenges=live_challenges,
         invitations=invitations,
