@@ -79,6 +79,7 @@ struct AddFoodView: View {
     @State private var query = ""
     @State private var search = FoodSearch.none
     @State private var scanning = false
+    @State private var screens = ListScreens()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -107,9 +108,9 @@ struct AddFoodView: View {
                     }
                     switch tab {
                     case .recent: RecentList(meal: meal, add: add)
-                    case .goTos: FoodsList(list: .goTos, title: "Your Go-To foods", source: tab.source, add: add)
-                    case .recipes: SavedMealsList(meal: meal, day: day) { dismiss() }
-                    case .myFoods: FoodsList(list: .myFoods, title: "Foods you've created", source: tab.source, add: add)
+                    case .goTos: FoodsList(screens: screens, list: .goTos, title: "Your Go-To foods", source: tab.source, add: add)
+                    case .recipes: SavedMealsList(screens: screens, meal: meal, day: day) { dismiss() }
+                    case .myFoods: FoodsList(screens: screens, list: .myFoods, title: "Foods you've created", source: tab.source, add: add)
                     }
                 } else {
                     SearchResults(search: search, add: add) { path.append(.manual(name: query)) }
@@ -138,11 +139,12 @@ struct AddFoodView: View {
                     path.append(found)
                 }
             }
+            .modifier(ListScreensShown(screens: screens, meal: meal, day: day))
         }
     }
 
     private func button(_ way: AddFoodWay) -> some View {
-        Button { start(way) } label: { Label(way.label, systemImage: way.icon).frame(maxWidth: .infinity) }
+        Button { start(way) } label: { Label(way.label, systemImage: way.icon).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }
             .accessibilityIdentifier(way.identifier)
     }
 
@@ -248,8 +250,83 @@ private struct RecentList: View {
     }
 }
 
+/// What the Go-Tos, My Foods and saved meals open over the add screen. They're shown from the screen and not from the lists, because SwiftUI gives
+/// each row of a list what its Section is given: two rows presenting the same sheet close it, and the add screen with it.
+@Observable @MainActor
+private final class ListScreens {
+    enum Sheet: Identifiable {
+        case createFood, editFood(Food), createMeal
+
+        var id: String {
+            switch self {
+            case .createFood: "create"
+            case .editFood(let food): "edit-\(food.id ?? 0)"
+            case .createMeal: "meal"
+            }
+        }
+    }
+
+    enum Deleting {
+        case food(Food, FoodList), meal(SavedMeal)
+
+        var name: String {
+            switch self {
+            case .food(let food, _): food.name
+            case .meal(let meal): meal.name
+            }
+        }
+    }
+
+    var sheet: Sheet?
+    var deleting: Deleting?
+    var problem: String?
+    /// Goes up when one is made, changed or deleted, for the list to load again.
+    var changes = 0
+
+    func delete(_ what: Deleting, from diary: FoodDiary) async {
+        do throws(AppError) {
+            switch what {
+            case .food(let food, let list):
+                guard let id = food.id else { return }
+                try await diary.deleteFood(id, from: list)
+            case .meal(let meal): try await diary.deleteSavedMeal(meal)
+            }
+            changes += 1
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
+
+private struct ListScreensShown: ViewModifier {
+    @Bindable var screens: ListScreens
+    var meal: Today.Meal
+    var day: String
+    @Environment(FoodDiary.self) private var diary
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $screens.sheet) { sheet in
+                switch sheet {
+                case .createFood: MyFoodForm(food: nil) { screens.changes += 1 }
+                case .editFood(let food): MyFoodForm(food: food) { screens.changes += 1 }
+                case .createMeal: BuildMealView(meal: meal, day: day) { screens.changes += 1 }
+                }
+            }
+            .confirmationDialog("Delete “\(screens.deleting?.name ?? "")”?",
+                                isPresented: Binding(get: { screens.deleting != nil }, set: { if !$0 { screens.deleting = nil } }),
+                                titleVisibility: .visible, presenting: screens.deleting) { what in
+                Button("Delete", role: .destructive) { Task { await screens.delete(what, from: diary) } }
+            }
+            .alert("Couldn't delete it", isPresented: Binding(get: { screens.problem != nil }, set: { if !$0 { screens.problem = nil } })) {} message: {
+                Text(screens.problem ?? "")
+            }
+    }
+}
+
 /// The Go-Tos or My Foods. A swipe or a long press deletes one, or changes a food of the athlete's own.
 private struct FoodsList: View {
+    var screens: ListScreens
     var list: FoodList
     var title: String
     var source: String
@@ -258,22 +335,13 @@ private struct FoodsList: View {
     @Environment(Session.self) private var session
     @State private var foods: [Food]?
     @State private var error: AppError?
-    @State private var form: FormSheet?
-    @State private var deleting: Food?
-    @State private var problem: String?
-
-    private enum FormSheet: Identifiable {
-        case create, edit(Food)
-        var id: Int { if case .edit(let food) = self { food.id ?? 0 } else { -1 } }
-        var food: Food? { if case .edit(let food) = self { food } else { nil } }
-    }
 
     private var canChange: Bool { session.info?.hasWholeDiary == true }
 
     var body: some View {
         Section(title) {
             if canChange, list == .myFoods {
-                Button("Create food", systemImage: "plus") { form = .create }.accessibilityIdentifier("create-food")
+                Button("Create food", systemImage: "plus") { screens.sheet = .createFood }.accessibilityIdentifier("create-food")
             }
             ListState(isEmpty: foods?.isEmpty, error: error)
             ForEach(Array((foods ?? []).enumerated()), id: \.offset) { _, food in
@@ -286,21 +354,14 @@ private struct FoodsList: View {
             foods = diary.saved(list) ?? (list == .goTos ? diary.today?.favourites : nil)
             await load()
         }
-        .sheet(item: $form) { form in
-            MyFoodForm(food: form.food) { Task { await load() } }
-        }
-        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { food in
-            Button("Delete", role: .destructive) { Task { await delete(food) } }
-        }
-        .alert("Couldn't delete it", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
+        .onChange(of: screens.changes) { Task { await load() } }
     }
 
     @ViewBuilder
     private func actions(_ food: Food) -> some View {
         if food.id != nil {
-            Button("Delete", systemImage: "trash") { deleting = food }.tint(.red)
-            if list == .myFoods { Button("Edit", systemImage: "pencil") { form = .edit(food) } }
+            Button("Delete", systemImage: "trash") { screens.deleting = .food(food, list) }.tint(.red)
+            if list == .myFoods { Button("Edit", systemImage: "pencil") { screens.sheet = .editFood(food) } }
         }
     }
 
@@ -312,20 +373,10 @@ private struct FoodsList: View {
             self.error = error
         }
     }
-
-    private func delete(_ food: Food) async {
-        guard let id = food.id else { return }
-        do throws(AppError) {
-            try await diary.deleteFood(id, from: list)
-            foods?.removeAll { $0.id == id }
-            await load()
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
 }
 
 private struct SavedMealsList: View {
+    var screens: ListScreens
     var meal: Today.Meal
     var day: String
     var done: () -> Void
@@ -333,32 +384,22 @@ private struct SavedMealsList: View {
     @Environment(Session.self) private var session
     @State private var meals: [SavedMeal]?
     @State private var error: AppError?
-    @State private var building = false
-    @State private var deleting: SavedMeal?
-    @State private var problem: String?
 
     private var canChange: Bool { session.info?.hasWholeDiary == true }
 
     var body: some View {
         Section("Saved meals") {
-            if canChange { Button("Create meal", systemImage: "plus") { building = true }.accessibilityIdentifier("create-meal") }
+            if canChange { Button("Create meal", systemImage: "plus") { screens.sheet = .createMeal }.accessibilityIdentifier("create-meal") }
             ListState(isEmpty: meals?.isEmpty, error: error, empty: "No saved meals yet.")
             ForEach(meals ?? []) { saved in
-                SavedMealRow(saved: saved, meal: meal.key, day: day, delete: canChange ? { deleting = saved } : nil, done: done)
+                SavedMealRow(saved: saved, meal: meal.key, day: day, delete: canChange ? { screens.deleting = .meal(saved) } : nil, done: done)
             }
         }
         .task {
             meals = diary.saved(.savedMeals)
             await load()
         }
-        .sheet(isPresented: $building) {
-            BuildMealView(meal: meal, day: day) { Task { await load() } }
-        }
-        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { saved in
-            Button("Delete", role: .destructive) { Task { await delete(saved) } }
-        }
-        .alert("Couldn't delete it", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
+        .onChange(of: screens.changes) { Task { await load() } }
     }
 
     private func load() async {
@@ -367,16 +408,6 @@ private struct SavedMealsList: View {
             error = nil
         } catch {
             self.error = error
-        }
-    }
-
-    private func delete(_ saved: SavedMeal) async {
-        do throws(AppError) {
-            try await diary.deleteSavedMeal(saved)
-            meals?.removeAll { $0.id == saved.id }
-            await load()
-        } catch {
-            problem = error.localizedDescription
         }
     }
 }

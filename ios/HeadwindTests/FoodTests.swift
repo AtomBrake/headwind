@@ -182,7 +182,7 @@ final class FakeServer {
         let entries = rows.filter { $0.body["date"] as? String == date }.map { r in
             ["id": r.id, "foodName": r.body["name"] ?? "meal", "calories": r.body["calories"] ?? 0, "mealType": r.body["meal_type"] ?? "", "quantity": 1] as [String: Any]
         }
-        var t: [String: Any] = ["date": date, "entries": entries, "water_ml": water.reduce(0) { $0 + $1.ml }, "goals": ["cal": 2000, "protein": 100],
+        var t: [String: Any] = ["date": date, "entries": entries, "water_ml": water.reduce(0) { $0 + $1.ml }, "eaten": ["calories": entries.reduce(0) { $0 + (($1["calories"] as? NSNumber)?.doubleValue ?? 0) }], "goals": ["cal": 2000, "protein": 100],
                                 "meals": [["key": "lunch", "label": "Lunch"]]]
         if let last = water.last { t["last_water"] = ["id": last.id, "ml": last.ml] }
         return (try? JSONSerialization.data(withJSONObject: t)) ?? Data()
