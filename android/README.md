@@ -37,6 +37,7 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
 | Moving to the server's new address | ✓ | |
+| Export logs in Settings: what the app did and why something failed, as a text file | ✓ | |
 | Watch (Apple Watch, Wear OS) | ✓ | |
 
 When a feature is added to either app, add it to the other in the same change, or as a TODO entry beside it, and update this table.

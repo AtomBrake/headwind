@@ -156,6 +156,7 @@ struct StartView: View {
                     .foregroundStyle(.secondary)
                     .padding(.top, 6)
                     .accessibilityIdentifier("watch-app-version")
+                WatchLogButton()
             }
         }
         .navigationTitle("Headwind")

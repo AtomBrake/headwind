@@ -226,6 +226,37 @@ looks through that history again, since HealthKit hides what it may not share ra
   further back, say) does the same for every workout in it, once. With an older server nothing is sent again.
 - **Remove Apple Health data from Headwind** deletes the daily figures and weigh-ins on the server and stops sending.
 
+## Logs
+
+**Settings → Export logs** opens the share sheet with a text file of what the app did and why something failed, with the app's
+version, iOS's and the iPhone's model at the top. For the Watch's log too, tap **Send log to iPhone** at the bottom of the Watch
+app's start screen first: it goes as recordings do (`transferFile`, so it waits until the phone is in reach), the phone keeps the
+last one, Settings says when it came, and the export has it after the phone's own.
+
+Each line has the time, a category and what happened; a failure says `FAILED`. Categories: `sync` (pairing, the server's
+settings, Apple Health, the food diary's queue), `recording`, `sensors`, `upload`, `live` (readings and the live link) and `watch`
+(what passes between the two). A recording is named by the first 8 characters of its id, the same on the phone, on the Watch and in
+the `client_id` its upload sends, so it can be followed from Start to the server:
+
+```
+2026-12-24T10:31:07.214+00:00 [recording] Ride 1A2B3C4D started, with GPS, location allowed, with sensors
+2026-12-24T10:52:40.902+00:00 [sensors] FAILED Lost heartRate sensor 9F8E7D6C while recording, reconnecting: CBErrorDomain 6
+2026-12-24T11:40:12.377+00:00 [upload] FAILED Uploading Ride 1A2B3C4D, waiting: no answer from the server: NSURLErrorDomain -1009 (offline)
+```
+
+- **Not logged:** every GPS point, sensor reading or live reading. A gap in the GPS (20 s) or in a sensor's readings (30 s) is a line
+  when it ends, how the sensors stood is one when a recording finishes, and live readings are logged when they start, stop and
+  start getting through.
+- **Never logged:** tokens, links, friend codes, positions, health figures, names (a sensor's or a contact's) and the server's address.
+  `LogLine` (`Shared/AppLog.swift`) takes counts, seconds, ids, an enum's own words and errors, each through a label, and no plain
+  string, so most of these don't compile. An error is its kind and code, not its message, which can name the server; what the server
+  said about a refused recording is under Recordings. `AppLogTests` runs an upload, a live link and a pairing against a server whose
+  replies are full of them, and `tests/test_app_logging.py` (a `guard` test) finds logging any other way.
+- **Where it's kept:** the lines go to the system's log (`os.Logger`, subsystem `io.github.atombrake.headwind`: Console on a Mac with the
+  phone plugged in) and to a file on the device (Application Support/Logs), at most two of 512 KB, not backed up. The export is
+  the file: `OSLogStore` gives an app the lines of its current run only, so after a crash or a restart it has nothing of the run that
+  matters.
+
 ## iPhone Duo and other screen sizes
 
 The app follows the size class, never the screen's size, so it works on the iPhone Duo's outer (compact) and inner
@@ -356,7 +387,7 @@ switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links
 address and one before api 20. `ToCheckUITests` and `ClimbCheckUITests` need real
 activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
 the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
-the offline half. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
+the offline half. `ExportLogsUITests` opens the log's share sheet. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
@@ -379,11 +410,12 @@ ios/
                            the apps' version (Version.xcconfig)
   scripts/                 bump_version.py
   Shared/                  compiled into both apps: sports, ride tracker, the map's thinned track, GPX writer, crash journal, ride summary, units,
-                           API client and pairing, upload routing, Bluetooth sensor parsing and readings
+                           API client and pairing, upload routing, Bluetooth sensor parsing and readings, the log
   Headwind/
     App/                   entry point, root view, tabs
     Core/                  API client, models, Keychain, session, shared views
-    Pairing/  Today/  Overview/  Settings/
+    Pairing/  Today/  Overview/
+    Settings/              the Settings tab, contacts, Export logs
     Food/                  logging food from Today: the diary and its queue, the add screen, a food's card, the barcode scanner
     Friends/               share codes: make one for a friend as a QR code, add a friend from theirs
     Activities/            every activity from the server, and one in detail with its photos

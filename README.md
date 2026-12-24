@@ -157,7 +157,7 @@ Open **http://localhost:5001** and sign in as `admin` with the password the log 
 
 Please [open an issue](../../issues) for anything: a bug, something confusing, a sport or a device that isn't handled well, an import that went wrong, or a feature you'd like. Small requests are welcome too, and so are "this works but it's annoying". Headwind grows from what people ask for.
 
-**New issue** offers a form for a bug and one for a feature request, which ask for what's below. For a bug, it helps to include the version (**Settings → Updates**, beside **Check for update**), how you run it (Docker on Linux, Docker Desktop on Windows or a Mac, a Raspberry Pi, or from source), what you did and what you expected. **Settings → Status and logs** has a **Download diagnostics** button for the logs; look through it before attaching it, as it can hold activity names and places.
+**New issue** offers a form for a bug and one for a feature request, which ask for what's below. For a bug, it helps to include the version (**Settings → Updates**, beside **Check for update**), how you run it (Docker on Linux, Docker Desktop on Windows or a Mac, a Raspberry Pi, or from source), what you did and what you expected. **Settings → Status and logs** has a **Download diagnostics** button for the logs; look through it before attaching it, as it can hold activity names and places. For a problem in the iPhone or Watch app, attach the file from the app's **Settings → Export logs** too.
 
 ---
 

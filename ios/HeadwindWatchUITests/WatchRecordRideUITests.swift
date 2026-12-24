@@ -50,6 +50,19 @@ final class WatchRecordRideUITests: XCTestCase {
         endRecording(app)
     }
 
+    /// The start screen's Send log to iPhone hands the log to the system's queue, and says so.
+    func testSendTheLogToTheIPhone() throws {
+        let app = launch()
+        let send = app.buttons["watch-send-log"]
+        for _ in 0..<8 where !(send.exists && send.isHittable) { app.swipeUp() }
+        XCTAssertTrue(send.exists, "No Send log to iPhone on the start screen")
+        send.tap()
+        let state = app.staticTexts["watch-log-state"]
+        for _ in 0..<3 where !state.waitForExistence(timeout: 3) { app.swipeUp() }
+        XCTAssertTrue(state.exists, "It doesn't say what became of the log")
+        snapshot(app, "log-sent")
+    }
+
     // MARK: - Steps
 
     private func launch() -> XCUIApplication {

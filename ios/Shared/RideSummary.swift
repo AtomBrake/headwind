@@ -135,6 +135,8 @@ enum WatchLink {
     static let kindKey = "kind"
     static let rideKind = "ride"
     static let sessionKind = "session"
+    /// Watch → iPhone file metadata: the Watch app's log (LogExport), for the phone's Export logs.
+    static let logKind = "log"
     /// Watch → iPhone file metadata: the recording's own id, so the phone's upload and the Watch's direct one are the same client_id.
     static let idKey = "id"
     /// Watch → iPhone user info: a live tracking link the Watch started, or its recording's end (LiveLinkMessage.dictionary).
