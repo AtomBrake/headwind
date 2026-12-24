@@ -1392,11 +1392,12 @@ def day_log(date_str):
 
 # ── Recent foods ──────────────────────────────────────────────────────
 
-def _per_100g(calories, protein, carbs, fat, serving_g, quantity):
-    total_g = (serving_g or 0) * (quantity or 1)
-    if not total_g:
+def _per_100g(calories, protein, carbs, fat, grams):
+    """The figures per 100 g of a food whose figures are for `grams` of it. A FoodLog row's servingG is the whole entry's weight, as its figures
+    are, with the quantity already in both."""
+    if not grams:
         return {}
-    scale = 100 / total_g
+    scale = 100 / grams
     return {
         'kcal_per_100g':    calories * scale if calories is not None else None,
         'protein_per_100g': protein  * scale if protein  is not None else None,
@@ -1427,10 +1428,10 @@ def _annotate_food_rows(rows):
         for col in _PER_100G:           # show what we already know of it, so the card matches what will be logged
             if col in item and item[col] is None:
                 item[col] = _saved_nutrient(col, item.get('barcode'), item.get('foodName'),
-                                            (item.get('servingG') or 0) * (item.get('quantity') or 1), item.get('calories'), memo)
+                                            item.get('servingG'), item.get('calories'), memo)
         item['verified'] = (item.get('barcode') in overridden_barcodes) or item.get('source') in ('manual', 'custom_food', 'favourite')
         per100 = _per_100g(item.get('calories'), item.get('protein'), item.get('carbs'), item.get('fat'),
-                            item.get('servingG'), item.get('quantity', 1))
+                            item.get('servingG'))
         item['nutri_score_label'] = nutri_score_label(item.get('nutriScoreGrade'))
         item['tags'] = nutrient_tags(
             kcal_per_100g=per100.get('kcal_per_100g'),
@@ -1502,7 +1503,7 @@ def recent_foods():
 
 def _favourite_dict(row):
     item = dict(row)
-    per100 = _per_100g(row['calories'], row['protein'], row['carbs'], row['fat'], row['servingG'], 1)
+    per100 = _per_100g(row['calories'], row['protein'], row['carbs'], row['fat'], row['servingG'])
     item['verified'] = True
     item['nutri_score_label'] = None
     item['tags'] = nutrient_tags(
