@@ -35,7 +35,9 @@ bp = Blueprint('nutrition', __name__, url_prefix='/nutrition')
 
 WEIGHT_PERIOD_DAYS = {'W': 7, 'M': 30, '3M': 90, '6M': 182, 'Y': 365}
 
-MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snacks', 'ride_fuel', 'recovery']
+MEALS = {'breakfast': 'Breakfast', 'lunch': 'Lunch', 'dinner': 'Tea / Dinner', 'snacks': 'Snacks', 'ride_fuel': 'Ride Fuel',
+         'recovery': 'Recovery'}      # in the diary's order, as MEALS in static/js/nutrition.js has them; the apps get them from /api/v1/today
+MEAL_KEYS = list(MEALS)
 
 SAT_FAT_LIMIT_G = 20        # the UK reference intakes for an adult's day: no more than 20 g saturated fat and 6 g salt
 SALT_LIMIT_G = 6
@@ -1700,16 +1702,29 @@ def delete_saved_meal(meal_id):
 
 @bp.route('/api/saved-meals/<int:meal_id>/log', methods=['POST'])
 def log_saved_meal(meal_id):
-    d         = request.get_json()
+    """Every food of a saved meal as a diary entry of its own, `scale` times the amounts. With a client_id (the apps' queue) a retry logs nothing
+    twice, as /api/log: the whole meal and the note of its id go in together."""
+    d         = request.get_json(silent=True) or {}
     rider_id  = whose.rider_id()
     date_str  = d.get('date')
-    meal_type = d.get('meal_type', 'uncategorised')
-    scale     = float(d.get('scale', 1.0))
+    meal_type = d.get('meal_type') or 'uncategorised'
+    if not _valid_date(date_str):
+        return jsonify({'error': 'a valid date (YYYY-MM-DD) is required'}), 400
+    if _bad_numbers(d, ('scale',), hi=100) or d.get('scale') == 0:
+        return jsonify({'error': 'scale must be a number above 0, up to 100'}), 400
+    scale = float(d.get('scale') or 1)
+    cid, op_key = d.get('client_id'), None
+    if cid:                                    # before looking for the meal: it may have been deleted since the first try logged it
+        op_key, prev = _claim_client_op('food', rider_id, cid)
+        if prev:
+            return jsonify({'ok': True, 'id': prev['entryId'], 'duplicate': True})
     items = query_db(
-        'SELECT * FROM SavedMealItem WHERE mealId=?', [meal_id]
+        'SELECT * FROM SavedMealItem WHERE mealId=? ORDER BY id', [meal_id]
     )
     if not items:
+        get_db().rollback()                    # lets go of the claim's lock
         return jsonify({'error': 'Meal not found or empty'}), 404
+    first_id = None
     db = get_db()
     for item in items:
         kcal = (item['calories'] * scale) if item['calories'] else None
@@ -1731,9 +1746,12 @@ def log_saved_meal(meal_id):
             (item['servingG'] * scale) if item['servingG'] else None,
             meal_type, _saved_units(item['foodName'], kcal),
         ])
+        first_id = first_id or db.execute('SELECT last_insert_rowid()').fetchone()[0]
+    if cid:
+        db.execute("INSERT OR IGNORE INTO ClientOp (clientId, kind, entryId) VALUES (?, 'food', ?)", [op_key, first_id])
     db.commit()
     _mqtt_nutrition()
-    return jsonify({'ok': True})
+    return jsonify({'ok': True, 'id': first_id})
 
 
 # ── Copy day ──────────────────────────────────────────────────────────
