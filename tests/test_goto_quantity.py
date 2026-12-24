@@ -37,7 +37,7 @@ process.stdout.write(JSON.stringify(fdGoToBody(item, fdComputeTotals())));
 
 def _go_to_body(item, mode, g, qty):
     text = (ROOT / 'static/js/nutrition.js').read_text(encoding='utf-8')
-    script = _RUNNER % '\n'.join(_function(text, n) for n in ('fdComputeTotals', 'fdGoToBody'))
+    script = _RUNNER % '\n'.join(_function(text, n) for n in ('fdGrams', 'fdComputeTotals', 'fdGoToBody'))
     out = subprocess.run([NODE, '-e', script], input=json.dumps({'item': item, 'mode': mode, 'g': g, 'qty': qty}),
                          capture_output=True, text=True, encoding='utf-8', check=True)
     return json.loads(out.stdout)

@@ -1480,13 +1480,16 @@ function openFoodDetail(item, ctx) {
 
   let defG, defQty;
   if (ctx.mode === 'per100') {
-    defG = item.serving_g ? Math.round(item.serving_g) : 100;
+    defG = item.serving_g || 100;
     defQty = 1;
   } else {
-    defG = item.servingG ? Math.round(item.servingG) : '';
+    defG = item.servingG || '';
     defQty = item.quantity || 1;
   }
-  document.getElementById('fdServingG').value = defG;
+  // shown to 0.1 g; fdGrams gives the weight itself until another is typed, so Update on an unchanged entry changes nothing
+  const shownG = defG && (Math.round(defG * 10) / 10 || defG);
+  if (defG) Object.assign(fdContext, { exactG: defG, shownG });
+  document.getElementById('fdServingG').value = shownG;
   document.getElementById('fdServingQty').value = defQty;
   // a drink: show the strength field (known strength, else a typical one to confirm, else for an entry that already has units, the strength they imply)
   let abv = null, isDrink = !!(item.alcoholic || item.abv != null || item.alcoholUnits != null);
@@ -1508,9 +1511,14 @@ function openFoodDetail(item, ctx) {
   document.getElementById('foodDetailModal').classList.add('open');
 }
 
+function fdGrams() {
+  const g = parseFloat(document.getElementById('fdServingG').value) || 0;
+  return g && g === fdContext.shownG ? fdContext.exactG : g;
+}
+
 function fdComputeTotals() {
   const item = fdContext.item;
-  const g   = parseFloat(document.getElementById('fdServingG').value) || 0;
+  const g   = fdGrams();
   const qty = parseFloat(document.getElementById('fdServingQty').value) || 1;
   let kcal=null, prot=null, carbs=null, fat=null, fibre=null, sugar=null, satFat=null, salt=null, alcohol=null, servG=null;
   if (fdContext.mode === 'per100') {
@@ -1692,7 +1700,7 @@ function buildFdMoreMenu() {
         kcal_per_100g: item.kcal_per_100g, protein_per_100g: item.protein_per_100g,
         carbs_per_100g: item.carbs_per_100g, fat_per_100g: item.fat_per_100g, fibre_per_100g: item.fibre_per_100g,
         sat_fat_per_100g: item.sat_fat_per_100g, salt_per_100g: item.salt_per_100g,
-        serving_g: parseFloat(document.getElementById('fdServingG').value) || item.serving_g,
+        serving_g: fdGrams() || item.serving_g,
       }),
     });
     menu.classList.remove('open');
@@ -1742,7 +1750,7 @@ async function fdSaveNutrition() {
       name: item.name || item.foodName, brand: item.brand || null, barcode: item.barcode || null,
       kcal_per_100g: per100(T.kcal), protein_per_100g: per100(T.prot), carbs_per_100g: per100(T.carbs),
       fat_per_100g: per100(T.fat), fibre_per_100g: per100(T.fibre), sat_fat_per_100g: per100(T.satFat), salt_per_100g: per100salt(T.salt),
-      serving_g: parseFloat(document.getElementById('fdServingG').value) || null,
+      serving_g: fdGrams() || null,
       image_url: item.image_url || item.imageUrl || null,
     }),
   });
