@@ -17,11 +17,10 @@ final class WatchRecordRideUITests: XCTestCase {
     func testRecordARideOnTheWatch() throws {
         let app = launch()
         try startRecording(app, sport: "Ride")
-
-        Thread.sleep(forTimeInterval: 40)
         snapshot(app, "w2-riding")
 
         try checkMapPage(app, name: "ride")
+        checkCrownAndBackground(app, name: "ride")
         app.swipeRight()   // back to the figures
         endRecording(app)
     }
@@ -30,7 +29,6 @@ final class WatchRecordRideUITests: XCTestCase {
     func testMapPageOnARun() throws {
         let app = launch()
         try startRecording(app, sport: "Run")
-        Thread.sleep(forTimeInterval: 30)
         try checkMapPage(app, name: "run")
         let pace = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@ OR label ENDSWITH %@", "/km", "/mi")).firstMatch
         XCTAssertTrue(pace.exists, "No pace over the run's map")
@@ -82,12 +80,12 @@ final class WatchRecordRideUITests: XCTestCase {
         XCTAssertFalse(save.exists, "A saved ride is offered again")
     }
 
-    /// With no phone in reach, the Watch uploads a ride itself after the 45 s it gives the phone. Needs a server and a token
+    /// With no phone in reach, the Watch uploads a ride itself after the time it gives the phone: 5 s here, not its usual 45. Needs a server and a token
     /// (TEST_RUNNER_HW_SERVER, TEST_RUNNER_HW_TOKEN); the app leaves its link to the phone off (PhoneLink.init).
     func testTheWatchUploadsARideItself() throws {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["HW_SERVER"], let token = env["HW_TOKEN"] else { throw XCTSkip("Set TEST_RUNNER_HW_SERVER and TEST_RUNNER_HW_TOKEN.") }
-        let app = launch(["HW_WATCH_SERVER": server, "HW_WATCH_TOKEN": token])
+        let app = launch(["HW_WATCH_SERVER": server, "HW_WATCH_TOKEN": token, "HW_WATCH_GRACE": "5"])
         try startRecording(app, sport: "Ride")
         Thread.sleep(forTimeInterval: 15)
         app.swipeRight()
@@ -184,26 +182,33 @@ final class WatchRecordRideUITests: XCTestCase {
         XCTAssertTrue(metrics.exists, "The \(sport.lowercased()) never started")
     }
 
-    /// From the figures, the third page: the map with its figures; the crown zooms it; it survives the app going to the background.
+    /// From the figures, the third page: the map with its figures, once the simulated route has moved the distance on from nought.
     private func checkMapPage(_ app: XCUIApplication, name: String) throws {
         app.swipeLeft()
         let map = app.descendants(matching: .any)["watch-map-page"]
         XCTAssertTrue(map.waitForExistence(timeout: 5), "No map page after the figures")
         XCTAssertTrue(app.staticTexts["watch-map-distance"].exists, "No distance over the map")
-        Thread.sleep(forTimeInterval: 5)   // tiles
+        let moved = app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-map-distance' AND label MATCHES '.*[1-9].*'")).firstMatch
+        XCTAssertTrue(moved.waitForExistence(timeout: 60), "The distance stayed at nought: is the Watch being given a moving location?")
+        Thread.sleep(forTimeInterval: 2)   // tiles, for the picture
         snapshot(app, "map-\(name)")
+    }
+
+    /// On the map page: the crown zooms it, and it survives the app going to the background. Slow, so one sport does it for all.
+    private func checkCrownAndBackground(_ app: XCUIApplication, name: String) {
+        let map = app.descendants(matching: .any)["watch-map-page"]
         XCUIDevice.shared.rotateDigitalCrown(delta: 3)
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 1)
         snapshot(app, "map-\(name)-crown-in")
         XCUIDevice.shared.rotateDigitalCrown(delta: -6)
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 1)
         snapshot(app, "map-\(name)-crown-out")
         // Away and back: the page rests, then follows again.
         XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 2)
         app.activate()
         XCTAssertTrue(map.waitForExistence(timeout: 10), "The map page went away after the app was in the background")
-        Thread.sleep(forTimeInterval: 5)
+        Thread.sleep(forTimeInterval: 2)
         snapshot(app, "map-\(name)-back")
         app.swipeLeft()   // the last page: stays on the map
         XCTAssertTrue(map.exists)
