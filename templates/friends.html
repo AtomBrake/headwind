@@ -143,7 +143,7 @@
                   aria-controls="remove-{{ f.id }}" data-click="toggleRow('remove-{{ f.id }}')">×</button>
           {% else %}
           <form method="POST" action="{{ url_for('friends.delete', fid=f.id) }}"
-                data-confirm="Remove {{ f.name }}? This deletes their activities here. Nothing changes on their own Headwind.">
+                data-confirm="Remove {{ f.name }}? This deletes their activities here. Nothing changes on their own Headwind. If you gave them a code, they can still read what it shares until you revoke it in the list Who Can Read Your Feed.">
             <button type="submit" class="fr-x" title="Remove {{ f.name }}" aria-label="Remove {{ f.name }}">×</button>
           </form>
           {% endif %}
@@ -160,6 +160,8 @@
               f.segments.only == 1 else 'them' }}, unless you keep {{ 'it' if n == 1 else 'them' }}.{% if f.segments.only != n %} The others
               stay, because a different friend also sends you those.{% endif %} {% else %}Their segments stay, because a different friend also
               sends you each of them.{% endif %}</p>
+            <p class="hint fr-note" style="margin:0 0 0.6rem;">If you gave them a code, they can still read what it shares until you revoke it in
+              the list <b>Who Can Read Your Feed</b>.</p>
             <label class="check" style="margin-bottom:0.6rem;"><input type="checkbox" name="keepSegments" value="1"{% if f.segments.only %} checked{% endif %}>
               Keep {{ f.name }}’s {{ n }} segment{{ '' if n == 1 else 's' }} as yours</label>
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
