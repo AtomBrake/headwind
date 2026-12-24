@@ -19,7 +19,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +55,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -332,7 +333,8 @@ private fun ActivityBody(
     val own = detail.own ?: item.isOwn
     val photos = detail.photos.orEmpty()
     val group = io.github.atombrake.headwind.core.ActivitySport.group(detail.sport)
-    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!own) CardContent("Friend activity") {
             Text("${detail.rider ?: item.rider ?: "A friend"}'s activity · synced ${detail.synced.orEmpty()}")
             Text("It's shown as recorded. Changes are made on their Headwind and arrive with the next sync.",
@@ -356,10 +358,10 @@ private fun ActivityBody(
             }
         }
         detail.findings.orEmpty().filter { it.waiting }.forEach { FindingCard(it, units, busy, picked, onPick, onAnswer) }   // at the top, as on the web
-        // The map (or, with none, the charts) comes into view when a finding's place is picked out
-        val here = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-        LaunchedEffect(picked) { if (picked != null) here.bringIntoView() }
-        Box(Modifier.fillMaxWidth().bringIntoViewRequester(here))
+        // The map (or, with none, the charts) goes to the top of the screen when a finding's place is picked out
+        var here by remember { mutableStateOf(0) }
+        LaunchedEffect(picked) { if (picked != null) scroll.animateScrollTo(here) }
+        Box(Modifier.fillMaxWidth().onPlaced { here = it.positionInParent().y.toInt() })
         picked?.let { place ->
             TextButton(onClick = { onPick(null) }, Modifier.testTag("picked-clear")) { Text("Showing ${place.label} · Clear") }
         }
