@@ -12,6 +12,7 @@ stored without one is a route that reached Apple Health late: the track goes on 
 import logging
 import os
 import re
+import sqlite3
 import tempfile
 
 from services.sports import canonical, is_ride
@@ -126,8 +127,19 @@ def receive(db, rider_id, client_id=None, source=None, gpx=None, filename=None, 
     or the file's own sport when none is given; `bike_id` is one of the rider's, already checked. Returns
     {status 'created'|'exists', created, kind, id (the activity that stands for it), via 'ride'|'track'|'session' (None when it was sent
     before), duplicate, ...}: created is False when it was here already or was set aside behind another recording of the same session, and
-    track_added is True when it was here without a track and this one was put on it. Raises Refused. Commits."""
-    client_id = clean_id(client_id)
+    track_added is True when it was here without a track and this one was put on it. Raises Refused. Commits.
+    The phone and the Watch can send the same recording at the same moment. The one stored second fails on the first's id, which is only
+    there once the first is committed, so going through again finds it."""
+    args = (rider_id, clean_id(client_id), source, gpx, filename, sport, name, bike_id, calories, steps, session)
+    try:
+        return _receive(db, *args)
+    except sqlite3.IntegrityError:
+        db.rollback()
+        log.info('Upload stored by another request meanwhile: looking for it (client_id=%s, source=%s)', client_id, source)
+        return _receive(db, *args)
+
+
+def _receive(db, rider_id, client_id, source, gpx, filename, sport, name, bike_id, calories, steps, session):
     sport = canonical(sport) if sport else None
     if client_id:
         had = find(db, rider_id, client_id)
