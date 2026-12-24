@@ -332,12 +332,12 @@ def _per_page():
 
 
 def _shown_columns():
-    """The keys of the Activities table's columns to show: cols= (one for each, and an empty one so that none ticked still says so) when they're
+    """The keys of the Activities table's columns to show, in their order: cols= (one for each, and an empty one so that none ticked still says so) when they're
     picked, then remembered for this login as _per_page is; until then the ones COLUMNS shows."""
     from services.activity_filters import COLUMNS
     if 'cols' in request.args:
-        picked = request.args.getlist('cols')
-        session['columns'] = [c[0] for c in COLUMNS if c[0] in picked]
+        keys = {c[0] for c in COLUMNS}
+        session['columns'] = [k for k in dict.fromkeys(request.args.getlist('cols')) if k in keys]
     if 'columns' in session:
         return session['columns']
     return [c[0] for c in COLUMNS if c[4]]
@@ -413,12 +413,13 @@ def _activity_list(args, list_path, table=False):
         args_ = [(k, v) for k, v in keep if k != 'sort'] + ([('sort', key)] if key != 'newest' else [])
         return list_path + ('?' + urlencode(args_) if args_ else '') + '#ride-history'
     # the table's headings: (key, label, link, aria-sort when it's the order now, whether a click gives the biggest or newest first)
-    shown = _shown_columns() if table else []
+    shown, by_key = _shown_columns() if table else [], {c[0]: c for c in COLUMNS}
     columns = [(key, label, sort_url(back if af.sort == first else first), {first: 'descending', back: 'ascending'}.get(af.sort), af.sort != first)
-               for key, label, first, back, _ in COLUMNS if key in shown]
+               for key, label, first, back, _ in (by_key[k] for k in shown)]
     ctx = dict(
         table=table, flat=flat, columns=columns,
-        per_page=per or str(PAGE), per_choices=PER_PAGE, col_choices=[(c[0], c[1], c[0] in shown) for c in COLUMNS],
+        per_page=per or str(PAGE), per_choices=PER_PAGE, 
+        col_choices=[(k, by_key[k][1], k in shown) for k in shown + [k for k in by_key if k not in shown]],     # the menu: the ones shown in their order, then the rest
         picker_keep=keep,     # what the per-page and column pickers' forms keep in the address
         rid=rid,
         list_path=list_path,
