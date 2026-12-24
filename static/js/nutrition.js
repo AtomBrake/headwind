@@ -831,7 +831,7 @@ function pmFill() {
   document.getElementById('pmWaterText').textContent = `Count ${ml} ml towards today's water`;
   const food = pmFoodItems(), water = pmCountWater() ? ml : 0;
   document.getElementById('pmCount').textContent = food.length === 1 ? '1 entry' : `${food.length} entries`;
-  const kcal = Math.round((food.length === pmItems.length ? t.calories : pmSum(food).calories) * pmScale);
+  const kcal = Math.round((pmOverride || pmSum(food)).calories * pmScale);
   document.getElementById('pmLog').textContent = !food.length ? `Add ${water} ml water`
     : `Log${pmSplit && food.length > 1 ? ' ' + food.length + ' items' : ''} · ${kcal} kcal${water ? ' + ' + water + ' ml water' : ''}`;
 }
@@ -858,7 +858,7 @@ function pmEntries() {
     alcohol_units: units ? pmRound(units * sc, 2) : null, serving_g: grams ? pmRound(grams * sc, 0) : null });
   if (!food.length) return [];
   if (pmSplit) return food.map(i => row(i.name.trim() || 'Item', i, i.alcohol_units, i.grams));
-  const t = food.length === pmItems.length ? pmTotals() : pmSum(food);
+  const t = pmOverride || pmSum(food);                  // a total typed over holds, counted water or not
   return [row(document.getElementById('pmName').value.trim(), t, pmUnits(food), pmGrams(food))];
 }
 document.getElementById('pmLog').addEventListener('click', async () => {

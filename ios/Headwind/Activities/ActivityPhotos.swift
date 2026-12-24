@@ -11,24 +11,37 @@ extension ActivityDetail.Photo {
     }
 }
 
-/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo.
+/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo; a video's is a play sign, as there.
 struct PhotoPin: View {
     var photo: ActivityDetail.Photo
     var size: CGFloat = 34
 
     var body: some View {
-        AuthedImage(path: photo.thumbUrl)
+        Group {
+            if let thumb = photo.thumbUrl {
+                AuthedImage(path: thumb)
+            } else {
+                Image(systemName: "play.fill")
+                    .font(.system(size: size * 0.45))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.accentColor)
+            }
+        }
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay(Circle().stroke(.white, lineWidth: 2))
             .shadow(radius: 2)
-            .accessibilityLabel(photo.caption ?? "Photo")
+            .accessibilityLabel(photo.spoken)
             .accessibilityAddTraits(.isButton)
     }
 }
 
-/// The server's reply to every photo change (add, delete, order, caption): the activity's photos as they now are.
+/// The server's reply to every photo change (add, delete, order, caption): the activity's photos as they now are, and its videos when asked for.
 struct PhotoList: Decodable, Sendable {
+    /// Asks for the videos among the photos (api 21); an older server ignores it.
+    static let withVideos = [URLQueryItem(name: "videos", value: "1")]
+
     var photos: [ActivityDetail.Photo]
 }
 
@@ -47,7 +60,8 @@ private struct PhotoUpload: Identifiable {
 
 /// An activity's photos (POST/DELETE/PATCH /api/v1/activities/<id>/photos…). Added from the library (PhotosPicker, no permission needed) or the
 /// camera, each with a tile of its own while it uploads, one at a time in the order picked. Select mode deletes several at once and drags to
-/// reorder; the first photo is the activity's cover. A caption is set on the full-screen photo.
+/// reorder; the first photo is the activity's cover. A caption is set on the full-screen photo. Videos from a Strava export are among them,
+/// each a frame with a ▶ that plays in the viewer, and are captioned, ordered, placed and deleted the same; none is added from here.
 struct PhotosCard: View {
     /// e.g. "activities/123/photos"
     var path: String
@@ -77,7 +91,7 @@ struct PhotosCard: View {
     private let columns = [GridItem(.adaptive(minimum: 90), spacing: 6)]
 
     var body: some View {
-        Card(title: "Photos") {
+        Card(title: photos.contains(where: \.isVideo) ? "Photos and videos" : "Photos") {
             if photos.isEmpty && uploads.isEmpty {
                 Text(editable ? "No photos yet." : "No photos.").foregroundStyle(.secondary)
             }
@@ -138,7 +152,7 @@ struct PhotosCard: View {
         (viewing != nil) == viewer ? $captioning : .constant(nil)
     }
 
-    private var deleteTitle: String { toDelete.count == 1 ? "Delete this photo?" : "Delete \(toDelete.count) photos?" }
+    private var deleteTitle: String { toDelete.count == 1 ? "Delete this \(toDelete[0].noun)?" : "Delete \(toDelete.count) \(ActivityDetail.Photo.nouns(toDelete))?" }
     private var confirmingDelete: Binding<Bool> { Binding(get: { !toDelete.isEmpty }, set: { if !$0 { toDelete = [] } }) }
     private var showingError: Binding<Bool> { Binding(get: { error != nil }, set: { if !$0 { error = nil } }) }
 
@@ -177,7 +191,7 @@ struct PhotosCard: View {
 
     @ViewBuilder
     private var selectBar: some View {
-        Text("Tap photos to select them. Hold one and drag it to move it; the first is the cover.")
+        Text("Tap \(ActivityDetail.Photo.nouns(photos)) to select them. Hold one and drag it to move it; the first is the cover.")
             .font(.caption)
             .foregroundStyle(.secondary)
         HStack {
@@ -208,12 +222,23 @@ struct PhotosCard: View {
 
     @ViewBuilder
     private func tile(_ photo: ActivityDetail.Photo) -> some View {
-        let thumb = AuthedImage(path: photo.thumbUrl)
+        let thumb = Group {
+            if let path = photo.thumbUrl { AuthedImage(path: path) } else { VideoFrame(path: photo.url) }
+        }
             .frame(minWidth: 90, minHeight: 90)
             .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
             .clipped()
+            .background(photo.isVideo ? Color(.tertiarySystemFill) : .clear)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if photo.isVideo {
+                    Image(systemName: "play.circle.fill")
+                        .font(.title)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.5))
+                }
+            }
         if selecting {
             let on = selected.contains(photo.id)
             Button {
@@ -230,7 +255,8 @@ struct PhotosCard: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(photo.caption ?? "Photo")
+            .accessibilityLabel(photo.spoken)
+            .accessibilityIdentifier("\(photo.noun)-tile")
             .accessibilityAddTraits(on ? .isSelected : [])
             .onDrag {
                 if orderBefore == nil { orderBefore = photos }
@@ -247,10 +273,11 @@ struct PhotosCard: View {
                         if track != nil {
                             Button(photo.coordinate == nil ? "Place on the map" : "Move on the map", systemImage: "mappin.and.ellipse") { placing = photo }
                         }
-                        Button("Delete photo", systemImage: "trash", role: .destructive) { toDelete = [photo] }
+                        Button("Delete \(photo.noun)", systemImage: "trash", role: .destructive) { toDelete = [photo] }
                     }
                 }
-                .accessibilityLabel(photo.caption ?? "Photo")
+                .accessibilityLabel(photo.spoken)
+                .accessibilityIdentifier("\(photo.noun)-tile")
         }
     }
 
@@ -297,7 +324,7 @@ struct PhotosCard: View {
             uploads[i].state = .sending
             do throws(AppError) {
                 let reply = try await session.call { client async throws(AppError) in
-                    try await client.upload(path, file: jpeg, filename: "photo.jpg", mimeType: "image/jpeg", fields: ["client_id": clientID],
+                    try await client.upload(path, query: PhotoList.withVideos, file: jpeg, filename: "photo.jpg", mimeType: "image/jpeg", fields: ["client_id": clientID],
                                             as: PhotoList.self)
                 }
                 photos = reply.photos
@@ -326,7 +353,7 @@ struct PhotosCard: View {
         for photo in these {
             do throws(AppError) {
                 let reply = try await session.call { client async throws(AppError) in
-                    try await client.delete("\(path)/\(photo.id)", as: PhotoList.self)
+                    try await client.delete("\(path)/\(photo.id)", query: PhotoList.withVideos, as: PhotoList.self)
                 }
                 photos = reply.photos
                 selected.remove(photo.id)
@@ -351,7 +378,7 @@ struct PhotosCard: View {
         Task {
             do throws(AppError) {
                 let reply = try await session.call { client async throws(AppError) in
-                    try await client.post("\(path)/order", json: ["ids": ids], as: PhotoList.self)
+                    try await client.post("\(path)/order", query: PhotoList.withVideos, json: ["ids": ids], as: PhotoList.self)
                 }
                 photos = reply.photos
             } catch {
@@ -372,7 +399,8 @@ struct PhotosCard: View {
         Task {
             do throws(AppError) {
                 let reply = try await session.call { client async throws(AppError) in
-                    try await client.patch("\(path)/\(photo.id)", json: PlaceBody(lat: place?.latitude, lng: place?.longitude), as: PhotoList.self)
+                    try await client.patch("\(path)/\(photo.id)", query: PhotoList.withVideos, json: PlaceBody(lat: place?.latitude, lng: place?.longitude),
+                                           as: PhotoList.self)
                 }
                 photos = reply.photos
             } catch {
@@ -385,7 +413,7 @@ struct PhotosCard: View {
         Task {
             do throws(AppError) {
                 let reply = try await session.call { client async throws(AppError) in
-                    try await client.patch("\(path)/\(photo.id)", json: ["caption": text], as: PhotoList.self)
+                    try await client.patch("\(path)/\(photo.id)", query: PhotoList.withVideos, json: ["caption": text], as: PhotoList.self)
                 }
                 photos = reply.photos
             } catch {
@@ -442,7 +470,7 @@ struct PlacePhotoSheet: View {
                 }
             }
             .safeAreaInset(edge: .top) {
-                Text("Tap the map where \(photo.caption.map { "“\($0)”" } ?? "this photo") was taken.")
+                Text("Tap the map where \(photo.caption.map { "“\($0)”" } ?? "this \(photo.noun)") was taken.")
                     .font(.subheadline)
                     .frame(maxWidth: .infinity)
                     .padding(8)
@@ -547,7 +575,7 @@ private struct ReorderDrop: DropDelegate {
     }
 }
 
-/// The full-size photo with its caption under it, and Caption, Place on the map and Delete in the toolbar.
+/// The full-size photo, or the video playing, with its caption under it, and Caption, Place on the map and Delete in the toolbar.
 struct PhotoViewer: View {
     var photo: ActivityDetail.Photo
     /// nil for a photo that's only looked at (a friend's activity, or opened from its pin on the map): no caption or Delete buttons.
@@ -561,7 +589,9 @@ struct PhotoViewer: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
-                AuthedImage(path: photo.url, contentMode: .fit)
+                Group {
+                    if photo.isVideo { AuthedVideo(path: photo.url) } else { AuthedImage(path: photo.url, contentMode: .fit) }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let text = photo.caption {
                     Text(text)
@@ -570,7 +600,7 @@ struct PhotoViewer: View {
                 }
             }
             .padding(.bottom, 12)
-            .navigationTitle("Photo")
+            .navigationTitle(photo.isVideo ? "Video" : "Photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -586,7 +616,7 @@ struct PhotoViewer: View {
                     }
                 }
             }
-            .confirmationDialog("Delete this photo?", isPresented: $confirm, titleVisibility: .visible) {
+            .confirmationDialog("Delete this \(photo.noun)?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { delete?(photo) }
             } message: {
                 Text("It's removed from the server for good.")
@@ -606,8 +636,8 @@ private struct CaptionEditor: ViewModifier {
             TextField("Caption", text: $text)
             Button("Save") { save(photo, String(text.prefix(200))) }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Shown under the photo. Leave it empty for none.")
+        } message: { photo in
+            Text("Shown under the \(photo.noun). Leave it empty for none.")
         }
     }
 }

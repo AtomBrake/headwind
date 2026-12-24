@@ -1077,7 +1077,9 @@ def log_food():
 def log_food_batch():
     """Insert several entries in one go and push to HA once: the screenshot import's rows, and the AI estimate's (Add food → Photo or
     Describe), one row or one per item, with `water_ml` the drinks the athlete chose to count towards the day's water, in the same
-    transaction. An item's `source` is one of BATCH_SOURCES, else a screenshot's ('screenshot_est' when `est`)."""
+    transaction. An item's `source` is one of BATCH_SOURCES, else a screenshot's ('screenshot_est' when `est`). With a client_id (the apps'
+    queue) a retry logs nothing twice, as /api/log: the entries, the water and the note of its id go in together. The reply's id is the
+    first entry's, null when only water was logged."""
     d = request.get_json(silent=True) or {}
     items = d.get('items') or []
     if not _valid_date(d.get('date')):
@@ -1094,6 +1096,12 @@ def log_food_batch():
     if water is not None and (_bad_numbers(d, ('water_ml',), hi=10_000) or float(water) < 1):
         return jsonify({'error': 'water_ml must be 1-10000'}), 400
     rider_id = whose.rider_id()
+    cid, op_key = d.get('client_id'), None
+    if cid:
+        op_key, prev = _claim_client_op('food', rider_id, cid)
+        if prev:
+            return jsonify({'ok': True, 'id': prev['entryId'], 'duplicate': True})
+    first_id = None
     db = get_db()
     for it in items:
         source = it.get('source') if it.get('source') in BATCH_SOURCES else 'screenshot_est' if it.get('est') else 'screenshot'
@@ -1105,11 +1113,14 @@ def log_food_batch():
         ''', [d['date'], str(it['name']).strip()[:200], it.get('calories'), it.get('protein'), it.get('carbs'),
               it.get('fat'), it.get('fibre'), it.get('sugar'), it.get('sat_fat'), it.get('salt'), it.get('alcohol_units') or None, it.get('serving_g') or None,
               it.get('meal_type') or 'uncategorised', source, it.get('image_url') or None, rider_id])
+        first_id = first_id or db.execute('SELECT last_insert_rowid()').fetchone()[0]
     if water:
         db.execute('INSERT INTO HydrationLog (riderId, logDate, ml) VALUES (?, ?, ?)', [rider_id, d['date'], round(float(water))])
+    if cid:
+        db.execute("INSERT OR IGNORE INTO ClientOp (clientId, kind, entryId) VALUES (?, 'food', ?)", [op_key, first_id])
     db.commit()
     _mqtt_nutrition()
-    return jsonify({'ok': True, 'count': len(items), 'water_ml': round(float(water)) if water else 0})
+    return jsonify({'ok': True, 'id': first_id, 'count': len(items), 'water_ml': round(float(water)) if water else 0})
 
 
 BATCH_SOURCES = ('photo_ai', 'text_ai')       # an AI estimate from photos (with or without a note), from a description alone

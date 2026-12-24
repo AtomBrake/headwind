@@ -8,7 +8,7 @@ with an older one is refused, and an app already paired with one says the server
 |---|---|---|
 | Today | What's waiting for you and the news (a count on the tab, a card with the most urgent, and the web dashboard's list behind it and the bell, with Not now and Dismiss: `Notices/`), Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, to add to, change and delete from (recent foods, Go-Tos, saved meals, My Foods, search, barcode, by hand), water with a tap, today's other activities with their own icons | `GET /api/v1/today`, `/weight`, `/notices`, `POST /api/v1/notices/away`, `/news/<id>/open`, and `/nutrition/api/` (`log`, `water`, `recent`, `favourites`, `saved-meals`, `my-foods`, `search`, `lookup`, `image`) |
 | Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike or in chosen kit; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
-| Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), by gear (one bike, shoes or other kit, retired ones too, or no gear: your own list only, and only with Gear on), by who it was done with (anyone, no one or one athlete, once something was done together), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, the Commute switch, charts, the other times on the same route (rank, against the last few, a chart, each opening its activity), segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) photos (add, delete, reorder, caption, pinned on the map and placed by hand), what's to check (an activity that looks wrong, a climb against the map's, an uplift day with its lifts to tick, a doubtful sport; where it is picked out on the map and the charts, and the date to set when the clock was wrong), its changes with Undo, and a list of every activity with something to check, by kind, and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/findings`, `/segments/<id>` |
+| Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), by gear (one bike, shoes or other kit, retired ones too, or no gear: your own list only, and only with Gear on), by who it was done with (anyone, no one or one athlete, once something was done together), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, the Commute switch, charts, the other times on the same route (rank, against the last few, a chart, each opening its activity), segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) photos (add, delete, reorder, caption, pinned on the map and placed by hand) and a Strava export's videos among them (the same but for adding), what's to check (an activity that looks wrong, a climb against the map's, an uplift day with its lifts to tick, a doubtful sport; where it is picked out on the map and the charts, and the date to set when the clock was wrong), its changes with Undo, a list of every activity with something to check, by kind, Share (a link anyone can open to the way it went, or the GPX file) and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/findings`, `/segments/<id>`, `/shares/activity/<id>` |
 | Overview | A card per sport group for week / month / year / all time (the week and month as the server counts them: the past 7 and 28 days, or calendar ones, with their dates), a 12-week chart of one sport by distance or every sport by time, latest recovery (Garmin's or Apple Health's) | `GET /api/v1/overview` |
 | Settings | Paired server, a newer version of it, rider, units, Bluetooth sensors (pair, forget, battery, wheel size), whether recordings share a live tracking link and the contacts the server emails it to, Apple Health (what to send, how far back), friends (make a QR code for a friend with what they may see; add a friend by scanning or pasting their code), unpair | `GET /api/v1/ping`, `/contacts`, `POST /api/v1/health/days`, `GET`/`DELETE /api/v1/health`, `POST /api/v1/friends/tokens`, `/friends/probe`, `/friends` |
 
@@ -109,6 +109,14 @@ minute to be kept.
   the app says which. Sending and loading `/today` take turns, so an entry never shows twice. The last `/today` and the add
   screen's lists are kept too, for opening with no connection, and forgotten on unpairing; the queue stays, for its own server.
   A new way to add a food is a case in `AddFoodWay` (`Food/AddFoodView.swift`).
+- **A meal from photos or a description:** **Photo or description** on the add screen, while the server's `api` is 22 or more
+  (`PingInfo.canEstimateMeal`). Up to 4 photos (redrawn as JPEGs of at most 1600 px, with no metadata) and a note go to
+  `POST /nutrition/api/estimate-meal`, and the reply is checked before anything is logged. `MealReview` (`Food/MealEstimate.swift`)
+  is the web's review (`static/js/nutrition.js`, `pmRenderReview` to `pmEntries`): change the two together. What's logged is one
+  `FoodOp` (`batch`), its entries and its water in one `POST /nutrition/api/log-batch` with the operation's id as `client_id`;
+  saving it for next time is a request of its own, not queued, and the app says when it fails. The photos and the note
+  (`MealDraft`, Application Support/Food/Draft) stay until the meal is logged, they're cleared or the phone is unpaired, so an
+  estimate can be tried again later. `/ping`'s `ai` says whether an AI provider is set up.
 - **Following a route:** **Follow a route** on the Record screen, before Start, lists the rider's saved routes for the chosen
   sport (`GET /api/v1/routes?sport=`: the same family, or no sport), nearest start first when the phone has a fix, with each
   one's outline, distance, climb and a search. Picking one fetches it (`GET /api/v1/routes/<id>?sport=`: its line as a live link
@@ -132,6 +140,12 @@ minute to be kept.
   switching it asks for the running share again with the new value. A reply with no `route` when one was sent means the server
   no longer has it, and the link card says so. Not yet: turn-by-turn. `Headwind/Record/RouteViews.swift`,
   `HeadwindWatch/WatchRoutes.swift`.
+- **Share:** on an activity whose detail says `can_share` (your own, with a GPS track outdoors), and on each route in the
+  **Follow a route** picker when the server's `api` is 20 or more. `ShareTrackSheet` asks `GET /api/v1/shares/<activity|route>/<id>` for the
+  links that work now, whether privacy zones cut anything, and why no link can be made when there's no outside address, with the
+  Settings page for it. Only **Make a link** makes one (`POST`), under the words that say anyone with it can open it; it then opens the
+  share sheet. **Switch off** is `DELETE /api/v1/shares/<link id>`. The GPX file (`…/route.gpx?name=`) is what a link would serve.
+  When a reply is lost the list is loaded again, so a link made all the same shows, to switch off. `Headwind/Sharing/`.
 - **Action button (Apple Watch Ultra):** Settings → Action Button → Workout → Headwind, then pick the sport under First
   Press. The press starts it (the system opens the app and it starts the workout session); a press during it pauses or
   resumes; the Action and side buttons together pause and resume too. `HeadwindWatch/WorkoutIntents.swift`.
@@ -166,6 +180,10 @@ minute to be kept.
   taken, or take it off. The JPEG the phone makes for an activity keeps only the picture's GPS position and the time it was
   taken (a camera photo: now), which the server reads to pin it and then strips (`PhotoPrep.jpeg(keepingPlace:)`). A recording's waiting photos can be removed and reordered,
   and go up in that order. `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhotosView.swift`.
+- **Videos** (from a Strava export only) are among an activity's photos on a server at api 21, which sends them to an app that asks
+  (`?videos=1`). The server has no thumbnail of one, so the tile is a frame from the video itself (`VideoFrame`), and its pin on the map a
+  ▶. Both that and the player (`AuthedVideo`) stream the file with the device token in every request, rather than fetching it first:
+  Strava's are up to 25 MB. `Headwind/Core/Videos.swift`, `VideosUITests`.
 - **Crash safety:** every GPS point is written to a journal file as it arrives (a timed session notes its progress every
   30 s). If the app is killed mid-ride, it offers to save the unfinished ride the next time it opens.
 - **Pauses** start a new GPX track segment, so the gap isn't counted as distance or drawn as a straight line.
@@ -331,11 +349,14 @@ ride and waits for the server to accept it. `LiveShareUITests` starts a run with
 https outside address gives the share sheet and then **Stop sharing**; a local one refuses, and the test checks the reason
 is shown and the recording goes on. `ListFiltersUITests` needs a bike with rides and a friend some were done with
 (`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`). `ServerSwitchUITests` pairs with one server and then another
-(`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`), which need different activities, and the first a friend. `FavouriteSportsUITests` needs a server whose favourite sports include Rides and Run, and
-`TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. `ToCheckUITests` and `ClimbCheckUITests` need real
+(`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`), which need different activities, and the first a friend.
+`FavouriteSportsUITests` needs a server whose favourite sports include Rides and Run, and
+`TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. `ShareTrackUITests` makes, opens and
+switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`), and has a test each for a server with no outside
+address and one before api 20. `ToCheckUITests` and `ClimbCheckUITests` need real
 activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
 the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
-the offline half. Grant location first:
+the offline half. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
@@ -366,6 +387,7 @@ ios/
     Food/                  logging food from Today: the diary and its queue, the add screen, a food's card, the barcode scanner
     Friends/               share codes: make one for a friend as a QR code, add a friend from theirs
     Activities/            every activity from the server, and one in detail with its photos
+    Sharing/               links anyone can open to an activity's track or a saved route, and the GPX file
     Health/                Apple Health reader (HealthSync)
     Record/                iPhone recorder, recordings store and upload queue, Watch link, Record tab
     Sensors/               Bluetooth sensors: CoreBluetooth manager and the Sensors screen

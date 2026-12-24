@@ -87,6 +87,53 @@ def test_a_saved_meal_refuses_a_bad_day_or_scale(phone, meal, bad):
     assert entries(phone) == []
 
 
+BATCH = {'date': DAY, 'water_ml': 330, 'client_id': CID, 'items': [
+    {'name': 'Curry', 'calories': 560, 'meal_type': 'dinner', 'source': 'photo_ai'}, {'name': 'Rice', 'calories': 420, 'meal_type': 'dinner', 'source': 'photo_ai'}]}
+
+
+def test_a_meal_from_photos_sent_twice_is_logged_once_water_and_all(phone):
+    first, again = post(phone, 'log-batch', BATCH).get_json(), post(phone, 'log-batch', BATCH).get_json()
+    assert again['duplicate'] and again['id'] == first['id'] == entries(phone)[0]['id']
+    assert [e['foodName'] for e in entries(phone)] == ['Curry', 'Rice']
+    assert phone.get(f'/nutrition/api/day/{DAY}', headers=phone.H).get_json()['water_ml'] == 330
+
+
+def test_a_glass_of_water_alone_sent_twice_counts_once(phone):
+    body = {'date': DAY, 'items': [], 'water_ml': 500, 'client_id': CID}
+    assert post(phone, 'log-batch', body).get_json()['id'] is None
+    assert post(phone, 'log-batch', body).get_json()['duplicate']
+    assert phone.get(f'/nutrition/api/day/{DAY}', headers=phone.H).get_json()['water_ml'] == 500
+
+
+def test_a_batch_that_was_refused_can_be_sent_right_with_the_same_id(phone):
+    assert post(phone, 'log-batch', {**BATCH, 'water_ml': -1}).status_code == 400
+    assert not post(phone, 'log-batch', BATCH).get_json().get('duplicate') and len(entries(phone)) == 2
+
+
+def test_the_page_logs_a_batch_each_time_it_asks(phone):
+    """The web sends no client_id."""
+    for _ in range(2):
+        post(phone, 'log-batch', {**BATCH, 'client_id': None})
+    assert len(entries(phone)) == 4
+
+
+def test_the_phone_gets_an_estimate_with_its_token_and_knows_when_there_is_no_ai(phone, monkeypatch):
+    import json
+    from services import ai
+    ping = lambda: phone.get('/api/v1/ping', headers=phone.H).get_json()
+    ask = lambda: phone.post('/nutrition/api/estimate-meal', headers=phone.H, data={'hint': 'a pint of squash'})
+    assert ping()['ai'] is False and ping()['api'] >= 22
+    r = ask()
+    assert r.status_code == 400 and 'API key in Settings to estimate meals' in r.get_json()['error']
+    monkeypatch.setattr(ai, 'get_chat', lambda: lambda *a, **k: '')
+    assert ping()['ai'] is True
+    from services import food_vision
+    monkeypatch.setattr(food_vision, 'get_chat', lambda: lambda *a, **k: json.dumps(
+        {'name': 'Squash', 'items': [{'name': 'Squash', 'kind': 'drink', 'portion': '568 ml', 'ml': 568, 'calories': 20}]}))
+    d = ask().get_json()
+    assert d['items'][0]['ml'] == 568 and d['image_url'] is None
+
+
 def test_an_edit_changes_the_entry_and_may_be_sent_again(phone):
     eid = post(phone, 'log', {'date': DAY, 'name': 'Rice', 'calories': 200, 'serving_g': 150, 'meal_type': 'lunch', 'client_id': CID}).get_json()['id']
     for _ in range(2):
