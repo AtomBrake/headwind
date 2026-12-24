@@ -133,7 +133,7 @@ final class LiveShareController {
         } catch {
             AppLog.live.error("Starting a link for \(id: id): \(why: error)")
             wanted = false
-            problem = Problem(message: "Couldn't start the live link: \(error.localizedDescription) The recording goes on.", settings: nil)
+            problem = Problem(message: "Headwind could not start the live link: \(error.localizedDescription) The recording continues.", settings: nil)
             return
         }
         switch outcome {
@@ -198,7 +198,7 @@ final class LiveShareController {
         } catch {
             AppLog.live.error("Changing the link for \(id: id): \(why: error)")
             showRoute = was
-            problem = Problem(message: "Couldn't change the live link: \(error.localizedDescription)", settings: nil)
+            problem = Problem(message: "Headwind could not change the live link: \(error.localizedDescription)", settings: nil)
         }
     }
 
@@ -225,7 +225,7 @@ final class LiveShareController {
             wanted = false
         } catch {
             AppLog.live.error("Stopping the link for \(id: UUID(uuidString: link.recording)): \(why: error)")
-            problem = Problem(message: "Couldn't stop the live link: \(error.localizedDescription) Try again, or stop it on the server.",
+            problem = Problem(message: "Headwind could not stop the live link: \(error.localizedDescription) Try again, or stop it on the server.",
                               settings: nil)
         }
     }

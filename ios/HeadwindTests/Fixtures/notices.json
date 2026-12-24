@@ -3,11 +3,11 @@
   "notices": [
     {"key": "news", "level": "news", "text": "Autumn 500: Sam overtook you, and 1 more", "hint": "", "count": 2, "hidden": false,
      "action": {"url": "/news", "label": "See the news", "external": false}, "away": {"label": "Dismiss", "mark": "12"}},
-    {"key": "check:uplift", "level": "todo", "text": "147 days look like uplift days.", "hint": "Nothing changes until you choose.", "count": 147, "hidden": false,
+    {"key": "check:uplift", "level": "todo", "text": "147 days look like uplift days.", "hint": "Nothing changes until you answer.", "count": 147, "hidden": false,
      "action": {"url": "/activities?check=uplift", "label": "Check them", "external": false}, "away": {"label": "Not now", "mark": "147"}},
     {"key": "gear", "level": "todo", "text": "Chain on Roadie needs replacing.", "hint": "", "count": 1, "hidden": true,
      "action": {"url": "/gear/", "label": "Open Gear", "external": false}, "away": {"label": "Not now", "mark": "1"}},
-    {"key": "update", "level": "info", "text": "Headwind 1.0.0-beta.6 is out. You have 1.0.0-beta.5.", "hint": "To update, run docker compose pull && docker compose up -d where your docker-compose.yml is.", "count": 1, "hidden": false,
+    {"key": "update", "level": "info", "text": "Headwind 1.0.0-beta.6 is out. You have 1.0.0-beta.5.", "hint": "To update, run docker compose pull && docker compose up -d in the folder with your docker-compose.yml.", "count": 1, "hidden": false,
      "action": {"url": "https://example.invalid/notes", "label": "What's new", "external": true}, "away": {"label": "Not now", "mark": "1.0.0-beta.6"}}
   ],
   "news": [

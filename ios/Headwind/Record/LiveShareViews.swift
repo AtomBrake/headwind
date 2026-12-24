@@ -18,12 +18,12 @@ struct LiveShareSwitch: View {
                 .disabled(session.pairing == nil || live.busy)
                 .accessibilityIdentifier("share-live")
                 if session.pairing == nil {
-                    Text("Needs a paired server.").font(.caption).foregroundStyle(.secondary)
+                    Text("First pair the phone with a server.").font(.caption).foregroundStyle(.secondary)
                 } else if live.busy {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Making the link…") }
                         .font(.caption).foregroundStyle(.secondary)
                 } else if isOn.wrappedValue {
-                    Text("You'll get a link to send. Anyone with the link can see where you are.")
+                    Text("You get a link to send. Each person with the link can see where you are.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if isOn.wrappedValue, session.pairing != nil {
@@ -70,15 +70,15 @@ struct LiveLinkCard: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(link.ended ? Color.primary : Color.green)
             Text(link.ended
-                 ? "Your recording has finished. Anyone with the link can see it until \(link.expiresAt.formatted(date: .omitted, time: .shortened))."
-                 : "Anyone with the link can see where you are, until an hour after you finish.")
+                 ? "Your recording has ended. Each person with the link can see it until \(link.expiresAt.formatted(date: .omitted, time: .shortened))."
+                 : "Each person with the link can see where you are, until one hour after you finish.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if !link.ended, link.fromWatch != true, recorder.isRecording, link.recording == recorder.recordingID?.uuidString {
                 ShowRouteToggle(recorder: recorder)
             }
             if link.routeMissing == true, !link.ended {
-                Label("The link doesn't follow your route: your server no longer has it.", systemImage: "exclamationmark.triangle")
+                Label("The link does not show your route, because the route is not on your server now.", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .accessibilityIdentifier("live-link-route-missing")

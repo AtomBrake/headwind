@@ -100,7 +100,7 @@ struct TodayView: View {
                     .padding(16)
                     if !food && steps == nil && Self.isEmpty(today) {
                         ContentUnavailableView("Nothing today yet", systemImage: "sun.max",
-                                               description: Text("Your activities, goals and weight show here as they come in."))
+                                               description: Text("This page shows your new activities, goals and weight."))
                     }
                 }
                 .scrollPosition(id: $position, anchor: .top)
@@ -145,7 +145,7 @@ struct TodayView: View {
                 .disabled(mealName.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(saving?.meal.label ?? ""): under Recipes, when you add food.")
+            Text("\(saving?.meal.label ?? ""): you find it in Recipes when you add food.")
         }
         .alert(copyQuestion, isPresented: Binding(get: { copying != nil }, set: { if !$0 { copying = nil } })) {
             Button("Copy") { if let copying { diary.copy(copying.meal, to: copying.day) } }
@@ -185,7 +185,7 @@ struct TodayView: View {
             try await diary.saveMeal(name: name, foods: foods)
             said = .saved(name)
         } catch {
-            diary.problem = "Couldn't save “\(name)” as a meal: \(error.localizedDescription)"
+            diary.problem = "Headwind could not save “\(name)” as a meal: \(error.localizedDescription)"
         }
     }
 
@@ -203,7 +203,7 @@ struct TodayView: View {
                     .bold()
                     .accessibilityIdentifier("undo-delete")
                 case .saved(let name):
-                    Text("Saved “\(name)” under Recipes").lineLimit(1).accessibilityIdentifier("meal-saved")
+                    Text("Saved “\(name)” in Recipes").lineLimit(1).accessibilityIdentifier("meal-saved")
                     Spacer()
                 }
             }

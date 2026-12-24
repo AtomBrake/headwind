@@ -349,16 +349,16 @@ final class RideStore {
         switch ride.status {
         case .uploaded:
             guard ride.belongs(to: session.pairing?.server) else {
-                throw .validationError(message: "This recording is on \(ride.server?.host() ?? "another server"), not the server this phone is paired with now.")
+                throw .validationError(message: "This recording is on \(ride.server?.host() ?? "another server"), and this phone is now paired with a different server.")
             }
             guard let serverId = ride.serverId else {
-                throw .validationError(message: "Headwind didn't say which activity this became. Change its \(what) on the activity's page.")
+                throw .validationError(message: "Headwind did not tell the app which activity this recording is. Change its \(what) on the page of the activity.")
             }
             _ = try await session.call { client async throws(AppError) in
                 try await client.post(ActivityPath.of(serverId) + path, json: body, as: Ignored.self)
             }
         case .uploading:
-            throw .validationError(message: "This recording is uploading. Change its \(what) once it's on the server.")
+            throw .validationError(message: "The app is uploading this recording. Change its \(what) after it is on the server.")
         case .pending, .failed, .rejected:
             break
         }

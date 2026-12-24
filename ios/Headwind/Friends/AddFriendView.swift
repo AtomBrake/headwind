@@ -24,7 +24,7 @@ struct AddFriendView: View {
             Form {
                 if let added {
                     Section {
-                        Label("\(added) added. Their activities appear once the first sync finishes.", systemImage: "checkmark.circle")
+                        Label("\(added) added. Their activities show here after the first sync.", systemImage: "checkmark.circle")
                     }
                 } else if let probe {
                     connected(probe)
@@ -32,7 +32,7 @@ struct AddFriendView: View {
                     enterCode
                 }
                 if busy {
-                    Section { HStack { ProgressView(); Text(probe == nil ? "Checking their Headwind…" : "Adding…") } }
+                    Section { HStack { ProgressView(); Text(probe == nil ? "Connecting to their Headwind…" : "Adding…") } }
                 }
                 if let error {
                     Section { Text(error.localizedDescription).foregroundStyle(.red) }
@@ -90,7 +90,7 @@ struct AddFriendView: View {
             }
             TextField("Show them here as", text: $name)
         } footer: {
-            Text("Their activities, segments and foods arrive with the first sync, and keep coming on your Headwind's sync schedule.")
+            Text("The first sync brings their activities, segments and foods. After that, your Headwind gets new ones on its sync schedule.")
         }
         Section {
             Button("Add & Sync") { Task { await add() } }
@@ -100,7 +100,7 @@ struct AddFriendView: View {
 
     private func check(_ input: String) async {
         guard let found = FriendLink.code(in: input) else {
-            error = .validationError(message: "That isn't a friend code from Headwind. It starts hwfc_.")
+            error = .validationError(message: "That is not a friend code from Headwind. A friend code starts with hwfc_.")
             return
         }
         await run { () async throws(AppError) in

@@ -75,7 +75,7 @@ private struct RecordScreen: View {
             Button("Discard \(recorder.sport.title.lowercased())", role: .destructive) { recorder.discard() }
             Button("Keep going", role: .cancel) {}
         }
-        .alert("Couldn't save the ride", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }),
+        .alert("Headwind could not save the ride", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }),
                presenting: error) { _ in
             Button("OK", role: .cancel) {}
         } message: { error in
@@ -92,10 +92,10 @@ private struct RecordScreen: View {
             }
             Button("OK", role: .cancel) {}
         } message: { problem in
-            Text(problem.message + (recorder.isRecording ? "\n\nThe recording goes on without the link." : ""))
+            Text(problem.message + (recorder.isRecording ? "\n\nThe recording continues without the link." : ""))
         }
         // From the Action button, Siri or Shortcuts (StartRecordingIntent)
-        .alert("Recording didn't start", isPresented: Binding(get: { starter.problem != nil }, set: { if !$0 { starter.problem = nil } }),
+        .alert("The recording did not start", isPresented: Binding(get: { starter.problem != nil }, set: { if !$0 { starter.problem = nil } }),
                presenting: starter.problem) { _ in
             Button("OK", role: .cancel) {}
         } message: { problem in
@@ -120,7 +120,7 @@ private struct RecordScreen: View {
                                 discard: recorder.discardRecovered)
             }
             if let watchError = watch.lastError {
-                Label("A ride from your Watch couldn't be saved: \(watchError.localizedDescription)", systemImage: "applewatch.slash")
+                Label("Headwind could not save a ride from your Watch: \(watchError.localizedDescription)", systemImage: "applewatch.slash")
                     .font(.caption)
                     .padding(10)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))

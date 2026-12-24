@@ -144,12 +144,12 @@ struct LiveShareBodyTests {
 
     @Test func saysWhoItWentTo() {
         let sam = LiveShareRecipient(name: "Sam", state: "sent"), alex = LiveShareRecipient(name: "Alex", state: "sent")
-        let jo = LiveShareRecipient(name: "Jo", state: "failed", error: "The mail server would not send to this address.")
+        let jo = LiveShareRecipient(name: "Jo", state: "failed", error: "The mail server did not accept this address.")
         let pat = LiveShareRecipient(name: "Pat", state: "sending")
         #expect(LiveRecipients.summary([]) == nil)
         #expect(LiveRecipients.summary([sam, alex]) == "Sent to Sam and Alex.")
         #expect(LiveRecipients.summary([pat]) == "Emailing Pat…")
-        #expect(LiveRecipients.summary([sam, jo]) == "Sent to Sam. Couldn't send to Jo: The mail server would not send to this address.")
+        #expect(LiveRecipients.summary([sam, jo]) == "Sent to Sam. Could not send to Jo: The mail server did not accept this address.")
         #expect(LiveRecipients.names(["Sam", "Alex", "Jo"]) == "Sam, Alex and Jo")
         #expect(LiveRecipients.settled([sam, jo]))
         #expect(!LiveRecipients.anyReached([jo]))

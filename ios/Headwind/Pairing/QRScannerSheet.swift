@@ -20,7 +20,7 @@ struct QRScannerSheet: View {
                         systemImage: "camera.badge.ellipsis",
                         description: Text(DataScannerViewController.isSupported
                             ? "Allow camera access for Headwind in Settings, or enter the details manually."
-                            : "This device can't scan codes. Enter the details manually instead.")
+                            : "This device cannot scan codes. Enter the details manually.")
                     )
                 }
             }

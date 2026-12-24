@@ -17,7 +17,7 @@ struct PairingView: View {
 
                 if session.wasRevoked {
                     Section {
-                        Label("The server stopped accepting this phone's token, so it was unpaired. Create a new pairing to continue.",
+                        Label("The server does not accept the token of this phone now, thus the phone is not paired. To continue, create a new pairing.",
                               systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
                     }
@@ -31,7 +31,7 @@ struct PairingView: View {
                     }
                     .disabled(busy)
                 } footer: {
-                    Text("You can also point the iPhone's Camera app at the code; it will offer to open Headwind.")
+                    Text("You can also point the Camera app of the iPhone at the code. It then shows a link that opens Headwind.")
                 }
 
                 Section {
@@ -72,7 +72,7 @@ struct PairingView: View {
                 }
                 Button("Cancel", role: .cancel) { session.pendingLink = nil }
             } message: {
-                Text("Recordings from this phone, and Apple Health data if you send it, will go to \(offeredHost ?? "it"). Only pair with a Headwind server you know.")
+                Text("Recordings from this phone, and Apple Health data if you send it, will go to \(offeredHost ?? "it"). Pair only with a Headwind server that you know.")
             }
         }
     }
@@ -123,7 +123,7 @@ private struct PairingHeader: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             Text("Pair with your Headwind")
                 .font(.title2.bold())
-            Text("On your Headwind server, open **Settings → Phones**, give this phone a name and create a pairing. Then scan the QR code it shows.")
+            Text("On your Headwind server, open **Settings → Phones**, enter a name for this phone and create a pairing. Then scan the QR code that it shows.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

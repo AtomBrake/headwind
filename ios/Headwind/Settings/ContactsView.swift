@@ -61,7 +61,7 @@ struct ContactsView: View {
         Form {
             if let email = list?.email, !email.ready {
                 Section {
-                    Label(email.error ?? "Your server can't send email yet.", systemImage: "exclamationmark.triangle")
+                    Label(email.error ?? "Your server cannot send email yet.", systemImage: "exclamationmark.triangle")
                         .font(.callout)
                         .foregroundStyle(.orange)
                     if let server = session.pairing?.server, let path = email.settingsUrl,
@@ -107,7 +107,7 @@ struct ContactsView: View {
                 }
                 .disabled(session.pairing == nil || list == nil)
             } footer: {
-                Text("With Live links on, a contact is emailed each live tracking link as it starts, by your server: from the Watch on its own too, with nobody tapping anything. The email says it's from you, and that the link stops working an hour after you finish.")
+                Text("When Live links is on for a contact, your server emails each live tracking link to them when it starts. You do not have to tap anything, and it also works from the Watch without the phone. The email says that it is from you, and that the link stops one hour after you finish.")
             }
             if let safety = list?.safety {
                 Section {
@@ -119,7 +119,7 @@ struct ContactsView: View {
                 } header: {
                     Text("Safety alerts")
                 } footer: {
-                    Text("Contacts with Safety alerts on are emailed when you've stopped moving this long with a live link running, away from home: not in a privacy zone, nor near where you started. The email has the link, and another follows when you move on or finish. Pausing, or losing signal, sends none.")
+                    Text("Headwind sends a safety alert by email to the contacts with Safety alerts on. It does this if you stop for this time while a live link runs, and you are away from home. “Away from home” means not in a privacy zone and not near your start. The email has the link. When you move again or finish, they get a second email. If you pause the recording or lose the signal, Headwind sends no alert.")
                 }
             }
             if let error {
@@ -149,7 +149,7 @@ struct ContactsView: View {
             list = try await client.get("contacts", as: ContactList.self)
             error = nil
         } catch {
-            self.error = "Couldn't load your contacts: \(error.localizedDescription)"
+            self.error = "Headwind could not load your contacts: \(error.localizedDescription)"
         }
     }
 
@@ -159,7 +159,7 @@ struct ContactsView: View {
             let saved = try await client.patch("contacts/\(contact.id)", json: change, as: Contact.self)
             replace(saved)
         } catch {
-            self.error = "Couldn't change \(contact.name): \(error.localizedDescription)"
+            self.error = "Headwind could not change \(contact.name): \(error.localizedDescription)"
         }
     }
 
@@ -169,7 +169,7 @@ struct ContactsView: View {
             list?.safety = try await client.send(client.jsonRequest("contacts/safety", method: "PUT", json: SafetyChange(after_min: minutes)),
                                              as: SafetySetting.self)
         } catch {
-            self.error = "Couldn't change the safety alert's time: \(error.localizedDescription)"
+            self.error = "Headwind could not change the time of the safety alert: \(error.localizedDescription)"
         }
     }
 
@@ -179,7 +179,7 @@ struct ContactsView: View {
             _ = try await client.delete("contacts/\(contact.id)", as: ContactRemoved.self)
             list?.contacts.removeAll { $0.id == contact.id }
         } catch {
-            self.error = "Couldn't remove \(contact.name): \(error.localizedDescription)"
+            self.error = "Headwind could not remove \(contact.name): \(error.localizedDescription)"
         }
     }
 
@@ -224,7 +224,7 @@ private struct AddContactView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } footer: {
-                    Text("They're emailed each live tracking link as it starts. Switch that off for a while in the list, where Safety alerts can be switched on.")
+                    Text("Headwind emails each live tracking link to them when it starts. You can set that to off in the list. You can also set Safety alerts to on there.")
                 }
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.orange)

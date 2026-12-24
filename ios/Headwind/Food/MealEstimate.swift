@@ -186,7 +186,7 @@ struct MealReview: Equatable, Sendable {
 
     var count: String { foodItems.count == 1 ? "1 entry" : "\(foodItems.count) entries" }
     var range: String {
-        "Plausible range \(Units.whole(Self.round(low * scale, 0)))–\(Units.whole(Self.round(high * scale, 0))) kcal. Restaurant portions and hidden oil make these guesses rough."
+        "The probable range is \(Units.whole(Self.round(low * scale, 0)))–\(Units.whole(Self.round(high * scale, 0))) kcal. This is only an estimate, because restaurant portions and hidden oil are difficult to judge."
     }
 
     var logLabel: String {
@@ -204,10 +204,10 @@ struct MealReview: Equatable, Sendable {
 
     var saveNote: String {
         switch save {
-        case .goTo: "Under Go-Tos, with these figures, so it needn't go to the AI again."
-        case .food: "Under My Foods, per 100 g, so you can log a different amount of it."
-        case .meal: "Under Recipes, by the name above: one tap logs these items again."
-        case .no: split || grams(foodItems) != nil ? "" : "My Foods needs a weight, which the AI didn't give for everything here."
+        case .goTo: "Goes in Go-Tos, with these figures. You do not need the AI for it again."
+        case .food: "Goes in My Foods, per 100 g. You can then log a different quantity of it."
+        case .meal: "Goes in Recipes, with the name above. One tap logs these items again."
+        case .no: split || grams(foodItems) != nil ? "" : "My Foods needs a weight, but the AI did not give one for each item here."
         }
     }
 

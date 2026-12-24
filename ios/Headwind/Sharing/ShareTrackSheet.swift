@@ -47,7 +47,7 @@ struct ShareTrackSheet: View {
                 Button("Switch off", role: .destructive) { Task { await switchOff(link) } }
                 Button("Cancel", role: .cancel) {}
             } message: { link in
-                Text("Anyone who opens “\(link.name)” will see that it has ended. This can't be undone.")
+                Text("A person who opens “\(link.name)” will see that it has ended. You cannot undo this.")
             }
             .sheet(item: $outgoing) { OutgoingSheet(outgoing: $0).presentationDetents([.medium, .large]) }
         }
@@ -58,19 +58,19 @@ struct ShareTrackSheet: View {
     private func about(_ info: ShareInfo) -> some View {
         Section {
             if info.hidden == true {
-                Text("All of it is inside your privacy zones, so there is nothing to share.")
+                Text("All of it is in your privacy zones, thus there is nothing to share.")
                     .accessibilityIdentifier("share-hidden")
             } else {
-                Label("Anyone with the link can open it.", systemImage: "globe").font(.headline)
+                Label("Each person with the link can open it.", systemImage: "globe").font(.headline)
                     .accessibilityIdentifier("share-anyone")
-                Text("They see the line on a map, the distance, climb and heights, and can download it as GPX. They don't need Headwind."
-                     + (target.kind == .activity ? " Nothing else about the activity is shared: no date, times, heart rate or photos, nor your name." : ""))
+                Text("They see the line on a map, the distance, climb and heights, and can download it as GPX. They do not need Headwind."
+                     + (target.kind == .activity ? " The link shares nothing more about the activity: no date, times, heart rate or photos, and not your name." : ""))
                     .font(.callout)
                 if info.cut == true {
-                    Text("What's inside your privacy zones is left out, of the link and the GPX file.").font(.callout)
+                    Text("The link and the GPX file do not include the parts in your privacy zones.").font(.callout)
                         .accessibilityIdentifier("share-cut")
                 } else {
-                    Text("Nothing is left out: check it doesn't start or end at home. Privacy zones cut out places like that.").font(.callout)
+                    Text("The link includes the full line. Make sure that it does not start or end at your home. Privacy zones remove such places.").font(.callout)
                         .accessibilityIdentifier("share-nothing-cut")
                     if let page = page(info.zonesUrl) { Link("Privacy zones", destination: page) }
                 }
@@ -85,7 +85,7 @@ struct ShareTrackSheet: View {
         } header: {
             Text("Name")
         } footer: {
-            Text("Everyone who opens it sees this.")
+            Text("Each person who opens the link sees this.")
         }
     }
 
@@ -145,7 +145,7 @@ struct ShareTrackSheet: View {
                 .disabled(busy)
                 .accessibilityIdentifier("share-file")
         } footer: {
-            Text("The file goes only to whoever you send it to. It needs no link, and can't be switched off once it's sent.")
+            Text("Only the people to whom you send the file get it. It needs no link. After you send it, you cannot switch it off.")
         }
     }
 
@@ -191,7 +191,7 @@ struct ShareTrackSheet: View {
             try await session.call { client async throws(AppError) in try await client.switchOffShare(link.id) }
             info?.links.removeAll { $0.id == link.id }
         } catch {
-            problem = "“\(link.name)” may still work: \(error.localizedDescription)"
+            problem = "“\(link.name)” possibly still works: \(error.localizedDescription)"
             await load()
         }
     }

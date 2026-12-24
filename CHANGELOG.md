@@ -125,7 +125,7 @@
   - The phone API is at 20: `GET` and `POST /api/v1/shares/<route or activity>/<id>`, its `/route.gpx`, `DELETE /api/v1/shares/<link id>`, and the `can_share` of an activity. With an older server, there is no Share.
 - **To check in the iPhone and Android apps.** The Activities list has a line at the top, **526 activities to check**. It opens them all, or one kind at a time, with the newest first. Each shows what Headwind found ("247 m recorded, 330 m by the map"). Tap one to answer it.
   - On an activity, **Show on the map** shows where a climb left the ground, or where an impossible speed or heart rate is. It marks this on the map and the charts, as on the web.
-  - An uplift day has its climbs to select or clear before you count it (**Pick the lifts yourself**). Each climb has a button to see it on the map.
+  - An uplift day has its climbs to select or clear before you count it (**Select the lifts yourself**). Each climb has a button to see it on the map.
   - If the clock of the device had a wrong start time, there is **Set the date**.
   - A **Changes** card below the charts lists the changes of the activity and your answers, with **Undo**. It replaces the card for each answer. It also has the corrections that Headwind made without a question, and can undo a crop.
   - The parts of a climb now show how far they are too high or too low, as on the web. Before, they showed "up to 184 m above" the ground, which was not what the figure measured.
@@ -137,7 +137,7 @@
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
 
 ### Changed
-- **Simpler text on all the web pages, in the setup steps and in the messages from the server.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages, cards and buttons did not change.
+- **Simpler text on all the web pages, in the setup steps, in the messages from the server and in the iPhone and Watch app.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages, cards and buttons did not change.
 - **When you remove a friend, Headwind tells you that their code continues to work.** They can still read what the code shares until you revoke it in **Who Can Read Your Feed**. Before, the message did not say this.
 - **When you delete a "Replaced" entry from the service log of a bike, Headwind tells you that this does not bring back the old part.** The old part stays retired, and the new part stays on the bike, as before.
 - **All maps use the map type that you select.** If you select Satellite, OpenTopoMap or a different type on one map, all maps with a picker use it, also in other tabs, until you close the browser. After that, each kind of map uses the last type that you selected on it, as before.

@@ -109,8 +109,8 @@ struct ActivitiesView: View {
                 }
                 .id(selection.id)
             } else {
-                ContentUnavailableView("Choose an activity", systemImage: "list.bullet.rectangle",
-                                       description: Text("Pick a ride, run, swim or session to see it here."))
+                ContentUnavailableView("Select an activity", systemImage: "list.bullet.rectangle",
+                                       description: Text("Select a ride, run, swim or session to see it here."))
             }
         }
         .searchable(text: $query, prompt: "Name or place")
@@ -176,7 +176,7 @@ struct ActivitiesView: View {
             if toCheck > 0, whose.isEmpty, query.isEmpty { ToCheckRow(count: toCheck) { showToCheck = true } }
             if let error, items.isEmpty {
                 ContentUnavailableView {
-                    Label("Couldn't reach Headwind", systemImage: "wifi.exclamationmark")
+                    Label("Could not connect to Headwind", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error.localizedDescription)
                 } actions: {
@@ -202,7 +202,7 @@ struct ActivitiesView: View {
 
     private var emptyTitle: String {
         guard let friend = friends?.first(where: { String($0.riderId) == whose }) else { return "No activities yet" }
-        return "Nothing synced from \(friend.name) yet"
+        return "No activities synced from \(friend.name) yet"
     }
 
     /// The friends to pick from. A saved choice of a friend who's gone (unlinked on the web) goes back to your own.

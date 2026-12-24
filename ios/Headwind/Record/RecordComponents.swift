@@ -75,7 +75,7 @@ private struct IdleControls: View {
                         .padding(.vertical, 4)
                         .background(.regularMaterial, in: Capsule())
                 } else if recorder.hasSensors {
-                    Label("Timed: no GPS. \(recorder.sport.isRide ? "Heart rate, power, cadence and distance" : "Heart rate") from your sensors.",
+                    Label("Time only, no GPS. \(recorder.sport.isRide ? "Heart rate, power, cadence and distance" : "Heart rate") from your sensors.",
                           systemImage: "timer")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -84,7 +84,7 @@ private struct IdleControls: View {
                         .padding(.vertical, 4)
                         .background(.regularMaterial, in: Capsule())
                 } else {
-                    Label("Timed: no GPS. Record it on your Watch, or pair sensors, for heart rate.", systemImage: "timer")
+                    Label("Time only, no GPS. For heart rate, record it on your Watch, or pair sensors.", systemImage: "timer")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -258,7 +258,7 @@ struct RecoveredBanner: View {
             Label("Unfinished \(sport.title.lowercased()) from \(start.formatted(date: .abbreviated, time: .shortened))",
                   systemImage: "exclamationmark.arrow.circlepath")
                 .font(.callout.weight(.semibold))
-            Text("Headwind stopped before this ride was saved. Save what was recorded?")
+            Text("Headwind stopped before it saved this ride. Do you want to save the recorded part?")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {
@@ -372,7 +372,7 @@ struct UploadStatusLabel: View {
             if ride.status == .uploaded {
                 Label("Uploaded to \(host)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Label("Waiting for \(host), the server it was recorded with", systemImage: "clock").foregroundStyle(.secondary)
+                Label("Waiting for \(host), the server that it belongs to", systemImage: "clock").foregroundStyle(.secondary)
             }
         } else {
             status
@@ -398,7 +398,7 @@ struct UploadStatusLabel: View {
             Label(ride.message ?? "Upload failed", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         case .rejected:
-            Label("Headwind refused this recording: \(ride.message ?? "it couldn't be read").", systemImage: "xmark.octagon.fill")
+            Label("Headwind did not accept this recording: \(ride.message ?? "it could not read the file").", systemImage: "xmark.octagon.fill")
                 .foregroundStyle(.red)
         }
     }

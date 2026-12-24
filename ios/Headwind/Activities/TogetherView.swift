@@ -54,7 +54,7 @@ struct TogetherView: View {
                             if t.people.contains(where: { $0.hr != nil }) {
                                 TogetherChart(data: t, values: { p in p.hr ?? [] }, pace: false)
                             } else {
-                                Text("Neither recorded heart rate.").font(.subheadline).foregroundStyle(.secondary)
+                                Text("No heart rate data in the two recordings.").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -81,8 +81,8 @@ struct TogetherView: View {
     private func when(_ t: Together) -> String {
         let spans = t.stretches.map { "\(t.clock($0.fromS))–\(t.clock($0.toS))" }
         let one = t.stretches.first.map { "From \(t.clock($0.fromS)) to \(t.clock($0.toS))." } ?? ""
-        return (spans.count == 1 ? one : "\(spans.count) stretches: \(spans.joined(separator: ", ")). Shaded on the charts: apart.")
-            + " The numbers are for the time together only."
+        return (spans.count == 1 ? one : "\(spans.count) stretches: \(spans.joined(separator: ", ")). The shaded parts of the charts show the time apart.")
+            + " The numbers are only for the time together."
     }
 
     private func table(_ t: Together) -> some View {

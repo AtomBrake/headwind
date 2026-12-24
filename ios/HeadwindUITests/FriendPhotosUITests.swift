@@ -103,7 +103,7 @@ final class FriendPhotosUITests: XCTestCase {
 
         let expires = app.staticTexts["code-expires"], over = app.descendants(matching: .any)["code-ran-out"].firstMatch
         XCTAssertTrue(expires.waitForExistence(timeout: 10), "It doesn't say when the code runs out")
-        XCTAssertTrue(expires.label.hasPrefix("Works once, until ") && expires.label.contains(" left"), expires.label)
+        XCTAssertTrue(expires.label.hasPrefix("Works one time, until ") && expires.label.contains(" left"), expires.label)
         snapshot(app, "6-code")
         XCTAssertTrue(over.waitForExistence(timeout: seconds + 10), "It doesn't say the code ran out")
         XCTAssertFalse(expires.exists || app.buttons["Copy code"].exists, "A code that has run out is still shown")

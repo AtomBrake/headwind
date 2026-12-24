@@ -35,7 +35,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Sensors")
                 } footer: {
-                    Text("Heart rate straps, power meters, speed and cadence sensors and smart trainers, for recording on the phone without the Watch.")
+                    Text("Heart rate straps, power meters, speed and cadence sensors and smart trainers, for recordings on the phone without the Watch.")
                 }
 
                 // Live tracking and Friends go with their switches in the server's Settings → Features, as on the web.
@@ -52,7 +52,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Live tracking link")
                     } footer: {
-                        Text("Each recording with GPS starts with a link, emailed by your server to the contacts you choose here and ready to send to anyone else by Messages, WhatsApp or mail. It opens in any browser, with no account, and shows where you are, your track and your figures, but not the first 300 m. Anyone with the link can see where you are, until an hour after you finish. Switch it on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Address and login on the web).")
+                        Text("Each recording with GPS starts with a link. Your server emails it to the contacts that you select here. You can also send it to other people by Messages, WhatsApp or mail. It opens in any browser, with no account. It shows where you are, your track and your figures, but not the first 300 m. Each person with the link can see where you are, until one hour after you finish. You can set it to on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Address and login on the web).")
                     }
                 }
 
@@ -70,7 +70,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Following a route")
                     } footer: {
-                        Text("Choose a route on the Record screen, from the routes saved on your server, and it's drawn on the map with the distance to go and when you should finish. More than this far from it for a few seconds, the Watch taps and sounds and the phone sends a notification (with the app open, it buzzes), and again when you're back on it. Your Apple Watch uses the same settings.")
+                        Text("On the Record screen, select one of the routes saved on your server. The map then shows the route, the distance to go and the estimated finish time. If you are farther than this distance from the route for some seconds, you get an alert. The Watch taps and makes a sound, and the phone sends a notification (or vibrates if the app is open). You get a second alert when you are back on the route. Your Apple Watch uses the same settings.")
                     }
                 }
 
@@ -89,7 +89,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Friends")
                     } footer: {
-                        Text("Friends with a Headwind of their own see each other's activities. Make a code for each friend, choosing what they see, and scan theirs to follow them.")
+                        Text("Friends who have their own Headwind can see the activities of each other. Make a code for each friend and select what they see. To follow a friend, scan their code.")
                     }
                 }
 
@@ -100,7 +100,7 @@ struct SettingsView: View {
                 Section {
                     Button("Unpair this phone", role: .destructive) { confirmUnpair = true }
                 } footer: {
-                    Text("Unpairing forgets the token on this phone, and your Apple Watch's. To stop the tokens working entirely, revoke them on your server too, under Settings → Phones.")
+                    Text("If you unpair, the phone and your Apple Watch delete their tokens. To make sure that no person can use the tokens, also revoke them on your server, in Settings → Phones.")
                 }
 
                 Section {
@@ -122,7 +122,7 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text("Steps, sleep, heart rate, weigh-ins and calories sent from Apple Health are deleted from the server. Workouts already uploaded stay; delete those from Activities. Nothing in Apple Health changes.")
+                Text("This deletes the steps, sleep, heart rate, weigh-ins and calories from Apple Health on the server. Workouts that are already uploaded stay. You can delete them in Activities. Nothing changes in Apple Health.")
             }
             .alert("Apple Health", isPresented: Binding(get: { healthError != nil }, set: { if !$0 { healthError = nil } }),
                    presenting: healthError) { _ in
@@ -153,7 +153,7 @@ struct SettingsView: View {
                                  set: { on in Task { await health.set(Set(healthMetrics), on: on, using: session) } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Allow all").bold()
-                    Text("Everything below, asked for in one go.").font(.caption).foregroundStyle(.secondary)
+                    Text("This asks for permission for all the items below at one time.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             ForEach(healthMetrics) { metric in
@@ -201,7 +201,7 @@ struct SettingsView: View {
         } header: {
             Text("Apple Health")
         } footer: {
-            Text("Headwind reads only what's switched on, and sends it to your own server. For athletes without a Garmin, or days without one: Garmin's figure wins on a day it has one. Change what Headwind may read in the Health app, under Sharing → Apps.")
+            Text("Headwind reads only the items that are on, and sends them to your own server. If a day also has a figure from Garmin, Headwind uses the figure from Garmin. To change what Headwind can read, use the Health app: Sharing → Apps.")
         }
     }
 }

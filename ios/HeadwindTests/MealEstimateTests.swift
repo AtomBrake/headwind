@@ -32,7 +32,7 @@ private func sent(_ call: FoodCall?) throws -> [String: Any] {
 struct MealReviewTests {
     @Test func oneEntryAsTheWebLogsIt() throws {
         let r = try review()
-        #expect(r.logLabel == "Log · 700 kcal + 480 ml water" && r.range.hasPrefix("Plausible range 800–1,200 kcal"))
+        #expect(r.logLabel == "Log · 700 kcal + 480 ml water" && r.range.hasPrefix("The probable range is 800–1,200 kcal"))
         #expect(r.items.map(r.meta) == ["~150 g · P 22.5 · C 31.3 · F 25.1 g", "568 ml · P 1.7 · C 13.1 · F 0 g · 🍺 2.4 units (4.2%)", "💧 330 ml",
                                         "a small glass · P 1.1 · C 14.6 · F 0.2 g · 💧 150 ml"])
         let all = r.entries(date: "2026-12-24", meal: "dinner"), e = try #require(all.first)
@@ -161,9 +161,9 @@ struct MealReviewTests {
     }
 
     @Test @MainActor func whyThereIsNoEstimate() {
-        #expect(MealPhotoView.why(FakeServer.offline) == "An estimate needs a connection to your Headwind, and there isn't one now. Your photos and note are kept here, so you can try again.")
+        #expect(MealPhotoView.why(FakeServer.offline) == "An estimate needs a connection to your Headwind, and there is no connection now. The app keeps your photos and note here, thus you can try again.")
         #expect(MealPhotoView.why(FakeServer.timeout).hasPrefix("The estimate took too long."))
-        #expect(MealPhotoView.why(.serverError(status: 502, message: "AI request failed: no credit")).hasPrefix("AI request failed: no credit Your photos"))
+        #expect(MealPhotoView.why(.serverError(status: 502, message: "AI request failed: no credit")).hasPrefix("AI request failed: no credit The app keeps your photos"))
     }
 }
 
@@ -233,7 +233,7 @@ struct MealLoggingTests {
         d.log(r, for: "lunch", on: d.day)
         for _ in 0..<100 where d.problem == nil { try await Task.sleep(for: .milliseconds(20)) }
         await d.refresh()
-        #expect(d.problem == "Logged, but it couldn't be saved for next time." && server.names == ["Pub dinner"])
+        #expect(d.problem == "Headwind logged it, but could not save it for the next time." && server.names == ["Pub dinner"])
     }
 
     @Test func thePhotosAndTheNoteGoInOneForm() async throws {

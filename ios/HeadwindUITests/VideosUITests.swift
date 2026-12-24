@@ -57,7 +57,7 @@ final class VideosUITests: XCTestCase {
         sleep(2)
         snapshot(app, "3-playing-later")
         XCTAssertNotEqual(early, app.screenshot().pngRepresentation, "The video isn't moving")
-        XCTAssertFalse(app.staticTexts["This video couldn't be played"].exists)
+        XCTAssertFalse(app.staticTexts["The app could not play this video"].exists)
 
         // A caption, then its place, both from the viewer
         app.buttons["Add caption"].tap()

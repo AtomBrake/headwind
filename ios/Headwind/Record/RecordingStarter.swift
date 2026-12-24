@@ -54,7 +54,7 @@ final class RecordingStarter {
         do throws(AppError) {
             guard sport.phoneCanRecord else { throw .validationError(message: "Record a \(sport.title.lowercased()) on your Apple Watch.") }
             if sport.usesGPS, [.denied, .restricted].contains(recorder.authorization) {
-                throw .validationError(message: "Location access is off, so Headwind can't record a \(sport.title.lowercased()). Allow it in Settings.")
+                throw .validationError(message: "Location access is off, thus Headwind cannot record a \(sport.title.lowercased()). Allow it in Settings.")
             }
             recorder.choose(sport: sport)
             do throws(AppError) {

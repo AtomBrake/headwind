@@ -534,7 +534,7 @@ final class WorkoutManager: NSObject {
                 AppLog.live.error("Stopping the link for \(id: id): \(why: error)")
                 guard recordingID == id else { return }
                 liveLink = .sent
-                liveStopProblem = "Couldn't stop it: \(error.localizedDescription)"
+                liveStopProblem = "Could not stop it: \(error.localizedDescription)"
                 return
             }
             guard recordingID == id else { return }

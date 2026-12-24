@@ -205,17 +205,17 @@ struct RootView: View {
             }
             Button("Not now", role: .cancel) { session.declineMove() }
         } message: {
-            Text("It says it's reached at \(session.movedServer?.host() ?? "another address") now, and this phone uses "
-                 + "\(session.pairing?.server.host() ?? "its old one"). Moving keeps this phone's pairing and its recordings.")
+            Text("Your Headwind now uses the address \(session.movedServer?.host() ?? "that it sent"), but this phone uses "
+                 + "\(session.pairing?.server.host() ?? "the old one"). If you move, this phone keeps its pairing and its recordings.")
         }
-        .alert("Couldn't reach the new address", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } }),
+        .alert("Could not connect to the new address", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } }),
                presenting: moveError) { _ in
             Button("OK", role: .cancel) {}
         } message: { error in
-            Text("\(error.localizedDescription)\n\nThis phone still uses \(session.pairing?.server.host() ?? "its old address"). "
-                 + "It asks again next time the app opens.")
+            Text("\(error.localizedDescription)\n\nThis phone still uses \(session.pairing?.server.host() ?? "the old address"). "
+                 + "It asks you again when you next open the app.")
         }
-        .alert("Couldn't pair with the new server", isPresented: Binding(get: { switchError != nil }, set: { if !$0 { switchError = nil } }),
+        .alert("Could not pair with the new server", isPresented: Binding(get: { switchError != nil }, set: { if !$0 { switchError = nil } }),
                presenting: switchError) { _ in
             Button("OK", role: .cancel) {}
         } message: { error in
@@ -244,9 +244,9 @@ struct RootView: View {
         let stay = (waiting == 0 ? "" : " \(waiting) recording\(waiting == 1 ? "" : "s") not yet uploaded will wait for \(current).")
             + (foods == 0 ? "" : " \(foods) food diary change\(foods == 1 ? "" : "s") not yet sent will wait for \(current).")
         guard let link = session.pendingLink, let new = (try? PairLink.parse(link))?.server.host() else {
-            return "This phone is paired with \(current). Opening this code replaces that pairing.\(stay)"
+            return "This phone is paired with \(current). If you open this code, it replaces that pairing.\(stay)"
         }
-        return "This phone is paired with \(current). Opening this code pairs it with \(new) instead.\(stay)"
+        return "This phone is paired with \(current). If you open this code, the phone changes to \(new).\(stay)"
     }
 
     /// The new server is checked first (Session.pair stores a pairing only once its server accepts the token), so a stale or

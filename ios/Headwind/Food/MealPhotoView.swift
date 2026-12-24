@@ -73,7 +73,7 @@ struct MealPhotoView: View {
             }
             .ignoresSafeArea()
         }
-        .alert("Give it a name and calories.", isPresented: $nameless) {}
+        .alert("Enter a name and the calories.", isPresented: $nameless) {}
     }
 
     // MARK: - The photos and the note
@@ -82,7 +82,7 @@ struct MealPhotoView: View {
         Form {
             if session.info?.ai == false {
                 Section {
-                    Label("Your Headwind has no AI provider, so it can't estimate a meal. Set one up on the web, under Settings → AI. What you add here is kept until then.",
+                    Label("Your Headwind has no AI provider, thus it cannot estimate a meal. Set one up on the web, in Settings → AI. The app keeps what you add here until then.",
                           systemImage: "exclamationmark.triangle")
                         .accessibilityIdentifier("no-ai")
                 }
@@ -111,7 +111,7 @@ struct MealPhotoView: View {
                     .textCase(nil)
                 }
             } footer: {
-                Text("Best from above, in good light, whole plate in view. Add the packet, the menu or the receipt too: up to \(MealDraft.maxPhotos) photos.")
+                Text("Take it from above, in good light, with the full plate in view. You can also add the packet, the menu or the receipt. The maximum is \(MealDraft.maxPhotos) photos.")
             }
             Section {
                 TextField(draft.photos.isEmpty ? "e.g. a pint of Guinness and a bag of salt and vinegar crisps" : "e.g. large portion, half the chips left, no sauce",
@@ -123,13 +123,13 @@ struct MealPhotoView: View {
             } header: {
                 Text(noteLabel).textCase(nil)
             } footer: {
-                Text("The AI guesses the calories, macros and any alcohol, and you can correct anything before it's logged.")
+                Text("The AI estimates the calories, macros and any alcohol. You can correct all of it before Headwind logs it.")
             }
         }
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private var noteLabel: String { draft.photos.isEmpty ? "Or describe it" : "Anything the AI should know? (optional)" }
+    private var noteLabel: String { draft.photos.isEmpty ? "Or describe it" : "More information for the AI (optional)" }
 
     private var thumbnails: some View {
         HStack(spacing: 10) {
@@ -169,7 +169,7 @@ struct MealPhotoView: View {
     }
 
     private func add(_ jpeg: Data?) {
-        if let jpeg { draft.add(jpeg) } else { error = "That picture couldn't be read." }
+        if let jpeg { draft.add(jpeg) } else { error = "Headwind could not read that picture." }
     }
 
     // MARK: - Asking
@@ -177,7 +177,7 @@ struct MealPhotoView: View {
     private var busy: some View {
         VStack(spacing: 12) {
             ProgressView().controlSize(.large)
-            Text(draft.photos.isEmpty ? "Working it out…" : "Looking at your meal…").font(.headline)
+            Text(draft.photos.isEmpty ? "Estimating…" : "Looking at your meal…").font(.headline)
             Text("Usually 5–15 seconds").font(.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -206,11 +206,11 @@ struct MealPhotoView: View {
 
     nonisolated static func why(_ error: AppError) -> String {
         let what = if case .networkError(let e) = error {
-            (e as? URLError)?.code == .timedOut ? "The estimate took too long." : "An estimate needs a connection to your Headwind, and there isn't one now."
+            (e as? URLError)?.code == .timedOut ? "The estimate took too long." : "An estimate needs a connection to your Headwind, and there is no connection now."
         } else {
             error.localizedDescription
         }
-        return what + " Your photos and note are kept here, so you can try again."
+        return what + " The app keeps your photos and note here, thus you can try again."
     }
 
     // MARK: - The button at the foot
@@ -316,7 +316,7 @@ private struct MealReviewForm: View {
                     .pickerStyle(.segmented)
                 }
             } header: {
-                Text("What the AI saw: rename or remove anything, or change its kcal (its macros follow)").textCase(nil)
+                Text("What the AI found. You can rename or remove an item, or change its kcal. Its macros then change with it").textCase(nil)
             }
             Section {
                 ForEach(Self.boxes, id: \.id) { box in
@@ -330,7 +330,7 @@ private struct MealReviewForm: View {
                             .foregroundStyle(review.split ? .secondary : .primary)
                     }
                 }
-                if review.units > 0 { Text("🍺 \(FoodNumber.text(review.units)) units of alcohol, towards the week's units").font(.callout) }
+                if review.units > 0 { Text("🍺 \(FoodNumber.text(review.units)) units of alcohol, which count in the week's units").font(.callout) }
                 if review.drinkMl > 0 {
                     Toggle("Count \(Units.whole(review.drinkMl)) ml towards today's water",
                            isOn: Binding(get: { review.countWater }, set: { review.setCountWater($0) }))
@@ -342,7 +342,7 @@ private struct MealReviewForm: View {
             }
             Section {
                 MealPicker(meal: $meal)
-                Picker("Save it for next time", selection: $review.save) {
+                Picker("Save it for the next time", selection: $review.save) {
                     ForEach(review.saveChoices, id: \.self) { Text(Self.name(of: $0)).tag($0) }
                 }
                 .pickerStyle(.menu)

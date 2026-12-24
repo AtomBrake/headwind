@@ -68,7 +68,7 @@ struct AuthedVideo: View {
         Group {
             if failed {
                 ContentUnavailableView {
-                    Label("This video couldn't be played", systemImage: "video.slash")
+                    Label("The app could not play this video", systemImage: "video.slash")
                 } actions: {
                     Button("Try again") {
                         failed = false

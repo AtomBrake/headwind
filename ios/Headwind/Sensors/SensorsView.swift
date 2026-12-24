@@ -28,7 +28,7 @@ struct SensorsView: View {
             wheelSection
             Section {
             } footer: {
-                Text("Sensors are remembered on this iPhone only: on another phone, pair them again. They connect while the Record tab is open and while recording, and keep sending with the screen locked. Smart trainers need Bluetooth FTMS (Fitness Machine); older ones that don't have it may show only as a power meter.")
+                Text("Only this iPhone keeps these sensors. On a different phone, pair them again. They connect while the Record tab is open and during a recording, and continue when the screen is locked. Smart trainers need Bluetooth FTMS (Fitness Machine). Without it, an older trainer possibly shows only as a power meter.")
             }
         }
         .navigationTitle("Sensors")
@@ -41,11 +41,11 @@ struct SensorsView: View {
         switch sensors.radio {
         case .off:
             Section {
-                Label("Bluetooth is off. Turn it on in Control Centre to use your sensors.", systemImage: "antenna.radiowaves.left.and.right.slash")
+                Label("Bluetooth is off. To use your sensors, set it to on in Control Centre.", systemImage: "antenna.radiowaves.left.and.right.slash")
             }
         case .denied:
             Section {
-                Label("Headwind isn't allowed to use Bluetooth, so it can't reach your sensors.", systemImage: "hand.raised")
+                Label("Headwind does not have permission to use Bluetooth, thus it cannot connect to your sensors.", systemImage: "hand.raised")
                 if let settings = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: settings)
                 }
@@ -98,7 +98,7 @@ struct SensorsView: View {
                 if sensors.isScanning { ProgressView().controlSize(.mini) }
             }
         } footer: {
-            Text("Wake a sensor to find it: put the strap on, turn the cranks, or spin the wheel. A sensor paired with another app or a head unit may need letting go of there first.")
+            Text("A sensor must be awake before the app can find it. Put the strap on, turn the cranks or turn the wheel. If the app does not find a sensor, disconnect it from other apps and bike computers.")
         }
     }
 
@@ -126,7 +126,7 @@ struct SensorsView: View {
         } header: {
             Text("Wheel")
         } footer: {
-            Text("A wheel sensor's speed and distance on an indoor ride come from this. Outdoors, GPS gives the ride's distance. \(WheelSize.defaultMillimetres) mm unless you change it.")
+            Text("On an indoor ride, Headwind calculates speed and distance from the wheel sensor and this size. Outdoors, GPS gives the distance. The usual value is \(WheelSize.defaultMillimetres) mm.")
         }
     }
 

@@ -32,7 +32,7 @@ struct FindingCard: View {
                 Text(text).font(.caption).foregroundStyle(.secondary)
             }
             if let lifts, !lifts.isEmpty {
-                DisclosureGroup("Pick the lifts yourself") { liftRows(lifts) }
+                DisclosureGroup("Select the lifts yourself") { liftRows(lifts) }
                     .font(.subheadline)                     // no identifier of its own: it would replace its rows'
             } else if finding.waiting, let places = finding.show, !places.isEmpty {
                 PlacePicker(places: places, picked: $picked)
@@ -63,7 +63,7 @@ struct FindingCard: View {
         .sheet(item: $dating) { answer in
             StartSheet(answer: answer) { when in Task { await send(answer, input: .datetime(when)) } }
         }
-        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
+        .alert("There was an error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
             Button("OK", role: .cancel) {}
         } message: { e in
             Text(e.localizedDescription)
@@ -217,7 +217,7 @@ private struct StartSheet: View {
                 } header: {
                     Text(answer.input?.label ?? "Start")
                 } footer: {
-                    Text("The local time where it happened. The track, laps and charts move with it.")
+                    Text("Enter the local time at the place of the activity. The track, laps and charts move with it.")
                 }
             }
             .onChange(of: when) { chosen = true }
@@ -248,11 +248,11 @@ enum FindingWords {
     /// Why a climb looks like a lift (templates/_uplift_lifts.html), or `sport`'s own word for one that doesn't.
     static func why(_ why: String?, sport: String) -> String {
         switch why {
-        case "fast": "faster up than anyone \(sport == "climbed" ? "climbs" : "rides")"
-        case "power": "would take more power than a rider has"
-        case "resting": "heart rate below the descents'"
+        case "fast": "faster than a person \(sport == "climbed" ? "climbs" : "rides")"
+        case "power": "needs more power than a rider has"
+        case "resting": "heart rate lower than on the descents"
         case "no pedalling": "no pedalling"
-        case "no fix": "climbed while the track hardly moved"
+        case "no fix": "climbed while the track almost did not move"
         default: sport
         }
     }
@@ -272,13 +272,13 @@ enum FindingWords {
         let named = places.count == climb.stretches.count          // the server's words for each, so the text and the buttons agree
         let parts = climb.stretches.enumerated().map { i, s in
             "from \(named ? places[i].label : "\(number(s.startM, units: units)) to \(units.distance(metres: s.endM))") (\(units.elevation(metres: abs(s.peakM))) "
-                + "too \(s.peakM > 0 ? "high" : "low") at most, against the recording around it)"
+                + "too \(s.peakM > 0 ? "high" : "low") at the maximum, compared with the recording near it)"
         }
         let listed = parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
         var out = "The recording leaves the ground \(listed)."
         if let patched = climb.patchedM {
-            out += " Replacing only \(climb.stretches.count == 1 ? "that stretch" : "those stretches") with the ground's heights, and keeping "
-                + "the rest as recorded, makes the climb about \(units.elevation(metres: patched))."
+            out += " If you use the ground's heights only for \(climb.stretches.count == 1 ? "that stretch" : "those stretches"), and keep "
+                + "all other recorded heights, the climb is approximately \(units.elevation(metres: patched))."
         }
         return out
     }

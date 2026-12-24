@@ -54,7 +54,7 @@ struct ShareWithFriendView: View {
         } header: {
             Text("Friend's name")
         } footer: {
-            Text("Each friend gets a code of their own, so you can change what one sees, or stop sharing with them, on your Headwind's Friends page.")
+            Text("Each friend gets their own code. Thus you can change what one friend sees, or stop sharing with them, on the Friends page of your Headwind.")
         }
 
         Section {
@@ -72,9 +72,9 @@ struct ShareWithFriendView: View {
             Text("Shares")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Out now: while you're sharing a live tracking link, their Friends page says you're out, with the link to follow you on the map.")
+                Text("Out now: while you share a live tracking link, their Friends page shows that you are out, with the link.")
                 if session.info?.hasFriendPhotos == true {
-                    Text("Photos: the photos on the activities they can see. Never one inside your privacy zones, nor videos.")
+                    Text("Photos: the photos on the activities that they can see. Never videos, and never photos inside your privacy zones.")
                 }
             }
         }
@@ -92,7 +92,7 @@ struct ShareWithFriendView: View {
                     }
                 }
             } footer: {
-                Text("Every sport is shared: rides, runs, walks, swims and the rest. With no end date, new activities keep flowing.")
+                Text("The code shares all sports: rides, runs, walks, swims and the others. With no end date, it also shares your new activities.")
             }
         }
 
@@ -201,7 +201,7 @@ private struct ShareResult: View {
 
     @ViewBuilder private var over: some View {
         Section {
-            Label("This code has run out", systemImage: "clock.badge.exclamationmark")
+            Label("This code has expired", systemImage: "clock.badge.exclamationmark")
                 .accessibilityIdentifier("code-ran-out")
             if let renew {
                 Button(action: renew) {
@@ -214,8 +214,8 @@ private struct ShareResult: View {
                 .disabled(busy)
             }
         } footer: {
-            Text(renew == nil ? "If \(made.name) hasn't used it, make a new one on your Headwind's Friends page."
-                 : "If \(made.name) hasn't used it, make a new one. It shares the same.")
+            Text(renew == nil ? "If \(made.name) did not use it, make a new one on the Friends page of your Headwind."
+                 : "If \(made.name) did not use it, make a new one. It shares the same things.")
         }
     }
 
@@ -237,7 +237,7 @@ private struct ShareResult: View {
                     .multilineTextAlignment(.center)
                 if let ends = made.ends {
                     TimelineView(.periodic(from: .now, by: 1)) { tick in
-                        Text("Works once, until \(ends.formatted(date: .omitted, time: .shortened)) (\(made.left(at: tick.date) ?? ""))")
+                        Text("Works one time, until \(ends.formatted(date: .omitted, time: .shortened)) (\(made.left(at: tick.date) ?? ""))")
                             .font(.callout.bold().monospacedDigit())
                             .multilineTextAlignment(.center)
                             .accessibilityIdentifier("code-expires")
@@ -247,8 +247,8 @@ private struct ShareResult: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
         } footer: {
-            Text(made.ends == nil ? "It's shown once. Anyone with the code can read what it shares, so send it privately."
-                 : "It's shown once. Send it privately: until it's used, whoever has it can use it. If \(made.name) is told it has been used and it wasn't by them, revoke it on your Headwind's Friends page.")
+            Text(made.ends == nil ? "The app shows the code only one time. Each person with the code can read what it shares, thus send it privately."
+                 : "The app shows the code only one time. Send it privately. Until it is used, each person who has it can use it. If \(made.name) sees that the code was already used, but they did not use it, revoke it on the Friends page of your Headwind.")
         }
 
         Section {
@@ -257,7 +257,7 @@ private struct ShareResult: View {
                 .textSelection(.enabled)
             Button("Copy code", systemImage: "doc.on.doc") { UIPasteboard.general.string = share.code }
             ShareLink(item: share.code, subject: Text("Headwind"),
-                      message: Text("Add me on Headwind: paste this under Friends → Add a Friend.")) {
+                      message: Text("Add me on Headwind: paste this in Friends → Add a Friend.")) {
                 Label("Send code", systemImage: "square.and.arrow.up")
             }
         } header: {

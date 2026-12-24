@@ -83,7 +83,7 @@ struct Loaded<Value, Content: View>: View {
             content(value)
         } else if let error {
             ContentUnavailableView {
-                Label("Couldn't reach Headwind", systemImage: "wifi.exclamationmark")
+                Label("Could not connect to Headwind", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error.localizedDescription)
             } actions: {

@@ -23,7 +23,7 @@ extension FoodDiary {
     func deleteSavedMeal(_ meal: SavedMeal) async throws(AppError) {
         func isWaiting(_ op: FoodOp) -> Bool { if case .meal(meal.id, _, _, _, _, _) = op.kind { !op.done } else { false } }
         if ops.contains(where: isWaiting) { await refresh(today: false) }
-        if ops.contains(where: isWaiting) { throw .validationError(message: "It's still waiting to be logged. Delete it once it has been.") }
+        if ops.contains(where: isWaiting) { throw .validationError(message: "Headwind did not log it yet. Delete it after that.") }
         _ = try await transport(FoodCall(method: "DELETE", path: "/nutrition/api/saved-meals/\(meal.id)"))
     }
 
@@ -107,7 +107,7 @@ extension FoodDiary {
         do {
             return try encoder.encode(body)
         } catch {
-            throw .validationError(message: "Couldn't encode the request: \(error.localizedDescription)")
+            throw .validationError(message: "The app could not make the request: \(error.localizedDescription)")
         }
     }
 }

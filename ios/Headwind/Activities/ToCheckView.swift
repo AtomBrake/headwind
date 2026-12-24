@@ -43,14 +43,14 @@ struct ToCheckView: View {
             if items.isEmpty {
                 if let error {
                     ContentUnavailableView {
-                        Label("Couldn't load what's to check", systemImage: "wifi.exclamationmark")
+                        Label("Could not load the list", systemImage: "wifi.exclamationmark")
                     } description: {
                         Text(error.localizedDescription)
                     } actions: {
                         Button("Try again") { Task { await load() } }
                     }
                 } else if loaded {
-                    ContentUnavailableView("Nothing to check", systemImage: "checkmark.circle", description: Text("Every question has been answered."))
+                    ContentUnavailableView("Nothing to check", systemImage: "checkmark.circle", description: Text("You answered all the questions."))
                 } else {
                     ProgressView()
                 }

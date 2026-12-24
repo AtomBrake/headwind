@@ -21,7 +21,7 @@ struct PendingPhotosView: View {
                     let names = ride.pendingPhotos ?? []
                     Section {
                         if names.isEmpty {
-                            Text("No photos waiting.").foregroundStyle(.secondary)
+                            Text("There are no photos to upload.").foregroundStyle(.secondary)
                         }
                         ForEach(Array(names.enumerated()), id: \.element) { n, name in
                             row(name, number: n + 1, of: ride)
@@ -33,8 +33,8 @@ struct PendingPhotosView: View {
                         .onMove { store.movePendingPhotos(of: ride, from: $0, to: $1) }
                     } footer: {
                         Text(ride.status == .uploaded
-                             ? "They go up one at a time, in this order. Ones already up are on the activity's page under Activities."
-                             : "They go up in this order once the recording is on the server.")
+                             ? "The app uploads them one at a time, in this order. The page of the activity shows the photos that are already uploaded."
+                             : "The app uploads them in this order after the recording is on the server.")
                     }
                     Section {
                         PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: .images, photoLibrary: .shared()) {
@@ -65,7 +65,7 @@ struct PendingPhotosView: View {
                 }
                 .ignoresSafeArea()
             }
-            .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
+            .alert("There was an error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
                 Button("OK", role: .cancel) {}
             } message: { error in
                 Text(error.localizedDescription)
@@ -91,7 +91,7 @@ struct PendingPhotosView: View {
     private func add(_ items: [PhotosPickerItem]) async {
         for item in items {
             guard let raw = try? await item.loadTransferable(type: Data.self), let jpeg = PhotoPrep.jpeg(from: raw, keepingPlace: true) else {
-                error = .validationError(message: "That picture couldn't be read.")
+                error = .validationError(message: "Headwind could not read that picture.")
                 continue
             }
             await keep(jpeg)

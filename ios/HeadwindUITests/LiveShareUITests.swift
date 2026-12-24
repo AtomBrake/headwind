@@ -26,7 +26,7 @@ final class LiveShareUITests: XCTestCase {
         let share = app.switches["share-live"]
         XCTAssertTrue(share.waitForExistence(timeout: 5), "No Share live location switch")
         if share.value as? String != "1" { flip(share) }
-        XCTAssertTrue(app.staticTexts["You'll get a link to send. Anyone with the link can see where you are."].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["You get a link to send. Each person with the link can see where you are."].waitForExistence(timeout: 3))
         snapshot(app, "l1-switch-on")
 
         app.buttons["start-ride"].tap()
@@ -42,7 +42,7 @@ final class LiveShareUITests: XCTestCase {
         snapshot(app, "l2-answer")
         if refused.exists {
             XCTAssertTrue(refused.staticTexts.matching(NSPredicate(format: "label CONTAINS 'outside address'")).firstMatch.exists)
-            XCTAssertTrue(refused.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The recording goes on'")).firstMatch.exists)
+            XCTAssertTrue(refused.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The recording continues'")).firstMatch.exists)
             XCTAssertTrue(refused.buttons["Open Settings on the server"].exists)
             refused.buttons["OK"].tap()
             XCTAssertEqual(app.switches["share-live"].value as? String, "0", "The switch stays on after a refusal")

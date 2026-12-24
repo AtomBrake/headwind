@@ -48,7 +48,7 @@ struct WatchRoutePicker: View {
             } else if let problem {
                 Text(problem).font(.footnote).foregroundStyle(.orange)
             } else if kept.isEmpty && others.isEmpty {
-                Text("No routes for a \(workout.sport.title.lowercased()). Choose one on your iPhone's Record screen, and it comes here too.")
+                Text("No routes for a \(workout.sport.title.lowercased()). Select one on the Record screen of your iPhone. It then also shows here.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -87,7 +87,7 @@ struct WatchRoutePicker: View {
             store.remember(list: try await APIClient(pairing: pairing).routes(for: sport), for: sport)
             problem = nil
         } catch {
-            problem = kept.isEmpty ? "No signal for your routes: choose one on your iPhone." : nil
+            problem = kept.isEmpty ? "No signal for your routes. Select one on your iPhone." : nil
         }
     }
 
@@ -100,7 +100,7 @@ struct WatchRoutePicker: View {
             workout.choose(route: route)
             dismiss()
         } catch {
-            problem = "Couldn't load it: \(error.localizedDescription)"
+            problem = "Could not load it: \(error.localizedDescription)"
         }
     }
 }

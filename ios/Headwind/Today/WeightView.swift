@@ -20,14 +20,14 @@ struct WeightView: View {
 
                     if history.trend.isEmpty {
                         ContentUnavailableView("No weigh-ins yet", systemImage: "scalemass",
-                                               description: Text("Log one on the web, or turn on Weight in Settings → Apple Health, and your trend shows here."))
+                                               description: Text("Log a weigh-in on the web, or set Weight to on in Settings → Apple Health. Your trend then shows here."))
                     } else {
                         CardColumns {
                             Card {
                                 WeightStats(history: history)
                                 WeightChart(history: history)
                                 if history.raw.isEmpty {
-                                    Text("No weigh-ins in this period: the trend carries on from the last one.")
+                                    Text("No weigh-ins in this period. The trend continues from the last one.")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -280,7 +280,7 @@ private struct WeighInsCard: View {
     /// A year of daily weigh-ins is 365 rows: the newest are what matter here, and the web Weight page lists every one.
     private static let shown = 60
 
-    private static let sources = ["manual": "Typed in", "settings": "Typed in (Settings)", "backfill": "Backfill",
+    private static let sources = ["manual": "Typed in", "settings": "Entered in Settings", "backfill": "Backfill",
                                   "homeassistant": "Scale (Home Assistant)", "garmin": "Scale (Garmin)", "apple_health": "Apple Health"]
 
     private var newest: [WeightHistory.WeighIn] { Array(history.raw.reversed().prefix(Self.shown)) }
@@ -310,7 +310,7 @@ private struct WeighInsCard: View {
                 }
             }
             if history.raw.count > Self.shown {
-                Text("The newest \(Self.shown) of \(history.raw.count). The Weight page on the web lists them all.")
+                Text("This is the newest \(Self.shown) of \(history.raw.count). The Weight page on the web shows all of them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -319,7 +319,7 @@ private struct WeighInsCard: View {
 
     private func source(_ w: WeightHistory.WeighIn) -> String {
         let src = w.source ?? "manual"
-        if src == "garmin" && w.scale != true { return "Typed into Garmin" }
+        if src == "garmin" && w.scale != true { return "Entered in Garmin" }
         return Self.sources[src] ?? src
     }
 

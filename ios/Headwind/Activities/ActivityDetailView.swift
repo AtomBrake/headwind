@@ -142,9 +142,9 @@ struct ActivityDetailView: View {
         .confirmationDialog("Delete this activity from Headwind?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await deleteActivity() } }
         } message: {
-            Text("It's removed from the server for good, and a Garmin sync won't bring it back.")
+            Text("It goes to Recently deleted on the server for 30 days, and you can restore it from there. A Garmin sync does not bring it back.")
         }
-        .alert("Something went wrong", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } }),
+        .alert("There was an error", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } }),
                presenting: actionError) { _ in
             Button("OK", role: .cancel) {}
         } message: { e in
@@ -254,7 +254,7 @@ private struct FriendNote: View {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(whose)'s \(what), synced from their instance\(when.isEmpty ? "" : " on \(when)").").font(.subheadline)
-                    Text("It's shown as they recorded it: changes are made there and arrive with the next sync.")
+                    Text("You see the activity as they recorded it. They make changes there, and the next sync brings them here.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
