@@ -311,6 +311,9 @@ Then pair with server `http://localhost:5001` and that token.
 
 ## Tests
 
+With other builds or test runs going on the same Mac, start these through `python3 scripts/one_at_a_time.py`, which has them take turns
+([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
+
 ```sh
 xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
