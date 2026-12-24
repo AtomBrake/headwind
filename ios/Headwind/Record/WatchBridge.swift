@@ -167,7 +167,7 @@ final class WatchBridge: NSObject {
 
     /// Move a received file into the inbox, named by the Watch's id for the recording, with its summary beside it (a session's file is its
     /// summary). Must be synchronous: the system deletes the received file when the delegate method returns.
-    nonisolated private func hold(_ file: URL, summary: RideSummary?, id: UUID?, kind: String) throws {
+    nonisolated func hold(_ file: URL, summary: RideSummary?, id: UUID?, kind: String) throws {
         let name = (id ?? UUID()).uuidString
         if kind == WatchLink.sessionKind {
             guard let summary, let data = try? JSONEncoder().encode(summary) else {
@@ -183,7 +183,7 @@ final class WatchBridge: NSObject {
             try? data.write(to: sidecar, options: .atomic)
         }
         do {
-            if FileManager.default.fileExists(atPath: gpx.path()) { try FileManager.default.removeItem(at: gpx) }   // sent twice: the same ride
+            if FileManager.default.fileExists(atPath: gpx.path(percentEncoded: false)) { try FileManager.default.removeItem(at: gpx) }   // sent twice: the same ride
             try FileManager.default.moveItem(at: file, to: gpx)
         } catch {
             try? FileManager.default.removeItem(at: sidecar)

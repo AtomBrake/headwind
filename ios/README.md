@@ -418,6 +418,8 @@ The **HeadwindWatch** scheme's UI tests record a ride and a run on a Watch simul
 (the crown zooming it, and it coming back after the app has been in the background), and a strength session, which has no map
 page. Give the Watch a moving location first, with turns so the map has something to draw:
 `xcrun simctl location <watch> start --speed=8 51.4545,-2.5879 51.4581,-2.5879 51.4581,-2.5836 51.4545,-2.5836 51.4545,-2.5879`.
+With `TEST_RUNNER_HW_SERVER` and `TEST_RUNNER_HW_TOKEN` set and the paired iPhone simulator shut, one ride is left for the Watch to upload itself
+(a debug build takes the pairing from `HW_WATCH_SERVER` and `HW_WATCH_TOKEN`, as no phone sends one).
 On a simulator that has never granted Headwind Health access, the test pages through the Health sheet itself (Review, each
 switch, Next, Continue, Full History, Done), which takes about 30 s the first time.
 

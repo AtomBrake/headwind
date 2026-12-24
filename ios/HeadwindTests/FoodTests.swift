@@ -197,7 +197,7 @@ private extension String? { var orEmpty: String { self ?? "" } }
 @MainActor
 struct FoodDiaryTests {
     private let server = FakeServer()
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "food-\(UUID().uuidString)")
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "food \(UUID().uuidString)")      // a space, as in Application Support
     private static let home = URL(string: "https://bike.example.com")!
     private static let utc: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .gmt; return c }()
 
@@ -447,7 +447,7 @@ struct FoodDiaryTests {
         await d.refresh()
         d.use(nil)
         #expect(d.today == nil && d.waitingCount(for: Self.home) == 1)
-        let kept = (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
+        let kept = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
         #expect(kept == ["queue.json"])
     }
 
@@ -556,6 +556,18 @@ struct FoodDiaryTests {
         now = Self.noon(1)
         #expect(d.isToday && d.day == "2026-12-25")
         #expect(d.todayAt == nil)               // not loaded yet, so the widget keeps yesterday's figures and their time (WidgetFeed)
+    }
+
+    @Test func onlyTheLastFourteenDaysAreKeptOnThePhone() async throws {
+        let d = await opened()
+        for _ in 0..<17 {
+            d.step(-1)
+            await d.refresh(today: false)
+        }
+        #expect(d.day == "2026-12-07")
+        let kept = try FileManager.default.contentsOfDirectory(at: folder.appending(path: "Saved"), includingPropertiesForKeys: nil)
+            .map(\.lastPathComponent).filter { $0.hasPrefix("day-") }.sorted()
+        #expect(kept.count == 14 && kept.last == "day-2026-12-23.json")
     }
 
     @Test func theDaysGoAsFarAsTomorrow() async {
