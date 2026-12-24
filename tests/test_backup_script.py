@@ -242,7 +242,7 @@ def test_the_script_in_the_docs_works(app, tmp_path):
         assert r.returncode == 1 and 'already in progress' in r.stderr
         auth.write_text('Authorization: Bearer hwb_wrong\n', encoding='utf-8')
         r = run()
-        assert r.returncode == 1 and 'not started' in r.stderr and 'needs a backup token' in r.stderr
+        assert r.returncode == 1 and 'not started' in r.stderr and 'needs a correct backup token' in r.stderr
         assert len(list((tmp_path / 'headwind-backups').iterdir())) == 1
     finally:
         stop.set()

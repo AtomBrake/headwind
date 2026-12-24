@@ -217,7 +217,7 @@ def test_challenges_switch_off_on_their_own(client):
     client.post('/challenges', data={'metric': 'climb', 'sport': 'ride', 'startDate': date.today().isoformat(), 'endDate': date.today().isoformat()})
     _switch(client, 'challenges')
     r = client.get('/challenges')
-    assert r.status_code == 403 and 'turned off' in r.get_data(as_text=True)
+    assert r.status_code == 403 and 'is off in Settings' in r.get_data(as_text=True)
     page = client.get('/dashboard').get_data(as_text=True)
     assert 'href="/challenges"' not in page and 'The most climbing' not in page and '3 activities (rides) a week' in page
     assert client.get('/goals').status_code == 200

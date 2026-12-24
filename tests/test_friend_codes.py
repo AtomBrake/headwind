@@ -386,5 +386,5 @@ def test_the_app_replaces_a_code_that_ran_out(net):
     net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']})       # now they read with it
     for tid in (old['id'], 999):
         r = phone.post(f'/api/v1/friends/tokens/{tid}/code', json=mine)
-        assert r.status_code == 409 and 'used already' in r.get_json()['error']
+        assert r.status_code == 409 and 'already used' in r.get_json()['error']
     assert phone.post(f"/api/v1/friends/tokens/{old['id']}/code", json={'server_url': 5}).status_code == 409
