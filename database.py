@@ -2211,6 +2211,12 @@ def _step_60(db):
     goal_model.ensure_schema(db)
 
 
+def _step_61(db):
+    """NoticeDismissed, the notices put away with Not now (services/notices.py). An older Headwind ignores it."""
+    from services import notices
+    notices.ensure_schema(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2314,6 +2320,7 @@ STEPS = (
     (_step_58, False),
     (_step_59, False),
     (_step_60, False),
+    (_step_61, False),
 )
 LATEST = len(STEPS)
 

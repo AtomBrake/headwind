@@ -6,7 +6,7 @@
 {% block head %}
   {% include '_maps.html' %}
   <style>
-    #heatMap { height: calc(100vh - 130px); width: 100%; border-radius: 10px; }
+    #heatMap { height: calc(100vh - 130px - var(--notices-h)); width: 100%; border-radius: 10px; }
     #mapOverlay {
       position: absolute; top: 1rem; right: 1rem; z-index: 1000;
       display: flex; flex-direction: column; gap: 0.5rem;

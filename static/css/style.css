@@ -759,12 +759,54 @@ a.metric-tile:hover, a.metric-tile-sub:hover { border-color: var(--accent); }
 .flash-success { background: var(--success-soft); color: var(--success-text); border-color: var(--success-line); }
 .flash-error   { background: var(--danger-soft);  color: var(--danger-text);  border-color: var(--danger-line); }
 .flash-warning { background: var(--warning-soft); color: var(--warning-text); border-color: var(--warning-line); }
-/* A newer Headwind is out (base.html, services/update_check.py): on every page until updated or put off with Not now. */
-.update-notice { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: space-between;
-                 background: var(--accent-soft); color: var(--text); border-color: var(--accent-line); }
-.update-notice > span { flex: 1 1 20rem; }
-.update-notice a { color: var(--accent); }
-.update-notice form { margin: 0; }
+/* ── Notices ─────────────────────────────────────────── */
+
+/* What's waiting for the athlete (services/notices.py): one line under the title bar on every page (_notices.html), and every one of them in
+   a card at the top of the dashboard. --notices-h is what the closed bar takes from a page sized from 100vh (the maps). */
+:root {
+  --notices-h: 0px;
+}
+:root:has(.notices-bar) {
+  --notices-h: 2.75rem;
+}
+.notices {
+  --n-soft: var(--accent-soft);
+  --n-line: var(--accent-line);
+  font-size: 0.875rem;
+}
+.notices-broken {
+  --n-soft: var(--danger-soft);
+  --n-line: var(--danger-line);
+}
+.notices-person, .notices-todo {
+  --n-soft: var(--warning-soft);
+  --n-line: var(--warning-line);
+}
+.notice { display: flex; align-items: center; gap: 0.35rem 0.75rem; flex-wrap: wrap; padding: 0.4rem 0; }
+.notice-text { flex: 1 1 20rem; min-width: 0; }
+.notice-text .hint { color: var(--text-soft); font-size: inherit; line-height: inherit; margin: 0; }
+.notice-text a { color: var(--accent); }
+.notice form { margin: 0; }
+.notice .btn { white-space: nowrap; }
+.notice-away { color: var(--text-muted); font-size: 0.8125rem; }
+.card.notices { margin-bottom: 1.25rem; padding: 0.6rem 1rem; border-color: var(--n-line); }
+.card.notices .notice ~ .notice { border-top: 1px solid var(--divider); }
+.notice-shortcut { margin: 0 0 0.5rem; }
+
+.notices-bar { position: relative; flex-shrink: 0; padding: 0 1.5rem; background: var(--n-soft); border-bottom: 1px solid var(--n-line); }
+.notices-bar > .notice { box-sizing: border-box; min-height: calc(2.75rem - 1px); padding-right: 5.25rem; }
+/* +3 more sits at the end of the first line, and what it opens goes below */
+.notices-bar summary { position: absolute; top: 0; right: 1.5rem; height: calc(2.75rem - 1px); display: flex; align-items: center;
+                       cursor: pointer; list-style: none; color: var(--text-muted); font-size: 0.8125rem; white-space: nowrap; }
+.notices-bar summary::-webkit-details-marker { display: none; }
+.notices-bar summary:hover { color: var(--text); }
+.notices-bar summary .less, .notices-bar details[open] summary .more { display: none; }
+.notices-bar details[open] summary .less { display: inline; }
+.notices-rest { max-height: 50vh; overflow-y: auto; }
+.notices-rest .notice { border-top: 1px solid var(--n-line); }
+.notices-bar:not(:has(details[open])) > .notice { flex-wrap: nowrap; height: calc(2.75rem - 1px); }
+.notices-bar:not(:has(details[open])) > .notice .notice-text { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notices-bar:not(:has(details[open])) > .notice .hint { display: none; }
 
 /* ── Empty states ────────────────────────────────────── */
 
@@ -1202,6 +1244,10 @@ tr.span-on td { background: color-mix(in srgb, var(--c-purple) 10%, transparent)
   .topbar-actions { flex-wrap: wrap; justify-content: flex-end; }
   .wide-only { display: none; }
   .content { padding: 1rem; }
+  .notices-bar { padding: 0 1rem; }
+  .notices-bar summary { right: 1rem; }
+  .notices-bar:not(:has(details[open])) > .notice .notice-not-now { display: none; }      /* the words and the action; the rest once opened */
+  .notices-bar:has(details[open]) .notice-text, .card.notices .notice-text { flex-basis: 100%; }
   .stats-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .metric-row, .metric-row-sub { grid-template-columns: 1fr; }
 }

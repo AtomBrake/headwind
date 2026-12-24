@@ -6,7 +6,7 @@
 {% block head %}
   {% include '_maps.html' %}
   <style>
-    #roughMap { height: calc(100vh - 210px); min-height: 420px; width: 100%; border-radius: 10px; }
+    #roughMap { height: calc(100vh - 210px - var(--notices-h)); min-height: 420px; width: 100%; border-radius: 10px; }
     .rg-bar { display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; margin-bottom:0.75rem; }
     .rg-chip { font-size:0.75rem; padding:0.2rem 0.6rem; border-radius:999px; border:1px solid var(--border-strong); background:transparent; color:var(--text-muted); cursor:pointer; }
     .rg-chip.active { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
