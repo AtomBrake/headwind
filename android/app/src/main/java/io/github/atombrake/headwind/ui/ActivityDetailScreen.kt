@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
@@ -685,28 +685,37 @@ private fun AuthenticatedVideo(path: String, session: io.github.atombrake.headwi
     var view by remember { mutableStateOf<VideoView?>(null) }
     var playing by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var shape by remember { mutableStateOf<Float?>(null) }         // width over height, once it's loaded: VideoView stretches to fill what it's given
     if (failed) {
         Text("This video couldn't be played.")
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("video-player"),
-            factory = { ctx ->
-                VideoView(ctx).apply {
-                    setVideoURI(source.first.toUri(), source.second)
-                    setOnPreparedListener { start() }
-                    setOnCompletionListener { playing = false }
-                    setOnErrorListener { _, _, _ -> failed = true; true }
-                    view = this
-                }
-            },
-            onRelease = { it.stopPlayback() },
-        )
+        Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+            AndroidView(
+                modifier = (shape?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).testTag("video-player"),
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoURI(source.first.toUri(), source.second)
+                        setOnPreparedListener {
+                            if (it.videoWidth > 0 && it.videoHeight > 0) shape = it.videoWidth.toFloat() / it.videoHeight
+                            loaded = true
+                            start()
+                        }
+                        setOnCompletionListener { playing = false }
+                        setOnErrorListener { _, _, _ -> failed = true; true }
+                        view = this
+                    }
+                },
+                onRelease = { it.stopPlayback() },
+            )
+            if (!loaded) CircularProgressIndicator()
+        }
         TextButton(onClick = {
             view?.let { if (playing) it.pause() else it.start() }
             playing = !playing
-        }) { Text(if (playing) "Pause" else "Play") }
+        }, enabled = loaded) { Text(if (playing) "Pause" else "Play") }
     }
 }
 

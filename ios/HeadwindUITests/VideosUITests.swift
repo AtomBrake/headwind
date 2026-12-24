@@ -13,6 +13,17 @@ final class VideosUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Scrolls the page by its edge until this is clear of the bars: a swipe from the middle would move the map instead.
+    private func bringIntoTheOpen(_ element: XCUIElement, in app: XCUIApplication) {
+        let height = app.frame.height
+        for _ in 0..<15 {
+            let y = element.exists ? element.frame.midY : height
+            if y > height * 0.2 && y < height * 0.8 { return }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: y >= height * 0.8 ? 0.2 : 0.8)))
+        }
+    }
+
     func testAVideoPlaysAndIsCaptionedPlacedMovedAndDeleted() throws {
         let (server, token) = try liveServer()
         guard let activity = ProcessInfo.processInfo.environment["HW_VIDEO_ACTIVITY"] else {
@@ -30,10 +41,10 @@ final class VideosUITests: XCTestCase {
 
         // The tiles, each video with a frame and a ▶
         let videos = app.buttons.matching(identifier: "video-tile"), photo = app.buttons["photo-tile"].firstMatch
-        scrollTo(app.staticTexts["Photos and videos"], in: app, swipes: 12)
+        XCTAssertTrue(app.staticTexts["Photos and videos"].waitForExistence(timeout: 15), "No card of photos and videos")
+        bringIntoTheOpen(app.buttons["Select"], in: app)                         // the grid makes its tiles as they come into view
         XCTAssertTrue(videos.element(boundBy: 1).waitForExistence(timeout: 10), "Not two videos")
         XCTAssertTrue(photo.exists)
-        for _ in 0..<6 where !app.buttons["Select"].isHittable { app.swipeUp() }
         sleep(3)                                                                 // the frames
         snapshot(app, "1-tiles")
 
@@ -64,7 +75,7 @@ final class VideosUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Video: The drop"].firstMatch.waitForExistence(timeout: 10))
 
         // To the front of the photos, by dragging in Select
-        for _ in 0..<6 where !app.buttons["Select"].isHittable { app.swipeUp() }
+        bringIntoTheOpen(app.buttons["Select"], in: app)
         app.buttons["Select"].tap()
         let dropped = app.buttons.matching(identifier: "video-tile").element(boundBy: 0)
         XCTAssertGreaterThan(dropped.frame.minX, photo.frame.minX)
@@ -86,10 +97,10 @@ final class VideosUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: one, object: videos)], timeout: 10), .completed)
 
         // The pin on the activity's map opens it, to look at only
-        for _ in 0..<12 where !app.maps.firstMatch.isHittable { app.swipeDown() }
+        bringIntoTheOpen(app.maps.firstMatch, in: app)
         sleep(2)
         snapshot(app, "7-pin")
-        app.buttons["Video: The drop"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Video: The drop", "video-tile")).firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Video"].waitForExistence(timeout: 5), "The pin didn't open the video")
         XCTAssertFalse(app.buttons["Delete"].exists)
         sleep(2)
