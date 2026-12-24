@@ -36,6 +36,9 @@ struct PingInfo: Codable, Equatable {
     /// The server has what food logging needs (api 19): the meals and last water in /today, and a saved meal that a retry can't log twice.
     var canLogFood: Bool { (api ?? 0) >= 19 && isOn(.nutrition) }
 
+    /// GET /api/v1/shares/<kind>/<id> is there (api 20): links anyone can open to a route or an activity's track.
+    var hasShareLinks: Bool { (api ?? 0) >= 20 }
+
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
@@ -513,6 +516,8 @@ struct ActivityDetail: Decodable {
     var id: String
     /// False for a friend's, synced from their instance: shown here, changed only there (the server refuses any change).
     var own: Bool?
+    /// Your own, with a GPS track outdoors: its line can go on a link anyone can open (api 20, ShareTrackSheet); nil from an older server.
+    var canShare: Bool?
     var rider: String?
     /// When a friend's was last synced ("2026-10-20 08:00:00", the server's UTC); nil for your own.
     var synced: String?

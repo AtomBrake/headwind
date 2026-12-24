@@ -202,6 +202,8 @@ data class Overview(
 data class ActivityDetail(
     val id: String,
     val own: Boolean? = null,
+    /** Your own, with a GPS track outdoors: its line can go on a link anyone can open (api 20, ShareTrackScreen); null from an older server. */
+    val canShare: Boolean? = null,
     val rider: String? = null,
     val synced: String? = null,
     val name: String? = null,
