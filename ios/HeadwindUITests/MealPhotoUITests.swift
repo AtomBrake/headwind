@@ -94,7 +94,9 @@ final class MealPhotoUITests: XCTestCase {
         snapshot(app, "6-diary")
         scrollTo(app.buttons["add-to-snacks"], in: app).tap()
         app.buttons["Recipes"].tap()
-        XCTAssertTrue(app.staticTexts["Pub dinner"].firstMatch.waitForExistence(timeout: 10), "It wasn't saved for next time")
+        XCTAssertTrue(app.buttons["log-saved-meal"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(scrollTo(app.staticTexts["Pub dinner"].firstMatch, in: app).exists, "It wasn't saved for next time")
+        for _ in 0..<4 where !app.buttons["add-food-photo"].isHittable { app.swipeDown() }
         app.buttons["add-food-photo"].tap()                                                      // logged, so nothing is left of it here
         XCTAssertTrue(app.navigationBars["What did you have?"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["meal-photo"].exists)
