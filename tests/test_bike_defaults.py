@@ -275,3 +275,21 @@ def test_the_phone_bike_list_says_what_each_bike_is_for(client):
         d.commit()
         from routes.api_v1 import _bikes
         assert _bikes(1) == [{'id': client.ids['road'], 'name': 'Roadie', 'kind': 'road', 'is_default': True, 'default_for': [kit.COMMUTE]}]
+
+
+def test_deleting_a_replaced_entry_says_the_old_part_stays_retired(client):
+    bike = client.ids['road']
+    with client.application.app_context():
+        db = database.get_db()
+        chain = gear.add_part(db, bike, 'chain')
+        gear.log_service(db, bike, 'cleaned', part_id=chain)
+        gear.log_service(db, bike, 'replaced')                             # of the whole bike: no part was retired
+        log = gear.log_service(db, bike, 'replaced', part_id=chain)
+        db.commit()
+    html = client.get(f'/gear/bike/{bike}').get_data(as_text=True)
+    assert html.count('Delete this service log entry?') == 3
+    assert html.count('This does not bring back the old part') == 1
+    client.post(f"/gear/log/{log['log']}/delete")
+    with client.application.app_context():
+        parts = {r['id']: r['retiredOn'] for r in database.get_db().execute('SELECT id, retiredOn FROM Part WHERE bikeId=?', [bike])}
+    assert parts[chain] and parts[log['new_part']] is None                 # what the message says
