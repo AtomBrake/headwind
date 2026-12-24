@@ -908,7 +908,7 @@ def note_news(db, send=True, challenge_id=None, passes=True):
         rows = db.execute(f"""SELECT c.*, t.finishers, {whose.shown('c.riderId')} AS isShown
                               FROM Challenge c JOIN ChallengeTrail t ON t.challengeId = c.id
                               WHERE c.metric=? AND c.joined=1 AND c.dismissed=0""", [TRAIL]).fetchall()
-        from services import goal_news
+        from services import goal_news, news
         racing = {c['id'] for c in rows if c['isShown'] and goal_news.under_way(c, today)}       # never a leftover athlete's
         behind = goal_news.notes(db, AHEAD)
         for c in rows:
@@ -917,13 +917,13 @@ def note_news(db, send=True, challenge_id=None, passes=True):
             race = progress(db, c, challenges.people(db, c))
             if race is None:
                 continue
-            done, news = _finished(db, c, race)
+            done, told = _finished(db, c, race)
             if c['id'] in racing:
-                news += _passed(db, c, race, behind.get(str(c['id'])), done, today, passes and not _filling(db, c['id']))
-            for title, body in news:
+                told += _passed(db, c, race, behind.get(str(c['id'])), done, today, passes and not _filling(db, c['id']))
+            for title, body in told:
                 said.append(title)
                 if send and goal_news._on(c['riderId'], 'challenges'):     # noted, but nothing sent with the feature off
-                    goal_news._send(title, body, f'/challenges/{c["id"]}', c['riderId'], 'challenge')       # ntfy and Home Assistant
+                    news.tell(db, 'challenge', title, body, f'/challenges/{c["id"]}', c['riderId'])       # kept, then ntfy and Home Assistant
         goal_news.forget(db, AHEAD, set(behind) - {str(cid) for cid in racing})      # challenges over, left or gone
     except Exception:
         log.warning('Checking the trail challenges for news failed', exc_info=True)

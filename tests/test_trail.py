@@ -593,6 +593,7 @@ def test_what_is_noted_without_sending_and_what_isnt_looked_at(pair, monkeypatch
         m.setattr(features, 'off', lambda rid: {'challenges'})
         assert again() == said and sent == [] and _ahead(tom) == {str(c): {}}
     assert again() == said and len(sent) == 1                                      # and as it is otherwise
+    assert [r[0] for r in on(tom, lambda d: d.execute('SELECT title FROM News').fetchall())] == said * 2      # kept as sent: by _to, and just now
     on(tom, lambda d: goal_news.forget(d, trail.AHEAD, [c]))
     assert on(tom, lambda d: trail.note_news(d)) == [] and _ahead(tom) == {str(c): {}}  # the first look only notes
     for change, back in (("joined=0", "joined=1"), ("dismissed=1", "dismissed=0"), ("endDate='2026-05-01'", "endDate=NULL"),
