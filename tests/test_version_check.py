@@ -214,7 +214,7 @@ def site(tmp_path, monkeypatch):
 
 def _notice(c):
     html = c.get('/settings/').get_data(as_text=True)
-    return 'class="flash update-notice"' in html, html
+    return 'data-key="update"' in html, html
 
 
 def test_the_check_is_kept_and_shown_on_every_page(site):
@@ -291,4 +291,5 @@ def test_never_in_demo_mode(site, monkeypatch):
     monkeypatch.setattr(demo, 'enabled', lambda: True)
     with app.app_context():
         db = database.get_db()
-        assert update_check.due(db) is False and update_check.notice_now(db) is None
+        assert update_check.due(db) is False
+    assert _notice(c)[0] is False
