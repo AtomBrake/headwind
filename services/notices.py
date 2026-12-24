@@ -231,6 +231,17 @@ def _leftover(facts):
                                                     'or delete them, on your profile.')
 
 
+@source('import_again', TODO)
+def _import_again(facts):
+    """A release advises importing the Strava export again (services/strava_export.advice), until it is, or Not now on the Import page's card.
+    Not now here goes by how many releases have advised it, not the count, which is always 1: the next one that does brings it back."""
+    from services import strava_export
+    if facts['reimportAdvised']:
+        return notice('Your Strava export is worth importing again.', url_for('import_rides.index', _anchor=f"advice-{facts['ownerId']}"),
+                      'Open Import', left=len(strava_export.REIMPORT_ADVISED) + 1,
+                      hint='Headwind reads more from it than when it was last imported. The Import page says what it would add.')
+
+
 @source('update', INFO)
 def _update(facts):
     """A newer Headwind on the release channel (services/update_check.py). Its Not now is by version, and hides it on the dashboard too."""
