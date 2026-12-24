@@ -31,7 +31,7 @@ UNSEEN_SQL = (f"SELECT json_object('id', id, 'kind', kind, 'title', title, 'page
 
 
 def ensure_schema(db):
-    """Database step 61. Does not commit."""
+    """Database step 62. Does not commit."""
     db.execute('''CREATE TABLE IF NOT EXISTS News (
         id     INTEGER PRIMARY KEY AUTOINCREMENT,
         kind   TEXT NOT NULL,                            -- one of KINDS

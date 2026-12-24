@@ -560,7 +560,7 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
         assert [c['n'] for c in checks.counts(d, 1)] == [1]
 
     page = client.get('/dashboard').get_data(as_text=True)
-    assert 'id="toCheck"' in page and '1 activity climbs far from what the ground does' in page and 'check=climb' in page
+    assert 'id="notices"' in page and '1 activity climbs far from what the ground does' in page and 'check=climb' in page
     old = client.get('/activities?climb=check')                                         # the old link is sent on to the new one
     assert old.status_code == 302 and old.headers['Location'].endswith('/activities?check=climb')
     for url in ('/activities?check=climb', '/activities?climb=check'):
@@ -573,7 +573,7 @@ def test_the_dashboard_and_the_lists_warn_of_a_climb_to_check(app, client, monke
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
     client.post('/activities/run1/checks/climb/ground')
-    assert 'id="toCheck"' not in client.get('/dashboard').get_data(as_text=True)
+    assert 'id="notices"' not in client.get('/dashboard').get_data(as_text=True)
     assert 'Canal run' not in client.get('/activities?check=climb').get_data(as_text=True)
     assert 'Canal run' in client.get('/activities?check=fixed').get_data(as_text=True)
     assert 'Canal run' in client.get('/activities?climb=map').get_data(as_text=True)

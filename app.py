@@ -742,7 +742,7 @@ def create_app():
 
     @app.context_processor
     def inject_task_notice():
-        """How many start-up repairs ran that nobody has looked at yet (a notice on every page until the Tasks page is opened)."""
+        """How many start-up repairs ran that nobody has looked at yet (the badge on Tasks; services/notices has the notice)."""
         if not session.get('logged_in') or request.endpoint == 'tasks.index':
             return {'startup_unseen': 0}
         try:
@@ -764,23 +764,15 @@ def create_app():
         except Exception:
             return {'reimport_advised': 0}
 
-    @app.context_processor
-    def inject_update_notice():
-        """A newer Headwind on the release channel (services/update_check.py): a notice at the top of every page, from the daily check's
-        last answer, never from GitHub while the page waits."""
-        if not session.get('logged_in'):
-            return {'update_notice': None}
-        try:
-            from services import page_facts, update_check
-            facts = page_facts.get()
-            return {'update_notice': update_check.notice(facts['updateNotice']) if facts else update_check.notice_now(get_db())}
-        except Exception:
-            return {'update_notice': None}
+    @app.template_global()
+    def notices_bar():
+        """What the notices bar shows on this page (services/notices.py, templates/_notices.html)."""
+        from services import notices
+        return notices.bar()
 
     @app.context_processor
     def inject_leftover_notice():
-        """How many leftover athletes this Headwind still holds (services/whose.leftovers): a badge on Profile, and a card on the dashboard,
-        pointing at the notice on the owner's profile that moves or deletes them. 0 on every Headwind but one that had several athletes."""
+        """How many leftover athletes this Headwind still holds (services/whose.leftovers): the badge on Profile, a link to the notice on the owner's profile that moves or deletes them. 0 on every Headwind but one that had several athletes."""
         if not session.get('logged_in'):
             return {'leftover_count': 0}
         try:
@@ -891,6 +883,9 @@ def create_app():
     app.register_blueprint(share_links_bp)
     from routes.places import bp as places_bp
     app.register_blueprint(places_bp)
+
+    from routes.notices import bp as notices_bp
+    app.register_blueprint(notices_bp)                  # Not now on the notices bar (services/notices.py)
 
     if DEMO:
         from routes.demo import bp as demo_bp

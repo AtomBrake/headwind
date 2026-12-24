@@ -211,7 +211,7 @@ def test_old_rows_go_at_start_up(pair):
 def test_the_step_adds_an_empty_table(tmp_path, pair):
     tom, _ = pair
     _reach_a_goal(tom)
-    step = [fn for fn, _ in database.STEPS].index(database._step_61) + 1
+    step = [fn for fn, _ in database.STEPS].index(database._step_62) + 1
     path = tom.config['DATABASE']
     conn = sqlite3.connect(path)
     conn.execute('DROP TABLE News')

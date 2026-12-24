@@ -1,0 +1,226 @@
+"""The notices bar (docs/NOTICES-PLAN.md): what is waiting for the athlete and what has just happened, one line on every page under the title
+(templates/_notices.html), and in full on the dashboard. Called notices because Notifications in Settings means ntfy.
+
+To add one, write a source here: a function under @source that is given the page's facts and returns notice(...), a list of them, or None.
+
+    @source('garmin_sync', BROKEN, sql={'garminFailing': 'SELECT garminFailCount FROM Settings WHERE id=1'})
+    def _garmin_sync(facts):
+        if (facts['garminFailing'] or 0) >= 3:
+            return notice('The Garmin sync has stopped working.', url_for('tasks.index'), 'Open Tasks')
+
+- What it reads goes in sql ({name: a SELECT of one value, no parameters}), which joins services/page_facts' one statement: the bar adds no
+  query to a page (tests/test_request_cost.py). Several values come as one JSON one. Anything slow is worked out elsewhere and kept.
+- feature: the switch (services/features) it goes with; off, it isn't asked. One that raises is logged and left out.
+- It's left out on the page its action opens, and on the endpoints in pages.
+
+Not now hides a notice from the bar until more are waiting than when it was pressed (NoticeDismissed); one that is BROKEN, for a day. The
+dashboard goes on listing it. A source with a rule of its own (the update, by version) gives notice() its own put_away."""
+import json
+import logging
+import sqlite3
+from collections import namedtuple
+from datetime import datetime, timedelta, timezone
+
+from flask import request, session, url_for
+from markupsafe import Markup
+
+log = logging.getLogger(__name__)
+
+# The levels, most urgent first, which is the order of the notices; within one, the order the sources are in below
+BROKEN, PERSON, NEWS, TODO, INFO = 'broken', 'person', 'news', 'todo', 'info'
+LEVELS = (BROKEN, PERSON, NEWS, TODO, INFO)
+BROKEN_FOR = timedelta(days=1)                         # how long Not now hides something that has stopped working
+
+Source = namedtuple('Source', 'key level read sql feature pages')
+SOURCES = {}
+
+
+def source(key, level, sql=None, feature=None, pages=()):
+    """Registers a source of notices (above). key: its notices' key, or what comes before the colon in them ('check' for 'check:uplift')."""
+    def add(read):
+        SOURCES[key] = Source(key, level, read, sql or {}, feature, tuple(pages))
+        return read
+    return add
+
+
+def notice(text, url, label, hint='', count=1, left=None, key=None, external=False, put_away=None):
+    """One notice. text: a short sentence, all that shows while the bar is closed; hint: the rest, for the open list. url, label: its one
+    action (external: in a new tab). count: how many are waiting, 0 for none to show. left: with any being worked out again, which Not now
+    goes by, so one that drops out for a moment doesn't bring the notice back. key: when the source gives several. put_away: {'url',
+    'label', 'fields'}, a form in place of Not now's."""
+    return {'text': text, 'hint': hint, 'action': {'url': url, 'label': label, 'external': external}, 'count': count,
+            'left': count if left is None else left, 'key': key, 'put_away': put_away}
+
+
+# ---------- the sources ----------
+
+def _checks_sql():
+    from services import checks, page_facts
+    return checks.open_counts_sql(page_facts.OWNER_SQL)
+
+
+@source('check', TODO, sql={'openChecks': _checks_sql}, pages=('import_rides.index',))      # the Import page has a To check card
+def _to_check(facts):
+    """To check: a notice for each kind with something waiting (services/checks), from the counts as they are. Never checks.refresh, which can
+    write: the dashboard, the Import page and the lists do that."""
+    from services import checks
+    out = []
+    for c in checks.lines(json.loads(facts['openChecks'] or '{}'), facts['ownerId']):
+        text, _, rest = c['text'].partition('. ')
+        out.append(notice(text.rstrip('.') + '.', url_for('dashboard.activities_page', check=c['kind']), 'Check it' if c['n'] == 1 else 'Check them',
+                          hint=f'{rest} Nothing changes until you choose.'.strip(), count=c['n'], left=c['left'], key=f"check:{c['kind']}"))
+    return out
+
+
+@source('leftover', TODO)
+def _leftover(facts):
+    """Athletes left from the mode with several (services/whose.leftovers): the owner's profile moves or deletes them."""
+    n = facts['leftovers']
+    if n and facts['ownerId'] is not None:
+        return notice(f"{n} other athlete{'' if n == 1 else 's'} still here.", url_for('riders.detail', rid=facts['ownerId'], _anchor='leftovers'),
+                      'Open Profile', count=n, hint="Each Headwind is one person's now, so they're on no page. Move them to their own Headwind, "
+                                                    'or delete them, on your profile.')
+
+
+@source('update', INFO)
+def _update(facts):
+    """A newer Headwind on the release channel (services/update_check.py). Its Not now is by version, and hides it on the dashboard too."""
+    from services import update_check
+    n = update_check.notice(facts['updateNotice'])
+    if not n:
+        return None
+    if n['channel'] == 'dev':
+        text = Markup('A newer <code>:dev</code> build is out{}.').format(f": {n['detail']}" if n['detail'] else '')
+    else:
+        text = Markup('<strong>Headwind {}</strong> is out. You have {}.').format(n['latest'], n['current'])
+    return notice(text, n['url'], 'What changed' if n['channel'] == 'dev' else "What's new", external=True,
+                  hint=Markup('To update, run <code>docker compose pull &amp;&amp; docker compose up -d</code> where your '
+                              '<code>docker-compose.yml</code> is.'),
+                  put_away={'url': url_for('settings.update_dismiss'), 'label': 'Not now', 'fields': {'latest': n['latest']}})
+
+
+@source('startup', INFO)
+def _startup(facts):
+    """Start-up repairs nobody has looked at yet (services/tasks.unseen_startup). Opening Tasks is seeing them; the demo has no Tasks page."""
+    from services import demo
+    n = facts['startupUnseen']
+    if n and not demo.enabled():
+        return notice(f"Headwind ran {n} start-up repair{'' if n == 1 else 's'} on your data after the update.", url_for('tasks.index'),
+                      'See what changed', count=n, hint='The Tasks page says what each one did.')
+
+
+# ---------- reading them ----------
+
+DISMISSED_SQL = 'SELECT json_group_object(key, json_array("count", at)) FROM NoticeDismissed'
+
+
+def frame_sql():
+    """{column: SELECT} of all the sources and of what was put away, for services/page_facts' statement."""
+    out = {'noticesDismissed': DISMISSED_SQL}
+    for s in SOURCES.values():
+        out.update({col: sql() if callable(sql) else sql for col, sql in s.sql.items()})
+    return out
+
+
+def _here(n, pages):
+    """Whether this page is the notice's own: one of its source's pages, or where its action goes (the same path, with at least its query)."""
+    from urllib.parse import parse_qsl, urlsplit
+    if request.endpoint in pages:
+        return True
+    to = urlsplit(n['action']['url'] or '')
+    return not n['action']['external'] and to.path == request.path and all(request.args.get(k) == v for k, v in parse_qsl(to.query))
+
+
+def _hidden(n, dismissed):
+    """Whether Not now still hides the notice from the bar."""
+    if n['key'] not in dismissed:
+        return False
+    kept, at = dismissed[n['key']]
+    if n['level'] == BROKEN:
+        return datetime.fromisoformat(at).replace(tzinfo=timezone.utc) + BROKEN_FOR > datetime.now(timezone.utc)
+    return n['left'] <= kept
+
+
+def current():
+    """Every notice there is for the owner, in order, each with its key, level, hidden (put away with Not now) and here (this is its own
+    page). [] with nobody signed in, or before the tables are made."""
+    from services import features, page_facts
+    facts = page_facts.get() if session.get('logged_in') else None
+    if not facts or 'noticesDismissed' not in facts.keys():
+        return []
+    dismissed = json.loads(facts['noticesDismissed'] or '{}')
+    out, asked = [], set()
+    for s in SOURCES.values():
+        try:
+            if s.feature and not features.on(s.feature):
+                continue
+            got = s.read(facts) or []
+            for n in [got] if isinstance(got, dict) else got:
+                n = {**n, 'key': n['key'] or s.key, 'level': s.level}
+                out.append({**n, 'hidden': _hidden(n, dismissed), 'here': _here(n, s.pages)})
+            asked.add(s.key)
+        except Exception:                               # a notice must never break a page
+            log.warning('The notice %s was left out', s.key, exc_info=True)
+    _settle(dismissed, out, asked)
+    return sorted((n for n in out if n['count']), key=lambda n: LEVELS.index(n['level']))
+
+
+def bar():
+    """The notices the bar shows on this page: not those put away, nor those whose own page this is."""
+    try:
+        return [n for n in current() if not n['hidden'] and not n['here']]
+    except Exception:
+        log.warning('No notices bar', exc_info=True)
+        return []
+
+
+# ---------- Not now ----------
+
+def ensure_schema(db):
+    """NoticeDismissed (database step 61). Does not commit."""
+    db.execute('''CREATE TABLE IF NOT EXISTS NoticeDismissed (
+        key   TEXT PRIMARY KEY,                         -- the notice's: check:uplift, leftover, ...
+        count INTEGER NOT NULL,                         -- how many were waiting then: it's back on the bar with more. Falls as they're answered
+        at    TEXT NOT NULL DEFAULT (datetime('now'))
+    )''')
+
+
+def put_away(db, key, seen=None):
+    """Not now: the notice is off the bar until more are waiting than now, or than the page it was pressed on said (seen: one that arrived
+    since brings it back). Commits. Returns False when there's no such notice."""
+    n = next((n for n in current() if n['key'] == key and not n['put_away']), None)
+    if not n:
+        return False
+    db.execute('''INSERT INTO NoticeDismissed (key, "count") VALUES (?, ?)
+                  ON CONFLICT(key) DO UPDATE SET "count"=excluded."count", at=datetime('now')''',
+               [key, n['left'] if seen is None else max(0, min(seen, n['left']))])
+    db.commit()
+    return True
+
+
+def _settle(dismissed, found, asked):
+    """What was put away follows what is left: fewer waiting lowers the kept count, so new ones aren't hidden in place of those answered, and
+    none drops the row. Only for sources that answered (asked). A write only when something fell, on a connection of its own that doesn't
+    wait: a page never waits for an import to finish, and the next page settles it instead."""
+    left = {n['key']: n for n in found}
+    writes = []
+    for key, (kept, _) in dismissed.items():
+        if key.partition(':')[0] not in asked:
+            continue
+        n = left.get(key)
+        if not n or not n['left']:
+            writes.append(('DELETE FROM NoticeDismissed WHERE key=? AND "count"=?', [key, kept]))
+        elif n['left'] < kept and n['level'] != BROKEN:
+            writes.append(('UPDATE NoticeDismissed SET "count"=? WHERE key=? AND "count"=?', [n['left'], key, kept]))
+    if not writes:
+        return
+    from flask import current_app
+    db = sqlite3.connect(current_app.config['DATABASE'], timeout=0)
+    try:
+        for sql, args in writes:                        # only the count that was read: Not now may have been pressed again since
+            db.execute(sql, args)
+        db.commit()
+    except sqlite3.OperationalError:
+        log.debug('What was put away not settled yet', exc_info=True)
+    finally:
+        db.close()

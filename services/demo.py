@@ -53,6 +53,7 @@ ALLOWED_WRITES = {
     'activities.save_notes', 'activities.set_commute', 'activities.scan_segments', 'activities.change_sport', 'activities.resolve_duplicate',
     'checks.answer', 'checks.undo',
     'dashboard.activities_new',
+    'notices.not_now',
     'route_builder.save_route', 'route_builder.delete_route', 'route_builder.from_activity',
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
     'goals.add_goal', 'goals.delete_goal',
