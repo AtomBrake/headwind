@@ -1,7 +1,8 @@
 // The map types every Leaflet map offers (activity, segment, roughness, heatmap, route builder, duplicate check) and the picker that
 // switches them: one list, so a new type reaches every map. services/map_tiles.py is the server's half, for the heatmap's HD export, and
 // has each provider's terms. Thunderforest and OS need a key from Settings → Maps and climbs (#mapKeys in templates/_maps.html); a type whose
-// key isn't saved isn't offered. Each kind of page remembers its viewer's choice in localStorage.
+// key isn't saved isn't offered. A type picked on one map is every map's until the browser closes (a session cookie, so tabs share it);
+// after that each kind of page goes back to the last one picked there, which it keeps in localStorage with its overlays.
 var HWMap = (function () {
   var KEYS = JSON.parse(document.getElementById('mapKeys').textContent);
   var OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -56,6 +57,9 @@ var HWMap = (function () {
   // Storage can be missing or refuse (a private window, blocked site data): the map then just starts on its defaults
   function load(page) { try { return JSON.parse(localStorage.getItem('headwind.map.' + page)) || {}; } catch (e) { return {}; } }
   function save(page, st) { try { localStorage.setItem('headwind.map.' + page, JSON.stringify(st)); } catch (e) {} }
+  function sessionType() { var m = /(?:^|; )headwind_map_type=(\w+)/.exec(document.cookie); return m && m[1]; }
+  function setSessionType(k) { document.cookie = 'headwind_map_type=' + k + '; path=/; SameSite=Lax'; }
+  function grey(k) { return k === 'dark' || k === 'light'; }
 
   // Put map types and overlays on `map`, with a layers control. opts:
   //   page      the name its viewer's choices are kept under ('activity', 'heatmap', ...)
@@ -80,20 +84,45 @@ var HWMap = (function () {
       if (x.id in on ? on[x.id] : x.on) x.layer.addTo(map);
     });
     var follow = opts.base === 'scheme', start = follow ? schemeKey() : opts.base;
-    var current = bases[st.type] ? st.type : bases[start] ? start : keys[0];
+    var picked = sessionType();
+    var current = bases[picked] ? picked : bases[st.type] ? st.type : bases[start] ? start : keys[0];
     if (current) bases[current].addTo(map);
 
-    function remember() { save(page, { type: current, on: on }); }
+    var switching = false;       // setType is at work: Leaflet's control fires baselayerchange for that too, and it isn't the viewer's pick
+    function remember() { save(page, { type: st.type, on: on }); }
     function setType(k) {
       if (!bases[k] || k === current) return;
+      switching = true;
       map.removeLayer(bases[current]); bases[k].addTo(map); current = k;
+      switching = false;
     }
     if (keys.length > 1 || Object.keys(overlayNames).length) {
       L.control.layers(keys.length > 1 ? baseNames : {}, overlayNames, { position: opts.position || 'topright' }).addTo(map);
     }
-    map.on('baselayerchange', function (e) { if (e.layer._hwKey) { current = e.layer._hwKey; remember(); } });
+    map.on('baselayerchange', function (e) {
+      if (!e.layer._hwKey || switching) return;
+      current = st.type = e.layer._hwKey;
+      remember(); setSessionType(current);
+      dispatchEvent(new Event('maptypechange'));
+    });
     map.on('overlayadd overlayremove', function (e) { if (e.layer._hwId) { on[e.layer._hwId] = e.type === 'overlayadd'; remember(); } });
-    if (follow) addEventListener('schemechange', function () { if (current === 'dark' || current === 'light') setType(schemeKey()); });
+    // The page's other maps change with it, and so does a page the browser kept whole and comes Back to
+    function catchUp() { setType(sessionType()); }
+    function shown(e) { if (e.persisted) catchUp(); }
+    function rescheme() {
+      if (!grey(current)) return;
+      setType(schemeKey());
+      if (grey(st.type)) { st.type = current; remember(); }
+      if (grey(sessionType())) setSessionType(current);
+    }
+    addEventListener('maptypechange', catchUp);
+    addEventListener('pageshow', shown);
+    if (follow) addEventListener('schemechange', rescheme);
+    map.on('unload', function () {
+      removeEventListener('maptypechange', catchUp);
+      removeEventListener('pageshow', shown);
+      removeEventListener('schemechange', rescheme);
+    });
 
     return {
       type: function () { return current; },
