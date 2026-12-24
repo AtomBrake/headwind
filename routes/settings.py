@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from database import get_db, migrate_db, query_db
-from services import external_url, logs, vault
+from services import external_url, logs, settings_pages, vault
 
 import time
 bp = Blueprint('settings', __name__)
@@ -32,211 +32,278 @@ def appearance():
         return 'auto'
 
 
-@bp.route('/', methods=['GET', 'POST'])
+def _settings_row():
+    return query_db('SELECT * FROM Settings WHERE id=1', one=True)
+
+
+def _back(card):
+    """After a save: the card's page, at the card."""
+    return redirect(settings_pages.path(card))
+
+
+def _update(db, **cols):
+    """Write these Settings columns and no others: each card is a form of its own, and saving one must never change what's in another."""
+    db.execute('INSERT INTO Settings (id) VALUES (1) ON CONFLICT(id) DO NOTHING')
+    db.execute(f"UPDATE Settings SET {', '.join(f'{c}=?' for c in cols)} WHERE id=1", list(cols.values()))
+
+
+@bp.app_template_global()
+def settings_groups():
+    return settings_pages.groups()
+
+
+@bp.app_template_global()
+def settings_url(page):
+    return settings_pages.url(page)
+
+
+@bp.app_template_global()
+def settings_path(card):
+    """Where a card of Settings is, for a link: settings_path('garmin')."""
+    return settings_pages.path(card)
+
+
+@bp.app_template_global()
+def settings_index():
+    return settings_pages.search_index()
+
+
+@bp.route('/')
 def index():
-    db = get_db()
+    """The front page: find a setting, or pick a page, each with how it stands now."""
+    return render_template('settings/index.html', states=settings_pages.states(get_db(), _settings_row()), moved=settings_pages.old_links())
 
-    if request.method == 'POST':
-        periods_changed = False
-        # NULL columns render as the text 'None' in hidden form fields — never store that
-        form = {k: ('' if v == 'None' else v) for k, v in request.form.items()}
-        current      = query_db('SELECT * FROM Settings WHERE id=1', one=True)
-        _kept = lambda col: (current[col] if current and current[col] != 'None' else None)
 
-        def field(name, default=''):
-            """Posted value if this form has the field; otherwise what is already saved. Each card on the page is
-            its own form, so saving one must never blank the settings that live in another."""
-            if name in form:
-                return form[name]
-            v = current[name] if current and current[name] is not None else default
-            return '' if v == 'None' else str(v)
+@bp.route('/<slug>')
+def page(slug):
+    """One page of settings. Phones, Home Assistant and Status and logs have routes of their own (phones.py, homeassistant.py, tasks.py)."""
+    if slug not in _CONTEXT:
+        abort(404)
+    from services import whose
+    s = _settings_row()
+    return render_template(f'settings/{slug}.html', page=settings_pages.BY_SLUG[slug], s=s, **_CONTEXT[slug](get_db(), s, whose.rider_id()))
 
-        provider     = field('aiProvider', 'openai') or 'openai'
-        openai_key   = form.get('openaiKey', '').strip()
-        openai_model = field('openaiModel', 'gpt-4o') or 'gpt-4o'
-        claude_key   = form.get('claudeKey', '').strip()
-        claude_model = field('claudeModel', CLAUDE_MODELS[0]) or CLAUDE_MODELS[0]
-        ollama_url   = (field('ollamaUrl', 'http://localhost:11434') or 'http://localhost:11434').strip()
-        ollama_model = (field('ollamaModel', 'llama3.2') or 'llama3.2').strip()
-        units        = field('units', 'imperial')
-        if units not in ('imperial', 'metric'):
-            units = 'imperial'
-        kept_key     = _kept('openaiKey')
-        kept_claude  = _kept('claudeKey')
-        kept_mqtt_pw = _kept('mqttPassword')
 
-        mqtt_host     = field('mqttHost').strip()
-        mqtt_default  = '8883' if form.get('mqttTls') else '1883'     # a blank port: MQTT's usual one, over TLS or not
-        mqtt_port     = (field('mqttPort', mqtt_default) or mqtt_default).strip()
-        mqtt_user     = field('mqttUser').strip()
-        mqtt_password = form.get('mqttPassword', '').strip()
-        garmin_sync_hours_raw = (field('garminSyncHours', '0.5') or '0.5').strip()
-        try:
-            garmin_sync_hours = float(garmin_sync_hours_raw)
-            if garmin_sync_hours < 0.25:
-                garmin_sync_hours = 0.5
-        except ValueError:
-            garmin_sync_hours = 0.5
-        garmin_sync_mode = field('garminSyncMode', 'health')
-        if garmin_sync_mode not in ('health', 'full'):
-            garmin_sync_mode = 'health'
-        from services import mqtt as _mqtt
-        card_tls = ('mqttCaFile' in form)
-        new_conn = _mqtt.connection({
-            'mqttHost': mqtt_host, 'mqttPort': int(mqtt_port) if mqtt_port.isdigit() else int(mqtt_default), 'mqttUser': mqtt_user,
-            'mqttPassword': mqtt_password or kept_mqtt_pw,
-            'mqttTls': (1 if form.get('mqttTls') else 0) if card_tls else (current['mqttTls'] if current else 0),
-            'mqttCaFile': form['mqttCaFile'].strip() if card_tls else (current['mqttCaFile'] if current else None)})
-        prefix = _prefix_on_save(db, form, new_conn)       # asks the broker before anything is written, so no write is held while it answers
+# What each page's template needs beside the Settings row: (db, s, the owner's rider id) -> dict
 
-        db.execute('''
-            INSERT INTO Settings (id, aiProvider, openaiKey, openaiModel, claudeKey, claudeModel, ollamaUrl, ollamaModel,
-                                  mqttHost, mqttPort, mqttUser, mqttPassword,
-                                  garminSyncHours, garminSyncMode, units)
-            VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET
-                aiProvider=excluded.aiProvider,
-                openaiKey=excluded.openaiKey,
-                openaiModel=excluded.openaiModel,
-                claudeKey=excluded.claudeKey,
-                claudeModel=excluded.claudeModel,
-                ollamaUrl=excluded.ollamaUrl,
-                ollamaModel=excluded.ollamaModel,
-                mqttHost=excluded.mqttHost,
-                mqttPort=excluded.mqttPort,
-                mqttUser=excluded.mqttUser,
-                mqttPassword=excluded.mqttPassword,
-                garminSyncHours=excluded.garminSyncHours,
-                garminSyncMode=excluded.garminSyncMode,
-                units=excluded.units
-        ''', [
-            provider,
-            vault.seal(openai_key if openai_key else kept_key),
-            openai_model,
-            vault.seal(claude_key if claude_key else kept_claude),
-            claude_model,
-            ollama_url,
-            ollama_model,
-            mqtt_host,
-            int(mqtt_port) if mqtt_port.isdigit() else int(mqtt_default),
-            mqtt_user,
-            vault.seal(mqtt_password if mqtt_password else kept_mqtt_pw),
-            garmin_sync_hours,
-            garmin_sync_mode,
-            units,
-        ])
-        if 'mqttCaFile' in form:                        # the MQTT card, the only form with it: an unticked TLS box posts nothing
-            ca_file = form['mqttCaFile'].strip()
-            db.execute('UPDATE Settings SET mqttTls=?, mqttCaFile=? WHERE id=1', [1 if form.get('mqttTls') else 0, ca_file or None])
-            if form.get('mqttTls') and ca_file and not os.path.isfile(ca_file):
-                flash(f'There is no CA file at {ca_file} on this server, so the broker connection will fail until there is.', 'error')
-        if prefix.store:
-            db.execute('UPDATE Settings SET mqttPrefix=? WHERE id=1', [prefix.store])
-        if form.get('appearance') in APPEARANCES:       # anything else keeps what is saved
-            db.execute('UPDATE Settings SET appearance=? WHERE id=1', [form['appearance']])
-        if form.get('tempUnit') in ('C', 'F'):          # services/units.TEMP_UNITS; anything else keeps what is saved
-            db.execute('UPDATE Settings SET tempUnit=? WHERE id=1', [form['tempUnit']])
-        if 'elevationCheckOptInShown' in form:
-            db.execute('UPDATE Settings SET elevationCheckOptIn=? WHERE id=1', [1 if form.get('elevationCheckOptIn') else 0])
-            from services import elevation
-            if form.get('terrainSource') in elevation.SOURCES:
-                db.execute('UPDATE Settings SET terrainSource=? WHERE id=1', [form['terrainSource']])
-            cols = current.keys() if current else ()
-            was_mode = current['terrainKeep'] if 'terrainKeep' in cols else elevation.KEEP_ALL
-            was_recent = current['terrainKeepRecent'] if 'terrainKeepRecent' in cols else elevation.KEEP_RECENT_DEFAULT
-            mode = int(form['terrainKeep']) if form.get('terrainKeep') in ('0', '1', '2') else was_mode
-            recent = was_recent
-            if mode == elevation.KEEP_RECENT and form.get('terrainKeepRecent', '').strip().isdigit():
-                recent = min(max(int(form['terrainKeepRecent']), 1), elevation.KEEP_RECENT_MAX)
-            db.execute('UPDATE Settings SET terrainKeep=?, terrainKeepRecent=? WHERE id=1', [mode, recent])
-            was_kept = was_mode not in (elevation.KEEP_NONE, elevation.KEEP_RECENT)
-            keep = mode not in (elevation.KEEP_NONE, elevation.KEEP_RECENT)
-            was_on = bool(current and current['elevationCheckOptIn'] and 'terrainSource' in cols and current['terrainSource'] == 'glo30')
-            now_on = bool(form.get('elevationCheckOptIn')) and form.get('terrainSource') == 'glo30'
-            fetch_squares = now_on and keep and not (was_on and was_kept)     # just turned on, or just chosen to keep them
-            # no longer all kept, or fewer: those here go now, but for the latest activities' when keeping those
-            drop_squares = not keep and (mode, recent) != (was_mode, was_recent)
-        if 'favouritesShown' in form:                   # the Display card, the only form with it: no box ticked posts no favourite
-            from services import favourites
-            favourites.save(db, request.form.getlist('favourite'))
-        if 'periodsShown' in form:                      # the Display card: this week and this month, the rider's own (services/periods)
-            from services import periods, whose
-            rid = whose.rider_id()
-            if rid is not None:
-                before = periods.prefs(rid, db)
-                periods.save(db, rid, form.get('periodMode'), form.get('weekStart'))
-                periods_changed = periods.prefs(rid, db) != before
-        if 'timeZone' in form:                          # blank = the server's zone
-            from services import tz
-            zone = form['timeZone'].strip()
-            db.execute('UPDATE Settings SET timeZone=? WHERE id=1', [zone if tz.valid(zone) else None])
-            tz.forget()
-        db.commit()
-        if 'elevationCheckOptInShown' in form and fetch_squares:
-            _queue_squares(db)
-        if 'elevationCheckOptInShown' in form and drop_squares:
-            _drop_squares(db)
-        if 'elevationCheckOptInShown' in form and now_on and not keep and not (was_on and (mode, recent) == (was_mode, was_recent)):
-            flash('Check on the Import page downloads each terrain square as it needs it, and deletes it once its activities are checked'
-                  + (f', keeping those your latest {recent} activit{"ies" if recent != 1 else "y"} pass through.'
-                     if mode == elevation.KEEP_RECENT else '.'), 'success')
-        if current and (current['units'] or 'imperial') != units:     # the "looks wrong" reasons are stored as text: re-word them in the new units
-            from flask import g
-            from services import sanity
-            g.units = units
-            sanity.scan_all(db)
-        if prefix.store:
-            from services import mqtt_prefix
-            mqtt_prefix.forget()
-        if prefix.send:
-            try:
-                _mqtt._broker_send(prefix.send, *new_conn)
-            except Exception as e:
-                log.warning('Sending the MQTT prefix changes failed', exc_info=True)
-                flash(f'The broker could not be reached to {"move the entities" if prefix.moved else "claim the prefix"} ({e}). '
-                      f'{"Press Save again once it can be, or the old entities stay in Home Assistant." if prefix.moved else ""}', 'error')
-        if periods_changed or prefix.moved:             # the Home Assistant sensors' week totals and names follow it; a new prefix needs them all
-            _mqtt.push_later()                          # the worker's, so the page needn't wait for every sensor to be worked out
-        flash('Settings saved.', 'success')
-        for note, kind in prefix.notes:
-            flash(note, kind)
-        return redirect('/settings/?prefix_taken=1#mqtt-prefix' if prefix.taken else '/settings')
+def _display_page(db, s, rid):
+    from services import periods, tz
+    return {'zones': tz.names(), 'server_zone': tz.server_zone_name(), 'period_prefs': periods.prefs(rid), 'week_days': periods.DAY_NAMES}
 
-    s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
+
+def _features_page(db, s, rid):
+    from services import favourites, features
+    on = favourites.parse(s['favouriteSports'] if s else None)
+    return {'feature_groups': features.groups(), 'features_set': features.stored(rid), 'favourites_on': on,
+            'favourite_choices': favourites.grouped(db, rid, on, whole=True) if rid else None}
+
+
+def _garmin_page(db, s, rid):
+    from services import garmin
+    return {'garmin_on': garmin.connected(s)}
+
+
+def _ai_page(db, s, rid):
+    return {'openai_models': OPENAI_MODELS, 'claude_models': CLAUDE_MODELS}
+
+
+def _maps_page(db, s, rid):
+    return {'terrain': _terrain_state(s), 'place_search': _place_search_form(s)}
+
+
+def _sharing_page(db, s, rid):
+    from services import contacts, live_share, mail, privacy_zones, share_links
+    return {'privacy': privacy_zones.page(db, rid) if rid else None, 'shared_links': share_links.listing(db), 'shares': live_share.listing(db),
+            'after_end_min': live_share.AFTER_END_S // 60, 'email_problem': mail.problem(mail.config(db, row=s)),
+            'contacts': contacts.listing(db, rid) if rid else [], 'max_contacts': contacts.MAX_CONTACTS,
+            'safety_after': contacts.safety_after_min(db, rid) if rid else contacts.SAFETY_DEFAULT_MIN, 'safety_choices': contacts.SAFETY_CHOICES}
+
+
+def _address_page(db, s, rid):
     from services import credentials
-    current_username = credentials.admin_login().username
+    return {'address': external_url.describe(s), 'browser_url': request.host_url.rstrip('/'), 'current_username': credentials.admin_login().username,
+            'min_password': credentials.MIN_PASSWORD}
+
+
+def _notifications_page(db, s, rid):
+    from services import mail, notify
+    return {'ntfy': notify.config(s) if s else notify.config(), 'email': mail.config(db, row=s), 'email_ports': mail.PORTS}
+
+
+def _backup_page(db, s, rid):
+    from services import activity_export, backup, backup_tokens, downloads, originals, tasks
+    kept_n, kept_bytes = originals.usage(db)                         # the activities' original files
+    last = tasks.last(db, f'download:{backup.KIND}')                 # the size of the last one, said on the card
+    return {'backup_job': downloads.status(backup.KIND), 'export_job': downloads.status(activity_export.KIND),
+            'export_extras': _export_extras(activity_export.extras(db, rid, _db_path())) if rid else None,
+            'originals_kept': kept_n, 'originals_size': downloads.size_text(kept_bytes) if kept_n else None,
+            'keep_originals': s is None or s['keepOriginals'] is None or bool(s['keepOriginals']),
+            'last_backup': last if last and last['status'] == 'done' else None, 'backup_tokens': backup_tokens.listing(db)}
+
+
+def _updates_page(db, s, rid):
     from services import versions
     from version import __version__
-    build = versions.build()
-    from services import tz
-    from services import activity_export, backup, backup_tokens, downloads, garmin, originals, tasks
-    kept_n, kept_bytes = originals.usage(get_db())           # the activities' original files, said on the Backup card
-    last_backup = tasks.last(get_db(), f'download:{backup.KIND}')        # the size of the last one, said on the card
-    from services import contacts, favourites, features, mail, notify, periods, privacy_zones, share_links, whose
-    rid = whose.rider_id()
-    email_cfg = mail.config(get_db(), row=s)
-    return render_template('settings.html', terrain=_terrain_state(s), s=s, openai_models=OPENAI_MODELS, zones=tz.names(), server_zone=tz.server_zone_name(),
-                           claude_models=CLAUDE_MODELS, garmin_on=garmin.connected(s),
-                           current_username=current_username, min_password=credentials.MIN_PASSWORD, build=build,
-                           app_version=__version__, release_channel=release_channel(s), release_channels=versions.CHANNELS,
-                           image_tags=versions.IMAGE_TAG, update_state=_update_state(), backup_job=downloads.status(backup.KIND), export_job=downloads.status(activity_export.KIND),
-                           export_extras=_export_extras(activity_export.extras(get_db(), rid, _db_path())) if rid else None,
-                           originals_kept=kept_n, originals_size=downloads.size_text(kept_bytes) if kept_n else None,
-                           keep_originals=s is None or s['keepOriginals'] is None or bool(s['keepOriginals']),
-                           last_backup=last_backup if last_backup and last_backup['status'] == 'done' else None,
-                           address=external_url.describe(s), browser_url=request.host_url.rstrip('/'),
-                           favourite_choices=favourites.grouped(get_db(), rid, favourites.parse(s['favouriteSports'] if s else None), whole=True) if rid else None,
-                           favourites_on=favourites.parse(s['favouriteSports'] if s else None),
-                           email=email_cfg, email_problem=mail.problem(email_cfg), email_ports=mail.PORTS,
-                           contacts=contacts.listing(get_db(), rid) if rid else [], max_contacts=contacts.MAX_CONTACTS,
-                           safety_after=contacts.safety_after_min(get_db(), rid) if rid else contacts.SAFETY_DEFAULT_MIN,
-                           safety_choices=contacts.SAFETY_CHOICES,
-                           privacy=privacy_zones.page(get_db(), rid) if rid else None,
-                           shared_links=share_links.listing(get_db()), backup_tokens=backup_tokens.listing(get_db()),
-                           feature_groups=features.groups(), features_set=features.stored(rid),
-                           period_prefs=periods.prefs(rid), week_days=periods.DAY_NAMES, place_search=_place_search_form(s),
-                           mqtt_prefix=_mqtt_prefix_form(s),
-                           ntfy=notify.config(s) if s else notify.config())
+    return {'build': versions.build(), 'app_version': __version__, 'release_channel': release_channel(s), 'release_channels': versions.CHANNELS,
+            'image_tags': versions.IMAGE_TAG, 'update_state': _update_state()}
+
+
+_CONTEXT = {'display': _display_page, 'features': _features_page, 'body': lambda db, s, rid: {}, 'garmin': _garmin_page, 'ai': _ai_page,
+            'maps': _maps_page, 'sharing': _sharing_page, 'address': _address_page, 'notifications': _notifications_page,
+            'backup': _backup_page, 'updates': _updates_page}
+
+
+@bp.route('/display', methods=['POST'])
+def save_display():
+    """Units, temperature, appearance, this week and month, and the time zone. A field that isn't sent, or isn't a choice, stays as it is."""
+    from services import mqtt, periods, sanity, tz, whose
+    db, form = get_db(), request.form
+    current = _settings_row()
+    was_units = (current['units'] if current else None) or 'imperial'
+    cols = {}
+    if form.get('units') in ('imperial', 'metric'):
+        cols['units'] = form['units']
+    if form.get('appearance') in APPEARANCES:
+        cols['appearance'] = form['appearance']
+    if form.get('tempUnit') in ('C', 'F'):          # services/units.TEMP_UNITS
+        cols['tempUnit'] = form['tempUnit']
+    if 'timeZone' in form:                          # blank = the server's zone
+        zone = form['timeZone'].strip()
+        cols['timeZone'] = zone if tz.valid(zone) else None
+    if cols:
+        _update(db, **cols)
+    if 'timeZone' in form:
+        tz.forget()
+    periods_changed, rid = False, whose.rider_id()
+    if 'periodMode' in form and rid is not None:    # the rider's own (services/periods)
+        before = periods.prefs(rid, db)
+        periods.save(db, rid, form.get('periodMode'), form.get('weekStart'))
+        periods_changed = periods.prefs(rid, db) != before
+    db.commit()
+    if cols.get('units', was_units) != was_units:   # the "looks wrong" reasons are stored as text: re-word them in the new units
+        from flask import g
+        g.units = cols['units']
+        sanity.scan_all(db)
+    if periods_changed:                             # the Home Assistant sensors' week totals follow it
+        mqtt.push_later()                           # the worker's, so the page needn't wait for every sensor to be worked out
+    flash('Display settings saved.', 'success')
+    return _back('display')
+
+
+@bp.route('/favourites', methods=['POST'])
+def save_favourites():
+    """The favourite sports (services/favourites.py). No box ticked is no favourite."""
+    from services import favourites
+    db = get_db()
+    favourites.save(db, request.form.getlist('favourite'))
+    db.commit()
+    flash('Favourite sports saved.', 'success')
+    return _back('favourites')
+
+
+@bp.route('/garmin', methods=['POST'])
+def save_garmin():
+    """What a Garmin sync brings and how often. Signing in is routes/garmin.connect's: no email or password is taken here."""
+    try:
+        hours = float((request.form.get('garminSyncHours') or '0.5').strip())
+    except ValueError:
+        hours = 0.5
+    db = get_db()
+    _update(db, garminSyncHours=hours if hours >= 0.25 else 0.5, garminSyncMode='full' if request.form.get('garminSyncMode') == 'full' else 'health')
+    db.commit()
+    flash('Garmin settings saved.', 'success')
+    return _back('garmin-sync')
+
+
+@bp.route('/ai', methods=['POST'])
+def save_ai():
+    """The AI provider, its model and its key. A key left blank keeps the saved one, and so does any field that isn't sent."""
+    form, cols = request.form, {}
+    if form.get('aiProvider') in ('openai', 'claude', 'ollama'):
+        cols['aiProvider'] = form['aiProvider']
+    for col in ('openaiModel', 'claudeModel', 'ollamaUrl', 'ollamaModel'):
+        if form.get(col, '').strip():
+            cols[col] = form[col].strip()
+    for col in ('openaiKey', 'claudeKey'):
+        if form.get(col, '').strip():
+            cols[col] = vault.seal(form[col].strip())
+    db = get_db()
+    if cols:
+        _update(db, **cols)
+        db.commit()
+    flash('AI settings saved.', 'success')
+    return _back('ai')
+
+
+@bp.route('/mqtt', methods=['POST'])
+def save_mqtt():
+    """The MQTT broker the Home Assistant sensors go out through (services/mqtt.py), and their prefix (services/mqtt_prefix.py)."""
+    from services import mqtt as _mqtt, mqtt_prefix
+    db, form, current = get_db(), request.form, _settings_row()
+    tls = 1 if form.get('mqttTls') else 0                            # an unticked box posts nothing
+    port = form.get('mqttPort', '').strip()
+    cols = {'mqttHost': form.get('mqttHost', '').strip(), 'mqttPort': int(port) if port.isdigit() else (8883 if tls else 1883),    # blank: the usual one
+            'mqttUser': form.get('mqttUser', '').strip(), 'mqttTls': tls, 'mqttCaFile': form.get('mqttCaFile', '').strip() or None}
+    typed = form.get('mqttPassword', '').strip()                     # blank keeps the saved one
+    conn = _mqtt.connection({**cols, 'mqttPassword': typed or (current['mqttPassword'] if current else None)})
+    prefix = _prefix_on_save(db, form, conn)                         # asks the broker before anything is written, so no write is held while it answers
+    if typed:
+        cols['mqttPassword'] = vault.seal(typed)
+    if prefix.store:
+        cols['mqttPrefix'] = prefix.store
+    _update(db, **cols)
+    db.commit()
+    if tls and cols['mqttCaFile'] and not os.path.isfile(cols['mqttCaFile']):
+        flash(f"There is no CA file at {cols['mqttCaFile']} on this server, so the broker connection will fail until there is.", 'error')
+    if prefix.store:
+        mqtt_prefix.forget()
+    if prefix.send:
+        try:
+            _mqtt._broker_send(prefix.send, *conn)
+        except Exception as e:
+            log.warning('Sending the MQTT prefix changes failed', exc_info=True)
+            flash(f'The broker could not be reached to {"move the entities" if prefix.moved else "claim the prefix"} ({e}). '
+                  f'{"Press Save again once it can be, or the old entities stay in Home Assistant." if prefix.moved else ""}', 'error')
+    if prefix.moved:                                                 # the sensors' names follow the prefix: it needs them all
+        _mqtt.push_later()
+    flash('Home Assistant sensor settings saved.', 'success')
+    for note, kind in prefix.notes:
+        flash(note, kind)
+    return redirect(url_for('homeassistant.index', prefix_taken=1, _anchor='mqtt-prefix')) if prefix.taken else _back('mqtt')
+
+
+@bp.route('/climbs', methods=['POST'])
+def save_climbs():
+    """Check climbs against the map (services/elevation.py): on or off, where the ground's heights come from, and which terrain squares are
+    kept on this server once their activities are checked."""
+    from services import elevation
+    db, form, current = get_db(), request.form, _settings_row()
+    on = bool(form.get('elevationCheckOptIn'))
+    was_mode = current['terrainKeep'] if current else elevation.KEEP_ALL
+    was_recent = current['terrainKeepRecent'] if current else elevation.KEEP_RECENT_DEFAULT
+    mode = int(form['terrainKeep']) if form.get('terrainKeep') in ('0', '1', '2') else was_mode
+    recent = was_recent
+    if mode == elevation.KEEP_RECENT and form.get('terrainKeepRecent', '').strip().isdigit():
+        recent = min(max(int(form['terrainKeepRecent']), 1), elevation.KEEP_RECENT_MAX)
+    cols = {'elevationCheckOptIn': 1 if on else 0, 'terrainKeep': mode, 'terrainKeepRecent': recent}
+    if form.get('terrainSource') in elevation.SOURCES:
+        cols['terrainSource'] = form['terrainSource']
+    _update(db, **cols)
+    db.commit()
+    keeps_all = lambda m: m not in (elevation.KEEP_NONE, elevation.KEEP_RECENT)
+    was_on = bool(current and current['elevationCheckOptIn'] and current['terrainSource'] == 'glo30')
+    now_on = on and form.get('terrainSource') == 'glo30'
+    changed = (mode, recent) != (was_mode, was_recent)
+    if now_on and keeps_all(mode) and not (was_on and keeps_all(was_mode)):      # just turned on, or just chosen to keep them
+        _queue_squares(db)
+    if not keeps_all(mode) and changed:      # no longer all kept, or fewer: those here go now, but for the latest activities' when keeping those
+        _drop_squares(db)
+    if now_on and not keeps_all(mode) and (changed or not was_on):
+        flash('Check, under To review, downloads each terrain square as it needs it, and deletes it once its activities are checked'
+              + (f', keeping those your latest {recent} activit{"ies" if recent != 1 else "y"} pass through.'
+                 if mode == elevation.KEEP_RECENT else '.'), 'success')
+    flash('Climb check settings saved.', 'success')
+    return _back('terrain-elevation')
 
 
 class _Prefix:
@@ -247,32 +314,28 @@ class _Prefix:
 
 
 def _prefix_on_save(db, form, conn):
-    """The MQTT prefix (services/mqtt_prefix.py) as Settings is saved with the broker conn ((host, port, auth, tls), or None for no broker):
+    """The MQTT prefix (services/mqtt_prefix.py) as the broker is saved, conn ((host, port, auth, tls), or None for no broker):
     - none stored yet and a broker: choose one, from the owner's name, and claim it;
-    - the Home Assistant card with a new one typed in: take it if the broker shows no other Headwind using it, and take the entities off the
+    - a new one typed in: take it if the broker shows no other Headwind using it, and take the entities off the
       old one, so Home Assistant drops them rather than keeping both;
-    - the Home Assistant card otherwise: warn when another Headwind uses this one's, and claim it back when Take it over is ticked.
+    - otherwise: warn when another Headwind uses this one's, and claim it back when Take it over is ticked.
     HEADWIND_MQTT_PREFIX, when set, wins over all of it; it's stored when nothing is, so it stays if the variable goes."""
     from services import mqtt_prefix as mp
     if not conn:
         return _Prefix()
     have, env = mp.stored(db), mp.env()
-    card = 'mqttCaFile' in form                 # the Home Assistant card itself: the other cards carry the broker along, hidden
     if env:
         warning = None
-        if card:
-            try:
-                warning = mp.check(conn, env)
-            except ConnectionError:
-                pass
+        try:
+            warning = mp.check(conn, env)
+        except ConnectionError:
+            pass
         return _Prefix(store=env if not have else None,
                        notes=[(warning + ' This one is HEADWIND_MQTT_PREFIX, set in the environment: change it there.', 'error')] if warning else [])
     if not have:
         choice = mp.choose(db, conn)
         return _Prefix(store=choice.prefix, send=[] if choice.warning else [mp.claim_msg(choice.prefix)],    # unreachable: the publisher claims it later
                        notes=[(choice.note, 'error' if choice.warning else 'success')])
-    if not card:
-        return _Prefix()
     want = (form.get('mqttPrefix') or '').strip().lower()
     if want and want != have:
         if not mp.valid(want):
@@ -324,12 +387,12 @@ def _place_search_form(s):
 
 @bp.route('/features', methods=['POST'])
 def save_features():
-    """Settings → Features (services/features.py): the request's rider's switches, from the boxes ticked (name=on). An upper switch's parts are
+    """Settings → Features and sports (services/features.py): the request's rider's switches, from the boxes ticked (name=on). An upper switch's parts are
     sent whether it's on or off, so they keep their own setting."""
     from services import features, whose
     rid = whose.rider_id()
     if rid is None:
-        return redirect('/settings#features')
+        return _back('features')
     off = set(features.NAMES) - set(request.form.getlist('on'))
     db = get_db()
     features.save(db, rid, off)
@@ -342,7 +405,7 @@ def save_features():
     eff = features.off(rid)
     flash('Features saved: ' + ('everything is on.' if not eff else ', '.join(features.BY_KEY[n].label for n in features.NAMES if n in eff)
                                 + ' turned off.'), 'success')
-    return redirect('/settings#features')
+    return _back('features')
 
 
 def _terrain_state(s):
@@ -407,7 +470,7 @@ def terrain_download():
         flash('Turn on Check climbs against the map with the terrain kept on this server first.', 'error')
     else:
         _queue_squares(db)
-    return redirect('/settings#terrain-elevation')
+    return _back('terrain-elevation')
 
 
 @bp.route('/terrain/clear', methods=['POST'])
@@ -419,7 +482,7 @@ def terrain_clear():
     else:
         n = dem_tiles.clear()
         flash(f'Deleted {n} terrain square{"s" if n != 1 else ""}.', 'success')
-    return redirect('/settings#terrain-elevation')
+    return _back('terrain-elevation')
 
 
 @bp.route('/address', methods=['POST'])
@@ -429,7 +492,7 @@ def save_address():
         url = external_url.clean(request.form.get('externalUrl'))
     except ValueError as e:
         flash(f"That address won't work: {e}.", 'error')
-        return redirect('/settings#address')
+        return _back('address')
     db = get_db()
     db.execute('INSERT INTO Settings (id, externalUrl) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET externalUrl=excluded.externalUrl', [url or None])
     db.commit()
@@ -439,7 +502,7 @@ def save_address():
         flash('Outside address saved.', 'success')
     else:
         flash("Outside address saved, but it isn't https: the phone apps only pair over https, so they can't use it.", 'warning')
-    return redirect('/settings#address')
+    return _back('address')
 
 
 def _email_form(saved):
@@ -468,7 +531,7 @@ def save_email():
         cfg = _email_form(mail.config(db))
     except ValueError as e:
         flash(f'Not saved: {e}.', 'error')
-        return redirect('/settings#email')
+        return _back('email')
     password = None if request.form.get('clear_smtpPassword') else cfg['password']
     db.execute('UPDATE Settings SET smtpHost=?, smtpPort=?, smtpSecurity=?, smtpUser=?, smtpPassword=?, smtpFrom=? WHERE id=1',
                [cfg['host'] or None, cfg['port'] if cfg['port_given'] else None, cfg['security'], cfg['user'] or None,
@@ -479,7 +542,7 @@ def save_email():
         flash(f'Email settings saved. {why}', 'warning')
     else:
         flash('Email settings saved.', 'success')
-    return redirect('/settings#email')
+    return _back('email')
 
 
 @bp.route('/test-email', methods=['POST'])
@@ -514,7 +577,7 @@ def save_segment_privacy():
     db.commit()
     flash('New segments start private: your friends don’t get them until you share each one.' if on else
           'New segments go to your friends, as your others do.', 'success')
-    return redirect('/settings#segment-privacy')
+    return _back('segment-privacy')
 
 
 @bp.route('/privacy-zones', methods=['POST'])
@@ -530,7 +593,7 @@ def add_privacy_zone():
         flash(f"{made['name']} added: nothing within {privacy_zones.radius_label(made['radius'])} of it leaves Headwind.", 'success')
     except ValueError as e:
         flash(str(e), 'error')
-    return redirect('/settings#privacy')
+    return _back('privacy')
 
 
 @bp.route('/privacy-zones/<int:zone_id>', methods=['POST'])
@@ -543,7 +606,7 @@ def save_privacy_zone(zone_id):
         flash(f"{made['name']} saved.", 'success')
     except ValueError as e:
         flash(str(e), 'error')
-    return redirect('/settings#privacy')
+    return _back('privacy')
 
 
 @bp.route('/privacy-zones/<int:zone_id>/delete', methods=['POST'])
@@ -552,7 +615,7 @@ def delete_privacy_zone(zone_id):
     if not privacy_zones.remove(get_db(), whose.rider_id(), zone_id):
         abort(404)
     flash('Privacy zone removed.', 'success')
-    return redirect('/settings#privacy')
+    return _back('privacy')
 
 
 @bp.route('/contacts', methods=['POST'])
@@ -565,7 +628,7 @@ def add_contact():
         flash(f"{made['name']} added.", 'success')
     except ValueError as e:
         flash(str(e), 'error')
-    return redirect('/settings#contacts')
+    return _back('contacts')
 
 
 @bp.route('/contacts/<int:contact_id>', methods=['POST'])
@@ -579,7 +642,7 @@ def save_contact(contact_id):
         flash(f"{made['name']} saved.", 'success')
     except ValueError as e:
         flash(str(e), 'error')
-    return redirect('/settings#contacts')
+    return _back('contacts')
 
 
 @bp.route('/contacts/safety', methods=['POST'])
@@ -591,7 +654,7 @@ def save_safety_after():
         flash(f'Safety alerts go after {minutes} minutes stopped.', 'success')
     except ValueError as e:
         flash(str(e), 'error')
-    return redirect('/settings#contacts')
+    return _back('contacts')
 
 
 @bp.route('/contacts/<int:contact_id>/delete', methods=['POST'])
@@ -600,7 +663,7 @@ def delete_contact(contact_id):
     if not contacts.remove(get_db(), whose.rider_id(), contact_id):
         abort(404)
     flash('Contact removed.', 'success')
-    return redirect('/settings#contacts')
+    return _back('contacts')
 
 
 @bp.route('/test-ai', methods=['POST'])
@@ -752,13 +815,13 @@ def version_check():
 
 @bp.route('/update-check', methods=['POST'])
 def update_check_switch():
-    """Settings → This server → Check every day: the background check on or off (UpdateCheck.off). Off, no notice shows either."""
+    """Settings → Updates → Check every day: the background check on or off (UpdateCheck.off). Off, no notice shows either."""
     from services import update_check
     on = bool(request.form.get('on'))
     update_check.set_off(get_db(), not on)
     flash('Headwind checks for a new version once a day.' if on else
           "Headwind won't check for a new version by itself. Check for update still asks when you press it.", 'success')
-    return redirect('/settings#server')
+    return _back('update-check')
 
 
 @bp.route('/update-dismiss', methods=['POST'])
@@ -791,7 +854,7 @@ def save_release_channel():
     tag = versions.IMAGE_TAG[channel]
     flash(f'The update check follows the {channel} {"builds" if channel == "dev" else "releases"} now. To run them, use the image tag :{tag}.',
           'success')
-    return redirect('/settings#server')
+    return _back('release-channel')
 
 
 @bp.route('/calorie-adjust', methods=['POST'])
@@ -838,25 +901,25 @@ def change_password():
 
     if not credentials.check_password(current_pw):
         flash('Current password is incorrect.', 'error')
-        return redirect('/settings')
+        return _back('login')
 
     if new_pw and new_pw != confirm_pw:
         flash('New passwords do not match.', 'error')
-        return redirect('/settings')
+        return _back('login')
     if new_pw and len(new_pw) < credentials.MIN_PASSWORD:
         flash(f'Choose a password of at least {credentials.MIN_PASSWORD} characters.', 'error')
-        return redirect('/settings')
+        return _back('login')
 
     try:
         credentials.save_login(new_username, new_pw)
     except OSError:
         log.exception('Could not save the login')
         flash("Couldn't save the new login: Headwind can't write to its data folder.", 'error')
-        return redirect('/settings')
+        return _back('login')
 
     session['av'] = credentials.auth_version()   # keep THIS session; every other one is now invalid
     flash('Login details updated.', 'success')
-    return redirect('/settings')
+    return _back('login')
 
 
 @bp.route('/maps', methods=['POST'])
@@ -872,7 +935,7 @@ def save_map_keys():
             db.execute(f'UPDATE Settings SET {col}=? WHERE id=1', [vault.seal(typed)])
     db.commit()
     flash('Map keys saved.', 'success')
-    return redirect('/settings#maps')
+    return _back('maps')
 
 
 @bp.route('/place-search', methods=['POST'])
@@ -885,17 +948,17 @@ def save_place_search():
             value = place_search.clean(request.form.get('placeSearchUrl'))
         except ValueError as e:
             flash(f"That address won't work: {e}.", 'error')
-            return redirect('/settings#place-search')
+            return _back('place-search')
         if not value:
             flash('Give your Nominatim’s address, or pick another choice.', 'error')
-            return redirect('/settings#place-search')
+            return _back('place-search')
     else:
         value = place_search.OFF if mode == 'off' else None
     db = get_db()
     db.execute('INSERT INTO Settings (id, placeSearch) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET placeSearch=excluded.placeSearch', [value])
     db.commit()
     flash('Place names aren’t looked up now.' if mode == 'off' else 'Place search saved.', 'success')
-    return redirect('/settings#place-search')
+    return _back('place-search')
 
 
 def _ntfy_form(saved):
@@ -914,7 +977,7 @@ def save_ntfy():
         cfg = _ntfy_form(notify.config())
     except ValueError as e:
         flash(f"Not saved: that address won't work: {e}.", 'error')
-        return redirect('/settings#ntfy')
+        return _back('ntfy')
     token = None if request.form.get('clear_ntfyToken') else cfg['token']
     db = get_db()
     db.execute('INSERT INTO Settings (id, ntfyUrl, ntfyToken) VALUES (1, ?, ?) '
@@ -922,7 +985,7 @@ def save_ntfy():
                [cfg['url'] or None, vault.seal(token) if token else None])
     db.commit()
     flash('Notifications go to your ntfy topic now.' if cfg['url'] else 'Nothing is sent through ntfy now.', 'success')
-    return redirect('/settings#ntfy')
+    return _back('ntfy')
 
 
 @bp.route('/test-ntfy', methods=['POST'])
@@ -938,7 +1001,7 @@ def test_ntfy():
     base = external_url.get()
     err = notify.send(cfg['url'], cfg['token'], 'Headwind: a test notification',
                       'This is a test from Headwind. Goals reached, gear coming due and challenge news will reach you this way.',
-                      f'{base}/settings#ntfy' if base else None)
+                      base + settings_pages.path('ntfy') if base else None)
     if err:
         return jsonify({'error': err[0].upper() + err[1:]}), 400
     return jsonify({'ok': True, 'message': 'Sent: check it arrived, then press Save to keep it'})
@@ -973,12 +1036,12 @@ def backup_export():
     db = _db_path()
     if not db or not Path(db).exists():
         flash('Database file not found.', 'error')
-        return redirect('/settings#backup')
+        return _back('backup')
     key = vault.key_path() if request.form.get('secrets') else None
     started = backup.start(db, _avatar_dir(), key=key, originals=bool(request.form.get('originals')))
     if not started:
         flash('A backup is already being made: it will be offered here when it\'s ready.', 'error')
-    return redirect('/settings#backup')
+    return _back('backup')
 
 
 @bp.route('/backup/status')
@@ -994,7 +1057,7 @@ def backup_download(name):
     made = downloads.ready(backup.KIND)
     if not made:
         flash('That backup is no longer kept: make it again.', 'error')
-        return redirect('/settings#backup')
+        return _back('backup')
     if name != made[1]:
         abort(404)
     downloads.dismiss(backup.KIND)                  # fetched: the pill's notice has done its job
@@ -1005,7 +1068,7 @@ def backup_download(name):
 def backup_delete():
     from services import backup, downloads
     downloads.discard(backup.KIND)
-    return redirect('/settings#backup')
+    return _back('backup')
 
 
 @bp.route('/backup/tokens', methods=['POST'])
@@ -1022,7 +1085,7 @@ def backup_token_revoke(token_id):
     from services import backup_tokens
     backup_tokens.revoke(get_db(), token_id)
     flash('Token revoked: a script using it can\'t fetch backups now.', 'success')
-    return redirect('/settings#backup-tokens')
+    return _back('backup-tokens')
 
 
 @bp.route('/originals', methods=['POST'])
@@ -1035,7 +1098,7 @@ def originals_setting():
     db.commit()
     flash('Each new activity\'s original file is kept.' if on else 'New activities\' original files aren\'t kept now. The ones already kept stay '
           'until you delete them.', 'success')
-    return redirect('/settings#originals')
+    return _back('originals')
 
 
 @bp.route('/originals/delete', methods=['POST'])
@@ -1043,7 +1106,7 @@ def originals_delete():
     from services import originals
     n = originals.delete_all(get_db())
     flash(f"Deleted {n:,} original file{'' if n == 1 else 's'}. The activities are as they were.", 'success')
-    return redirect('/settings#originals')
+    return _back('originals')
 
 
 def _export_extras(got):
@@ -1060,10 +1123,10 @@ def activities_export():
     from services import activity_export, downloads, whose
     name = f'headwind-activities-{datetime.now():%Y-%m-%d}.zip'
     args = {'rider': whose.rider_id(), 'originals': bool(request.form.get('originals')), 'photos': bool(request.form.get('photos'))}
-    if not downloads.start(activity_export.KIND, 'Activities export', args, name, '/settings#export-activities',
+    if not downloads.start(activity_export.KIND, 'Activities export', args, name, settings_pages.path('export-activities'),
                            url_for('settings.activities_export_download', name=name), notify=True):
         flash('The activities are already being exported: the zip will be offered here when it\'s ready.', 'error')
-    return redirect('/settings#export-activities')
+    return _back('export-activities')
 
 
 @bp.route('/activities/export/status')
@@ -1079,7 +1142,7 @@ def activities_export_download(name):
     made = downloads.ready(activity_export.KIND)
     if not made:
         flash('That export is no longer kept: make it again.', 'error')
-        return redirect('/settings#export-activities')
+        return _back('export-activities')
     if name != made[1]:
         abort(404)
     downloads.dismiss(activity_export.KIND)
@@ -1090,7 +1153,7 @@ def activities_export_download(name):
 def activities_export_delete():
     from services import activity_export, downloads
     downloads.discard(activity_export.KIND)
-    return redirect('/settings#export-activities')
+    return _back('export-activities')
 
 
 @bp.route('/backup/import', methods=['POST'])
@@ -1098,7 +1161,7 @@ def backup_import():
     f = request.files.get('backup')
     if not f or not f.filename:
         flash('No file selected.', 'error')
-        return redirect('/settings')
+        return _back('restore')
 
     from services import backup
     tmp_dir = None
@@ -1112,11 +1175,11 @@ def backup_import():
     except backup.BackupError as e:
         log.warning('Restore refused: %s', e)
         flash(str(e), 'error')
-        return redirect('/settings')
+        return _back('restore')
     except Exception:
         log.exception('Restore failed')
         flash(logs.failed('Restore failed'), 'error')
-        return redirect('/settings')
+        return _back('restore')
     finally:
         if tmp_dir:
             shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -1124,4 +1187,4 @@ def backup_import():
     flash('Restored from backup — previous database saved as .pre-restore.', 'success')
     if note:
         flash(note, 'error')
-    return redirect('/settings')
+    return _back('restore')

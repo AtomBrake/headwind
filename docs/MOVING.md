@@ -10,7 +10,7 @@ If you run the original Headwind with Docker (its image is `lordmerchant99/headw
 docker compose pull && docker compose up -d
 ```
 
-Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database up to date at its first start, which can take a few minutes on a big one (see the health check under [After the first start](INSTALL.md#after-the-first-start)), and the **Tasks** page then lists what it brought over and put right on the way.
+Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database up to date at its first start, which can take a few minutes on a big one (see the health check under [After the first start](INSTALL.md#after-the-first-start)), and **Settings → Status and logs** then lists what it brought over and put right on the way.
 
 **Tested:** moving from the original's 0.5.3-beta, and from 0.9.1-beta, its newest release. Its 0.8 onwards are a rewrite of their own; 0.8.0 and 0.9.0 weren't tried separately, and a release newer than 0.9.1 hasn't been tried yet, so keep the backup, and [open an issue](https://github.com/AtomBrake/headwind/issues) if it goes wrong.
 
@@ -26,7 +26,7 @@ Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database
 **What doesn't come across**, as this Headwind doesn't have it: where a photo was placed on the map, the verdict on each weigh-in, the food diary summaries, and the usual portion remembered for each food. They stay in the database as they were.
 
 **To do by hand afterwards:**
-- If you imported a Strava export into the original's rewrite, the **Import** page asks you to import it again (from 0.5.3, nothing asks, but it's worth doing too). Activities already here are matched, not doubled, and the page lists what reads better now for you to accept, such as a track the original couldn't read. It also brings in the export's bikes and shoes, and its photos.
+- If you imported a Strava export into the original's rewrite, Headwind asks you to import it again (from 0.5.3, nothing asks, but it's worth doing too). Activities already here are matched, not doubled, and the page lists what reads better now for you to accept, such as a track the original couldn't read. It also brings in the export's bikes and shoes, and its photos.
 - The original's Android app doesn't work with this Headwind, which has an iPhone and Apple Watch app of its own.
 
 ## Moving from the Windows app
@@ -56,6 +56,6 @@ Earlier versions, and the [original Headwind](#moving-from-the-original-headwind
 3. Once their activities are there, **Delete here** in the notice (or **Delete Athlete** on their page) removes them from this Headwind. With the last one, the notice, the badge and the card go.
 4. To see each other's activities, link the two Headwinds as [friends](INTEGRATIONS.md#friends-peer-to-peer).
 
-The zip leaves out the other athletes and what is this Headwind's own: friends, paired phones, feed codes, live tracking links, the Garmin account, the import folder, jobs and the Tasks log, the outside address, Home Assistant and MQTT, API keys, the AI, ntfy and mail servers, and the owner's body details and goals (height, sex, birth date, step and nutrition goals, holidays, coaching goals). The new Headwind asks for those again. Units, appearance, the time zone and the other preferences come across. The segments they have a time on, drew or race in one of their challenges go with them (a friend's becomes the new Headwind's own); the other athletes' segments stay behind. A kept Strava export stays behind, as in a backup.
+The zip leaves out the other athletes and what is this Headwind's own: friends, paired phones, feed codes, live tracking links, the Garmin account, the import folder, jobs and the task log, the outside address, Home Assistant and MQTT, API keys, the AI, ntfy and mail servers, and the owner's body details and goals (height, sex, birth date, step and nutrition goals, holidays, coaching goals). The new Headwind asks for those again. Units, appearance, the time zone and the other preferences come across. The segments they have a time on, drew or race in one of their challenges go with them (a friend's becomes the new Headwind's own); the other athletes' segments stay behind. A kept Strava export stays behind, as in a backup.
 
 Friends see the change too. Your feed codes share you alone: a code that shared only one of the other athletes is paused (see [Friends](INTEGRATIONS.md#friends-peer-to-peer)), and a friend who followed one of them keeps what they had, but gets nothing new until that athlete links with them from their own Headwind.

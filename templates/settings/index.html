@@ -1,0 +1,33 @@
+{# The front page of Settings: find a setting, or pick a page, each with how it stands now (services/settings_pages.py) #}
+{% extends 'base.html' %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+<div class="settings-front">
+  {% include 'settings/_search.html' %}
+  <div class="settings-groups">
+    {% for label, pages in settings_groups() %}
+    <section class="card">
+      <h2 class="card-title">{{ label }}</h2>
+      {% for p in pages %}
+      {% set st = states.get(p.slug) %}
+      <a class="settings-row" href="{{ settings_url(p) }}">
+        <span class="settings-row-title">{{ p.title }}</span>
+        <span class="settings-row-hint">{{ p.hint }}</span>
+        {% if st %}<span class="settings-row-state is-{{ st.level }}">{{ st.text }}{% if st.when %} {{ st.when | fmt_when }}{% endif %}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+  <p class="hint">Looking for something else? <a href="{{ url_for('import_rides.index') }}">Import activities</a> and
+    <a href="{{ url_for('import_rides.deleted') }}">Recently deleted</a> are on the Activities page, and your name and picture are on
+    <a href="{{ url_for('riders.index') }}">Profile</a>.</p>
+</div>
+<script type="application/json" id="settingsMoved">{{ moved | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

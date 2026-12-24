@@ -32,7 +32,7 @@
   </ul>
   {% if c.joined and not outside and c.others | selectattr('can_ask') | list %}
   <p class="hint">No https outside address is set, so someone who says yes can't reach your Headwind. Set it under
-    <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a> first.</p>
+    <a href="{{ settings_path('address') }}">Settings → Address and login</a> first.</p>
   {% endif %}
 </div>
 {% endif %}
@@ -49,7 +49,7 @@
     boards. You can change what you share on the Friends page.</div>{% endif %}
   {% if r.error %}<div class="hint">The last try didn't reach them: {{ r.error }}</div>{% endif %}
   {% if not outside %}<div class="hint">No https outside address is set, so their Headwind may not reach yours. Set it under
-    <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a> first.</div>{% endif %}
+    <a href="{{ settings_path('address') }}">Settings → Address and login</a> first.</div>{% endif %}
   <div class="form-actions">
     <form method="POST" action="{{ url_for('friends.connect_reply', req_id=r.id, action='approve') }}">
       <input type="hidden" name="next" value="{{ back }}"><button type="submit" class="btn btn-primary btn-sm">Link</button></form>

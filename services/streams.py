@@ -127,7 +127,7 @@ def split(row):
 
 
 # A whole activity kept as JSON beside the table's own `streams` column: a copy set aside or in the bin (ActivityDuplicate.rowJson), an import's
-# figures waiting on the Import page (ImportChange.act). The streams are almost all of it, so they're stored as here, compressed, and the JSON
+# figures waiting on To review (ImportChange.act). The streams are almost all of it, so they're stored as here, compressed, and the JSON
 # stays small enough for SQLite's JSON functions to read a name or a date out of it cheaply. Moved out by database step 5.
 def apart(row):
     """(the row as JSON text without its streams, the streams as stored, or None)."""

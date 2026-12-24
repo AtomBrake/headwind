@@ -39,7 +39,7 @@ def enabled(rider_id):
 
 
 def count_text(n):
-    """The dashboard's and the Import page's line for n activities waiting."""
+    """The dashboard's and To review's line for n activities waiting."""
     return (f"{n:,} activit{'y was' if n == 1 else 'ies were'} recorded twice on different gear, and only one can be right.")
 
 

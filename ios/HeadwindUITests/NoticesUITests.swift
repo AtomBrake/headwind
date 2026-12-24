@@ -45,13 +45,11 @@ final class NoticesUITests: XCTestCase {
         dismiss.tap()
         XCTAssertTrue(dismiss.waitForNonExistence(timeout: 10), "Dismiss left the news waiting")
 
-        // To check opens the web's list
+        // To check opens the app's own list
         scrollTo(app.buttons["notice-open-check:climb"], in: app).tap()
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "To check didn't open the web page")
-        sleep(2)
-        snapshot(safari, "6-web")
-        app.activate()
+        XCTAssertTrue(app.navigationBars["To check"].waitForExistence(timeout: 20), "To check didn't open its list")
+        XCTAssertTrue(app.buttons["to-check-row"].firstMatch.waitForExistence(timeout: 20))
+        snapshot(app, "6-to-check")
 
         app.tabBars.buttons["Settings"].tap()
         let update = app.buttons.matching(identifier: "settings-update").matching(NSPredicate(format: "label == 'Not now'")).firstMatch

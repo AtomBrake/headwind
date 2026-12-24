@@ -173,7 +173,7 @@ def repair_stravas(db):
     """Run once (Settings.stravaMovingDone): every activity whose moving time is Strava's (stravas()) and counted every stop
     (parser.strava_counted_stops) gets the track's, as an import now gives it, with what follows from it (put), and loses rawData.stravaMoving. Each
     is in its history, with Undo. An uplift day is judged and put right as recorded. Not one kept as recorded, nor a friend's: their own
-    Headwind makes this repair and sends them again. Changes from an earlier import still waiting on the Import page are put right too, or
+    Headwind makes this repair and sends them again. Changes from an earlier import still waiting on To review are put right too, or
     accepting one would bring Strava's time back. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}, as recorded."""
     from services import checks, uplift
     from services.checks import auto
@@ -218,7 +218,7 @@ def repair_stravas(db):
 
 
 def _repair_waiting(db, kept):
-    """The changes an earlier import left waiting on the Import page (ImportChange) that hold a moving time of Strava's that counted every stop:
+    """The changes an earlier import left waiting on To review (ImportChange) that hold a moving time of Strava's that counted every stop:
     compared again with the track's, and gone when nothing else differs. Does not commit."""
     from services import reimport
     rows = db.execute("""SELECT activityId, source, act, streams FROM ImportChange WHERE instr(act, 'stravaMoving') > 0""").fetchall()

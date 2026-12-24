@@ -263,7 +263,7 @@ for _name, _path, _scroll in (
         ('import', '/import', None), ('gear-overview', '/gear/', None), ('gear-bike', lambda k: f'/gear/bike/{k.bike}', None),
         ('recovery', '/recovery', None), ('steps', '/nutrition/steps', None), ('weight-backfill', '/nutrition/weight/backfill', None),
         ('nutrition-day', '/nutrition/', None), ('friends', '/friends', None), ('ai-coach', '/ai', None), ('settings', '/settings/', None),
-        ('settings-features', '/settings/', '#features'), ('settings-home-assistant', '/settings/home-assistant/', None), ('tasks', '/tasks', None),
+        ('settings-features', '/settings/features', None), ('settings-home-assistant', '/settings/home-assistant/', None), ('tasks', '/settings/status', None),
         ('about', '/about', None)):
     shot(_name)(go(_path, _scroll))
 
@@ -364,7 +364,7 @@ def _(pg, k):
 
 @shot('phones-pairing')
 def _(pg, k):
-    pg.go('/phones/')
+    pg.go('/settings/phones')
     pg.click('button:has-text("Create token")', 1200)
 
 
@@ -422,7 +422,7 @@ def take(demo, empty, only=None):
                     if where != 'out':
                         first = Page(ctx.new_page(), empty if where == 'empty' else demo)
                         first.login()
-                        first.go('/tasks')        # seen: the start-up repairs' notice and the Tasks badge go from every page
+                        first.go('/settings/status')        # seen: the start-up repairs' notice and the Settings badge go from every page
                         first.p.close()
                     contexts[key] = ctx
                 ctx = contexts[key]

@@ -612,7 +612,7 @@ def backfill(db, cid, riders=None, on_batch=None):
 
 @jobs.handler(JOB)
 def _job(job):
-    """backfill for a challenge (args: challenge, riders), or drain the queue (args: pending), with its progress on the Tasks page."""
+    """backfill for a challenge (args: challenge, riders), or drain the queue (args: pending), with its progress on Settings → Status and logs."""
     from database import get_db
     from services import tasks
     db = get_db()

@@ -146,7 +146,8 @@ def test_lists_label_each_sport_and_filter_by_group(phone):
     assert sorted(i['id'] for i in items) == ['w1', 'w2'] and {i['group'] for i in items} == {'foot'}
     ride = phone.get('/api/v1/activities?group=ride', headers=phone.H).get_json()['items']
     assert sorted((i['id'], i['label']) for i in ride) == [('n1', 'Activity'), ('r1', 'Indoor ride')]
-    assert phone.get('/api/v1/activities?group=nothing', headers=phone.H).get_json() == {'total': 0, 'offset': 0, 'items': []}
+    assert phone.get('/api/v1/activities?group=nothing', headers=phone.H).get_json() == {'total': 0, 'offset': 0, 'items': [],
+                                                                                         'gear_choices': [], 'with_choices': []}
 
 
 # ── Apple Health ───────────────────────────────────────────────────────────────────────
@@ -353,11 +354,11 @@ def test_tokens_unused_for_90_days_are_flagged_and_revoked_with_their_watch(phon
     _age(phone, 'iPhone · Apple Watch', 300, 3)         # ...but its Watch's was, three days ago
     _age(phone, 'Old Pixel', 200)                       # never used, made 200 days ago
     _age(phone, 'New tablet', 10)                       # never used, but new
-    page = phone.web.get('/phones/').get_data(as_text=True)
+    page = phone.web.get('/settings/phones').get_data(as_text=True)
     assert '1 token has not been used for over 90 days' in page and page.count('unused for over 90 days') == 1
 
     _age(phone, 'iPhone · Apple Watch', 300, 95)        # now the Watch is quiet too: the phone, with its Watch, and the Pixel
-    page = phone.web.get('/phones/').get_data(as_text=True)
+    page = phone.web.get('/settings/phones').get_data(as_text=True)
     assert '3 tokens have not been used for over 90 days' in page and page.count('unused for over 90 days') == 3
     assert phone.web.post('/phones/revoke-stale').get_json() == {'ok': True, 'revoked': 3}
     for h in (phone.H, watch, {'Authorization': 'Bearer ' + old}):
@@ -365,7 +366,7 @@ def test_tokens_unused_for_90_days_are_flagged_and_revoked_with_their_watch(phon
     with phone.app_.app_context():
         live = [r[0] for r in database.get_db().execute('SELECT name FROM DeviceToken WHERE revokedAt IS NULL')]
     assert live == ['New tablet']
-    assert 'not been used for over' not in phone.web.get('/phones/').get_data(as_text=True)
+    assert 'not been used for over' not in phone.web.get('/settings/phones').get_data(as_text=True)
 
 
 def test_a_quiet_watch_alone_is_revoked_alone(phone):

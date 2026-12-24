@@ -24,7 +24,7 @@ class NoticesTest {
     }
 
     @Test fun aRowOpensTheWebPageOnThePairedServer() {
-        assertEquals(NoticeDestination.Web("$server/activities?check=uplift"), NoticeDestination.of(list.notices[1], list, server))
+        assertEquals(NoticeDestination.ToCheck("uplift"), NoticeDestination.of(list.notices[1], list, server))
         assertEquals(NoticeDestination.Web("https://example.invalid/notes"), NoticeDestination.of(list.notices[3], list, server))
         assertNull(NoticeDestination.page("tel:123", external = true, server))
         assertNull(NoticeDestination.page("elsewhere", external = false, server))

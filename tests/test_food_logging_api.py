@@ -99,7 +99,7 @@ def test_today_names_the_meals_as_the_nutrition_page_does(phone):
     js = Path('static/js/nutrition.js').read_text(encoding='utf-8')
     page = re.findall(r"\{ key:'(\w+)',\s+label:'([^']+)' \}", js.split('const MEALS', 1)[1].split('];', 1)[0])
     assert [(m['key'], m['label']) for m in t['meals']] == page == list(nutrition.MEALS.items())
-    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 17
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 19
 
 
 def test_with_nutrition_off_today_has_no_meals_and_nothing_logs(phone):

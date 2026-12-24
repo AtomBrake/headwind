@@ -135,14 +135,14 @@ def test_an_uploaded_run_is_asked_about_and_changed_on_yes(app, tmp_path):
     c = _client(app)
     page = c.get(f'/activities/{rid}').get_data(as_text=True)
     assert 'Was this a run?' in page and 'Strava writes whatever the sport' in page and 'id="check-sport"' in page
-    assert '1 activity may have the wrong sport' in c.get('/import').get_data(as_text=True)
+    assert '1 activity may have the wrong sport' in c.get('/import/review').get_data(as_text=True)
     assert '1 activity may have the wrong sport' in c.get('/dashboard').get_data(as_text=True)
     assert rid in c.get('/activities?check=sport&why=pace').get_data(as_text=True)
     r = c.post(f'/activities/{rid}/checks/sport/use')
     assert r.status_code == 302 and f'/activities/{rid}' in r.headers['Location']
     assert _sport(app, rid) == 'Run'
     assert 'Was this a run?' not in c.get(f'/activities/{rid}').get_data(as_text=True)
-    assert 'may have the wrong sport' not in c.get('/import').get_data(as_text=True)
+    assert 'may have the wrong sport' not in c.get('/import/review').get_data(as_text=True)
 
 
 def test_a_slow_ride_kept_as_a_ride_is_not_asked_again(app, tmp_path):

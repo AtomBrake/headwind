@@ -1,7 +1,7 @@
 """Importing a ride that is already saved (same id, e.g. a Strava export imported again). It used to be skipped outright, so a ride that first came in
 broken (the 1000x distances, a GPX whose times couldn't be read) could never be repaired by importing again. Now the file is read anyway and
 compared with the saved ride. Identical within rounding: skipped as before. Different: nothing is overwritten on the spot; the differences are kept
-(ImportChange) and listed on the Import page, where the rider picks for each ride: keep the saved one, use the import, or fill in only what the
+(ImportChange) and listed on To review, where the rider picks for each ride: keep the saved one, use the import, or fill in only what the
 saved ride is missing. The rider's own edits (name, bike, notes, type, a dismissed flag) are never touched.
 
 Reading every file again is most of an import's time (a FIT file is about half a second), so a file that can't give anything new is not read
@@ -188,7 +188,7 @@ def _out_of_step(streams):
 
 
 def propose(db, saved, act, source):
-    """Compare an import with the ride already saved under its id. Returns True if it differs (and is now waiting on the Import page). Does not commit.
+    """Compare an import with the ride already saved under its id. Returns True if it differs (and is now waiting on To review). Does not commit.
     Saved streams whose GPS and time are out of step are replaced by the file's straight away, when the file's are in step: that's a repair, not a
     choice, and the rider's own edits are never in the streams. The ride is matched against the segments again, and checked for duplicates
     again: a copy kept beside it because its track couldn't be compared is set aside now (a ski app's copy of a watch's day). If the ride itself
@@ -218,7 +218,7 @@ def propose(db, saved, act, source):
 
 
 def pending(db):
-    """The activities waiting on the Import page, newest found first, with the saved one's date and sport and `fills`: what Fill in gaps would
+    """The activities waiting on To review, newest found first, with the saved one's date and sport and `fills`: what Fill in gaps would
     add (fill_adds). Only those still saved: one deleted, or set aside behind another recording, since its difference was found isn't listed
     (its link would go nowhere), and comes back if it does. Neither's streams are read, only whether there are any."""
     cols = ', '.join(f'a.{c}' for c in COLUMNS if c not in ('streams', 'rawData'))
@@ -256,7 +256,7 @@ def fill_adds(saved, act, diffs):
 
 
 def note_problem(db, ride_id, rider_id, ride_name, file, problem):
-    """Remember that an import couldn't read an activity's file, for the Import page (problems). Does not commit."""
+    """Remember that an import couldn't read an activity's file, for To review (problems). Does not commit."""
     db.execute('INSERT OR REPLACE INTO ImportProblem (activityId, riderId, activityName, file, problem) VALUES (?,?,?,?,?)',
                [ride_id, rider_id, ride_name, file, problem])
 

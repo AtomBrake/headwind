@@ -145,7 +145,7 @@ def phone(tmp_path, monkeypatch):
 
 
 def _choose(phone, mode, week_start):
-    r = phone.web.post('/settings/', data={'periodsShown': '1', 'periodMode': mode, 'weekStart': str(week_start)})
+    r = phone.web.post('/settings/display', data={'periodsShown': '1', 'periodMode': mode, 'weekStart': str(week_start)})
     assert r.status_code == 302
 
 
@@ -198,10 +198,10 @@ def test_the_sensor_names_follow_the_setting_and_their_ids_dont(phone):
 
 
 def test_settings_shows_and_saves_the_choice(phone):
-    html = phone.web.get('/settings/').get_data(as_text=True)
+    html = phone.web.get('/settings/display').get_data(as_text=True)
     assert 'Count this week and this month as' in html and 'value="rolling" checked' in html
     _choose(phone, CALENDAR, 6)
-    html = phone.web.get('/settings/').get_data(as_text=True)
+    html = phone.web.get('/settings/display').get_data(as_text=True)
     assert 'value="calendar" checked' in html and '<option value="6" selected>Sunday</option>' in html
 
 

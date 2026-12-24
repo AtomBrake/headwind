@@ -44,7 +44,7 @@
 {% endif %}
 <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"><input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-secondary{{ size }}" type="submit">Not this time</button></form>
 {% if i and not i.linked and not outside and c.status != 'finished' %}
-<p class="hint">No https outside address is set, so {{ i.starter }}’s Headwind may not reach yours to answer. Set it under <a href="{{ url_for('settings.index') }}#address">Settings → Outside address</a> first.</p>
+<p class="hint">No https outside address is set, so {{ i.starter }}’s Headwind may not reach yours to answer. Set it under <a href="{{ settings_path('address') }}">Settings → Address and login</a> first.</p>
 {% endif %}
 {% endif %}
 {% endmacro %}

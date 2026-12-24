@@ -167,7 +167,7 @@ def _faults(db):
 
 def fix(db, db_path):
     """Run once (Settings.upstreamExtrasDone). Commits. Returns {'photos', 'faults', 'missing', 'gone', 'others'}, or None when it has run before.
-    others: the upstream-only tables left as they are that have rows, for the Tasks page to name."""
+    others: the upstream-only tables left as they are that have rows, for Settings → Status and logs to name."""
     s = db.execute('SELECT upstreamExtrasDone FROM Settings WHERE id=1').fetchone()
     if not s or s['upstreamExtrasDone']:
         return None
@@ -195,7 +195,7 @@ _OTHER_WORDS = {'WeighInVerdict': 'the verdicts on each weigh-in', 'DiarySummary
 
 
 def summary(res):
-    """The Tasks page's line for what fix() did."""
+    """the Status and logs page's line for what fix() did."""
     p, f = res['photos'], res['faults']
     parts = []
     if p:

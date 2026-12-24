@@ -106,6 +106,7 @@ fun NoticesScreen(store: NoticeStore, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showNews by rememberSaveable { mutableStateOf(false) }
+    var toCheck by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<AppError?>(null) }
     val list = store.list
 
@@ -128,12 +129,18 @@ fun NoticesScreen(store: NoticeStore, onBack: () -> Unit) {
         when (val to = NoticeDestination.of(notice, list ?: return, server)) {
             NoticeDestination.News -> showNews = true
             is NoticeDestination.Item -> open(to.item)
+            is NoticeDestination.ToCheck -> toCheck = to.kind
             is NoticeDestination.Web -> openWeb(context, to.url)
             else -> Unit
         }
     }
 
-    LaunchedEffect(Unit) { store.load() }
+    toCheck?.let { kind ->
+        ToCheckScreen(kind, onBack = { toCheck = null })
+        return
+    }
+
+    LaunchedEffect(Unit) { store.load() }                       // and again on coming back from To check: fewer may be waiting
     BackHandler { if (showNews) showNews = false else onBack() }
 
     Column(Modifier.fillMaxSize()) {

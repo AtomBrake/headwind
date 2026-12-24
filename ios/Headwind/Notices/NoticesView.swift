@@ -76,6 +76,7 @@ struct NoticesView: View {
     /// Back to Today, at its Goals card; nil when it has none.
     var showGoals: (() -> Void)?
     @State private var showNews = false
+    @State private var toCheck: String?
     @State private var error: AppError?
 
     var body: some View {
@@ -120,6 +121,7 @@ struct NoticesView: View {
         .navigationTitle("Notices")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showNews) { NewsView(showGoals: showGoals) }
+        .navigationDestination(item: $toCheck) { ToCheckView(kind: $0) }
         .refreshable { await store.load(using: session) }
         .task { await store.load(using: session) }
         .noticeError($error)
@@ -169,6 +171,7 @@ struct NoticesView: View {
         case .item(let item):
             let opener = NoticeOpener(store: store, session: session, openURL: openURL, showGoals: showGoals)
             attempt { () async throws(AppError) in try await opener.open(item) }
+        case .toCheck(let kind): toCheck = kind
         case .web(let url): openURL(url)
         case .goals, nil: break
         }

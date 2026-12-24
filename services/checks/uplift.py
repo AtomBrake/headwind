@@ -34,7 +34,7 @@ _BATCH = 50                                              # activities read at a 
 
 
 def count_text(n):
-    """The dashboard's and the Import page's line for n days waiting."""
+    """The dashboard's and To review's line for n days waiting."""
     return (f"{n:,} activit{'y' if n == 1 else 'ies'} climbed at lift or van speed. Counted as uplift day{'' if n == 1 else 's'}, the lifts "
             f"are left out of {'its' if n == 1 else 'their'} moving time, distance, climb, speed and calories.")
 
@@ -108,7 +108,7 @@ def missing(db):
 def fill(db, on_batch=None, seconds=None):
     """Work out the rows missing or stale, newest activities first, reading each one's streams once (about 6 ms a ride). Returns how many are
     still missing: 0 unless `seconds` ran out first (a list that can't wait for every one). on_batch(done, total) before each batch's commit
-    (the Tasks page's progress). Each batch is worked out before anything is written, so the write lock is held only for the writes.
+    (the Status and logs page's progress). Each batch is worked out before anything is written, so the write lock is held only for the writes.
     Commits."""
     import time
     from services import checks

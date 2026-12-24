@@ -2,10 +2,10 @@
 state is in a table every process reads rather than in one process's memory.
 
 A page queues a job (enqueue) and returns; the worker claims it, runs its handler (registered with @handler) and records how it ended. A job
-reports how far it has got with progress(), which the page polls. What a person reads about a run (the Tasks page) is still TaskLog
+reports how far it has got with progress(), which the page polls. What a person reads about a run (Settings → Status and logs) is still TaskLog
 (services/tasks.py), which the handlers write as before.
 
-Wake is a threading.Event-like flag kept in the database, so a page in one process can wake a loop in another: the Tasks page's "Sync now"
+Wake is a threading.Event-like flag kept in the database, so a page in one process can wake a loop in another: the Status and logs page's "Sync now"
 wakes the Garmin sync (services/garmin.SYNC_WAKE).
 
 Tests and anything else without a worker run what's queued with run_queued()."""
@@ -97,7 +97,7 @@ def enqueue(db, kind, args=None, once=True, also=()):
 
 
 def hold(db, kind, also=()):
-    """For work a loop of its own does (not the worker's) that a job mustn't overlap, as the auto-import folder's import and the Import page's: a
+    """For work a loop of its own does (not the worker's) that a job mustn't overlap, as the auto-import folder's import and To review's: a
     Job row of kind, already running, so active() sees it and enqueue(also=[kind]) waits. Taken only when no job of kind or of also is queued
     or running, checked and taken in one transaction, so of two at once one gets it. Returns its id, for finish(), or None when one of those is
     under way. One a restart cuts short is failed by the worker's start (stale), so none is held for good. Commits."""
