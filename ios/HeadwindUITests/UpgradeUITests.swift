@@ -13,7 +13,7 @@ final class UpgradeUITests: XCTestCase {
             XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10), "The \(time) launch asks to pair again")
             XCTAssertFalse(app.staticTexts["Pair with your Headwind"].exists)
             app.tabBars.buttons["Overview"].tap()
-            XCTAssertTrue(app.staticTexts["Cycling"].waitForExistence(timeout: 15), "The server didn't take the token on the \(time) launch")
+            XCTAssertTrue(app.staticTexts["Distance"].firstMatch.waitForExistence(timeout: 15), "The server didn't take the token on the \(time) launch")
             snapshot(app, "u-\(time)-launch")
             app.terminate()
         }
