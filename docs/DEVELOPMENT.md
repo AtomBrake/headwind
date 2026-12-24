@@ -38,6 +38,8 @@ python3 scripts/one_at_a_time.py xcodebuild test -project ios/Headwind.xcodeproj
 python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUnitTest'
 ```
 
+`scripts/one_at_a_time.py --queue` shows what's running and who's next. When branches have to be merged in a set order, `--merge-order first second` gives their runs, whole-suite pytest runs included, the next turns in that order, ahead of the others waiting. Otherwise a branch is tested, waits for one that has to go in before it, and has to be tested again. Whoever does the merging sets the order again after each merge, without the branch that's in (`--merge-order` alone clears it). A branch further back should leave its last run before merging until those in front are in.
+
 Put steps that belong together in one `sh -c '...'`, with `xcrun simctl boot` among them: a simulator that was already running is left running. `--keep-simulator` leaves the one it started. An Android emulator isn't shut down for you. The wait can be long, so run it in the background if your shell has a time limit.
 
 - Schema changes are numbered steps: a new function at the end of `database.STEPS`, never an edit to an earlier one (a database that has had a step never runs it again; `tests/test_migrations.py` checks). A service's own tables stay in its `ensure_schema`, which runs at every start. Docker runs the steps before Gunicorn (`python -m database migrate`).
