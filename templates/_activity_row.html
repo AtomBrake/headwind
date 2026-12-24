@@ -1,3 +1,41 @@
+{# What a row says beside the name, and the faces at its end (who it was done with, whose it is): the row's and the Activities table's #}
+{% macro act_tags(a) %}
+  {%- if a.aiKudos %}<span class="act-tag ai" title="The AI coach has looked at this one">AI</span>{% endif %}
+  {%- if a.uplift == 1 %}<span class="act-tag uplift" title="Counted as an uplift day: the lifts are left out of its figures">UPLIFT</span>{% endif %}
+  {%- if a.source == 'sensor-recovery' %}<span class="act-tag recovered">RECOVERED</span>
+  {%- elif a.id.startswith('garmin_') %}<span class="act-tag garmin">GARMIN</span>
+  {%- elif a.id.startswith('imp_') %}<span class="act-tag import">IMPORT</span>{% endif %}
+{%- endmacro %}
+
+{% macro act_faces(a, withs) %}
+{%- if withs %}{# done together with them (services/together.py): the faces, the activity page says more #}
+<span class="with-stack" title="With {{ withs | map(attribute='name') | join(', ') }}">
+  {%- for w in withs[:3] %}
+  {%- if w.avatar %}<img src="{{ url_for('static', filename='avatars/' + w.avatar) }}" alt="With {{ w.name }}">
+  {%- else %}<span class="rider-initial">{{ w.name[0] | upper }}</span>{% endif %}
+  {%- endfor %}{% if withs | length > 3 %}<span class="rider-initial">+{{ withs | length - 3 }}</span>{% endif %}</span>
+{%- endif %}
+{%- if a.riderName %}
+{%- if a.riderAvatar %}<img src="{{ url_for('static', filename='avatars/' + a.riderAvatar) }}" class="rider-avatar" alt="{{ a.riderName }}" title="{{ a.riderName }}" data-rider-id="{{ a.riderId }}">
+{%- else %}<span class="rider-initial" title="{{ a.riderName }}">{{ a.riderName[0] | upper }}</span>{% endif %}
+{%- endif %}
+{%- endmacro %}
+
+{# The picker that gives an activity with no gear some; it goes back to the list (back), where the activity has dropped off. Nothing when the
+   athlete has nothing to pick. #}
+{% macro gear_picker(a, pickers, back) %}
+{%- set kind = 'bike' if a.isRide else 'kit' %}
+{%- if pickers[kind] %}
+<form method="POST" action="{{ url_for('gear.ride_bike' if kind == 'bike' else 'gear.activity_kit', rid=a.id) }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <select name="{{ kind }}" data-autosubmit aria-label="{{ 'Which bike?' if kind == 'bike' else 'Which shoes or other gear?' }}" style="width:auto;">
+    <option value="" selected>{{ 'No bike' if kind == 'bike' else 'No gear' }}</option>
+    {% for g in pickers[kind] %}<option value="{{ g.id }}">{{ g.name }}{{ ' (retired)' if g.archived or g.retiredOn }}</option>{% endfor %}
+  </select>
+</form>
+{%- endif %}
+{%- endmacro %}
+
 {# One activity in a list: sport icon, name, then date, distance, time, speed or pace by sport, and the climb where the sport has one.
    The one row for every list of activities (dashboard, Activities, a bike's or kit's page, a rider's page): docs/UI.md.
    {% from '_activity_row.html' import activity_row %}, then {{ activity_row(a) }}; date=false where a day heading already gives the date,
@@ -9,11 +47,7 @@
   <span class="act-icon" title="{{ sport | sport_label }}">{{ sport | sport_icon }}</span>
   <div class="act-main">
     <div class="act-name">{% if link %}<a href="/activities/{{ a.id }}">{{ a.name or sport | sport_label }}</a>{% else %}{{ a.name or sport | sport_label }}{% endif %}
-      {%- if a.aiKudos %}<span class="act-tag ai" title="The AI coach has looked at this one">AI</span>{% endif %}
-      {%- if a.uplift == 1 %}<span class="act-tag uplift" title="Counted as an uplift day: the lifts are left out of its figures">UPLIFT</span>{% endif %}
-      {%- if a.source == 'sensor-recovery' %}<span class="act-tag recovered">RECOVERED</span>
-      {%- elif a.id.startswith('garmin_') %}<span class="act-tag garmin">GARMIN</span>
-      {%- elif a.id.startswith('imp_') %}<span class="act-tag import">IMPORT</span>{% endif %}</div>
+      {{- act_tags(a) }}</div>
     <div class="act-meta">
       {%- if date %}{{ a.startDateLocal | fmt_date }} · {% endif -%}
       {%- if sport | has_distance %}<span class="act-dist">{{ a.distance | fmt_dist }}</span> · {% endif %}{{ a.movingTime | fmt_duration }}
@@ -26,17 +60,7 @@
   {%- if a.riderName or caller or withs %}
   <div class="act-end">
     {%- if caller %}{{ caller() }}{% endif %}
-    {%- if withs %}{# done together with them (services/together.py): the faces, the activity page says more #}
-    <span class="with-stack" title="With {{ withs | map(attribute='name') | join(', ') }}">
-      {%- for w in withs[:3] %}
-      {%- if w.avatar %}<img src="{{ url_for('static', filename='avatars/' + w.avatar) }}" alt="With {{ w.name }}">
-      {%- else %}<span class="rider-initial">{{ w.name[0] | upper }}</span>{% endif %}
-      {%- endfor %}{% if withs | length > 3 %}<span class="rider-initial">+{{ withs | length - 3 }}</span>{% endif %}</span>
-    {%- endif %}
-    {%- if a.riderName %}
-    {%- if a.riderAvatar %}<img src="{{ url_for('static', filename='avatars/' + a.riderAvatar) }}" class="rider-avatar" alt="{{ a.riderName }}" title="{{ a.riderName }}" data-rider-id="{{ a.riderId }}">
-    {%- else %}<span class="rider-initial" title="{{ a.riderName }}">{{ a.riderName[0] | upper }}</span>{% endif %}
-    {%- endif %}
+    {{- act_faces(a, withs) }}
   </div>
   {%- endif %}
 </div>
@@ -49,13 +73,7 @@
 {%- set kind = 'bike' if a.isRide else 'kit' %}
 {%- if pickers[kind] %}
 {%- call activity_row(a, date=date) %}
-  <form method="POST" action="{{ url_for('gear.ride_bike' if kind == 'bike' else 'gear.activity_kit', rid=a.id) }}">
-    <input type="hidden" name="back" value="{{ back }}">
-    <select name="{{ kind }}" data-autosubmit aria-label="{{ 'Which bike?' if kind == 'bike' else 'Which shoes or other gear?' }}" style="width:auto;">
-      <option value="" selected>{{ 'No bike' if kind == 'bike' else 'No gear' }}</option>
-      {% for g in pickers[kind] %}<option value="{{ g.id }}">{{ g.name }}{{ ' (retired)' if g.archived or g.retiredOn }}</option>{% endfor %}
-    </select>
-  </form>
+  {{ gear_picker(a, pickers, back) }}
 {%- endcall %}
 {%- else %}{{ activity_row(a, date=date) }}{% endif %}
 {%- endmacro %}

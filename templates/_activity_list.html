@@ -1,8 +1,9 @@
-{# The activity list: the search form, then search results or the history tree (years, months, days), with the "Select" bar.
+{# The activity list: the search form, then the activities, with the "Select" bar. On the Activities page (table) they're one table of every
+   year's (_activity_table.html); on the dashboard, search results or the history tree (years, months, days).
    Shared by the dashboard and the Activities page (routes/dashboard.py); list_path is the page it's on, so its links stay there.
-   Needs list_path, rider_query, sf, active_rider, q, date_from, date_to, min_dist, max_dist, is_filtered, search_results, grouped,
+   Needs list_path, rider_query, sf, active_rider, q, date_from, date_to, min_dist, max_dist, is_filtered, flat, table, columns, per_page, per_choices, col_choices, picker_keep, search_results, grouped,
    activities, back_url, clear_url, sport_choices, the gear filter's gear, gear_choices, gear_types, row_picker and gear_pickers, and the
-   more filters' af (services/activity_filters), uplift_left, narrowed, result_ids, result_total, page, pages, prev_url and next_url. friends_list (every
+   more filters' af (services/activity_filters), uplift_left, narrowed, result_ids, result_total, page, pages, page_links, prev_url and next_url. friends_list (every
    friend's activities together) leaves out the Select bar and "change the type": nothing on it can be changed here. #}
 {% from '_activity_row.html' import activity_row, gear_row %}
 {% set rq = rider_query %}
@@ -39,7 +40,7 @@
     </select>
   </div>
   {% endif %}
-  <details class="more-filters"{% if af.on or af.sort != 'newest' %} open{% endif %}>
+  <details class="more-filters"{% if af.on or (af.sort != 'newest' and not table) %} open{% endif %}>
     <summary>More filters{% if af.on %} · {{ af.on }} on{% endif %}</summary>
     <div class="more-filters-grid">
       {% for key, label, _ in af.data_choices %}
@@ -134,7 +135,28 @@
 <div class="card" id="ride-history" data-pick-list>
   <div class="card-title" style="display:flex; align-items:center; gap:0.5rem;">
     Activities
-    {% if is_filtered %}<span style="font-size:0.8125rem; font-weight:400; color:var(--text-muted); margin-left:0.5rem;">{{ '{:,}'.format(result_total) }} result{{ 's' if result_total != 1 }}{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</span>{% endif %}
+    {% if flat and result_total %}<span style="font-size:0.8125rem; font-weight:400; color:var(--text-muted); margin-left:0.5rem;">{{ '{:,}'.format(result_total) }} {% if is_filtered %}result{{ 's' if result_total != 1 }}{% else %}activit{{ 'y' if result_total == 1 else 'ies' }}{% endif %}{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</span>{% endif %}
+    {% if table and activities %}
+    <div class="list-tools">
+    {% if result_total > per_choices[0] | int %}
+    <form method="GET" action="{{ list_path }}#ride-history" class="per-page">
+      {% for k, v in picker_keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <label for="perPage">Per page</label>
+      <select name="per" id="perPage" data-autosubmit>{% for n in per_choices %}<option value="{{ n }}" {{ 'selected' if n == per_page }}>{{ 'All' if n == 'all' else n }}</option>{% endfor %}</select>
+    </form>
+    {% endif %}
+    <details class="col-menu">{# applies when the menu closes (static/js/activity_list.js), so several can change in one go #}
+      <summary class="btn btn-secondary" title="Choose the columns to show">Columns</summary>
+      <form method="GET" action="{{ list_path }}#ride-history" class="col-menu-list">
+        {% for k, v in picker_keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        {% if page > 1 %}<input type="hidden" name="page" value="{{ page }}">{% endif %}
+        <input type="hidden" name="cols" value="">
+        {% for key, label, on in col_choices %}<label><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if on }}> {{ label }}</label>
+        {% endfor %}
+      </form>
+    </details>
+    </div>
+    {% endif %}
     {% if activities and not friends_list %}<button type="button" class="btn btn-secondary pick-toggle" data-pick-toggle title="Pick several activities to delete, re-type, move or download">Select</button>{% endif %}
   </div>
 
@@ -145,7 +167,7 @@
   </div>
   <p class="hint" style="margin:0 0 0.6rem;">Pick the bike or gear at the end of each row, or open the activity first. Each one drops off this list once it has some.</p>
   {% endif %}
-  {% if is_filtered %}
+  {% if flat %}
   {% if uplift_left %}<p class="hint" style="margin:0 0 0.6rem;">Still looking through {{ '{:,}'.format(uplift_left) }} more activit{{ 'y' if uplift_left == 1 else 'ies' }} for uplift days: <a href="{{ back_url }}">look again</a> for the rest.</p>{% endif %}
   {% if af.check == 'uplift' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Rides and ski days with lift-like climbs you haven't said yes or no to. Open one to count it as an uplift day, or say it isn't one, and it leaves this list{% if not friends_list %}, or pick several and use <b>Uplift…</b> in the selection bar{% endif %}.</p>{% endif %}
   {% if af.check == 'sport' and search_results %}<p class="hint" style="margin:0 0 0.6rem;">Activities whose pace, Garmin's type or other recording says another sport than the one they have. Open one to pick the sport that's right, and it leaves this list{% if not friends_list %}, or pick several and use the sport suggested or keep the one they have from the selection bar{% endif %}.</p>{% endif %}
@@ -162,22 +184,23 @@
     <button class="btn btn-secondary btn-sm" type="submit">Change type</button>
   </form>
   {% endif %}
+  {% if table %}{% include '_activity_table.html' %}{% else %}
   <div>
     {% for a in search_results %}{% if row_picker %}{{ gear_row(a, gear_pickers, back_url) }}{% else %}{{ activity_row(a) }}{% endif %}{% endfor %}
   </div>
+  {% endif %}
   {% if pages > 1 %}
   <nav class="pager" aria-label="Pages">
     {% if prev_url %}<a class="btn btn-secondary btn-sm" href="{{ prev_url }}">‹ Previous</a>{% endif %}
-    <span>Page {{ page }} of {{ pages }}</span>
+    <span class="pager-pages">{% for p in page_links %}{% if not p %}<span>…</span>{% elif p[0] == page %}<span class="on" aria-current="page">{{ p[0] }}</span>{% else %}<a class="page-n" href="{{ p[1] }}" aria-label="Page {{ p[0] }}">{{ p[0] }}</a>{% endif %}{% endfor %}</span>
     {% if next_url %}<a class="btn btn-secondary btn-sm" href="{{ next_url }}">Next ›</a>{% endif %}
   </nav>
   {% endif %}
-  {% else %}
+  {% elif is_filtered %}
   <p class="hint" style="margin:0.5rem 0;">No activities match your filters.</p>
   {% endif %}
 
   {% else %}
-  {% if grouped %}
     {% for yr in grouped %}
     <details class="tree-year" {% if yr.is_current %}open{% endif %}>
       <summary class="tree-year-summary">
@@ -201,6 +224,9 @@
       {% endfor %}
     </details>
     {% endfor %}
+  {% endif %}{# end flat #}
+
+  {% if activities or is_filtered %}{# listed above #}
   {% elif gear %}
   <div class="empty-state">
     <div class="empty-icon">✅</div>
@@ -218,8 +244,7 @@
     <a class="btn btn-primary" href="/import">Import files</a>{% endif %}
   </div>
   {% endif %}
-  {% endif %}{# end is_filtered #}
 </div>
 {% if not friends_list %}{% include '_bulk_bar.html' %}{% endif %}
 
-<script src="{{ url_for('static', filename='js/activity_list.js') }}" data-rider-query="{{ rider_query or '' }}" data-list-path="{{ list_path }}"></script>
+<script src="{{ url_for('static', filename='js/activity_list.js') }}" data-rider-query="{{ rider_query or '' }}"></script>

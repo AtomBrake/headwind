@@ -106,7 +106,7 @@ def test_the_choice_is_hidden_when_there_are_none(client):
 def test_a_world_not_offered_is_no_filter(client, world):
     r = client.get('/activities', query_string={'world': world})
     html = r.get_data(as_text=True)
-    assert r.status_code == 200 and 'tree-year' in html and 'More filters</summary>' in html
+    assert r.status_code == 200 and 'act-table' in html and 'More filters</summary>' in html
 
 
 def test_links_count_clear_and_totals(client):

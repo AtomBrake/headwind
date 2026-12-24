@@ -1,0 +1,36 @@
+{# The Activities page's table: every activity the filters leave in, of every year, a page at a time. A heading is a link that sorts the whole list,
+   not just this page (services/activity_filters.COLUMNS), so it isn't a table.sortable. The rows are [data-pick] rows for the Select bar.
+   Needs search_results, columns, row_picker, gear_pickers and back_url (routes/dashboard._activity_list). #}
+{% from '_activity_row.html' import act_tags, act_faces, gear_picker %}
+<div class="table-wrap">
+  <table class="table table-compact act-table">
+    <thead><tr>
+      <th>Activity</th>
+      {% for key, label, href, sorted, desc in columns %}<th class="{{ 'num' if key != 'date' }}"{% if sorted %} aria-sort="{{ sorted }}"{% elif desc %} data-first="desc"{% endif %}><a class="th-sort" href="{{ href }}">{{ label }}</a></th>
+      {% endfor %}<th></th>
+    </tr></thead>
+    <tbody>
+    {% for a in search_results %}{% set sport = a.sportType %}
+      <tr data-pick="{{ a.id }}" data-kind="{{ sport | sport_kind }}">
+        <td class="act-cell"><div>
+          <span class="act-icon" title="{{ sport | sport_label }}">{{ sport | sport_icon }}</span>
+          <div class="act-main"><div class="act-title"><a href="/activities/{{ a.id }}">{{ a.name or sport | sport_label }}</a>{{ act_tags(a) }}</div>
+          {%- if a.flagReason and not a.flagDismissed %}<div class="act-meta act-flag">Looks wrong: {{ a.flagReason }}</div>{% endif %}</div>
+        </div></td>
+        {% for col in columns %}{% set key = col[0] %}
+        {%- if key == 'date' %}<td class="act-date">{{ a.startDateLocal | fmt_date }}</td>
+        {%- else %}<td class="num">
+          {%- if key == 'distance' and a.distance and sport | has_distance %}{{ a.distance | fmt_dist }}
+          {%- elif key == 'time' %}{{ a.movingTime | fmt_duration }}
+          {%- elif key == 'speed' and a.averageSpeed %}{{ a.averageSpeed | fmt_rate(sport) }}
+          {%- elif key == 'climb' and a.totalElevationGain and sport | has_climbing %}{{ a.totalElevationGain | fmt_elev }}
+          {%- elif key == 'hr' and a.averageHeartrate %}{{ a.averageHeartrate | round | int }} bpm
+          {%- elif key == 'power' and a.averageWatts %}{{ a.averageWatts | round | int }} W
+          {%- else %}—{% endif %}</td>
+        {%- endif %}{% endfor %}
+        <td><div class="act-end">{% if row_picker %}{{ gear_picker(a, gear_pickers, back_url) }}{% endif %}{{ act_faces(a, rode_with(a.id)) }}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

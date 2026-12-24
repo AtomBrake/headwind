@@ -245,13 +245,9 @@ def history():
     if date_to:
         where.append('date(a.startDateLocal) <= ?'); params.append(date_to)
     days = [d for yr in _group_activities(_activities(where, params)) for mo in yr['months'] for d in mo['days']]
-    list_path = request.args.get('list') if request.args.get('list') in LIST_PATHS else '/dashboard'
     rider_query = urlencode(_rider_args(active_rider) + sf.args() + gf['args'])
-    return render_template('_history_days.html', days=days, sf=sf, rider_query=rider_query, list_path=list_path, row_picker=gf['row_picker'],
-                           gear_pickers=gf['pickers'], back_url=list_path + ('?' + rider_query if rider_query else ''))
-
-
-LIST_PATHS = ('/dashboard', '/activities')     # the pages that show the activity list (templates/_activity_list.html)
+    return render_template('_history_days.html', days=days, sf=sf, rider_query=rider_query, list_path='/dashboard', row_picker=gf['row_picker'],
+                           gear_pickers=gf['pickers'], back_url='/dashboard' + ('?' + rider_query if rider_query else ''))
 
 
 def _gear_filter(db, rid, value):
@@ -310,14 +306,52 @@ def _gear_types(db, rid, value, sf, link):
 UPLIFT_WAIT_S = 8      # the most the "Might be an uplift day" filter spends looking at tracks not worked out yet before the list shows
 
 
-def _activity_list(args, list_path):
+def _page_numbers(page, pages):
+    """The pager's page numbers: the first, the last and those around this one, None where some are left out."""
+    near = sorted({1, pages} | set(range(max(1, page - 2), min(pages, page + 2) + 1)))
+    out = []
+    for n in near:
+        if out and n - out[-1] == 2:
+            out.append(n - 1)                           # a gap of one page is that page
+        elif out and n - out[-1] > 2:
+            out.append(None)
+        out.append(n)
+    return out
+
+
+def _per_page():
+    """How many activities the Activities table has to a page: per= when it's chosen, then remembered for this login, so no link has to carry it.
+    One of activity_filters.PER_PAGE, or None while nothing's been chosen (PAGE)."""
+    from services.activity_filters import PER_PAGE
+    per = request.args.get('per')
+    if per in PER_PAGE:
+        session['per_page'] = per
+    else:
+        per = session.get('per_page')
+    return per if per in PER_PAGE else None
+
+
+def _shown_columns():
+    """The keys of the Activities table's columns to show: cols= (one for each, and an empty one so that none ticked still says so) when they're
+    picked, then remembered for this login as _per_page is; until then the ones COLUMNS shows."""
+    from services.activity_filters import COLUMNS
+    if 'cols' in request.args:
+        picked = request.args.getlist('cols')
+        session['columns'] = [c[0] for c in COLUMNS if c[0] in picked]
+    if 'columns' in session:
+        return session['columns']
+    return [c[0] for c in COLUMNS if c[4]]
+
+
+def _activity_list(args, list_path, table=False):
     """The activity list's filters and rows, shared by the dashboard and the Activities page: (the template's values, where, params, the rider
     links' args). Name, dates, distance, gear, the sports left in (services/sport_filter), what each has, where it came from and the order
-    (services/activity_filters) all come from the URL, so a filtered list can be linked. A search or one of the more filters gives one flat list,
-    a page at a time; otherwise it's the history tree. ?rider=friends lists every friend's activities together, each row with its rider's
+    (services/activity_filters) all come from the URL, so a filtered list can be linked. With table (the Activities page) it's always one
+    table of every year's, a page at a time, whose headings sort it. Otherwise (the dashboard) a search or one of the more filters gives one flat
+    list, a page at a time, and with none it's the history tree. ?rider=friends lists every friend's activities together, each row with its rider's
     avatar: nothing on it can be changed here, so it has no Select bar, gear filter or "change the type of all results"."""
     from services import together
-    from services.activity_filters import PAGE, ActivityFilters, worlds_been_in
+    from services.activity_filters import COLUMNS, PAGE, PER_PAGE, ActivityFilters, worlds_been_in
     all_riders, active_rider, rid = _riders(args, friends=True)
     ids       = _ids(active_rider, rid)
     q         = args.get('q', '').strip()
@@ -325,7 +359,7 @@ def _activity_list(args, list_path):
     date_to   = args.get('to', '').strip()
     min_dist, max_dist, min_m, max_m = dist_filters(args)
     sf        = SportFilter(get_db(), ids, args)     # the sports left in, for the totals, the chart and the list alike
-    gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the history tree: a gear filter's list is paged by month
+    gf        = _gear_filter(get_db(), rid, args.get('gear', '').strip())    # kept in the dashboard's history tree: a gear filter's list is by month there
     theirs    = _whose_sql(ids)                      # with= and world= offer whoever these riders' activities were done with, and the Zwift worlds they were in
     af        = ActivityFilters(args, together.people(get_db(), *theirs), worlds_been_in(get_db(), *theirs))
     uplift_left = 0
@@ -336,6 +370,7 @@ def _activity_list(args, list_path):
         from services import checks
         checks.refresh(get_db(), rid if isinstance(rid, int) else None, af.check)
     is_filtered = any([q, date_from, date_to, min_dist, max_dist]) or af.flat
+    flat = table or is_filtered
 
     whose, params = theirs[0], list(theirs[1])
     where  = [whose]
@@ -360,27 +395,42 @@ def _activity_list(args, list_path):
         args_ = rider_args + sf.args(skip, group) + gf['args'] + af.args()
         return list_path + ('?' + urlencode(args_) if args_ else '')
 
-    total, ids = None, []
-    if is_filtered:                                     # one flat list, a page at a time
+    total, ids, page = None, [], 1
+    per, size = _per_page() if table else None, PAGE
+    if flat:                                            # one flat list, a page at a time
         ids = [r[0] for r in query_db(f"SELECT a.id FROM Activity a WHERE {' AND '.join(where)}", params)]
         total = len(ids)
-        activities = _activities(where, params, af.order, PAGE, (af.page - 1) * PAGE)
+        if per:
+            size = max(1, total) if per == 'all' else int(per)
+        page = min(af.page, max(1, -(-total // size)))    # an old link past the end: the last page
+        activities = _activities(where, params, af.order, size, (page - 1) * size)
     else:
         activities = _activities(where, params)
-    pages = -(-(total or 0) // PAGE)
+    pages = -(-(total or 0) // size)
     keep = rider_args + sf.args() + gf['args'] + af.args() + [(k, v) for k in ('q', 'from', 'to', 'min_dist', 'max_dist') for v in [args.get(k, '').strip()] if v]
     page_url = lambda n: list_path + '?' + urlencode(keep + ([('page', n)] if n > 1 else [])) + '#ride-history'
+    def sort_url(key):                                  # this list in another order, from its first page
+        args_ = [(k, v) for k, v in keep if k != 'sort'] + ([('sort', key)] if key != 'newest' else [])
+        return list_path + ('?' + urlencode(args_) if args_ else '') + '#ride-history'
+    # the table's headings: (key, label, link, aria-sort when it's the order now, whether a click gives the biggest or newest first)
+    shown = _shown_columns() if table else []
+    columns = [(key, label, sort_url(back if af.sort == first else first), {first: 'descending', back: 'ascending'}.get(af.sort), af.sort != first)
+               for key, label, first, back, _ in COLUMNS if key in shown]
     ctx = dict(
+        table=table, flat=flat, columns=columns,
+        per_page=per or str(PAGE), per_choices=PER_PAGE, col_choices=[(c[0], c[1], c[0] in shown) for c in COLUMNS],
+        picker_keep=keep,     # what the per-page and column pickers' forms keep in the address
         rid=rid,
         list_path=list_path,
         back_url=list_path + '?' + urlencode(list(args.items(multi=True))),
         sport_choices=[('Ride', 'Ride'), ('MountainBikeRide', 'Mountain bike ride'), ('GravelRide', 'Gravel ride'), ('VirtualRide', 'Indoor ride'), ('Walk', 'Walk'), ('Run', 'Run'), ('VirtualRun', 'Indoor run'), ('Hike', 'Hike')],
         activities=activities,
-        grouped=_open_newest(_group_activities(activities)) if not is_filtered else [],
-        search_results=activities if is_filtered else [],
+        grouped=_open_newest(_group_activities(activities)) if not flat else [],
+        search_results=activities if flat else [],
         result_ids=ids, result_total=total, af=af, uplift_left=uplift_left,
         narrowed=any([q, date_from, date_to, min_dist, max_dist]) or bool(af.on),     # not merely in another order: "change the type of all results" is offered
-        page=af.page, pages=pages, prev_url=page_url(af.page - 1) if af.page > 1 else None, next_url=page_url(af.page + 1) if af.page < pages else None,
+        page=page, pages=pages, prev_url=page_url(page - 1) if page > 1 else None, next_url=page_url(page + 1) if page < pages else None,
+        page_links=[n and (n, page_url(n)) for n in _page_numbers(page, pages)],
         is_filtered=is_filtered,
         q=q, date_from=date_from, date_to=date_to,
         min_dist=min_dist, max_dist=max_dist,
@@ -419,11 +469,11 @@ def _old_filter():
 
 @bp.route('/activities')
 def activities_page():
-    """Every activity, rides and the rest together, newest first: the dashboard's history and search on a page of their own."""
+    """Every activity, rides and the rest together, of every year, in one table that sorts by its headings (_activity_list with table)."""
     old = _old_filter()
     if old:
         return old
-    ctx, where, params, _ = _activity_list(request.args, '/activities')
+    ctx, where, params, _ = _activity_list(request.args, '/activities', table=True)
     remember_list('Activities')
     totals = query_db(f"SELECT COUNT(*) AS n, SUM(a.movingTime) AS secs, SUM(a.calories) AS kcal FROM Activity a WHERE {' AND '.join(where)}",
                       params, one=True)
