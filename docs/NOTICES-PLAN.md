@@ -1,6 +1,6 @@
 # A notices bar on every page: design
 
-**Status:** agreed 2026-12-24. Steps 1 to 4 are built (`services/notices.py`, `services/news.py`), and step 6 but for gear to match (`services/gear_due.py`); the rest is not. **Decided** at the end has the choices made. Function names are the stable reference, not line numbers.
+**Status:** agreed 2026-12-24. Steps 1 to 5 are built (`services/notices.py`, `services/news.py`), and step 6 but for gear to match (`services/gear_due.py`); the rest is not. **Decided** at the end has the choices made. Function names are the stable reference, not line numbers.
 
 One bar under the page title, on every page, says what is waiting for the athlete, and what has just happened. The dashboard shows the same notices in full, in place of its separate cards. It builds on **To check** (`docs/CHECKS-PLAN.md`): `services/checks` already gives every kind of check one shape and one count, and this does the same for everything else that asks for attention.
 

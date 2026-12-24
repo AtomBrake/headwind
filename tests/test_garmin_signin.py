@@ -139,11 +139,12 @@ def test_a_sign_in_garmin_turns_down_asks_to_sign_in_again_until_one_works(app):
 
 
 def test_connect_keeps_the_email_and_the_tokens_never_the_password(app, client, monkeypatch):
-    _set(app, "UPDATE Settings SET garminPassword='old', garminSignInNeeded='2026-10-20T10:00:00+00:00'")
+    _set(app, "UPDATE Settings SET garminPassword='old', garminSignInNeeded='2026-10-20T10:00:00+00:00', garminFailCount=9, garminLastError='x'")
     monkeypatch.setattr(garmin, 'start_login', lambda e, p: {'ok': True})
     assert client.post('/garmin/connect', json={'email': 'tom@example.com', 'password': 'new-pw'}).get_json() == {'ok': True}
     s = _settings(app)
     assert s['garminEmail'] == 'tom@example.com' and s['garminPassword'] is None and s['garminSignInNeeded'] is None
+    assert (s['garminFailCount'], s['garminLastError']) == (0, None)        # those were the old sign-in's
 
 
 def test_an_account_waiting_on_mfa_is_saved_only_once_the_code_works(app, client, monkeypatch):

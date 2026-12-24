@@ -245,6 +245,35 @@ def test_a_broken_one_is_put_away_for_a_day(client, app, monkeypatch):  # noqa: 
     assert _bar(client) == ['sync', 'check:uplift']
 
 
+def test_the_garmin_sync_failing(client, app, monkeypatch, tmp_path, statements):  # noqa: F811
+    from services import garmin
+    monkeypatch.setattr(garmin, 'TOKEN_DIR', tmp_path)
+    fails = lambda n: _sql(app, "UPDATE Settings SET garminEmail='e', garminLastError='HTTP 503', garminFailCount=? WHERE id=1", [n])      # noqa: E731
+    fails(9)
+    assert _bar(client) == []                                                     # signed out: it isn't running
+    (tmp_path / garmin.TOKEN_FILE).write_text('{}', encoding='utf-8')
+    fails(notices.GARMIN_FAILS - 1)
+    assert _bar(client) == []                                                     # a passing fault, as often as not
+    fails(notices.GARMIN_FAILS)
+    _add(app, 1)
+    statements.clear()
+    assert _bar(client) == ['garmin_sync', 'check:uplift'] and _bar(client, '/tasks') == ['check:uplift']
+    assert not [s for s in statements if 'garminFailCount' in s and 'SELECT *' not in s and 'AS startupUnseen' not in s]
+    text = _text(client)
+    assert 'Garmin sync has failed 3 times in a row.' in text and 'HTTP 503' not in text
+    _not_now(client, 'garmin_sync', 1)
+    fails(20)
+    assert _bar(client) == ['check:uplift'] and _list(client) == [('garmin_sync', True), ('check:uplift', False)]       # a day, whatever the count
+    _sql(app, "UPDATE NoticeDismissed SET at=datetime('now', '-25 hours') WHERE key='garmin_sync'")
+    assert _bar(client) == ['garmin_sync', 'check:uplift']
+    _sql(app, "UPDATE Settings SET garminSignInNeeded='2026-12-24T08:00:00+00:00' WHERE id=1")
+    page = client.get('/friends').get_data(as_text=True)
+    assert 'sign in again.' in page and 'href="/settings/#garmin"' in page
+    assert _bar(client) == ['check:uplift']                                       # Settings has it
+    _sql(app, 'UPDATE Settings SET garminSignInNeeded=NULL, garminFailCount=0, garminLastError=NULL WHERE id=1')
+    assert _bar(client) == ['check:uplift'] and _dismissed(app) == {}              # one that worked: the next run of failures is news again
+
+
 def test_a_source_that_fails_is_left_out(client, app, monkeypatch):  # noqa: F811
     monkeypatch.setattr(notices, 'SOURCES', dict(notices.SOURCES))
     _add(app, 1)

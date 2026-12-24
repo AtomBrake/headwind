@@ -3,10 +3,11 @@
 
 To add one, write a source here: a function under @source that is given the page's facts and returns notice(...), a list of them, or None.
 
-    @source('garmin_sync', BROKEN, sql={'garminFailing': 'SELECT garminFailCount FROM Settings WHERE id=1'})
-    def _garmin_sync(facts):
-        if (facts['garminFailing'] or 0) >= 3:
-            return notice('The Garmin sync has stopped working.', url_for('tasks.index'), 'Open Tasks')
+    @source('punctures', TODO, sql={'punctures': 'SELECT COUNT(*) FROM Puncture WHERE mended=0'}, feature='gear')
+    def _punctures(facts):
+        n = facts['punctures']
+        if n:
+            return notice(f"{n} puncture{'' if n == 1 else 's'} to mend.", url_for('gear.index'), 'Open Gear', count=n)
 
 - What it reads goes in sql ({name: a SELECT of one value, no parameters}), which joins services/page_facts' one statement: the bar adds no
   query to a page (tests/test_request_cost.py), but for gear's summary when it's out of date. Several values come as one JSON one. Anything slow is worked out elsewhere and kept.
@@ -30,6 +31,7 @@ log = logging.getLogger(__name__)
 BROKEN, PERSON, NEWS, TODO, INFO = 'broken', 'person', 'news', 'todo', 'info'
 LEVELS = (BROKEN, PERSON, NEWS, TODO, INFO)
 BROKEN_FOR = timedelta(days=1)                         # how long Not now hides something that has stopped working
+GARMIN_FAILS = 3                                       # failed syncs in a row before it's said: half an hour, as one is often a passing fault
 NAMED = 4                                              # how many invitations are named, in the open list
 
 Source = namedtuple('Source', 'key level read sql feature pages')
@@ -54,6 +56,23 @@ def notice(text, url, label, hint='', count=1, left=None, key=None, external=Fal
 
 
 # ---------- the sources ----------
+
+@source('garmin_sync', BROKEN, pages=('tasks.index',), sql={'garminSync': """
+    SELECT json_object('fails', garminFailCount, 'signIn', garminSignInNeeded IS NOT NULL, 'garminEmail', COALESCE(garminEmail, '') <> '',
+                       'garminPassword', COALESCE(garminPassword, '') <> '') FROM Settings WHERE id=1"""})
+def _garmin_sync(facts):
+    """The Garmin sync failing over and over (app._garmin_heartbeat counts them, and one that works clears it). Not while signed out, when it
+    doesn't run and the count stays as it was. What went wrong is on the Tasks page."""
+    from services import garmin
+    s = json.loads(facts['garminSync'] or '{}')
+    if (s.get('fails') or 0) < GARMIN_FAILS or not garmin.connected(s):
+        return None
+    if s['signIn']:
+        return notice('Garmin sync has stopped: sign in again.', url_for('settings.index', _anchor='garmin'), 'Sign in again',
+                      hint="Garmin no longer accepts the saved sign-in. What's missing comes in once you have.")
+    return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'Open Tasks',
+                  hint='It tries again every half hour. The Tasks page says what went wrong.')
+
 
 def _checks_sql():
     from services import checks, page_facts
