@@ -80,3 +80,5 @@ Headwind can also send them through [ntfy](https://ntfy.sh), which needs no Home
 - a new leader on a segment of a segment race
 - a backup or a copy for troubleshooting ready
 - the AI coach's notes on a new activity, when it analyses new ones
+
+Goals reached, friends overtaking you, trails finished and segment races' new leaders are also kept in Headwind for 90 days, on its News page (`/news`), whether or not you set up either.
