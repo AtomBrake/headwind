@@ -31,7 +31,7 @@ HEADWIND_ENV=$d/env PYTHONPATH=. python3 scripts/smoke_setup_wizard.py
 
 Other smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `smoke_ride_upload`.
 
-**App builds and simulator tests** each take gigabytes of memory, so start every `xcodebuild` and `gradlew` through `scripts/one_at_a_time.py`, from any worktree. It waits for any other of them, or a whole-suite pytest run, to finish. Afterwards it shuts down the simulator it started, and Gradle leaves no daemon behind:
+**App builds and simulator tests** each take gigabytes of memory, so start every `xcodebuild` and `gradlew` through `scripts/one_at_a_time.py`, from any worktree. It waits for any other of them, or a whole-suite pytest run, to finish, and turns go in the order they were asked for. Afterwards it shuts down the simulator it started, and Gradle leaves no daemon behind:
 
 ```bash
 python3 scripts/one_at_a_time.py xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -destination 'platform=iOS Simulator,name=iPhone 17'
