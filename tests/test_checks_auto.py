@@ -244,7 +244,7 @@ def test_the_changes_card_undoes_it_and_the_tasks_page_links_to_the_list(app, cl
     page = client.get('/activities/spiky').get_data(as_text=True)
     assert 'Top speed from the GPS' in page and 'Done automatically' in page and f'/changes/{change}/undo' in page
     assert 'spiky' in client.get('/activities?check=auto&why=top_speed').get_data(as_text=True)
-    tasks = client.get('/tasks').get_data(as_text=True)
+    tasks = client.get('/settings/status').get_data(as_text=True)
     assert '1 top speed from a GPS spike' in tasks and 'check=auto' in tasks and 'See them' in tasks
     r = client.post(f'/activities/spiky/changes/{change}/undo', follow_redirects=True)
     assert "kept as recorded: it won&#39;t be put right again" in r.get_data(as_text=True)

@@ -269,7 +269,7 @@ def redo_batches(db, ids, work, write, on_batch=None):
 def fill_km(db, on_batch=None):
     """Once (Settings.bestEffortsKmDone), in the background after start-up: every ride's best efforts in kilometres, which rides saved before
     there were any lack (_in_batches). Returns how many rides were read, or None when it has been done. on_batch(done, total) is called before
-    each commit (the Tasks page's progress bar)."""
+    each commit (the Status and logs page's progress bar)."""
     s = db.execute('SELECT bestEffortsKmDone FROM Settings WHERE id=1').fetchone()
     if not s or s['bestEffortsKmDone']:
         return None

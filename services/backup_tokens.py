@@ -2,7 +2,7 @@
 the whole database, so this is a kind of its own: a phone's token (services/device_auth.py), a friend's feed code (services/feed_tokens.py)
 and a login session don't work there, and one of these works nowhere else.
 
-Made and revoked under Settings → Backup & Restore. A token is shown once, when it's made, and only its SHA-256 hash is kept. Revoking
+Made and revoked under Settings → Backup and export. A token is shown once, when it's made, and only its SHA-256 hash is kept. Revoking
 deletes the row.
 
 A restore keeps the tokens of the server it's done on, never the backup's (carry_over): one revoked since the backup was made stays revoked,

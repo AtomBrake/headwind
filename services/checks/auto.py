@@ -278,10 +278,10 @@ def migrate(db):
     return out
 
 
-# ---------- the Tasks page and the list ----------
+# ---------- Settings → Status and logs and the list ----------
 
 def counts(db, since_id=0):
-    """{kind: activities fixed} of the rider's own, from history entries after `since_id`: the Tasks page's notice."""
+    """{kind: activities fixed} of the rider's own, from history entries after `since_id`: the Status and logs page's notice."""
     try:
         rows = db.execute(f'''SELECT ch.kind, COUNT(DISTINCT ch.activityId) FROM ActivityChange ch JOIN ActivityCheck c
                                   ON c.activityId = ch.activityId AND c.kind = ch.kind AND c.status = 'auto'
@@ -299,11 +299,11 @@ def last_change_id(db):
         return 0
 
 
-TASK = 'startup:fixed_without_asking'                  # the Tasks page's notice, linked to check=auto (services/tasks.overview)
+TASK = 'startup:fixed_without_asking'                  # the Status and logs page's notice, linked to check=auto (services/tasks.overview)
 
 
 def notice(db, since_id, why=None):
-    """One Tasks page notice for the fixes written since `since_id` (a start's repairs, the one-off pass over what was fixed before), linked to
+    """One Status and logs page notice for the fixes written since `since_id` (a start's repairs, the one-off pass over what was fixed before), linked to
     check=auto: how many of each, with `why` (what the repair did, one sentence each by kind) after. None written when there were none. Does not
     commit. Returns the counts."""
     from services import tasks

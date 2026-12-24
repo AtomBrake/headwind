@@ -2,7 +2,7 @@
 
 The bin is ActivityDuplicate rows with status 'deleted', the same rows that have always remembered a deleted id so no sync brings it back
 (duplicates.is_deleted). A row in the bin has the whole Activity row in rowJson and streams, as a copy set aside does (duplicates.park); a
-bare tombstone has '{}' (one purged from the bin, one deleted before the bin, a Garmin activity left out on the Import page). Its photos stay on disk and in
+bare tombstone has '{}' (one purged from the bin, one deleted before the bin, a Garmin activity left out on To review). Its photos stay on disk and in
 ActivityPhoto under its id, and the copies set aside behind it stay parked behind it, so they come back with it. Its segment times, best times
 and the rest are worked out again when it is restored (duplicates.rebuild_derived), as they would be for any activity that arrives.
 
@@ -15,8 +15,8 @@ from services import streams, whose
 
 log = logging.getLogger(__name__)
 DAYS = 30
-RESTORE_JOB = 'bin_restore'     # Restore all: a bunch restored in the background (routes/import_rides), its progress polled by the Import page
-TASK = 'bin_restore'            # its TaskLog rows, on the Tasks page
+RESTORE_JOB = 'bin_restore'     # Restore all: a bunch restored in the background (routes/import_rides), its progress polled by its page
+TASK = 'bin_restore'            # its TaskLog rows, on Settings → Status and logs
 _BINNED = "status='deleted' AND rowJson<>'{}'"
 # The ones the list shows, and so the only ones restore() and empty() take by id: a leftover athlete's stay out, as they do from every list
 _SHOWN = whose.shown('riderId', or_none=True)

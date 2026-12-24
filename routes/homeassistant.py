@@ -4,7 +4,7 @@ import logging
 from flask import Blueprint, jsonify, render_template, request
 
 from database import get_db, query_db
-from services import homeassistant as ha, vault
+from services import homeassistant as ha, settings_pages, vault
 
 log = logging.getLogger(__name__)
 
@@ -21,9 +21,8 @@ def _creds():
 
 @bp.route('/')
 def index():
-    s = query_db('''SELECT haUrl, haToken, haEntityMap, haSyncMinutes, haLastSync, haLastResult,
-                            haWeatherEntity, haWeatherCondition, haWeatherTempC, haWeatherUpdatedAt
-                     FROM Settings WHERE id=1''', one=True)
+    from routes.settings import _mqtt_prefix_form
+    s = query_db('SELECT * FROM Settings WHERE id=1', one=True)
     try:
         mappings = json.loads((s['haEntityMap'] if s else None) or '[]')
     except ValueError:
@@ -32,7 +31,8 @@ def index():
         SELECT logDate, metric, value, unit FROM BodyMetric ORDER BY logDate DESC, metric LIMIT 12
     ''')
     weights = query_db("SELECT logDate, weightKg FROM WeightLog WHERE source='homeassistant' ORDER BY logDate DESC LIMIT 5")
-    return render_template('home_assistant.html', url=(s['haUrl'] if s else '') or '',
+    return render_template('settings/home_assistant.html', page=settings_pages.BY_SLUG['home-assistant'], s=s,
+                           mqtt_prefix=_mqtt_prefix_form(s), url=(s['haUrl'] if s else '') or '',
                            has_token=bool(s and s['haToken']), mappings=mappings,
                            minutes=(s['haSyncMinutes'] if s else None) or 15,
                            last_result=s['haLastResult'] if s else None, last_sync=s['haLastSync'] if s else None,

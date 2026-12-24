@@ -146,14 +146,14 @@ def test_the_import_page_asks_and_the_answer_makes_and_matches_them(app):
         d.commit()
         [q] = segment_choice.pending(d)
     c = _client(app)
-    page = c.get('/import').get_data(as_text=True)
+    page = c.get('/import/review').get_data(as_text=True)
     assert 'id="segment-choice"' in page and '1 Strava segment done on foot and by bike' in page
     assert 'ridden 3 times' in page and 'On-foot segment' in page and 'id="segChoiceData"' in page and 'leaflet.js' in page
     assert c.post('/import/segment-choice/1/sideways').status_code == 400
     r = c.post(f"/import/segment-choice/{q['id']}/all")
-    assert r.status_code == 302 and r.headers['Location'].endswith('/import#segment-choice')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/import/review#segment-choice')
     assert jobs.run_queued(app) == 1                                                            # matched by the worker
     with app.app_context():
         assert efforts(database.get_db()) == {*{(f'ride{i}', 'ride') for i in range(3)}, *{(f'run{i}', 'foot') for i in range(2)}}
-    page = c.get('/import').get_data(as_text=True)
+    page = c.get('/import/review').get_data(as_text=True)
     assert 'id="segment-choice"' not in page and 'leaflet.js' not in page

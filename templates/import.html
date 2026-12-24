@@ -2,82 +2,41 @@
 
 {% block title %}Import{% endblock %}
 {% block page_title %}Import{% endblock %}
+{% block parent %}<a href="{{ url_for('dashboard.activities_page') }}">Activities</a>{% endblock %}
+{% block topbar_actions %}<a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.review') }}">To review</a> <a class="btn btn-secondary btn-sm" href="{{ url_for('import_rides.deleted') }}">Recently deleted</a>{% endblock %}
 
 {% block head %}
-{% if segment_choices %}{% include '_maps.html' %}{% endif %}
 <style>
-  /* #segment-choice: each Strava segment done on foot and by bike, its lines on a small map beside it */
-  .segc-row { display:flex; gap:0.75rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.6rem 0; font-size:0.875rem; }
-  .segc-map { width:260px; height:150px; border-radius:6px; background:var(--border); flex:none; isolation:isolate; }  /* Leaflet's panes stay under the side menu */
-  .segc-map .leaflet-control-attribution { font-size:9px; line-height:1.3; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .segc-map .leaflet-control-layers-toggle { width:28px; height:28px; background-size:18px; }
-  @media (max-width:560px) { .segc-map { width:100%; } }
-  .segc-body { flex:1; min-width:14rem; display:flex; flex-direction:column; gap:0.4rem; }
-  .segc-swatch { display:inline-block; width:0.7rem; height:0.2rem; border-radius:1px; vertical-align:middle; margin-right:0.3rem; }
-  /* Importing: the upload card on the left, the kept Strava export on the right. Under it, what waits to be reviewed. */
+  /* Importing: the upload card on the left, the kept Strava export on the right. */
   .imp-page { max-width:1240px; }
   .imp-cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1.25rem; align-items:start; }
   .imp-cols:not(.has-side) { grid-template-columns:minmax(0,600px); }
   .imp-col { display:flex; flex-direction:column; gap:1.25rem; min-width:0; }
   @media (max-width:1150px) { .imp-cols { grid-template-columns:minmax(0,1fr); } .imp-cols:not(.has-side) { grid-template-columns:minmax(0,600px); } }
-  /* The bin (#deleted): a bunch deleted together, then each activity in it with what it had */
-  .bin-batch { display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); margin-top:0.75rem; padding:0.6rem 0 0.4rem; font-size:0.875rem; }
-  .bin-row { display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0 0.5rem 1rem; font-size:0.875rem; }
-  .bin-facts { color:var(--text-muted); }
-  .bin-facts > span + span::before { content:' · '; }
-  .bin-flag { display:inline-block; margin-top:0.2rem; padding:0 0.4rem; border-radius:4px; background:var(--warning-soft); color:var(--warning-text); font-size:0.8125rem; }
 </style>
 {% endblock %}
 
 {% block content %}
-{% set oos_files = out_of_step.files + ([] if garmin_on else out_of_step.garmin) %}
-{% set oos_garmin = out_of_step.garmin if garmin_on else [] %}
-{% set oos_n = oos_files | length + oos_garmin | length + out_of_step.friend | length %}
-{% set terrain_n = terrain_pending | length %}
-{# What waits for a decision, in the order its cards come: (anchor, words, how many) #}
-{% set review = [
-  ('to-check', 'To check', to_check | sum(attribute='n')),
-  ('strava-bikes', 'Strava bikes to match', strava_pending or 0),
-  ('problems', "Files that couldn't be read", problems | length),
-  ('out-of-step', 'Left out of segments', oos_n),
-  ('changes', "Differ from what's saved", changes | length),
-  ('segment-choice', 'Strava segments done on foot and by bike', segment_choices | length),
-  ('garmin-changes', 'Changed in Garmin', garmin_changes | length + garmin_missing | length),
-  ('terrain-elevation', 'Climbs that look wrong', terrain_n),
-] %}
-{% set waiting = namespace(n=0, lists=0) %}
-{% for _, _, n in review if n %}{% set waiting.n = waiting.n + n %}{% set waiting.lists = waiting.lists + 1 %}{% endfor %}
-{% set show_review = waiting.n or garmin_full or terrain_opt_in %}
 <div class="imp-page">
-{% if show_review or binned %}
-<nav class="page-toc" aria-label="Sections of this page">
-  <a class="btn btn-secondary btn-sm" href="#import">Import</a>
-  {% if show_review %}<a class="btn btn-secondary btn-sm" href="#review">To review{% if waiting.n %}<span class="count">{{ '{:,}'.format(waiting.n) }}</span>{% endif %}</a>{% endif %}
-  {% if binned %}<a class="btn btn-secondary btn-sm" href="#deleted">Recently deleted<span class="count">{{ binned | length }}</span></a>{% endif %}
-</nav>
-{% endif %}
-
-<section class="page-section" id="import">
-  <h2 class="section-head">Import</h2>
 <div class="imp-cols{% if kept %} has-side{% endif %}">
 <div class="imp-col">
 {% for a in advice %}
 <div class="card" id="advice-{{ a.riderId }}" style="border-color:var(--accent);">
   <div class="card-title">Import {{ 'your' if a.riderId == owner else a.riderName ~ "'s" }} Strava export again</div>
-  <p style="font-size:0.875rem;line-height:1.6;margin:0 0 0.5rem;">
+  <p class="text-md m-0 mb-2" style="line-height:1.6;">
     Headwind reads more from it than when it was last imported{% if a.readAt %} ({{ a.readAt | fmt_date }}){% endif %}.
     These fixes only reach the activities already here when the export is imported again:</p>
-  <ul style="margin:0 0 0.75rem 1.25rem;padding:0;font-size:0.875rem;line-height:1.7;">
+  <ul class="mt-0 mb-3 text-md" style="margin-left:1.25rem; padding:0; line-height:1.7;">
     {% for release, reason in a.reasons %}<li>{{ reason }} <span class="hint">({{ release }})</span></li>{% endfor %}
   </ul>
-  <p class="hint" style="margin:0 0 0.75rem;">
+  <p class="hint m-0 mb-3">
     {% if a.kept %}It's kept here, so nothing needs uploading: Import again reads it with the options ticked below.
     {% else %}It isn't kept here: download it again from Strava (Settings &rarr; My Account &rarr; Download or delete your account &rarr; Request your archive) and upload it below.{% endif %}
-    Anything that differs from what's saved waits on this page for you to decide.
+    Anything that differs from what's saved waits under <a href="{{ url_for('import_rides.review') }}">To review</a> for you to decide.
   </p>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
     {% if a.kept %}<button class="btn btn-primary" data-click="importAgain({{ a.riderId }}, this)">Import again</button>{% endif %}
-    <form method="POST" action="{{ url_for('import_rides.advice_not_now', rider_id=a.riderId) }}" style="margin:0;">
+    <form method="POST" action="{{ url_for('import_rides.advice_not_now', rider_id=a.riderId) }}" class="m-0">
       <button class="btn btn-secondary">Not now</button></form>
   </div>
 </div>
@@ -86,19 +45,19 @@
 <div class="card" id="upload">
   <div class="card-title">Import activities</div>
 
-  <p class="hint" style="margin-bottom:1.25rem;">
+  <p class="hint mb-5">
     Upload a single <strong style="color:var(--text);">.gpx</strong>,
     <strong style="color:var(--text);">.fit</strong> or
     <strong style="color:var(--text);">.tcx</strong> file, a
     <strong style="color:var(--text);">zip of activity files</strong>, or a full
     <strong style="color:var(--text);">Strava data export zip</strong>
     (contains <code>activities.csv</code>).
-    An activity that's already here is skipped, unless the file differs from what's saved (it was broken the first time, say):
-    those are listed below for you to decide. Importing the same file again is quick: what hasn't changed since the last import isn't read
+    One that's already here is skipped. Anything that differs from what's saved waits under
+    <a href="{{ url_for('import_rides.review') }}">To review</a> for you to decide.</p>
+  <details class="more-about"><summary>Importing again, and from a folder</summary><p class="hint">Importing the same file again is quick: what hasn't changed since the last import isn't read
     again, unless this version of Headwind reads files differently from the one that imported it.
     {% if not folder %}To have files imported as they appear in a folder (a Dropbox, Syncthing or NAS folder that Wahoo, Zwift or Coros
-    saves to), set <code>HEADWIND_IMPORT_DIR</code>.{% endif %}
-  </p>
+    saves to), set <code>HEADWIND_IMPORT_DIR</code>.{% endif %}</p></details>
 
   <div id="dropZone" class="drop-zone">
     <div class="drop-icon">📦</div>
@@ -107,9 +66,9 @@
     <input type="file" id="fileInput" accept=".zip,.fit,.gpx,.tcx,.fit.gz,.gpx.gz,.tcx.gz" style="display:none;">
   </div>
 
-  <div id="selectedFile" style="display:none;margin-top:0.75rem;font-size:0.875rem;color:var(--text-muted);"></div>
+  <div id="selectedFile" class="mt-3 text-md" style="display:none; color:var(--text-muted);"></div>
 
-  <fieldset style="margin:1rem 0 0;">
+  <fieldset class="m-0 mt-4">
     <legend>From a Strava export, also bring in</legend>
     <label class="check">
       <input type="checkbox" id="optPhotos" checked>
@@ -131,10 +90,10 @@
       <input type="checkbox" id="optKeep" checked>
       <span>Keep the export here, so it can be imported again without uploading it <span class="hint">(it takes as much disk space as the zip; only the latest is kept)</span></span>
     </label>
-    <div class="hint" style="margin-top:0.4rem;">Already imported this export? Import it again: activities already here are skipped, and the photos, videos, segments and commute ticks are added to them. Routes already here aren't copied.</div>
+    <div class="hint mt-2">Already imported this export? Import it again: activities already here are skipped, and the photos, videos, segments and commute ticks are added to them. Routes already here aren't copied.</div>
   </fieldset>
 
-  <button id="uploadBtn" class="btn btn-primary" style="margin-top:1rem;display:none;" data-click="startUpload()">
+  <button id="uploadBtn" class="btn btn-primary mt-4" style="display:none;" data-click="startUpload()">
     Import
   </button>
 </div>
@@ -144,35 +103,35 @@
   <div class="progress-bar-wrap">
     <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
   </div>
-  <div id="progressLabel" class="hint" style="margin-top:0.5rem;">
+  <div id="progressLabel" class="hint mt-2">
     Starting…
   </div>
-  <div id="progressStats" style="display:flex;gap:1.5rem;margin-top:1rem;font-size:0.875rem;"></div>
+  <div id="progressStats" class="mt-4 text-md" style="display:flex; gap:1.5rem;"></div>
 </div>
 
 <div id="doneCard" class="card" style="display:none;">
   <div class="card-title">Done</div>
-  <div id="doneStats" style="font-size:0.9375rem;line-height:2;"></div>
-  <a href="/dashboard" class="btn btn-primary" style="margin-top:1rem;">View Dashboard</a>
+  <div id="doneStats" class="text-md" style="line-height:2;"></div>
+  <a href="/dashboard" class="btn btn-primary mt-4">View Dashboard</a>
 </div>
 
 {% if folder %}
 <div class="card" id="folder">
   <div class="card-title">Auto-import folder</div>
-  <p class="hint" style="margin:0 0 0.75rem;">
+  <p class="hint m-0 mb-3">
     Any activity file that appears in <code>{{ folder.path }}</code> or a folder inside it is imported,
     as an upload here would be. Headwind looks about every minute and waits until a file has stopped changing. Each file read goes
     into <code>imported/</code> in the folder, or <code>failed/</code> when it couldn't be imported.
   </p>
   {% if folder.error %}
-  <p style="font-size:0.875rem;line-height:1.6;margin:0 0 0.75rem;color:var(--danger);">{{ folder.error }}</p>
+  <p class="text-md m-0 mb-3" style="line-height:1.6; color:var(--danger);">{{ folder.error }}</p>
   {% endif %}
-  <p class="hint" style="margin:0 0 0.75rem;">
+  <p class="hint m-0 mb-3">
     {% if folder.lookedAt %}Last look: {{ folder.lookedAt | fmt_when }}.{% else %}Not looked in yet.{% endif %}
     {% if folder.imported or folder.skipped or folder.failed %}So far {{ '{:,}'.format(folder.imported) }} imported{% if folder.skipped %}, {{ '{:,}'.format(folder.skipped) }} already here{% endif %}{% if folder.failed %}, {{ '{:,}'.format(folder.failed) }} couldn't be imported{% endif %}.{% endif %}
   </p>
   {% if folder.files %}
-  <ul style="margin:0 0 0.75rem 1.25rem;padding:0;font-size:0.875rem;line-height:1.7;">
+  <ul class="mt-0 mb-3 text-md" style="margin-left:1.25rem; padding:0; line-height:1.7;">
     {% for f in folder.files %}
     <li>{% if f.activityId and f.status != 'failed' %}<a href="/activities/{{ f.activityId }}" style="color:var(--accent);">{{ f.path }}</a>{% else %}{{ f.path }}{% endif %}
       <span style="color:{{ 'var(--danger)' if f.status == 'failed' else 'var(--text-muted)' }};">&middot; {{ f.result }}</span>
@@ -180,7 +139,7 @@
     {% endfor %}
   </ul>
   {% endif %}
-  <form method="POST" action="{{ url_for('import_rides.folder_check_now') }}" style="margin:0;">
+  <form method="POST" action="{{ url_for('import_rides.folder_check_now') }}" class="m-0">
     <button class="btn btn-secondary btn-sm">Check now</button></form>
 </div>
 {% endif %}
@@ -190,16 +149,16 @@
 {% for k in kept %}
 <div class="card"{% if loop.first %} id="kept"{% endif %}>
   <div class="card-title">Strava export kept{% if k.riderId != owner %} for {{ k.riderName }}{% endif %}</div>
-  <p class="hint" style="margin:0 0 0.75rem;">
+  <p class="hint m-0 mb-3">
     Uploaded {{ k.keptAt | fmt_date }}: {{ k.sizeBytes | filesizeformat }}, {{ k.activities or 'its' }} activities.
     Last imported {{ k.readAt | fmt_date }}. Import it again to pick up what a newer version of Headwind reads from it, with the options ticked under Import activities.
   </p>
   {% if k.stale %}
-  <p style="font-size:0.875rem;line-height:1.6;margin:0 0 0.75rem;">This version of Headwind reads exports differently from the one that last imported it: importing it again may fix or add to activities already here. Anything that differs from what's saved waits below for you to decide.</p>
+  <p class="text-md m-0 mb-3" style="line-height:1.6;">This version of Headwind reads exports differently from the one that last imported it: importing it again may fix or add to activities already here. Anything that differs from what's saved waits under To review for you to decide.</p>
   {% endif %}
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
     <button class="btn btn-primary" data-click="importAgain({{ k.riderId }}, this)">Import again</button>
-    <form method="POST" action="{{ url_for('import_rides.delete_kept', rider_id=k.riderId) }}" style="margin:0;"
+    <form method="POST" action="{{ url_for('import_rides.delete_kept', rider_id=k.riderId) }}" class="m-0"
           data-confirm="Delete the kept Strava export? Its activities stay; importing it again would mean uploading it.">
       <button class="btn btn-danger-quiet">Delete</button></form>
   </div>
@@ -208,472 +167,6 @@
 </div>
 {% endif %}
 </div>
-</section>
-
-{% if show_review %}
-<section class="page-section" id="review">
-  <h2 class="section-head">To review</h2>
-  <p class="hint">{% if waiting.n %}What imports and the Garmin check found that needs you to decide. Nothing changes until you choose.
-    {%- else %}Nothing waits for you to decide. Anything an import or the Garmin check finds is listed here.{% endif %}</p>
-  {% if waiting.lists > 1 %}
-  <nav class="page-toc" aria-label="Lists to review">
-    {% for anchor, words, n in review if n %}<a class="btn btn-secondary btn-sm" href="#{{ anchor }}">{{ words }}<span class="count">{{ '{:,}'.format(n) }}</span></a>
-    {% endfor %}
-  </nav>
-  {% endif %}
-
-{% if to_check %}{# services/checks.counts, as the dashboard's: one line for each kind of check with findings waiting, each to the list of them #}
-<div class="card" id="to-check" style="margin-bottom:1rem; border-color:var(--warning-line);">
-  <div class="card-title">To check</div>
-  {% for c in to_check %}
-  <div style="display:flex; align-items:center; gap:0.8rem; flex-wrap:wrap;{% if not loop.first %} margin-top:0.6rem;{% endif %}" data-kind="{{ c.kind }}">
-    <span class="hint" style="flex:1; min-width:200px; margin:0;">{{ c.text }}</span>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.activities_page', check=c.kind) }}">Check {{ 'it' if c.n == 1 else 'them' }}</a>
-  </div>
-  {% endfor %}
-  <p class="hint" style="margin:0.6rem 0 0;">Each is asked on its activity's page too, and a list of them is answered many at a time from the selection bar.</p>
-</div>
-{% endif %}
-
-{% if terrain_opt_in %}
-<div class="card" id="terrain-elevation" style="margin-bottom:1rem;">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">Climbs against the map</div>
-    {% if terrain_state.remaining and not terrain_state.running and not terrain_state.quota_reached %}
-    <form method="POST" action="{{ url_for('import_rides.check_elevations') }}" style="margin:0;" data-busy>
-      <button class="btn btn-secondary btn-sm">Check {{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }}</button></form>
-    {% elif terrain_state.running %}
-    <span class="hint">Checking…</span>
-    {% endif %}
-  </div>
-  <p class="hint" style="margin:0.5rem 0 0;">
-    {% if terrain_state.running %}Checking; reload the page to see what it's found.
-    {% elif terrain_state.quota_reached and terrain_state.remaining %}That's as many as can be checked today: {{ '{:,}'.format(terrain_state.remaining) }} more tomorrow.
-    {% elif terrain_state.review %}{{ terrain_state.review }} activit{{ 'ies' if terrain_state.review != 1 else 'y' }} with a climb far from the ground's.
-    {% elif terrain_state.remaining %}{{ '{:,}'.format(terrain_state.remaining) }} activit{{ 'ies' if terrain_state.remaining != 1 else 'y' }} not checked yet.
-    {% else %}Every activity with a GPS track has been checked.{% endif %}
-    {% if terrain_state.zones_again and not terrain_state.running %}{{ '{:,}'.format(terrain_state.zones_again) }}
-    activit{{ 'ies' if terrain_state.zones_again != 1 else 'y' }} checked before without the stretches in your privacy zones will be
-    checked again with them, keeping any answer you gave.{% endif %}
-    {% if terrain_state.skipped %}{{ terrain_state.skipped }} couldn't be checked (a track too short, or all in your privacy zones).{% endif %}
-    {% if terrain_state.stopped and not terrain_state.running %}<span style="color:var(--danger);">The last check stopped: {{ terrain_state.stopped.rstrip('.') }}.</span>{% endif %}
-    {% if terrain_state.source == 'glo30' %}Checking looks up a point every 90 m or so of each track in the terrain on this server,
-    downloading each square it needs, those with the most activities first{% if not terrain_state.keep %}, and deleting it once they're
-    checked{% if terrain_state.keep_recent %} unless your latest {{ terrain_state.keep_recent }} activit{{ 'ies' if terrain_state.keep_recent != 1 else 'y' }}
-    pass through it{% endif %}{% endif %}.{% else %}Checking sends a point every 90 m or so of each track to Open-Meteo, none inside your privacy zones.{% endif %}
-    <a href="{{ url_for('settings.index') }}#terrain-elevation" style="color:var(--accent);">Settings</a>
-  </p>
-  {% set terrain_review = terrain_pending | selectattr('status', 'equalto', 'open') | list %}
-  {% set terrain_batch = terrain_review | length > 1 %}
-  {% if terrain_batch %}
-  {# One answer for the ticked ones (routes/import_rides.answer_elevations); the boxes on the rows below join it with form=. static/js/import.js #}
-  <form id="terrainBatch" method="POST" action="{{ url_for('import_rides.answer_elevations') }}"
-        style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); margin:0.6rem 0 0; padding:0.6rem 0; font-size:0.875rem;">
-    <label style="flex:1; min-width:14rem; display:flex; align-items:center; gap:0.6rem;">
-      <input type="checkbox" id="terrainAll" data-change="pickTerrain(this.checked)">
-      <span id="terrainCount" data-all="Tick all {{ terrain_review | length }}">Tick all {{ terrain_review | length }}</span></label>
-    <div style="display:flex; gap:0.4rem;">
-      {% if terrain_review | selectattr('result.stretches') | list %}
-      <button class="btn btn-secondary btn-sm" name="how" value="stretches" data-terrain-how="stretches" disabled
-              data-click="askTerrain(this)">Fix the stretches</button>
-      {% endif %}
-      <button class="btn btn-secondary btn-sm" name="how" value="ground" data-terrain-how="ground" disabled
-              data-click="askTerrain(this)">Use the ground's</button>
-      <button class="btn btn-secondary btn-sm" name="how" value="keep" data-terrain-how="keep" disabled
-              data-click="askTerrain(this)">Keep recorded</button>
-    </div>
-  </form>
-  {% endif %}
-  {% for c in terrain_pending %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.6rem 0; font-size:0.875rem;">
-    {% if terrain_batch %}
-      {% if c.status == 'open' %}
-    <input type="checkbox" name="id" value="{{ c.activityId }}" form="terrainBatch" data-change="countTerrain()"
-           aria-label="Tick {{ c.name or 'Activity' }}, {{ c.startDateLocal | fmt_date }}"{% if c.result.stretches %} data-stretches{% endif %}>
-      {% else %}
-    <span style="width:13px; flex:none;"></span>
-      {% endif %}
-    {% endif %}
-    <span style="flex:1; min-width:14rem;">
-      <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.name or 'Activity' }}</a>
-      {% if c.status == 'failed' %}
-      <br><span style="color:var(--danger);" title="{{ c.error }}">{{ 'The terrain for this one couldn\'t be downloaded.' if terrain_state.source == 'glo30' else 'Open-Meteo didn\'t answer for this one.' }} <strong>Check</strong> tries it again.</span>
-      {% else %}
-      <br><span style="color:var(--text-muted);">Climb:</span>
-      {{ c.result.recorded_gain_m | fmt_elev if c.result.recorded_gain_m is not none else 'not recorded' }}
-      → <span style="color:var(--accent);">{{ c.result.ground_gain_m | fmt_elev }} from the map</span>{% if c.result.stretches %}<span style="color:var(--text-muted);">, or {{ c.result.patched_gain_m | fmt_elev }} fixing only where the
-        recording left the ground ({{ c.result.stretches | length }} stretch{{ 'es' if c.result.stretches | length != 1 }})</span>{% endif %}
-      {% endif %}
-    </span>
-    {% if c.status == 'open' %}{# answered as the activity page's To check card is (routes/checks.answer), and back here #}
-    <div style="display:flex; gap:0.4rem;">
-      {% if c.result.stretches %}
-      <form method="POST" action="{{ url_for('checks.answer', rid=c.activityId, kind='climb', answer='stretches') }}" style="margin:0;"
-            data-confirm="Use the ground's heights where the recording left it? What was recorded is kept, so you can go back to it.">
-        <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#terrain-elevation">
-        <button class="btn btn-secondary btn-sm">Fix the stretches</button></form>
-      {% endif %}
-      <form method="POST" action="{{ url_for('checks.answer', rid=c.activityId, kind='climb', answer='ground') }}" style="margin:0;"
-            data-confirm="Use the ground's heights for this activity? What was recorded is kept, so you can go back to it.">
-        <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#terrain-elevation">
-        <button class="btn btn-secondary btn-sm">Use the ground's</button></form>
-      <form method="POST" action="{{ url_for('checks.answer', rid=c.activityId, kind='climb', answer='keep') }}" style="margin:0;">
-        <input type="hidden" name="back" value="{{ url_for('import_rides.index') }}#terrain-elevation">
-        <button class="btn btn-secondary btn-sm">Keep recorded</button></form>
-    </div>
-    {% endif %}
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
-
-{% if strava_pending or problems or oos_n %}
-<div class="section-grid">
-{% if strava_pending %}
-<div class="card" id="strava-bikes">
-  <div class="card-title">{{ strava_pending }} bike{{ 's' if strava_pending != 1 }} from Strava to match</div>
-  <p class="hint" style="margin:0 0 0.75rem;">Your Strava export says which bike rode each ride. Say which of your bikes each one is, or add it as a new one, and its rides go on it.</p>
-  <a class="btn btn-secondary" href="{{ url_for('gear.strava_page') }}">Match Strava bikes</a>
-</div>
-{% endif %}
-
-{% if problems %}
-<div class="card" id="problems">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">{{ problems | length }} file{{ 's' if problems | length != 1 }} couldn't be read</div>
-    <form method="POST" action="{{ url_for('import_rides.clear_problems') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm">Clear this list</button></form>
-  </div>
-  <p class="hint" style="margin:0.5rem 0 0;">Each activity was saved from what the export's
-    activities.csv says about it, with no track. Importing the export again tries the file again; one read then comes off this list.</p>
-  <ul style="margin:0.5rem 0 0 1.25rem; padding:0; font-size:0.875rem; line-height:1.7;">
-    {% for p in problems %}<li><a href="/activities/{{ p.activityId }}" style="color:var(--accent);">{{ p.activityName or p.activityId }}</a>
-      <span style="color:var(--text-muted);">{{ p.file }} &middot; {{ p.problem }}</span></li>{% endfor %}
-  </ul>
-</div>
-{% endif %}
-
-{% if oos_n %}
-<div class="card" id="out-of-step">
-  <div class="card-title">{{ oos_n }} activit{{ 'ies' if oos_n != 1 else 'y' }} left out of segments</div>
-  <p class="hint" style="margin:0 0 0.5rem;">Their GPS and times are out of step: an older Headwind kept a time for every second the device had
-    no GPS fix, so the times along the track are off, and segments can't time them. Reading the file again puts that right. Nothing you
-    changed here is touched, and anything else that differs from what's saved waits on this page for you to decide.</p>
-  <ul style="margin:0 0 0 1.25rem; padding:0; font-size:0.875rem; line-height:1.7;">
-    {% if oos_garmin %}<li>{{ oos_garmin | length }} from Garmin are read again from Garmin by the daily check, a block of dates at a time.
-      <strong>Full re-sync</strong> on the <a href="{{ url_for('settings.index') }}#garmin" style="color:var(--accent);">Settings</a> page does them all at once.</li>{% endif %}
-    {% if out_of_step.friend %}<li>{{ out_of_step.friend | length }} {{ 'are' if out_of_step.friend | length != 1 else 'is' }} a friend's:
-      put right on their own Headwind (by its Garmin check, or by importing the file{{ 's' if out_of_step.friend | length != 1 }} again), and here
-      with the next sync.</li>{% endif %}
-    {% if oos_files %}<li>{{ oos_files | length }} need{{ 's' if oos_files | length == 1 }} {{ 'their files' if oos_files | length != 1 else 'its file' }}
-      imported again under Import activities (a zip of them all will do):
-      <ul style="margin:0.25rem 0 0 1rem; padding:0;">
-        {% for a in oos_files[:20] %}<li><a href="/activities/{{ a.id }}" style="color:var(--accent);">{{ a.name or a.id }}</a>
-          <span style="color:var(--text-muted);">{{ a.startDateLocal | fmt_date }}</span></li>{% endfor %}
-        {% if oos_files | length > 20 %}<li style="color:var(--text-muted);">and {{ oos_files | length - 20 }} more</li>{% endif %}
-      </ul></li>{% endif %}
-  </ul>
-</div>
-{% endif %}
-</div>
-{% endif %}
-
-{% if changes %}
-{% set n = changes | length %}
-{% set any_fills = changes | selectattr('fills') | list %}
-<div class="card" id="changes">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">{{ '{:,}'.format(n) }} activit{{ 'ies' if n != 1 else 'y' }} in the import differ{{ 's' if n == 1 }} from what's saved</div>
-    {% if n > 1 %}
-    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-      <form method="POST" action="{{ url_for('import_rides.resolve_change', ride_id='all', choice='replace') }}" style="margin:0;"
-            data-confirm="Use the file's figures for all {{ '{:,}'.format(n) }}? Names, bikes, notes and types you set are kept.">
-        <button class="btn btn-secondary btn-sm">Use all the file's</button></form>
-      {% if any_fills %}
-      <form method="POST" action="{{ url_for('import_rides.resolve_change', ride_id='all', choice='fill') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Fill in all gaps ({{ any_fills | length }})</button></form>
-      {% endif %}
-      <form method="POST" action="{{ url_for('import_rides.resolve_change', ride_id='all', choice='keep') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Keep all saved</button></form>
-    </div>
-    {% endif %}
-  </div>
-  <p class="hint" style="margin:0.5rem 0 0;">
-    These were imported before, and reading the file again gives different figures: saved → <span style="color:var(--accent);">in the file</span>.
-    Nothing changes until you choose. <strong>Use the file's</strong> takes the file's figures; <strong>Fill in gaps</strong>, offered when the saved
-    activity is missing something the file has, adds only that; <strong>Keep saved</strong> leaves it as it is. Names, bikes, notes, the activity
-    type and an activity you marked as right are never changed.</p>
-  {% for c in changes %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;{% if loop.first %} margin-top:0.75rem;{% endif %}">
-    <span style="flex:1; min-width:12rem;">
-      <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{% if c.startDateLocal %}{{ c.startDateLocal | fmt_date }} · {% endif %}{{ c.activityName or 'Activity' }}</a>
-      <span style="color:var(--text-muted);">{% if c.sportType %} · {{ c.sportType | sport_label }}{% endif %} · from {{ c.source }}</span>
-      {% for d in c.diffs %}<br><span style="color:var(--text-muted);">{{ d.label }}:</span>
-        {{ d.old }} → <span style="color:var(--accent);">{{ d.new }}</span>{% endfor %}
-      {% if c.fills %}<br><span style="color:var(--text-muted);">Fill in gaps adds {{ c.fills | join(', ') }}.</span>{% endif %}
-    </span>
-    <div style="display:flex; gap:0.4rem;">
-      {% for choice, label in (('replace', "Use the file's"), ('fill', 'Fill in gaps'), ('keep', 'Keep saved')) if choice != 'fill' or c.fills %}
-      <form method="POST" action="{{ url_for('import_rides.resolve_change', ride_id=c.activityId, choice=choice) }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">{{ label }}</button></form>
-      {% endfor %}
-    </div>
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
-
-{% if segment_choices %}
-{% set n = segment_choices | length %}
-{% set colours = ['--accent', '--info', '--success', '--warning'] %}
-<div class="card" id="segment-choice">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">{{ '{:,}'.format(n) }} Strava segment{{ 's' if n != 1 }} done on foot and by bike</div>
-    {% if n > 1 %}
-    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-      <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which='all', choice='most') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm" title="Each one as the sport most of the activities along it are">The commonest for all {{ n }}</button></form>
-      <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which='all', choice='all') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Both for all {{ n }}</button></form>
-      <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which='all', choice='none') }}" style="margin:0;"
-            data-confirm="Leave out all {{ n }}? Importing the export again won't ask about them again.">
-        <button class="btn btn-secondary btn-sm">Leave out all {{ n }}</button></form>
-    </div>
-    {% endif %}
-  </div>
-  <p class="hint" style="margin:0.5rem 0 0;">
-    Strava's <code>segments.csv</code> doesn't say whether a segment is for riding or for running, and the activity each was made on isn't here
-    to say. Activities of both kinds went along these. A ride segment times only rides, and an on-foot one only walks, runs and hikes; you can
-    have both in the same place. Nothing is made until you choose.</p>
-  {% for q in segment_choices %}
-  {% set fams = q.options | list %}
-  {% set first = q.options[fams[0]] %}
-  <div class="segc-row">
-    <div class="segc-map" data-seg-choice="{{ q.id }}" role="img" aria-label="Map of {{ q.name }}"></div>
-    <div class="segc-body">
-      <div><strong>{{ q.name }}</strong>
-        <span style="color:var(--text-muted);">{% if first.distanceM %} · {{ first.distanceM | fmt_dist }}{% endif %}{% if first.elevationGainM %} · {{ first.elevationGainM | fmt_elev }} climb{% endif %}</span></div>
-      <div style="color:var(--text-muted);">
-        {% for f in fams %}<span style="white-space:nowrap;"><span class="segc-swatch" style="background:var({{ colours[loop.index0 % 4] }});"></span>{{ q.done[loop.index0] }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</div>
-      <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-        {% for f in fams %}
-        <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which=q.id, choice=f) }}" style="margin:0;">
-          <button class="btn btn-secondary btn-sm">{{ segment_icons[f] }} {{ (segment_nouns[f] | capitalize) }} segment</button></form>
-        {% endfor %}
-        <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which=q.id, choice='all') }}" style="margin:0;">
-          <button class="btn btn-secondary btn-sm">{{ 'Both' if fams | length == 2 else 'All ' ~ (fams | length) }}</button></form>
-        <form method="POST" action="{{ url_for('import_rides.segment_choice_resolve', which=q.id, choice='none') }}" style="margin:0;">
-          <button class="btn btn-secondary btn-sm">Leave it out</button></form>
-      </div>
-    </div>
-  </div>
-  {% endfor %}
-  <script type="application/json" id="segChoiceData">{{ dict(colours=colours, lines=segment_lines) | tojson }}</script>
-</div>
-{% endif %}
-
-{% if garmin_full or garmin_changes or garmin_missing or garmin_deleted %}
-<div class="card" id="garmin-changes">
-  {% set deleted = garmin_changes | selectattr('kind', 'equalto', 'deleted') | list %}
-  {% set edited = garmin_changes | selectattr('kind', 'equalto', 'edited') | list %}
-  {% set running = garmin_check and garmin_check.status == 'running' %}
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
-    <div class="card-title" style="margin:0;">{% if garmin_changes %}{{ garmin_changes | length }} activit{{ 'ies' if garmin_changes | length != 1 else 'y' }} changed in Garmin Connect{% else %}Changes in Garmin Connect{% endif %}</div>
-    {% if garmin_full %}
-    <form method="POST" action="{{ url_for('garmin.changes_check') }}" style="margin:0;" data-busy>
-      <button class="btn btn-secondary btn-sm"{% if running %} disabled{% endif %}>{{ 'Checking…' if running else 'Check now' }}</button></form>
-    {% endif %}
-  </div>
-  <p class="hint" style="margin:0.5rem 0 0;">
-    Once a day Headwind looks at your last 90 days in Garmin Connect, and a little further back each time, for activities deleted, renamed,
-    given another sport or cropped there since they came in. Nothing changes here until you choose. A cropped one is listed with the imports that differ from what's saved.
-    Full re-sync on the <a href="{{ url_for('settings.index') }}#garmin">Settings</a> page checks all of your history at once, and finds activities
-    in Garmin that never came in or that you deleted here.
-    {% if garmin_check and not running %}<br>Last check: {{ garmin_check.error or garmin_check.result }}
-      <span data-when="{{ garmin_check.finishedAt }}">{{ garmin_check.finishedAt }}</span>{% endif %}</p>
-
-  {% if deleted %}
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-top:1rem;">
-    <div style="font-weight:600; font-size:0.875rem;">Deleted in Garmin ({{ deleted | length }})</div>
-    {% if deleted | length > 1 %}
-    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-      <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id='deleted', choice='delete') }}" style="margin:0;"
-            data-confirm="Delete all {{ deleted | length }} here too? They go to Recently deleted on this page for {{ bin_days }} days.">
-        <button class="btn btn-danger-quiet btn-sm">Delete all here</button></form>
-      <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id='deleted', choice='keep') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Keep all here</button></form>
-    </div>
-    {% endif %}
-  </div>
-  {% for c in deleted %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
-    <span style="flex:1; min-width:12rem;">
-      <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.activityName or 'Activity' }}</a>
-      <span style="color:var(--text-muted);"> · {{ c.sportType | sport_label }}{% if c.distance %} · {{ c.distance | fmt_dist }}{% endif %}</span>
-      {% if c.parked %}<br><span style="color:var(--text-muted);">Another recording of it is set aside behind it: open it to use that one instead.</span>{% endif %}
-    </span>
-    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=c.activityId, choice='delete') }}" style="margin:0;"
-          data-confirm="Delete this activity here too? It goes to Recently deleted on this page for {{ bin_days }} days.">
-      <button class="btn btn-danger-quiet btn-sm">Delete here</button></form>
-    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=c.activityId, choice='keep') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm">Keep here</button></form>
-  </div>
-  {% endfor %}
-  {% endif %}
-
-  {% if edited %}
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-top:1rem;">
-    <div style="font-weight:600; font-size:0.875rem;">Renamed or given another sport in Garmin ({{ edited | length }})</div>
-    {% if edited | length > 1 %}
-    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-      <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id='edited', choice='garmin') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Use all Garmin's</button></form>
-      <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id='edited', choice='keep') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm">Keep all as here</button></form>
-    </div>
-    {% endif %}
-  </div>
-  {% for c in edited %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
-    <span style="flex:1; min-width:12rem;">
-      <a href="/activities/{{ c.activityId }}" style="color:var(--text);">{{ c.startDateLocal | fmt_date }} · {{ c.activityName or 'Activity' }}</a>
-      {% for d in c.diffs %}<br><span style="color:var(--text-muted);">{{ 'Name' if d.field == 'name' else 'Sport' }}:</span>
-        {{ d.old if d.field == 'name' else d.old | sport_label }} → <span style="color:var(--accent);">{{ d.new if d.field == 'name' else d.new | sport_label }}</span>{% endfor %}
-      {% if c.parked and c.diffs | selectattr('field', 'equalto', 'sport') | list %}<br><span style="color:var(--text-muted);">Another recording of it is set aside behind it and is removed if its sport changes.</span>{% endif %}
-    </span>
-    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=c.activityId, choice='garmin') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm">Use Garmin's</button></form>
-    <form method="POST" action="{{ url_for('garmin.changes_resolve', ride_id=c.activityId, choice='keep') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm">Keep as here</button></form>
-  </div>
-  {% endfor %}
-  {% endif %}
-
-  {% if garmin_missing %}
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-top:1rem;">
-    <div style="font-weight:600; font-size:0.875rem;">In Garmin, not here ({{ garmin_missing | length }})</div>
-    {% if garmin_missing | length > 1 %}
-    <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-      <form method="POST" action="{{ url_for('garmin.missing_resolve', gid='all', choice='import') }}" style="margin:0;" data-busy>
-        <button class="btn btn-secondary btn-sm"{% if running %} disabled{% endif %}>Bring all in</button></form>
-      <form method="POST" action="{{ url_for('garmin.missing_resolve', gid='all', choice='leave') }}" style="margin:0;"
-            data-confirm="Leave out all {{ garmin_missing | length }}? Garmin won't offer them again.">
-        <button class="btn btn-secondary btn-sm">Leave all out</button></form>
-    </div>
-    {% endif %}
-  </div>
-  <p class="hint" style="margin:0.25rem 0 0;">An older sync passed over these: perhaps you deleted them here, or they were left out beside the same activity from Strava.
-    One brought in that's the same session as an activity here is set aside behind the better recording.</p>
-  {% for m in garmin_missing %}
-  <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
-    <span style="flex:1; min-width:12rem;">
-      {{ m.startDateLocal | fmt_date }} · <a href="{{ m.url }}" target="_blank" rel="noopener" title="Open on Garmin Connect">{{ m.name or 'Activity' }} ↗</a>
-      <span style="color:var(--text-muted);"> · {{ m.sportType | sport_label }}{% if m.distance %} · {{ m.distance | fmt_dist }}{% endif %}</span>
-    </span>
-    <form method="POST" action="{{ url_for('garmin.missing_resolve', gid=m.garminId, choice='import') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm"{% if running %} disabled{% endif %}>Bring in</button></form>
-    <form method="POST" action="{{ url_for('garmin.missing_resolve', gid=m.garminId, choice='leave') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm">Leave out</button></form>
-  </div>
-  {% endfor %}
-  {% endif %}
-
-  {% if garmin_deleted %}
-  <details style="margin-top:1rem;">
-    <summary style="font-weight:600; font-size:0.875rem; cursor:pointer;">Deleted here, still in Garmin ({{ garmin_deleted | length }})</summary>
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-top:0.25rem;">
-      <p class="hint" style="margin:0; flex:1; min-width:14rem;">You deleted these here, or left them out above, so no sync brings them in. Bring one back and
-        it comes as Garmin has it, unless it's still in Recently deleted below: then it comes back as it was here.</p>
-      {% if garmin_deleted | length > 1 %}
-      <form method="POST" action="{{ url_for('garmin.missing_resolve', gid='all', choice='restore') }}" style="margin:0;"
-            data-confirm="Bring back all {{ garmin_deleted | length }} from Garmin?" data-busy>
-        <button class="btn btn-secondary btn-sm"{% if running %} disabled{% endif %}>Bring all back</button></form>
-      {% endif %}
-    </div>
-    {% for m in garmin_deleted %}
-    <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.875rem;">
-      <span style="flex:1; min-width:12rem;">
-        {{ m.startDateLocal | fmt_date }} · <a href="{{ m.url }}" target="_blank" rel="noopener" title="Open on Garmin Connect">{{ m.name or 'Activity' }} ↗</a>
-        <span style="color:var(--text-muted);"> · {{ m.sportType | sport_label }}{% if m.distance %} · {{ m.distance | fmt_dist }}{% endif %}</span>
-      </span>
-      <form method="POST" action="{{ url_for('garmin.missing_resolve', gid=m.garminId, choice='restore') }}" style="margin:0;">
-        <button class="btn btn-secondary btn-sm"{% if running %} disabled{% endif %}>Bring back</button></form>
-    </div>
-    {% endfor %}
-  </details>
-  {% endif %}
-</div>
-{% endif %}
-
-</section>
-{% endif %}
-
-{% if binned %}
-<section class="page-section" id="deleted">
-  <h2 class="section-head">Recently deleted ({{ binned | length }})</h2>
-<div class="card">
-  <p class="hint" style="margin:0;">Deleted activities are kept for {{ bin_days }} days. Restore one and it comes back as it was, with its
-    notes, photos, gear and segment times. After that only its id is kept, so no sync brings it back. Each bunch says when and how it was
-    deleted, and each activity what it had, to check that it was meant to go.</p>
-  {% if bin_job %}
-  <p style="margin:0.75rem 0 0; padding:0.6rem 0.75rem; border:1px solid var(--border); border-radius:8px;"
-     data-poll="{{ url_for('import_rides.deleted_restoring') }}">Restoring: <span data-progress>{% if bin_job.progress and bin_job.progress.total %}{{ '{:,}'.format(bin_job.progress.done) }} of {{ '{:,}'.format(bin_job.progress.total) }}{% else %}starting{% endif %}</span>…
-    You can leave this page: the ones restored so far are back already, and the page shows the rest when it's done.</p>
-  {% elif bin_last and bin_last.status == 'failed' %}
-  <p class="hint" style="margin:0.75rem 0 0;">The last Restore all stopped part-way: {{ bin_last.error }}. The ones still listed weren't restored.</p>
-  {% endif %}
-  {% for g in bin_batches %}
-  {% set n = g['items'] | length %}
-  <div class="bin-batch">
-    <span style="flex:1; min-width:14rem;"><strong>Deleted {{ g.deletedAt | fmt_when }}</strong>{% if g.how %} {{ g.how }}{% endif %}
-      <span style="color:var(--text-muted);"> · {{ n }} activit{{ 'ies' if n != 1 else 'y' }} · kept until {{ g.until | fmt_date }}</span></span>
-    {% if n > 1 and not bin_job %}
-    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='restore') }}" style="margin:0;">
-      {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
-      <button class="btn btn-secondary btn-sm">Restore all {{ n }}</button></form>
-    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id='batch', choice='empty') }}" style="margin:0;"
-          data-confirm="Delete these {{ n }} activities now? Their notes, photos and segment times go for good. This cannot be undone.">
-      {% for b in g['items'] %}<input type="hidden" name="ids" value="{{ b.id }}">{% endfor %}
-      <button class="btn btn-danger-quiet btn-sm">Delete all {{ n }} now</button></form>
-    {% endif %}
-  </div>
-  {% for b in g['items'] %}
-  {% set secs = b.movingTime or b.elapsedTime %}
-  <div class="bin-row">
-    <span style="flex:1; min-width:12rem;">
-      {{ b.startDateLocal | fmt_date }}{% if b.startDateLocal and b.startDateLocal | length >= 16 %}, {{ b.startDateLocal[11:16] }}{% endif %}
-      · {{ b.name or (b.sportType | sport_label) }}
-      <span style="color:var(--text-muted);"> · {{ b.sportType | sport_label }}{% if b.riderName and b.riderId != owner %} · {{ b.riderName }}{% endif %}</span>
-      <br><span class="bin-facts">
-        {%- if not b.distance and not secs %}<span>Nothing recorded: no distance and no time</span>{% endif -%}
-        {%- if b.distance %}<span>{{ b.distance | fmt_dist }}</span>{% endif -%}
-        {%- if secs %}<span>{{ secs | fmt_duration }}{% if b.movingTime and b.elapsedTime and b.elapsedTime - b.movingTime >= 300 %} moving, {{ b.elapsedTime | fmt_duration }} in all{% endif %}</span>{% endif -%}
-        {%- if b.climb and b.climb >= 1 and b.sportType | has_climbing %}<span>{{ b.climb | fmt_elev }} up</span>{% endif -%}
-        {%- if b.heartRate %}<span>{{ b.heartRate | round | int }} bpm</span>{% endif -%}
-        {%- if b.watts %}<span>{{ b.watts | round | int }} W</span>{% endif -%}
-        {%- if b.calories %}<span>{{ b.calories | round | int }} kcal</span>{% endif -%}
-        {%- if b.steps %}<span>{{ '{:,}'.format(b.steps | int) }} steps</span>{% endif -%}
-        {%- if b.city %}<span>from {{ b.city }}</span>{% endif -%}
-        {%- if b.distance and not b.hasRoute and not b.indoor %}<span>no GPS track</span>{% endif -%}
-        {%- if b.photos %}<span>{{ b.photos }} photo{{ 's' if b.photos != 1 }}</span>{% endif -%}
-        {%- if b.hasNotes %}<span>has notes</span>{% endif -%}
-        {%- if b.came_from %}<span>{% if b.link %}<a href="{{ b.link.url }}" target="_blank" rel="noopener" style="color:var(--accent);">{{ b.came_from }} ↗</a>{% else %}{{ b.came_from }}{% endif %}</span>{% endif -%}
-      </span>
-      {% if b.flag %}<br><span class="bin-flag">Flagged: {{ b.flag }}</span>{% endif %}
-    </span>
-    {% if not bin_job %}
-    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='restore') }}" style="margin:0;">
-      <button class="btn btn-secondary btn-sm">Restore</button></form>
-    <form method="POST" action="{{ url_for('import_rides.deleted_resolve', act_id=b.id, choice='empty') }}" style="margin:0;"
-          data-confirm="Delete this activity now? Its notes, photos and segment times go for good. This cannot be undone.">
-      <button class="btn btn-danger-quiet btn-sm">Delete now</button></form>
-    {% endif %}
-  </div>
-  {% endfor %}
-  {% endfor %}
-</div>
-</section>
-{% endif %}
 </div>
 {% endblock %}
 

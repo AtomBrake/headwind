@@ -263,7 +263,7 @@ def test_deleting_the_route_ends_its_links(app):
     _, path = make(app, 'route', app.route)
     assert app.web.delete(f'/planner/routes/{app.route}').status_code == 204
     assert app.test_client().get(path).status_code == 404
-    assert 'Route, deleted' in app.web.get('/settings/').get_data(as_text=True)
+    assert 'Route, deleted' in app.web.get('/settings/sharing').get_data(as_text=True)
 
 
 # ── Listing, and who can share what ──
@@ -272,11 +272,11 @@ def test_links_are_listed_on_their_own_page_and_in_settings_until_30_days_after_
     a, _ = make(app, name='For Jo')
     b, _ = make(app, 'route', app.route, name='For Kim', days=7)
     assert [x['name'] for x in app.web.get('/shares/activity/a1').get_json()['links']] == ['For Jo']
-    html = app.web.get('/settings/').get_data(as_text=True)
+    html = app.web.get('/settings/sharing').get_data(as_text=True)
     assert a['url'] in html and b['url'] in html
     r = app.web.post(f'/shares/{a["id"]}/off')                            # the form in Settings
-    assert r.status_code == 302 and r.headers['Location'].endswith('/settings#shared-links')
-    html = app.web.get('/settings/').get_data(as_text=True)
+    assert r.status_code == 302 and r.headers['Location'].endswith('/settings/sharing#shared-links')
+    html = app.web.get('/settings/sharing').get_data(as_text=True)
     assert a['url'] not in html and 'For Jo' in html and 'Switched off' in html
     assert app.web.get('/shares/activity/a1').get_json()['links'] == []
     with app.app_context():

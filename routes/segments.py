@@ -34,7 +34,7 @@ def scanning(db, sid):
 
 @jobs.handler(SCAN_JOB)
 def _scan_job(job):
-    """services/segments.scan_all_activities for the segments in args (all when none), with its progress on the Tasks page."""
+    """services/segments.scan_all_activities for the segments in args (all when none), with its progress on Settings → Status and logs."""
     from services import tasks
     db = get_db()
     ids = job['args'].get('segments')

@@ -66,13 +66,13 @@ def test_an_address_is_kept_tidy():
 
 
 def test_the_card_saves_the_topic_and_seals_the_token(client, posts):
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/notifications').get_data(as_text=True)
     assert 'id="ntfy"' in page and 'Notifications (ntfy)' in page and 'Remove the saved token' not in page
 
     client.post('/settings/ntfy', data={'ntfyUrl': 'https://ntfy.example.net/headwind/', 'ntfyToken': 'tk_secret'})
     assert stored(client) == {'ntfyUrl': 'https://ntfy.example.net/headwind', 'ntfyToken': 'tk_secret'}
     assert raw_token(client).startswith(vault.PREFIX)                       # encrypted in the database
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/notifications').get_data(as_text=True)
     assert 'value="https://ntfy.example.net/headwind"' in page and 'Saved: leave blank to keep it' in page
     assert 'tk_secret' not in page and 'Remove the saved token' in page
 

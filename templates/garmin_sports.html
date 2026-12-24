@@ -21,7 +21,7 @@
     <button class="btn btn-primary" type="submit"{% if running %} disabled{% endif %}>{{ 'Asking Garmin… this can take a minute' if running else 'Check with Garmin' }}</button>
   </form>
   {% if running %}
-  <p class="hint" style="margin:0.6rem 0 0;">It carries on if you leave this page; the Tasks page shows how it's going. This page updates itself when it's done.</p>
+  <p class="hint" style="margin:0.6rem 0 0;">It carries on if you leave this page; Settings → Status and logs shows how it's going. This page updates itself when it's done.</p>
   {% elif check and not msg %}
   <div style="margin-top:0.75rem; padding:0.5rem 0.8rem; border:1px solid var(--border); border-radius:8px; font-size:0.875rem;">
     {{ check.error or check.result }} <span style="color:var(--text-muted);">· last checked <span data-when="{{ check.finishedAt }}">{{ check.finishedAt }}</span></span>

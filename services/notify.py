@@ -1,4 +1,4 @@
-"""Notifications through ntfy (https://ntfy.sh), set under Settings → Connections → Notifications (ntfy): the address of a topic, on ntfy.sh
+"""Notifications through ntfy (https://ntfy.sh), set under Settings → Notifications and email: the address of a topic, on ntfy.sh
 or a server of your own, and an access token for a server whose topics need one (Settings.ntfyUrl, Settings.ntfyToken, which is sealed by
 services/vault.py). What's sent: gear alerts, goals reached, a friend overtaking you, a trail finished (services/goal_news.py), a change
 suggested to a challenge started here (services/suggestions.py), an invitation from a friend in a challenge and someone they invited waiting to

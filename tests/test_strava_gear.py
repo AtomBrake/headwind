@@ -206,7 +206,7 @@ def test_the_match_page_renders_and_saves(tmp_path, monkeypatch):
         s['av'] = av
     page = c.get('/gear/strava')
     assert page.status_code == 200 and b'Stumpy Evo' in page.data and b'Add as a new bike' in page.data
-    assert b'Match Strava bikes' in c.get('/gear/').data and b'Match Strava bikes' in c.get('/import').data
+    assert b'Match Strava bikes' in c.get('/gear/').data and b'Match Strava bikes' in c.get('/import/review').data
     r = c.post('/gear/strava', data={'name': ['Co Bikes', 'Orange Crush', 'Stumpy Evo'], 'match_0': 'ignore', 'match_1': 'ignore', 'match_2': 'new', 'kind_2': 'mtb'})
     assert r.status_code == 302 and 'done=' in r.headers['Location']
     assert b'1 ride put on its Strava bike' in c.get(r.headers['Location']).data

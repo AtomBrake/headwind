@@ -1,5 +1,5 @@
 """Share links (services/share_links.py): the page anyone with one can open, signed in or not (GET /share/<token>, and its GPX), and what the
-Share dialog on a route's and an activity's page (templates/_share.html, static/js/share.js) and Settings → Sharing → Shared links ask for:
+Share dialog on a route's and an activity's page (templates/_share.html, static/js/share.js) and Settings → Privacy and sharing → Shared links ask for:
 making, listing and switching off, and the same GPX for the phone's share sheet.
 
 An unknown, switched-off or expired token gets the same "This link has ended" page with the same status, so a guess can't tell whether a
@@ -10,7 +10,7 @@ import re
 from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, send_file
 
 from database import get_db
-from services import share_links
+from services import settings_pages, share_links
 from services.demo import RateLimiter
 
 bp = Blueprint('share_links', __name__)
@@ -119,4 +119,4 @@ def switch_off(link_id):
     if not found:
         abort(404)
     flash('The link is switched off. Anyone who opens it sees that it has ended.', 'success')
-    return redirect('/settings#shared-links')
+    return redirect(settings_pages.path('shared-links'))

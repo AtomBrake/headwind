@@ -5,7 +5,7 @@ ride), so anything that only needs to know where it went keeps a small summary h
     went near it (services/segments.scan_all_activities);
   - the simplified lines the heatmap draws (routes/heatmap.py): only the points needed to keep within SIMPLIFY_M of the recorded track, so
     straight roads take a few points and bends keep theirs (services/matched.py spaces them out evenly again to compare routes);
-  - how far its GPS and time streams are out of step (services/reimport.out_of_step: the Import page lists those segments can't time).
+  - how far its GPS and time streams are out of step (services/reimport.out_of_step: To review lists those segments can't time).
 
 A row is made from the streams the first time it is needed (fill), and triggers drop it when the streams change or the activity is deleted, so it
 is never stale. An activity with no GPS gets a row with no box, so it is not read again."""
@@ -328,7 +328,7 @@ def store(db, activity_id, streams):
 
 def fill(db, on_batch=None, where='1'):
     """Make the missing summaries, reading those activities' streams once. Returns how many it made. Commits. on_batch(done, total) is called
-    before each batch's commit (app._track_summaries: the Tasks page's progress bar). where: SQL on Activity a, to make only some of them.
+    before each batch's commit (app._track_summaries: the Status and logs page's progress bar). where: SQL on Activity a, to make only some of them.
     Each batch is worked out before anything is written (about 12 ms a track), so the write lock is held only for the
     inserts: holding it through the work made every other write, a page's included, wait up to seconds while all were made again."""
     from services.streams import sql as streams_sql

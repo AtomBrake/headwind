@@ -55,11 +55,11 @@ def _saved(client):
 
 
 def _pick(client, *keys):
-    return client.post('/settings/', data={'favouritesShown': '1', 'favourite': list(keys), 'units': 'imperial'})
+    return client.post('/settings/favourites', data={'favouritesShown': '1', 'favourite': list(keys), 'units': 'imperial'})
 
 
 def test_the_choices_are_the_families_then_each_sport_of_the_tree(client):
-    page = client.get('/settings/').get_data(as_text=True)
+    page = client.get('/settings/features').get_data(as_text=True)
     keys = re.findall(r'name="favourite" value="([^"]+)"', page)
     assert keys[:9] == ['group:ride', 'group:run', 'group:walk', 'group:swim', 'group:water', 'group:snow', 'group:gym', 'group:racket', 'group:other']
     assert {'sport:Ride', 'sport:VirtualRide', 'sport:Run', 'sport:TrailRun', 'sport:Walk', 'sport:Swim', 'sport:Yoga', 'sport:AlpineSki'} <= set(keys[9:])
@@ -103,7 +103,7 @@ def test_removing_a_favourite_takes_the_item_away_and_junk_is_dropped(client):
     _pick(client, 'sport:Run', 'group:nonsense', 'other:thing', 'sport:Run')
     assert _saved(client) == ['sport:Run']
     assert [l for _, _, l in _sidebar(client.get('/dashboard').get_data(as_text=True))] == ['Run']
-    client.post('/settings/', data={'units': 'metric'})                   # another card of the page: the favourites stay
+    client.post('/settings/display', data={'units': 'metric'})                   # another card of the page: the favourites stay
     assert _saved(client) == ['sport:Run']
     _pick(client)
     assert _sidebar(client.get('/dashboard').get_data(as_text=True)) == []

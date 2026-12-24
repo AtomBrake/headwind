@@ -1,4 +1,4 @@
-"""Privacy zones: places (home, work) whose surroundings are cut out of every track that leaves Headwind. Settings → Sharing → Privacy zones.
+"""Privacy zones: places (home, work) whose surroundings are cut out of every track that leaves Headwind. Settings → Privacy and sharing → Privacy zones.
 
 A zone is a point and a radius the rider chooses (RADII). What's cut is a circle around a centre moved a random way off the point, made larger
 by as much as it was moved, so everything within the radius of the point is always inside it: nothing within 400 m of home is shown with a
@@ -265,7 +265,7 @@ def radius_label(m):
 
 
 def page(db, rider_id):
-    """What Settings → Privacy zones shows: the zones, the sizes to choose from, and the start places to offer."""
+    """What Settings → Privacy and sharing → Privacy zones shows: the zones, the sizes to choose from, and the start places to offer."""
     rows = _rows(db, rider_id)
     return {'zones': [_public(r) for r in rows], 'radii': [{'m': m, 'label': radius_label(m)} for m in RADII], 'default': DEFAULT_RADIUS,
             'suggest': suggestions(db, rider_id, zones=Hider(rows)), 'max': MAX_ZONES}

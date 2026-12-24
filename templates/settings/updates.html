@@ -1,0 +1,71 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- The version running, and how to hear of a newer one -->
+<div class="card" id="about">
+  <div class="mb-3" style="display:flex; align-items:center; gap:0.75rem;">
+    <img src="{{ url_for('static', filename='logo.png') }}" alt="" style="width:36px; height:36px; border-radius:9px; flex-shrink:0;">
+    <div>
+      <div class="text-lg" style="font-weight:700; color:var(--text);">Headwind</div>
+      <div class="text-xs" style="color:var(--text-muted);">Self-hosted, private training analytics</div>
+    </div>
+  </div>
+
+  <!-- Version / update check -->
+  <div class="mb-3" style="background:var(--inset-bg); border:1px solid var(--border-strong); border-radius:8px; padding:0.65rem 0.9rem; display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+    <div style="flex:1; min-width:0;">
+      <div class="mb-1" style="display:flex; align-items:baseline; gap:0.6rem;">
+        <span class="text-lg" style="font-weight:700; color:var(--text);">v{{ app_version }}</span>
+        <span class="text-xs" style="color:var(--text-muted);">
+          {%- if build.kind == 'dev' %} · dev build{{ ' of ' + build.commit[:7] if build.commit }}{{ ', built ' + build.time if build.time }}
+          {%- elif build.kind == 'release' %}{{ ' · built ' + build.time if build.time }}
+          {%- else %} · running from source{% endif %}
+        </span>
+      </div>
+      {% if build.kind == 'dev' %}<div class="hint m-0">The <code>:dev</code> image: what's coming in the next release, built
+        from each change. It can break, and a database it has changed may not open on the release before it.</div>{% endif %}
+      <div class="hint m-0" id="update-line">{% if update_state.checkedAt %}Last checked {{ update_state.ago }}: {{ update_state.line }}{% else %}{{ update_state.line }}{% endif %}</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:0.5rem;">
+      <span id="update-badge" class="text-xs" style="display:none; font-weight:600; border-radius:999px; padding:0.2rem 0.6rem; white-space:nowrap;"></span>
+      <button data-click="checkForUpdate()" id="update-btn"
+              class="btn btn-secondary btn-sm">Check for update</button>
+    </div>
+  </div>
+
+  <!-- The daily update check (services/update_check.py): off, nothing asks GitHub by itself and no notice shows -->
+  <form method="POST" action="{{ url_for('settings.update_check_switch') }}" id="update-check" class="m-0 mb-3">
+    <label style="display:flex; gap:0.5rem; align-items:flex-start; font-weight:normal;">
+      <input type="checkbox" name="on" value="1" {{ 'checked' if not update_state.off }} data-change="this.form.submit()" class="mt-1">
+      <span><strong>Check every day</strong>
+        <span class="hint" style="display:block;">Asks GitHub once a day whether a newer Headwind is out, and says so at the top of every page. Nothing about
+          you is sent.</span></span>
+    </label>
+    <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>
+  </form>
+
+  <!-- Release channel (services/versions.py): which releases Check for update tells you about -->
+  <form method="POST" action="{{ url_for('settings.save_release_channel') }}" id="release-channel" class="m-0 mb-3">
+    <div class="form-group mb-2">
+      <label for="releaseChannel">Release channel</label>
+      <select id="releaseChannel" name="releaseChannel" data-change="this.form.submit()" style="max-width:14rem;">
+        {% for c in release_channels %}<option value="{{ c }}"{{ ' selected' if c == release_channel }}>{{ c|capitalize }}</option>{% endfor %}
+      </select>
+      <span class="hint">Which releases the check tells you about. To run them, use the image tag <code>:{{ image_tags[release_channel] }}</code> as well.</span>
+      <details class="more-about">
+        <summary>What each channel is</summary>
+        <p class="hint"><strong>Stable</strong> is releases that have been tested as a beta first (<code>:latest</code>). <strong>Beta</strong> is
+          every release as it comes out (<code>:beta</code>). <strong>Dev</strong> is built from each change before it's released, for testing
+          only: it can break, and a database it has changed may not open on the release before it (<code>:dev</code>). Headwind's
+          docs/INSTALL.md says how to change the tag.</p>
+      </details>
+    </div>
+    <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>
+  </form>
+
+  <p class="hint m-0 mb-3">A few things are set outside the app, as environment variables: Headwind's docs/CONFIGURATION.md lists them.</p>
+  <a href="{{ url_for('about.index') }}" class="btn btn-secondary btn-sm">What Headwind does</a>
+</div>
+{% endblock %}
+
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/settings_updates.js') }}"></script>{% endblock %}

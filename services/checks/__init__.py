@@ -14,7 +14,7 @@ was changed and why.
   kind's module is how it meets everything else.
 - changed(db, act_id, facets) after an answer or a fix wrote some of an activity's facets (FACETS): every check that reads them looks again,
   "looks wrong" last, as it reads everything.
-- The dashboard, the Import page and the activity page list the kinds by SHOWN ("looks wrong" first, as it keeps activities out of the
+- The dashboard, To review and the activity page list the kinds by SHOWN ("looks wrong" first, as it keeps activities out of the
   analytics), not in re-run order.
 - A kind that is cheap to work out again (REFILL: the uplift day) is kept fresh by triggers: a change to an activity's streams or sport marks
   its unanswered row stale (version NULL), which counts as not checked yet, until the kind's note() or fill() works it out again. An
@@ -236,7 +236,7 @@ def lines(found, rider_id):
 
 def counts(db, rider_id):
     """[{kind, n, text}] for the rider's findings waiting for an answer, in SHOWN order, none for a kind with none or turned off: the
-    Import page's "To check" (the dashboard's is services/notices, from the same SQL). The kinds with refresh() are brought up to date first."""
+    To review's "To check" (the dashboard's is services/notices, from the same SQL). The kinds with refresh() are brought up to date first."""
     refresh(db, rider_id)
     try:
         found = json.loads(db.execute(open_counts_sql('?'), [rider_id]).fetchone()[0])

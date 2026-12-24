@@ -126,7 +126,7 @@ def lookup(text):
         return []
     b = base()
     if not b:
-        raise Unavailable('Looking up place names is off' + (' in the demo' if describe()['demo'] else ' (Settings → Place search)') + '.')
+        raise Unavailable('Looking up place names is off' + (' in the demo' if describe()['demo'] else ' (Settings → Maps and climbs)') + '.')
     key = (b, q.lower())
     now = time.time()
     with _lock:

@@ -449,7 +449,7 @@ def _step_1(db):
         ('mqttPort',         'INTEGER DEFAULT 1883'),
         ('mqttUser',         'TEXT'),
         ('mqttPassword',     'TEXT'),
-        ('mqttTls',          'INTEGER DEFAULT 0'),     # Settings → MQTT: connect over TLS (services/mqtt.connection)
+        ('mqttTls',          'INTEGER DEFAULT 0'),     # Settings → Home Assistant: connect over TLS (services/mqtt.connection)
         ('mqttCaFile',       'TEXT'),                  # the CA file for the broker's certificate, on this server; blank = the system's
         ('coachingGoals',    'TEXT'),
         ('coachPersonality', "TEXT DEFAULT 'default'"),
@@ -982,7 +982,7 @@ def _every_start(db):
     _drop_dead_secrets(db)
     db.commit()
 
-    # Start-up repairs below record what they did for the Tasks page (services/tasks.py); what they put right without asking is in each
+    # Start-up repairs below record what they did for Settings → Status and logs (services/tasks.py); what they put right without asking is in each
     # activity's history, and one notice for all of it (services/checks/auto.notice, after the last of them) links to check=auto
     from services import tasks as _tasks
     from services.checks import auto as _auto
@@ -1438,7 +1438,7 @@ def _step_6(db):
 
 
 def _step_5(db):
-    """The streams of copies set aside or in the bin (ActivityDuplicate.rowJson) and of imports waiting on the Import page (ImportChange.act)
+    """The streams of copies set aside or in the bin (ActivityDuplicate.rowJson) and of imports waiting under To review (ImportChange.act)
     out of their JSON into a streams column of their own, compressed (services/streams.apart): 460 MB of proposals from one Strava export
     imported again. In SQL, _HEAVY_BATCH rows to a commit, so a start stopped halfway carries on from there. Then the file is compacted."""
     log = logging.getLogger(__name__)
@@ -1557,7 +1557,7 @@ _STEP_12_COLUMNS = (
 
 
 def _step_12(db):
-    """Settings → Email: the mail server Headwind sends through (services/mail.py), for the live tracking link emailed to the rider's
+    """Settings → Notifications and email: the mail server Headwind sends through (services/mail.py), for the live tracking link emailed to the rider's
     contacts (services/contacts.py, whose tables its ensure_schema makes)."""
     have = {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}
     for col, defn in _STEP_12_COLUMNS:

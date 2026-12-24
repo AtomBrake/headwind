@@ -1,0 +1,168 @@
+{% extends 'settings/_page.html' %}
+
+{% block head %}
+{% include '_maps.html' %}
+<style>
+  .privacy-map { height: 300px; border-radius: 0.5rem; margin: 0 0 0.75rem; }
+  .privacy-row, .privacy-add { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0 0 0.5rem; }
+  .ph-row { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.6rem 0; border-top:1px solid var(--border); font-size:0.9rem; }
+  .ph-row small { color:var(--text-muted); display:block; }
+  .ph-live { color:var(--success-text); font-size:0.8rem; margin-left:0.3rem; }
+  .privacy-add { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+</style>
+{% endblock %}
+
+{% block cards %}
+<!-- Privacy zones (services/privacy_zones.py): places cut from every track that leaves Headwind. static/js/privacy_zones.js -->
+{% if privacy %}
+<div class="card" id="privacy">
+  <div class="card-title">Privacy zones</div>
+  <p class="hint m-0 mb-3">Places such as home or work, cut out of everything of yours that leaves Headwind. Your own pages still show the whole
+    track. The shaded circles are what's hidden.</p>
+  <details class="more-about">
+    <summary>What a zone covers</summary>
+    <p class="hint">The activities your friends' Headwinds sync, your live tracking links, the routes and activities you share by link, the
+      tracks sent to Home Assistant and the heatmap's HD image. A zone hides at least the distance you choose all round the place, and more on
+      one side, chosen at random, so the cut ends of your tracks don't point to the door.</p>
+  </details>
+  <div id="privacyMap" class="privacy-map"></div>
+  {% for z in privacy.zones %}
+  <form method="POST" action="{{ url_for('settings.save_privacy_zone', zone_id=z.id) }}" class="privacy-row">
+    <input type="text" name="name" value="{{ z.name }}" maxlength="40" required aria-label="Name" style="flex:1 1 9rem; width:auto;">
+    <select name="radius" aria-label="At least this far all round" style="width:auto;">
+      {% for r in privacy.radii %}<option value="{{ r.m }}" {{ 'selected' if r.m == z.radius }}>{{ r.label }}</option>{% endfor %}
+    </select>
+    <button type="button" class="btn btn-secondary btn-sm" data-click="showZone({{ z.id }})">Show</button>
+    <button class="btn btn-secondary btn-sm">Save</button>
+    <button class="btn btn-danger-quiet btn-sm" formaction="{{ url_for('settings.delete_privacy_zone', zone_id=z.id) }}" formnovalidate>Remove</button>
+  </form>
+  {% else %}
+  <p class="hint m-0 mb-2">No privacy zones yet: friends' Headwinds, your live links and your shared links get your whole tracks.</p>
+  {% endfor %}
+  {% if privacy.zones|length < privacy.max %}
+  <form method="POST" action="{{ url_for('settings.add_privacy_zone') }}" class="privacy-add" data-busy>
+    <p class="hint m-0" style="flex-basis:100%;">Click the map where the new zone goes, or paste its latitude and longitude.
+      {% if privacy.suggest %}Or pick one of the places your activities most often start from, outside any zone:{% endif %}</p>
+    {% if privacy.suggest %}<div style="display:flex; gap:0.4rem; flex-wrap:wrap; flex-basis:100%;">
+      {% for p in privacy.suggest %}<button type="button" class="btn btn-secondary btn-sm" data-click="pickZonePlace({{ p.lat }}, {{ p.lng }})">Start place {{ loop.index }}: {{ '{:,}'.format(p.count) }} activities</button>{% endfor %}
+    </div>{% endif %}
+    <input type="text" name="name" value="{{ 'Home' if not privacy.zones else '' }}" maxlength="40" required placeholder="Name" aria-label="Name" style="flex:1 1 8rem; width:auto;">
+    <input type="text" name="place" id="zonePlace" required placeholder="51.5072, -0.1276" aria-label="Latitude, longitude" autocomplete="off"
+           data-input="placeTyped(this.value)" style="flex:2 1 12rem; width:auto;">
+    <select name="radius" id="zoneRadius" aria-label="At least this far all round" data-change="radiusChanged(this.value)" style="width:auto;">
+      {% for r in privacy.radii %}<option value="{{ r.m }}" {{ 'selected' if r.m == privacy.default }}>{{ r.label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-primary btn-sm">Add zone</button>
+  </form>
+  {% endif %}
+</div>
+<script type="application/json" id="privacyData">{{ {'zones': privacy.zones, 'suggest': privacy.suggest} | tojson }}</script>
+{% endif %}
+
+<!-- Private segments (services/segment_sources.starts_private): whether new ones start private; each segment's page has the switch -->
+{% if feature('segments') and feature('friends') %}
+<form method="POST" action="{{ url_for('settings.save_segment_privacy') }}" class="card" id="segment-privacy">
+  <div class="card-title">Private segments</div>
+  <p class="hint m-0 mb-3">Your segments go to the friends you share segments with, unless one starts or ends in a privacy zone. A private one
+    goes to nobody. Each segment's own page has the switch too.</p>
+  <label class="check m-0 mb-3"><input type="checkbox" name="newSegmentsPrivate" value="1"
+    {{ 'checked' if s and s.newSegmentsPrivate }}> New segments start private: the ones you make, import from Strava or a file, or add from a friend</label>
+  <button type="submit" class="btn btn-primary">Save</button>
+</form>
+{% endif %}
+
+<!-- Shared links (services/share_links.py): made with Share on a route's or an activity's page; listed and switched off here -->
+<div class="card" id="shared-links">
+  <div class="card-title">Shared links</div>
+  <p class="hint m-0 mb-3">Links made with <strong>Share</strong> on a route's or an activity's page. Anyone with one sees the line on a map, its
+    distance, climb and heights, and nothing else. Your privacy zones are cut out.</p>
+  {% if shared_links %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Link</th><th class="wide-only">Made</th><th>Works until</th><th></th></tr></thead>
+      <tbody>
+      {% for l in shared_links %}
+        <tr>
+          <td>{% if l.url %}<a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.name }}</a>{% else %}{{ l.name }}{% endif %}
+            <div class="hint">{{ 'Route' if l.kind == 'route' else 'Activity' }}{% if l.state == 'gone' %}, deleted{% else %}:
+              <a href="{{ url_for('saved_routes.route', route_id=l.targetId) if l.kind == 'route' else url_for('activities.detail', rid=l.targetId) }}">{{ l.title or 'open' }}</a>{% endif %}</div></td>
+          <td class="wide-only">{{ l.created | fmt_when }}</td>
+          <td>{% if l.state == 'off' %}Switched off {{ l.ended | fmt_when }}{% elif l.state == 'expired' %}Ended {{ l.expires | fmt_when }}{% elif l.state == 'gone' %}Doesn't open{% elif l.expires %}{{ l.expires | fmt_when }}{% else %}You switch it off{% endif %}</td>
+          <td class="num">{% if l.state in ('on', 'gone') %}<form method="POST" action="{{ url_for('share_links.switch_off', link_id=l.id) }}" class="m-0"
+              data-confirm="Switch off the link {{ l.name }}? Anyone who opens it will see that it has ended. This cannot be undone."><button class="btn btn-danger-quiet btn-sm">Switch off</button></form>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="hint m-0">None yet.</p>{% endif %}
+</div>
+
+<!-- Contacts (services/contacts.py): who each live tracking link is emailed to as it starts, and who gets a safety alert (Live tracking's,
+     so it goes with it) -->
+<!-- Live tracking links (services/live_share.py) the phones and Watches have started: Stop is for one sent by mistake -->
+{% if feature('live') %}
+<div class="card" id="liveLinks">
+  <div class="card-title">Live tracking links</div>
+  {% if not shares %}<p class="text-md" style="color:var(--text-muted);">None lately. A link is started from the phone or the Watch while recording.</p>
+  {% else %}<p class="text-md m-0 mb-2" style="color:var(--text-muted);">Running and recent links. A link works until it's stopped, or until {{ 'an hour' if after_end_min == 60 else after_end_min ~ ' minutes' }} after the activity ends; stop one here if it went to the wrong person.</p>{% endif %}
+  {% for s in shares %}
+  <div class="ph-row"><div>{{ s.icon }} {{ s.sport }}{% if s.rider %} · {{ s.rider }}{% endif %}{% if s.route %} · following a route{% endif %}
+    {% if s.state == 'running' %}<span class="ph-live">running</span>{% endif %}
+    <small>started {{ s.started | fmt_when }}{% if s.device %} from {{ s.device }}{% endif %}
+      {% if s.state == 'finished' %}· finished {{ s.ended | fmt_when }}, works until {{ s.until | fmt_when }}{% elif s.state == 'stopped' %}· stopped {{ s.ended | fmt_when }}{% elif s.state == 'expired' %}· ended{% endif %}
+      {% if s.sent %}· emailed to {{ s.sent | join(', ') }}{% endif %}
+      {% if s.alerts %}· safety alert{{ 's' if s.alerts > 1 }} sent, the last {{ s.alerted | fmt_when }}{% if s.alerted_to %} to {{ s.alerted_to | join(', ') }}{% endif %}{% endif %}
+      {% if s.url %}· <a href="{{ s.url }}" target="_blank" rel="noopener">open</a>{% endif %}</small></div>
+    {% if s.working %}<button class="btn btn-danger-quiet btn-sm" data-click="stopLive({{ s.id }})">Stop</button>{% endif %}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if feature('live') %}
+<div class="card" id="contacts">
+  <div class="card-title">Contacts and safety alerts</div>
+  <p class="hint m-0 mb-3">People to email each live tracking link to as it starts. The app's Settings has the same list.</p>
+  <details class="more-about">
+    <summary>When a safety alert is sent</summary>
+  <p class="hint">A <b>safety alert</b> goes to the contacts ticked for it when you've stopped moving for the
+    time below with a link running, away from home: not in a privacy zone, nor near where you started. It has the link, so they can see
+    where you stopped, and a second email follows when you move on or finish. One stop sends one alert. Pausing the recording, or losing
+    signal, sends none.</p>
+  </details>
+  <form method="POST" action="{{ url_for('settings.save_safety_after') }}" class="m-0 mb-3" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <label for="safetyAfter" class="m-0">Send a safety alert after stopping for</label>
+    <select id="safetyAfter" name="minutes" data-autosubmit style="width:auto;">
+      {% for m in safety_choices %}<option value="{{ m }}" {% if m == safety_after %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
+    </select>
+  </form>
+  {% if email_problem %}<p class="hint m-0 mb-3" style="color:var(--warning);">{{ email_problem }} Nothing is sent until then.</p>{% endif %}
+  {% for c in contacts %}
+  <form method="POST" action="{{ url_for('settings.save_contact', contact_id=c.id) }}" class="m-0 mb-2" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <input type="text" name="name" value="{{ c.name }}" maxlength="60" required aria-label="Name" style="flex:1 1 9rem; width:auto;">
+    <input type="email" name="email" value="{{ c.email }}" required aria-label="Email address" style="flex:2 1 14rem; width:auto;">
+    <label class="check m-0"><input type="checkbox" name="liveLinks" value="1" {{ 'checked' if c.live_links }}> Send my live links</label>
+    <label class="check m-0"><input type="checkbox" name="safetyAlerts" value="1" {{ 'checked' if c.safety_alerts }}> Safety alerts</label>
+    <button class="btn btn-secondary btn-sm">Save</button>
+    <button class="btn btn-danger-quiet btn-sm" formaction="{{ url_for('settings.delete_contact', contact_id=c.id) }}" formnovalidate>Remove</button>
+  </form>
+  {% else %}
+  <p class="hint m-0 mb-2">No contacts yet.</p>
+  {% endfor %}
+  {% if contacts|length < max_contacts %}
+  <form method="POST" action="{{ url_for('settings.add_contact') }}" class="mt-3" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; padding-top:0.75rem; border-top:1px solid var(--border);">
+    <input type="text" name="name" maxlength="60" required placeholder="Name" aria-label="Name" style="flex:1 1 9rem; width:auto;">
+    <input type="email" name="email" required placeholder="name@example.com" aria-label="Email address" style="flex:2 1 14rem; width:auto;">
+    <label class="check m-0"><input type="checkbox" name="liveLinks" value="1" checked> Send my live links</label>
+    <label class="check m-0"><input type="checkbox" name="safetyAlerts" value="1"> Safety alerts</label>
+    <button class="btn btn-primary btn-sm">Add contact</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block page_scripts %}
+{% if privacy %}<script src="{{ url_for('static', filename='js/privacy_zones.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/phones.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends 'settings/_page.html' %}
+
+{% block cards %}
+<!-- Units, appearance, this week and month, time zone (routes/settings.save_display) -->
+<form method="POST" action="{{ url_for('settings.save_display') }}" class="card" id="display">
+  <fieldset id="units">
+    <legend>Units</legend>
+    <div class="checks">
+      <label class="check">
+        <input type="radio" name="units" value="imperial" {% if not s or s.units == 'imperial' %}checked{% endif %}>
+        Imperial (mi, mph, ft)
+      </label>
+      <label class="check">
+        <input type="radio" name="units" value="metric" {% if s and s.units == 'metric' %}checked{% endif %}>
+        Metric (km, km/h, m)
+      </label>
+    </div>
+  </fieldset>
+  <fieldset id="temperature">
+    <legend>Temperature</legend>
+    <div class="checks">
+      {% for value, label in [('C', '°C'), ('F', '°F')] %}
+      <label class="check"><input type="radio" name="tempUnit" value="{{ value }}" {% if (s.tempUnit if s and s.tempUnit else 'C') == value %}checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="hint m-0 mt-1">For the weather. Its wind follows the units above.</p>
+  </fieldset>
+  <fieldset id="appearance">
+    <legend>Appearance</legend>
+    <div class="checks">
+      {% for value, label in [('auto', 'Auto'), ('light', 'Light'), ('dark', 'Dark')] %}
+      <label class="check">
+        <input type="radio" name="appearance" value="{{ value }}" {% if appearance == value %}checked{% endif %}
+               data-change="previewAppearance(this.value)">
+        {{ label }}
+      </label>
+      {% endfor %}
+    </div>
+    <p class="hint m-0 mt-1">Auto follows each device. Light and Dark apply on every device.</p>
+  </fieldset>
+  <fieldset id="periods">
+    <legend>Count this week and this month as</legend>
+    <div class="checks">
+      <label class="check"><input type="radio" name="periodMode" value="rolling" {% if period_prefs.mode == 'rolling' %}checked{% endif %}> Past 7 and 28 days</label>
+      <label class="check"><input type="radio" name="periodMode" value="calendar" {% if period_prefs.mode == 'calendar' %}checked{% endif %}> Calendar weeks and months</label>
+    </div>
+    <p class="hint m-0 mt-1">Used by the dashboard, goals, the phone app and Home Assistant. Years are calendar years either way.</p>
+    <div class="form-group mt-2">
+      <label for="weekStart">Week starts on</label>
+      <select name="weekStart" id="weekStart" style="max-width:12rem;">
+        {% for name in week_days %}<option value="{{ loop.index0 }}" {% if period_prefs.week_start == loop.index0 %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <p class="hint">For calendar weeks, and always for the food diary's week.</p>
+    </div>
+  </fieldset>
+  <div class="form-group" id="time-zone">
+    <label for="timeZone">Time zone</label>
+    <select name="timeZone" id="timeZone" data-server-zone="{{ server_zone or '' }}" style="max-width:22rem;">
+      <option value="">The server's ({{ server_zone }})</option>
+      {% for z in zones %}<option value="{{ z }}" {% if s and s.timeZone == z %}selected{% endif %}>{{ z.replace('_', ' ') }}</option>{% endfor %}
+    </select>
+    <p class="hint">What "today" means for the food diary, goals and weekly stats.<span id="tzBrowser"></span></p>
+  </div>
+  <button type="submit" class="btn btn-primary mt-5">Save</button>
+</form>
+{% endblock %}

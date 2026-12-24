@@ -1,5 +1,5 @@
 """Answering what was checked on an activity, and undoing a change, from the web (services/checks): the activity page's To check card and its
-Changes card, and the same answer for many at once (the Import page, the activity lists' selection). The phone API answers the same way
+Changes card, and the same answer for many at once (To review, the activity lists' selection). The phone API answers the same way
 (routes/api_v1 answer_finding)."""
 from flask import Blueprint, abort, flash, redirect, request, session, url_for
 
@@ -19,7 +19,7 @@ def _not_a_friends():
 
 
 def _back(rid, anchor):
-    """Back where the answer was given: a `back` path on this server (the Import page's list), else the activity's page at `anchor`."""
+    """Back where the answer was given: a `back` path on this server (To review's list), else the activity's page at `anchor`."""
     back = request.form.get('back') or ''
     if back.startswith('/') and not back.startswith('//') and '\\' not in back:
         return redirect(back)

@@ -62,12 +62,12 @@ A word that can go on a phone goes in `<span class="wide-only">`: `‹<span clas
 
 ## Page sections
 
-A long page of cards (Settings, Import, Tasks, Goals) groups them under headings, with a row of links to each at the top:
+A long page of cards (To review) groups them under headings, with a row of links to each at the top:
 
 ```html
 <nav class="page-toc" aria-label="Sections of this page">
-  <a class="btn btn-secondary btn-sm" href="#you">You</a>
-  <a class="btn btn-secondary btn-sm" href="#review">To review<span class="count">12</span></a>
+  <a class="btn btn-secondary btn-sm" href="#changes">Changes</a>
+  <a class="btn btn-secondary btn-sm" href="#to-check">To check<span class="count">12</span></a>
 </nav>
 <section class="page-section" id="you">
   <h2 class="section-head">You</h2>
@@ -78,7 +78,16 @@ A long page of cards (Settings, Import, Tasks, Goals) groups them under headings
 
 - `.page-section` spaces its cards itself: don't give them margins.
 - `.section-grid` puts short cards side by side, as many as fit.
-- A card that a route redirects to keeps its own `id` (`/settings#garmin`), so moving it to another section doesn't break the link.
+
+## Settings pages
+
+A page of settings is `templates/settings/<slug>.html`, extending `settings/_page.html` (the page list, the search box, the line on what the page is for) with its cards in `{% block cards %}`. `services/settings_pages.py` is the one list of the pages and of every setting: the front page, the page list, the search and the old `/settings#garmin` links all read it.
+
+- **To add a setting:** put it on the page it's about, in a card with an `id`, and add a `Setting` with the words someone might type for it. `tests/test_settings_pages.py` fails when either half is missing.
+- **Each card is its own form and saves only its own fields,** to its own route, which goes back to the card with `_back('card')`. Never post another card's values.
+- **Link to a card with `settings_path('garmin')`** in a template and `settings_pages.path('garmin')` in Python, never a typed address, so it can move.
+- **One or two lines say what a card does.** Longer explanation, and the options few people need, go in `<details class="more-about">`. What leaves the server, and who gets it, stays in view.
+- A setting that belongs to one page's work (the calorie goals, the step source) lives on that page, with a `Setting` whose `url` is that page's address so the search finds it.
 
 ## Text
 
@@ -193,12 +202,12 @@ Every kind of check on an activity (`services/checks`, `docs/CHECKS-PLAN.md`) me
 - **The activity page's Changes card** (`templates/_changes.html`), further down: what was changed and what was answered, newest first, the figures before and after in the athlete's units, and **Undo** on the change that can be undone. Its words (`templates/_change_figures.html`) are the phone API's `changes` too: a new column gets its label and format there, once.
 - **The order is the kinds' `SHOWN`, not their re-run order** (`checks.shown`): "looks wrong" first, as it keeps activities out of the analytics, on the dashboard and the activity page. Its reasons come before its own part (`_check_looks_wrong.html`); the others' words come after theirs. **Delete** is `btn-danger-quiet`, never the suggested one.
 - **The notices bar and the dashboard's list** (above, **Notices**): one line for each kind with something waiting, each linking to the list filtered to it (`check=<kind>`). A kind's shortcut goes under its line, on the dashboard only ("looks wrong"'s **Delete the blips**). A filter's old name (`uplift=maybe`, `climb=check`) redirects to it (`activity_filters.OLD_ARGS`).
-- **The Import page's To check card** (`#to-check`, in **To review**) has the same lines, without the shortcuts. Another page that finds something to ask (the Garmin **Activity types** page, the Gear page) says how many and links to the list filtered to its kind, with a `why=` where it is one source of several (`check=sport&why=garmin`), never a review form of its own. A kind that needs a feature (`merged_gear` needs Gear) has `enabled(rider_id)`, and asks nothing while it's off.
+- **To review's To check card** (`#to-check`) has the same lines, without the shortcuts. Another page that finds something to ask (the Garmin **Activity types** page, the Gear page) says how many and links to the list filtered to its kind, with a `why=` where it is one source of several (`check=sport&why=garmin`), never a review form of its own. A kind that needs a feature (`merged_gear` needs Gear) has `enabled(rider_id)`, and asks nothing while it's off.
 - **A question with several sources** (the sport: its pace, Garmin's type, the other recording) gives one **Use <sport>** when they agree and a button each when they don't, each with its source's id (`garmin`, `other`, `pace`), so an answer says which it took; the words say what each source says, copies that say the same thing in one sentence, then what the change would do ("Changed to Swim, it would count …", in the conditional: nothing has changed yet). A change by hand settles it and goes into the Changes card as one the athlete made.
 - **A list filtered to one kind** (`check=<kind>`) has that kind's answers in the selection bar (its `MANY`, `ActivityFilters.answers`), posted to `routes/checks.answer_many` with the ids picked; each is answered on its own and the flash says how many were left as they were. More than 10 go to the worker (`services/bulk_jobs.py`), and the pill at the top of every page says the same when it's done; a new change to many activities goes through `bulk_jobs.submit` too. A choice inside a kind goes beside the To check choice only while it's picked ("looks wrong"'s **Why**, the sport's **Says who**, both `why=`, from `ActivityFilters.WHY`). A row that looks wrong says why under its figures (`.act-flag`), on every list.
 - **Where a finding is on the track**: a kind's own part picks out a stretch or a reading with a `span-pick` button (`aria-pressed="false"`) calling `showSpan(i0, i1, this)` with indices in the streams, `showClimb(t0, t1, this)` by seconds or `showStretch(d0, d1, this)` by metres, which draws it on the map and shades it on the charts; offered only while the map's points are the streams' (`coords_from_stream`). The words say where too ("at 4.2 km, 23:20 in"), and the value itself, as the charts are thinned and may not draw the reading. "Looks wrong"'s top speed and heart rate do this (`#spikeSpots`, `sanity.spikes`), each button with the text's own words for its place. The apps do the same from the API's `show` (`services/phone_checks._spans`): a kind that gains places on the web gets them there too.
 - **An answer with an input** (the uplift day's lifts, "looks wrong"'s date) puts its fields in the kind's own part, outside the answer's form, tied to it with `form="answer-<kind>-<answer>"`: each answer's form has that id. A field that can be sent with nothing ticked adds an empty hidden one of the same name, so "none" isn't read as "not sent" (and the default). `routes/checks.answer` passes one value as a string, several as a list. An input it can't use (a date that can't be right either) comes back as a flash error on the page, not an error page. The phone API lists an answer whose input has no default only for an app that asks with `?inputs=1`.
-- **A fix made without asking** (`ASK = False`: the sensor's distance, the top speed, Strava's climb, the moving time, Zwift's sport; `services/checks/auto.py`) never appears in the To check card or count. It is a row with status `auto` and an entry in the Changes card, **Done automatically**, whose **Undo** keeps what was recorded (the row becomes `kept`, so nothing puts it right again) and flashes the kind's `DONE['undo']`. The list finds them under **More filters → To check → Fixed without asking** (`check=auto`), with **Which fix** (`why=<kind>`) beside it. A start-up repair or a one-off pass that made any writes one **Tasks** page line, **Fixed without asking**, saying how many of each, with **See them** linking to `check=auto` (the row's `link`), never a line of its own per fix.
+- **A fix made without asking** (`ASK = False`: the sensor's distance, the top speed, Strava's climb, the moving time, Zwift's sport; `services/checks/auto.py`) never appears in the To check card or count. It is a row with status `auto` and an entry in the Changes card, **Done automatically**, whose **Undo** keeps what was recorded (the row becomes `kept`, so nothing puts it right again) and flashes the kind's `DONE['undo']`. The list finds them under **More filters → To check → Fixed without asking** (`check=auto`), with **Which fix** (`why=<kind>`) beside it. A start-up repair or a one-off pass that made any writes one line in **Settings → Status and logs**, **Fixed without asking**, saying how many of each, with **See them** linking to `check=auto` (the row's `link`), never a line of its own per fix.
 - **A crop** (`services/crop.py`, `templates/crop.html`) isn't a check, but its entry in the Changes card is like one's (kind `crop`). While it stands, a fix made before it can't be undone: the card says to undo the crop first, and a finding whose only answer is its undo isn't shown.
 - **What a kind shows once answered stays where it was**: the uplift day's runs and lifts further down (`_uplift.html`), the climb chart's "(from the map)". The page hides that card's own question while the To check card asks it (`uplift.waiting`).
 

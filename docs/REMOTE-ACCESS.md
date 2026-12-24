@@ -85,7 +85,7 @@ Things to know:
 - **Sign-in throttling still sees each visitor's own address.** `cloudflared` connects to Headwind from a private Docker address, which Headwind trusts by default, and passes the visitor's address in `X-Forwarded-For`. Leave `TRUSTED_PROXIES` unset.
 - **Uploads through Cloudflare are limited to 100 MB** on the free plan, and a Strava export zip is often bigger. To import one, open the port on your home network for a while: add `ports: ["5001:5001"]` to the `headwind` service, put `SESSION_COOKIE_SECURE=false` in `.env` (or the login cookie won't be sent over plain HTTP), run `docker compose up -d`, and import at `http://<server-ip>:5001`. Then undo both changes and run `docker compose up -d` again.
 - **Cloudflare Access** (Zero Trust's sign-in page) can add a second login in front of Headwind, but the phone app and friends' sync can't get past it. If you turn it on, those stop working.
-- To pair the phone app, set **Settings → Outside address** to the `https://` address, because the pairing QR code is built from it. If the address changes later, the iPhone app offers to move to the new one the next time it opens.
+- To pair the phone app, set **Settings → Address and login** to the `https://` address, because the pairing QR code is built from it. If the address changes later, the iPhone app offers to move to the new one the next time it opens.
 
 ## Other reverse proxies
 
