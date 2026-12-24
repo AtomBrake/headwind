@@ -3,6 +3,8 @@ import SwiftUI
 
 /// A meal or a drink from photos, a description, or both: the AI's estimate, checked before it's logged (the Nutrition page's Photo and Describe).
 struct MealPhotoView: View {
+    /// The day it's logged on.
+    var day: String
     var done: () -> Void
     @Environment(FoodDiary.self) private var diary
     @Environment(Session.self) private var session
@@ -21,7 +23,8 @@ struct MealPhotoView: View {
 
     private enum Step { case pick, busy, review }
 
-    init(meal: String, done: @escaping () -> Void) {
+    init(meal: String, day: String, done: @escaping () -> Void) {
+        self.day = day
         self.done = done
         _meal = State(initialValue: meal)
     }
@@ -240,7 +243,7 @@ struct MealPhotoView: View {
     private func log() {
         guard let review else { return }
         if review.needsName { nameless = true; return }
-        diary.log(review, for: meal)
+        diary.log(review, for: meal, on: day)
         draft.clear()
         done()
     }

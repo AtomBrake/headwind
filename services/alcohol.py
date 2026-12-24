@@ -9,6 +9,13 @@ METRICS = [('restingHR', 'Resting heart rate (next morning)', 'bpm', 0, False),
            ('hrv', 'Heart-rate variability (next morning)', 'ms', 0, True),
            ('sleepHours', 'Sleep that night', 'h', 1, True)]      # (column, label, unit, decimals, higher is better)
 
+KCAL_PER_UNIT = 55.2        # of the alcohol alone: 8 g at about 7 kcal/g
+# Drink's presets, as the Nutrition page and the apps (GET /api/v1/today's drinks) offer them: name, ml, strength in % ABV
+DRINKS = [{'name': n, 'ml': ml, 'abv': abv} for n, ml, abv in (
+    ('Pint of lager', 568, 4.5), ('Pint of bitter / ale', 568, 4.2), ('Pint of cider', 568, 4.5), ('Half pint', 284, 4.5),
+    ('Bottle of beer', 330, 5), ('Can of beer', 440, 4.5), ('Small wine (125 ml)', 125, 13), ('Medium wine (175 ml)', 175, 13),
+    ('Large wine (250 ml)', 250, 13), ('Glass of prosecco', 125, 11), ('Single spirit (25 ml)', 25, 40), ('Double spirit (50 ml)', 50, 40))]
+
 
 def recovery_comparison(db, rider_id):
     """None if there is nothing logged yet, else {'drink_days', 'dry_days', 'rows': [{label, unit, drink, dry, diff, better_when_higher, n_drink, n_dry}], 'enough'}."""

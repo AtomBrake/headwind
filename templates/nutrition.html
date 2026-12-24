@@ -1151,5 +1151,6 @@
   </div>
 </div>
 
+<script type="application/json" id="drinksData">{{ {'drinks': drinks, 'kcalPerUnit': kcal_per_unit} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/nutrition.js') }}" data-max-meal-photos="{{ max_meal_photos }}"></script>
 {% endblock %}

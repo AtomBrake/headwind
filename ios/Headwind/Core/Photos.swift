@@ -147,11 +147,13 @@ struct AuthedImage: View {
         let relative = path.hasPrefix("/api/v1/") ? String(path.dropFirst("/api/v1/".count)) : path
         do throws(AppError) {
             let data = try await session.call { client async throws(AppError) in try await client.data(relative, query: query) }
-            guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; return }
+            guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; onLoad(false); return }
             ImageCache.shared.setObject(loaded, forKey: key as NSString)
             image = loaded
+            onLoad(true)
         } catch {
             failed = true
+            if !Task.isCancelled { onLoad(false) }              // scrolled away isn't a picture that can't be had
         }
     }
 
