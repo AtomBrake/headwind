@@ -61,6 +61,7 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
     (tmp_path / garmin.TOKEN_FILE).write_text('{}', encoding='utf-8')
     _sql(app, "UPDATE Settings SET garminEmail='e', garminFailCount=5, garminGear=1 WHERE id=1")
     _sql(app, "INSERT INTO StravaBike (riderId, name) VALUES (1, 'Allez')")
+    _sql(app, "INSERT INTO StravaExportRead (riderId, readAt, advised, dismissed) VALUES (1, '2026-01-01', -1, -1)")
     _sql(app, "INSERT INTO GarminGearItem (uuid, riderId, name, kind) VALUES ('a', 1, 'Tarmac', 'bike')")
     _sql(app, "INSERT INTO GarminGearUse (activityId, uuid, seenAt) VALUES ('garmin_1', 'a', 'x')")
     monkeypatch.setattr('version.__version__', '1.0.0-beta.5')
@@ -74,7 +75,8 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
                                'newer': True, 'detail': None, 'error': None})
 
 
-EVERY = ['garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'gear', 'strava_gear', 'garmin_gear', 'leftover', 'update', 'startup']
+EVERY = ['garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'gear', 'strava_gear', 'garmin_gear', 'leftover', 'import_again',
+         'update', 'startup']
 READ = ('ActivityCheck', 'NoticeDismissed', 'FROM News', 'ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ', 'GearDue', 'FROM Part', 'StravaBike', 'GarminGearItem')
 
 
@@ -203,6 +205,20 @@ def test_gear_to_match(client, app, statements):  # noqa: F811
         features.save(database.get_db(), 1, ['gear'])
         database.get_db().commit()
     assert _bar(client) == [] and _list(client) == []
+
+
+def test_the_strava_export_to_import_again(client, app, monkeypatch):  # noqa: F811
+    from services import strava_export
+    _sql(app, "INSERT INTO StravaExportRead (riderId, readAt, advised, dismissed) VALUES (1, '2026-01-01', -1, -1)")
+    assert _bar(client) == ['import_again']
+    assert 'Your Strava export is worth importing again.' in _text(client) and '#advice-1"' in client.get('/settings/').get_data(as_text=True)
+    assert _bar(client, '/import') == []                                           # its card is there
+    _not_now(client, 'import_again', len(strava_export.REIMPORT_ADVISED) + 1)      # what the button sends
+    assert _bar(client) == [] and _list(client) == [('import_again', True)]
+    monkeypatch.setattr(strava_export, 'REIMPORT_ADVISED', strava_export.REIMPORT_ADVISED + [('9.9', 'More from it')])
+    assert _bar(client) == ['import_again']                                        # another release advises it, though the count is 1 still
+    client.post('/import/strava-export/1/not-now')
+    assert _bar(client) == [] and _list(client) == []                              # put off on the Import page: settled
 
 
 def test_nothing_waiting_is_no_bar_and_the_bar_never_refreshes(client, app, monkeypatch):  # noqa: F811
