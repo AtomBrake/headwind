@@ -117,7 +117,7 @@ private struct LockScreenView: View {
                 SharingBadge(sharing: state.sharing)
             }
             if state.sharing {
-                Text("Your live link is on: whoever has it sees where you are.")
+                Text("Your live link is on. Each person with it sees where you are.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

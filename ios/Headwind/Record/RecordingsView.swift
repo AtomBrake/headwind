@@ -14,7 +14,7 @@ struct RecordingsView: View {
         List {
             if store.rides.isEmpty {
                 ContentUnavailableView("No recordings yet", systemImage: "figure.mixed.cardio",
-                                       description: Text("Rides, runs, swims and sessions you record on this iPhone or your Apple Watch appear here."))
+                                       description: Text("This page shows the rides, runs, swims and sessions that you record on this iPhone or your Apple Watch."))
             }
             ForEach(store.rides) { ride in
                 VStack(alignment: .leading, spacing: 6) {
@@ -77,12 +77,12 @@ struct RecordingsView: View {
                     }
                     if !here, ride.status != .uploaded, ride.status != .uploading, let host = session.pairing?.server.host() {
                         Button { Task { await store.send(ride, toCurrentServerUsing: session) } } label: {
-                            Label("Upload to \(host) instead", systemImage: "arrow.up.circle")
+                            Label("Upload to \(host)", systemImage: "arrow.up.circle")
                         }
                     }
                     if ride.status == .rejected, here {
                         Button { Task { await store.retry(ride, using: session) } } label: {
-                            Label("Try uploading again", systemImage: "arrow.clockwise")
+                            Label("Try the upload again", systemImage: "arrow.clockwise")
                         }
                     }
                     Button { photosFor = ride } label: {
@@ -104,7 +104,7 @@ struct RecordingsView: View {
         }
         .refreshable { await store.uploadPending(using: session) }
         .sheet(item: $photosFor) { ride in PendingPhotosView(rideID: ride.id) }
-        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }),
+        .alert("There was an error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }),
                presenting: error) { _ in
             Button("OK", role: .cancel) {}
         } message: { error in

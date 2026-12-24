@@ -581,14 +581,14 @@ struct LateRouteTests {
 
     @Test func theLastLookSaysHowManyGotTheirRoute() {
         #expect(WorkoutCheck(sources: ["Strava": 3], sent: 1, already: 1, routes: 1).summary
-                == "Strava 3: 1 sent, 1 given a route that came later, 1 already on the server")
+                == "Strava 3: 1 sent, 1 got a route that came later, 1 already on the server")
     }
 }
 
 struct WorkoutCheckTests {
     @Test func saysWhatCameFromWhere() {
         let check = WorkoutCheck(full: false, own: 4, sources: ["Strava": 3, "Peloton": 1], sent: 2, unsupported: 1, tooShort: 1)
-        #expect(check.summary == "Strava 3, Peloton 1: 2 sent, 1 of a sport Headwind doesn't have, 1 under a minute")
+        #expect(check.summary == "Strava 3, Peloton 1: 2 sent, 1 of a sport that Headwind does not have, 1 shorter than one minute")
         #expect(check.warning(backfillDays: 90) == nil)
     }
 
@@ -606,8 +606,8 @@ struct WorkoutCheckTests {
 
     @Test func aRefusalWarns() {
         let check = WorkoutCheck(sources: ["Strava": 1], refused: 1, refusal: "Unreadable GPX")
-        #expect(check.summary == "Strava 1: 1 refused by the server")
-        #expect(check.warning(backfillDays: 90) == "Your server refused 1 workout from Apple Health: Unreadable GPX")
+        #expect(check.summary == "Strava 1: 1 not accepted by the server")
+        #expect(check.warning(backfillDays: 90) == "Your server did not accept 1 workout from Apple Health: Unreadable GPX")
     }
 }
 

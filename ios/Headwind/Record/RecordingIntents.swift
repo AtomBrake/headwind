@@ -42,7 +42,7 @@ enum RecordingSport: String, AppEnum, CaseIterable {
 
 struct StartRecordingIntent: AppIntent {
     static let title: LocalizedStringResource = "Start Recording"
-    static let description = IntentDescription("Opens Headwind and starts recording the sport you choose. If one is already being recorded, it goes on.")
+    static let description = IntentDescription("Opens Headwind and starts a recording of the sport that you select. If there is already a recording, it continues.")
     /// Recording needs the app on screen: iOS gives it the location only then, and it goes on with the screen locked.
     static let openAppWhenRun = true
 
@@ -66,11 +66,11 @@ struct StartRecordingIntent: AppIntent {
             try await Task.sleep(for: .milliseconds(100))
         }
         guard UIApplication.shared.applicationState != .background else {
-            throw AppError.validationError(message: "Open Headwind to start recording.")
+            throw AppError.validationError(message: "Open Headwind to start a recording.")
         }
         switch try starter.start(sport.sport) {
         case .started(let sport): return .result(dialog: "Recording: \(sport.title).")
-        case .alreadyRecording(let sport): return .result(dialog: "Already recording: \(sport.title). Finish it in Headwind first.")
+        case .alreadyRecording(let sport): return .result(dialog: "Already recording: \(sport.title). First finish it in Headwind.")
         }
     }
 }

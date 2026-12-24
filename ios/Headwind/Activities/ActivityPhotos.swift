@@ -136,9 +136,9 @@ struct PhotosCard: View {
         .confirmationDialog(deleteTitle, isPresented: confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { deleteConfirmed() }
         } message: {
-            Text(toDelete.count == 1 ? "It's removed from the server for good." : "They're removed from the server for good.")
+            Text(toDelete.count == 1 ? "This removes it from the server. You cannot undo this." : "This removes them from the server. You cannot undo this.")
         }
-        .alert("Something went wrong", isPresented: showingError, presenting: error) { _ in
+        .alert("There was an error", isPresented: showingError, presenting: error) { _ in
             Button("OK", role: .cancel) {}
         } message: { e in
             Text(e.localizedDescription)
@@ -198,7 +198,7 @@ struct PhotosCard: View {
 
     @ViewBuilder
     private var selectBar: some View {
-        Text("Tap \(ActivityDetail.Photo.nouns(photos)) to select them. Hold one and drag it to move it; the first is the cover.")
+        Text("Tap \(ActivityDetail.Photo.nouns(photos)) to select them. To move one, hold it and drag it. The first one is the cover.")
             .font(.caption)
             .foregroundStyle(.secondary)
         HStack {
@@ -306,7 +306,7 @@ struct PhotosCard: View {
 
     private func add(_ image: UIImage) {
         guard let jpeg = PhotoPrep.jpeg(from: image, metadata: PhotoPrep.taken()) else {
-            error = .validationError(message: "That picture couldn't be read.")
+            error = .validationError(message: "Headwind could not read that picture.")
             return
         }
         uploads.append(PhotoUpload(jpeg: jpeg, preview: UIImage(data: jpeg), state: .waiting, clientID: UUID().uuidString))
@@ -320,7 +320,7 @@ struct PhotosCard: View {
         guard let i = uploads.firstIndex(where: { $0.id == id }) else { return }    // removed meanwhile
         uploads[i].jpeg = jpeg
         uploads[i].preview = jpeg.flatMap { UIImage(data: $0) }
-        uploads[i].state = jpeg == nil ? .failed("That picture couldn't be read.") : .waiting
+        uploads[i].state = jpeg == nil ? .failed("Headwind could not read that picture.") : .waiting
         await pump()
     }
 
@@ -501,7 +501,7 @@ struct PlacePhotoSheet: View {
                 }
                 if photo.coordinate != nil {
                     ToolbarItem(placement: .bottomBar) {
-                        Button("Take it off the map", systemImage: "mappin.slash", role: .destructive) {
+                        Button("Remove it from the map", systemImage: "mappin.slash", role: .destructive) {
                             save(nil)
                             dismiss()
                         }
@@ -631,7 +631,7 @@ struct PhotoViewer: View {
             .confirmationDialog("Delete this \(photo.noun)?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { delete?(photo) }
             } message: {
-                Text("It's removed from the server for good.")
+                Text("This removes it from the server. You cannot undo this.")
             }
         }
     }
@@ -649,7 +649,7 @@ private struct CaptionEditor: ViewModifier {
             Button("Save") { save(photo, String(text.prefix(200))) }
             Button("Cancel", role: .cancel) {}
         } message: { photo in
-            Text("Shown under the \(photo.noun). Leave it empty for none.")
+            Text("This shows below the \(photo.noun). For no caption, leave it empty.")
         }
     }
 }

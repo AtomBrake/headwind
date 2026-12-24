@@ -183,7 +183,7 @@ enum LiveRecipients {
         if !sending.isEmpty { parts.append("Emailing \(names(sending.map(\.name)))…") }
         if !failed.isEmpty {
             let why = failed.compactMap(\.error).first.map { ": \($0)" } ?? "."
-            parts.append("Couldn't send to \(names(failed.map(\.name)))\(why.hasSuffix(".") ? why : why + ".")")
+            parts.append("Could not send to \(names(failed.map(\.name)))\(why.hasSuffix(".") ? why : why + ".")")
         }
         return parts.joined(separator: " ")
     }

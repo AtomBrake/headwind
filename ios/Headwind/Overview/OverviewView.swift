@@ -25,7 +25,7 @@ struct OverviewView: View {
 
                         if overview.groups.isEmpty {
                             ContentUnavailableView("No activities yet", systemImage: "chart.bar",
-                                                   description: Text("Record one, or import your history on the web, and its totals show here."))
+                                                   description: Text("Record an activity, or import your history on the web. The totals then show here."))
                         }
                         CardColumns {
                             ForEach(overview.groups) { group in

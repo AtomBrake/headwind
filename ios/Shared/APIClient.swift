@@ -34,7 +34,7 @@ struct APIClient: Sendable {
         do {
             req.httpBody = try JSONEncoder().encode(body)
         } catch {
-            throw .validationError(message: "Couldn't encode the request: \(error.localizedDescription)")
+            throw .validationError(message: "The app could not make the request: \(error.localizedDescription)")
         }
         return req
     }

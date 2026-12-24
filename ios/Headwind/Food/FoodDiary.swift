@@ -375,7 +375,7 @@ final class FoodDiary {
             do throws(AppError) {
                 _ = try await transport(call)
             } catch {
-                problem = "Logged, but it couldn't be saved for next time."
+                problem = "Headwind logged it, but could not save it for the next time."
             }
         }
     }
@@ -488,7 +488,7 @@ final class FoodDiary {
                 case .refused:
                     ops.removeAll { $0.id == op.id || $0.target == .queued(op.id) }
                     keep()
-                    problem = "Couldn't \(op.what): \(error.localizedDescription)"
+                    problem = "Headwind could not \(op.what): \(error.localizedDescription)"
                 }
             }
         }
@@ -528,7 +528,7 @@ final class FoodDiary {
             do {
                 return FoodCall(method: "POST", path: "/nutrition/api/\(path)", body: try JSONEncoder().encode(body))
             } catch {
-                throw .validationError(message: "Couldn't encode the request: \(error.localizedDescription)")
+                throw .validationError(message: "The app could not make the request: \(error.localizedDescription)")
             }
         }
         func id(_ ref: EntryRef) -> Int { if case .server(let id) = ref { id } else { 0 } }     // send() has settled it

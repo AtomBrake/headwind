@@ -72,10 +72,10 @@ struct FoodCardView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(serving.needsBase
-                         ? "No weight recorded for this entry. Enter the weight of this portion once, then change it any time and the macros scale."
-                         : "Change the weight and the calories and macros scale to match.")
+                         ? "This entry has no weight. Enter the weight of this portion one time. After that, if you change the weight, the macros change with it."
+                         : "If you change the weight, the calories and macros change with it.")
                     if food.isDrink && food.abv == nil && food.nutrients.alcoholUnits == nil {
-                        Text("This looks like a drink. Check the strength on the bottle and Headwind counts the units (and remembers it for next time).")
+                        Text("This is probably a drink. Enter the strength from the bottle, and Headwind counts the units. Headwind keeps the strength for the next time.")
                     }
                 }
             }
@@ -174,17 +174,17 @@ struct FoodCardView: View {
         guard let typed else { return }
         var figures = Nutrients()
         for box in NutrientBox.all { figures[keyPath: box.key] = FoodNumber.parse(typed[box.label] ?? "") }
-        guard figures.calories != nil else { correcting = .failed("Calories are required."); return }
+        guard figures.calories != nil else { correcting = .failed("Enter the calories."); return }
         settleBase()
         guard let correction = serving.correction(to: figures) else {
-            correcting = .failed("Set a serving size in grams first so the values can be saved per 100g.")
+            correcting = .failed("First enter a serving size in grams. Headwind saves the values per 100g.")
             return
         }
         correcting = .saving
         do throws(AppError) {
             try await diary.save(correction)
         } catch {
-            correcting = .failed("Could not save — try again. \(error.localizedDescription)")
+            correcting = .failed("Headwind could not save it. Try again. \(error.localizedDescription)")
             return
         }
         serving.correct(to: figures)
@@ -369,7 +369,7 @@ struct ManualFoodView: View {
                 NumberRow(label: "Fat (g)", text: $fat, prompt: "optional", id: "manual-fat")
                 if !isIngredient { MealPicker(meal: $meal) }
             } footer: {
-                Text("Name and calories are required.")
+                Text("Enter a name and the calories.")
             }
         }
         .navigationTitle("Manual entry")

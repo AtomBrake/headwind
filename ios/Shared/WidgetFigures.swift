@@ -160,19 +160,19 @@ enum WidgetMessage: Equatable, Sendable {
         case .nutritionOff: "Nutrition is off"
         case .serverTooOld: "Server too old"
         case .locked: "Locked"
-        case .unreachable: "Can't reach Headwind"
+        case .unreachable: "No connection"
         }
     }
 
     var detail: String {
         switch self {
-        case .openApp: "Open the app once and your figures show here."
+        case .openApp: "Open the app one time. Your figures then show here."
         case .notPaired: "Open Headwind to pair this phone with your server."
-        case .revoked: "Your server no longer accepts this phone. Open Headwind to pair it again."
-        case .nutritionOff: "It's switched off in your server's Settings, under Features."
+        case .revoked: "Your server does not accept this phone now. Open Headwind to pair it again."
+        case .nutritionOff: "It is off in the Settings of your server, in Features."
         case .serverTooOld: "Update Headwind on your server."
-        case .locked: "Unlock your phone to see your figures."
-        case .unreachable: "Your figures show here once it answers."
+        case .locked: "To see your figures, unlock your phone."
+        case .unreachable: "Your figures show here when Headwind replies."
         }
     }
 

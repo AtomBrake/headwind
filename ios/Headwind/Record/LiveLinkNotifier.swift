@@ -27,8 +27,8 @@ final class LiveLinkNotifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = "Your live link is ready"
         let emailed = (link.recipients ?? []).filter { !$0.isFailed }.map(\.name)
         content.body = emailed.isEmpty
-            ? "Your Watch started a link for your \(what). Tap to send it. Anyone with the link can see where you are."
-            : "Your Watch started a link for your \(what), and Headwind is emailing it to \(LiveRecipients.names(emailed)). Tap to send it to anyone else."
+            ? "Your Watch started a link for your \(what). Tap to send it. Each person with the link can see where you are."
+            : "Your Watch started a link for your \(what), and Headwind sends it by email to \(LiveRecipients.names(emailed)). Tap to send it to other people."
         content.sound = .default
         content.userInfo = [Self.recordingKey: link.recording]
         let request = UNNotificationRequest(identifier: "live-link-\(link.recording)", content: content, trigger: nil)

@@ -27,15 +27,15 @@ enum AppError: LocalizedError {
         case .validationError(let message):
             return message
         case .notPaired:
-            return "This phone isn't paired with a Headwind server yet."
+            return "This phone is not paired with a Headwind server yet."
         case .unauthorised:
-            return "The server no longer accepts this phone's token. It may have been revoked on your Headwind, under Settings → Phones. Pair again."
+            return "The server does not accept the token of this phone now. Possibly it was revoked on your Headwind, in Settings → Phones. Pair again."
         case .serverError(let status, let message):
-            return message ?? "The server answered with an error (HTTP \(status))."
+            return message ?? "The server replied with an error (HTTP \(status))."
         case .unexpectedResponse:
-            return "The server's reply wasn't what Headwind sends. Check the address, and that nothing (a login page, a proxy) sits in front of /api/v1/."
+            return "The reply did not come from Headwind. Make sure that the address is correct, and that no login page or proxy blocks /api/v1/."
         case .storage(let error):
-            return "Couldn't save on this device: \(error.localizedDescription)"
+            return "Headwind could not save on this device: \(error.localizedDescription)"
         case .health(let error):
             return "Apple Health: \(error.localizedDescription)"
         }
@@ -61,17 +61,17 @@ enum AppError: LocalizedError {
 // Validation messages used in more than one place (and checked by the tests).
 extension AppError {
     static let notAPairingLink = AppError.validationError(
-        message: "That isn't a Headwind pairing code. On your server, open Settings → Phones and create a new pairing.")
+        message: "That is not a pairing code from Headwind. On your server, open Settings → Phones and create a new pairing.")
     static let missingServer = AppError.validationError(
         message: "Enter your Headwind address, e.g. https://bike.example.com.")
     static let insecureServer = AppError.validationError(
-        message: "Headwind only pairs over https://. Use the address you reach it on through your reverse proxy.")
+        message: "Headwind pairs only with https://. Use the address of your reverse proxy.")
     static let badToken = AppError.validationError(
-        message: "That token doesn't look right. Tokens start with hw_ and are shown once when you create a pairing.")
+        message: "That token is not correct. A token starts with hw_. Headwind shows it one time, when you create a pairing.")
     static let rideTooShort = AppError.validationError(
-        message: "Not enough GPS was recorded to save this ride. Wait for \"GPS ready\" before starting.")
+        message: "There is not enough GPS data to save this ride. Before you start, wait for \"GPS ready\".")
     static let serverTooOld = AppError.validationError(
         message: "This Headwind server is too old for this app. Update Headwind on the server to 0.7.47 or later, then try again.")
     static let sessionTooShort = AppError.validationError(
-        message: "Too short to save: Headwind keeps sessions of a minute or more.")
+        message: "This is too short to save. Headwind keeps sessions of one minute or more.")
 }

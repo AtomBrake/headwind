@@ -60,7 +60,7 @@ struct MyFoodForm: View {
                 } header: {
                     Text("Values per 100g").textCase(nil)
                 } footer: {
-                    Text("Name and calories (per 100g) are required.")
+                    Text("Enter a name and the calories (per 100g).")
                 }
                 Section { NumberRow(label: "Default serving (g)", text: $serving, prompt: "optional", id: "my-food-serving") }
                 if let error { Section { Text(error).foregroundStyle(.red).accessibilityIdentifier("my-food-error") } }
@@ -93,7 +93,7 @@ struct MyFoodForm: View {
             saved()
             dismiss()
         } catch {
-            self.error = "Couldn't save it. \(error.localizedDescription)"
+            self.error = "Headwind could not save it. \(error.localizedDescription)"
         }
     }
 }

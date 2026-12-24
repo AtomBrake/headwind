@@ -243,7 +243,7 @@ final class FoodDiaryUITests: XCTestCase {
         XCTAssertTrue(scrollTo(entry("Offline yesterday", in: app), in: app).waitForExistence(timeout: 5))
         toTheTop(app)
         for _ in 0..<20 { app.buttons["previous-day"].tap() }           // a day the phone has never seen
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS \"this day isn't on the phone\"")).firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS \"this day is not on the phone\"")).firstMatch.waitForExistence(timeout: 30))
         snapshot(app, "2-a-day-not-on-the-phone")
     }
 

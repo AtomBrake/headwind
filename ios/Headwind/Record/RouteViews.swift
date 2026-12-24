@@ -47,7 +47,7 @@ struct RoutePickerRow: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Don't follow a route")
+                    .accessibilityLabel("Do not follow a route")
                     .accessibilityIdentifier("route-clear")
                 }
             }
@@ -117,8 +117,8 @@ struct RoutePickerSheet: View {
                 }
                 if shown.isEmpty, !loading {
                     Text(search.isEmpty
-                         ? "No routes for a \(sport.title.lowercased()). Save one on the Routes page on the web: from a GPX file, an activity, Strava or Garmin."
-                         : "No route's name has “\(search)”.")
+                         ? "No routes for a \(sport.title.lowercased()). To save one, use the Routes page on the web. A route can come from a GPX file, an activity, Strava or Garmin."
+                         : "No route has “\(search)” in its name.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -178,8 +178,8 @@ struct RoutePickerSheet: View {
             routes.remember(list: got, for: sport)
             problem = nil
         } catch {
-            problem = list.isEmpty ? "Couldn't load your routes: \(error.localizedDescription)"
-                                   : "No signal: these are your routes as they were when last loaded."
+            problem = list.isEmpty ? "Headwind could not load your routes: \(error.localizedDescription)"
+                                   : "No signal. These are the last routes that the app loaded."
         }
     }
 
@@ -195,7 +195,7 @@ struct RoutePickerSheet: View {
             if let kept = routes.stored(summary.id) {
                 choose(kept)
             } else {
-                problem = "Couldn't load \(summary.name): \(error.localizedDescription)"
+                problem = "Headwind could not load \(summary.name): \(error.localizedDescription)"
             }
         }
     }
@@ -313,10 +313,10 @@ enum RouteAlerts {
         switch event {
         case .off:
             content.title = "Off route"
-            content.body = "You're \(offBy.map { units.distance(metres: $0) + " " } ?? "")off \(route.name)."
+            content.body = "You are \(offBy.map { units.distance(metres: $0) + " " } ?? "")off \(route.name)."
         case .back:
             content.title = "Back on route"
-            content.body = "You're back on \(route.name)."
+            content.body = "You are back on \(route.name)."
         }
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "off-route", content: content, trigger: nil))

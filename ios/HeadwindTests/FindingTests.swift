@@ -5,7 +5,7 @@ import Testing
 /// GET /api/v1/activities/<id>'s findings (api 9), as routes/api_v1._findings and services/elevation.finding write them.
 private let waitingJSON = """
 {"id": "s", "own": true, "findings": [{"kind": "climb", "waiting": true, "can_revert": false, "title": "This climb looks wrong",
-  "text": "Flagged because the recording leaves the ground. Nothing changes until you choose.",
+  "text": "Headwind asks because the recording leaves the ground. Nothing changes until you answer.",
   "answers": [{"id": "stretches", "label": "Fix that stretch", "confirm": "Use the ground's heights where the recording left it?"},
               {"id": "ground", "label": "Use the ground's heights", "confirm": "Use the ground's heights for this activity?"},
               {"id": "keep", "label": "Keep what was recorded", "confirm": null}],
@@ -52,15 +52,15 @@ struct FindingTests {
         let one = Finding.Climb(recordedM: 912, mapM: 601, patchedM: 608, source: "recorded",
                                 stretches: [.init(startM: 7900, endM: 9100, peakM: 301.5, extraM: 600)])
         #expect(FindingWords.stretches(one, units: Units(system: "metric")) ==
-                "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). Replacing only that stretch with the ground's "
-                + "heights, and keeping the rest as recorded, makes the climb about 608 m.")
+                "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at the maximum, compared with the recording near it). If you use the ground's "
+                + "heights only for that stretch, and keep all other recorded heights, the climb is approximately 608 m.")
         let place = Finding.Place(label: "7.9 to 9.2 km", fromD: 7900, toD: 9150, line: [])
         #expect(FindingWords.stretches(one, units: Units(system: "metric"), places: [place])?.hasPrefix("The recording leaves the ground from 7.9 to 9.2 km (") == true)
         let two = Finding.Climb(recordedM: 912, mapM: 601, patchedM: 608, source: "recorded",
                                 stretches: [.init(startM: 0, endM: 400, peakM: -120, extraM: 90), .init(startM: 7900, endM: 9100, peakM: 301.5)])
         let words = FindingWords.stretches(two, units: Units(system: "imperial")) ?? ""
-        #expect(words.hasPrefix("The recording leaves the ground from 0.0 to 0.2 mi (394 ft too low at most, against the recording around it) and from 4.9 to 5.7 mi"))
-        #expect(words.contains("Replacing only those stretches"))
+        #expect(words.hasPrefix("The recording leaves the ground from 0.0 to 0.2 mi (394 ft too low at the maximum, compared with the recording near it) and from 4.9 to 5.7 mi"))
+        #expect(words.contains("If you use the ground's heights only for those stretches"))
         #expect(FindingWords.stretches(Finding.Climb(recordedM: nil, mapM: 601, patchedM: nil, source: "recorded", stretches: []),
                                        units: Units(system: "metric")) == nil)
     }
@@ -69,7 +69,7 @@ struct FindingTests {
 
     private let upliftJSON = #"""
     {"id": "u", "findings": [{"kind": "uplift", "waiting": true, "title": "This looks like an uplift day",
-      "answers": [{"id": "uplift", "label": "Count it as an uplift day", "confirm": null, "input": {"type": "lifts", "label": "The climbs a lift or van did",
+      "answers": [{"id": "uplift", "label": "Count it as an uplift day", "confirm": null, "input": {"type": "lifts", "label": "The climbs that you did in a lift or a van",
                    "options": [{"t0": 522, "t1": 980, "gain_m": 240.4, "ticked": true}, {"t0": 2200, "t1": 3000, "gain_m": 90, "ticked": false}]}},
                   {"id": "keep", "label": "It wasn't, keep it as it is", "confirm": null}],
       "uplift": {"snow": false, "climbs": [{"t0": 522, "t1": 980, "gain_m": 240.4, "secs": 370, "vam": 2300, "why": "fast", "lift": true, "ticked": true},
@@ -89,7 +89,7 @@ struct FindingTests {
         #expect(f.show?.first?.fromD == 941 && f.show?.first?.line.count == 2 && f.show?.last?.line.isEmpty == true)
         let climb = try #require(f.uplift?.climbs.first)
         #expect(FindingWords.lift(try #require(input.options?.first), climb: climb, units: Units(system: "metric")) == "+8:42 · 240 m up in 6:10")
-        #expect(FindingWords.why(climb.why, sport: "ridden") == "faster up than anyone rides" && FindingWords.why(nil, sport: "ridden") == "ridden")
+        #expect(FindingWords.why(climb.why, sport: "ridden") == "faster than a person rides" && FindingWords.why(nil, sport: "ridden") == "ridden")
         let c = try #require(d.changes?.first)
         #expect(c.canUndo && !c.undone && c.blockedBy == nil && c.figures.first?.after == "34.2 km")
     }

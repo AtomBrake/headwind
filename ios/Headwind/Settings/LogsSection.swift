@@ -28,7 +28,7 @@ struct LogsSection: View {
         } header: {
             Text("Logs")
         } footer: {
-            Text("What the app did and why something failed, for tracing a problem. It has no tokens, links, friend codes, positions, health figures or server address. For the Watch's log too, tap Send log to iPhone at the bottom of the Watch app's start screen first.")
+            Text("The log shows what the app did and the cause of each failure. Use it to find a problem. It contains no tokens, links, friend codes, positions, health figures or server address. To include the log of the Watch, first tap Send log to iPhone at the bottom of the start screen of the Watch app.")
         }
     }
 }

@@ -48,7 +48,7 @@ struct FoodWidget: Widget {
                     .widgetURL(AppLink.today)
             }
             .configurationDisplayName("Calories and water")
-            .description("What you've eaten and drunk today, against your goals.")
+            .description("Your food and drink today, compared with your goals.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

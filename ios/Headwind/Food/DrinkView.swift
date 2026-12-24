@@ -56,8 +56,8 @@ struct DrinkView: View {
                 MealPicker(meal: $meal)
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Calories are filled in from the alcohol alone (about 55 kcal a unit). Beer, cider and mixers add sugars on top, so type the label figure if you know it.")
-                    Text("One UK unit is 10 ml of pure alcohol, so units = ml × strength ÷ 1000. Pours vary, so treat the total as an estimate.")
+                    Text("Headwind calculates this from the alcohol only (approximately 55 kcal a unit). Beer, cider and mixers also have sugars. If you know the figure on the label, enter it.")
+                    Text("One UK unit is 10 ml of pure alcohol, thus units = ml × strength ÷ 1000. The quantity in a glass is not always the same, thus the total is an estimate.")
                 }
             }
         }

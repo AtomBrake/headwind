@@ -105,7 +105,7 @@ struct FoodPhotoSheet: View {
                 let photos = try await diary.photos(of: food, terms: terms)
                 if Task.isCancelled { return }
                 found = photos
-                status = photos.isEmpty ? "No photos found. Try different words, or take your own." : "Tap the right one"
+                status = photos.isEmpty ? "No photos found. Try different words, or take a photo." : "Tap the correct one"
             } catch {
                 if !Task.isCancelled { status = "Search failed. \(error.localizedDescription)" }
             }
@@ -113,7 +113,7 @@ struct FoodPhotoSheet: View {
     }
 
     private func upload(_ jpeg: Data?) {
-        guard let jpeg else { status = "That picture couldn't be read."; return }
+        guard let jpeg else { status = "Headwind could not read that picture."; return }
         save { () async throws(AppError) in try await diary.upload(photo: jpeg, of: food) }
     }
 
@@ -126,7 +126,7 @@ struct FoodPhotoSheet: View {
             do throws(AppError) {
                 chosen(try await send())
             } catch {
-                status = "Could not save. \(error.localizedDescription)"
+                status = "Headwind could not save it. \(error.localizedDescription)"
             }
         }
     }

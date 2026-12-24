@@ -91,7 +91,7 @@ struct NoticesView: View {
                     } header: {
                         Text("Put away")
                     } footer: {
-                        Text("Each comes back when there's more waiting than when you put it away, or after a day if something has stopped working.")
+                        Text("A notice comes back when there is more to do than before. A notice about a failure comes back after one day.")
                     }
                 }
                 if !list.news.isEmpty {
@@ -115,7 +115,7 @@ struct NoticesView: View {
         .overlay {
             if store.list?.notices.isEmpty ?? true, store.list?.news.isEmpty ?? true {
                 ContentUnavailableView("Nothing waiting", systemImage: "checkmark.circle",
-                                       description: Text("What needs you, and what has happened, is listed here."))
+                                       description: Text("This page shows what you must do, and your news."))
             }
         }
         .navigationTitle("Notices")
@@ -223,7 +223,7 @@ struct NewsView: View {
                 Button("Dismiss") {
                     Task { do throws(AppError) { try await store.dismissNews(using: session) } catch { self.error = error } }
                 }
-                .accessibilityHint("Marks all of it as seen")
+                .accessibilityHint("Marks all the news as seen")
             }
         }
         .refreshable { await store.load(using: session) }
@@ -263,7 +263,7 @@ struct UpdateRow: View {
 
 private extension View {
     func noticeError(_ error: Binding<AppError?>) -> some View {
-        alert("That didn't work", isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } }),
+        alert("There was an error", isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } }),
               presenting: error.wrappedValue) { _ in
             Button("OK", role: .cancel) {}
         } message: { e in

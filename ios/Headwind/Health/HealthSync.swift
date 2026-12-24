@@ -26,14 +26,14 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var detail: String {
         switch self {
-        case .steps: "The day's total, counted once across iPhone and Watch. Headwind takes the highest of every source."
+        case .steps: "The total for the day. iPhone and Watch count the same step only one time. Headwind uses the highest figure of all the sources."
         case .restingHeartRate: "For the recovery card and the AI coach."
-        case .hrv: "Apple's is SDNN through the day, not Garmin's overnight figure, so it's kept apart from Garmin's."
-        case .sleep: "Time asleep each night, dated to the morning it ends, with its deep, core and REM sleep and time awake where the Watch recorded them."
-        case .weight: "Weigh-ins from a smart scale. A manual or Garmin entry for the same day is never replaced."
+        case .hrv: "Apple measures SDNN during the day, and Garmin measures at night. Thus Headwind keeps the two figures separate."
+        case .sleep: "The time asleep each night, with the date of the morning when it ends. If the Watch recorded them, also deep, core and REM sleep and the time awake."
+        case .weight: "Weigh-ins from a smart scale. They never replace a manual or Garmin entry for the same day."
         case .bodyFat: "From a smart scale, on days with no other reading."
-        case .activeEnergy: "With resting calories, the day's burn where there's no Garmin."
-        case .restingEnergy: "With active calories, the day's burn where there's no Garmin."
+        case .activeEnergy: "With resting calories, this gives the calories burned on a day with no Garmin data."
+        case .restingEnergy: "With active calories, this gives the calories burned on a day with no Garmin data."
         case .workouts: "Rides, runs, swims and sessions recorded by Apple's Workout app, Peloton and others, with their route and heart rate."
         }
     }
@@ -118,20 +118,20 @@ struct WorkoutCheck: Equatable, Sendable {
     var summary: String {
         guard others > 0 else { return "None from other apps" + (own > 0 ? " (\(own) of Headwind's own)" : "") }
         let from = sources.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-        let outcomes = [(sent, "sent"), (routes, "given a route that came later"), (already, "already on the server"), (unsupported, "of a sport Headwind doesn't have"), (tooShort, "under a minute"),
-                        (refused, "refused by the server")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        let outcomes = [(sent, "sent"), (routes, "got a route that came later"), (already, "already on the server"), (unsupported, "of a sport that Headwind does not have"), (tooShort, "shorter than one minute"),
+                        (refused, "not accepted by the server")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         return from + (outcomes.isEmpty ? "" : ": " + outcomes.joined(separator: ", "))
     }
 
     /// Something the user should look at, or nil.
     func warning(backfillDays days: Int) -> String? {
         if refused > 0 {
-            return "Your server refused \(refused) workout\(refused == 1 ? "" : "s") from Apple Health" + (refusal.map { ": \($0)" } ?? ".")
+            return "Your server did not accept \(refused) workout\(refused == 1 ? "" : "s") from Apple Health" + (refusal.map { ": \($0)" } ?? ".")
         }
         guard full, others == 0 else { return nil }
         let span = days >= 365 ? "\(days / 365) year\(days >= 730 ? "s" : "")" : "\(days) days"
-        return "Apple Health gave Headwind no workouts from other apps in the last \(span). If you have some, check the Health app: "
-            + "Sharing → Apps → Headwind, and turn on Workouts."
+        return "Apple Health gave Headwind no workouts from other apps in the last \(span). If you have some, look in the Health app: "
+            + "Sharing → Apps → Headwind, and set Workouts to on."
     }
 }
 
@@ -343,7 +343,7 @@ final class HealthSync {
             } catch {
                 AppLog.sync.error("Sending Apple Health: \(why: error)")
                 // A server older than the phone's Apple Health has no /health/days.
-                lastError = error.isNotFound ? "Your Headwind server doesn't take Apple Health data yet. Update it, then Send now."
+                lastError = error.isNotFound ? "Your Headwind server is too old to get Apple Health data. Update it, then tap Send now."
                                              : error.localizedDescription
                 return
             }

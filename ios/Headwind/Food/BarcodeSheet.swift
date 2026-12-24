@@ -24,14 +24,14 @@ struct BarcodeSheet: View {
                 } else {
                     ContentUnavailableView("Camera unavailable", systemImage: "camera.badge.ellipsis",
                                            description: Text(DataScannerViewController.isSupported
-                                                             ? "Allow camera access for Headwind in Settings, or type the number under the barcode."
-                                                             : "This device can't scan barcodes. Type the number under it instead."))
+                                                             ? "Allow camera access for Headwind in Settings, or enter the number below the barcode."
+                                                             : "This device cannot scan barcodes. Enter the number below the barcode."))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom) {
                 HStack {
-                    TextField("Number under the barcode", text: $typed)
+                    TextField("Number below the barcode", text: $typed)
                         .keyboardType(.numberPad)
                         .textFieldStyle(.roundedBorder)
                         .accessibilityIdentifier("barcode-number")
@@ -64,7 +64,7 @@ struct BarcodeSheet: View {
             found = (try await diary.lookUp(barcode: code).map { .serving($0, source: "barcode") } ?? .manual(name: "Barcode \(code) (not found)"))
         } catch {
             // With no connection, one logged before can still be found among the foods kept on the phone.
-            found = (diary.kept(barcode: code).map { .serving($0, source: "barcode") } ?? .manual(name: "Barcode \(code) (not looked up)"))
+            found = (diary.kept(barcode: code).map { .serving($0, source: "barcode") } ?? .manual(name: "Barcode \(code) (not checked)"))
         }
         if !closed { onFound(found) }
     }

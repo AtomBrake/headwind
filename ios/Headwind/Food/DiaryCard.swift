@@ -115,7 +115,7 @@ private struct DiaryRowView: View {
             }
             Spacer()
             if row.waiting {
-                Image(systemName: "clock").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Waiting to be sent")
+                Image(systemName: "clock").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Not sent yet")
             }
             Text(Units.whole(row.entry.calories)).monospacedDigit().foregroundStyle(.secondary)
         }
@@ -143,7 +143,7 @@ struct DiaryDayBar: View {
             .buttonStyle(.plain)
             .disabled(diary.isToday)
             .foregroundStyle(diary.isToday ? Color.primary : Color.accentColor)
-            .accessibilityHint(diary.isToday ? "" : "Goes back to today")
+            .accessibilityHint(diary.isToday ? "" : "Goes to today")
             .accessibilityIdentifier("diary-day")
             Button { diary.step(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 20, minHeight: 24) }
                 .disabled(!diary.hasNextDay)
@@ -206,14 +206,14 @@ struct DiaryNotice: View {
 
     private var text: String? {
         let n = diary.waitingCount
-        let waiting = n == 0 ? nil : "\(n) food diary change\(n == 1 ? "" : "s") waiting to be sent."
+        let waiting = n == 0 ? nil : "\(n) food diary change\(n == 1 ? "" : "s") not sent yet."
         if !diary.isLoaded, let error = diary.error ?? (diary.offline ? .networkError(underlying: URLError(.notConnectedToInternet)) : nil) {
-            let why = error.isNetworkError ? "Couldn't reach Headwind, and this day isn't on the phone." : "Couldn't load this day: \(error.localizedDescription)"
-            return [why, "What you add here is kept.", waiting].compactMap { $0 }.joined(separator: " ")
+            let why = error.isNetworkError ? "Could not connect to Headwind, and this day is not on the phone." : "Headwind could not load this day: \(error.localizedDescription)"
+            return [why, "The app keeps what you add here.", waiting].compactMap { $0 }.joined(separator: " ")
         }
         if diary.offline, let at = diary.shownAt {
             let when = Calendar.current.isDateInToday(at) ? at.formatted(date: .omitted, time: .shortened) : at.formatted(date: .abbreviated, time: .shortened)
-            return ["Couldn't reach Headwind. Last updated \(when).", waiting].compactMap { $0 }.joined(separator: " ")
+            return ["Could not connect to Headwind. The last update was at \(when).", waiting].compactMap { $0 }.joined(separator: " ")
         }
         return diary.error == nil ? nil : waiting
     }

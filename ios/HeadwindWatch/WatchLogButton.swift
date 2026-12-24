@@ -10,9 +10,9 @@ struct WatchLogButton: View {
             .accessibilityIdentifier("watch-send-log")
         switch phone.logTransfer {
         case .none: EmptyView()
-        case .waiting: note("The log goes when your iPhone is in reach.")
+        case .waiting: note("The Watch sends the log when your iPhone is near.")
         case .sent: note("Sent. Export it in Settings on your iPhone.")
-        case .failed: note("Couldn't send the log. Try again.")
+        case .failed: note("The Watch could not send the log. Try again.")
         }
     }
 

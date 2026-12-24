@@ -41,7 +41,7 @@ struct SameRouteCard: View {
                 }
                 TimesChart(points: m.series)
                 Text("Quickest: \(Units.clock(seconds: m.best.movingS)) on \(SameRouteDates.short(m.best.date))"
-                     + (m.rank == 1 ? " (this one beat it)" : ""))
+                     + (m.rank == 1 ? " (this one was quicker)" : ""))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if !m.recent.isEmpty {

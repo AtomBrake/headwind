@@ -82,7 +82,7 @@ struct BuildMealView: View {
             saved()
             dismiss()
         } catch {
-            self.error = "Failed to save meal. \(error.localizedDescription)"
+            self.error = "Headwind could not save the meal. \(error.localizedDescription)"
         }
     }
 }

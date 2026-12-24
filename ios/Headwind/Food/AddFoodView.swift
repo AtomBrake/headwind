@@ -110,7 +110,7 @@ struct AddFoodView: View {
                     case .recent: RecentList(meal: meal, add: add)
                     case .goTos: FoodsList(screens: screens, list: .goTos, title: "Your Go-To foods", source: tab.source, add: add)
                     case .recipes: SavedMealsList(screens: screens, meal: meal, day: day) { dismiss() }
-                    case .myFoods: FoodsList(screens: screens, list: .myFoods, title: "Foods you've created", source: tab.source, add: add)
+                    case .myFoods: FoodsList(screens: screens, list: .myFoods, title: "Foods that you made", source: tab.source, add: add)
                     }
                 } else {
                     SearchResults(search: search, add: add) { path.append(.manual(name: query)) }
@@ -176,7 +176,7 @@ struct AddFoodView: View {
             if query.trimmingCharacters(in: .whitespaces) == text { search = .found(text, foods) }
         } catch {
             search = .failed(error.isNetworkError
-                ? "Searching needs a connection. Your recent foods, Go-Tos and saved meals can still be logged, and are sent later." : error.localizedDescription)
+                ? "A search needs a connection. You can still log your recent foods, Go-Tos and saved meals. The app sends them later." : error.localizedDescription)
         }
     }
 }
@@ -223,7 +223,7 @@ private struct RecentList: View {
     @State private var error: AppError?
 
     var body: some View {
-        Section(fallback ? "Nothing logged for \(meal.label) yet: showing your recent foods" : "Recent \(meal.label)") {
+        Section(fallback ? "Nothing logged for \(meal.label) yet. These are your recent foods" : "Recent \(meal.label)") {
             ListState(isEmpty: foods?.isEmpty, error: error)
             ForEach(Array((foods ?? []).enumerated()), id: \.offset) { _, food in FoodRow(food: food, source: AddFoodTab.recent.source, add: add) }
             if hasMore { Button("Load more") { Task { await load(from: foods?.count ?? 0) } } }
@@ -318,7 +318,7 @@ private struct ListScreensShown: ViewModifier {
                                 titleVisibility: .visible, presenting: screens.deleting) { what in
                 Button("Delete", role: .destructive) { Task { await screens.delete(what, from: diary) } }
             }
-            .alert("Couldn't delete it", isPresented: Binding(get: { screens.problem != nil }, set: { if !$0 { screens.problem = nil } })) {} message: {
+            .alert("Headwind could not delete it", isPresented: Binding(get: { screens.problem != nil }, set: { if !$0 { screens.problem = nil } })) {} message: {
                 Text(screens.problem ?? "")
             }
     }
@@ -471,7 +471,7 @@ private struct ListState: View {
 
     var body: some View {
         if let error {
-            Text(isEmpty != nil && error.isNetworkError ? "Offline. This list is from last time." : error.localizedDescription)
+            Text(isEmpty != nil && error.isNetworkError ? "No connection. This is the last list that the app loaded." : error.localizedDescription)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } else if isEmpty == nil {

@@ -27,7 +27,7 @@ struct SegmentView: View {
                             .frame(height: 240)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         if (p.line?.count ?? 0) < 2 {
-                            Text("Its line couldn't be found from the activity it was made from, so only its start and finish are shown.")
+                            Text("Headwind could not find the line of this segment in the activity that it came from. Thus the map shows only its start and finish.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,7 +68,7 @@ struct SegmentView: View {
                         if !p.efforts.isEmpty {
                             Card(title: "Your efforts") {
                                 if p.own.isEmpty {
-                                    Text(p.isMine ? "None of yours in view." : "You haven't done it yet.").foregroundStyle(.secondary)
+                                    Text(p.isMine ? "None of your efforts are in this list." : "You have no efforts on this segment yet.").foregroundStyle(.secondary)
                                 } else {
                                     EffortRows(efforts: allMine ? p.own : Array(p.own.prefix(Self.shortList)), page: p, showWho: false, reload: load)
                                     if p.own.count > Self.shortList {
@@ -111,20 +111,20 @@ struct SegmentView: View {
         var out: [Note] = []
         let friends = p.friends ?? []
         if p.challengeOnly == true {
-            out.append(Note(icon: "flag.2.crossed", text: "Here only for the race \(Self.names(p.races ?? [])): it's shown as it was sent."))
+            out.append(Note(icon: "flag.2.crossed", text: "Here only for the race \(Self.names(p.races ?? [])). It is a segment of a friend that came with the race."))
         } else if !p.isMine, let label = p.heldLabel {
-            out.append(Note(icon: "person.2", text: "\(label). It's theirs, so it's shown as they share it: changes are made on their Headwind."))
+            out.append(Note(icon: "person.2", text: "\(label). You see it as they share it. They make changes on their Headwind."))
         } else if let label = p.heldLabel, !friends.isEmpty {
-            out.append(Note(icon: "person.2", text: "\(label). \(Self.names(friends)) \(friends.count == 1 ? "sends" : "send") it to you too, so it's one segment here: one leaderboard, and a PR each."))
+            out.append(Note(icon: "person.2", text: "\(label). \(Self.names(friends)) \(friends.count == 1 ? "sends" : "send") you this segment too. Thus it is one segment here, with one leaderboard and one PR for each person."))
         }
         if p.private == true {
-            out.append(Note(icon: "lock", text: "Private: your friends' Headwinds don't get it."))
+            out.append(Note(icon: "lock", text: "Private. The Headwinds of your friends do not get it."))
         }
         if p.challengeOnly != true, let races = p.races, !races.isEmpty {
             out.append(Note(icon: "flag.2.crossed", text: "In the race \(Self.names(races))."))
         }
         if p.matching == true {
-            out.append(Note(icon: "hourglass", text: "Finding this segment's efforts on your activities. Pull down to see how it's going."))
+            out.append(Note(icon: "hourglass", text: "Headwind now finds the efforts of this segment on your activities. Pull down to update this page."))
         }
         return out
     }

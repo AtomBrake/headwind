@@ -331,7 +331,7 @@ struct FoodDiaryTests {
         d.log(body("Good"))
         await d.refresh()
         #expect(server.names == ["Good"] && d.ops.isEmpty)
-        #expect(d.problem == "Couldn't log Bad: calories must be a number between 0 and 100000")
+        #expect(d.problem == "Headwind could not log Bad: calories must be a number between 0 and 100000")
     }
 
     @Test func oneTheServerFailsOverWaitsAndTheRestGo() async {
@@ -348,7 +348,7 @@ struct FoodDiaryTests {
     @Test func onlyHeadwindsOwnWordDropsAnEntry() {
         #expect(FoodDiary.outcome(of: .serverError(status: 404, message: "Meal not found or empty")) == .refused)
         #expect(FoodDiary.outcome(of: .serverError(status: 404, message: nil)) == .later)             // a proxy, with Headwind down behind it
-        #expect(FoodDiary.outcome(of: .serverError(status: 403, message: "Nutrition is turned off in Settings.")) == .stop)
+        #expect(FoodDiary.outcome(of: .serverError(status: 403, message: "Nutrition is off in Settings.")) == .stop)
         #expect(FoodDiary.outcome(of: .serverError(status: 502, message: nil)) == .unreachable)
         #expect(FoodDiary.outcome(of: .unexpectedResponse) == .unreachable && FoodDiary.outcome(of: .unauthorised) == .unreachable)
     }

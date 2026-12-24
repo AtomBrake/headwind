@@ -134,7 +134,7 @@ struct StartView: View {
                                 .disabled(workout.state == .starting)
                                 .accessibilityIdentifier("watch-show-route")
                         }
-                        Text("Your iPhone gets a link to send. Anyone with the link can see where you are\(workout.showRoute && workout.routes.store.chosen != nil ? ", and your route" : "").")
+                        Text("Your iPhone gets a link to send. Each person with the link can see where you are\(workout.showRoute && workout.routes.store.chosen != nil ? ", and your route" : "").")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -142,7 +142,7 @@ struct StartView: View {
                 }
 
                 if !phone.phonePaired {
-                    Text("Pair the Headwind iPhone app with your server so rides can upload.")
+                    Text("To upload rides, pair the Headwind iPhone app with your server.")
                         .font(.footnote)
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
@@ -259,7 +259,7 @@ private struct ControlsPage: View {
             Button("Stop sharing", role: .destructive) { workout.stopLink() }
             Button("Keep sharing", role: .cancel) {}
         } message: {
-            Text("Anyone who has it will see that it has ended. The recording goes on.")
+            Text("A person who has the link will see that it has ended. The recording continues.")
         }
     }
 
@@ -271,7 +271,7 @@ private struct ControlsPage: View {
             Text("Making the live link…").foregroundStyle(.secondary)
         case .sent:
             if workout.liveRouteMissing {
-                Text("The link doesn't follow your route: your server no longer has it").foregroundStyle(.orange)
+                Text("The link does not show your route, because the route is not on your server now").foregroundStyle(.orange)
             }
             if let said = LiveRecipients.summary(workout.liveRecipients) {
                 Text(said)
@@ -284,7 +284,7 @@ private struct ControlsPage: View {
         case .refused:
             Text("No live link: Headwind needs an https outside address").foregroundStyle(.orange)
         case .failed:
-            Text("No signal for the live link yet: trying again").foregroundStyle(.secondary)
+            Text("No signal for the live link yet. Trying again").foregroundStyle(.secondary)
         case .stopping:
             Text("Stopping the live link…").foregroundStyle(.secondary)
         case .stopped:

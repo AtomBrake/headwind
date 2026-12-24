@@ -86,7 +86,7 @@ final class ToCheckUITests: XCTestCase {
 
     func testAnUpliftDayWithALiftUntickedThenUndone() throws {
         let app = try open("HW_UPLIFT_ACTIVITY")
-        let pick = app.buttons["Pick the lifts yourself"]
+        let pick = app.buttons["Select the lifts yourself"]
         XCTAssertTrue(pick.waitForExistence(timeout: 15), "No lifts to pick")
         pick.tap()
         let first = app.switches["finding-lift-0"]

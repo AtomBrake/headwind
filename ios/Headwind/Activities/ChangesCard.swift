@@ -20,7 +20,7 @@ struct ChangesCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("changes")
-        .alert("Couldn't undo that", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
+        .alert("Headwind could not undo that", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } }), presenting: error) { _ in
             Button("OK", role: .cancel) {}
         } message: { e in
             Text(e.localizedDescription)
