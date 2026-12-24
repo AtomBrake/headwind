@@ -15,8 +15,29 @@ final class WidgetsUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["HW_WIDGETS"] == name else { throw XCTSkip("Set TEST_RUNNER_HW_WIDGETS=\(name).") }
     }
 
-    private func widget(containing text: String) -> XCUIElement {
-        springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    /// How many texts on the Home Screen's two pages contain this. iOS puts each widget where it likes, and only the page showing has its
+    /// widgets' texts; it's left showing the last page with one. Asks again for a while, as the widgets take a moment to draw.
+    private func count(_ text: String, wanted: Int, picture: String? = nil) -> Int {
+        let texts = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)), width = springboard.frame.width
+        var found = 0
+        for _ in 0..<8 {
+            found = 0
+            XCUIDevice.shared.press(.home)
+            sleep(1)
+            XCUIDevice.shared.press(.home)          // back to the first page
+            sleep(2)
+            for page in 1...2 {
+                if page == 2 {
+                    springboard.swipeLeft()
+                    sleep(2)
+                }
+                found += texts.allElementsBoundByIndex.filter { (0..<width).contains($0.frame.midX) }.count
+                if let picture { snapshot(springboard, "\(picture)-page-\(page)") }
+                if found >= wanted { return found }
+            }
+        }
+        tree(text)
+        return found
     }
 
     private func tree(_ why: String) { print("SPRINGBOARD TREE (\(why))\n\(springboard.debugDescription)") }
@@ -26,13 +47,9 @@ final class WidgetsUITests: XCTestCase {
         let (server, token) = try liveServer()
         _ = launchPaired(server: server, token: token)
         for name in ["Calories and water", "Week's totals"] { try add(name) }
-        XCUIDevice.shared.press(.home)
-        let food = widget(containing: "kcal"), week = widget(containing: "Past 7 days")
-        if !food.waitForExistence(timeout: 20) || !week.waitForExistence(timeout: 10) { tree("no figures") }
-        snapshot(springboard, "w1-with-figures")
-        XCTAssertTrue(food.exists && week.exists)
-
-        week.tap()
+        XCTAssertEqual(count("kcal left", wanted: 1, picture: "w1-food"), 1)
+        XCTAssertEqual(count("Past 7 days", wanted: 1, picture: "w1-week"), 1)
+        springboard.staticTexts["Past 7 days"].tap()
         let app = XCUIApplication()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.navigationBars["Overview"].waitForExistence(timeout: 10), "The week's widget should open Overview")
@@ -42,11 +59,7 @@ final class WidgetsUITests: XCTestCase {
         try stage("offline")
         XCUIApplication().launch()          // opening the app has them look again
         sleep(3)
-        XCUIDevice.shared.press(.home)
-        let old = widget(containing: "as of")
-        if !old.waitForExistence(timeout: 60) { tree("offline") }
-        snapshot(springboard, "w2-offline")
-        XCTAssertTrue(old.exists)
+        XCTAssertEqual(count("as of", wanted: 2, picture: "w2-offline"), 2)
     }
 
     func testUnpairedTheySaySo() throws {
@@ -57,11 +70,7 @@ final class WidgetsUITests: XCTestCase {
         scrollTo(app.buttons["Unpair this phone"], in: app).tap()
         app.buttons["Unpair"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Pair with your Headwind"].waitForExistence(timeout: 5))
-        XCUIDevice.shared.press(.home)
-        let message = widget(containing: "Not paired")
-        if !message.waitForExistence(timeout: 20) { tree("unpaired") }
-        snapshot(springboard, "w3-unpaired")
-        XCTAssertTrue(message.exists)
+        XCTAssertEqual(count("Not paired", wanted: 2, picture: "w3-unpaired"), 2)
     }
 
     private func add(_ name: String) throws {
