@@ -519,6 +519,16 @@ def test_with_the_squares_here_the_privacy_zones_are_checked_too(db, cache, monk
     assert result['terrain_sample_count'] == result['sample_count']
 
 
+def test_a_track_skipped_with_the_sentence_of_an_older_version_is_checked_too(db):
+    """The sentence is saved with the check. A change to its words must not hide the rows saved before the change."""
+    glo30(db, keep=True)
+    for aid, error in (('now', elevation.IN_ZONES), ('before', 'The whole track is inside your privacy zones'),
+                       ('other', 'There is no terrain data for this track')):
+        add_ride(db, aid)
+        db.execute("INSERT INTO ActivityCheck (activityId, kind, status, error) VALUES (?, 'climb', 'skipped', ?)", [aid, error])
+    db.commit()
+    assert {r['id'] for r in elevation._pending_rows(db, 1)} == {'now', 'before'}
+
 
 def hill_in_the_zone(row, col):
     """1 m a pixel of 1/360° (about 300 m) up to the north, with a 100 m hill at 50.517-50.522°, inside the zone of zone_and_hill."""

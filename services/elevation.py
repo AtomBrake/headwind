@@ -607,6 +607,8 @@ def _record_failure(db, activity_id, status, error):
 
 
 IN_ZONES = 'All of the track is in your privacy zones'      # NotComparable for Open-Meteo; checked again with the squares here
+# The sentence before 24 December 2026. It is saved in ActivityCheck.error, and _pending_rows finds those rows by it: keep the two.
+IN_ZONES_BEFORE = 'The whole track is inside your privacy zones'
 
 # A check whose result left out points in the privacy zones (Open-Meteo's, which drew the ground straight across them): made again from
 # the squares here. Those from before zone_sample_count was kept count the points with no terrain instead, the sea's too, so such a check
@@ -629,9 +631,9 @@ def _pending_rows(db, rider_id, new_days=None):
                                            AND {_streams.has_sql('a', 'latlng')}))
                                   AND NOT EXISTS (SELECT 1 FROM ActivityCheck c
                                                   WHERE c.activityId=a.id AND c.kind='climb' AND c.status!='failed'
-                                                    AND NOT (? AND ((c.status='skipped' AND c.error=?) OR {ZONES_LEFT_OUT_SQL})))
+                                                    AND NOT (? AND ((c.status='skipped' AND c.error IN (?, ?)) OR {ZONES_LEFT_OUT_SQL})))
                                   {since}
-                                ORDER BY a.startDateLocal DESC''', [rider_id, retry_zones, IN_ZONES]).fetchall()
+                                ORDER BY a.startDateLocal DESC''', [rider_id, retry_zones, IN_ZONES, IN_ZONES_BEFORE]).fetchall()
     return [r for r in candidates if _eligible_sport(r['sportType'])]
 
 

@@ -117,7 +117,7 @@ def _send(post, via, payload):
     if status == 404 and not answer.get('error'):      # no /api/connect there; relay's own 404 says why, as below
         return f"{via['name']}'s Headwind is too old to link from a challenge, thus it cannot send the request on."
     if status != 200:
-        return answer.get('error') or f"{via['name']}'s Headwind refused it (HTTP {status})."
+        return answer.get('error') or f"{via['name']}'s Headwind did not accept it (HTTP {status})."
     return None
 
 
@@ -400,7 +400,7 @@ def _answer(post, url, token, payload):
         return 0, f'Their Headwind at {url} did not reply. Try again later.', {}
     if status == 200:
         return 200, None, answer_
-    return status, answer_.get('error') or f'Their Headwind refused it (HTTP {status}).', answer_
+    return status, answer_.get('error') or f'Their Headwind did not accept it (HTTP {status}).', answer_
 
 
 # ── Tidying ───────────────────────────────────────────────────────────
