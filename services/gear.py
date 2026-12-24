@@ -844,7 +844,7 @@ def _notify(alerts):
 
 
 def due_items(db, rider_id, include_soon=True):
-    """Every active part of the rider's bikes that needs attention, worst first (for the Gear page and the dashboard card). A bike with its
+    """Every active part of the rider's bikes that needs attention, worst first (for the Gear page and the gear notice: services/gear_due.py). A bike with its
     warnings off (Bike.noWarnings) is left out."""
     out = []
     for b in list_bikes(db, rider_id):
