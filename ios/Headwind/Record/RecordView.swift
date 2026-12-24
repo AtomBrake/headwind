@@ -28,6 +28,7 @@ private struct RecordScreen: View {
     @Environment(LiveShareController.self) private var live
     @Environment(RouteGuide.self) private var guide
     @Environment(Router.self) private var router
+    @Environment(RecordingStarter.self) private var starter
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
     @State private var confirmFinish = false
@@ -92,6 +93,13 @@ private struct RecordScreen: View {
             Button("OK", role: .cancel) {}
         } message: { problem in
             Text(problem.message + (recorder.isRecording ? "\n\nThe recording goes on without the link." : ""))
+        }
+        // From the Action button, Siri or Shortcuts (StartRecordingIntent)
+        .alert("Recording didn't start", isPresented: Binding(get: { starter.problem != nil }, set: { if !$0 { starter.problem = nil } }),
+               presenting: starter.problem) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { problem in
+            Text(problem.localizedDescription)
         }
         .onAppear { recorder.warmUp() }
         .onDisappear { recorder.coolDown() }
@@ -166,33 +174,19 @@ private struct RecordScreen: View {
                 set: { justSaved = $0?.id })
     }
 
-    /// An unsaved recovered ride is saved first, since starting a ride replaces the journal it lives in.
-    /// If it can't be saved, the error shows and the new ride doesn't start.
     private func startRide() {
-        if recorder.recovered != nil, !save(recovered: true, announce: false) { return }
-        recorder.start(bike: Bike.pick(recorder.chosenBike, from: session.bikes, for: recorder.sport),
-                       kit: Kit.pick(recorder.chosenKit, from: session.kit, for: recorder.sport))
-        if live.wanted, session.isOn(.live), recorder.isRecording, recorder.sport.usesGPS {
-            Task { await live.start(recorder: recorder, pairing: session.pairing) }
-        }
+        do throws(AppError) { try starter.start() } catch { self.error = error }
     }
 
     /// Store the finished (or recovered) ride, then upload it. The recorder lets go of the ride only once it's
-    /// on disk, so a failure is shown and nothing is thrown away. Returns whether it was stored.
-    @discardableResult
-    private func save(recovered: Bool, announce: Bool = true) -> Bool {
-        let keep = { (gpx: Data?, summary: RideSummary, id: UUID) throws(AppError) -> SavedRide in
-            if let gpx { return try store.add(gpx: gpx, summary: summary, source: .phone, id: id) }
-            return try store.addSession(summary: summary, source: .phone, id: id)
-        }
+    /// on disk, so a failure is shown and nothing is thrown away.
+    private func save(recovered: Bool) {
         do throws(AppError) {
-            let ride = recovered ? try recorder.saveRecovered(into: keep) : try recorder.finish(into: keep)
-            if announce { justSaved = ride.id }
+            let ride = recovered ? try recorder.saveRecovered(into: store.keepFromPhone) : try recorder.finish(into: store.keepFromPhone)
+            justSaved = ride.id
             Task { await store.uploadPending(using: session) }
-            return true
         } catch {
             self.error = error
-            return false
         }
     }
 }
