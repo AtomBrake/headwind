@@ -17,7 +17,8 @@ private enum Secret {
                       heartRate + " "]
 }
 
-private func tempFolder() -> URL { FileManager.default.temporaryDirectory.appending(path: "logs-\(UUID().uuidString)", directoryHint: .isDirectory) }
+/// With a space in its name, as Application Support has.
+private func tempFolder() -> URL { FileManager.default.temporaryDirectory.appending(path: "logs \(UUID().uuidString)", directoryHint: .isDirectory) }
 
 private func expectNoSecrets(_ text: String, _ location: SourceLocation = #_sourceLocation) {
     for secret in Secret.all { #expect(!text.contains(secret), "The log has \(secret)", sourceLocation: location) }
