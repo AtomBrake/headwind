@@ -198,7 +198,7 @@ def test_its_pages_show_the_note_not_a_404(client, name, url):
 def test_a_part_of_health_says_health_is_off(client):
     switch(client, 'health')
     page = client.get('/nutrition/steps').get_data(as_text=True)
-    assert "It's part of Health, which is off" in page
+    assert "It is a part of Health, which is off" in page
 
 
 def test_its_api_answers_with_a_clear_json_error(client):
