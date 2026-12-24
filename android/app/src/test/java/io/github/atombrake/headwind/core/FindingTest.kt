@@ -61,6 +61,8 @@ class FindingTest {
                     "Replacing only that stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 608 m.",
                 FindingWords.stretches(one, Units("metric")),
             )
+            val named = FindingWords.stretches(one, Units("metric"), listOf(Finding.Place("7.9 to 9.2 km", 7900.0, 9150.0)))!!     // as its button says
+            assertTrue(named, named.startsWith("The recording leaves the ground from 7.9 to 9.2 km (302 m too high"))
             val two = one.copy(stretches = listOf(Finding.Stretch(0.0, 400.0, -120.0), Finding.Stretch(7900.0, 9100.0, 301.5)))
             val words = FindingWords.stretches(two, Units("imperial"))!!
             assertTrue(words, words.startsWith("The recording leaves the ground from 0.0 to 0.2 mi (394 ft too low at most, against the recording around it) and from 4.9 to 5.7 mi"))

@@ -361,11 +361,11 @@ object FindingWords {
      * "The recording leaves the ground from 7.9 to 9.1 km (302 m too high at most, against the recording around it). Replacing only that
      * stretch with the ground's heights, and keeping the rest as recorded, makes the climb about 608 m." null with no stretches.
      */
-    fun stretches(climb: Finding.Climb, units: Units): String? {
+    fun stretches(climb: Finding.Climb, units: Units, places: List<Finding.Place> = emptyList()): String? {
         if (climb.stretches.isEmpty()) return null
-        val parts = climb.stretches.map { s ->
+        val parts = climb.stretches.mapIndexed { i, s ->
             val start = Units.number(if (units.metric) s.startM / 1000 else s.startM / 1609.344, 1)
-            "from $start to ${units.distance(s.endM)} (${units.elevation(kotlin.math.abs(s.peakM))} " +
+            "from ${if (places.size == climb.stretches.size) places[i].label else "$start to ${units.distance(s.endM)}"} (${units.elevation(kotlin.math.abs(s.peakM))} " +
                 "too ${if (s.peakM > 0) "high" else "low"} at most, against the recording around it)"
         }
         val listed = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()

@@ -368,8 +368,11 @@ private fun ActivityBody(
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {
             ZwiftActivityMap(detail, session, picked?.line.orEmpty())
         } else if (detail.track.orEmpty().size > 1) {
-            ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
-                detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty())
+            // A new map for a new track (a crop, or its undo): it's drawn once, when it's made
+            androidx.compose.runtime.key(detail.track) {
+                ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
+                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty())
+            }
         } else {
             EmptyPanel("No map available", "This activity has no recorded route.")
         }
@@ -715,7 +718,7 @@ private fun FindingCard(
                     climb.mapM?.let { FindingStat("≈ " + units.elevation(it), "The map's") }
                     if (finding.waiting && climb.stretches.isNotEmpty()) climb.patchedM?.let { FindingStat("≈ " + units.elevation(it), "Stretches fixed") }
                 }
-                if (finding.waiting) FindingWords.stretches(climb, units)?.let {
+                if (finding.waiting) FindingWords.stretches(climb, units, finding.show.orEmpty())?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
