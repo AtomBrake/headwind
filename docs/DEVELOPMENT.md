@@ -2,26 +2,51 @@
 
 [← Headwind](../README.md)
 
-The same on Windows, macOS and Linux, with [uv](https://docs.astral.sh/uv/). It reads `.python-version` (3.14, as in the Docker image and CI) and fetches that Python if the machine doesn't have it:
+The procedure is the same on Windows, macOS and Linux, with [uv](https://docs.astral.sh/uv/). uv reads `.python-version` (3.14, as in the Docker image and CI), and downloads that Python if the machine does not have it:
 
 ```bash
 uv venv && uv pip install -r requirements-dev.txt   # once, and again after requirements*.txt change
 uv run python -m pytest tests -q -n auto            # unit tests, spread across every core
 ```
 
-Without uv: make a Python 3.14 virtual environment, `pip install -r requirements-dev.txt` in it, then `python -m pytest tests -q -n auto`. What to run when is below. Whole-suite runs on one machine take turns: a second one, from any worktree, says it is waiting and starts when the first is done (`HEADWIND_TESTS_NO_QUEUE=1` skips that). `-n 4` leaves the machine usable meanwhile. App builds and simulator tests join the same queue when started through `scripts/one_at_a_time.py` (below). `tests/shared_setup.py` does this, and makes the migrated database and the compiled templates once in each test process; `HEADWIND_TESTS_PLAIN=1` has every test make its own. CI runs the tests on Linux at every push, and again at each release tag before the image is built. Text opened without `encoding=` fails a test (`pytest.ini`), because running from source on Windows would otherwise read it as cp1252. Before an image is pushed, `scripts/docker_smoke.sh` starts it on an empty data folder and checks that it becomes healthy, runs as uid 1000, and that signing in, the setup wizard and the main pages work; run it yourself with `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
+If you do not use uv:
+
+1. Make a Python 3.14 virtual environment.
+2. Run `pip install -r requirements-dev.txt` in it.
+3. Run `python -m pytest tests -q -n auto`.
+
+All documents and new CHANGELOG entries use Simplified Technical English. [How to write for Headwind](WRITING.md) has the rules.
+
+## Tests
+
+**The queue.** Only one run of the full suite can occur at a time on one machine. A second run, from any worktree, tells you that it waits, and starts when the first one is complete. `HEADWIND_TESTS_NO_QUEUE=1` turns the queue off. `-n 4` leaves sufficient capacity to use the machine. App builds and simulator tests use the same queue, if you start them through `scripts/one_at_a_time.py` (below).
+
+**The setup.** `tests/shared_setup.py` manages the queue. It also makes the migrated database and the compiled templates one time in each test process. With `HEADWIND_TESTS_PLAIN=1`, each test makes its own.
+
+**CI** runs the tests on Linux at each push, and again at each release tag before it builds the image.
+
+**Text files.** A test fails if it opens a text file without `encoding=` (`pytest.ini`). Without it, Windows reads the file as cp1252 when Headwind runs from source.
+
+**The image test.** Before CI pushes an image, `scripts/docker_smoke.sh` starts it on an empty data folder. The script makes sure of these results:
+
+- The container becomes healthy and runs as uid 1000.
+- The sign-in, the setup wizard and the main pages work.
+
+To run it yourself, use `docker build -t headwind:smoke . && sh scripts/docker_smoke.sh headwind:smoke`.
 
 **Which tests to run when:**
 
 | When | What to run |
 |---|---|
-| A commit, or a merge into `dev` | The test files for what changed, and the guard tests: `python -m pytest tests -q -m guard` |
+| A commit, or a merge into `dev` | The test files for the change, and the guard tests: `python -m pytest tests -q -m guard` |
 | A commit of documents only (`*.md`) | Nothing, except `tests/test_backup_script.py` for `docs/BACKUPS.md` |
-| A commit that reaches everything | The whole suite, straight away: a new database step or other change to how `database.py` migrates or connects, start-up in `app.py`, `config.py`, `tests/conftest.py`, `tests/shared_setup.py`, `pytest.ini`, or the requirements. A small edit in one of these, such as one query, needs only the first row |
-| Before each push | The whole suite, once, on the commit being pushed: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` |
-| A release | The whole suite, as in [RELEASING.md](RELEASING.md) |
+| A commit that has an effect on all the code | The full suite, immediately. Examples are a new database step or a different change to how `database.py` migrates or connects, start-up in `app.py`, `config.py`, `tests/conftest.py`, `tests/shared_setup.py`, `pytest.ini`, and the requirements. A small edit in one of these, such as one query, needs only the first row. |
+| Before each push | The full suite, one time, on the commit that you push: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` |
+| A release | The full suite, as in [RELEASING.md](RELEASING.md) |
 
-The guard tests check the whole codebase (every template, page script, endpoint or source file), so a change anywhere can break them. They don't wait in the queue. Mark a new test of that kind `@pytest.mark.guard`, or its file `pytestmark = pytest.mark.guard`. Push at least daily while there is work to push, so that a failure has few commits to come from; `git bisect` with the failing test finds which.
+**Guard tests** examine all the code (each template, page script, endpoint or source file), so any change can make them fail. They do not wait in the queue. Mark a new test of that kind with `@pytest.mark.guard`, or its file with `pytestmark = pytest.mark.guard`.
+
+**Push a minimum of one time each day** while there is work to push. A failure then comes from only a small number of commits, and `git bisect` with the failed test finds the commit.
 
 ```bash
 # End-to-end smoke tests — throwaway instance only (they write data):
@@ -29,33 +54,41 @@ d=$(mktemp -d); printf "DATABASE_URL=$d/t.db\nSECRET_KEY=x\nAPP_USERNAME=t\nAPP_
 HEADWIND_ENV=$d/env PYTHONPATH=. python3 scripts/smoke_setup_wizard.py
 ```
 
-Other smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `smoke_ride_upload`.
+There are more smoke scripts: `smoke_client_ops`, `smoke_api_v1`, `smoke_recipes_sync`, `smoke_ride_upload`.
 
-**App builds and simulator tests** each take gigabytes of memory, so start every `xcodebuild` and `gradlew` through `scripts/one_at_a_time.py`, from any worktree. It waits for any other of them, or a whole-suite pytest run, to finish, and turns go in the order they were asked for. Afterwards it shuts down the simulator it started, and Gradle leaves no daemon behind:
+**App builds and simulator tests** each use gigabytes of memory. Start each `xcodebuild` and `gradlew` through `scripts/one_at_a_time.py`, from any worktree. The script waits until other builds and full pytest runs are complete, and starts the runs in the order of the requests. Then it shuts down the simulator that it started, and Gradle leaves no daemon:
 
 ```bash
 python3 scripts/one_at_a_time.py xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -destination 'platform=iOS Simulator,name=iPhone 17'
 python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUnitTest'
 ```
 
-`scripts/one_at_a_time.py --queue` shows what's running and who's next. When branches have to be merged in a set order, `--merge-order first second` gives their runs, whole-suite pytest runs included, the next turns in that order, ahead of the others waiting. Otherwise a branch is tested, waits for one that has to go in before it, and has to be tested again. Whoever does the merging sets the order again after each merge, without the branch that's in (`--merge-order` alone clears it). A branch further back should leave its last run before merging until those in front are in.
+`scripts/one_at_a_time.py --queue` shows the current run and the runs that wait.
 
-Put steps that belong together in one `sh -c '...'`, with `xcrun simctl boot` among them: a simulator that was already running is left running. `--keep-simulator` leaves the one it started. An Android emulator isn't shut down for you. The wait can be long, so run it in the background if your shell has a time limit.
+**A merge order.** If you must merge branches in a set order, use `--merge-order first second`. The runs of these branches, and their full pytest runs, then go before the others in that order. Without it, a branch can pass its tests, wait for a different branch, and then need the tests again.
 
-- Schema changes are numbered steps: a new function at the end of `database.STEPS`, never an edit to an earlier one (a database that has had a step never runs it again; `tests/test_migrations.py` checks). A service's own tables stay in its `ensure_schema`, which runs at every start. Docker runs the steps before Gunicorn (`python -m database migrate`).
-- No page opens until the steps and the start-up repairs (`database._every_start`) are done, so a repair over saved activities picks the ones it needs with a query, commits in batches, and doesn't read every activity's streams. One that has to, and that nothing at start-up depends on, is a job start-up queues for the worker (`services/best_times_redo.py` is the pattern, with what it does when it's stopped or an activity changes meanwhile).
-- Dates are UK format everywhere ("15 May 2026", from `services/dates.py`: never `strftime('%-d')`, which Windows rejects); the UI uses CSS custom properties (no hard-coded colours).
-- **Dependencies:** `requirements.txt` lists what the app needs, loosely (`>=`). The Docker image installs the exact versions and hashes in `requirements.lock`, so a rebuild gets the same packages. The lock is made with pip-tools inside the image's base image (Linux; amd64 and arm64 resolve the same, and the hashes cover every platform's wheels). After changing `requirements.txt`, or to take newer versions, refresh it:
+- After each merge, the person who merges sets the order again without the merged branch. `--merge-order` alone clears the order.
+- If your branch is not first, do your last run after the branches before it are merged.
+
+**Steps that belong together** go in one `sh -c '...'`. Include `xcrun simctl boot` in it, because the script does not shut down a simulator that was already on. `--keep-simulator` keeps the simulator that the script started. The script does not shut down an Android emulator. The wait can be long, so run the script in the background if your shell has a time limit.
+
+## Rules for the code
+
+- **Schema changes are numbered steps.** Add a new function at the end of `database.STEPS`, and never edit an earlier one. A database never runs the same step again (`tests/test_migrations.py` checks this). The tables of a service stay in its `ensure_schema`, which runs at each start. Docker runs the steps before Gunicorn (`python -m database migrate`).
+- **No page opens until the steps and the start-up repairs are complete** (`database._every_start`). Thus a repair of saved activities must select only the activities that it needs with a query, and commit in batches. It must not read the streams of all activities. If a repair must read them all, and nothing at start-up needs it, start-up puts it in the queue as a job for the worker. Use `services/best_times_redo.py` as the pattern. It shows what to do when the job stops, or when an activity changes during the job.
+- **Dates have the UK format** in all places ("15 May 2026", from `services/dates.py`). Never use `strftime('%-d')`, because Windows refuses it.
+- **The UI uses CSS custom properties**, and no fixed colours.
+- **Dependencies:** `requirements.txt` lists what the app needs, with minimum versions (`>=`). The Docker image installs the exact versions and hashes in `requirements.lock`, so each build gets the same packages. pip-tools makes the lock file in the base image (Linux). The result is the same for amd64 and arm64, and the hashes include the wheels of all platforms. After you change `requirements.txt`, or to get newer versions, make the lock file again:
   ```bash
   docker run --rm -v "$PWD":/src -w /src python:3.14-slim sh -c "pip install -q pip-tools && pip-compile --upgrade --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.lock requirements.txt"
   ```
-  Leave out `--upgrade` to keep the current pins and only add what `requirements.txt` changed. CI runs `pip-audit` against the lock on every push.
-- **Branches and releases:** work lands on `dev`, which builds the `:dev` image at each push (not one that only changes files the image leaves out, such as `docs/`, `ios/` and `CHANGELOG.md`); `main` holds only released code, and moves only when a release is cut from `dev` (`scripts/release.py`). Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable.
-- Contributions are welcome — open an issue first for anything big. Pull requests go against `dev`, not `main`. Please include a test or a smoke check with behaviour changes.
+  To keep the current versions and add only the changes from `requirements.txt`, remove `--upgrade`. CI runs `pip-audit` on the lock file at each push.
+- **Branches and releases:** put your work on `dev`. Each push to `dev` builds the `:dev` image, unless it changes only files that are not in the image, such as `docs/`, `ios/` and `CHANGELOG.md`. `main` has only released code, and changes only when `scripts/release.py` makes a release from `dev`. Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable release.
+- **Contributions are welcome.** For a large change, open an issue first. Make pull requests to `dev`, and not to `main`. If you change the behaviour, include a test or a smoke check.
 
 ## From source
 
-For development, not for running Headwind day to day: use [Docker](INSTALL.md#docker) for that.
+This is for development. For normal use, run Headwind with [Docker](INSTALL.md#docker).
 
 ```bash
 git clone https://github.com/AtomBrake/headwind.git
@@ -66,7 +99,7 @@ cp .env.example .env
 python3 app.py          # http://localhost:5001
 ```
 
-`python3 app.py` is for development: it listens on all interfaces. `HEADWIND_DEBUG=1` turns on Flask's debugger, which runs code for anyone who reaches it, so then it listens on `127.0.0.1` only (and says so in the log). For anything long-lived use Docker, which runs it under Gunicorn with the background worker beside it.
+`python3 app.py` is only for development, and it listens on all interfaces. `HEADWIND_DEBUG=1` turns on the debugger of Flask, which runs code for any person who can connect to it. Thus the app then listens only on `127.0.0.1`, and the log tells you this. For permanent use, use Docker, which runs the app with Gunicorn and the background worker.
 
 To build the Docker image yourself:
 
@@ -78,7 +111,10 @@ docker buildx build --platform linux/amd64,linux/arm64 -t yourname/headwind:mybu
 
 ## How it works
 
-**Stack** — Python 3.14 / Flask, SQLite (WAL), Jinja templates, vanilla JavaScript, Chart.js, Leaflet. Two gunicorn workers (`WEB_WORKERS`) with several threads each serve the pages, sharing nothing but the database; the background work (imports, backups, changes to many activities, the Garmin and friend syncs, MQTT, AI analyses: whatever a page starts, and the timed loops) runs in a worker process beside it, which Gunicorn starts. Shipped as a multi-arch Docker image.
+**Stack:** Python 3.14 / Flask, SQLite (WAL), Jinja templates, vanilla JavaScript, Chart.js and Leaflet. The product is a multi-arch Docker image.
+
+- Two gunicorn workers (`WEB_WORKERS`) supply the pages, with some threads each. They share only the database.
+- A separate worker process does the background work: the work that a page starts, and the timed loops. This includes imports, backups, changes to many activities, the Garmin and friend syncs, MQTT and AI analyses. Gunicorn starts this process.
 
 **Layout**
 
@@ -97,4 +133,18 @@ tests/              unit tests
 docs/               Home Assistant builders, screenshots, notes
 ```
 
-**Data model (SQLite)** — `Activity` (every sport; `Ride` is a view of the rides in it), `ActivityStream` (each activity's GPS/HR/power streams, compressed), `ActivityTrack` (track summaries for the heatmap and segment matching), `ActivityPhoto`, `ActivityDuplicate` (recordings set aside and Recently deleted, their streams compressed), `BestEffort` + `SportEffort` (best times), `Segment` + `SegmentEffort`, `Bike` + `Part` + `ServiceLog` + `BikeDefault` and `Kit` + `KitDefault` + `GearDue` (Gear; the last is today's summary of what's due, emptied by triggers when gear changes), `Goal`, `Challenge` (+ members, invites, who is in a friend's one, a segment race's segments and what each athlete last saw, a trail challenge's line, the pieces each activity covers and the ones left out), `ConnectRequest` (link requests from a challenge), `ChallengeSuggestion` (changes suggested to a challenge), `ChallengeInvitation` (friends invited to a challenge by someone in it), `News` (goals reached, friends overtaking and the like, for the News page), `FoodLog`, `HydrationLog`, `WeightLog`, `SavedMeal(+Item)`, `FoodFavourite`, `CustomFood`/`FoodOverride`, `Friend` + `FeedToken` (`friendId`: which friend holds it; + imported athletes/segments/shared foods), `GarminDaily`, `GarminChange`/`GarminMissing`/`GarminFailure` (Garmin review lists), `StravaExport` + `StravaBike`/`StravaKit` (Strava imports), `ImportChange`/`ImportProblem` (To review's lists; an import's streams compressed), `TaskLog`, `Settings`, `Rider`. Schema changes are numbered steps (`database.STEPS`), applied before the server starts; restoring an older backup migrates it first.
+**Data model (SQLite)**
+
+| Area | Tables |
+|---|---|
+| Activities | `Activity` (all sports; `Ride` is a view of its rides), `ActivityStream` (the compressed GPS, HR and power streams of each activity), `ActivityTrack` (track summaries for the heatmap and segment matching), `ActivityPhoto`, `ActivityDuplicate` (recordings that Headwind set aside and Recently deleted, with compressed streams) |
+| Best times and segments | `BestEffort` + `SportEffort` (best times), `Segment` + `SegmentEffort` |
+| Gear | `Bike` + `Part` + `ServiceLog` + `BikeDefault`, and `Kit` + `KitDefault` + `GearDue`. `GearDue` is the summary of what is due today. Triggers empty it when gear changes. |
+| Goals and challenges | `Goal`, `Challenge` (with tables for members, invites and the people in the challenge of a friend; for the segments of a segment race and what each athlete last saw; and for the line of a trail challenge, the parts that each activity covers and the activities that are left out), `ConnectRequest` (link requests from a challenge), `ChallengeSuggestion` (suggested changes to a challenge), `ChallengeInvitation` (friends whom a person in the challenge invited), `News` (the items on the News page, such as goals that you reached) |
+| Food and body | `FoodLog`, `HydrationLog`, `WeightLog`, `SavedMeal(+Item)`, `FoodFavourite`, `CustomFood`/`FoodOverride` |
+| Friends | `Friend` + `FeedToken` (`friendId`: the friend who has it), with imported athletes, segments and shared foods |
+| Garmin | `GarminDaily`, `GarminChange`/`GarminMissing`/`GarminFailure` (review lists) |
+| Imports | `StravaExport` + `StravaBike`/`StravaKit` (Strava imports), `ImportChange`/`ImportProblem` (the lists of To review, with compressed streams from an import) |
+| Other | `TaskLog`, `Settings`, `Rider` |
+
+Headwind does the schema steps (`database.STEPS`) before the server starts. If you restore an older backup, Headwind migrates it first.
