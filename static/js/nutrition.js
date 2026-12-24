@@ -349,7 +349,7 @@ function nnTiles(t, goalsMap) {
 function nnCompare(t) {
   const parts = [['protein','Protein'], ['fibre','Fibre'], ['carbs','Carbs'], ['fat','Fat']];
   const total = parts.reduce((a, [k]) => a + t[k], 0);
-  if (!total) return '<div class="nn-sub">Add foods with macros to see the split.</div>';
+  if (!total) return '<div class="nn-sub">Add foods with macros to see their percentages.</div>';
   return `<div class="nn-bar">${parts.map(([k]) => `<div style="width:${t[k] / total * 100}%;background:${NN_COLORS[k]}"></div>`).join('')}</div>` +
     parts.map(([k, lbl]) => `<div class="nn-leg"><i style="background:${NN_COLORS[k]}"></i>${lbl}<b>${Math.round(t[k] * 10) / 10}g</b><small>${Math.round(t[k] / total * 100)}%</small></div>`).join('');
 }
@@ -507,11 +507,11 @@ function addComputedToBuildMeal(item, t) {
 async function saveBuildMeal() {
   const name = (document.getElementById('bmName').value || 'Saved Meal').trim();
   if (!name) {
-    alert('Please enter a meal name');
+    alert('Enter a meal name');
     return;
   }
   if (!buildMealItems.length) {
-    alert('Please add at least one ingredient');
+    alert('Add at least one ingredient');
     return;
   }
   const payload = {
@@ -542,7 +542,7 @@ async function saveBuildMeal() {
     document.getElementById('findFoodModal').classList.add('open');
     switchFfTab('recipes');
   } else {
-    alert('Failed to save meal');
+    alert('Headwind could not save the meal. Try again.');
   }
 }
 
@@ -649,7 +649,7 @@ function pmRenderPhotos() {
   document.getElementById('pmCamBig').style.display = has ? 'none' : '';
   document.getElementById('pmCamSmall').style.display = has && !full ? '' : 'none';
   document.getElementById('pmGalBtn').style.display = full ? 'none' : '';
-  document.getElementById('pmHintLabel').textContent = has ? 'Anything the AI should know? (optional)' : 'Or describe it';
+  document.getElementById('pmHintLabel').textContent = has ? 'More information for the AI (optional)' : 'Or describe it';
   document.getElementById('pmHint').placeholder = has ? 'e.g. large portion, half the chips left, no sauce' : 'e.g. a pint of Guinness and a bag of salt and vinegar crisps';
   pmCanGo();
 }
@@ -664,7 +664,7 @@ function pmRemovePhoto(i) {
 function pmPicked(list) {
   const room = PM_MAX_PHOTOS - pmFiles.length;
   for (const f of list.slice(0, room)) pmFiles.push({ file: f, url: URL.createObjectURL(f) });
-  document.getElementById('pmError').textContent = list.length > room ? `Up to ${PM_MAX_PHOTOS} photos: the first ${room} of those were added.` : '';
+  document.getElementById('pmError').textContent = list.length > room ? `The maximum is ${PM_MAX_PHOTOS} photos. Headwind added only the first ${room} of those.` : '';
   pmRenderPhotos();
 }
 document.getElementById('pmCam').addEventListener('change', e => { pmPicked([...e.target.files]); e.target.value = ''; });
@@ -780,10 +780,10 @@ function pmSaveChanged() {
   document.getElementById('pmName').style.display = named ? '' : 'none';
   document.getElementById('pmCount').style.display = named ? 'none' : '';
   document.getElementById('pmSaveNote').textContent =
-    how === 'goto' ? 'Under Go-Tos in Find a Food, with these figures, so it needn\'t go to the AI again.'
-    : how === 'food' ? 'Under My Foods, per 100 g, so you can log a different amount of it.'
-    : how === 'meal' ? 'Under Recipes in Find a Food, by the name above: one tap logs these items again.'
-    : pmSplit ? '' : (pmGrams(pmFoodItems()) ? '' : 'My Foods needs a weight, which the AI didn\'t give for everything here.');
+    how === 'goto' ? 'Goes in Go-Tos in Find a Food, with these figures. You do not need the AI for it again.'
+    : how === 'food' ? 'Goes in My Foods, per 100 g. You can then log a different quantity of it.'
+    : how === 'meal' ? 'Goes in Recipes in Find a Food, with the name above. One tap logs these items again.'
+    : pmSplit ? '' : (pmGrams(pmFoodItems()) ? '' : 'My Foods needs a weight, but the AI did not give one for each item here.');
 }
 // After logging: keep it as the athlete chose. Go-Tos and saved meals keep no units: /log finds them again from this entry's name.
 async function pmSaveForNextTime(entries) {
@@ -822,13 +822,13 @@ function pmFill() {
     box.disabled = pmSplit;                     // each item's own figures are logged: the totals only add them up
   }
   const lo = Math.round(pmData.calories_low * pmScale), hi = Math.round(pmData.calories_high * pmScale);
-  document.getElementById('pmRange').textContent = `Plausible range ${lo}–${hi} kcal — restaurant portions and hidden oil make these guesses rough.`;
+  document.getElementById('pmRange').textContent = `The probable range is ${lo}–${hi} kcal. This is only an estimate, because restaurant portions and hidden oil are difficult to judge.`;
   const units = pmUnits(pmItems) * pmScale, ml = Math.round(pmDrinkMl(pmItems) * pmScale);
   const u = document.getElementById('pmUnits');
   u.style.display = units ? '' : 'none';
-  u.textContent = `🍺 ${pmRound(units, 1)} units of alcohol, towards the week's units`;
+  u.textContent = `🍺 ${pmRound(units, 1)} units of alcohol, which count in the week's units`;
   document.getElementById('pmWaterWrap').style.display = ml ? '' : 'none';
-  document.getElementById('pmWaterText').textContent = `Count ${ml} ml towards today's water`;
+  document.getElementById('pmWaterText').textContent = `Count ${ml} ml in today's water`;
   const food = pmFoodItems(), water = pmCountWater() ? ml : 0;
   document.getElementById('pmCount').textContent = food.length === 1 ? '1 entry' : `${food.length} entries`;
   const kcal = Math.round((pmOverride || pmSum(food)).calories * pmScale);
@@ -863,13 +863,13 @@ function pmEntries() {
 }
 document.getElementById('pmLog').addEventListener('click', async () => {
   const entries = pmEntries(), water = pmCountWater() ? Math.round(pmDrinkMl(pmItems) * pmScale) : 0;
-  if (entries.some(e => !e.name || e.calories == null || isNaN(e.calories))) { alert('Give it a name and calories.'); return; }
+  if (entries.some(e => !e.name || e.calories == null || isNaN(e.calories))) { alert('Enter a name and calories.'); return; }
   const btn = document.getElementById('pmLog'); btn.disabled = true;
   try {
     const r = await fetch('/nutrition/api/log-batch', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ date: isoDate(currentDate), items: entries, water_ml: water || null }) });
-    if (!r.ok) { alert((await r.json().catch(() => ({}))).error || 'Could not log it — try again.'); return; }
-    await pmSaveForNextTime(entries).catch(() => alert('Logged, but it couldn\'t be saved for next time.'));
+    if (!r.ok) { alert((await r.json().catch(() => ({}))).error || 'Headwind could not log it. Try again.'); return; }
+    await pmSaveForNextTime(entries).catch(() => alert('Headwind logged it, but could not save it for the next time.'));
   } finally { btn.disabled = false; }
   pmClose();
   document.getElementById('findFoodModal').classList.remove('open');
@@ -889,7 +889,7 @@ document.getElementById('ffDescribeBtn').addEventListener('click', () => openPho
   try {
     const d = await (await fetch('/nutrition/api/profile')).json();
     if (d.plan_error) {
-      document.getElementById('profileNudgeText').textContent = d.plan_error + '. Add your details once and Headwind works out your calorie and macro goals, and your road to goal weight.';
+      document.getElementById('profileNudgeText').textContent = d.plan_error + '. Add your details one time. Headwind then calculates your calorie and macro goals, and your road to goal weight.';
       document.getElementById('profileNudge').style.display = '';
     }
   } catch (e) {}
@@ -926,8 +926,8 @@ function sgExercise(ex) {
   ex.choices.forEach(c => add(c.key, c.icon + ' ' + c.label, !every && ex.sports.includes(c.key)));
   const hint = document.getElementById('sgRidesHint'), use = document.getElementById('sgRidesUse');
   const f = n => Number(n).toLocaleString('en-GB');
-  hint.textContent = ex.suggest != null ? `Your last ${ex.weeks} weeks of ${ex.nouns}: about ${f(ex.suggest)} kcal a week.`
-                                        : `No calories recorded for ${ex.nouns} in the last ${ex.weeks} weeks.`;
+  hint.textContent = ex.suggest != null ? `Your last ${ex.weeks} weeks of ${ex.nouns}: approximately ${f(ex.suggest)} kcal a week.`
+                                        : `There are no calories for ${ex.nouns} in the last ${ex.weeks} weeks.`;
   use.style.display = ex.suggest == null || String(ex.suggest) === document.getElementById('sgRides').value ? 'none' : '';     // .btn would show [hidden]
   use.dataset.kcal = ex.suggest == null ? '' : ex.suggest;
 }
@@ -963,7 +963,7 @@ function sgLossLb() {
 }
 function sgBornShow(p) {
   document.getElementById('sgBorn').value = (!p.birth_date_guessed && p.birth_date) || '';
-  document.getElementById('sgBornHint').textContent = p.birth_date_guessed ? `Only the year (${p.birth_date.slice(0, 4)}) is known: enter the full date.` : (p.age ? `Age ${p.age}` : '');
+  document.getElementById('sgBornHint').textContent = p.birth_date_guessed ? `Headwind knows only the year (${p.birth_date.slice(0, 4)}). Enter the full date.` : (p.age ? `Age ${p.age}` : '');
 }
 function sgCutShow(cut) {
   document.getElementById('sgCut').value = cut ? cut.kcal : '';
@@ -977,15 +977,15 @@ function sgCutFromShow(cut) {
 function sgRender(pl, cur) {
   const box = document.getElementById('sgPlan');
   document.getElementById('sgApply').disabled = !!pl.error;
-  if (pl.error) { box.textContent = pl.error + ' — fill those in above.'; return; }
+  if (pl.error) { box.textContent = pl.error + '. Enter this above.'; return; }
   const f = n => Number(n).toLocaleString('en-GB');
   const diff = cur && cur.cal ? pl.goal - cur.cal : null;
   box.innerHTML =
     `<b>${f(pl.goal)} kcal</b> a day &nbsp;·&nbsp; P ${pl.protein}g · C ${pl.carbs}g · F ${pl.fat}g<br>` +
     `<span style="color:var(--text-muted)">Weight ${pl.weight_kg} kg → BMR ${f(pl.bmr)} × ${pl.profile.activity} = ${f(pl.neat)}, + exercise allowance ${f(pl.rides_per_day)}/day ` +
-    `(${f(pl.rides_week)}/week) = ~${f(pl.tdee)} − ${f(pl.deficit)} deficit${pl.cut && pl.cut.active ? ' − ' + f(pl.cut.kcal) + ' extra' : ''}${pl.floored ? ' (held at the ' + f(pl.floor) + ' floor)' : ''}.</span>` +
+    `(${f(pl.rides_week)}/week) = ~${f(pl.tdee)} − ${f(pl.deficit)} deficit${pl.cut && pl.cut.active ? ' − ' + f(pl.cut.kcal) + ' extra' : ''}${pl.floored ? ' (raised to the minimum, ' + f(pl.floor) + ')' : ''}.</span>` +
     (pl.cut ? `<br>${escHtml(pl.cut.text)}` : '') +
-    (diff != null ? `<br>You have <b>${f(cur.cal)}</b> saved${diff ? ` — this is ${diff > 0 ? '+' : '−'}${Math.abs(diff)} kcal` : ' — the same'}.` : '');
+    (diff != null ? `<br>Your saved goal is <b>${f(cur.cal)}</b>${diff ? `. This goal is ${Math.abs(diff)} kcal ${diff > 0 ? 'higher' : 'lower'}` : ', which is the same'}.` : '');
 }
 // One save at a time: a change made during one is saved after it, so an older answer is never drawn over a newer one. Gives a promise that's
 // done once everything is saved, which the form's buttons wait for (sgSaved): changing a field and pressing one fires both at once.
@@ -1118,7 +1118,7 @@ async function postLog(fields) {
 // Scale every logged item in a meal by one factor (weight + all macros), e.g. a smaller portion of a saved meal.
 async function scaleMealPortion(list, f, label) {
   if (!list.length || !(f > 0)) return;
-  if (!confirm(`Scale everything in ${label} by ${f}×?`)) return;
+  if (!confirm(`Multiply all the quantities in ${label} by ${f}?`)) return;
   const sc = v => (v == null ? null : Math.round(v * f * 10) / 10);
   const date = isoDate(currentDate);
   for (const e of list) {
@@ -1206,7 +1206,7 @@ async function loadFfTab() {
     document.getElementById('ffListLbl').textContent = mealLbl ? `Recent ${mealLbl}` : 'Recently logged food items';
     const r = await fetch(`/nutrition/api/recent?meal_type=${currentMealType}&offset=0&limit=20`);
     const data = await r.json();
-    if (data.fallback && mealLbl) document.getElementById('ffListLbl').textContent = `Nothing logged for ${mealLbl} yet — showing your recent foods`;
+    if (data.fallback && mealLbl) document.getElementById('ffListLbl').textContent = `Nothing logged for ${mealLbl} yet. These are your recent foods`;
     recentFoods = data.items || [];
     ffOffset = recentFoods.length;
     ffHasMore = data.hasMore;
@@ -1221,7 +1221,7 @@ async function loadFfTab() {
     await loadSavedMeals();
     renderFfRecipes();
   } else if (ffTab === 'myfoods') {
-    document.getElementById('ffListLbl').textContent = "Foods you've created";
+    document.getElementById('ffListLbl').textContent = "Foods that you made";
     myFoods = await (await fetch('/nutrition/api/my-foods')).json();
     renderFfList(myFoods, 'myfoods');
     document.getElementById('ffList').insertAdjacentHTML('afterbegin',
@@ -1250,10 +1250,10 @@ async function runFfSearch() {
     const products = await (await fetch(`/nutrition/api/search?q=${encodeURIComponent(q)}`)).json();
     if (!products.length) { list.innerHTML = '<div class="ff-empty">No results with calorie data. Try Manual entry.</div>'; return; }
     if (products[0] && products[0].cached) document.getElementById('ffListLbl').textContent =
-      products[0].offline ? `Results for "${q}" — saved locally (search service unreachable)` : `Results for "${q}" — from your saved foods`;
+      products[0].offline ? `Results for "${q}" from your saved foods (the search service did not reply)` : `Results for "${q}" from your saved foods`;
     renderFfList(products, 'search');
   } catch {
-    list.innerHTML = '<div class="ff-empty">Search failed — check connection.</div>';
+    list.innerHTML = '<div class="ff-empty">The search failed. Check your connection.</div>';
   }
 }
 
@@ -1600,8 +1600,8 @@ function fdUpdateWeightHint() {
   const el = document.getElementById('fdWeightHint');
   if (!el || !fdContext) return;
   const hasBase = fdContext.mode === 'per100' || fdContext.item.servingG || fdBaseG;
-  el.textContent = hasBase ? 'Change the weight and the calories and macros scale to match.'
-                           : "No weight recorded for this entry. Enter the weight of this portion once, then change it any time and the macros scale.";
+  el.textContent = hasBase ? 'If you change the weight, the calories and macros change with it.'
+                           : "This entry has no weight. Enter the weight of this portion one time. After that, if you change the weight, the macros change with it.";
 }
 document.getElementById('fdServingG').addEventListener('input', updateFdMacros);
 // First weight typed for an entry that never had one: it describes the macros as they are now, so it becomes the baseline
@@ -1741,7 +1741,7 @@ async function fdSaveNutrition() {
   const t0 = fdComputeTotals();
   const grams = t0.servG;              // grams these totals describe (serving × quantity)
   if (T.kcal == null) { alert('Calories are required.'); return; }
-  if (!grams) { alert('Set a serving size in grams first so the values can be saved per 100g.'); return; }
+  if (!grams) { alert('First set a serving size in grams. Headwind needs it to save the values per 100g.'); return; }
   const per100 = v => v == null ? null : Math.round(v / grams * 100 * 10) / 10;
   const per100salt = v => v == null ? null : Math.round(v / grams * 100 * 100) / 100;        // salt is a few grams at most: two places
   const res = await fetch('/nutrition/api/food-nutrition', {
@@ -1754,7 +1754,7 @@ async function fdSaveNutrition() {
       image_url: item.image_url || item.imageUrl || null,
     }),
   });
-  if (!res.ok) { alert('Could not save — try again.'); return; }
+  if (!res.ok) { alert('Headwind could not save this. Try again.'); return; }
   // Reflect the correction in the open card
   const qty = t0.qty || 1;
   if (fdContext.mode === 'per100') {
@@ -1802,14 +1802,14 @@ async function searchPhotos(auto) {
   if (!auto) params.set('q', q);
   try {
     const list = await (await fetch('/nutrition/api/image-search?' + params)).json();
-    st.textContent = list.length ? 'Tap the right one' : 'No photos found — try different words, or take your own.';
+    st.textContent = list.length ? 'Select the correct photo' : 'No photos found. Try different words, or take your own photo.';
     document.getElementById('phGrid').innerHTML = list.map((c, i) => `
       <button class="ph-cell" data-i="${i}" title="${escHtml(c.title)}">
         <img src="/nutrition/api/image?url=${encodeURIComponent(c.url)}" loading="lazy" data-error="photoCellMissing(this)">
         <span>${escHtml(c.source)}</span>
       </button>`).join('');
     window._phList = list;
-  } catch { st.textContent = 'Search failed — check connection.'; }
+  } catch { st.textContent = 'The search failed. Check your connection.'; }
 }
 async function applyPhoto(url) {
   const st = document.getElementById('phStatus');
@@ -1917,7 +1917,7 @@ let scanHandled  = false;
 
 function openScanner() {
   document.getElementById('scanModalTitle').textContent = 'Scan a barcode';
-  document.getElementById('scanHint').textContent = 'Point camera at barcode (EAN-13 / UPC)';
+  document.getElementById('scanHint').textContent = 'Point the camera at the barcode (EAN-13 / UPC)';
   document.getElementById('scanHint').style.display = '';
   scannerView.style.display = '';
   scanModal.classList.add('open', 'scanning');
@@ -2036,7 +2036,7 @@ document.getElementById('drKcal').addEventListener('input', () => drRecalc('kcal
 document.getElementById('drLog').addEventListener('click', async () => {
   const q = Math.max(1, parseFloat(document.getElementById('drQty').value) || 1), ml = parseFloat(document.getElementById('drMl').value), a = parseFloat(document.getElementById('drAbv').value);
   const name = document.getElementById('drName').value.trim() || 'Drink';
-  if (!(ml > 0) || !(a > 0)) { alert('Pick a drink, or enter its size (ml) and strength (% ABV).'); return; }
+  if (!(ml > 0) || !(a > 0)) { alert('Select a drink, or enter its size (ml) and strength (% ABV).'); return; }
   const kcal = parseFloat(document.getElementById('drKcal').value);
   await postLog({ name: q > 1 ? `${name} x${q}` : name, calories: isNaN(kcal) ? Math.round(ml * a / 1000 * DR_KCAL * q) : kcal * q, protein: 0, carbs: null, fat: 0,
                   serving_g: ml * q, quantity: 1, alcohol_units: Math.round(ml * a / 1000 * q * 100) / 100, meal_type: document.getElementById('drMeal').value, source: 'drink' });
@@ -2111,10 +2111,10 @@ function impSetMode(mode) {
   document.querySelectorAll('.imp-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   document.getElementById('impDateWrap').style.display = mode === 'diary' ? '' : 'none';
   document.getElementById('impChooseHint').textContent =
-    mode === 'diary' ? 'Pick them in order, top of the diary first' : 'Recipe pages or your recipe list — any order';
+    mode === 'diary' ? 'Select them in sequence, top of the diary first' : 'Recipe pages or your recipe list, in any sequence';
   document.getElementById('impModeHelp').textContent = mode === 'diary'
-    ? 'Log a day from your other app. Recipes you have already imported get their macros filled in automatically.'
-    : `Teach Headwind your recipes so diary imports can fill in their macros.${impRecipeCount ? ` ${impRecipeCount} saved so far.` : ''}`;
+    ? 'Log a day from your other app. Headwind automatically adds the macros of recipes that you already imported.'
+    : `Import your recipes. Diary imports can then add their macros.${impRecipeCount ? ` ${impRecipeCount} saved so far.` : ''}`;
 }
 document.querySelectorAll('.imp-mode').forEach(b => b.addEventListener('click', () => impSetMode(b.dataset.mode)));
 
@@ -2165,7 +2165,7 @@ function impProgress(ev) {
 async function analyseScreenshots() {
   const files = document.getElementById('impFiles').files;
   const errEl = document.getElementById('impError');
-  if (!files.length && !impShareToken) { errEl.textContent = 'Pick at least one screenshot.'; return; }
+  if (!files.length && !impShareToken) { errEl.textContent = 'Select at least one screenshot.'; return; }
   const fd = new FormData();
   for (const f of files) fd.append('screenshots', f);
   if (impShareToken) fd.append('share_token', impShareToken);
@@ -2193,7 +2193,7 @@ async function analyseScreenshots() {
         else if (ev.type === 'result') result = ev;
       }
     }
-    if (!result) throw new Error('The import stopped unexpectedly — try again.');
+    if (!result) throw new Error('The import stopped before the end. Try again.');
     impShareToken = null;
     document.getElementById('impBarFill').style.width = '100%';
     await showImportReview(result);
@@ -2224,9 +2224,9 @@ function renderRecipeReview() {
           <input type="number" inputmode="decimal" step="0.1" value="${it[k] ?? ''}"
                  data-change="impNumber(${i}, '${k}', this.value)"></div>`).join('')}
       </div>
-      ${it.exists ? '<div class="imp-lookup">Already in your recipe book — saving updates it</div>' : ''}
-      ${it.protein == null || it.carbs == null || it.fat == null ? '<div class="imp-lookup">Macros missing — fill them in or it won’t be used for lookups</div>' : ''}
-    </div>`).join('') || '<p>No recipes found in those screenshots.</p>';
+      ${it.exists ? '<div class="imp-lookup">Already in your recipe book. If you save, this replaces it</div>' : ''}
+      ${it.protein == null || it.carbs == null || it.fat == null ? '<div class="imp-lookup">Some macros are missing. Enter them, or Headwind cannot use this recipe to add macros</div>' : ''}
+    </div>`).join('') || '<p>There are no recipes in those screenshots.</p>';
   const btn = document.getElementById('impSave');
   btn.disabled = !sel;
   btn.textContent = sel ? `Save ${sel} recipe${sel>1?'s':''}` : 'Nothing selected';
@@ -2257,13 +2257,13 @@ async function showImportReview(d) {
 }
 
 function impLookupNote(it) {
-  if (it.dup) return '<div class="imp-lookup">Looks already logged — unticked</div>';
+  if (it.dup) return '<div class="imp-lookup">Probably already logged, thus not selected</div>';
   if (it.filled) return '<div class="imp-lookup">Macros estimated from the day total</div>';
   const l = it.lookup;
-  if (l && l.source === 'day-total') return `<div class="imp-lookup">${l.confidence === 'estimate' && l.match.startsWith('exact') ? '✓' : '≈'} Macros ${escHtml(l.match)} — edit if you know them</div>`;
-  if (!l) return it.protein == null ? '<div class="imp-lookup">No macro match — enter them, or use the day-total fill</div>' : '';
+  if (l && l.source === 'day-total') return `<div class="imp-lookup">${l.confidence === 'estimate' && l.match.startsWith('exact') ? '✓' : '≈'} Macros ${escHtml(l.match)} . If you know the correct figures, enter them</div>`;
+  if (!l) return it.protein == null ? '<div class="imp-lookup">No macros found. Enter them, or fill them from the day totals</div>' : '';
   const how = l.source === 'history' ? 'from your earlier log' : l.source === 'recipe' ? 'from your recipe: ' + escHtml(l.match) : 'matched: ' + escHtml(l.match);
-  return `<div class="imp-lookup">${l.confidence === 'high' ? '✓' : '≈'} Macros ${how}${l.confidence === 'medium' ? ' — check it’s the right product' : ''}</div>`;
+  return `<div class="imp-lookup">${l.confidence === 'high' ? '✓' : '≈'} Macros ${how}${l.confidence === 'medium' ? '. Make sure that it is the correct product' : ''}</div>`;
 }
 
 function renderImportReview() {
@@ -2281,7 +2281,7 @@ function renderImportReview() {
                  data-change="impNumber(${i}, '${k}', this.value); impSet(${i}, 'userEdited', true); renderImportSummary()"></div>`).join('')}
       </div>
       ${impLookupNote(it)}
-    </div>`).join('') || '<p>No food items found in those screenshots.</p>';
+    </div>`).join('') || '<p>There are no food items in those screenshots.</p>';
   renderImportSummary();
 }
 
@@ -2336,14 +2336,14 @@ document.getElementById('impSave').addEventListener('click', async () => {
     const b = document.getElementById('impSave');
     b.disabled = true; b.textContent = 'Saving…';
     const r = await fetch('/nutrition/api/recipes', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({recipes})});
-    if (!r.ok) { alert('Could not save — try again.'); renderRecipeReview(); return; }
+    if (!r.ok) { alert('Headwind could not save this. Try again.'); renderRecipeReview(); return; }
     impRecipeCount += recipes.filter(x => !x.exists).length;
     impSetMode('recipes');
     impShow('Pick');
     document.getElementById('impFiles').value = ''; document.getElementById('impThumbs').innerHTML = '';
     document.getElementById('impAnalyse').disabled = true; document.getElementById('impAnalyse').textContent = 'Read screenshots';
     document.getElementById('impError').textContent = '';
-    document.getElementById('impModeHelp').textContent = `✓ Saved ${recipes.length} recipe${recipes.length>1?'s':''} — ${impRecipeCount} in your book. Add more, or switch to Food diary.`;
+    document.getElementById('impModeHelp').textContent = `✓ Saved ${recipes.length} recipe${recipes.length>1?'s':''}. Your book has ${impRecipeCount}. Add more, or change to Food diary.`;
     return;
   }
   const items = impItems.filter(i => i.on && i.name && i.calories != null);
@@ -2354,7 +2354,7 @@ document.getElementById('impSave').addEventListener('click', async () => {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({date, items: items.map(i => ({...i, est: !i.userEdited && ((i.lookup && i.lookup.source === 'day-total' && !i.lookup.match.startsWith('exact')) || i.filled)}))}),
   });
-  if (!r.ok) { alert('Could not save — try again.'); renderImportSummary(); return; }
+  if (!r.ok) { alert('Headwind could not save this. Try again.'); renderImportSummary(); return; }
   closeImport();
   currentDate = new Date(date + 'T12:00:00');
   loadDay();
@@ -2447,7 +2447,7 @@ async function submitWeighIn() {
   if (data.exists) {
     const warn = document.getElementById('wiExistingWarn');
     warn.style.display = '';
-    warn.textContent = `Already logged ${formatWeightJs(data.existingKg, weightUnit)} on this date. Tap Save again to replace it.`;
+    warn.textContent = `This date already has a weigh-in of ${formatWeightJs(data.existingKg, weightUnit)}. To replace it, press Save again.`;
     saveWeighInArmed = true;
     return;
   }

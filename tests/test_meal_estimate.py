@@ -126,7 +126,7 @@ def test_the_route_takes_a_description_with_no_photo(client, ai):
 
 def test_the_route_refuses_neither_photo_nor_description(client, ai):
     r = _estimate(client, hint='  ')
-    assert r.status_code == 400 and 'say what you had' in r.get_json()['error']
+    assert r.status_code == 400 and 'describe what you had' in r.get_json()['error']
     assert ai.sent == []
 
 

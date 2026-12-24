@@ -349,7 +349,7 @@ def estimate_meal_photo():
     photos = [raw for raw in (f.read() for f in request.files.getlist('photo')[:MAX_MEAL_PHOTOS]) if raw]
     hint = (request.form.get('hint') or '').strip()
     if not photos and not hint:
-        return jsonify({'error': 'Take a photo, or say what you had.'}), 400
+        return jsonify({'error': 'Take a photo, or describe what you had.'}), 400
     try:
         result = estimate_meal(photos, hint)
     except ValueError as e:
@@ -436,7 +436,7 @@ def save_goal_profile():
     if 'exercise_sports' in d:                          # a list of keys (services/favourites), or null for every sport; left alone when not sent
         keys = d['exercise_sports']
         if keys is not None and not (isinstance(keys, list) and favourites.parse_set(favourites.dump_set(keys))):
-            return jsonify({'error': 'pick at least one sport, or every sport'}), 400
+            return jsonify({'error': 'select at least one sport, or every sport'}), 400
     if height_cm is not None and not (100 <= height_cm <= 250):
         return jsonify({'error': 'height must be between 100 and 250 cm'}), 400
     born = None
@@ -852,7 +852,7 @@ def set_food_image():
     food_cache.init_path()
     if not food_cache.is_local(url):
         if not food_cache.image_allowed(url) or not food_cache.fetch_image(url):  # download + keep a local copy now
-            return jsonify({'error': 'Could not fetch that photo'}), 502
+            return jsonify({'error': 'Headwind could not get that photo'}), 502
     _apply_food_image(name, d.get('brand') or '', d.get('barcode') or '', url)
     return jsonify({'ok': True, 'image_url': url})
 
@@ -872,7 +872,7 @@ def upload_food_image():
         buf = io.BytesIO()
         img.save(buf, 'JPEG', quality=85)
     except Exception as e:
-        return jsonify({'error': 'That picture is too large (over 50 megapixels)' if limits.image_too_large(e) else 'That file is not a readable image'}), 400
+        return jsonify({'error': 'That picture is too large. The maximum is 50 megapixels' if limits.image_too_large(e) else 'That file is not an image that Headwind can read'}), 400
     food_cache.init_path()
     url = food_cache.save_local_image(buf.getvalue(), 'jpg')
     _apply_food_image(name, request.form.get('brand') or '', request.form.get('barcode') or '', url)
@@ -2024,7 +2024,7 @@ def save_weight_settings():
         alpha = -1
     if not (0 < alpha <= 1) or (d.get('dietStartDate') and not _valid_date(d.get('dietStartDate'))) \
             or _bad_numbers(d, ('goalWeightKg',), hi=MAX_SANE_KG):
-        return jsonify({'error': 'emaAlpha must be in (0,1], dietStartDate a real date, goalWeightKg a sane weight'}), 400
+        return jsonify({'error': 'emaAlpha must be in (0,1], dietStartDate a real date, goalWeightKg a possible weight'}), 400
     db = get_db()
     db.execute('INSERT OR IGNORE INTO Settings (id) VALUES (1)')
     db.execute('''
