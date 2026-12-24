@@ -12,6 +12,7 @@ Each provider's terms, checked 2026-10:
   loads its tiles straight from the browser, as the maps do."""
 import io
 import logging
+from urllib.parse import quote
 
 import requests
 
@@ -48,6 +49,37 @@ def keys(db):
     except Exception:                          # before the migration has run
         s = None
     return {name: ((s[col] if s else None) or '') for name, col in KEYS.items()}
+
+
+# What a key is tried on when it's saved: one tile over London, and what to look at when it's refused
+_CHECKS = {
+    'thunderforest': ('Thunderforest', 'https://tile.thunderforest.com/cycle/10/511/340.png?apikey={key}',
+                      'Copy the API key again from your Thunderforest account.'),
+    'os': ('OS Maps', LAYERS['os'][0].format(z=10, x=511, y=340, key='{key}'),
+           'Use the Project API Key, not the Project API Secret, and check that the OS Maps API is in the project.'),
+}
+
+
+def label(name):
+    """What a key's provider is called, for messages."""
+    return _CHECKS[name][0]
+
+
+def check(name, key):
+    """(works, what to say) for a key, from asking its provider for one tile. works is None when that can't tell: the provider is down,
+    busy or out of reach. The key is in the address, so the address never goes in the message or the log."""
+    who, url, refused = _CHECKS[name]
+    try:
+        r = requests.get(url.format(key=quote(key, safe='')), timeout=8, headers={'User-Agent': USER_AGENT})
+    except requests.RequestException as e:
+        log.warning('Could not check the %s key: %s', who, type(e).__name__)
+        return None, f"{who} could not be reached, so the key hasn't been tested. Press Save again later to test it."
+    if r.status_code == 200 and r.headers.get('Content-Type', '').startswith('image/'):
+        return True, f'{who} key works: a test map tile loaded.'
+    if r.status_code in (401, 403):
+        return False, f'{who} refused the key. {refused}'
+    log.warning('Could not check the %s key: it answered %s', who, r.status_code)
+    return None, f"{who} answered with an error ({r.status_code}), so the key hasn't been tested. Press Save again later to test it."
 
 
 def fetch(db, name, z, x, y):

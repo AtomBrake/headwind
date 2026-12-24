@@ -69,6 +69,61 @@ def _keys(client):
     return page_data(client.get('/heatmap').get_data(as_text=True), 'mapKeys')
 
 
+@pytest.fixture(autouse=True)
+def provider(monkeypatch):
+    """The key check's provider: takes any key unless a test changes the answer. Never the network."""
+    answer = {'status': 200, 'type': 'image/png', 'raises': None, 'asked': []}
+
+    def get(url, timeout, headers):
+        answer['asked'].append(url)
+        if answer['raises']:
+            raise answer['raises']
+        r = _Resp(b'', answer['status'])
+        r.headers = {'Content-Type': answer['type']}
+        return r
+    monkeypatch.setattr(map_tiles.requests, 'get', get)
+    return answer
+
+
+def _save(client, **data):
+    return client.post('/settings/maps', data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def test_saving_a_map_key_tests_it_and_says_it_works(client, provider):
+    html = _save(client, thunderforestKey='tf-123', osMapsKey='os 4&6')
+    assert 'Saved. Thunderforest key works' in html and 'Saved. OS Maps key works' in html
+    card = html[html.index('id="maps"'):html.index('id="place-search"')]     # in the card the page opens at, and not fading
+    assert card.count('class="flash flash-success" role="status"') == 2 and 'key works' not in html.replace(card, '')
+    assert provider['asked'] == ['https://tile.thunderforest.com/cycle/10/511/340.png?apikey=tf-123',
+                                 'https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/10/511/340.png?key=os%204%266']
+    html = _save(client, thunderforestKey='', osMapsKey='')                 # blank: tests the saved ones
+    assert 'Thunderforest key works' in html and 'Saved.' not in html and len(provider['asked']) == 4
+
+
+@pytest.mark.parametrize('status', [401, 403])
+def test_a_refused_map_key_is_not_saved_over_one_that_works(client, provider, status):
+    provider.update(status=status, type='text/xml')
+    html = _save(client, osMapsKey='the-secret')
+    assert 'Not saved. OS Maps refused the key' in html and 'not the Project API Secret' in html
+    assert _keys(client)['os'] == ''
+    provider.update(status=200, type='image/png')
+    _save(client, osMapsKey='good')
+    provider.update(status=status, type='text/xml')
+    assert 'so the key you had is kept' in _save(client, osMapsKey='bad')
+    assert _keys(client)['os'] == 'good'
+
+
+def test_a_map_key_that_cannot_be_tested_is_saved_and_says_so(client, provider, caplog):
+    provider['raises'] = map_tiles.requests.ConnectionError('https://api.os.uk/?key=os-456')
+    html = _save(client, osMapsKey='os-456')
+    assert 'could not be reached' in html and 'key works' not in html
+    assert 'os-456' not in html.split('id="mapKeys"')[0] and 'os-456' not in caplog.text
+    assert _keys(client)['os'] == 'os-456'
+    provider.update(raises=None, status=503)
+    assert 'answered with an error (503)' in _save(client, osMapsKey='os-789')
+    assert _keys(client)['os'] == 'os-789'
+
+
 def test_map_keys_are_sealed_kept_when_blank_and_removable(client):
     assert _keys(client) == {'thunderforest': '', 'os': ''}
     client.post('/settings/maps', data={'thunderforestKey': 'tf-123', 'osMapsKey': 'os-456'})

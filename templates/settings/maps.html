@@ -4,7 +4,10 @@
 <!-- Optional map keys (services/map_tiles.py): each adds map types to every map's picker -->
 <form method="POST" action="{{ url_for('settings.save_map_keys') }}" class="card" id="maps">
   <div class="card-title">Extra map types</div>
-  <p class="hint m-0 mb-4">Every map already has satellite, topographic and cycling types to pick from. These two need a free key of your own.</p>
+  {% for category, message in get_flashed_messages(with_categories=true, category_filter=['card:success', 'card:error', 'card:warning']) %}
+  <div class="flash flash-{{ category[5:] }}" role="status">{{ message }}</div>
+  {% endfor %}
+  <p class="hint m-0 mb-4">Every map already has satellite, topographic and cycling types to pick from. These two need a free key of your own. <strong>Save</strong> tests each key by loading one map tile, and says whether it works.</p>
   <div class="form-grid">
     <div class="form-group">
       <label for="thunderforestKey">Thunderforest API key</label>
@@ -14,10 +17,19 @@
       {% if s and s.thunderforestKey %}<label class="check mt-2"><input type="checkbox" name="clear_thunderforest"> Remove the saved key</label>{% endif %}
     </div>
     <div class="form-group">
-      <label for="osMapsKey">OS Maps API key</label>
+      <label for="osMapsKey">OS Maps: Project API Key</label>
       <input type="password" id="osMapsKey" name="osMapsKey" value="" autocomplete="off"
              placeholder="{{ 'Saved: leave blank to keep it' if s and s.osMapsKey else 'For Ordnance Survey maps of Great Britain' }}">
-      <span class="hint">From the <a href="https://osdatahub.os.uk/" target="_blank" rel="noopener">OS Data Hub</a>, with the OS Maps API added to a project. Only the free OpenData zoom levels are used; closer in, they're enlarged.</span>
+      <span class="hint">From the <a href="https://osdatahub.os.uk/" target="_blank" rel="noopener">OS Data Hub</a>, free. Paste the <strong>Project API Key</strong>, not the Project API Secret, which Headwind doesn't need. Only the free OpenData zoom levels are used; closer in, they're enlarged.</span>
+      <details class="more-about mt-2"{% if not (s and s.osMapsKey) %} open{% endif %}>
+        <summary>How to get the OS key</summary>
+        <ol class="hint m-0 mt-2" style="padding-left:1.25rem;">
+          <li>Sign in to the <a href="https://osdatahub.os.uk/" target="_blank" rel="noopener">OS Data Hub</a>, or make a free account.</li>
+          <li>Open <strong>APIs → API Projects</strong> and choose <strong>Create a new project</strong>. Any name will do.</li>
+          <li>Choose <strong>Add an API to this project</strong> and add <strong>OS Maps API</strong>. The other APIs, such as OS Vector Tile API and OS NGD API – Tiles, don't work here. There's no map style to choose: Headwind asks for the Outdoor one.</li>
+          <li>On the project's page, copy the <strong>Project API Key</strong> and paste it above.</li>
+        </ol>
+      </details>
       {% if s and s.osMapsKey %}<label class="check mt-2"><input type="checkbox" name="clear_os"> Remove the saved key</label>{% endif %}
     </div>
   </div>
