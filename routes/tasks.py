@@ -112,14 +112,14 @@ def _dem_tiles(job):
 
 @bp.route('/tasks/job/<int:job_id>')
 def job_events(job_id):
-    """A queued job (services/jobs.py) for the page following it: {state, error, events from ?since=, next}. static/js/app.js followJob polls it."""
+    """A queued job (services/jobs.py) for the page following it: {state, error, progress, events from ?since=, next}. static/js/app.js followJob polls it."""
     db = get_db()
     job = jobs.get(db, job_id)
     if not job:
         return jsonify(error='no such job'), 404
     since = request.args.get('since', 0, type=int)
     events = jobs.events(db, job_id, since)
-    return jsonify(state=job['state'], error=job['error'], events=events, next=since + len(events))
+    return jsonify(state=job['state'], error=job['error'], progress=job['progress'], events=events, next=since + len(events))
 
 
 @bp.route('/tasks/diagnostics')

@@ -90,7 +90,7 @@ Everywhere you've been, by date and sport, yours and your friends' in their own 
 <img src="docs/screenshots/heatmap.jpg" alt="Heatmap" width="900">
 
 ### Segments and leaderboards
-Draw a segment on any activity with a map (a ride, a run, an open-water swim, a paddle, a kite, a ski day) and Headwind finds every effort of that kind in your history, each lap included, with PRs, a trend chart and linked friends on the same leaderboard. The Segments page maps them all, and its list follows the map as you zoom and drag it.
+Draw a segment on any activity with a map (a ride, a run, an open-water swim, a paddle, a kite, a ski day) and Headwind finds every effort of that kind in your history, each lap included, with PRs, a trend chart and linked friends on the same leaderboard. The Segments page maps them all, and its list follows the map as you zoom and drag it. Export yours as a file to send to anyone with a Headwind, and import theirs.
 
 <img src="docs/screenshots/segment-leaderboard.jpg" alt="Segment leaderboard" width="900">
 

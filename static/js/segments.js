@@ -271,7 +271,8 @@ if (PAGE) {
 function scanAll() {
   const btn = document.getElementById('scanBtn');
   const status = document.getElementById('scanStatus');
-  const again = () => { btn.disabled = false; btn.textContent = 'Rescan all activities'; };
+  const label = btn.innerHTML;
+  const again = () => { btn.disabled = false; btn.innerHTML = label; };
   btn.disabled = true;
   btn.textContent = 'Scanning…';
   status.style.display = 'block';

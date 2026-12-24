@@ -182,7 +182,7 @@ def valid_coord(lat, lng):
     """(lat, lng) as floats if they are a real position, else None. Friends can supply segments, so never trust stored values."""
     try:
         la, ln = float(lat), float(lng)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):      # OverflowError: a whole number too large for a float
         return None
     if not (isfinite(la) and isfinite(ln)) or abs(la) > 90 or abs(ln) > 180:
         return None
