@@ -541,7 +541,9 @@ internal fun ActivityMap(
                     val south = points.minOf { it.latitude }
                     val east = points.maxOf { it.longitude }
                     val west = points.minOf { it.longitude }
-                    zoomToBoundingBox(BoundingBox(north, east, south, west), true, 48)
+                    // Once it has a size: osmdroid's zoomToBoundingBox never returns on a map that hasn't been laid out
+                    val box = BoundingBox(north, east, south, west)
+                    addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(box, false, 48) }
                 } else points.firstOrNull()?.let { controller.setCenter(it); controller.setZoom(13.0) }
             }
         },
@@ -838,8 +840,13 @@ private class ShownPart {
         })
         map.overlays.addAll(overlays)
         val fit = part.ifEmpty { points(track) }
-        if (fit.isNotEmpty()) map.zoomToBoundingBox(BoundingBox(fit.maxOf { it.latitude } + 0.001, fit.maxOf { it.longitude } + 0.001,
-            fit.minOf { it.latitude } - 0.001, fit.minOf { it.longitude } - 0.001), true, 48)
+        if (fit.isNotEmpty()) {
+            val box = BoundingBox(fit.maxOf { it.latitude } + 0.001, fit.maxOf { it.longitude } + 0.001,
+                fit.minOf { it.latitude } - 0.001, fit.minOf { it.longitude } - 0.001)
+            // A map scrolled away and back is a new one, with no size yet (see ActivityMap)
+            if (map.isLayoutOccurred) map.zoomToBoundingBox(box, true, 48)
+            else map.addOnFirstLayoutListener { _, _, _, _, _ -> map.zoomToBoundingBox(box, false, 48) }
+        }
         map.invalidate()
     }
 }

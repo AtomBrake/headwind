@@ -231,7 +231,9 @@ private fun TogetherMap(t: Together, colours: List<Color>) {
                 }
                 val fit = inside.ifEmpty { t.people.flatMap { p -> p.track.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null } } }
                 if (fit.size > 1) {
-                    zoomToBoundingBox(BoundingBox(fit.maxOf { it.latitude }, fit.maxOf { it.longitude }, fit.minOf { it.latitude }, fit.minOf { it.longitude }), true, 48)
+                    // Once it has a size: osmdroid's zoomToBoundingBox never returns on a map that hasn't been laid out
+                    val box = BoundingBox(fit.maxOf { it.latitude }, fit.maxOf { it.longitude }, fit.minOf { it.latitude }, fit.minOf { it.longitude })
+                    addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(box, false, 48) }
                 }
             }
         },
