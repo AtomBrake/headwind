@@ -38,7 +38,7 @@
     <p class="live-note">Wait a minute, then open the link again.</p>
     {% else %}
     <div class="live-title" style="margin-top:0.75rem;">This link has ended</div>
-    <p class="live-note">Live tracking links stop working when they're turned off, or {{ 'an hour' if after_end_min == 60 else after_end_min ~ ' minutes' }} after the activity ends.</p>
+    <p class="live-note">A live tracking link stops when the athlete switches it off, or {{ 'one hour' if after_end_min == 60 else after_end_min ~ ' minutes' }} after the activity ends.</p>
     {% endif %}
   </div>
 {% else %}
@@ -65,12 +65,13 @@
       <div class="stat-card"><div class="stat-label">Finish about</div><div class="stat-value" id="liveEta">—</div>
         <div class="stat-sub">at the recent moving {{ v.rateLabel | lower }}</div></div>
     </div>
-    <p class="live-note" id="liveOffRoute" hidden>Off the route just now: these are the figures from where {{ v.name or 'the athlete' }} last was on it.</p>
+    <p class="live-note" id="liveOffRoute" hidden>Not on the route now. These figures are from the last point on the route of {{ v.name or 'the athlete' }}.</p>
 
     <div id="liveMap"></div>
-    <p class="live-note" id="liveHidden" hidden>The position isn't shown here: it's near where the activity or the route starts or ends, or in a place kept private.</p>
-    <p class="live-note">Anyone with this link can see this page: where {{ v.name or 'the athlete' }} is, the way they've come{% if v.routeShown %}, the route they're following{% endif %} and these figures, until
-      {{ 'an hour' if after_end_min == 60 else after_end_min ~ ' minutes' }} after the activity ends. Nothing else is shared.</p>
+    <p class="live-note" id="liveHidden" hidden>The position does not show here. It is near the start or end of the activity or the route, or in a private place.</p>
+    <p class="live-note">Each person with this link can see this page: the position of {{ v.name or 'the athlete' }}, their track{% if
+      v.routeShown %}, the route that they follow{% endif %} and these figures. This stops {{ 'one hour' if after_end_min == 60 else
+      after_end_min ~ ' minutes' }} after the activity ends. The link shares nothing more.</p>
   </div>
   <script type="application/json" id="liveData">{{ {'view': v, 'pollS': poll_s} | tojson }}</script>
   <script src="{{ url_for('static', filename='js/live.js') }}"></script>

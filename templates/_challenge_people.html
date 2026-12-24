@@ -4,7 +4,7 @@
 {% macro also_in(c, rid, back, outside) %}
 {% if c.others %}
 <div class="also-in">
-  <div class="hint">Also in it, but not on this board: you aren't linked{% if c.creator %}, and only {{ c.creator }} sees everyone{% endif %}.</div>
+  <div class="hint">Also in it, but not on this board, because you are not linked{% if c.creator %}. Only {{ c.creator }} sees all people{% endif %}.</div>
   <ul>
     {% for p in c.others %}
     <li>
@@ -17,22 +17,22 @@
       {% elif p.request and p.request.status == 'declined' %}
         <span class="hint">said no</span>
       {% elif p.friend %}
-        <span class="hint">a friend of yours: on the board once your Headwind next syncs them</span>
+        <span class="hint">your friend, who shows on the board after your next sync with them</span>
       {% elif p.can_ask %}
         <form method="POST" action="{{ url_for('challenges.ask_link', cid=c.id) }}"
-              data-confirm="Ask {{ p.name }} to link your Headwinds? The request goes through {{ c.creator or 'the friend who started it' }}. If {{ p.name }} says yes, you each share your activities and segments with the other, like any friend, and race on each other's boards. You can change what you share on the Friends page.">
+              data-confirm="Ask {{ p.name }} to link your Headwinds? The request goes through {{ c.creator or 'the friend who started it' }}. If {{ p.name }} says yes, you share your activities and segments with each other, as with each friend, and show on the boards of each other. You can change what you share on the Friends page.">
           <input type="hidden" name="rider" value="{{ rid }}"><input type="hidden" name="next" value="{{ back }}">
           <input type="hidden" name="ref" value="{{ p.ref }}">
           <button type="submit" class="btn btn-secondary btn-sm">Ask to link</button></form>
       {% elif c.joined %}
-        <span class="hint">can't be asked: their Headwind is too old for it</span>
+        <span class="hint">you cannot ask, because their Headwind is too old</span>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
   {% if c.joined and not outside and c.others | selectattr('can_ask') | list %}
-  <p class="hint">No https outside address is set, so someone who says yes can't reach your Headwind. Set it under
-    <a href="{{ settings_path('address') }}">Settings → Address and login</a> first.</p>
+  <p class="hint">You have no outside address with https. Thus a person who says yes cannot connect to your Headwind. First set the address in
+    <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</p>
   {% endif %}
 </div>
 {% endif %}
@@ -41,20 +41,20 @@
 {% macro request_boxes(reqs, back, outside) %}
 {% for r in reqs %}
 <div class="flash flash-success link-request">
-  {% if r.joining %}<div><b>{{ r.name }}</b>, invited by {{ r.via or 'a friend' }}, would like to join your challenge <b>{{ r.challenge }}</b> and asks to
-    link with you. Their Headwind is at <code>{{ r.url }}</code>. Saying yes puts them in the challenge and shares your activities and segments with
-    each other, as with any friend. You can change what you share on the Friends page.</div>
+  {% if r.joining %}<div><b>{{ r.name }}</b>, invited by {{ r.via or 'a friend' }}, wants to join your challenge <b>{{ r.challenge }}</b> and
+    asks to link with you. Their Headwind is at <code>{{ r.url }}</code>. If you say yes, they join the challenge, and you share your
+    activities and segments with each other, as with each friend. You can change what you share on the Friends page.</div>
   {% else %}<div><b>{{ r.name }}</b>, also in {{ r.via or 'a friend' }}'s challenge <b>{{ r.challenge }}</b>, asks to link your Headwinds. Theirs is at
-    <code>{{ r.url }}</code>. Saying yes shares your activities and segments with each other, as with any friend, so you're on each other's
-    boards. You can change what you share on the Friends page.</div>{% endif %}
-  {% if r.error %}<div class="hint">The last try didn't reach them: {{ r.error }}</div>{% endif %}
-  {% if not outside %}<div class="hint">No https outside address is set, so their Headwind may not reach yours. Set it under
-    <a href="{{ settings_path('address') }}">Settings → Address and login</a> first.</div>{% endif %}
+    <code>{{ r.url }}</code>. If you say yes, you share your activities and segments with each other, as with each friend, and show on the
+    boards of each other. You can change what you share on the Friends page.</div>{% endif %}
+  {% if r.error %}<div class="hint">The last try could not connect to them: {{ r.error }}</div>{% endif %}
+  {% if not outside %}<div class="hint">You have no outside address with https. Thus their Headwind possibly cannot connect to yours. First
+    set the address in <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</div>{% endif %}
   <div class="form-actions">
     <form method="POST" action="{{ url_for('friends.connect_reply', req_id=r.id, action='approve') }}">
       <input type="hidden" name="next" value="{{ back }}"><button type="submit" class="btn btn-primary btn-sm">Link</button></form>
     <form method="POST" action="{{ url_for('friends.connect_reply', req_id=r.id, action='decline') }}"
-          data-confirm="Say no to {{ r.name }}? Their Headwind is told, and they can't {{ 'join with this invitation' if r.joining else 'ask again from this challenge' }}.">
+          data-confirm="Say no to {{ r.name }}? Their Headwind gets your answer, and they cannot {{ 'join with this invitation' if r.joining else 'ask again from this challenge' }}.">
       <input type="hidden" name="next" value="{{ back }}"><button type="submit" class="btn btn-secondary btn-sm">No thanks</button></form>
   </div>
 </div>

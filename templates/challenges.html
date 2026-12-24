@@ -41,7 +41,7 @@
     </div>
     {{ invite_note(c) }}
     {{ standings(c) }}
-    {% if c.busy %}<p class="hint">Still working out the stretches already done…</p>{% endif %}
+    {% if c.busy %}<p class="hint">Headwind still calculates the parts that are already done…</p>{% endif %}
     {{ also_in(c, rid, '', outside) }}
     {{ invited(c, rid, '') }}
     {{ my_suggestion(c, rid, '') }}
@@ -53,12 +53,12 @@
       {% elif c.mine %}
       <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
-            data-confirm="Delete the challenge {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
+            data-confirm="Delete the challenge {{ c.name }}? Friends who joined keep it without you. Other friends no longer see it after their next sync. You cannot undo this.">
         {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
       {% else %}
       {{ suggest_button(c, rid) }}
       <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}"
-            data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
+            data-confirm="Leave {{ c.name }}? Your friends no longer see you in it after their next sync.">
         {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Leave</button></form>
       {% endif %}
     </div>
@@ -69,17 +69,18 @@
 <div class="card empty-state">
   <div class="empty-icon">🏆</div>
   <h3>No challenges yet</h3>
-  <p>Race friends on distance, climbing, time or activities over the dates you pick, or for the fastest times on the segments you pick. Each of you needs the other's feed on the <a href="{{ url_for('friends.index') }}">Friends</a> page.
-    Or cover the whole of a long trail bit by bit, on your own or with friends.</p>
+  <p>Race your friends on distance, climbing, time or activities between the dates that you select. You can also race for the fastest times on
+    segments that you select. Each of you needs the feed of the other on the <a href="{{ url_for('friends.index') }}">Friends</a> page. In a
+    trail challenge, you do a long trail in parts, alone or with friends.</p>
   <p><a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a> <a class="btn btn-secondary btn-sm" href="{{ new_trail }}">Start a trail challenge</a></p>
 </div>
 {% endif %}
 
 <details class="gcard" id="startChallenge"{% if not challenges and friends %} open{% endif %}>
   <summary>+ Start a challenge</summary>
-  <p class="race-start">🏁 <strong>A race on segments?</strong> The fastest on your and your friends’ segments, as many as you like, picked from a list and a map.
+  <p class="race-start">🏁 <strong>A race on segments?</strong> Race for the fastest times on your segments and the segments of your friends. You select them from a list and a map.
     <a class="btn btn-secondary btn-sm" href="{{ new_race }}">Start a segment race</a></p>
-  <p class="race-start">🧭 <strong>A long trail?</strong> The whole of a route you’ve saved (the Coast to Coast, say), done a stretch at a time over months, on your own or with friends.
+  <p class="race-start">🧭 <strong>A long trail?</strong> Do a full saved route (for example the Coast to Coast) in parts during many months, alone or with friends.
     <a class="btn btn-secondary btn-sm" href="{{ new_trail }}">Start a trail challenge</a></p>
   <form method="POST" action="{{ url_for('challenges.start') }}" class="form-grid" id="challengeForm">
     {{ rider_field() }}
@@ -88,19 +89,19 @@
     <label>Sport{{ sport_select() }}</label>
     <label>First day<input type="date" name="startDate" value="{{ today }}" required></label>
     <label>Last day<input type="date" name="endDate" value="{{ month_end }}" required></label>
-    <label><span>Target (<span data-unit-for="chMetric">{{ units_of.distance }}</span>, optional)</span><input type="number" name="target" min="0" step="any"><span class="hint">Blank: the most wins. Otherwise the race is to the target.</span></label>
+    <label><span>Target (<span data-unit-for="chMetric">{{ units_of.distance }}</span>, optional)</span><input type="number" name="target" min="0" step="any"><span class="hint">Blank: the largest total wins. With a target, the first to reach it wins.</span></label>
     {% if invitable %}
     <fieldset class="wide">
       <legend>Invite</legend>
       <div class="checks">{% for t in invitable %}<label class="check"><input type="checkbox" name="tokens" value="{{ t.id }}"{{ ' checked' if invitable | length == 1 }}> {{ t.name }}</label>{% endfor %}</div>
-      <p class="hint">The friends you've given a feed token that shares your activities. Each sees the invitation within seconds, or after their next timed sync.</p>
+      <p class="hint">These are the friends who have a feed token from you that shares your activities. Each friend sees the invitation in some seconds, or after their next timed sync.</p>
       {{ friends_switch() }}
     </fieldset>
     {% endif %}
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Start challenge</button>
       <span class="hint">
-        {% if not invitable %}Nobody reads your feed yet: give a friend a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page so they can be invited.{% endif %}
-        A friend's totals show here once you follow their feed too{% if not friends %} (you don't follow anyone yet){% endif %}.
+        {% if not invitable %}No friend reads your feed yet. To invite a friend, first give them a feed token on the <a href="{{ url_for('friends.index') }}">Friends</a> page.{% endif %}
+        The totals of a friend show here after you also follow their feed{% if not friends %} (you do not follow a friend yet){% endif %}.
       </span></div>
   </form>
 </details>
@@ -126,7 +127,7 @@
     {% if c.mine %}
     <div class="form-actions">
       <a class="btn btn-secondary btn-sm" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
-      <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}" data-confirm="Delete the challenge {{ c.name }}? This cannot be undone.">
+      <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}" data-confirm="Delete the challenge {{ c.name }}? You cannot undo this.">
         {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
     </div>
     {% endif %}

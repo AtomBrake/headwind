@@ -30,10 +30,10 @@
 {% block topbar_actions %}
   <button class="btn btn-secondary" data-click="startRename()">Rename</button>
   <a class="btn btn-secondary" href="{{ url_for('route_builder.export_saved', route_id=r.id) }}" title="Download as a GPX file">GPX</a>
-  <button class="btn btn-secondary" data-click="openShare()" title="A link anyone can open, without Headwind">Share</button>
+  <button class="btn btn-secondary" data-click="openShare()" title="A link that each person can open without Headwind">Share</button>
   {% if garmin_on and r.source != 'garmin' %}
   <button class="btn btn-secondary" id="garminSend" data-click="sendGarmin(this)"
-          title="{{ 'Replace the course on Garmin Connect with the route as it is now' if r.garminCourseId else 'Make the route a course on Garmin Connect' }}">Send to Garmin</button>
+          title="{{ 'Replace the course on Garmin Connect with the current route' if r.garminCourseId else 'Make a course on Garmin Connect from this route' }}">Send to Garmin</button>
   {% endif %}
   <button class="btn btn-danger-quiet" data-click="deleteRoute()">Delete</button>
 {% endblock %}
@@ -73,7 +73,7 @@
 
 <div id="routeSegments"></div>
 
-<div id="routeActivities"><div class="card" style="margin-top:1rem;"><p class="hint">Looking for the times you've done this route…</p></div></div>
+<div id="routeActivities"><div class="card" style="margin-top:1rem;"><p class="hint">Headwind looks for your activities on this route…</p></div></div>
 {% endblock %}
 
 {% block scripts %}

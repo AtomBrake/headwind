@@ -186,8 +186,8 @@ function rpNearLookup() {
   PlaceSearch.lookup(text, function (r) {
     if (document.getElementById('rpNear').value.trim() !== text) return;      // typed on since
     if (r.error) { rpNearOptions([]); rpNearError(r.error); return; }
-    if (!r.places.length) { rpNearOptions([]); rpNearError('No place called “' + text + '” was found.'); return; }
-    rpNearError(r.places.length > 1 ? 'Pick one:' : null);
+    if (!r.places.length) { rpNearOptions([]); rpNearError('No place found with the name “' + text + '”.'); return; }
+    rpNearError(r.places.length > 1 ? 'Select one:' : null);
     if (r.places.length === 1) { document.getElementById('rpNear').value = r.places[0].name; rpNearOptions([]); rpNearSet(r.places[0]); }
     else rpNearOptions(r.places);
   });
@@ -250,23 +250,23 @@ function rpDraw() {
   var view = inView ? rp.map.getBounds() : null;
   var rows = f.keep.filter(function (s) { return !view || view.intersects(s.box); });
   var note = [];
-  if (!f.family.length) note.push('No ' + (RP.familyNouns[rpFamily()] || 'ride') + ' segments for this race yet: make one on an activity’s page, or follow a friend who shares theirs.');
+  if (!f.family.length) note.push('No ' + (RP.familyNouns[rpFamily()] || 'ride') + ' segments for this race yet. Make one on the page of an activity, or follow a friend who shares segments.');
   else {
     note.push(rows.length + ' of ' + f.family.length + ' segment' + (f.family.length !== 1 ? 's' : ''));
-    if (view && rows.length < f.keep.length) note.push((f.keep.length - rows.length) + ' more off the map');
-    if (!f.all && f.anyDone && f.keep.length < f.family.length && !f.q) note.push('the rest nobody in the race has done (Show all)');
-    if (!f.anyDone) note.push('nobody in the race has done any of these yet, so all are shown');
+    if (view && rows.length < f.keep.length) note.push((f.keep.length - rows.length) + ' more not on this part of the map');
+    if (!f.all && f.anyDone && f.keep.length < f.family.length && !f.q) note.push('nobody in the race did the others (Show all)');
+    if (!f.anyDone) note.push('nobody in the race did one of these yet, thus the list shows all');
   }
   var unknown = [];
   document.querySelectorAll('input[name=tokens]:checked').forEach(function (b) {
     var t = RP.tokens.find(function (t) { return String(t.id) === b.value; });
     if (t && !t.rider) unknown.push(t.name);
   });
-  if (unknown.length) note.push('what ' + unknown.join(' and ') + (unknown.length > 1 ? ' have' : ' has') + ' done isn’t known here');
+  if (unknown.length) note.push('this Headwind does not know which segments ' + unknown.join(' and ') + ' did');
   document.getElementById('rpListNote').textContent = note.join(' · ') + '.';
   var list = document.getElementById('rpList');
   list.innerHTML = rows.length ? rpSorted(rows, f.racers).map(function (s) { return rpRow(s, f.racers, full, from); }).join('')
-                               : (f.family.length ? '<li class="rp-empty">Nothing here' + (f.q ? ' by that name' : '') + (view ? ' on this part of the map' : '') + '.</li>' : '');
+                               : (f.family.length ? '<li class="rp-empty">Nothing here' + (f.q ? ' with that name' : '') + (view ? ' on this part of the map' : '') + '.</li>' : '');
   rpTray();
 }
 
@@ -278,7 +278,7 @@ function rpRowClick(id, ev) {
 function rpToggle(id) {
   var at = rp.picks.indexOf(id);
   if (at >= 0) rp.picks.splice(at, 1);
-  else if (rp.picks.length >= RP.max) { rpSay('A race has at most ' + RP.max + ' segments: take one out first.'); rpDraw(); return; }
+  else if (rp.picks.length >= RP.max) { rpSay('A race has a maximum of ' + RP.max + ' segments. First take one out.'); rpDraw(); return; }
   else rp.picks.push(id);
   rpDraw();
 }
@@ -373,8 +373,8 @@ function rpTray() {
   var segs = rp.picks.map(function (id) { return RP_BY_ID[id]; });
   var dist = 0, gain = 0;
   segs.forEach(function (s) { dist += s.distanceM || 0; gain += s.elevationGainM || 0; });
-  document.getElementById('rpCount').textContent = segs.length ? segs.length + ' segment' + (segs.length !== 1 ? 's' : '') : 'No segments picked yet';
-  document.getElementById('rpTotals').textContent = segs.length ? rpDist(dist) + ' · ' + rpElev(gain) + ' in all' : '';
+  document.getElementById('rpCount').textContent = segs.length ? segs.length + ' segment' + (segs.length !== 1 ? 's' : '') : 'No segments selected yet';
+  document.getElementById('rpTotals').textContent = segs.length ? rpDist(dist) + ' · ' + rpElev(gain) + ' in total' : '';
   document.getElementById('rpTrayList').innerHTML = segs.map(function (s, i) {
     return '<li data-i="' + i + '">' + (segs.length > 1 ? '<span class="rp-grip" title="Drag to move it" aria-hidden="true"></span>' : '') +
       '<span class="race-num">' + (i + 1) + '</span><span class="rp-name">' + rpEsc(s.name) + '</span>' +
@@ -383,8 +383,8 @@ function rpTray() {
       '<button type="button" class="btn btn-secondary btn-sm" aria-label="Later" data-click="rpMove(' + i + ', 1)"' + (i < segs.length - 1 ? '' : ' disabled') + '>↓</button>' +
       '<button type="button" class="btn btn-danger-quiet btn-sm" aria-label="Take out" data-click="rpDrop(' + i + ')">✕</button></li>';
   }).join('');
-  if (segs.length < RP.max) rpSay(segs.length ? 'The race goes in this order.' : 'Tick segments in the list, or click their lines on the map.');
-  else if (document.getElementById('rpTrayHint').textContent.indexOf('at most') < 0) rpSay('That’s the most a race has.');
+  if (segs.length < RP.max) rpSay(segs.length ? 'This is the sequence of the race.' : 'Select segments in the list, or click their lines on the map.');
+  else if (document.getElementById('rpTrayHint').textContent.indexOf('maximum') < 0) rpSay('This is the maximum for a race.');
   document.getElementById('rpNext2').disabled = !segs.length;
   document.getElementById('rpPicked').innerHTML = rp.picks.map(function (id) { return '<input type="hidden" name="segments" value="' + id + '">'; }).join('');
   var name = document.getElementById('rpName');
@@ -491,7 +491,7 @@ function rpFold() {
 // ── Steps ──
 
 function rpGo(n) {
-  if (n === 3 && !rp.picks.length) { rpSay('Pick at least one segment.'); return; }
+  if (n === 3 && !rp.picks.length) { rpSay('Select a minimum of one segment.'); return; }
   rp.step = n;
   [1, 2, 3].forEach(function (i) { document.getElementById('rpStep' + i).hidden = i !== n; });
   document.querySelectorAll('#rpSteps li').forEach(function (li) {
@@ -516,7 +516,7 @@ function rpSummary() {
   document.querySelectorAll('input[name=tokens]:checked').forEach(function (b) { who.push(b.dataset.name); });
   var opt = document.getElementById('rpClass');
   document.getElementById('rpWho').textContent = opt.options[opt.selectedIndex].textContent.trim() + ' · ' +
-    (RP.racers ? 'a suggestion for ' + RP.starter : who.length ? 'with ' + who.join(', ') : 'on your own: nobody invited');
+    (RP.racers ? 'a suggestion for ' + RP.starter : who.length ? 'with ' + who.join(', ') : 'only you: no friends invited');
 }
 
 // Only the segments of the class's family; a pick of the other family is let go

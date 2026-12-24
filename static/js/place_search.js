@@ -53,12 +53,12 @@ var PlaceSearch = (function () {
   // Look a place name up on the server. done({places: [{name, kind 'place', line: [[lat, lng]], box}], error}).
   function lookup(text, done) {
     fetch('/places/search?q=' + encodeURIComponent(text), { headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.json().catch(function () { return { error: 'The place search didn’t answer.' }; }); })
+      .then(function (r) { return r.json().catch(function () { return { error: 'The place search did not reply.' }; }); })
       .then(function (d) {
         done({ places: (d.places || []).map(function (p) { return { name: p.name, kind: 'place', line: [[p.lat, p.lng]], box: p.box }; }),
                error: d.error || null });
       })
-      .catch(function () { done({ places: [], error: 'The place search couldn’t be reached.' }); });
+      .catch(function () { done({ places: [], error: 'Headwind could not connect to the place search.' }); });
   }
 
   // Roughly how far, in km, from a point to the nearest point of a line (a place is a line of one point)

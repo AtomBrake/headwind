@@ -21,7 +21,7 @@
   map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
   if (straight) {
     var note = document.getElementById('raceMapNote');
-    note.textContent = 'Dashed: a segment whose shape isn’t known here, shown from its start to its finish.';
+    note.textContent = 'A dashed line is a segment with an unknown shape. It goes from the start to the finish.';
     note.style.display = 'block';
   }
 })();

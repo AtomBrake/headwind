@@ -20,7 +20,7 @@ def _limited():
     wait = _limiter.check(request.remote_addr or '?')     # the client's address (services/trusted_proxy.py has read a proxy's)
     if not wait:
         return None
-    resp = jsonify(error='Too many requests: slow down a little.') if request.path.endswith('/data') else \
+    resp = jsonify(error='Too many requests. Wait some seconds, then try again.') if request.path.endswith('/data') else \
         make_response(render_template('live.html', ended=False, busy=True), 429)
     resp.status_code = 429
     resp.headers['Retry-After'] = str(wait)

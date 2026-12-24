@@ -162,7 +162,7 @@ def test_starting_a_challenge_from_the_page(client):
                                                'endDate': date.today().isoformat(), 'target': ''})
     assert r.status_code == 302 and r.headers['Location'].endswith('/challenges')
     html = client.get('/challenges').get_data(as_text=True)
-    assert 'The most time' in html and 'Tom' in html and 'Nobody reads your feed yet' in html
+    assert 'The most time' in html and 'Tom' in html and 'No friend reads your feed yet' in html
     assert 'The most time' in client.get('/dashboard').get_data(as_text=True)
 
 

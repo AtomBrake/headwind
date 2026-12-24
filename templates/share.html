@@ -41,7 +41,7 @@
     <p class="hint">Wait a minute, then open the link again.</p>
     {% else %}
     <h1>This link has ended</h1>
-    <p class="hint">Whoever sent it to you can make another.</p>
+    <p class="hint">The person who sent it to you can make a new one.</p>
     {% endif %}
   </div>
 {% else %}
@@ -57,8 +57,8 @@
     </div>
     <div id="shareMap"></div>
     <div id="shareProfile" hidden><canvas id="profileChart"></canvas></div>
-    {% if v.cut %}<p class="hint">Part of this is in a place kept private, so it isn't shown here or in the GPX file.</p>{% endif %}
-    <p class="hint">The GPX file opens in most bike computers, watches and route apps.</p>
+    {% if v.cut %}<p class="hint">Part of this is in a private place. Thus it does not show here or in the GPX file.</p>{% endif %}
+    <p class="hint">You can open the GPX file in most bike computers, watches and route apps.</p>
   </div>
   <script type="application/json" id="shareData">{{ {'pieces': v.pieces} | tojson }}</script>
   <script src="{{ url_for('static', filename='js/share_page.js') }}"></script>

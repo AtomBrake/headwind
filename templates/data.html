@@ -326,7 +326,7 @@
 
   {% if wx_fog %}
   <details style="margin-top:0.9rem;">
-    <summary style="cursor:pointer; color:var(--accent); font-size:0.875rem;">Possible fog rides ({{ wx_fog|length }}) : confirm the correct ones</summary>
+    <summary style="cursor:pointer; color:var(--accent); font-size:0.875rem;">Possible fog rides ({{ wx_fog|length }}): confirm the correct ones</summary>
     <p class="hint" style="margin:0.5rem 0;">Weather models almost never report fog, because fog covers only small areas. These rides started in damp, calm weather (humidity 97%+, light wind, no rain), thus some probably had fog. Only you know this. Tap <strong>Fog</strong> to count a ride, or <strong>Not fog</strong> to remove the suggestion.</p>
     <div id="fogList" style="max-height:22rem; overflow:auto; font-size:0.8125rem;">
       {% for f in wx_fog %}

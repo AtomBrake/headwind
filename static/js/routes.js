@@ -57,7 +57,7 @@ function initMap() {
       });
       applyFilters(true);
     })
-    .catch(function () { say('The routes could not be drawn on the map.', 'error'); });
+    .catch(function () { say('The map could not show the routes.', 'error'); });
 }
 
 function drawShown(fit) {
@@ -249,7 +249,7 @@ function fillDone(ids) {
         if (!x.n) {
           td.innerHTML = '<span class="hint">Never</span>';
           td.setAttribute('data-sort', '0');
-          td.title = 'Not followed by any of your activities yet';
+          td.title = 'None of your activities followed it yet';
           return;
         }
         td.innerHTML = '<a href="/activities/' + encodeURIComponent(x.lastId) + '">' + esc(x.when) + '</a> <span class="hint">· ' + x.n + '×</span>';
@@ -258,7 +258,7 @@ function fillDone(ids) {
       });
       if (window.sortTable) sortTable(table);
     })
-    .catch(function () { say('How often each route was done could not be worked out.', 'error'); });
+    .catch(function () { say('Headwind could not count how many times you did each route.', 'error'); });
 }
 
 // ── Sport ──
@@ -280,10 +280,10 @@ function setSport(id, sel) {
 // ── Delete ──
 function deleteRoute(id) {
   var name = nameOf(id);
-  if (!confirm('Delete the route ' + name + '? This cannot be undone.')) return;
+  if (!confirm('Delete the route ' + name + '? You cannot undo this.')) return;
   fetch('/planner/routes/' + id, { method: 'DELETE' })
     .then(function (r) { if (!r.ok) throw new Error(r.status); reloadWith(esc(name) + ' deleted.'); })
-    .catch(function () { say('The route could not be deleted.', 'error'); });
+    .catch(function () { say('Headwind could not delete the route.', 'error'); });
 }
 
 // ── Import GPX files ──
@@ -303,7 +303,7 @@ function importGPX(input) {
       res.forEach(function (x) {
         if (x.status === 'exists') lines.push(esc(x.file) + ': already here.');
         if (x.status === 'empty') { bad = true; lines.push(esc(x.file) + ': no points in it.'); }
-        if (x.status === 'unreadable') { bad = true; lines.push(esc(x.file) + ': not a GPX file Headwind can read.'); }
+        if (x.status === 'unreadable') { bad = true; lines.push(esc(x.file) + ': not a GPX file that Headwind can read.'); }
       });
       var first = saved[0] || res.find(function (x) { return x.id; });
       reloadWith(lines.join('<br>'), bad ? 'warning' : 'success', first && first.id);
@@ -316,7 +316,7 @@ function importGPX(input) {
 function stravaDone(d) {
   var msg = d.routes_created ? plural(d.routes_created, 'route') + ' added from Strava.' : 'No new routes from Strava.';
   if (d.routes_existing) msg += ' ' + d.routes_existing + ' already here.';
-  if (d.routes_unread) msg += ' ' + d.routes_unread + ' could not be read.';
+  if (d.routes_unread) msg += ' ' + d.routes_unread + ' not read because of an error.';
   reloadWith(msg, d.routes_unread ? 'warning' : 'success');
 }
 
@@ -332,7 +332,7 @@ function importStrava(rider, btn) {
   var fd = new FormData();
   fd.append('rider', rider);
   btn.disabled = true;
-  say('Reading the routes in your Strava export…', 'warning');
+  say('Headwind reads the routes in your Strava export…', 'warning');
   stravaPost(fd, btn);
 }
 
@@ -341,7 +341,7 @@ function importStravaZip(input) {
   var fd = new FormData();
   fd.append('zipfile', input.files[0]);
   input.disabled = true;
-  say('Uploading your Strava export and reading its routes… A big export can take a few minutes to upload.', 'warning');
+  say('Headwind uploads your Strava export and reads its routes… The upload of a large export can take some minutes.', 'warning');
   stravaPost(fd, input).finally(function () { input.value = ''; });
 }
 
@@ -354,13 +354,13 @@ function openGarmin() {
   panel.hidden = false;
   if (garminCourses) return;
   var loading = document.getElementById('garminLoading');
-  loading.textContent = 'Asking Garmin for your courses…';
+  loading.textContent = 'Headwind gets the list of your courses from Garmin…';
   loading.hidden = false;
   document.getElementById('garminChoose').hidden = true;
   fetch('/routes/import/garmin/courses')
     .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
     .then(function (d) { listGarmin(d.courses); })
-    .catch(function (e) { loading.textContent = e.message || 'Garmin could not be reached.'; });
+    .catch(function (e) { loading.textContent = e.message || 'Headwind could not connect to Garmin.'; });
 }
 
 function closeGarmin() { document.getElementById('garminPanel').hidden = true; }
@@ -368,11 +368,11 @@ function closeGarmin() { document.getElementById('garminPanel').hidden = true; }
 function listGarmin(courses) {
   garminCourses = courses;
   var loading = document.getElementById('garminLoading');
-  if (!courses.length) { loading.textContent = 'Garmin Connect has no courses of yours.'; return; }
+  if (!courses.length) { loading.textContent = 'You have no courses on Garmin Connect.'; return; }
   loading.hidden = true;
   var fresh = courses.filter(function (c) { return !c.here; }).length;
   document.querySelector('#garminChoose > .hint').textContent = plural(courses.length, 'course') + ' on Garmin Connect, ' +
-    (fresh === courses.length ? 'none of them here yet' : fresh + ' not here yet') + '. Tick the ones to bring in as routes.';
+    (fresh === courses.length ? 'none of them here yet' : fresh + ' not here yet') + '. Select the ones to import as routes.';
   var tbody = document.querySelector('#garminCourses tbody');
   tbody.innerHTML = courses.map(function (c) {
     var dist = c.distM != null ? UNITS.toDist(c.distM).toFixed(1) + ' ' + UNITS.dist : '—';
@@ -453,19 +453,19 @@ function followGarmin(job) {
       var p = d.progress || {};
       if (d.state === 'failed') {
         if (btn) btn.disabled = false;
-        say(esc(d.error || 'Bringing in the Garmin courses failed.'), 'error');
+        say(esc(d.error || 'The import of the Garmin courses failed.'), 'error');
         return;
       }
       if (d.state === 'done' && p.result) {
         var res = p.result;
-        if (!res.total) { reloadWith('Those courses are no longer on Garmin Connect.', 'warning'); return; }
+        if (!res.total) { reloadWith('These courses are no longer on Garmin Connect.', 'warning'); return; }
         var msg = res.created ? plural(res.created, 'course') + ' added from Garmin.' : 'No new courses from Garmin.';
         if (res.existing) msg += ' ' + res.existing + ' already here.';
-        if (res.unread) msg += ' ' + res.unread + ' could not be read.';
+        if (res.unread) msg += ' ' + res.unread + ' not read because of an error.';
         reloadWith(msg, res.unread ? 'warning' : 'success');
         return;
       }
-      say(p.total ? 'Bringing in your Garmin courses: ' + p.done + ' of ' + p.total + '…' : 'Bringing in your Garmin courses…', 'warning');
+      say(p.total ? 'Import of your Garmin courses: ' + p.done + ' of ' + p.total + '…' : 'The import of your Garmin courses runs…', 'warning');
       setTimeout(function () { followGarmin(job); }, 1500);
     })
     .catch(function () { setTimeout(function () { followGarmin(job); }, 4000); });

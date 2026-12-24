@@ -738,7 +738,7 @@ def test_the_pages(client):
     assert page_data(page, 'trailData')['riders'][0]['runs'] == [] and 'Left out' in page
 
     edit = client.get(f'/challenges/{c["id"]}/edit').get_data(as_text=True)
-    assert 'A trail stays as it was started' in edit
+    assert 'You cannot change the trail after the start' in edit
     resp = client.post(f'/challenges/{c["id"]}/edit', data={'rider': '1', 'metric': 'trail', 'name': 'Lakes', 'sports': 'group:foot',
                                                             'startDate': '2026-01-01'})
     assert resp.status_code == 302
@@ -750,4 +750,4 @@ def test_the_pages(client):
 def test_starting_with_no_route_says_why(client):
     resp = client.post('/challenges', data={'rider': '1', 'metric': 'trail', 'from': 'trail', 'every': '1'})
     assert resp.status_code == 302 and 'kind=trail' in resp.headers['Location'] and 'error=' in resp.headers['Location']
-    assert 'no saved route that follows a line' in client.get('/challenges/new?kind=trail').get_data(as_text=True)
+    assert 'no saved route with a line' in client.get('/challenges/new?kind=trail').get_data(as_text=True)

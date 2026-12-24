@@ -216,7 +216,7 @@ def test_the_route_page_lists_the_activities_and_segments(client, app):
     card = client.get(f'/routes/{rid}/activities').get_data(as_text=True)
     assert 'Done before' in card and 'href="/activities/c0"' in card and 'the other way round' in card and 'as part of a longer one' in card
     assert 'href="/activities/run"' not in card
-    assert 'No activity of yours' in client.get(f'/routes/{empty}/activities').get_data(as_text=True)
+    assert 'None of your activities followed this route' in client.get(f'/routes/{empty}/activities').get_data(as_text=True)
     segs = client.get(f'/routes/{rid}/segments').get_data(as_text=True)
     assert 'East road' in segs and 'data-shapes=' in segs
     assert client.get(f'/routes/{empty}/segments').get_data(as_text=True) == ''

@@ -6,13 +6,13 @@
 {% block parent %}<a href="{{ url_for('segments.index', sport=family, only=only) }}">Segments</a>{% endblock %}
 {% block topbar_actions %}
   {% if can_race %}<a class="btn btn-primary" href="{{ url_for('challenges.new_race', kind='segments', segment=seg.id) }}"
-     title="Start a segment race with friends on this segment (and more if you like)">Race this segment</a>
+     title="Start a segment race with friends on this segment. You can add more segments">Race this segment</a>
   <button type="button" class="btn btn-secondary" id="raceAdd" hidden data-click="rdAdd()">Add to a race</button>
   {% elif privacy and privacy.private and privacy.raceable %}<button type="button" class="btn btn-primary" disabled
-     title="It’s private: a race sends its segments to everyone in it. Share it with friends to race it">Race this segment</button>{% endif %}
+     title="This segment is private, and a race sends its segments to all people in it. To race it, first share it with friends">Race this segment</button>{% endif %}
   {% if not mine and not seg.challengeOnly %}
   <form method="POST" action="{{ url_for('segments.keep', sid=seg.id) }}" style="display:inline;">
-    <button class="btn btn-secondary" title="Keep it if {{ held.friends | map('last') | join(' and ') or 'they' }} go or stop sharing it, rename it, and share it with your friends">Add to my segments</button>
+    <button class="btn btn-secondary" title="You then keep it if {{ held.friends | map('last') | join(' and ') or 'they' }} leave or stop sharing it. You can also rename it and share it with your friends">Add to my segments</button>
   </form>
   {% endif %}
   {% if mine %}
@@ -25,12 +25,12 @@
   </details>
   <!-- Private (routes/segments.set_private): never sent to friends; the card below says who has it -->
   <form method="POST" action="{{ url_for('segments.set_private', sid=seg.id) }}" style="display:inline;"
-        {% if not privacy.private and privacy.races %}data-confirm="This segment is in the race {{ privacy.races }}. Make it private? The race keeps it as it was started, since the friends in it have it already. It comes off your friends’ Headwinds at their next sync, and no new race can be started on it."{% endif %}>
+        {% if not privacy.private and privacy.races %}data-confirm="This segment is in the race {{ privacy.races }}. Make it private? The race keeps it, because the friends in the race already have it. The Headwinds of your friends remove it at their next sync, and you cannot start a new race on it."{% endif %}>
     <input type="hidden" name="private" value="{{ 0 if privacy.private else 1 }}">
     {% if privacy.private %}
-    <button class="btn btn-secondary" title="Send it to your friends again, with your other segments">Share with friends</button>
+    <button class="btn btn-secondary" title="Send it to your friends again, together with your other segments">Share with friends</button>
     {% else %}
-    <button class="btn btn-secondary" title="Keep it to yourself: {% if privacy.sent_to %}your codes that share segments ({{ privacy.sent_to }}) stop sending it, and {% endif %}your friends’ Headwinds drop it at their next sync{% if privacy.theirs %}, except {{ privacy.theirs }}, who {{ 'has' if privacy.n_theirs == 1 else 'have' }} it as their own{% endif %}">🔒 Make private</button>
+    <button class="btn btn-secondary" title="Only you see it: {% if privacy.sent_to %}your codes that share segments ({{ privacy.sent_to }}) no longer send it, and {% endif %}the Headwinds of your friends remove it at their next sync{% if privacy.theirs %}, except {{ privacy.theirs }}, who {{ 'has' if privacy.n_theirs == 1 else 'have' }} it as their own{% endif %}">🔒 Make private</button>
     {% endif %}
   </form>
   {% endif %}
@@ -41,15 +41,15 @@
     <div class="more-menu-list">
       {% if mine %}
       <form method="POST" action="{{ url_for('segments.set_sport', sid=seg.id) }}" class="seg-sport"
-            data-confirm="Change this segment's sport? Its efforts are matched again, from the activities of the new sport."
-            title="Strava's export doesn't say which sport a segment is for, so an import can guess wrong">
+            data-confirm="Change the sport of this segment? Headwind finds its efforts again, from the activities of the new sport."
+            title="The Strava export does not give the sport of a segment, thus the import can select the wrong one">
         <label>Another sport
           <select name="sport">{% for f, icon, label in families %}<option value="{{ f }}">{{ icon }} {{ label }}</option>{% endfor %}</select></label>
         <button type="submit">Change the sport</button>
       </form>
       {% endif %}
       <form method="POST" action="{{ url_for('segments.delete', sid=seg.id) }}"
-            data-confirm="Delete this segment and all its efforts? The activities stay. This cannot be undone.">
+            data-confirm="Delete this segment and all its efforts? The activities stay. You cannot undo this.">
         <button type="submit" class="danger">Delete</button>
       </form>
     </div>
@@ -81,17 +81,17 @@
 
 {% if races %}
 <div class="card" style="margin-bottom:1rem;">
-  {% if seg.challengeOnly %}Here only for {% else %}In {% endif %}{% for r in races %}{% if not loop.first %}{{ ', ' if not loop.last else ' and ' }}{% endif %}the race <a href="{{ url_for('challenges.race', cid=r.id) }}">{{ r.name }}</a>{% endfor %}{% if seg.challengeOnly %}: a friend’s segment that came with it, not on your Segments page. It goes when the race does{% endif %}.
+  {% if seg.challengeOnly %}Here only for {% else %}In {% endif %}{% for r in races %}{% if not loop.first %}{{ ', ' if not loop.last else ' and ' }}{% endif %}the race <a href="{{ url_for('challenges.race', cid=r.id) }}">{{ r.name }}</a>{% endfor %}{% if seg.challengeOnly %}. It is a segment of a friend that came with the race, and is not on your Segments page. When the race is deleted, the segment is also deleted{% endif %}.
 </div>
 {% endif %}
 
 {% if privacy and privacy.private %}
 <div class="card seg-private" style="margin-bottom:1rem;">
-  <b>🔒 Private.</b> Your friends’ Headwinds don’t get it{% if privacy.raceable %}, and a race can’t be started on it, since a race sends its
-  segments to everyone in it{% endif %}. Your own pages, leaderboards and PRs are the same as ever.
-  {% if privacy.theirs %}{{ privacy.theirs }} already {{ 'has' if privacy.n_theirs == 1 else 'have' }} it as their own, so it stays on
-  theirs; they don’t get your changes to it.{% endif %}
-  {% if privacy.sent_to %}Share it, and your codes that share segments ({{ privacy.sent_to }}) send it again.{% endif %}
+  <b>🔒 Private.</b> The Headwinds of your friends do not get it{% if privacy.raceable %}. You cannot start a race on it, because a race sends
+  its segments to all people in it{% endif %}. Your own pages, leaderboards and PRs do not change.
+  {% if privacy.theirs %}{{ privacy.theirs }} already {{ 'has' if privacy.n_theirs == 1 else 'have' }} it as their own, thus it stays on their
+  Headwind. They do not get your changes to it.{% endif %}
+  {% if privacy.sent_to %}If you share it, your codes that share segments ({{ privacy.sent_to }}) send it again.{% endif %}
 </div>
 {% endif %}
 
@@ -99,20 +99,20 @@
 <div class="card seg-held" style="margin-bottom:1rem;">
   {% set names = held.friends | map('last') | list %}
   {% if mine %}
-  <b>{{ held.label }}.</b> {{ names | join(' and ') }} {{ 'sends' if names | length == 1 else 'send' }} you this segment too, so it’s one segment here: one leaderboard, and a PR each.
-  {% if not privacy.private %}It’s theirs as well, so making it private doesn’t take it from them; they don’t get your changes to it.{% endif %}
+  <b>{{ held.label }}.</b> {{ names | join(' and ') }} {{ 'sends' if names | length == 1 else 'send' }} you this segment too. Thus it is one segment here, with one leaderboard and one PR for each person.
+  {% if not privacy.private %}It is also their segment. Thus they keep it if you make it private, and they do not get your changes to it.{% endif %}
   {% elif names | length > 1 %}
-  <b>{{ held.label }}.</b> They each send you this segment, so it’s one segment here, with {{ names[0] }}’s name for it.
-  Add it to your segments to keep it if they go, rename it and share it.
+  <b>{{ held.label }}.</b> They each send you this segment, thus it is one segment here, with the name from {{ names[0] }}. If you add it to
+  your segments, you keep it if they leave, and you can rename it and share it.
   {% else %}
-  <b>{{ held.label }}.</b> Add it to your segments to keep it if {{ names[0] }} goes or stops sharing it, rename it, and share it with your friends.
+  <b>{{ held.label }}.</b> If you add it to your segments, you keep it if {{ names[0] }} leaves or stops sharing it. You can also rename it and share it with your friends.
   {% endif %}
   {% if held.split %}
   <div class="seg-split">
-    <span class="hint">Taken for the same segment by its start, finish, length and line. Not the same one?</span>
+    <span class="hint">Headwind compared the start, finish, length and line, and found the same segment. Is it a different one?</span>
     {% for fid, name in held.split %}
     <form method="POST" action="{{ url_for('segments.split', sid=seg.id) }}"
-          data-confirm="Make {{ name }}’s copy a segment of its own? Its efforts are found again on your activities and theirs; this one keeps its own.">
+          data-confirm="Make the copy from {{ name }} a separate segment? Headwind finds its efforts again on your activities and theirs. This segment keeps its own efforts.">
       <input type="hidden" name="friend" value="{{ fid }}">
       <button class="btn btn-secondary btn-sm">Not the same as {{ name }}’s</button>
     </form>
@@ -125,13 +125,13 @@
 {% if matching %}
 <!-- Being matched against the activities in the background (routes/segments._scan_job): static/js/segment.js reloads the page when it's done -->
 <div class="card" id="segmentMatching" data-job="{{ matching.id }}" style="margin-bottom:1rem;">
-  Finding this segment's efforts on your activities. This page updates when it's done; <a href="{{ url_for('tasks.index') }}">Status and logs</a> shows how far it's got.
+  Headwind now finds the efforts of this segment on your activities. This page updates when that is complete. <a href="{{ url_for('tasks.index') }}">Status and logs</a> shows the progress.
 </div>
 {% endif %}
 
 {% if only_links %}
 <!-- Pedal / e-bike: the stats, the trend and the leaderboard below all follow it (routes/segments.detail) -->
-<div style="display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;" title="Bike and e-bike rides share this segment; each keeps its own PRs">
+<div style="display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem;" title="Bike and e-bike rides share this segment, but each has its own PRs">
   {% for o in only_links %}
   <a href="{{ o.href }}" class="btn btn-secondary btn-sm{{ ' active' if o.active }}">{{ o.icon }} {{ o.label }} <span style="opacity:.7;">({{ o.n }})</span></a>
   {% endfor %}
@@ -197,7 +197,7 @@
 
 {% if sub_segs %}
 <div style="margin:-0.75rem 0 1.5rem; padding:0.6rem 1rem; background:color-mix(in srgb, var(--c-violet) 8%, transparent); border:1px solid color-mix(in srgb, var(--c-violet) 25%, transparent); border-radius:8px; font-size:0.8125rem; color:var(--text-muted);">
-  Rating boosted — contains:
+  Higher rating, because it contains:
   {% for name, label, colour in sub_segs %}
   <span style="color:{{ colour }}; font-weight:500;">{{ name }}</span> <span style="opacity:0.6;">({{ label }})</span>{% if not loop.last %}, {% endif %}
   {% endfor %}
@@ -302,14 +302,14 @@
         </td>
         <td class="num" data-sort="{{ e.elapsedSecs }}" style="font-weight:600;
                    color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">
-          {% if e.approx %}<span title="Close match: you rode this but not exactly through the start/end markers, so the time is estimated" style="color:var(--text-muted); font-weight:400;">≈</span> {% endif %}{{ e.elapsedSecs | fmt_duration }}
+          {% if e.approx %}<span title="Close match: you rode this, but not exactly through the start and end markers. Thus the time is an estimate" style="color:var(--text-muted); font-weight:400;">≈</span> {% endif %}{{ e.elapsedSecs | fmt_duration }}
         </td>
         <td class="num" data-sort="{% if e.avgSpeedMps %}{{ e.avgSpeedMps if rate == 'speed' else (1 / e.avgSpeedMps) }}{% endif %}" style="color:var(--text-muted);">
           {% if e.avgSpeedMps %}{{ e.avgSpeedMps | fmt_rate_style(rate) }}{% else %}—{% endif %}
         </td>
         <td class="num">
           <form method="POST" action="{{ url_for('segments.delete_effort', sid=seg.id, eid=e.id, only=only) }}"
-                style="display:inline;" data-confirm="Delete this effort? The best times are worked out again without it.">
+                style="display:inline;" data-confirm="Delete this effort? Headwind calculates the best times again without it.">
             <button type="submit" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:1rem;padding:0;line-height:1;" title="Remove effort">×</button>
           </form>
         </td>
@@ -320,7 +320,7 @@
 </div>
 {% else %}
 <div class="card" style="text-align:center; padding:2rem; color:var(--text-muted);">
-  {% if matching %}No efforts found yet.{% elif only %}No {{ 'e-bike' if only == 'ebike' else 'bike' }} efforts on this segment yet.{% else %}No efforts recorded yet — try rescanning activities from the Segments page.{% endif %}
+  {% if matching %}No efforts found yet.{% elif only %}No {{ 'e-bike' if only == 'ebike' else 'bike' }} efforts on this segment yet.{% else %}No efforts yet. You can scan the activities again from the Segments page.{% endif %}
 </div>
 {% endif %}
 

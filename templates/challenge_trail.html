@@ -33,7 +33,7 @@
         <form method="POST" action="{{ url_for('challenges.trail_exclude', cid=c.id) }}" style="display:inline;">
           <input type="hidden" name="activity" value="{{ a.id }}"><input type="hidden" name="out" value="1">
           <input type="hidden" name="next" value="{{ url_for('challenges.race', cid=c.id) }}">
-          <button class="btn btn-danger-quiet btn-sm" type="submit" title="Leave it out of this challenge">Leave out</button>
+          <button class="btn btn-danger-quiet btn-sm" type="submit" title="Do not count it in this challenge">Leave out</button>
         </form></td>{% endif %}
     </tr>
     {% endfor %}
@@ -53,7 +53,7 @@
   {{ c.title }} · {{ challenge_dates(c) }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
   {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %} · {{ challenge_chip(c) }}
 </div>
-{% if c.busy %}<div class="flash">Still working out the stretches already done from the activities here. This page shows them as they come.</div>{% endif %}
+{% if c.busy %}<div class="flash">Headwind still calculates the parts that are already done, from the activities here. This page shows each part when it is ready.</div>{% endif %}
 {% if me and me.note %}<div class="card" style="margin-bottom:1rem;"><strong>🎉 {{ me.note }}</strong></div>{% endif %}
 
 {% if path %}
@@ -65,10 +65,10 @@
   </select></label>
   {% endif %}
   <div id="trailMap" style="height:420px;margin-top:0.4rem;"></div>
-  <p class="hint">Grey: the trail. Each athlete’s done stretches in their own colour; click one for the activities that did it, and point at one of those to see its whole track. A start dot and the 🏁 finish.</p>
+  <p class="hint">The trail is grey, with a dot at the start and 🏁 at the finish. The parts that an athlete did have the colour of the athlete. Click a part to see its activities, and point at an activity to see its full track.</p>
   {% if path.ele %}
   <div id="trailProfile" style="margin-top:0.75rem;"><canvas id="trailProfileChart" role="img" aria-label="The trail’s elevation profile, with the stretches done" style="touch-action:pan-y;"></canvas></div>
-  <p class="hint" style="margin-top:0.4rem;">The height along the trail.{% if path.riders | length > 1 %} Under it, a bar for each athlete with their done stretches in their colour, in the table’s order. Pick one in <strong>Show</strong> to shade theirs on the profile too.{% else %} The done stretches are shaded, and on the bar under it.{% endif %} Point at it for the distance and height, marked on the map.</p>
+  <p class="hint" style="margin-top:0.4rem;">This is the height along the trail.{% if path.riders | length > 1 %} Below it, each athlete has a bar that shows the parts that they did, in the sequence of the table. Select an athlete in <strong>Show</strong> to shade their parts on the profile too.{% else %} The profile and the bar below it show the parts that are done.{% endif %} Point at the profile to see the distance and height, and the position on the map.</p>
   {% endif %}
 </div>
 
@@ -90,11 +90,11 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within about 50 m, either way, or leaves it for a diversion (up to 3 km of trail, keeping within a few hundred metres of it, not a short cut) and comes back to it further on; a stretch done twice counts once, and a walk that crosses the trail covers nothing. Ranked by distance covered; the first to finish the whole trail wins.</p>
+  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within approximately 50 m, in one of the two directions. A diversion also counts, if it comes back to the trail further on. It can replace a maximum of 3 km of trail, must stay within some hundred metres of the trail, and must not be a short cut. A part that you do two times counts one time, and a walk that only crosses the trail does not count. The athlete with the most distance is first in the table. The first to finish the full trail wins.</p>
   {% else %}
-  <p class="hint">Nobody is in it yet.</p>
+  <p class="hint">No athletes in it yet.</p>
   {% endif %}
-  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync hasn’t finished.</p>{% endif %}
+  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync is not complete.</p>{% endif %}
   {{ also_in(c, rid, url_for('challenges.race', cid=c.id), outside) }}
   {{ invited(c, rid, url_for('challenges.race', cid=c.id)) }}
 </div>
@@ -106,9 +106,9 @@
   <ol class="race-segs">
     {% for g in me.gaps %}<li>From {{ km(g.from_m) }} to {{ km(g.to_m) }} · {{ km(g.m) }}</li>{% endfor %}
   </ol>
-  <p class="hint">What’s left of the trail, in order from the start.</p>
+  <p class="hint">The parts of the trail that are left, from the start.</p>
   {% else %}
-  <p>None: you’ve done the whole trail.</p>
+  <p>None. You did the full trail.</p>
   {% endif %}
 </div>
 {% endif %}
@@ -117,7 +117,7 @@
   <div class="card-title">What counted</div>
   {% if me and me.activities | length > 10 %}
   <details><summary>Yours ({{ me.activities | length }}), oldest first</summary>{{ activities(me.activities, not c.invitation) }}</details>
-  {% elif me and me.activities %}{{ activities(me.activities, not c.invitation) }}{% elif me %}<p class="hint">None of your activities has covered any of it yet.</p>{% endif %}
+  {% elif me and me.activities %}{{ activities(me.activities, not c.invitation) }}{% elif me %}<p class="hint">None of your activities followed a part of it yet.</p>{% endif %}
   {% for o in path.riders if not o.me and o.activities %}
   <details style="margin-top:0.6rem;"><summary>{{ o.name }}’s ({{ o.activities | length }})</summary>{{ activities(o.activities, false) }}</details>
   {% endfor %}
@@ -142,11 +142,11 @@
   {% elif c.mine %}
   <a class="btn btn-secondary" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
-        data-confirm="Delete {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
+        data-confirm="Delete {{ c.name }}? Friends who joined keep it without you. Other friends no longer see it after their next sync. You cannot undo this.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Delete</button></form>
   {% else %}
   {{ suggest_button(c, rid, small=false) }}
-  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
+  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends no longer see you in it after their next sync.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Leave</button></form>
   {% endif %}
 </div>

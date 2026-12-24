@@ -25,7 +25,7 @@
   {{ c.title }} · {{ c.start | fmt_date }} to {{ c.end | fmt_date }}{% if c.creator and not c.mine %} · started by {{ c.creator }}{% endif %}
   {%- if c.invited %} · sent to {{ c.invited | join(', ') }}{% endif %}
   · {% if c.invitation %}<span class="chip accent">Invitation</span>{% elif c.status == 'upcoming' %}<span class="chip">Starts {{ c.start | fmt_date }}</span>{% elif c.status == 'on' %}<span class="chip ok">{{ c.days_left }} day{{ 's' if c.days_left != 1 }} left</span>{% else %}<span class="chip">Finished</span>{% endif %}
-  {%- if new %} · <span class="chip accent">{{ new }} new since you last looked</span>{% endif %}
+  {%- if new %} · <span class="chip accent">{{ new }} new after your last visit</span>{% endif %}
 </div>
 
 <div class="card" style="margin-bottom:1rem;">
@@ -51,11 +51,11 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">Points by place on each segment: 10, 8, 6, 5, 4, 3, 2, 1. A tie goes to more segments won, then less time. {% if c.segClass == 'ride' %}Every ride's efforts between the first and last day count, pedalled or on an e-bike (⚡){% else %}Only {{ class_noun }} efforts between the first and last day count{% endif %}, the fastest of each athlete's; a close match (≈) doesn't.</p>
+  <p class="hint">The places on each segment get 10, 8, 6, 5, 4, 3, 2 and 1 points. If the points are equal, the athlete with more segments won is ahead, then the one with less time. {% if c.segClass == 'ride' %}The efforts of all rides from the first day to the last day count, with or without an e-bike (⚡){% else %}Only {{ class_noun }} efforts from the first day to the last day count{% endif %}. The fastest effort of each athlete counts, but not a close match (≈).</p>
   {% else %}
-  <p class="hint">Nobody is in it yet.</p>
+  <p class="hint">No athletes in it yet.</p>
   {% endif %}
-  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync hasn’t finished.</p>{% endif %}
+  {% if c.friends_missing %}<p class="hint">{{ c.friends_missing | join(', ') }} joined, but {{ 'their' if c.friends_missing | length > 1 else 'the' }} first sync is not complete.</p>{% endif %}
   {{ also_in(c, rid, url_for('challenges.race', cid=c.id), outside) }}
   {{ invited(c, rid, url_for('challenges.race', cid=c.id)) }}
 </div>
@@ -83,9 +83,9 @@
       </tbody>
     </table>
     {% elif not s.id %}
-    <p class="hint">Not found here yet: it's matched against the activities with the next sync.</p>
+    <p class="hint">Not found here yet. The next sync compares it with the activities.</p>
     {% else %}
-    <p class="hint">No times yet{% if c.status == 'upcoming' %}: the race hasn't started{% endif %}.</p>
+    <p class="hint">No times yet{% if c.status == 'upcoming' %}, because the race did not start{% endif %}.</p>
     {% endif %}
   </div>
   {% endfor %}
@@ -97,11 +97,11 @@
   {% elif c.mine %}
   <a class="btn btn-secondary" href="{{ url_for('challenges.edit', cid=c.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit the race</a>
   <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='delete') }}"
-        data-confirm="Delete the race {{ c.name }}? Friends who joined keep it without you; the rest stop seeing it on their next sync. This cannot be undone.">
+        data-confirm="Delete the race {{ c.name }}? Friends who joined keep it without you. Other friends no longer see it after their next sync. You cannot undo this.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Delete</button></form>
   {% else %}
   {{ suggest_button(c, rid, small=false) }}
-  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends stop seeing you in it on their next sync.">
+  <form method="POST" action="{{ url_for('challenges.act', cid=c.id, action='leave') }}" data-confirm="Leave {{ c.name }}? Your friends no longer see you in it after their next sync.">
     <input type="hidden" name="rider" value="{{ rid }}"><button class="btn btn-danger-quiet" type="submit">Leave</button></form>
   {% endif %}
 </div>

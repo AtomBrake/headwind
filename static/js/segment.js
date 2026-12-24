@@ -33,7 +33,7 @@ function filterEfforts() {
   const note = document.getElementById('segMapNote');
   if (!mapData.start || !mapData.end) {
     document.getElementById('segMap').style.display = 'none';
-    if (note) { note.textContent = 'Map unavailable — this segment has no valid start/finish position.'; note.style.display = 'block'; }
+    if (note) { note.textContent = 'No map, because this segment has no correct start or finish position.'; note.style.display = 'block'; }
     return;
   }
 
@@ -52,7 +52,7 @@ function filterEfforts() {
   } else {
     // No verified route shape: show just the two ends and say so, rather than a straight line that looks like the route.
     bounds = L.latLngBounds([mapData.start, mapData.end]);
-    if (note) { note.textContent = 'Route shape unavailable — showing start and finish only.'; note.style.display = 'block'; }
+    if (note) { note.textContent = 'The shape of the segment is not known. The map shows only the start and finish.'; note.style.display = 'block'; }
   }
   map.fitBounds(bounds, { padding: [30, 30], maxZoom: 17 });
 })();

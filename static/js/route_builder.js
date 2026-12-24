@@ -188,7 +188,7 @@ function exportGPX() {
     document.body.removeChild(a);
     setTimeout(function() { URL.revokeObjectURL(url); }, 2000);
   })
-  .catch(function() { alert('Export failed — check the console.'); })
+  .catch(function() { alert('The export failed. The console of the browser shows the cause.'); })
   .finally(function() {
     spinner.style.display = 'none';
     refreshStats();
@@ -386,7 +386,7 @@ function importGPX(input) {
       res.forEach(function(x) {
         if (x.status === 'exists') lines.push(escapeHtml(x.file) + ': already saved');
         if (x.status === 'empty') lines.push('<span class="bad">' + escapeHtml(x.file) + ': no points in it</span>');
-        if (x.status === 'unreadable') lines.push('<span class="bad">' + escapeHtml(x.file) + ': not a GPX file Headwind can read</span>');
+        if (x.status === 'unreadable') lines.push('<span class="bad">' + escapeHtml(x.file) + ': not a GPX file that Headwind can read</span>');
       });
       out.innerHTML = lines.join('<br>');
       loadSavedRoutes();
@@ -400,7 +400,7 @@ function importGPX(input) {
 function deleteRoute(id) {
   var route = savedRoutes.find(function(r) { return r.id === id; });
   var name  = route ? route.name : 'this route';
-  if (!confirm('Delete "' + name + '"? This cannot be undone.')) return;
+  if (!confirm('Delete "' + name + '"? You cannot undo this.')) return;
   fetch('/planner/routes/' + id, { method: 'DELETE' })
     .then(function() {
       if (shown && shown.id === id) closeTrack();

@@ -85,7 +85,7 @@ def check_elevations():
     elif state['remaining'] and not state['running'] and jobs.enqueue(db, 'elevation_backfill', {'riderId': rider_id}):
         flash('The check of climbs against the map started. This page will list the ones that look wrong.', 'success')
     elif state['running']:
-        flash('The check already runs.', 'success')
+        flash('The check is already in progress.', 'success')
     else:
         flash('All activities with a GPS track are checked.', 'success')
     return redirect(url_for('import_rides.review') + '#terrain-elevation')
@@ -140,7 +140,7 @@ def deleted_resolve(act_id, choice):
                 after = bulk_jobs.waits_for(db, job)
                 flash(f'Restoring {bulk_jobs.n_text(len(ids))}{f", after {after} finishes" if after else ""}. You can leave this page.', 'success')
             else:
-                flash('Headwind already restores a different group. Try this one after that finishes.', 'error')
+                flash('A restore of a different group is already in progress. Try this one after that finishes.', 'error')
         elif choice == 'empty':
             recently_deleted.empty(db, ids, current_app.config['DATABASE'])
             db.commit()
@@ -312,7 +312,7 @@ def _queue(args):
     if job is None:                                     # another got in first
         if args.get('upload'):
             _unlink(args['upload'])
-        return jsonify(error=_busy(get_db()) or 'An import already runs')
+        return jsonify(error=_busy(get_db()) or 'An import is already in progress')
     return jsonify(job=job, **_waiting(jobs.get(get_db(), job)))
 
 
@@ -331,7 +331,7 @@ def _busy(db):
     One waits its turn behind a change to many activities or a restore (jobs.IN_TURN)."""
     from services import import_folder
     if _active(db):
-        return 'An import already runs'
+        return 'An import is already in progress'
     if jobs.active(db, import_folder.HOLD):
         return 'Headwind now imports files from the import folder. Try again in one minute'
     return None

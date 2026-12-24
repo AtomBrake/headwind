@@ -151,7 +151,7 @@ def test_privacy_zones_are_cut_from_the_page_and_the_gpx(app, kind):
     assert drawn and all(metres(p, HOME) >= 400 for p in drawn)
     assert points(file) == [(p[0], p[1]) for p in drawn]
     html = page.get_data(as_text=True)
-    assert 'kept private' in html and '51.5,' not in html and '51.5"' not in file.get_data(as_text=True)
+    assert 'in a private place' in html and '51.5,' not in html and '51.5"' not in file.get_data(as_text=True)
     with app.app_context():                                               # the figures are of what's left, not the whole
         d = database.get_db()
         t = share_links.target(d, kind, app.route if kind == 'route' else 'a1')

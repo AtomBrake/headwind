@@ -44,24 +44,24 @@ function rdDraw() {
     add.hidden = false;
     add.textContent = has ? 'Take out of the race' : d ? 'Add to the race' : 'Add to a race';
     add.disabled = !has && (other || full);
-    add.title = has ? 'Take this segment out of the race you’re putting together'
-      : other ? 'The race you’re putting together is on ' + RD_FAMILY[d.family] + ' segments: start it or drop it first'
-      : full ? 'That race has ' + RD.max + ' segments, the most a race has'
-      : 'Put this segment in a race you’re putting together, then add more from their pages';
+    add.title = has ? 'Take this segment out of the race that you prepare'
+      : other ? 'The race that you prepare is on ' + RD_FAMILY[d.family] + ' segments. First start it or drop it'
+      : full ? 'That race has ' + RD.max + ' segments, which is the maximum'
+      : 'Put this segment in a new race, then add more segments from their pages';
   }
   if (!card) return;
   card.hidden = !d;
   if (!d) { card.innerHTML = ''; return; }
   var note = '';
   if (seg && !rdHas(d, seg.id)) {
-    if (d.family !== seg.family) note = 'It’s a race on ' + RD_FAMILY[d.family] + ' segments, so this one can’t go in: start it or drop it first.';
-    else if (d.segs.length >= RD.max) note = 'It has ' + RD.max + ' segments, the most a race has.';
+    if (d.family !== seg.family) note = 'It is a race on ' + RD_FAMILY[d.family] + ' segments, thus you cannot add this one. First start the race or drop it.';
+    else if (d.segs.length >= RD.max) note = 'It has ' + RD.max + ' segments, which is the maximum.';
   }
-  card.innerHTML = '<strong>🏁 A race you’re putting together</strong>' +
+  card.innerHTML = '<strong>🏁 The race that you prepare</strong>' +
     '<ol>' + d.segs.map(function (s, i) { return '<li><span class="race-num">' + (i + 1) + '</span>' + rdEsc(s.name) + '</li>'; }).join('') + '</ol>' +
-    '<a class="btn btn-primary btn-sm" href="' + rdEsc(RaceDraft.url(RD.url, d)) + '">Carry on: who and when</a>' +
+    '<a class="btn btn-primary btn-sm" href="' + rdEsc(RaceDraft.url(RD.url, d)) + '">Continue: who and when</a>' +
     '<button type="button" class="btn btn-danger-quiet btn-sm" data-click="rdDrop()">Drop it</button>' +
-    '<p class="hint">' + d.segs.length + ' segment' + (d.segs.length !== 1 ? 's' : '') + ', kept in this browser. Add more with Add to a race on a segment’s page.' +
+    '<p class="hint">' + d.segs.length + ' segment' + (d.segs.length !== 1 ? 's' : '') + '. This browser keeps the list. To add more, use Add to a race on the page of a segment.' +
     (note ? ' ' + note : '') + '</p>';
 }
 

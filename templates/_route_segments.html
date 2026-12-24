@@ -3,8 +3,8 @@
 <div class="card" style="margin-top:1rem;" id="routeSegments"
      data-shapes='{{ segs | map(attribute="shape") | list | tojson }}' data-ids='{{ segs | map(attribute="id") | list | tojson }}'>
   <div class="card-title">Segments on this route</div>
-  <div class="hint" style="margin-bottom:0.5rem;">{{ segs | length }} segment{{ '' if segs | length == 1 else 's' }} it takes in from end to end,
-    the same way round, in the order it reaches them.</div>
+  <div class="hint" style="margin-bottom:0.5rem;">{{ segs | length }} segment{{ '' if segs | length == 1 else 's' }} that the route follows
+    from end to end, in the same direction, in the sequence of the route.</div>
   <div class="table-wrap">
   <table class="table flush" id="segmentsTable">
     <thead>

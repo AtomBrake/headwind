@@ -174,7 +174,7 @@ def test_a_send_that_fails_says_so(app, client, monkeypatch):
     api.import_course = lambda path: (_ for _ in ()).throw(GarminConnectConnectionError('API Error 500'))
     monkeypatch.setattr('services.garmin._client', lambda: api)
     r = client.post(f'/routes/{rid}/garmin')
-    assert r.status_code == 502 and 'Could not send it to Garmin' in r.get_json()['error']
+    assert r.status_code == 502 and 'Headwind could not send it to Garmin' in r.get_json()['error']
     with app.app_context():
         from database import get_db
         assert get_db().execute('SELECT garminCourseId FROM PlannedRoute WHERE id=?', [rid]).fetchone()[0] is None

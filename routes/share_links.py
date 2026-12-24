@@ -123,5 +123,5 @@ def switch_off(link_id):
         return (jsonify(ok=True), 200) if found else (jsonify(error='No such link.'), 404)
     if not found:
         abort(404)
-    flash('The link is switched off. Anyone who opens it sees that it has ended.', 'success')
+    flash('The link is switched off. A person who opens it sees that it has ended.', 'success')
     return redirect(settings_pages.path('shared-links'))

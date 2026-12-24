@@ -91,7 +91,7 @@ function drawProfile(track) {
   fetch('/planner/routes/' + PAGE.id)
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(drawRoute)
-    .catch(function () { say('The route could not be loaded.', 'error'); });
+    .catch(function () { say('Headwind could not load the route.', 'error'); });
 })();
 
 // ── Rename ──
@@ -144,10 +144,10 @@ function sendGarmin(btn) {
       document.getElementById('garminLink').href = d.url;
       document.getElementById('garminWhen').textContent = d.sentAt;
       document.getElementById('garminFact').hidden = false;
-      btn.title = 'Replace the course on Garmin Connect with the route as it is now';
+      btn.title = 'Replace the course on Garmin Connect with the current route';
       var open = ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener">Open it on Garmin Connect</a>.';
-      if (d.oldLeft) say('Sent to Garmin. The course it was sent as before could not be deleted, so delete that one on Garmin Connect.' + open, 'warning');
-      else say((d.replaced ? 'Sent to Garmin, replacing the course it was sent as before.' : 'Sent to Garmin as a course.') + open);
+      if (d.oldLeft) say('Sent to Garmin. Headwind could not delete the earlier course, thus delete that one on Garmin Connect.' + open, 'warning');
+      else say((d.replaced ? 'Sent to Garmin. It replaced the earlier course.' : 'Sent to Garmin as a course.') + open);
     })
     .catch(function (e) { say(esc(e.message), 'error'); })
     .finally(function () { btn.disabled = false; btn.textContent = label; });
@@ -155,14 +155,14 @@ function sendGarmin(btn) {
 
 // ── Delete ──
 function deleteRoute() {
-  if (!confirm('Delete the route ' + PAGE.name + '? This cannot be undone.')) return;
+  if (!confirm('Delete the route ' + PAGE.name + '? You cannot undo this.')) return;
   fetch('/planner/routes/' + PAGE.id, { method: 'DELETE' })
     .then(function (r) {
       if (!r.ok) throw new Error(r.status);
       try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ html: esc(PAGE.name) + ' deleted.', kind: 'success' })); } catch (e) {}
       location.href = '/routes/';
     })
-    .catch(function () { say('The route could not be deleted.', 'error'); });
+    .catch(function () { say('Headwind could not delete the route.', 'error'); });
 }
 
 // ── Done before: the activities that followed this route, and their moving times ──

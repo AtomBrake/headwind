@@ -213,14 +213,14 @@ def test_the_route_page_shows_the_prediction_in_a_card_of_its_own(client, app):
         db.commit()
     page = client.get(f'/routes/{rid}/activities').get_data(as_text=True)
     assert 'id="routeActivities"' in page and 'Predicted time' in page and '2h 13m' in page
-    assert 'From your 8 road rides since' in page and 'on the flat' in page and 'an hour more for every' in page
+    assert 'From your 8 road rides since' in page and 'on the flat' in page and 'one more hour for each' in page
     assert 'Done before' in page
     page = client.get(f'/routes/{none}/activities').get_data(as_text=True)
-    assert 'Predicted time' not in page and "Choose the route's sport for a predicted time." in page
+    assert 'Predicted time' not in page and "To see a predicted time, select the sport of the route." in page
     page = client.get(f'/routes/{run}/activities').get_data(as_text=True)
-    assert 'Predicted time' in page and 'None of your runs from the last 90 days to go on, so' in page and 'from typical figures for runs' in page
-    assert 'adjusted for your fitness: your 8 rides since' in page and 'so runs are taken as half that' in page
+    assert 'Predicted time' in page and 'None of your runs from the last 90 days. The time is' in page and 'from typical figures for runs' in page
+    assert 'adjusted for your fitness: your 8 rides since' in page and 'thus Headwind uses half of that for runs' in page
     page = client.get(f'/routes/{kite}/activities').get_data(as_text=True)
-    assert 'Predicted time' not in page and 'A predicted time needs at least 3 of your kitesurfs from the last 90 days.' in page
+    assert 'Predicted time' not in page and 'A predicted time needs a minimum of 3 of your kitesurfs from the last 90 days.' in page
     page = client.get(f'/routes/{walk}/activities').get_data(as_text=True)
     assert 'from typical figures for walks (Naismith&#39;s rule):' in page and '4h 00m' in page
