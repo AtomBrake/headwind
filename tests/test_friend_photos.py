@@ -13,7 +13,7 @@ import app as app_module
 import config
 import database
 from routes import friends
-from services import credentials, feed_tokens, friend_photos, logs, peer_http, photos, privacy_zones
+from services import credentials, device_auth, feed_tokens, friend_photos, logs, peer_http, photos, privacy_zones
 from services import streams as _streams
 from tests.page_data import page_data
 from tests.test_friend_sync_segments import make_app
@@ -340,6 +340,77 @@ def test_only_a_jpeg_is_passed_on(alex, tom, web, peer, answer):
     peer.answer = answer
     r = web.get(f'/activities/f1_ride/friend-photo/{pid}')
     assert r.status_code == 502 and r.data == b'Not available'
+
+
+# ── The phone apps (api 23) ──
+
+@pytest.fixture
+def phone(alex):
+    with alex.app_context():
+        key, _ = device_auth.create('iPhone')
+    c = alex.test_client()
+
+    def ask(path, method='GET', **kw):
+        return c.open(path if path.startswith('/') else f'/api/v1/{path}', method=method, headers={'Authorization': f'Bearer {key}'}, **kw)
+    return ask
+
+
+def test_the_apps_list_a_friends_photos_to_look_at(alex, tom, phone):
+    pid, swim = _add(tom, 'ride', 'Top', *AWAY), _add(tom, 'swim')
+    _sync(alex)
+    assert phone('ping').get_json()['api'] >= 23
+    detail = phone('activities/f1_ride?videos=1').get_json()
+    assert detail['own'] is False
+    at = f'/api/v1/activities/f1_ride/friend-photo/{pid}'
+    assert detail['photos'] == [{'id': pid, 'caption': 'Top', 'url': at, 'thumb_url': f'{at}/thumb', 'video': False, 'friend': True,
+                                 'lat': AWAY[0], 'lng': AWAY[1], 'placed_by': None}]
+    assert [p['id'] for p in phone('activities/f1_swim').get_json()['photos']] == [swim]
+    small, full = phone(at + '/thumb'), phone(at)
+    assert (small.status_code, full.status_code) == (200, 200) and len(small.data) < len(full.data)
+    assert small.mimetype == 'image/jpeg' and small.headers['Cache-Control'] == full.headers['Cache-Control'] == 'no-store'
+    assert alex.test_client().get(at).status_code == 401, 'not without a token'
+    for path, method, body in ((f'activities/f1_ride/photos/{pid}', 'PATCH', {'caption': 'Mine'}), (f'activities/f1_ride/photos/{pid}', 'DELETE', None),
+                               ('activities/f1_ride/photos/order', 'POST', {'ids': [pid]}), ('activities/f1_ride/photos', 'POST', None)):
+        assert phone(path, method, json=body).status_code == 404
+    assert _here(alex) == [('f1_ride', pid, 'Top'), ('f1_swim', swim, None)]
+
+
+def test_the_apps_get_only_what_the_friend_shares_now(alex, tom, phone, peer):
+    """Their Headwind decides at each request, before any sync: a privacy zone, a code without photos, an activity no longer shared."""
+    home, away = _add(tom, 'ride', None, *HOME), _add(tom, 'ride', None, *AWAY)
+    swim = _add(tom, 'swim')
+    _sync(alex)
+    status = lambda aid, pid: {phone(f'activities/{aid}/friend-photo/{pid}{end}').status_code for end in ('', '/thumb')}     # noqa: E731
+    assert status('f1_ride', home) == {200}
+    with tom.app_context():
+        privacy_zones.add(database.get_db(), 1, 'Home', *HOME)
+    assert status('f1_ride', home) == {404} and status('f1_ride', away) == {200}
+    _sync(alex)
+    assert [p['id'] for p in phone('activities/f1_ride').get_json()['photos']] == [away]
+    peer.asked.clear()
+    assert status('f1_ride', home) == status('f1_swim', away) == status('f1_ride', 999) == status('nobodys', away) == {404} and peer.asked == []
+    _sql(tom, "UPDATE FeedToken SET sinceDate='2026-10-01' WHERE name='photos'")
+    assert status('f1_swim', swim) == {404} and status('f1_ride', away) == {200}
+    _sql(tom, "UPDATE FeedToken SET sharePhotos=0 WHERE name='photos'")
+    assert status('f1_ride', away) == {404}
+    _sync(alex)
+    assert phone('activities/f1_ride').get_json()['photos'] == []
+
+
+def test_the_apps_say_not_available_now_with_the_friends_headwind_off(alex, tom, phone, peer):
+    pid = _add(tom, 'ride')
+    _sync(alex)
+    peer.off = True
+    peer.asked.clear()
+    got = [phone(f'activities/f1_ride/friend-photo/{pid}/thumb') for _ in range(3)]
+    assert {(r.status_code, r.get_json()['error'], r.headers['Cache-Control']) for r in got} == {(502, 'Not available now', 'no-store')}
+    assert len(peer.asked) == 1 and len(phone('activities/f1_ride').get_json()['photos']) == 1
+
+
+def test_the_apps_code_shares_photos_only_when_asked(alex, phone):
+    for sent, want in (({}, 0), ({'photos': False}, 0), ({'photos': 'yes'}, 0), ({'photos': True}, 1)):
+        made = phone('friends/tokens', 'POST', json={'name': 'Sam', **sent}).get_json()
+        assert _sql(alex, 'SELECT sharePhotos FROM FeedToken WHERE id=?', [made['id']]) == [(want,)]
 
 
 def test_a_friend_on_an_older_headwind_syncs_as_before(alex, tom, web, peer):

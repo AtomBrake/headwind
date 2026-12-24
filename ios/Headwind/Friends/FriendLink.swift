@@ -27,19 +27,50 @@ struct FriendTokenRequest: Encodable, Sendable {
     var foods: Bool
     /// Whether their Friends page says you're out now, with your live link (an older server ignores it).
     var out_now: Bool
+    /// Whether they get the photos on the activities they can see, but never one inside a privacy zone (the server decides).
+    var photos: Bool
     /// "YYYY-MM-DD", or nil for no limit.
     var since: String?
     var until: String?
     var server_url: String
 }
 
-/// A new token for a friend, shown once: only its hash stays on the server.
+/// Body of POST /api/v1/friends/tokens/<id>/code (api 23): a new code for the same friend.
+struct FriendCodeRequest: Encodable, Sendable {
+    var server_url: String
+}
+
+/// A new code for a friend, shown once: only its hash stays on the server. It works once, for `expiresIn` seconds (services/friend_codes.py).
 struct FriendShare: Decodable, Sendable {
     let id: Int
-    let token: String
     let url: String
     let code: String
     let link: String
+    /// nil from a server from before one-time codes, whose codes work until they're revoked.
+    let expiresIn: Double?
+}
+
+/// A code on the screen, and when it runs out by this phone's clock.
+struct MadeCode: Sendable {
+    let name: String
+    let share: FriendShare
+    let ends: Date?
+
+    /// `asked`: when the request went, so the code is never shown for longer than it works.
+    init(name: String, share: FriendShare, asked: Date) {
+        self.name = name
+        self.share = share
+        ends = share.expiresIn.map { asked.addingTimeInterval($0) }
+    }
+
+    func hasRunOut(at now: Date = .now) -> Bool { ends.map { now >= $0 } ?? false }
+
+    /// "15 min left", then "40 s left" in the last minute, as the web says it; nil for a code that doesn't run out.
+    func left(at now: Date = .now) -> String? {
+        guard let ends else { return nil }
+        let secs = Int(max(0, ends.timeIntervalSince(now)).rounded(.up))
+        return secs >= 60 ? "\((secs + 59) / 60) min left" : "\(secs) s left"
+    }
 }
 
 /// Who a friend's code connects to (POST /api/v1/friends/probe).

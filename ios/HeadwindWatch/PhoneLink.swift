@@ -247,7 +247,7 @@ final class PhoneLink: NSObject {
             delivered(file)
             refreshCount()
         case .failure(.unauthorised):
-            // Revoked on the Phones page: back to sending through the phone only. A pairing the phone has replaced since is kept.
+            // Revoked under Settings → Phones: back to sending through the phone only. A pairing the phone has replaced since is kept.
             if let pairing, authorization == "Bearer \(pairing.token)" { forgetPairing() }
         case .failure(let error) where error.isRejection:
             break               // the server can't read it; the phone's copy will say so in its list

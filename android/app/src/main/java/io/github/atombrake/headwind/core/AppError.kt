@@ -14,9 +14,9 @@ sealed class AppError(override val message: String) : Exception(message) {
     /** No server paired yet. */
     data object NotPaired : AppError("This phone isn't paired with a Headwind server yet.")
 
-    /** The server rejected this phone's token (revoked on the Phones page). */
+    /** The server rejected this phone's token (revoked under Settings → Phones). */
     data object Unauthorised :
-        AppError("The server no longer accepts this phone's token. It may have been revoked on the Phones page. Pair again.")
+        AppError("The server no longer accepts this phone's token. It may have been revoked on your Headwind, under Settings → Phones. Pair again.")
 
     /** The server answered with an error status; [serverMessage] is its `{"error": …}` text when it sent one. */
     class Server(val status: Int, serverMessage: String?) :
@@ -32,7 +32,7 @@ sealed class AppError(override val message: String) : Exception(message) {
 
     companion object {
         val notAPairingLink = Validation(
-            "That isn't a Headwind pairing code. On your server, open Phones and create a new pairing."
+            "That isn't a Headwind pairing code. On your server, open Settings → Phones and create a new pairing."
         )
         val missingServer = Validation("Enter your Headwind address, e.g. https://bike.example.com.")
         val insecureServer = Validation(

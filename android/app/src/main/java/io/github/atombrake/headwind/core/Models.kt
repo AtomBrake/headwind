@@ -16,7 +16,7 @@ data class PingInfo(
     val serverTime: String? = null,
     /** The rider's bikes that aren't archived, for the bike picker. */
     val bikes: List<Bike>? = null,
-    /** The https address the server is reached on from outside (Settings → Outside address), or null when none is set. */
+    /** The https address the server is reached on from outside (Settings → Address and login), or null when none is set. */
     val serverUrl: String? = null,
     /** What's turned off in the server's Settings → Features, e.g. ["nutrition"]; null from an older server, which has everything on. */
     val featuresOff: List<String>? = null,
@@ -259,6 +259,8 @@ data class ActivityDetail(
         val lat: Double? = null, val lng: Double? = null, val placedBy: String? = null,
         /** A video from a Strava export (api 21, for a request with videos=1); null from an older server, which sends the pictures only. */
         val video: Boolean? = null,
+        /** On a friend's activity (api 23): fetched from their Headwind each time, to look at only. Null from an older server. */
+        val friend: Boolean? = null,
     ) {
         val isVideo get() = video == true
         val noun get() = if (isVideo) "video" else "photo"

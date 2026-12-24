@@ -131,6 +131,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
     var detail by remember(item.id) { mutableStateOf<ActivityDetail?>(null) }
+    var loads by remember(item.id) { mutableStateOf(0) }           // each Refresh asks for a friend's photos again
     var error by remember(item.id) { mutableStateOf<AppError?>(null) }
     var actionError by remember { mutableStateOf<AppError?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -150,6 +151,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     suspend fun load() {
         try {
             detail = session.load(ActivityPath.of(id), mapOf("inputs" to "1", "videos" to "1"))     // this app can give a date to set (api 13) and play a video (api 21)
+            loads++
             error = null
         } catch (e: AppError) {
             error = e
@@ -213,7 +215,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                 }
             }
             detail != null -> ActivityBody(
-                item, detail!!, session.units, session, path, busy,
+                item, detail!!, session.units, session, path, busy, loads,
                 onAddPhoto = { photoPicker.launch("image/*") },
                 onEditCaption = { captionPhoto = it },
                 onOpenPhoto = { selectedPhoto = it },
@@ -319,7 +321,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             title = { Text(photo.caption?.takeIf { it.isNotBlank() } ?: "Activity ${photo.noun}") },
             text = {
                 if (photo.isVideo) AuthenticatedVideo(photo.url, session)
-                else AuthenticatedPhoto(photo.url, session, Modifier.fillMaxWidth().height(360.dp), ContentScale.Fit)
+                else AuthenticatedPhoto(photo.url, session, Modifier.fillMaxWidth().height(360.dp), ContentScale.Fit, photo.friend == true)
             },
             confirmButton = { TextButton(onClick = { selectedPhoto = null }) { Text("Close") } },
         )
@@ -334,6 +336,7 @@ private fun ActivityBody(
     session: io.github.atombrake.headwind.core.Session,
     path: String,
     busy: Boolean,
+    loads: Int,
     onAddPhoto: () -> Unit,
     onEditCaption: (ActivityDetail.Photo) -> Unit,
     onOpenPhoto: (ActivityDetail.Photo) -> Unit,
@@ -495,7 +498,7 @@ private fun ActivityBody(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val tile = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPhoto(photo) }.testTag("${photo.noun}-tile")
                         val thumb = photo.thumbUrl
-                        if (thumb == null) VideoTile(photo.url, session, tile) else AuthenticatedPhoto(thumb, session, tile)
+                        if (thumb == null) VideoTile(photo.url, session, tile) else AuthenticatedPhoto(thumb, session, tile, friend = photo.friend == true, loads = loads)
                         Column(Modifier.weight(1f)) {
                             Text(photo.caption?.takeIf { it.isNotBlank() } ?: if (photo.isVideo) "Video" else "Photo", maxLines = 2)
                             if (own) TextButton(onClick = { onEditCaption(photo) }, enabled = !busy) { Text("Caption") }
@@ -639,23 +642,30 @@ private fun ActivitySeriesChart(points: List<ActivityDetail.Point>, picked: Find
     }
 }
 
+/** A photo, fetched with the token. A [friend]'s comes from their Headwind each time, which can take a while or not answer: it says so, as the
+ * web and the iPhone do. [loads]: fetch it again when this changes. */
 @Composable
 private fun AuthenticatedPhoto(
     path: String,
     session: io.github.atombrake.headwind.core.Session,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    friend: Boolean = false,
+    loads: Int = 0,
 ) {
-    val bitmap by produceState<Bitmap?>(null, path) {
+    var loading by remember(path) { mutableStateOf(true) }
+    val bitmap by produceState<Bitmap?>(null, path, if (friend) loads else 0) {
         value = runCatching {
             val apiPath = path.removePrefix("/api/v1/")
             val bytes = session.call { it.data(apiPath) }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }.getOrNull()
+        loading = false
     }
     if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Activity photo", modifier, contentScale = contentScale)
     else Box(modifier, contentAlignment = Alignment.Center) {
-        Text("Photo\nunavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (friend && loading) CircularProgressIndicator(Modifier.size(24.dp))
+        else Text(if (friend) "Not available now" else "Photo\nunavailable", textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
