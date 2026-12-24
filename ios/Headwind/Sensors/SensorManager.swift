@@ -90,6 +90,8 @@ final class SensorManager: NSObject, SensorFeed {
     /// What the central is scanning with now: nil when it isn't, true when it reports every advertisement (signal strength on the Sensors
     /// screen), false when only the first (looking for a paired sensor iOS has forgotten).
     @ObservationIgnored private var scanMode: Bool?
+    /// For the log: when each connected sensor last sent a reading.
+    @ObservationIgnored private var heard: [UUID: QuietSpell] = [:]
     private let defaults: UserDefaults
     private let wheel: WheelSize
 
@@ -135,6 +137,7 @@ final class SensorManager: NSObject, SensorFeed {
     }
 
     func stopUsing(_ use: SensorUse) {
+        if use == .recording, uses.contains(use) { logAtEnd() }
         uses.remove(use)
         refresh()
     }
@@ -142,6 +145,7 @@ final class SensorManager: NSObject, SensorFeed {
     func pair(_ sensor: Found) {
         guard !paired.contains(where: { $0.id == sensor.id }) else { return }
         paired.append(Paired(id: sensor.id, name: sensor.name, kind: sensor.kind))
+        AppLog.sensors.info("Paired \(logged(sensor.id))")
         save()
         found.removeAll { $0.id == sensor.id }
         if let p = foundPeripherals.removeValue(forKey: sensor.id) { peripherals[sensor.id] = p }
@@ -149,6 +153,7 @@ final class SensorManager: NSObject, SensorFeed {
     }
 
     func forget(_ id: UUID) {
+        AppLog.sensors.info("Forgot \(logged(id))")
         paired.removeAll { $0.id == id }
         save()
         if let p = peripherals.removeValue(forKey: id), p.state != .disconnected { central?.cancelPeripheralConnection(p) }
@@ -223,6 +228,7 @@ final class SensorManager: NSObject, SensorFeed {
 
     private func disconnectAll() {
         guard uses.isEmpty, let central else { return }
+        if connectedCount > 0 { AppLog.sensors.info("Nothing needs the sensors now: letting \(count: connectedCount) go") }
         for (id, p) in peripherals {
             if p.state != .disconnected { central.cancelPeripheralConnection(p) }
             links[id] = .idle
@@ -233,6 +239,7 @@ final class SensorManager: NSObject, SensorFeed {
         guard let central, central.state == .poweredOn else { return }
         guard let peripheral = peripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
                 ?? central.retrieveConnectedPeripherals(withServices: Self.scanServices).first(where: { $0.identifier == id }) else {
+            if links[id] != .idle { AppLog.sensors.info("iOS has forgotten \(logged(id)): scanning for it") }
             links[id] = .idle    // iOS has forgotten it: `updateScan` looks for it
             return
         }
@@ -269,6 +276,24 @@ final class SensorManager: NSObject, SensorFeed {
         }
     }
 
+    /// How the log names a sensor: its kind and the start of its id, not its name, which can be someone's.
+    private func logged(_ id: UUID) -> LogLine {
+        guard let kind = paired.first(where: { $0.id == id })?.kind else { return "sensor \(id: id)" }
+        return "\(word: kind) sensor \(id: id)"
+    }
+
+    /// How each sensor stood when the recording ended, which shows one that stayed connected but went quiet, or never came back.
+    private func logAtEnd() {
+        for sensor in paired {
+            let state: LogLine = links[sensor.id] == .connected ? "connected" : "not connected"
+            if let quiet = heard[sensor.id]?.quiet() {
+                AppLog.sensors.info("At the recording's end \(logged(sensor.id)) was \(state), its last reading \(seconds: quiet) before")
+            } else {
+                AppLog.sensors.info("At the recording's end \(logged(sensor.id)) was \(state), with no readings")
+            }
+        }
+    }
+
     private static func radio(_ authorization: CBManagerAuthorization) -> Radio {
         switch authorization {
         case .allowedAlways: .starting
@@ -287,6 +312,7 @@ extension SensorManager: @preconcurrency CBCentralManagerDelegate {
         case .unsupported: radio = .unsupported
         default: radio = .starting
         }
+        AppLog.sensors.info("Bluetooth \(fixed: radio == .on ? "is on" : radio == .off ? "is off" : radio == .denied ? "isn't allowed" : radio == .unsupported ? "isn't supported" : "is starting")")
         if central.state == .poweredOn {
             refresh()
         } else {
@@ -304,6 +330,7 @@ extension SensorManager: @preconcurrency CBCentralManagerDelegate {
             peripherals[p.identifier] = p
             p.delegate = self
             links[p.identifier] = p.state == .connected ? .connected : .connecting
+            AppLog.sensors.info("iOS started the app again with \(logged(p.identifier))")
         }
     }
 
@@ -342,21 +369,35 @@ extension SensorManager: @preconcurrency CBCentralManagerDelegate {
             return
         }
         links[id] = .connected
+        AppLog.sensors.info("Connected \(logged(id))")
         peripheral.delegate = self
         peripheral.discoverServices(Self.services)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
+        AppLog.sensors.error("Connecting \(logged(peripheral.identifier)): \(because(error))")
         reconnect(peripheral, after: .seconds(2))
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
+        if uses.isEmpty || !paired.contains(where: { $0.id == peripheral.identifier }) {
+            AppLog.sensors.info("Let go of \(logged(peripheral.identifier))")
+            heard[peripheral.identifier] = nil          // not a silence
+        } else {
+            AppLog.sensors.error("Lost \(logged(peripheral.identifier))\(fixed: uses.contains(.recording) ? " while recording" : ""), reconnecting: \(because(error))")
+        }
         reconnect(peripheral)
+    }
+
+    private func because(_ error: (any Error)?) -> LogLine {
+        guard let error else { return "no reason given" }
+        return "\(why: error)"
     }
 }
 
 extension SensorManager: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
+        if let error { AppLog.sensors.error("Finding what \(logged(peripheral.identifier)) offers: \(why: error)") }
         let services = peripheral.services ?? []
         let offered = services.compactMap { $0.uuid.short }
         // A trainer's Indoor Bike Data has its power, cadence and speed: its Cycling Power and Speed and Cadence services aren't read too.
@@ -374,6 +415,7 @@ extension SensorManager: @preconcurrency CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
+        if let error { AppLog.sensors.error("Finding what \(logged(peripheral.identifier)) measures: \(why: error)") }
         for characteristic in service.characteristics ?? [] {
             guard let code = characteristic.uuid.short else { continue }
             if GATT.measurements.contains(code) {
@@ -383,6 +425,10 @@ extension SensorManager: @preconcurrency CBPeripheralDelegate {
                 if characteristic.properties.contains(.notify) { peripheral.setNotifyValue(true, for: characteristic) }
             }
         }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?) {
+        if let error { AppLog.sensors.error("Asking \(logged(peripheral.identifier)) for its readings: \(why: error)") }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
@@ -395,6 +441,8 @@ extension SensorManager: @preconcurrency CBPeripheralDelegate {
         var channel = channels[id] ?? SensorChannel()
         guard channel.receive(code, data, at: Date()) else { return }
         channels[id] = channel
+        if heard[id] == nil { AppLog.sensors.info("First reading from \(logged(id))") }
+        if let quiet = heard[id, default: QuietSpell()].heard(limit: 30) { AppLog.sensors.info("Readings from \(logged(id)) again after \(seconds: quiet)") }
         onReading?()
     }
 }

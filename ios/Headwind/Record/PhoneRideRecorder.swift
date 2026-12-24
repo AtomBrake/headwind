@@ -56,6 +56,9 @@ final class PhoneRideRecorder {
     @ObservationIgnored private var lastNote = Date.distantPast
     /// Whether the Record screen is showing, so finishing a ride goes back to the map's foreground feed rather than off.
     private var onScreen = false
+    /// For the log: gaps in the GPS, and the fixes this recording left out.
+    @ObservationIgnored private var gps = QuietSpell()
+    @ObservationIgnored private var leftOut = 0
     private var lastLivePost = Date.distantPast
     private var liveTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
@@ -69,6 +72,8 @@ final class PhoneRideRecorder {
     static let livePostInterval: TimeInterval = LiveCadence.phone
     static let sessionNoteInterval: TimeInterval = 30
     static let sampleInterval: TimeInterval = 1
+    /// A gap in the fixes worth a line in the log.
+    private static let quietGPS: TimeInterval = 20
 
     init(journal: RideJournal = .standard, choices: RecordChoices = RecordChoices(), sensors: (any SensorFeed)? = nil) {
         self.journal = journal
@@ -80,8 +85,12 @@ final class PhoneRideRecorder {
         chosenKit = choices.kit(for: sport)
         authorization = feed.manager.authorizationStatus
         recovered = journal.load()
+        if let recovered { AppLog.recording.info("\(word: recovered.sport) \(id: recovered.id) wasn't finished: offered to save") }
         feed.onLocations = { [weak self] in self?.received($0) }
-        feed.onAuthorization = { [weak self] in self?.authorization = $0 }
+        feed.onAuthorization = { [weak self] in
+            if self?.authorization != $0 { AppLog.recording.info("Location is now \($0.logged)") }
+            self?.authorization = $0
+        }
         // Bluetooth wakes a backgrounded app for each reading, where a timer alone wouldn't run: sample from there too.
         sensors?.onReading = { [weak self] in self?.tick() }
     }
@@ -159,6 +168,10 @@ final class PhoneRideRecorder {
         lastNote = now
         journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id)
         state = .recording
+        gps = QuietSpell()
+        leftOut = 0
+        AppLog.recording.info("\(word: sport) \(id: id) started\(fixed: sport.usesGPS ? ", with GPS" : ", timed"), location \(authorization.logged)\(fixed: hasSensors ? ", with sensors" : "")")
+        if !journal.exists { AppLog.recording.error("\(id: id) has no journal: a crash would lose it") }
         sensors?.use(.recording)
         if sport.usesGPS {
             if authorization == .notDetermined { feed.manager.requestWhenInUseAuthorization() }
@@ -203,6 +216,7 @@ final class PhoneRideRecorder {
     func pause() {
         guard state == .recording else { return }
         state = .paused
+        AppLog.recording.info("\(id: recordingID) paused")
         tracker.pause()
         clock.pause()
         sensorDistance.pause()      // distance ridden while paused isn't the session's
@@ -212,6 +226,8 @@ final class PhoneRideRecorder {
     func resume() {
         guard state == .paused else { return }
         state = .recording
+        AppLog.recording.info("\(id: recordingID) resumed")
+        gps = QuietSpell()
         tracker.resume()
         clock.resume()
         if sport.usesGPS { journal.newSegment() }
@@ -221,6 +237,19 @@ final class PhoneRideRecorder {
     /// only once that succeeds stops recording and clears the journal. Throws, and keeps recording, if there's no usable track yet (or under
     /// a minute of a session) or `keep` fails, so the user can retry or discard rather than lose the ride.
     func finish<T>(into keep: (Data?, RideSummary, UUID) throws(AppError) -> T) throws(AppError) -> T {
+        let id = recordingID, points = tracker.pointCount, active = clock.elapsed(), quiet = gps.quiet()
+        do throws(AppError) {
+            let kept = try save(into: keep)
+            AppLog.recording.info("\(id: id) finished after \(seconds: active): \(count: points) points kept, \(count: leftOut) left out")
+            if let quiet, quiet > Self.quietGPS { AppLog.recording.info("\(id: id) had no GPS for its last \(seconds: quiet)") }
+            return kept
+        } catch {
+            AppLog.recording.error("Finishing \(id: id), \(count: points) points, still recording: \(why: error)")
+            throw error
+        }
+    }
+
+    private func save<T>(into keep: (Data?, RideSummary, UUID) throws(AppError) -> T) throws(AppError) -> T {
         guard state != .idle, let start = clock.startedAt else { throw .rideTooShort }
         let id = recordingID ?? UUID()
         guard sport.usesGPS else {
@@ -239,6 +268,7 @@ final class PhoneRideRecorder {
     }
 
     func discard() {
+        AppLog.recording.info("\(id: recordingID) discarded")
         endRecording()
     }
 
@@ -254,12 +284,14 @@ final class PhoneRideRecorder {
             }
         }
         let kept = try keep(r.session == nil ? GPXWriter.gpx(segments: r.segments, summary: summary) : nil, summary, r.id ?? UUID())
+        AppLog.recording.info("Unfinished \(id: r.id) saved")
         endRecovered(r, summary: summary)
         return kept
     }
 
     func discardRecovered() {
         guard let r = recovered else { return }
+        AppLog.recording.info("Unfinished \(id: r.id) discarded")
         endRecovered(r, summary: RideJournal.summary(of: r))
     }
 
@@ -293,12 +325,15 @@ final class PhoneRideRecorder {
         guard let latest = locations.last else { return }
         lastLocation = latest
         guard state == .recording, sport.usesGPS else { return }
+        if let quiet = gps.heard(limit: Self.quietGPS) { AppLog.recording.info("GPS came back after \(seconds: quiet)") }
         let r = liveSensors()
         for location in locations where location.timestamp >= (clock.startedAt ?? .distantPast) {
             let point = RidePoint(location, hr: r?.heartRate, power: r?.power, cadence: r?.cadence)
             if tracker.add(point) {
                 journal.append(point)
                 if let recordingID { onFix?(point, recordingID, sport) }
+            } else {
+                leftOut += 1
             }
         }
         sendLive()
@@ -339,6 +374,8 @@ private final class LocationFeed: NSObject, CLLocationManagerDelegate {
     let manager = CLLocationManager()
     var onLocations: (([CLLocation]) -> Void)?
     var onAuthorization: ((CLAuthorizationStatus) -> Void)?
+    /// The last error logged: Core Location repeats one for as long as it lasts.
+    private var lastError: Int?
 
     override init() {
         super.init()
@@ -361,11 +398,33 @@ private final class LocationFeed: NSObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        MainActor.assumeIsolated { onLocations?(locations) }
+        MainActor.assumeIsolated {
+            lastError = nil
+            onLocations?(locations)
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
+        MainActor.assumeIsolated {
+            guard lastError != (error as NSError).code else { return }
+            lastError = (error as NSError).code
+            AppLog.recording.error("GPS: \(why: error)")
+        }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         MainActor.assumeIsolated { onAuthorization?(status) }
+    }
+}
+
+extension CLAuthorizationStatus {
+    fileprivate var logged: LogLine {
+        switch self {
+        case .authorizedAlways, .authorizedWhenInUse: "allowed"
+        case .denied, .restricted: "refused"
+        case .notDetermined: "not asked for yet"
+        @unknown default: "unknown"
+        }
     }
 }

@@ -38,6 +38,10 @@ final class PhoneLink: NSObject {
     /// Set by WorkoutManager: the route chosen on the phone (or none), and a route the phone sent, now kept in RouteStore's folder.
     @ObservationIgnored var onRouteChoice: ((PhoneRouteChoice) -> Void)?
     @ObservationIgnored var onRouteFile: ((Int) -> Void)?
+    /// Where the log last sent to the phone has got to (WatchLogButton), and which one that is.
+    enum LogTransfer { case none, waiting, sent, failed }
+    private(set) var logTransfer = LogTransfer.none
+    @ObservationIgnored private var logSending: String?
     /// Set when the last ride went straight to the server from the Watch.
     private(set) var lastDirect: Date?
     /// Failed attempts per outbox file, for backing off, and the files waiting out a backoff.
@@ -79,6 +83,7 @@ final class PhoneLink: NSObject {
     override init() {
         super.init()
         pairing = keychain.load()
+        AppLog.watch.info("\(fixed: pairing == nil ? "No token of its own: recordings go through the phone" : "The Watch has a token of its own"), \(count: outboxRides().count) recordings waiting")
         let replies = UploadReplies(
             finished: { [weak self] task, authorization, result in
                 Task { @MainActor in self?.finishedDirect(task, authorization: authorization, result) }
@@ -135,7 +140,38 @@ final class PhoneLink: NSObject {
         WCSession.default.transferUserInfo([WatchLink.liveLinkKey: message.dictionary])
     }
 
+    /// Send the phone this Watch's log, for its Export logs. The system queues it as it does recordings; one still waiting is replaced.
+    func sendLog() {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else {
+            AppLog.watch.error("Sending the log to the phone: the link to it hasn't started")
+            logTransfer = .failed
+            return
+        }
+        for transfer in WCSession.default.outstandingFileTransfers where transfer.file.metadata?[WatchLink.kindKey] as? String == WatchLink.logKind {
+            transfer.cancel()
+        }
+        let id = UUID().uuidString
+        let file = FileManager.default.temporaryDirectory.appending(path: "log-\(id).txt")
+        AppLog.watch.info("Sending this log to the phone")
+        do {
+            try Data(LogExport.text(device: "Apple Watch").utf8).write(to: file, options: .atomic)
+        } catch {
+            AppLog.watch.error("Writing the log for the phone: \(why: error)")
+            logTransfer = .failed
+            return
+        }
+        logSending = id
+        logTransfer = .waiting
+        WCSession.default.transferFile(file, metadata: [WatchLink.kindKey: WatchLink.logKind, WatchLink.idKey: id])
+    }
+
+    private func logSent(_ id: String?, file: URL, failed: Bool) {
+        try? FileManager.default.removeItem(at: file)
+        if id == logSending { logTransfer = failed ? .failed : .sent }          // not one replaced since
+    }
+
     private func transfer(_ file: URL, summary: RideSummary?) {
+        AppLog.watch.info("Queued \(id: Self.id(of: file)) for the phone")
         var metadata = summary?.dictionary ?? [:]
         metadata[WatchLink.kindKey] = file.pathExtension == WatchLink.sessionKind ? WatchLink.sessionKind : WatchLink.rideKind
         metadata[WatchLink.idKey] = file.deletingPathExtension().lastPathComponent
@@ -217,6 +253,7 @@ final class PhoneLink: NSObject {
             request = try Uploader.request(summary: summary, id: id, name: GPXWriter.rideName(summary), gpx: gpx,
                                            with: APIClient(pairing: pairing))
         } catch {
+            AppLog.upload.error("\(id: id) isn't sent by the Watch itself: \(why: error)")
             return                                         // too short to keep: the phone's copy will say so
         }
         let direct = DirectTask(file: file.lastPathComponent, attempt: attempt, body: "\(UUID().uuidString).body")
@@ -229,6 +266,7 @@ final class PhoneLink: NSObject {
         task.countOfBytesClientExpectsToSend = Int64(data.count)
         task.countOfBytesClientExpectsToReceive = 4096
         task.resume()
+        AppLog.upload.info("Queued the Watch's own upload of \(id: id), try \(count: attempt + 1), in \(seconds: begin.timeIntervalSinceNow) unless the phone takes it")
     }
 
     /// An upload's reply, or nil for one cancelled because the phone took the ride (or the pairing changed).
@@ -237,8 +275,9 @@ final class PhoneLink: NSObject {
         let file = outbox.appending(path: direct.file)
         switch result {
         case nil:
-            break
+            AppLog.upload.info("The Watch's own upload of \(id: Self.id(of: file)) cancelled: the phone took it, or the pairing changed")
         case .success:
+            AppLog.upload.info("The Watch uploaded \(id: Self.id(of: file)) itself")
             // On the server: stop the phone sending it again, and let it go here.
             for transfer in WCSession.default.outstandingFileTransfers where transfer.file.fileURL.lastPathComponent == direct.file {
                 transfer.cancel()
@@ -247,11 +286,14 @@ final class PhoneLink: NSObject {
             delivered(file)
             refreshCount()
         case .failure(.unauthorised):
-            // Revoked on the Phones page: back to sending through the phone only. A pairing the phone has replaced since is kept.
+            AppLog.upload.error("The Watch's own upload of \(id: Self.id(of: file)): \(why: AppError.unauthorised)")
+            // Revoked under Settings → Phones: back to sending through the phone only. A pairing the phone has replaced since is kept.
             if let pairing, authorization == "Bearer \(pairing.token)" { forgetPairing() }
         case .failure(let error) where error.isRejection:
-            break               // the server can't read it; the phone's copy will say so in its list
-        case .failure:
+            AppLog.upload.error("The Watch's own upload of \(id: Self.id(of: file)), left to the phone: \(why: error)")
+            // The server can't read it; the phone's copy will say so in its list.
+        case .failure(let error):
+            AppLog.upload.error("The Watch's own upload of \(id: Self.id(of: file)), trying again: \(why: error)")
             scheduleDirect(file, after: direct.attempt + 1)
         }
     }
@@ -291,7 +333,11 @@ final class PhoneLink: NSObject {
 
     /// The pairing the phone made for the Watch, checked as a pairing link is (https only, a well-formed token).
     private func adopt(server: String, token: String) {
-        guard let made = try? PairLink.make(server: server, token: token) else { return }
+        guard let made = try? PairLink.make(server: server, token: token) else {
+            AppLog.watch.error("The phone sent a pairing the Watch can't use")
+            return
+        }
+        AppLog.watch.info("The Watch has a token of its own from the phone")
         keychain.save(made)
         pairing = made
         // Uploads queued with an earlier pairing carry its token: queue them again with this one, those made for this server only.
@@ -302,6 +348,7 @@ final class PhoneLink: NSObject {
     }
 
     private func forgetPairing() {
+        AppLog.watch.info("The Watch forgot its own token: recordings go through the phone")
         keychain.clear()
         pairing = nil
         cancelDirect()
@@ -321,6 +368,8 @@ final class PhoneLink: NSObject {
         let files = (try? FileManager.default.contentsOfDirectory(at: outbox, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "gpx" || $0.pathExtension == WatchLink.sessionKind }
     }
+
+    nonisolated private static func id(of file: URL) -> UUID? { UUID(uuidString: file.deletingPathExtension().lastPathComponent) }
 
     /// A ride's summary sits beside its GPX; a session's file is its summary.
     private func sidecar(_ file: URL) -> URL {
@@ -378,6 +427,11 @@ final class PhoneLink: NSObject {
 
 extension PhoneLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        if let error {
+            AppLog.watch.error("Starting the link to the phone: \(why: error)")
+        } else {
+            AppLog.watch.info("Link to the phone started, its Headwind app \(fixed: session.isCompanionAppInstalled ? "installed" : "not installed")")
+        }
         let context = session.receivedApplicationContext
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
@@ -431,6 +485,17 @@ extension PhoneLink: WCSessionDelegate {
     /// A transfer the Watch cancelled after uploading the ride itself has already let go of its file, so a retry finds nothing to send.
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
         let url = fileTransfer.file.fileURL
+        if fileTransfer.file.metadata?[WatchLink.kindKey] as? String == WatchLink.logKind {
+            if let error { AppLog.watch.error("Sending the log to the phone: \(why: error)") }
+            let id = fileTransfer.file.metadata?[WatchLink.idKey] as? String, failed = error != nil
+            Task { @MainActor in self.logSent(id, file: url, failed: failed) }
+            return
+        }
+        if let error {
+            AppLog.watch.error("Handing \(id: Self.id(of: url)) to the phone, \(fixed: Self.isPermanent(error) ? "tried again when the app next starts" : "trying again"): \(why: error)")
+        } else {
+            AppLog.watch.info("The phone has \(id: Self.id(of: url))")
+        }
         let summary = fileTransfer.file.metadata.flatMap(RideSummary.init(dictionary:))
         let permanent = error.map(Self.isPermanent), message = error?.localizedDescription
         Task { @MainActor in

@@ -11,20 +11,25 @@ struct ShareWithFriendView: View {
     @State private var segments = true
     @State private var foods = true
     @State private var outNow = false
+    @State private var photos = false
     @State private var range = ShareRange.all
     @State private var since = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
     @State private var hasUntil = false
     @State private var until = Date.now
     @State private var busy = false
     @State private var error: AppError?
-    @State private var made: (name: String, share: FriendShare)?
+    @State private var made: MadeCode?
+    @State private var ranOut = false
 
     var body: some View {
         Form {
             if let made {
-                ShareResult(name: made.name, share: made.share) {
+                ShareResult(made: made, ranOut: ranOut, busy: busy, error: error, renew: session.info?.canRenewFriendCode == true ? { Task { await renew(made) } } : nil) {
                     self.made = nil
+                    error = nil
                     name = ""
+                    photos = false                  // off until it's turned on, for each friend
+                    outNow = false
                 }
             } else {
                 form
@@ -32,6 +37,14 @@ struct ShareWithFriendView: View {
         }
         .navigationTitle("Share with a friend")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: made?.share.code) {
+            ranOut = made?.hasRunOut() ?? false
+            guard let made, let ends = made.ends else { return }
+            while !made.hasRunOut() {                           // again after a sleep the phone's own cut short or stretched
+                do { try await Task.sleep(for: .seconds(max(0.1, ends.timeIntervalSinceNow))) } catch { return }
+            }
+            ranOut = true
+        }
     }
 
     @ViewBuilder private var form: some View {
@@ -50,10 +63,20 @@ struct ShareWithFriendView: View {
             Toggle("Foods", isOn: $foods)
             Toggle("Out now", isOn: $outNow)
                 .accessibilityIdentifier("share-out-now")
+            if session.info?.hasFriendPhotos == true {
+                Toggle("Photos", isOn: Binding(get: { photos && rides }, set: { photos = $0 }))
+                    .disabled(!rides)
+                    .accessibilityIdentifier("share-photos")
+            }
         } header: {
             Text("Shares")
         } footer: {
-            Text("Out now: while you're sharing a live tracking link, their Friends page says you're out, with the link to follow you on the map.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Out now: while you're sharing a live tracking link, their Friends page says you're out, with the link to follow you on the map.")
+                if session.info?.hasFriendPhotos == true {
+                    Text("Photos: the photos on the activities they can see. Never one inside your privacy zones, nor videos.")
+                }
+            }
         }
 
         if rides {
@@ -95,15 +118,28 @@ struct ShareWithFriendView: View {
         guard let server = session.pairing?.server else { return }
         let window = range.window(since: since, until: hasUntil ? until : nil)
         let body = FriendTokenRequest(name: name.trimmingCharacters(in: .whitespaces), rides: rides, segments: segments, foods: foods,
-                                      out_now: outNow, since: window.since, until: window.until, server_url: server.absoluteString)
+                                      out_now: outNow, photos: photos && rides, since: window.since, until: window.until, server_url: server.absoluteString)
+        await make(name: body.name) { client async throws(AppError) in
+            try await client.post("friends/tokens", json: body, as: FriendShare.self)
+        }
+    }
+
+    /// A new code in place of one that ran out, sharing the same.
+    private func renew(_ old: MadeCode) async {
+        guard let server = session.pairing?.server else { return }
+        let path = "friends/tokens/\(old.share.id)/code", body = FriendCodeRequest(server_url: server.absoluteString)
+        await make(name: old.name) { client async throws(AppError) in
+            try await client.post(path, json: body, as: FriendShare.self)
+        }
+    }
+
+    private func make(name: String, _ ask: @escaping @Sendable (APIClient) async throws(AppError) -> FriendShare) async {
         busy = true
         error = nil
         defer { busy = false }
+        let asked = Date.now
         do throws(AppError) {
-            let share = try await session.call { client async throws(AppError) in
-                try await client.post("friends/tokens", json: body, as: FriendShare.self)
-            }
-            made = (body.name, share)
+            made = MadeCode(name: name, share: try await session.call(ask), asked: asked)
         } catch {
             self.error = error
         }
@@ -139,13 +175,51 @@ enum ShareRange: String, CaseIterable, Identifiable {
     }
 }
 
-/// The code, once: a QR code for their app to scan, and the text to send.
+/// The code, once: a QR code for their app to scan, the text to send, and when it runs out. Then neither, and a button for a new one.
 private struct ShareResult: View {
-    var name: String
-    var share: FriendShare
+    var made: MadeCode
+    var ranOut: Bool
+    var busy: Bool
+    var error: AppError?
+    /// nil on a server that can't replace a code (before api 23).
+    var renew: (() -> Void)?
     var onDone: () -> Void
 
+    private var share: FriendShare { made.share }
+
     var body: some View {
+        if ranOut { over } else { code }
+
+        if let error {
+            Section { Text(error.localizedDescription).foregroundStyle(.red) }
+        }
+
+        Section {
+            Button("Done", action: onDone)
+        }
+    }
+
+    @ViewBuilder private var over: some View {
+        Section {
+            Label("This code has run out", systemImage: "clock.badge.exclamationmark")
+                .accessibilityIdentifier("code-ran-out")
+            if let renew {
+                Button(action: renew) {
+                    HStack {
+                        Label("New code", systemImage: "qrcode")
+                        Spacer()
+                        if busy { ProgressView() }
+                    }
+                }
+                .disabled(busy)
+            }
+        } footer: {
+            Text(renew == nil ? "If \(made.name) hasn't used it, make a new one on your Headwind's Friends page."
+                 : "If \(made.name) hasn't used it, make a new one. It shares the same.")
+        }
+    }
+
+    @ViewBuilder private var code: some View {
         Section {
             VStack(spacing: 12) {
                 if let qr = QRCode.image(for: share.link) {
@@ -156,16 +230,25 @@ private struct ShareResult: View {
                         .frame(maxWidth: 260)
                         .padding(10)
                         .background(.white, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityLabel("QR code for \(name)")
+                        .accessibilityLabel("QR code for \(made.name)")
                 }
-                Text("Ask \(name) to scan this with the Headwind app on their iPhone: Settings → Add a friend, or the Camera app.")
+                Text("Ask \(made.name) to scan this with the Headwind app on their iPhone: Settings → Add a friend, or the Camera app.")
                     .font(.callout)
                     .multilineTextAlignment(.center)
+                if let ends = made.ends {
+                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                        Text("Works once, until \(ends.formatted(date: .omitted, time: .shortened)) (\(made.left(at: tick.date) ?? ""))")
+                            .font(.callout.bold().monospacedDigit())
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("code-expires")
+                    }
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
         } footer: {
-            Text("It's shown once. Anyone with the code can read what it shares, so send it privately.")
+            Text(made.ends == nil ? "It's shown once. Anyone with the code can read what it shares, so send it privately."
+                 : "It's shown once. Send it privately: until it's used, whoever has it can use it. If \(made.name) is told it has been used and it wasn't by them, revoke it on your Headwind's Friends page.")
         }
 
         Section {
@@ -181,10 +264,6 @@ private struct ShareResult: View {
             Text("Or send the code")
         } footer: {
             Text("They paste it into Friends → Add a Friend on their Headwind. It connects to \(share.url).")
-        }
-
-        Section {
-            Button("Done", action: onDone)
         }
     }
 }

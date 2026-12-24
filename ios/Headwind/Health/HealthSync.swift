@@ -2,7 +2,6 @@ import CoreLocation
 import Foundation
 import HealthKit
 import Observation
-import OSLog
 
 /// What Headwind can read from Apple Health, each turned on by itself or all at once: HealthKit asks for each permission only when it's
 /// turned on, and the user can refuse some and keep the rest. (HealthKit never says whether read access was granted; a refused type simply has no data.)
@@ -311,14 +310,17 @@ final class HealthSync {
             store.execute(query)
             // Steps and calories change all day: hourly is plenty. The rest arrive once a day or at a weigh-in. Apple's documentation doesn't say
             // whether routes wake an app; where they don't, a late one goes up with the next sync, whatever started it.
-            let name = type.identifier
+            let metric = HealthMetric.allCases.first { $0.observedTypes.contains(type) } ?? .workouts
             store.enableBackgroundDelivery(for: type, frequency: hourly.contains(type) ? .hourly : .immediate) { on, error in
-                if !on { Self.log.error("No background delivery for \(name, privacy: .public): \(error?.localizedDescription ?? "refused", privacy: .public)") }
+                guard !on else { return }
+                if let error {
+                    AppLog.sync.error("No background delivery from Apple Health for \(word: metric): \(why: error)")
+                } else {
+                    AppLog.sync.error("No background delivery from Apple Health for \(word: metric)")
+                }
             }
         }
     }
-
-    nonisolated private static let log = Logger(subsystem: ownBundlePrefix, category: "health")
 
     /// Send what's new. Safe to call often: a call made mid-sync makes the running one go round again.
     func sync(using session: Session) async {
@@ -334,10 +336,12 @@ final class HealthSync {
                     try await syncWorkouts(using: session)
                     try await recheckRoutes(using: session)
                 }
+                AppLog.sync.info("Apple Health sent")
                 lastSync = .now
                 defaults.set(lastSync, forKey: Keys.lastSync)
                 lastError = nil
             } catch {
+                AppLog.sync.error("Sending Apple Health: \(why: error)")
                 // A server older than the phone's Apple Health has no /health/days.
                 lastError = error.isNotFound ? "Your Headwind server doesn't take Apple Health data yet. Update it, then Send now."
                                              : error.localizedDescription
@@ -598,6 +602,7 @@ final class HealthSync {
             if !route.isEmpty { settle([id]) }
         } catch {
             guard error.isRejection else { throw error }     // one the server can't read is skipped, not retried for ever
+            AppLog.sync.error("A workout from Apple Health, not tried again: \(why: error)")
             check.refused += 1
             check.refusal = error.localizedDescription
             if late { settle([id]) }

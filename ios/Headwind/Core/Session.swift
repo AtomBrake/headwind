@@ -65,8 +65,15 @@ final class Session {
     }
 
     private func pair(with candidate: Pairing, moving: Bool) async throws(AppError) {
-        let ping = try await APIClient(pairing: candidate).get("ping", as: PingInfo.self)
-        guard !Self.tooOld(ping) else { throw .serverTooOld }
+        let ping: PingInfo
+        do throws(AppError) {
+            ping = try await APIClient(pairing: candidate).get("ping", as: PingInfo.self)
+            guard !Self.tooOld(ping) else { throw .serverTooOld }
+        } catch {
+            AppLog.sync.error("Pairing\(fixed: moving ? " at the server's new address" : ""): \(why: error)")
+            throw error
+        }
+        AppLog.sync.info("Paired\(fixed: moving ? " at the server's new address" : ""), server API \(count: ping.api ?? 0)")
         store.save(candidate)
         if !moving, lastServer?.isSameServer(as: candidate.server) != true { defaults.removeObject(forKey: Self.whoseKey) }
         pairing = candidate
@@ -99,6 +106,7 @@ final class Session {
     }
 
     func unpair() {
+        AppLog.sync.info("Unpaired")
         store.clear()
         defaults.removeObject(forKey: Self.infoKey)
         pairing = nil
@@ -125,6 +133,7 @@ final class Session {
         do {
             return try await request(APIClient(pairing: pairing))
         } catch .unauthorised {
+            AppLog.sync.error("The server refused this phone's token (HTTP 401)")
             unpair()
             wasRevoked = true
             throw .unauthorised
@@ -132,8 +141,10 @@ final class Session {
     }
 
     func refreshInfo() async {
-        if let ping = try? await load("ping", as: PingInfo.self) {
-            remember(ping)
+        do throws(AppError) {
+            remember(try await load("ping", as: PingInfo.self))
+        } catch {
+            if pairing != nil { AppLog.sync.error("Asking the server for its settings: \(why: error)") }
         }
     }
 

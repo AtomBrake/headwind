@@ -7,7 +7,8 @@
                             and ai: whether an AI provider is set up, for estimating a meal (api 22)
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json); with Nutrition on, meals ([{key,
-                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 19)
+                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 19),
+                            and drinks, Drink's presets ([{name, ml, abv}]), with kcal_per_unit. ?date=YYYY-MM-DD: another day's food diary (api 24)
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
@@ -85,6 +86,9 @@
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption}).
                             ?videos=1 on any of these, and on GET /api/v1/activities/<id>, has the videos in the photos too, each with
                             video true and no thumb_url; the file answers Range requests, so a player can stream it (api 21)
+  GET  /api/v1/activities/<id>/friend-photo/<pid>   a photo on a friend's activity, full size, and .../<pid>/thumb its thumbnail, fetched from
+                            their Headwind each time and kept nowhere (services/friend_photos.py). The detail's photos list a friend's with
+                            friend true and these addresses, to look at only: 404 for one no longer shared, 502 with theirs off (api 23)
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
                             one to follow: its line as a live link keeps it, with metres along and climbed, the athlete's pace and the
                             route's predicted time (api 7)
@@ -97,6 +101,7 @@
                             DELETE /api/v1/health forgets it all (services/health.py)
   POST /api/v1/devices/watch   a token of its own for the phone's Apple Watch (services/device_auth.create_child)
   POST /api/v1/friends/tokens  a one-time code for a friend (services/friend_codes.py), for the app to show as a QR code;
+                            POST /api/v1/friends/tokens/<id>/code {server_url} a new one in place of one that ran out, sharing the same (api 23);
                             POST /api/v1/friends/probe {code} who a friend's code connects to, POST /api/v1/friends {code, rider, name} adds them;
                             GET /api/v1/friends lists them, for GET /api/v1/activities?rider=<their rider id>|all (a friend's activities, read-only)
   POST /api/v1/live        the phone's live reading while it records (services/live.py), with `recording`, the recording's id;
@@ -113,8 +118,8 @@
   POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
   POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode>, /recent, /favourites, /saved-meals,
-/my-foods, /image, /estimate-meal ...) accept the same token. POST /log, /water, /saved-meals/<id>/log (api 19) and /log-batch (api 22) take a
-client_id, so a retry after a lost reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
+/my-foods, /image, /estimate-meal ...) accept the same token. POST /log, /water, /saved-meals/<id>/log (api 19), /log-batch (api 22), /copy-day,
+/saved-meals and /my-foods (api 24) take a client_id, so a retry after a lost reply does nothing twice; /log with an id changes that entry, to exactly the fields sent.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
 The older paths are gone: POST /api/v1/rides and /api/v1/workouts, GET /api/v1/rides, everything under /api/v1/rides/<kind>/<id>, and
@@ -166,7 +171,10 @@ def ping():
     # 20: share links: GET and POST /shares/<kind>/<id>, its /route.gpx, DELETE /shares/<id>, and can_share in /activities/<id>.
     # 21: ?videos=1 on /activities/<id> and its /photos calls: the videos among the photos.
     # 22: a client_id on POST /nutrition/api/log-batch, for logging a meal from photos or a description, and ai here.
-    return jsonify({'ok': True, 'api': 22, 'ai': get_chat() is not None,
+    # 23: a friend's photos in /activities/<id>, with /activities/<id>/friend-photo/<pid>, and POST /friends/tokens/<id>/code.
+    # 24: the rest of the food diary: ?date= on /today, its drinks and kcal_per_unit, and a client_id on POST /nutrition/api/copy-day,
+    # /saved-meals and /my-foods.
+    return jsonify({'ok': True, 'api': 24, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -237,17 +245,22 @@ def _weight_kg(rider_id):
 
 @bp.route('/today')
 def today():
+    """The day so far, for the Today screen. ?date= is another day's food diary (api 24): its entries, water, burn and weight, with what's only
+    about today (steps, activities, goals, challenges, the foods to pick from) null."""
     from routes import nutrition as nu
-    from services import workouts
+    from services import alcohol, workouts
     from services.mqtt import _best_steps_for
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
-    d = _today()
+    d = request.args.get('date') or _today()
+    if not nu._valid_date(d):
+        return jsonify({'error': 'date is YYYY-MM-DD'}), 400
+    now = d == _today()
     food = features.on('nutrition')                     # the Today screen is still sent with Nutrition off, without the food diary
     day = nu.day_log(d).get_json() if food else {}
-    recent = nu.recent_foods().get_json() if food else []
-    favs = nu.list_favourites().get_json() if food else []
+    recent = nu.recent_foods().get_json() if food and now else []
+    favs = nu.list_favourites().get_json() if food and now else []
     water = query_db('SELECT id, ml FROM HydrationLog WHERE id=?', [day['last_water_id']], one=True) if day.get('last_water_id') else None
     g = query_db('SELECT steps FROM GarminDaily WHERE date=?', [d], one=True)
     goal = (query_db('SELECT stepGoal FROM Settings WHERE id=1', one=True) or {'stepGoal': None})['stepGoal'] or 8000
@@ -260,21 +273,22 @@ def today():
         'remaining': {'calories': round((goals.get('cal') or 0) - eaten['calories']) if goals.get('cal') else None,
                       'protein': round((goals.get('protein') or 0) - eaten['protein']) if goals.get('protein') else None},
         'meals': [{'key': k, 'label': v} for k, v in nu.MEALS.items()] if food else [],     # the diary's meals, in its order
+        'drinks': alcohol.DRINKS if food else [], 'kcal_per_unit': alcohol.KCAL_PER_UNIT,   # Drink's presets, and its calories from the alcohol
         'water_ml': day.get('water_ml', 0), 'water_goal_ml': goals.get('water'),
         'last_water': dict(water) if water else None,      # the one Undo takes away
         'burned': day.get('burned'), 'burn_source': day.get('burn_source'),
-        'steps': {'today': _best_steps_for(rider['id'], d, g['steps'] if g else None), 'goal': goal} if features.on('steps') else None,
+        'steps': {'today': _best_steps_for(rider['id'], d, g['steps'] if g else None), 'goal': goal} if now and features.on('steps') else None,
         'weight': day.get('weight') if food else nu._weight_snapshot(rider['id'], d) if features.on('weight') else None,
         'weight_kg': _weight_kg(rider['id']) if features.any_on(('weight', 'nutrition')) else None,
         'calorie_adjust_pct': __import__('services.calorie_adjust', fromlist=['get_pct']).get_pct(),   # the phone applies the same % to its own live estimate
         'entries': day.get('entries', []),
         'recent': (recent.get('items') if isinstance(recent, dict) else recent) or [],
         'favourites': favs or [],
-        'workouts': [_labelled(w) for w in workouts.recent(rider['id'], 0)],
+        'workouts': [_labelled(w) for w in workouts.recent(rider['id'], 0)] if now else None,
         # the rider's goals and challenges (not `goals`, which is the nutrition goals): null with the feature off
-        'activity_goals': [_goal_json(x) for x in _goals_of(rider['id'])] if features.on('goals') else None,
+        'activity_goals': [_goal_json(x) for x in _goals_of(rider['id'])] if now and features.on('goals') else None,
         'challenges': [_challenge_json(c) for c in _challenges_of(rider['id']) if c['status'] == 'on' and c['joined'] or c['invitation']]
-                      if features.on('challenges') else None,
+                      if now and features.on('challenges') else None,
     })
 
 
@@ -927,7 +941,7 @@ def activity_detail(rid):
         'series': {'elevation': series('altitude'), 'speed': series('velocity_smooth'), 'heartrate': series('heartrate'), 'watts': series('watts')},
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
-        'photos': _photo_list(r['id']),
+        'photos': _friend_photo_list(r['id']) if friend else _photo_list(r['id']),
         'findings': found, 'changes': [] if friend else phone_checks.changes(get_db(), r['id']),
         'with': _with(r, everyone),
         'track_colour': _colour_name(whose.colour_of(r['riderId'], everyone)),
@@ -1321,6 +1335,28 @@ def _photo_list(activity_id):
             for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]
 
 
+def _friend_photo_list(rid):
+    """_photo_list for a friend's activity: the photos they share, as their last sync listed them. friend is true: they're only looked at, and
+    not to be kept. The thumbnail has a path of its own, not a ?size=, since the apps take an address as a path."""
+    from services import friend_photos
+    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/activities/{rid}/friend-photo/{p['id']}", 'video': False, 'friend': True,
+             'thumb_url': f"/api/v1/activities/{rid}/friend-photo/{p['id']}/thumb", 'lat': p['lat'], 'lng': p['lng'], 'placed_by': None}
+            for p in friend_photos.for_activity(get_db(), rid)]
+
+
+@bp.route('/activities/<rid>/friend-photo/<int:pid>', defaults={'size': 'full'})
+@bp.route('/activities/<rid>/friend-photo/<int:pid>/<any(thumb):size>')
+def friend_photo(rid, pid, size):
+    """A photo on a friend's activity, as the web's activities.friend_photo: their Headwind decides, each time it's asked for."""
+    from flask import Response
+    from services import friend_photos
+    try:
+        data = friend_photos.picture(get_db(), rid, pid, full=size == 'full')
+    except friend_photos.Unavailable as e:
+        return jsonify({'error': 'Not available now'}), 404 if e.gone else 502, {'Cache-Control': 'no-store'}
+    return Response(data, mimetype='image/jpeg', headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 def _own_activity(rid):
     """The rider's activity row (id, sportType), or None: another rider's, or a friend's synced one, isn't the phone's to change."""
     rider = whose.rider()
@@ -1614,18 +1650,35 @@ def friend_token():
     the only athlete a code shares: `riders`, which chose among several before, is ignored. Returns the one-time code once (services/friend_codes.py),
     with its headwind://friend link for the app to show as a QR code, and when it runs out: expires ('14:32') and expires_in (seconds). `token`
     is always empty: the friend's Headwind exchanges the code for it, and an app from before one-time codes needs the key to be there."""
-    from routes.friends import new_code, share_url
+    from routes.friends import new_code
     d = request.get_json(silent=True) or {}
     name = (d.get('name') or '').strip()
     if not name:
         return jsonify({'error': "Enter your friend's name"}), 400
-    url = (d.get('server_url') or '').strip().rstrip('/')
-    if not url.startswith(('https://', 'http://')):
-        url = share_url()
     scope = {'shareActivities': d.get('rides', True), 'shareSegments': d.get('segments', True), 'shareFoods': d.get('foods', True),
              'sinceDate': d.get('since'), 'untilDate': d.get('until'), 'shareOutNow': d.get('out_now') is True,
              'sharePhotos': d.get('photos') is True}
-    return jsonify({**new_code(name, scope, url), 'token': ''}), 201
+    return jsonify({**new_code(name, scope, _friend_url(d)), 'token': ''}), 201
+
+
+def _friend_url(d):
+    """The address a code connects to: the one the phone paired with (server_url), or the web's."""
+    from routes.friends import share_url
+    url = d.get('server_url')
+    url = url.strip().rstrip('/') if isinstance(url, str) else ''
+    return url if url.startswith(('https://', 'http://')) else share_url()
+
+
+@bp.route('/friends/tokens/<int:tid>/code', methods=['POST'])
+def friend_token_renew(tid):
+    """A new code in place of one that ran out or got lost, sharing the same, as the web's friends.renew_code: JSON {server_url} -> as
+    friend_token. The last one stops working. 409 {error} once their Headwind has read anything with it, or it was revoked."""
+    from routes.friends import another_code
+    made = another_code(tid, _friend_url(request.get_json(silent=True) or {}))
+    if not made:
+        return jsonify({'error': "That code has been used already, or revoked, so there's nothing to replace. The Friends page on your Headwind "
+                                 'shows how it stands.'}), 409
+    return jsonify(made), 201
 
 
 @bp.route('/friends/probe', methods=['POST'])

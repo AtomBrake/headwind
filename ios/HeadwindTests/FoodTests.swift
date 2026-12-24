@@ -114,7 +114,7 @@ final class FakeServer {
     struct Row { var id: Int; var body: [String: Any] }
 
     var rows: [Row] = []
-    var water: [(id: Int, ml: Double)] = []
+    var water: [(id: Int, ml: Double, date: String)] = []
     var seen: [String: Int] = [:]
     var date = "2026-12-24"
     var calls: [String] = []
@@ -122,13 +122,15 @@ final class FakeServer {
     var before: [AppError?] = []
     var after: [AppError?] = []
     var down = false
+    /// From before api 24: ?date= is ignored.
+    var old = false
     private var next = 1
 
     static let offline = AppError.networkError(underlying: URLError(.notConnectedToInternet))
     static let timeout = AppError.networkError(underlying: URLError(.timedOut))
 
     func answer(_ call: FoodCall) throws(AppError) -> Data {
-        calls.append("\(call.method) \(call.path)")
+        calls.append("\(call.method) \(call.path)" + (call.query.first { $0.name == "date" }?.value).map { "?date=\($0)" }.orEmpty)
         if down { throw Self.offline }
         if call.path != "today", !before.isEmpty, let e = before.removeFirst() { throw e }
         let reply = handle(call)
@@ -139,7 +141,7 @@ final class FakeServer {
     private func handle(_ call: FoodCall) -> Data {
         let body = call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         let tail = Int(call.path.split(separator: "/").last ?? "")
-        if call.path == "today" { return today() }
+        if call.path == "today" { return today(old ? nil : call.query.first { $0.name == "date" }?.value) }
         if call.method == "DELETE" {
             rows.removeAll { call.path.contains("/log/") && $0.id == tail }
             water.removeAll { call.path.contains("/water/") && $0.id == tail }
@@ -152,34 +154,45 @@ final class FakeServer {
         let cid = body["client_id"] as? String ?? ""
         if let id = seen[cid] { return Data(#"{"ok": true, "id": \#(id), "duplicate": true}"#.utf8) }
         let id = next
+        if let from = body["from_date"] as? String {                          // copy-day
+            let found = rows.filter { $0.body["date"] as? String == from && (body["meal_type"] == nil || $0.body["meal_type"] as? String == body["meal_type"] as? String) }
+            if found.isEmpty { return Data(#"{"ok": true, "count": 0}"#.utf8) }
+            seen[cid] = id
+            for row in found { rows.append(Row(id: next, body: row.body.merging(["date": body["to_date"] ?? ""]) { _, b in b })); next += 1 }
+            return Data(#"{"ok": true, "id": \#(id), "count": \#(found.count)}"#.utf8)
+        }
         if let items = body["items"] as? [[String: Any]] {                    // log-batch: entries and water together
             seen[cid] = items.isEmpty ? 0 : id
             for item in items { rows.append(Row(id: next, body: item.merging(["date": body["date"] ?? ""]) { a, _ in a })); next += 1 }
-            if let ml = body["water_ml"] as? Double { water.append((next, ml)); next += 1 }
+            if let ml = body["water_ml"] as? Double { water.append((next, ml, body["date"] as? String ?? "")); next += 1 }
             return Data(#"{"ok": true, "id": \#(items.isEmpty ? "null" : String(id))}"#.utf8)
         }
         next += 1
         seen[cid] = id
         if call.path.hasSuffix("/water") {
-            water.append((id, body["ml"] as? Double ?? 0))
+            water.append((id, body["ml"] as? Double ?? 0, body["date"] as? String ?? ""))
         } else {
             rows.append(Row(id: id, body: body))
         }
         return Data(#"{"ok": true, "id": \#(id)}"#.utf8)
     }
 
-    private func today() -> Data {
+    private func today(_ day: String?) -> Data {
+        let date = day ?? date, water = water.filter { $0.date == date }
         let entries = rows.filter { $0.body["date"] as? String == date }.map { r in
             ["id": r.id, "foodName": r.body["name"] ?? "meal", "calories": r.body["calories"] ?? 0, "mealType": r.body["meal_type"] ?? "", "quantity": 1] as [String: Any]
         }
-        var t: [String: Any] = ["date": date, "entries": entries, "water_ml": water.reduce(0) { $0 + $1.ml }, "goals": ["cal": 2000, "protein": 100],
+        var t: [String: Any] = ["date": date, "entries": entries, "water_ml": water.reduce(0) { $0 + $1.ml }, "eaten": ["calories": entries.reduce(0) { $0 + (($1["calories"] as? NSNumber)?.doubleValue ?? 0) }], "goals": ["cal": 2000, "protein": 100],
                                 "meals": [["key": "lunch", "label": "Lunch"]]]
         if let last = water.last { t["last_water"] = ["id": last.id, "ml": last.ml] }
         return (try? JSONSerialization.data(withJSONObject: t)) ?? Data()
     }
 
     var names: [String] { rows.compactMap { $0.body["name"] as? String } }
+    func names(on date: String) -> [String] { rows.filter { $0.body["date"] as? String == date }.compactMap { $0.body["name"] as? String } }
 }
+
+private extension String? { var orEmpty: String { self ?? "" } }
 
 @MainActor
 struct FoodDiaryTests {
@@ -191,15 +204,15 @@ struct FoodDiaryTests {
     /// 24 December 2026 at noon, and `days` later.
     private static func noon(_ days: Int = 0) -> Date { utc.date(from: DateComponents(year: 2026, month: 12, day: 24 + days, hour: 12))! }
 
-    private func diary(at now: Date = noon(), canSend: Bool = true) -> FoodDiary {
+    private func diary(at now: Date = noon(), canSend: Bool = true, canPickDay: Bool = true) -> FoodDiary {
         let server = server
         return FoodDiary(directory: folder, now: { now }, calendar: Self.utc, transport: { call async throws(AppError) in try server.answer(call) },
-                         canSend: { canSend })
+                         canSend: { canSend }, canPickDay: { canPickDay })
     }
 
     /// Paired and loaded.
-    private func opened(at now: Date = noon(), canSend: Bool = true) async -> FoodDiary {
-        let d = diary(at: now, canSend: canSend)
+    private func opened(at now: Date = noon(), canSend: Bool = true, canPickDay: Bool = true) async -> FoodDiary {
+        let d = diary(at: now, canSend: canSend, canPickDay: canPickDay)
         d.use(Self.home)
         await d.refresh()
         return d
@@ -272,7 +285,7 @@ struct FoodDiaryTests {
         server.down = true
         d.log(body("Soup"))
         await d.refresh()
-        d.delete(try #require(d.rows.first?.ref), name: "Soup")
+        d.delete(try #require(d.rows.first?.ref), name: "Soup", on: d.day)
         #expect(d.ops.isEmpty && d.rows.isEmpty)
         server.down = false
         await d.refresh()
@@ -284,7 +297,7 @@ struct FoodDiaryTests {
         server.after = [FakeServer.timeout]
         d.log(body("Soup"))
         await d.refresh()
-        d.delete(try #require(d.rows.first?.ref), name: "Soup")
+        d.delete(try #require(d.rows.first?.ref), name: "Soup", on: d.day)
         #expect(d.rows.isEmpty)
         await d.refresh()
         #expect(server.rows.isEmpty && d.ops.isEmpty)
@@ -305,7 +318,7 @@ struct FoodDiaryTests {
         d.log(body("Soup"))
         await d.refresh()
         let row = try #require(d.rows.first)
-        d.delete(try #require(row.ref), name: "Soup")
+        d.delete(try #require(row.ref), name: "Soup", on: d.day)
         d.log(FoodLogBody(again: row.entry, date: d.day))
         await d.refresh()
         #expect(server.names == ["Soup"] && d.rows.count == 1)
@@ -421,7 +434,7 @@ struct FoodDiaryTests {
         let d = await opened()
         let json = #"{"id": 7, "name": "Big day out", "totalCal": 717, "items": [{"id": 4, "foodName": "Chilli", "calories": 440, "servingG": 383}, {"id": 5, "foodName": "Rice", "calories": 277}]}"#
         let meal = try JSONDecoder.headwind.decode(SavedMeal.self, from: Data(json.utf8))
-        d.log(meal, scale: 0.5, for: "dinner")
+        d.log(meal, scale: 0.5, for: "dinner", on: d.day)
         #expect(d.rows.map(\.entry.calories) == [220, 138.5] && d.rows.allSatisfy { $0.ref == nil && $0.entry.mealType == "dinner" })
         await d.refresh()
         #expect(server.calls.contains("POST /nutrition/api/saved-meals/7/log"))
@@ -436,5 +449,304 @@ struct FoodDiaryTests {
         #expect(d.today == nil && d.waitingCount(for: Self.home) == 1)
         let kept = (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
         #expect(kept == ["queue.json"])
+    }
+
+    // MARK: Other days, and Copy yd
+
+    private static let before = "2026-12-23"
+
+    /// On the day before, loaded.
+    private func lookedBack(_ d: FoodDiary) async {
+        d.go(to: Self.before)
+        await d.refresh(today: false)
+    }
+
+    @Test func anotherDayHasItsOwnFoodAndTodayKeepsIts() async {
+        let d = await opened()
+        d.log(body("Soup"))
+        await d.refresh()
+        await lookedBack(d)
+        #expect(!d.isToday && d.isLoaded && d.rows.isEmpty && d.shown?.date == Self.before && d.label(d.day) == "Yesterday")
+        d.log(body("Toast", 80, on: d.day))
+        d.addWater(ml: 250)
+        #expect(d.rows.map(\.entry.foodName) == ["Toast"] && d.shown?.waterMl == 250 && d.shown?.eaten?.calories == 80 && d.today?.eaten?.calories == 100)
+        await d.refresh()
+        #expect(server.names(on: Self.before) == ["Toast"] && server.names(on: "2026-12-24") == ["Soup"] && server.water.map(\.date) == [Self.before])
+        #expect(d.ops.isEmpty && d.rows.count == 1 && d.lastWater?.ml == 250)
+        d.undoWater()
+        await d.refresh()
+        #expect(server.water.isEmpty && d.shown?.waterMl == 0)
+        d.go(to: nil)
+        #expect(d.isToday && d.rows.map(\.entry.foodName) == ["Soup"])
+    }
+
+    @Test func whatIsLoggedOfflineForAnotherDayLandsThereOnce() async {
+        let d = await opened()
+        await lookedBack(d)
+        server.down = true
+        d.log(body("Toast", on: d.day))
+        d.addWater(ml: 500)
+        await d.refresh()
+        #expect(d.offline && d.rows.map(\.waiting) == [true])
+
+        let next = await opened(at: Self.noon(1))                              // closed, and opened the next day, still with no connection
+        #expect(next.isToday && next.rows.isEmpty && next.waitingCount == 2)
+        await lookedBack(next)
+        #expect(next.isLoaded && next.rows.map(\.entry.foodName) == ["Toast"] && next.shown?.waterMl == 500)
+        server.down = false
+        server.date = "2026-12-25"
+        server.after = [FakeServer.timeout]                                    // and the first reply is lost
+        await next.refresh()
+        await next.refresh()
+        await next.refresh()
+        #expect(server.names(on: Self.before) == ["Toast"] && server.rows.count == 1 && server.water.map(\.date) == [Self.before] && next.ops.isEmpty)
+        #expect(next.rows.count == 1 && next.shown?.waterMl == 500)
+    }
+
+    @Test func anEntryChangedAndDeletedOnAnotherDayStaysOnIt() async throws {
+        let d = await opened()
+        await lookedBack(d)
+        d.log(body("Toast", 80, on: d.day))
+        await d.refresh()
+        let ref = try #require(d.rows.first?.ref), day = d.day
+        d.go(to: nil)                                                          // the card is still open on it
+        d.change(ref, to: body("Toast", 160, on: day))
+        await d.refresh()
+        #expect(server.rows.map { $0.body["calories"] as? Double } == [160] && server.names(on: Self.before) == ["Toast"] && d.rows.isEmpty)
+        await lookedBack(d)
+        #expect(d.rows.map(\.entry.calories) == [160])
+        d.delete(ref, name: "Toast", on: day)
+        #expect(d.rows.isEmpty)
+        await d.refresh()
+        #expect(server.rows.isEmpty && d.rows.isEmpty && d.ops.isEmpty)
+    }
+
+    @Test func aDayLeftAndLookedAtOfflineHasWhatWasSentForIt() async {
+        let d = await opened()
+        await lookedBack(d)
+        d.log(body("Toast", on: d.day))
+        d.go(to: nil)
+        await d.refresh()
+        server.down = true
+        await lookedBack(d)
+        #expect(d.rows.map(\.entry.foodName) == ["Toast"] && d.isLoaded)
+    }
+
+    @Test func aDayNeverLoadedSaysSoAndStillTakesFood() async {
+        let d = await opened()
+        server.down = true
+        d.go(to: "2026-12-10")
+        await d.refresh(today: false)
+        #expect(!d.isLoaded && d.offline && d.shown?.meals?.count == 1 && d.shown?.goals?.cal == 2000 && d.rows.isEmpty)
+        d.log(body("Pie", on: d.day))
+        #expect(d.rows.count == 1)
+        server.down = false
+        await d.refresh()
+        #expect(d.isLoaded && server.names(on: "2026-12-10") == ["Pie"] && d.rows.count == 1)
+    }
+
+    @Test func theNextDayTheAppIsBackOnToday() async {
+        var now = Self.noon()
+        let server = server
+        let d = FoodDiary(directory: folder, now: { now }, calendar: Self.utc, transport: { call async throws(AppError) in try server.answer(call) })
+        d.use(Self.home)
+        await d.refresh()
+        await lookedBack(d)
+        #expect(d.day == Self.before && d.todayAt == Self.noon())
+        now = Self.noon(1)
+        #expect(d.isToday && d.day == "2026-12-25")
+        #expect(d.todayAt == nil)               // not loaded yet, so the widget keeps yesterday's figures and their time (WidgetFeed)
+    }
+
+    @Test func theDaysGoAsFarAsTomorrow() async {
+        let d = await opened()
+        #expect(d.hasNextDay)
+        d.step(1)
+        #expect(d.day == "2026-12-25" && !d.hasNextDay)
+        d.step(-1)
+        #expect(d.isToday)
+        d.step(-1)
+        d.step(-1)
+        #expect(d.day == "2026-12-22" && d.hasNextDay)
+        await d.refresh()
+    }
+
+    @Test func anOlderServerHasOnlyToday() async {
+        let d = await opened(canPickDay: false)
+        d.go(to: Self.before)
+        #expect(d.isToday)
+        server.old = true
+        let mistaken = await opened()                                          // its version isn't known yet: today's reply isn't taken for another day's
+        await lookedBack(mistaken)
+        #expect(!mistaken.isLoaded && mistaken.rows.isEmpty)
+    }
+
+    @Test func yesterdaysDiaryIsKeptWhenANewDayLoads() async {
+        let d = await opened()
+        d.log(body("Soup"))
+        await d.refresh()
+        server.date = "2026-12-25"
+        let next = await opened(at: Self.noon(1))
+        #expect(next.rows.isEmpty)
+        server.down = true
+        next.go(to: "2026-12-24")
+        #expect(next.isLoaded && next.rows.map(\.entry.foodName) == ["Soup"])
+        await next.refresh()
+    }
+
+    @Test func copyingAMealShowsItAtOnceAndCopiesItOnce() async {
+        let d = await opened()
+        await lookedBack(d)
+        d.log(body("Soup", 250, on: d.day))
+        await d.refresh()
+        d.go(to: nil)
+        await d.refresh()
+        server.after = [FakeServer.timeout]
+        d.copy(Today.Meal(key: "lunch", label: "Lunch"), to: d.day)
+        #expect(d.rows.map(\.entry.foodName) == ["Soup"] && d.rows[0].waiting && d.rows[0].ref == nil && d.today?.eaten?.calories == 250)
+        await d.refresh()
+        await d.refresh()
+        #expect(server.names(on: "2026-12-24") == ["Soup"] && server.names(on: Self.before) == ["Soup"])
+        #expect(d.ops.isEmpty && d.rows.count == 1 && d.rows[0].ref != nil && d.problem == nil)
+    }
+
+    @Test func aCopyMadeOfflineGoesOnTheDayItWasMadeFor() async {
+        let d = await opened()
+        await lookedBack(d)
+        server.down = true
+        d.log(body("Soup", on: d.day))
+        d.go(to: nil)
+        d.copy(nil, to: d.day)                                                 // of an entry that hasn't been sent either
+        #expect(d.rows.map(\.entry.foodName) == ["Soup"])
+        await d.refresh()
+        server.down = false
+        server.date = "2026-12-25"
+        let next = await opened(at: Self.noon(1))
+        #expect(server.names(on: Self.before) == ["Soup"] && server.names(on: "2026-12-24") == ["Soup"] && server.rows.count == 2)
+        #expect(next.isToday && next.rows.isEmpty && next.ops.isEmpty)
+    }
+
+    @Test func copyingFromAnEmptyDaySaysSo() async {
+        let d = await opened()
+        d.copy(Today.Meal(key: "lunch", label: "Lunch"), to: d.day)
+        await d.refresh()
+        #expect(d.problem == "Nothing logged for Lunch on Yesterday." && d.rows.isEmpty && d.ops.isEmpty)
+    }
+
+    /// A queue written by the app before it had other days.
+    @Test func aQueueFromBeforeIsStillSent() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = #"[{"id":"5F6C3D0E-0000-4000-8000-000000000001","server":"https://bike.example.com","attempted":true,"done":false,"kind":{"delete":{"_0":{"server":{"_0":7}},"name":"Soup"}}},{"id":"5F6C3D0E-0000-4000-8000-000000000002","server":"https://bike.example.com","attempted":false,"done":false,"kind":{"water":{"ml":250,"date":"2026-12-24"}}}]"#
+        try Data(old.utf8).write(to: folder.appending(path: "queue.json"))
+        let d = diary()
+        #expect(d.ops.count == 2)
+        d.use(Self.home)
+        await d.refresh()
+        #expect(server.calls.contains("DELETE /nutrition/api/log/7") && server.water.count == 1 && d.ops.isEmpty)
+    }
+
+    // MARK: Saved meals and My Foods
+
+    @Test func somethingMadeIsAskedForAgainWithTheSameId() async throws {
+        var sent: [[String: Any]] = []
+        var fail = true
+        let d = FoodDiary(directory: folder, now: { Self.noon() }, calendar: Self.utc, transport: { call async throws(AppError) in
+            if call.path == "today" { throw FakeServer.offline }
+            sent.append(call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:])
+            if fail { throw FakeServer.timeout }
+            return Data(#"{"id": 3, "name": "Lunch"}"#.utf8)
+        })
+        await #expect(throws: AppError.self) { try await d.saveMeal(name: "Lunch", foods: [self.body("Soup")]) }
+        fail = false
+        try await d.saveMeal(name: "Lunch", foods: [body("Soup")])
+        try await d.saveMeal(name: "Lunch", foods: [body("Soup")])                // asked for on purpose, it's another
+        let ids = sent.compactMap { $0["client_id"] as? String }
+        #expect(ids.count == 3 && ids[0] == ids[1] && ids[1] != ids[2])
+        #expect((sent[0]["items"] as? [[String: Any]])?.first?["foodName"] as? String == "Soup")
+    }
+
+    @Test func aSavedMealWaitingToBeLoggedIsntDeleted() async throws {
+        let d = await opened()
+        let meal = try JSONDecoder.headwind.decode(SavedMeal.self, from: Data(#"{"id": 7, "name": "Big day out", "items": [{"id": 4, "foodName": "Chilli", "calories": 440}]}"#.utf8))
+        server.down = true
+        d.log(meal, scale: 1, for: "dinner", on: d.day)
+        await d.refresh()
+        await #expect(throws: AppError.self) { try await d.deleteSavedMeal(meal) }
+        #expect(!server.calls.contains("DELETE /nutrition/api/saved-meals/7"))
+        server.down = false
+        try await d.deleteSavedMeal(meal)                                      // sent first, then deleted
+        let logged = try #require(server.calls.lastIndex(of: "POST /nutrition/api/saved-meals/7/log")), deleted = try #require(server.calls.lastIndex(of: "DELETE /nutrition/api/saved-meals/7"))
+        #expect(logged < deleted)
+    }
+}
+
+/// The sums of Edit nutrition and Drink, as nutrition.js does them (fdSaveNutrition, drRecalc and drLog), and what the photo search starts on.
+struct FoodCardTests {
+    @Test func correctedFiguresAreSavedPer100g() throws {
+        var s = Serving(of: try food(FoodTests.weetabix))
+        s.quantity = 2                                                         // 2 × 37.5 g
+        let typed = Nutrients(calories: 270, protein: 9, carbs: 51, fat: 1.5, fibre: 7.5, sugar: 3.2, satFat: nil, salt: 0.21)
+        let c = try #require(s.correction(to: typed))
+        #expect(c.kcal_per_100g == 360 && c.protein_per_100g == 12 && c.carbs_per_100g == 68 && c.fat_per_100g == 2 && c.fibre_per_100g == 10)
+        #expect(c.sat_fat_per_100g == nil && c.salt_per_100g == 0.28 && c.serving_g == 37.5 && c.barcode == "5010029000023")
+        s.correct(to: typed)
+        #expect(s.total.nutrients.calories == 270 && s.total.grams == 75 && s.food.nutrients.sugar == 4.3)
+    }
+
+    @Test func correctingAnEntryKeepsWhatWasTyped() throws {
+        var s = Serving(of: Food(entry: FoodEntry(id: 1, foodName: "Rice", calories: 277, protein: 6, servingG: 200, quantity: 2)))
+        s.grams = 150                                                          // each, now 300 g in all
+        s.correct(to: Nutrients(calories: 390, protein: 8))
+        #expect(s.total.nutrients.calories == 390 && s.total.nutrients.protein == 8 && s.total.grams == 300 && s.food.servingG == 150)
+        let noWeight = Serving(of: Food(entry: FoodEntry(id: 1, foodName: "Pie", calories: 400)))
+        #expect(noWeight.correction(to: Nutrients(calories: 500)) == nil)
+    }
+
+    @Test func aDrinksPresetFillsItInAndLogsItsUnits() throws {
+        var d = DrinkEntry()
+        #expect(!d.canLog && d.summary == nil && d.body(date: "2026-12-24", meal: "dinner") == nil)
+        d.pick(Today.Drink(name: "Medium wine (175 ml)", ml: 175, abv: 13))
+        #expect(d.name == "Medium wine" && d.kcal == 126 && d.summary == "2.3 units")
+        d.count = 2
+        #expect(d.summary == "4.6 units (2.3 each)")
+        let b = try #require(d.body(date: "2026-12-23", meal: "dinner"))
+        #expect(b.name == "Medium wine x2" && b.calories == 252 && b.serving_g == 350 && b.quantity == 1 && b.alcohol_units == 4.55 && b.source == "drink")
+        #expect(b.date == "2026-12-23" && b.protein == 0 && b.fat == 0 && b.carbs == nil)
+        d.kcal = nil                                                           // an emptied box: from the alcohol, for them all
+        #expect(d.body(date: "2026-12-23", meal: "dinner")?.calories == 251)
+        d.name = " "
+        d.count = 1
+        #expect(d.body(date: "2026-12-23", meal: "dinner")?.name == "Drink")
+    }
+
+    @Test func thePhotoSearchStartsOnTheBrandAndTheName() throws {
+        let terms = { (name: String, brand: String) in
+            FoodPhotoSheet.terms(for: try food("{\"name\": \"\(name)\", \"brand\": \"\(brand)\", \"kcal_per_100g\": 1}"))
+        }
+        #expect(try terms("Baked Beans (no sugar) 4 x 415g", "Heinz") == "Heinz Baked Beans")
+        #expect(try terms("Heinz Beans 415 g", "Heinz") == "Heinz Beans" && terms("Milk 2L", "") == "Milk")
+    }
+
+    @Test func daysAreGregorianAndNamedAsOnTheWeb() throws {
+        var thai = Calendar(identifier: .buddhist)
+        thai.timeZone = try #require(TimeZone(identifier: "Asia/Bangkok"))
+        let noon = try #require(DiaryDay.date("2026-12-24", calendar: thai))
+        #expect(DiaryDay.text(noon, calendar: thai) == "2026-12-24")
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        #expect(DiaryDay.move("2026-03-29", by: -1, calendar: london) == "2026-03-28" && DiaryDay.move("2026-10-25", by: 1, calendar: london) == "2026-10-26")
+        #expect(DiaryDay.move("2027-01-01", by: -1, calendar: london) == "2026-12-31")
+        let label = { DiaryDay.label($0, today: "2026-12-24", calendar: london) }
+        #expect(label("2026-12-24") == "Today" && label("2026-12-23") == "Yesterday" && label("2026-12-22").contains("22"))
+    }
+
+    @Test func onlyANewEnoughServerHasTheWholeDiary() {
+        #expect(PingInfo(api: 24).hasWholeDiary && !PingInfo(api: 23).hasWholeDiary && !PingInfo(api: 24, featuresOff: ["nutrition"]).hasWholeDiary)
+    }
+
+    @Test func aFoodOfYourOwnKnowsItsRow() throws {
+        #expect(try food(#"{"id": 12, "name": "Flapjack", "kcal_per_100g": 450}"#).id == 12)
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(MyFood(name: "Flapjack", kcal_per_100g: 450))) as? [String: Any]
+        #expect(sent?["fibre_per_100g"] == nil && sent?["name"] as? String == "Flapjack")          // left out, so the server keeps it
     }
 }

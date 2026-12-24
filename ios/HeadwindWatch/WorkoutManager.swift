@@ -90,6 +90,12 @@ final class WorkoutManager: NSObject {
     @ObservationIgnored private var lastLinkTry = Date.distantPast
     @ObservationIgnored private var lastLivePost = Date.distantPast
     @ObservationIgnored private var lastLocation: CLLocation?
+    /// For the log: gaps in the GPS, heart rate and power, the fixes left out, and the last GPS error, which Core Location repeats.
+    @ObservationIgnored private var gps = QuietSpell()
+    @ObservationIgnored private var heartBeats = QuietSpell()
+    @ObservationIgnored private var powerReadings = QuietSpell()
+    @ObservationIgnored private var leftOut = 0
+    @ObservationIgnored private var lastGPSError: Int?
 
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
@@ -114,6 +120,7 @@ final class WorkoutManager: NSObject {
         location.distanceFilter = kCLDistanceFilterNone
         location.activityType = .fitness
         recovered = journal.load()
+        if let recovered { AppLog.recording.info("\(word: recovered.sport) \(id: recovered.id) wasn't finished: offered to save") }
         // Off the route and back on it: a tap and a sound, as the Watch's own directions give.
         routes.onAlarm = { event, _ in WKInterfaceDevice.current().play(event == .off ? .failure : .success) }
         phone.onRouteChoice = { [weak self] in self?.phoneChose($0) }
@@ -216,6 +223,10 @@ final class WorkoutManager: NSObject {
             lastLinkTry = .distantPast
             lastLivePost = .distantPast
             lastLocation = nil
+            gps = QuietSpell()
+            heartBeats = QuietSpell()
+            powerReadings = QuietSpell()
+            leftOut = 0
             clock.start(at: now)
             heartRate = nil
             averageHeartRate = nil
@@ -234,8 +245,10 @@ final class WorkoutManager: NSObject {
             if sport.isSwim { WKInterfaceDevice.current().enableWaterLock() }
             if !sport.usesGPS { startNotes() }
             state = .recording
+            AppLog.recording.info("\(word: sport) \(id: id) started on the Watch\(fixed: sport.usesGPS ? ", with GPS" : ", timed")\(fixed: postingLive ? ", sharing live" : "")")
             await ActionButton.donateNextAction()
         } catch {
+            AppLog.recording.error("Starting a workout: \(why: error)")
             guard self.session === started else { return }
             self.error = .health(underlying: error)
             // startActivity has already run, so end the session or it keeps the app running as a workout.
@@ -307,12 +320,15 @@ final class WorkoutManager: NSObject {
             }
             recovered = nil
             journal.clear()
+            AppLog.recording.info("Unfinished \(id: r.id) saved")
         } catch {
+            AppLog.recording.error("Saving unfinished \(id: r.id): \(why: error)")
             self.error = error
         }
     }
 
     func discardRecovered() {
+        AppLog.recording.info("Unfinished \(id: recovered?.id) discarded")
         recovered = nil
         journal.clear()
     }
@@ -391,12 +407,15 @@ final class WorkoutManager: NSObject {
                 _ = try? await routeBuilder?.finishRoute(with: workout, metadata: nil)
             }
         } catch {
+            AppLog.recording.error("Saving \(id: recordingID) to Apple Health: \(why: error)")
             // Health couldn't save it; the ride still goes to Headwind. A session failure's error is kept.
             self.error = self.error ?? .health(underlying: error)
         }
         endLive(summary: summary)
         let id = recordingID ?? UUID()
         let keep = sport.usesGPS ? tracker.pointCount >= 2 : elapsed >= RideSummary.minimumSession
+        AppLog.recording.info("\(id: id) finished after \(seconds: elapsed)\(fixed: keep ? "" : ", too short to keep"): \(count: tracker.pointCount) points kept, \(count: leftOut) left out")
+        logSensorsAtEnd()
         if keep {
             do throws(AppError) {
                 if sport.usesGPS {
@@ -407,6 +426,7 @@ final class WorkoutManager: NSObject {
                 lastSent = true
                 journal.clear()
             } catch {
+                AppLog.recording.error("Queuing \(id: id) for the phone, kept on the Watch: \(why: error)")
                 // Couldn't queue it for the phone (e.g. Watch storage full): keep the journal and offer it again.
                 self.error = error
                 recovered = journal.load()
@@ -448,7 +468,7 @@ final class WorkoutManager: NSObject {
                                 speed_mps: state == .recording ? tracker.currentSpeed : 0, distance_m: tracker.distance,
                                 elapsed_s: Int(clock.elapsed()), alt_m: l.flatMap { $0.verticalAccuracy >= 0 ? $0.altitude : nil },
                                 accuracy_m: l?.horizontalAccuracy, sport: sport.rawValue, battery_pct: Self.battery)
-        Task { _ = try? await APIClient(pairing: pairing).post("live", json: update, as: Ignored.self) }
+        Task { await Self.post(update, with: pairing) }
         startLink(pairing: pairing, recording: id)
     }
 
@@ -467,11 +487,13 @@ final class WorkoutManager: NSObject {
             do throws(AppError) {
                 outcome = try await client.startLiveShare(body)
             } catch {
+                AppLog.live.error("Starting a link for \(id: id), tried again with a later reading: \(why: error)")
                 if recordingID == id { liveLink = .failed }
                 return
             }
             switch outcome {
             case .refused:
+                AppLog.live.error("The server won't make a link for \(id: id) (HTTP 409)")
                 if recordingID == id { liveLink = .refused }
             case .shared(let reply):
                 guard recordingID == id, postingLive else {
@@ -480,6 +502,8 @@ final class WorkoutManager: NSObject {
                     return
                 }
                 liveLink = .sent
+                AppLog.live.info("Link running for \(id: id)")
+                LiveRecipients.log(reply.contacts, recording: id)
                 liveRecipients = reply.contacts ?? []
                 liveRouteMissing = route != nil && reply.route == nil
                 phone.send(liveLink: .started(recording: id, reply: reply, sport: sport))
@@ -488,6 +512,7 @@ final class WorkoutManager: NSObject {
                     guard let self, self.recordingID == id else { return }
                     self.liveRecipients = recipients
                     if LiveRecipients.settled(recipients) {         // once, with how it went: the phone shows it too
+                        LiveRecipients.log(recipients, recording: id)
                         self.phone.send(liveLink: .started(recording: id, reply: reply, sport: sport, recipients: recipients))
                     }
                 }
@@ -506,6 +531,7 @@ final class WorkoutManager: NSObject {
             do throws(AppError) {
                 try await client.stopLiveShare(recording: id.uuidString)
             } catch {
+                AppLog.live.error("Stopping the link for \(id: id): \(why: error)")
                 guard recordingID == id else { return }
                 liveLink = .sent
                 liveStopProblem = "Couldn't stop it: \(error.localizedDescription)"
@@ -513,6 +539,7 @@ final class WorkoutManager: NSObject {
             }
             guard recordingID == id else { return }
             liveLink = .stopped
+            AppLog.live.info("Stopped the link for \(id: id)")
             liveRecipients = []
             phone.send(liveLink: .stopped(recording: id))
         }
@@ -525,7 +552,27 @@ final class WorkoutManager: NSObject {
         if liveLink == .sent, let id = recordingID { phone.send(liveLink: .ended(recording: id)) }
         let idle = LiveUpdate.idle(recording: recordingID, sport: sport, distance: summary.distance, elapsed: summary.elapsedTime,
                                    battery: Self.battery)
-        Task { _ = try? await APIClient(pairing: pairing).post("live", json: idle, as: Ignored.self) }
+        Task { await Self.post(idle, with: pairing) }
+    }
+
+    private static func post(_ update: LiveUpdate, with pairing: Pairing) async {
+        do throws(AppError) {
+            _ = try await APIClient(pairing: pairing).post("live", json: update, as: Ignored.self)
+            LivePostLog.shared.note(update, error: nil)
+        } catch {
+            LivePostLog.shared.note(update, error: error)
+        }
+    }
+
+    /// What the sensors had come to when the recording ended: one that dropped and never came back shows here.
+    private func logSensorsAtEnd() {
+        if let quiet = heartBeats.quiet() {
+            AppLog.sensors.info("At the recording's end the last heart rate was \(seconds: quiet) before")
+        } else {
+            AppLog.sensors.info("The recording had no heart rate")
+        }
+        if let quiet = powerReadings.quiet() { AppLog.sensors.info("At the recording's end the last power reading was \(seconds: quiet) before") }
+        if let quiet = gps.quiet(), quiet > 20 { AppLog.recording.info("No GPS for the last \(seconds: quiet)") }
     }
 
     private func reset() {
@@ -565,12 +612,15 @@ final class WorkoutManager: NSObject {
         switch newState {
         case .running where state == .paused:
             state = .recording
+            AppLog.recording.info("\(id: recordingID) resumed")
+            gps = QuietSpell()
             tracker.resume()
             mapTrack.newSegment()
             clock.resume(at: date)
             if sport.usesGPS { journal.newSegment() }
         case .paused where state == .recording:
             state = .paused
+            AppLog.recording.info("\(id: recordingID) paused")
             tracker.pause()
             clock.pause(at: date)
             noteSession()
@@ -584,6 +634,7 @@ final class WorkoutManager: NSObject {
     /// A failed session may never reach .ended, so end it and finish the ride here rather than wait.
     private func sessionFailed(_ failed: HKWorkoutSession, error: Error) {
         guard failed === session else { return }
+        AppLog.recording.error("The workout session of \(id: recordingID) failed: \(why: error)")
         self.error = .health(underlying: error)
         failed.end()
         switch state {
@@ -598,6 +649,8 @@ final class WorkoutManager: NSObject {
 
     private func received(_ locations: [CLLocation]) {
         guard state == .recording, sport.usesGPS else { return }
+        lastGPSError = nil
+        if let quiet = gps.heard(limit: 20) { AppLog.recording.info("GPS came back after \(seconds: quiet)") }
         let fresh = locations.filter { $0.timestamp >= (clock.startedAt ?? .distantPast) }
         var kept: [CLLocation] = []
         for loc in fresh {
@@ -607,6 +660,8 @@ final class WorkoutManager: NSObject {
                 mapTrack.add(point)
                 if let recordingID { routes.fix(lat: point.lat, lon: point.lon, at: point.time, recording: recordingID, sport: sport) }
                 kept.append(loc)
+            } else {
+                leftOut += 1
             }
         }
         if !kept.isEmpty, let routeBuilder {
@@ -625,6 +680,7 @@ final class WorkoutManager: NSObject {
     private func collected(_ statistics: [HKQuantityType: HKStatistics]) {
         let perMinute = HKUnit.count().unitDivided(by: .minute())
         if let hr = statistics[HKQuantityType(.heartRate)] {
+            if let quiet = heartBeats.heard(limit: 30) { AppLog.sensors.info("Heart rate again after \(seconds: quiet)") }
             if let latest = hr.mostRecentQuantity() { heartRate = Int(latest.doubleValue(for: perMinute).rounded()) }
             if let avg = hr.averageQuantity() { averageHeartRate = Int(avg.doubleValue(for: perMinute).rounded()) }
         }
@@ -637,6 +693,7 @@ final class WorkoutManager: NSObject {
             let at = stats.mostRecentQuantityDateInterval()?.end ?? .now
             if at != lastPowerAt {
                 lastPowerAt = at
+                if let quiet = powerReadings.heard(limit: 30) { AppLog.sensors.info("Power readings again after \(seconds: quiet)") }
                 recentPower.add(reading, at: .now)
             }
         }
@@ -675,5 +732,13 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
 extension WorkoutManager: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in self.received(locations) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
+        Task { @MainActor in
+            guard self.lastGPSError != (error as NSError).code else { return }
+            self.lastGPSError = (error as NSError).code
+            AppLog.recording.error("GPS: \(why: error)")
+        }
     }
 }

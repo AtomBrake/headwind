@@ -3,7 +3,7 @@ import SwiftUI
 /// The ways to add a food besides the lists and the search: a button each at the top of the add screen. For another, add a case
 /// here and its screen to AddFoodView.start.
 enum AddFoodWay: Identifiable {
-    case scan, manual, photo
+    case scan, manual, drink, photo
 
     var id: Self { self }
 
@@ -11,6 +11,7 @@ enum AddFoodWay: Identifiable {
         switch self {
         case .scan: "Scan"
         case .manual: "Manual"
+        case .drink: "Drink"
         case .photo: "Photo or description"
         }
     }
@@ -19,6 +20,7 @@ enum AddFoodWay: Identifiable {
         switch self {
         case .scan: "barcode.viewfinder"
         case .manual: "square.and.pencil"
+        case .drink: "wineglass"
         case .photo: "camera"
         }
     }
@@ -27,6 +29,7 @@ enum AddFoodWay: Identifiable {
         switch self {
         case .scan: "add-food-scan"
         case .manual: "add-food-manual"
+        case .drink: "add-food-drink"
         case .photo: "add-food-photo"
         }
     }
@@ -37,6 +40,8 @@ enum AddFoodStep: Hashable {
     /// A food's card, to choose how much; `source` is what the diary keeps as where it came from.
     case serving(Food, source: String)
     case manual(name: String)
+    /// Beer, wine or a spirit, for its alcohol units.
+    case drink
     /// Photos of a meal, a description, or both, for the AI to estimate.
     case photo
 }
@@ -58,10 +63,14 @@ enum AddFoodTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Add a food to a meal: from what's logged often, the Go-Tos, saved meals and My Foods, a search, a barcode, or typed in.
+/// Add a food to a meal: from what's logged often, the Go-Tos, saved meals and My Foods, a search, a barcode, or typed in. With `pick` it finds
+/// an ingredient for a meal being built instead, and logs nothing.
 struct AddFoodView: View {
     /// The meal it was opened for. Each food's card can put it in another.
     var meal: Today.Meal
+    /// The day it was opened for: what's added goes on it even when midnight passes meanwhile.
+    var day: String
+    var pick: ((FoodLogBody) -> Void)?
     @Environment(FoodDiary.self) private var diary
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -70,14 +79,19 @@ struct AddFoodView: View {
     @State private var query = ""
     @State private var search = FoodSearch.none
     @State private var scanning = false
+    @State private var screens = ListScreens()
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
                 Section {
                     VStack(spacing: 10) {
-                        HStack(spacing: 12) { button(.scan); button(.manual) }
-                        if session.info?.canEstimateMeal == true { button(.photo) }
+                        HStack(spacing: 12) {
+                            button(.scan)
+                            button(.manual)
+                            if pick == nil, !(diary.shown?.drinks ?? []).isEmpty { button(.drink) }
+                        }
+                        if pick == nil, session.info?.canEstimateMeal == true { button(.photo) }
                     }
                     .buttonStyle(.bordered)
                     .listRowInsets(EdgeInsets())
@@ -86,7 +100,7 @@ struct AddFoodView: View {
                 if case .none = search {
                     Section {
                         Picker("List", selection: $tab) {
-                            ForEach(AddFoodTab.allCases) { Text($0.rawValue).tag($0) }
+                            ForEach(AddFoodTab.allCases.filter { pick == nil || $0 != .recipes }) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .listRowInsets(EdgeInsets())
@@ -94,15 +108,15 @@ struct AddFoodView: View {
                     }
                     switch tab {
                     case .recent: RecentList(meal: meal, add: add)
-                    case .goTos: FoodsList(list: .goTos, title: "Your Go-To foods", source: tab.source, add: add)
-                    case .recipes: SavedMealsList(meal: meal) { dismiss() }
-                    case .myFoods: FoodsList(list: .myFoods, title: "Foods you've created", source: tab.source, add: add)
+                    case .goTos: FoodsList(screens: screens, list: .goTos, title: "Your Go-To foods", source: tab.source, add: add)
+                    case .recipes: SavedMealsList(screens: screens, meal: meal, day: day) { dismiss() }
+                    case .myFoods: FoodsList(screens: screens, list: .myFoods, title: "Foods you've created", source: tab.source, add: add)
                     }
                 } else {
                     SearchResults(search: search, add: add) { path.append(.manual(name: query)) }
                 }
             }
-            .navigationTitle("Add to \(meal.label)")
+            .navigationTitle(pick == nil ? "Add to \(meal.label)" : "Add Ingredient")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search foods")
             .onSubmit(of: .search) { Task { await runSearch() } }
@@ -112,9 +126,11 @@ struct AddFoodView: View {
             }
             .navigationDestination(for: AddFoodStep.self) { step in
                 switch step {
-                case .serving(let food, let source): FoodCardView(food: food, meal: meal.key, use: .add(source: source)) { dismiss() }
-                case .manual(let name): ManualFoodView(name: name, meal: meal.key) { dismiss() }
-                case .photo: MealPhotoView(meal: meal.key) { dismiss() }
+                case .serving(let food, let source):
+                    FoodCardView(food: food, meal: meal.key, use: pick == nil ? .add(source: source) : .ingredient(source: source), day: day, add: use) { dismiss() }
+                case .manual(let name): ManualFoodView(name: name, meal: meal.key, day: day, isIngredient: pick != nil, add: use) { dismiss() }
+                case .drink: DrinkView(presets: diary.shown?.drinks ?? [], kcalPerUnit: diary.shown?.kcalPerUnit, meal: meal.key, day: day) { dismiss() }
+                case .photo: MealPhotoView(meal: meal.key, day: day) { dismiss() }
                 }
             }
             .sheet(isPresented: $scanning) {
@@ -123,11 +139,12 @@ struct AddFoodView: View {
                     path.append(found)
                 }
             }
+            .modifier(ListScreensShown(screens: screens, meal: meal, day: day))
         }
     }
 
     private func button(_ way: AddFoodWay) -> some View {
-        Button { start(way) } label: { Label(way.label, systemImage: way.icon).frame(maxWidth: .infinity) }
+        Button { start(way) } label: { Label(way.label, systemImage: way.icon).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }
             .accessibilityIdentifier(way.identifier)
     }
 
@@ -135,14 +152,19 @@ struct AddFoodView: View {
         switch way {
         case .scan: scanning = true
         case .manual: path.append(.manual(name: ""))
+        case .drink: path.append(.drink)
         case .photo: path.append(.photo)
         }
     }
 
     /// The + button: logged as it is in the list, with no card.
     private func add(_ food: Food, _ source: String) {
-        diary.log(FoodLogBody(.quick(food), date: diary.day, meal: meal.key, source: source))
+        use(FoodLogBody(.quick(food), date: day, meal: meal.key, source: source))
         dismiss()
+    }
+
+    private func use(_ body: FoodLogBody) {
+        if let pick { pick(body) } else { diary.log(body) }
     }
 
     private func runSearch() async {
@@ -228,66 +250,181 @@ private struct RecentList: View {
     }
 }
 
-/// The Go-Tos or My Foods.
+/// What the Go-Tos, My Foods and saved meals open over the add screen. They're shown from the screen and not from the lists, because SwiftUI gives
+/// each row of a list what its Section is given: two rows presenting the same sheet close it, and the add screen with it.
+@Observable @MainActor
+private final class ListScreens {
+    enum Sheet: Identifiable {
+        case createFood, editFood(Food), createMeal
+
+        var id: String {
+            switch self {
+            case .createFood: "create"
+            case .editFood(let food): "edit-\(food.id ?? 0)"
+            case .createMeal: "meal"
+            }
+        }
+    }
+
+    enum Deleting {
+        case food(Food, FoodList), meal(SavedMeal)
+
+        var name: String {
+            switch self {
+            case .food(let food, _): food.name
+            case .meal(let meal): meal.name
+            }
+        }
+    }
+
+    var sheet: Sheet?
+    var deleting: Deleting?
+    var problem: String?
+    /// Goes up when one is made, changed or deleted, for the list to load again.
+    var changes = 0
+
+    func delete(_ what: Deleting, from diary: FoodDiary) async {
+        do throws(AppError) {
+            switch what {
+            case .food(let food, let list):
+                guard let id = food.id else { return }
+                try await diary.deleteFood(id, from: list)
+            case .meal(let meal): try await diary.deleteSavedMeal(meal)
+            }
+            changes += 1
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
+
+private struct ListScreensShown: ViewModifier {
+    @Bindable var screens: ListScreens
+    var meal: Today.Meal
+    var day: String
+    @Environment(FoodDiary.self) private var diary
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $screens.sheet) { sheet in
+                switch sheet {
+                case .createFood: MyFoodForm(food: nil) { screens.changes += 1 }
+                case .editFood(let food): MyFoodForm(food: food) { screens.changes += 1 }
+                case .createMeal: BuildMealView(meal: meal, day: day) { screens.changes += 1 }
+                }
+            }
+            .confirmationDialog("Delete “\(screens.deleting?.name ?? "")”?",
+                                isPresented: Binding(get: { screens.deleting != nil }, set: { if !$0 { screens.deleting = nil } }),
+                                titleVisibility: .visible, presenting: screens.deleting) { what in
+                Button("Delete", role: .destructive) { Task { await screens.delete(what, from: diary) } }
+            }
+            .alert("Couldn't delete it", isPresented: Binding(get: { screens.problem != nil }, set: { if !$0 { screens.problem = nil } })) {} message: {
+                Text(screens.problem ?? "")
+            }
+    }
+}
+
+/// The Go-Tos or My Foods. A swipe or a long press deletes one, or changes a food of the athlete's own.
 private struct FoodsList: View {
+    var screens: ListScreens
     var list: FoodList
     var title: String
     var source: String
     var add: (Food, String) -> Void
     @Environment(FoodDiary.self) private var diary
+    @Environment(Session.self) private var session
     @State private var foods: [Food]?
     @State private var error: AppError?
 
+    private var canChange: Bool { session.info?.hasWholeDiary == true }
+
     var body: some View {
         Section(title) {
+            if canChange, list == .myFoods {
+                Button("Create food", systemImage: "plus") { screens.sheet = .createFood }.accessibilityIdentifier("create-food")
+            }
             ListState(isEmpty: foods?.isEmpty, error: error)
-            ForEach(Array((foods ?? []).enumerated()), id: \.offset) { _, food in FoodRow(food: food, source: source, add: add) }
+            ForEach(Array((foods ?? []).enumerated()), id: \.offset) { _, food in
+                FoodRow(food: food, source: source, add: add)
+                    .swipeActions(allowsFullSwipe: false) { if canChange { actions(food) } }
+                    .contextMenu { if canChange { actions(food) } }
+            }
         }
         .task(id: list.name) {
             foods = diary.saved(list) ?? (list == .goTos ? diary.today?.favourites : nil)
-            do throws(AppError) {
-                foods = try await diary.fetch(list)
-                error = nil
-            } catch {
-                self.error = error
-            }
+            await load()
+        }
+        .onChange(of: screens.changes) { Task { await load() } }
+    }
+
+    @ViewBuilder
+    private func actions(_ food: Food) -> some View {
+        if food.id != nil {
+            Button("Delete", systemImage: "trash") { screens.deleting = .food(food, list) }.tint(.red)
+            if list == .myFoods { Button("Edit", systemImage: "pencil") { screens.sheet = .editFood(food) } }
+        }
+    }
+
+    private func load() async {
+        do throws(AppError) {
+            foods = try await diary.fetch(list)
+            error = nil
+        } catch {
+            self.error = error
         }
     }
 }
 
 private struct SavedMealsList: View {
+    var screens: ListScreens
     var meal: Today.Meal
+    var day: String
     var done: () -> Void
     @Environment(FoodDiary.self) private var diary
+    @Environment(Session.self) private var session
     @State private var meals: [SavedMeal]?
     @State private var error: AppError?
 
+    private var canChange: Bool { session.info?.hasWholeDiary == true }
+
     var body: some View {
         Section("Saved meals") {
+            if canChange { Button("Create meal", systemImage: "plus") { screens.sheet = .createMeal }.accessibilityIdentifier("create-meal") }
             ListState(isEmpty: meals?.isEmpty, error: error, empty: "No saved meals yet.")
-            ForEach(meals ?? []) { SavedMealRow(saved: $0, meal: meal.key, done: done) }
+            ForEach(meals ?? []) { saved in
+                SavedMealRow(saved: saved, meal: meal.key, day: day, delete: canChange ? { screens.deleting = .meal(saved) } : nil, done: done)
+            }
         }
         .task {
             meals = diary.saved(.savedMeals)
-            do throws(AppError) {
-                meals = try await diary.fetch(.savedMeals)
-                error = nil
-            } catch {
-                self.error = error
-            }
+            await load()
+        }
+        .onChange(of: screens.changes) { Task { await load() } }
+    }
+
+    private func load() async {
+        do throws(AppError) {
+            meals = try await diary.fetch(.savedMeals)
+            error = nil
+        } catch {
+            self.error = error
         }
     }
 }
 
 private struct SavedMealRow: View {
     var saved: SavedMeal
+    var day: String
+    var delete: (() -> Void)?
     var done: () -> Void
     @Environment(FoodDiary.self) private var diary
     @State private var scale = 1.0
     @State private var meal: String
 
-    init(saved: SavedMeal, meal: String, done: @escaping () -> Void) {
+    init(saved: SavedMeal, meal: String, day: String, delete: (() -> Void)?, done: @escaping () -> Void) {
         self.saved = saved
+        self.day = day
+        self.delete = delete
         self.done = done
         _meal = State(initialValue: meal)
     }
@@ -305,8 +442,13 @@ private struct SavedMealRow: View {
             HStack {
                 MealPicker(title: "Add to", meal: $meal)
                 Spacer()
+                if let delete {
+                    Button("Delete", role: .destructive, action: delete)
+                        .accessibilityIdentifier("delete-saved-meal")
+                        .accessibilityLabel("Delete \(saved.name)")
+                }
                 Button("Log") {
-                    diary.log(saved, scale: scale, for: meal)
+                    diary.log(saved, scale: scale, for: meal, on: day)
                     done()
                 }
                 .buttonStyle(.borderedProminent)
@@ -397,7 +539,7 @@ struct MealPicker: View {
 
     var body: some View {
         Picker(title, selection: $meal) {
-            ForEach(diary.today?.meals ?? []) { Text($0.label).tag($0.key) }
+            ForEach(diary.shown?.meals ?? []) { Text($0.label).tag($0.key) }
             Text("Uncategorised").tag("uncategorised")
         }
         .pickerStyle(.menu)

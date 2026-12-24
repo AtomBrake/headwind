@@ -17,6 +17,8 @@ final class WatchBridge: NSObject {
     @ObservationIgnored var onLiveLink: ((LiveLinkMessage) -> Void)?
     /// The last Watch ride that couldn't be stored on the phone, for the Record tab to show.
     private(set) var lastError: AppError?
+    /// When the Watch's log last came (LogExport.keepWatchLog), for Settings.
+    private(set) var watchLogDate = LogExport.watchLogDate()
     /// The latest units/paired/bikes/kit/server/live-share context for the Watch, kept until the session can take it.
     @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool, kit: [Kit], server: URL?)?
     /// Where arriving rides are held (GPX plus a summary .json) until the RideStore takes them. Once a transfer
@@ -78,7 +80,9 @@ final class WatchBridge: NSObject {
             WCSession.default.transferUserInfo([WatchLink.watchServerKey: marker, WatchLink.watchTokenKey: reply.token])
             defaults.set(marker, forKey: Self.provisionedKey)
             defaults.removeObject(forKey: Self.lastTryKey)
+            AppLog.watch.info("Made the Watch a token of its own and queued it")
         } catch {
+            AppLog.watch.error("Making the Watch a token of its own, tried again in a day: \(why: error)")
             // Offline, or a server from before /devices/watch: the Watch keeps sending through the phone, which always works.
         }
     }
@@ -93,7 +97,11 @@ final class WatchBridge: NSObject {
                                       WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn]
         if let server = context.server { message[WatchLink.serverKey] = server.absoluteString }
         if let routeChoice { message[WatchLink.routeKey] = routeChoice }
-        try? WCSession.default.updateApplicationContext(message)
+        do {
+            try WCSession.default.updateApplicationContext(message)
+        } catch {
+            AppLog.watch.error("Sending the Watch its settings: \(why: error)")
+        }
     }
 
     // MARK: - The route to follow
@@ -121,6 +129,7 @@ final class WatchBridge: NSObject {
         }
         WCSession.default.transferFile(file, metadata: [WatchLink.kindKey: WatchLink.routeKind, WatchLink.idKey: route.id])
         routeSent = (route.id, route.fetchedAt)
+        AppLog.watch.info("Queued the chosen route for the Watch")
     }
 
     /// Move every held ride and session into the RideStore. One that can't be stored stays in the inbox for the next try.
@@ -142,12 +151,14 @@ final class WatchBridge: NSObject {
                     try store.addSession(summary: held, source: .watch, id: id)
                     try? FileManager.default.removeItem(at: file)
                 } else {
+                    AppLog.watch.error("Session \(id: id) from the Watch dropped: it came without its details")
                     try? FileManager.default.removeItem(at: file)     // a session is nothing without its summary
                     continue
                 }
                 lastError = nil
                 adopted = true
             } catch {
+                AppLog.watch.error("Storing \(id: id) from the Watch, kept for the next try: \(why: error)")
                 lastError = error
             }
         }
@@ -183,9 +194,15 @@ final class WatchBridge: NSObject {
 
 extension WatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        if let error { AppLog.watch.error("Starting the link to the Watch: \(why: error)") }
+        Self.logState(session)
         Task { @MainActor in self.sendContext() }
     }
+    nonisolated private static func logState(_ session: WCSession) {
+        AppLog.watch.info("Watch \(fixed: session.isPaired ? "paired with this phone" : "not paired with this phone"), its Headwind app \(fixed: session.isWatchAppInstalled ? "installed" : "not installed")")
+    }
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Self.logState(session)
         Task { @MainActor in self.sendContext() }   // e.g. the Watch app was just installed
     }
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -200,12 +217,24 @@ extension WatchBridge: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        if file.metadata?[WatchLink.kindKey] as? String == WatchLink.logKind {
+            do {
+                try LogExport.keepWatchLog(file.fileURL)
+                AppLog.watch.info("The Watch's log arrived")
+            } catch {
+                AppLog.watch.error("Keeping the Watch's log: \(why: error)")
+            }
+            Task { @MainActor in self.watchLogDate = LogExport.watchLogDate() }
+            return
+        }
         guard let kind = file.metadata?[WatchLink.kindKey] as? String, kind == WatchLink.rideKind || kind == WatchLink.sessionKind else { return }
         let summary = file.metadata.flatMap(RideSummary.init(dictionary:))
         let id = (file.metadata?[WatchLink.idKey] as? String).flatMap(UUID.init(uuidString:))
         do {
             try hold(file.fileURL, summary: summary, id: id, kind: kind)
+            AppLog.watch.info("Recording \(id: id) arrived from the Watch")
         } catch {
+            AppLog.watch.error("Recording \(id: id) arrived from the Watch but couldn't be kept: \(why: error)")
             // The Watch has already let go of it, so the least we can do is say so.
             let failure = AppError.storage(underlying: error)
             Task { @MainActor in self.lastError = failure }

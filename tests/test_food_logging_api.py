@@ -169,3 +169,87 @@ def test_the_lists_the_add_screen_reads_take_the_phones_token(phone, meal):
     assert [f['foodName'] for f in get('favourites')] == ['Toast']
     assert [f['name'] for f in get('my-foods')] == ['Flapjack']
     assert get('saved-meals')[0]['totalCal'] == 320
+
+
+# ── The rest of the diary (api 24): other days, Copy yd, saved meals, My Foods, Drink ──
+
+NEXT = '2026-12-11'
+
+
+def day(phone, d):
+    return phone.get(f'/api/v1/today?date={d}', headers=phone.H).get_json()
+
+
+def test_another_days_diary_has_its_food_and_nothing_of_today(phone):
+    post(phone, 'log', {'date': DAY, 'name': 'Banana', 'calories': 90, 'meal_type': 'snacks'})
+    post(phone, 'water', {'date': DAY, 'ml': 250})
+    t = day(phone, DAY)
+    assert t['date'] == DAY and [e['foodName'] for e in t['entries']] == ['Banana'] and t['eaten']['calories'] == 90
+    assert t['water_ml'] == 250 and t['last_water']['ml'] == 250 and [m['key'] for m in t['meals']] == nutrition.MEAL_KEYS
+    assert t['steps'] is t['workouts'] is t['activity_goals'] is t['challenges'] is None and t['recent'] == t['favourites'] == []
+    assert day(phone, NEXT)['entries'] == []
+    today = phone.get('/api/v1/today', headers=phone.H).get_json()
+    assert today['entries'] == [] and today['steps'] is not None and today['workouts'] == [] and [r['foodName'] for r in today['recent']] == ['Banana']
+    assert day(phone, today['date'])['steps'] is not None                 # today by its date is today
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 24
+
+
+@pytest.mark.parametrize('bad', ['yesterday', '2026-02-30', '20261210'])
+def test_a_day_that_isnt_one_is_refused(phone, bad):
+    assert phone.get(f'/api/v1/today?date={bad}', headers=phone.H).status_code == 400
+    assert post(phone, 'copy-day', {'from_date': bad, 'to_date': DAY}).status_code == 400
+    assert post(phone, 'copy-day', {'from_date': DAY, 'to_date': bad}).status_code == 400
+
+
+def test_a_meal_copied_twice_with_one_id_is_there_once(phone):
+    for name, meal in (('Soup', 'lunch'), ('Roll', 'lunch'), ('Curry', 'dinner')):
+        post(phone, 'log', {'date': DAY, 'name': name, 'calories': 100, 'meal_type': meal})
+    body = {'from_date': DAY, 'to_date': NEXT, 'meal_type': 'lunch', 'client_id': CID}
+    first, again = post(phone, 'copy-day', body).get_json(), post(phone, 'copy-day', body).get_json()
+    assert first['ok'] and first['count'] == 2 and again['ok'] and again['duplicate'] and again['id'] == first['id']
+    assert [e['foodName'] for e in entries(phone, NEXT)] == ['Soup', 'Roll']
+    assert post(phone, 'copy-day', {**body, 'meal_type': None, 'client_id': CID[:-1] + '2'}).get_json()['count'] == 3
+
+
+def test_copying_a_day_with_nothing_on_it_says_so_and_may_be_asked_again(phone):
+    body = {'from_date': DAY, 'to_date': NEXT, 'client_id': CID}
+    assert post(phone, 'copy-day', body).get_json() == {'ok': True, 'count': 0}
+    post(phone, 'log', {'date': DAY, 'name': 'Soup', 'calories': 100})                 # in no meal: Uncategorised
+    assert post(phone, 'copy-day', {**body, 'meal_type': 'lunch'}).get_json()['count'] == 0
+    assert post(phone, 'copy-day', {**body, 'meal_type': 'uncategorised'}).get_json()['count'] == 1
+
+
+def test_a_saved_meal_and_a_food_made_twice_with_one_id_are_there_once(phone):
+    listed = lambda p: phone.get('/nutrition/api/' + p, headers=phone.H).get_json()
+    for path, body in (('saved-meals', {'name': 'Lunch', 'items': [{'foodName': 'Soup', 'calories': 200}]}), ('my-foods', {'name': 'Flapjack', 'kcal_per_100g': 450})):
+        first, again = (post(phone, path, {**body, 'client_id': CID}).get_json() for _ in range(2))
+        assert again['duplicate'] and again['id'] == first['id'] == listed(path)[0]['id'] and len(listed(path)) == 1
+        post(phone, path, body)                                             # the web sends none
+        assert len(listed(path)) == 2
+
+
+def test_a_saved_meal_or_food_with_nonsense_in_it_is_refused(phone):
+    for items in ([{'calories': 5}], ['Soup'], {'foodName': 'Soup'}, [{'foodName': 'Soup', 'calories': 'lots'}]):
+        assert post(phone, 'saved-meals', {'name': 'Lunch', 'items': items}).status_code == 400
+    assert post(phone, 'my-foods', {'name': 'Flapjack', 'kcal_per_100g': -1}).status_code == 400
+    assert phone.put('/nutrition/api/my-foods/99', headers=phone.H, json={'name': 'Flapjack', 'kcal_per_100g': 1}).status_code == 404
+
+
+def test_editing_a_food_keeps_what_the_form_has_no_box_for(phone):
+    post(phone, 'my-foods', {'name': 'Granola', 'kcal_per_100g': 450, 'fibre_per_100g': 8, 'sat_fat_per_100g': 4, 'salt_per_100g': 0.1})
+    get = lambda: phone.get('/nutrition/api/my-foods', headers=phone.H).get_json()[0]
+    put = lambda **k: phone.put(f"/nutrition/api/my-foods/{get()['id']}", headers=phone.H, json={'name': 'Granola', 'kcal_per_100g': 460, **k})
+    assert put(protein_per_100g=9).status_code == 200
+    f = get()
+    assert (f['kcal_per_100g'], f['protein_per_100g'], f['fibre_per_100g'], f['sat_fat_per_100g'], f['salt_per_100g']) == (460, 9, 8, 4, 0.1)
+    put(fibre_per_100g=None)                                                # sent empty is emptied
+    assert get()['fibre_per_100g'] is None and get()['salt_per_100g'] == 0.1
+
+
+def test_the_drinks_are_the_same_on_the_page_and_the_phone(phone):
+    import json
+    from services import alcohol
+    t = phone.get('/api/v1/today', headers=phone.H).get_json()
+    page = json.loads(re.search(r'id="drinksData">(.*?)</script>', phone.web.get('/nutrition/').get_data(as_text=True)).group(1))
+    assert t['drinks'] == page['drinks'] == alcohol.DRINKS and len(t['drinks']) == 12
+    assert t['kcal_per_unit'] == page['kcalPerUnit'] == alcohol.KCAL_PER_UNIT

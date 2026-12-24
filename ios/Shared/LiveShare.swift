@@ -188,6 +188,12 @@ enum LiveRecipients {
         return parts.joined(separator: " ")
     }
 
+    /// How emailing the link went, in numbers: never who.
+    static func log(_ recipients: [LiveShareRecipient]?, recording: UUID?) {
+        guard let recipients, !recipients.isEmpty else { return }
+        AppLog.live.info("Emailing the link for \(id: recording): \(count: recipients.filter(\.isSent).count) sent, \(count: recipients.filter(\.isSending).count) going, \(count: recipients.filter(\.isFailed).count) failed")
+    }
+
     /// Someone is getting the link (or has it): the phone needn't open the share sheet at Start.
     static func anyReached(_ recipients: [LiveShareRecipient]?) -> Bool {
         (recipients ?? []).contains { !$0.isFailed }

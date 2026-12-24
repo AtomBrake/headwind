@@ -143,11 +143,14 @@ final class RideStore {
             try save()
         } catch {
             rides.removeAll { $0.id == ride.id }
+            AppLog.upload.error("Keeping \(ride.logged): \(why: error)")
             throw error
         }
+        AppLog.upload.info("Kept \(ride.logged) on the phone, to upload")
     }
 
     func delete(_ ride: SavedRide) {
+        AppLog.upload.info("\(ride.logged) deleted from the phone")
         try? FileManager.default.removeItem(at: fileURL(ride))
         try? FileManager.default.removeItem(at: photoFolder(ride.id))
         rides.removeAll { $0.id == ride.id }
@@ -188,6 +191,7 @@ final class RideStore {
             sendingPhoto[ride.id] = name
             let file = folder.appending(path: name)
             guard let data = try? Data(contentsOf: file) else {
+                AppLog.upload.error("A photo of \(id: ride.id): its file is missing")
                 update(ride.id) { $0.pendingPhotos?.removeAll { $0 == name } }
                 continue
             }
@@ -196,7 +200,9 @@ final class RideStore {
                     try await client.upload(ActivityPath.of(serverId) + "/photos", file: data, filename: name, mimeType: "image/jpeg",
                                             fields: ["client_id": String(name.dropLast(4))], as: Ignored.self)
                 }
+                AppLog.upload.info("A photo of \(id: ride.id) uploaded")
             } catch {
+                AppLog.upload.error("A photo of \(id: ride.id), \(fixed: error.isRejection || error.isNotFound ? "dropped" : "waiting"): \(why: error)")
                 // Offline or the server down: the rest wait for the next pass. Unreadable, too many, or the activity gone: drop it.
                 guard error.isRejection || error.isNotFound else { return }
             }
@@ -242,6 +248,7 @@ final class RideStore {
         let work = Task { await uploadAll(using: session) }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Upload rides") { [weak self] in
             MainActor.assumeIsolated {
+                AppLog.upload.error("iOS ended the time to upload in the background: the rest waits for the app to open")
                 work.cancel()
                 self?.endBackgroundTask()
             }
@@ -280,16 +287,19 @@ final class RideStore {
         var gpx: Data?
         if ride.hasTrack {
             guard let data = try? Data(contentsOf: fileURL(ride)) else {
+                AppLog.upload.error("Uploading \(ride.logged): its file is missing")
                 update(ride.id) { $0.status = .failed; $0.message = "The recording file is missing." }
                 return true
             }
             gpx = data
         }
         guard !session.serverTooOld else {                 // it has no /activities to send to: wait for the server to be updated
+            AppLog.upload.error("Uploading \(ride.logged): \(why: AppError.serverTooOld)")
             update(ride.id) { $0.status = .failed; $0.message = AppError.serverTooOld.localizedDescription }
             return false
         }
         update(ride.id) { $0.status = .uploading; $0.message = nil }
+        AppLog.upload.info("Uploading \(ride.logged), \(count: (gpx?.count ?? 0) / 1024) KB of GPX")
         do throws(AppError) {
             let reply = try await session.call { [gpx] client async throws(AppError) in
                 try await Uploader.upload(summary: ride.summary, id: ride.id, name: ride.name, gpx: gpx, with: client)
@@ -299,9 +309,11 @@ final class RideStore {
                 $0.serverId = reply.serverId
                 $0.message = reply.isNew ? nil : "Already on the server"
             }
+            AppLog.upload.info("\(ride.logged) \(fixed: reply.isNew ? "uploaded" : "was already on the server")")
             onUploaded?()
             return true
         } catch {
+            AppLog.upload.error("Uploading \(ride.logged), \(fixed: error.isRejection ? "not tried again" : "waiting"): \(why: error)")
             if Task.isCancelled {
                 update(ride.id) { $0.status = .pending; $0.message = nil }
                 return false
@@ -387,8 +399,11 @@ final class RideStore {
     private var indexURL: URL { directory.appending(path: "index.json") }
 
     private func load() {
-        guard let data = try? Data(contentsOf: indexURL),
-              let saved = try? JSONDecoder().decode([SavedRide].self, from: data) else { return }
+        guard let data = try? Data(contentsOf: indexURL) else { return }        // none yet
+        guard let saved = try? JSONDecoder().decode([SavedRide].self, from: data) else {
+            AppLog.upload.error("The list of recordings can't be read")
+            return
+        }
         // An upload interrupted by the app being killed is just pending again.
         rides = saved.map { var r = $0; if r.status == .uploading { r.status = .pending }; return r }
     }
@@ -397,9 +412,15 @@ final class RideStore {
         do {
             try JSONEncoder().encode(rides).write(to: indexURL, options: .atomic)
         } catch {
+            AppLog.upload.error("Saving the list of recordings: \(why: error)")
             throw .storage(underlying: error)
         }
     }
+}
+
+extension SavedRide {
+    /// How the log names it: "Run 1A2B3C4D".
+    fileprivate var logged: LogLine { "\(word: summary.sport) \(id: id)\(fixed: source == .watch ? " from the Watch" : "")" }
 }
 
 /// Body of POST /api/v1/activities/<id>/bike ({bike_id}) or .../kit ({kit_id}); a nil id is sent as null (none).
