@@ -628,6 +628,8 @@ Use **Add to my segments** on a segment of a friend (on its page, or **+ Mine** 
 
 Before you remove a friend, Headwind asks you, and offers to keep the segments that only they send you. A segment that a different friend also sends stays in each case.
 
+If you gave the friend a code, it continues to work after you remove them. They can still read what the code shares until you revoke it in **Who Can Read Your Feed**. The message tells you this before you remove them.
+
 ### Private segments
 **🔒 Make private** on a segment of yours keeps it only for you. It goes to no friend. You cannot start a race on it, because a race sends its segments to all persons in the race. The Segments list marks it with a lock.
 
