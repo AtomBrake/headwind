@@ -273,7 +273,7 @@ def delete_bike(db, bike_id):
     if not b:
         return
     before = _classes(db, _ids_on(db, bike_id))
-    db.execute('UPDATE Activity SET bikeId=NULL WHERE bikeId=?', [bike_id])
+    db.execute('UPDATE Activity SET bikeId=NULL, bikeAuto=NULL WHERE bikeId=?', [bike_id])      # not taken off by hand
     _repick_moved(db, before)
     db.execute('DELETE FROM PartAlert WHERE partId IN (SELECT id FROM Part WHERE bikeId=?)', [bike_id])
     db.execute('DELETE FROM Part WHERE bikeId=?', [bike_id])
@@ -284,6 +284,8 @@ def delete_bike(db, bike_id):
         db.execute("UPDATE StravaBike SET bikeId=NULL, status='new' WHERE bikeId=?", [bike_id])
     except Exception:                                       # no StravaBike table (a bare test database)
         log.debug('Unmatching Strava bikes from a deleted bike failed', exc_info=True)
+    from services import garmin_gear
+    garmin_gear.forget(db, 'bike', bike_id)
     db.execute('DELETE FROM Bike WHERE id=?', [bike_id])
 
 
@@ -383,8 +385,9 @@ def _ids_on(db, bike_id):
     return [r[0] for r in db.execute('SELECT id FROM Activity WHERE bikeId=?', [bike_id]).fetchall()]
 
 
-def set_ride_bike(db, act_id, bike_id):
-    """Set (or clear, with None) the bike on one ride. The bike must belong to the ride's rider."""
+def set_ride_bike(db, act_id, bike_id, by_hand=True):
+    """Set (or clear, with None) the bike on one ride. The bike must belong to the ride's rider. by_hand: the athlete chose it (BY_HAND), even if
+    it's the bike it was on by default; False for an undo putting back what was there."""
     a = db.execute('SELECT id, riderId, sportType FROM Activity WHERE id=?', [act_id]).fetchone()
     if not a:
         raise ValueError('ride not found')
@@ -395,7 +398,7 @@ def set_ride_bike(db, act_id, bike_id):
         if not b or b['riderId'] != a['riderId']:
             raise ValueError('that bike belongs to a different athlete')
     before = _classes(db, [act_id])
-    db.execute('UPDATE Activity SET bikeId=? WHERE id=?', [bike_id, act_id])
+    db.execute(f"UPDATE Activity SET bikeId=?{', bikeAuto=?' if by_hand else ''} WHERE id=?", [bike_id, *([BY_HAND] if by_hand else []), act_id])
     _repick_moved(db, before)
     return True
 
@@ -422,6 +425,9 @@ def stamp_new_ride(db, act_id):
     bid = pick_bike(db, a['riderId'], a['sportType'], a['commute'] == 1)
     db.execute('UPDATE Activity SET bikeId=?, bikeAuto=? WHERE id=?', [bid, bid or 0, act_id])
     return bid
+
+
+BY_HAND = -1       # in bikeAuto / kitAuto: the athlete chose its gear, or chose none, so nothing automatic changes it (services/garmin_gear.py)
 
 
 def _auto(gear_id, auto):
@@ -460,7 +466,7 @@ def regear(db, act_id):
 def apply_defaults(db, rider_id, include_chosen=False, dry_run=True):
     """Put the rider's past rides on the bike their defaults give now (pick_bike), as if each had just arrived. A ride with no bike, or still on
     the one it was given automatically, moves. One on another bike moves only with include_chosen: it may have been picked by hand (rides
-    from before Headwind kept track look the same). A ride whose bike a Strava export named (services/strava_gear.py), or left out, is never
+    from before Headwind kept track look the same). A ride whose bike a Strava export named (services/strava_gear.py) or Garmin did (garmin_gear.py), or left out, is never
     moved, and no ride loses its bike. Returns {bike id: {'none': n, 'auto': n, 'other': n}}: how many would move from no bike, from an
     automatic one, from another. Does not commit."""
     pick = _picker(db, rider_id)
@@ -468,6 +474,8 @@ def apply_defaults(db, rider_id, include_chosen=False, dry_run=True):
         strava = {r[0] for r in db.execute('SELECT g.activityId FROM StravaGear g JOIN Activity a ON a.id = g.activityId WHERE a.riderId=?', [rider_id]).fetchall()}
     except Exception:                                       # no StravaGear table (a bare test database)
         strava = set()
+    from services import garmin_gear
+    strava |= garmin_gear.named(db, rider_id)
     plan, moves = {}, {}
     for r in db.execute('SELECT a.id, a.sportType, a.commute, a.bikeId, a.bikeAuto FROM Ride a WHERE a.riderId=?', [rider_id]).fetchall():
         new = pick(r['sportType'], r['commute'] == 1)
@@ -516,9 +524,10 @@ def assign_rides(db, rider_id, bike_id, dates=None, date_from=None, date_to=None
     changing = db.execute(f'SELECT COUNT(*) {base}{skip}{already}', [rider_id] + args + [bike_id]).fetchone()[0]
     prev = db.execute(f'SELECT a.bikeId, COUNT(*) FROM Ride a WHERE a.riderId=? AND {sel}{skip}{already} GROUP BY a.bikeId', [rider_id] + args + [bike_id]).fetchall()
     out = {'matched': matched, 'changed': changing, 'previous': {str(r[0]) if r[0] is not None else 'none': r[1] for r in prev}}
-    if not dry_run and changing:
-        before = _classes(db, [r[0] for r in db.execute(f'SELECT a.id {base}{skip}{already}', [rider_id] + args + [bike_id]).fetchall()])
-        db.execute(f'UPDATE Activity SET bikeId=? WHERE id IN (SELECT a.id {base}{skip}{already})', [bike_id, rider_id] + args + [bike_id])
+    if not dry_run:
+        ids = [r[0] for r in db.execute(f'SELECT a.id {base}{skip}', [rider_id] + args).fetchall()]     # those already on it too: now by choice
+        before = _classes(db, ids)
+        db.executemany('UPDATE Activity SET bikeId=?, bikeAuto=? WHERE id=?', [[bike_id, BY_HAND, i] for i in ids])
         _repick_moved(db, before)
     return out
 

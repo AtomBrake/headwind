@@ -33,7 +33,8 @@
 {% endblock %}
 
 {% block topbar_actions %}
-  <button class="btn btn-secondary" id="scanBtn" data-click="scanAll()">Rescan all activities</button>
+  <a class="btn btn-secondary" href="{{ url_for('segments.file_page') }}" title="Send your segments to someone as a file, or add the ones in theirs">Export or import</a>
+  <button class="btn btn-secondary" id="scanBtn" data-click="scanAll()">Rescan<span class="wide-only"> all activities</span></button>
 {% endblock %}
 
 {% block content %}
@@ -67,6 +68,7 @@
     A ride counts as an e-bike ride when Strava or Garmin says so, or when it was ridden on a bike of kind E-bike (Gear). Indoor rides, walks and runs are not matched.
     Other sports with a map have segments of their own: swims, paddles, wind sports, snow and skates.{% endif %}
   </p>
+  <p>Has someone sent you a file of theirs? <a href="{{ url_for('segments.file_page') }}#import">Import it</a>.</p>
 </div>
 {% else %}
 <script type="application/json" id="segmentsData">{{ page | tojson }}</script>

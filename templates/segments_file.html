@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+
+{% block title %}Segments as a file{% endblock %}
+{% block page_title %}Segments as a file{% endblock %}
+
+{% block head %}
+<style>
+  .seg-list { list-style: none; margin: 0.4rem 0 0; padding: 0; max-height: 15.2rem; overflow-y: auto; font-size: 0.875rem; }  /* cuts a row in half, so a long list looks like it scrolls */
+  .seg-list li { padding: 0.15rem 0; overflow-wrap: anywhere; }
+  .seg-list a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .seg-group { margin-top: 0.9rem; }
+  .seg-group > summary { cursor: pointer; font-weight: 600; }
+  .seg-warn { margin: 0 0 1rem; }
+  .seg-file > .form-group select { max-width: 24rem; }
+</style>
+{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn-secondary" href="{{ url_for('segments.index') }}">Segments</a>
+{% endblock %}
+
+{% macro count(n, word='segment') %}{{ '{:,}'.format(n) }} {{ word }}{{ '' if n == 1 else 's' }}{% endmacro %}
+
+{% block content %}
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+
+{% if report %}
+{% set a, e, r = report.added, report.existing, report.rejected %}
+<div class="card" id="report" style="margin-bottom:1rem;">
+  <div class="card-title">What was imported</div>
+  <p style="margin:0;"><strong>{{ a | length }} added, {{ e | length }} already here, {{ r | length }} rejected.</strong></p>
+  {% if a %}
+  <p class="hint" style="margin:0.4rem 0 0;">
+    {% if a | length == 1 %}It’s yours now{{ ', and private' if report.private }}{% else %}They’re yours now{{ ', and private' if report.private }}{% endif %}.
+    {% if report.private %}Your new segments start private: change that under Settings → Sharing.{% endif %}</p>
+  <div id="fileMatching" data-job="{{ report.job }}" style="margin-top:0.75rem;">
+    <div class="progress-bar-wrap" id="matchBar" role="progressbar" aria-label="Matching your activities" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar-fill" id="matchFill" style="width:0%"></div></div>
+    <p class="hint" id="matchText" style="margin:0;" aria-live="polite">Matching your activities against {{ 'it' if a | length == 1 else 'them' }}. You can leave this page.</p>
+  </div>
+  <details class="seg-group" open><summary>{{ count(a | length) }} added</summary>
+    <ul class="seg-list">{% for s in a %}<li>{{ icons[s.family] }} <a href="{{ url_for('segments.detail', sid=s.id) }}">{{ s.name }}</a></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% if r %}
+  <details class="seg-group" open><summary>{{ count(r | length) }} rejected</summary>
+    <ul class="seg-list">{% for s in r %}<li>{{ s.name }} <span class="hint">(number {{ s.n }} in the file): {{ s.why }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% if e %}
+  <details class="seg-group"><summary>{{ count(e | length) }} already here</summary>
+    <ul class="seg-list">{% for s in e %}<li>{{ icons[s.family] }} <a href="{{ url_for('segments.detail', sid=s.id) }}">{{ s.name }}</a>
+      {% if s.here != s.name %}<span class="hint">here as “{{ s.here }}”</span>{% endif %}
+      {% if s.friend %}<span class="hint">from a friend: <b>Add to my segments</b> on its page makes it yours</span>{% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card seg-file" id="export" style="margin-bottom:1rem;">
+  <div class="card-title">Export</div>
+  {% if not n %}
+  <p class="hint" style="margin:0;">You have no segments of your own to export yet. A friend’s aren’t yours to send until you add them to your segments.</p>
+  {% else %}
+  <p class="hint" style="margin:0 0 1rem;">Your own segments in one file, to send to anyone with a Headwind. For each it has the name, the kind,
+    the line on the map, the length and the climb. It has no times, dates, activities or name of yours, but the segments’ names go as you
+    wrote them.</p>
+  <form method="GET" action="{{ url_for('segments.export_file') }}">
+    {% if families | length > 1 %}
+    <div class="form-group">
+      <label for="family">Which</label>
+      <select id="family" name="family">
+        <option value="">Every kind ({{ n }})</option>
+        {% for f, label, c in families %}<option value="{{ f }}">{{ label }} ({{ c }})</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    {% if zoned %}
+    <div class="flash flash-warning seg-warn">
+      <strong>{{ count(zoned | length) }} {{ 'goes' if zoned | length == 1 else 'go' }} into a privacy zone</strong>, so
+      {{ 'its line' if zoned | length == 1 else 'their lines' }} could show where you live or work. {{ 'It’s' if zoned | length == 1 else 'They’re' }}
+      left out unless you tick the box.
+      <ul class="seg-list">{% for s in zoned %}<li>{{ icons[s.family] }} <a href="{{ url_for('segments.detail', sid=s.id) }}">{{ s.name }}</a>{% if s.private %} <span title="Private" aria-label="Private">🔒</span>{% endif %}</li>{% endfor %}</ul>
+      <label class="check" style="margin:0.6rem 0 0;"><input type="checkbox" name="zones" value="1"> Include {{ 'it' if zoned | length == 1 else 'them' }} anyway</label>
+    </div>
+    {% endif %}
+    {% if private %}
+    <label class="check" style="margin-bottom:0.25rem;"><input type="checkbox" name="private" value="1"> Include {{ count(private | length, 'private segment') }}</label>
+    <details style="margin:0 0 1rem 1.6rem;"><summary class="hint" style="cursor:pointer;">Which {{ 'one' if private | length == 1 else 'ones' }}</summary>
+      <ul class="seg-list">{% for s in private %}<li>{{ icons[s.family] }} <a href="{{ url_for('segments.detail', sid=s.id) }}">{{ s.name }}</a>{% if s.zone %} <span class="hint">goes into a privacy zone too: needs both boxes</span>{% endif %}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    <div class="form-actions">
+      <button class="btn btn-primary">Export</button>
+      {% if private or zoned %}<span class="hint">{{ count(n_plain) }} without the {{ 'boxes' if private and zoned else 'box' }} ticked.</span>
+      {% else %}<span class="hint">{{ count(n_plain) }}.</span>{% endif %}
+    </div>
+  </form>
+  {% endif %}
+  {% if broken %}
+  <details class="seg-group"><summary class="hint">{{ count(broken | length) }} can’t be exported</summary>
+    <ul class="seg-list">{% for s in broken %}<li>{{ icons[s.family] }} <a href="{{ url_for('segments.detail', sid=s.id) }}">{{ s.name }}</a>: <span class="hint">{{ s.why }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card seg-file" id="import">
+  <div class="card-title">Import</div>
+  <p class="hint" style="margin:0 0 1rem;">Add the segments in a file someone exported from their Headwind. They become your own, and your activities
+    are matched against them. Ones you already have are skipped.</p>
+  <form method="POST" action="{{ url_for('segments.import_file') }}" enctype="multipart/form-data" data-busy="Importing…">
+    <div class="form-group">
+      <label for="segFile">Segment file</label>
+      <input type="file" id="segFile" name="file" accept=".json,application/json" required>
+      <p class="hint">A .json file, up to {{ '{:,}'.format(max_segments) }} segments and {{ max_mb }} MB.</p>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary">Import</button></div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if report and report.job %}<script src="{{ url_for('static', filename='js/segments_file.js') }}"></script>{% endif %}
+{% endblock %}

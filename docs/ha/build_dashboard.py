@@ -542,7 +542,9 @@ return panel('My plan', A.auto ? 'auto-adjusting' : 'manual', null, `
   ${row('+ exercise allowance', '+' + k(A.rides_per_day), ' / day')}
   ${row('= daily burn', k(A.tdee))}
   ${row('− deficit', '−' + k(A.deficit), ' (' + A.loss_lb_week + ' lb/week)')}
+  ${A.cut && A.cut.active ? row('− extra taken off', '−' + k(A.cut.kcal), A.cut.limited ? ' (' + k(A.cut.taken) + ' after the floor)' : '') : ''}
   ${row('Never below', k(A.floor), ' (1.1 × BMR)' + (A.floored ? ' — floor is active' : ''))}
+  ${A.cut && (A.cut.limited || !A.cut.active) ? `<div style="white-space:normal;overflow-wrap:break-word;line-height:1.35;font-size:12px;color:${MUTED};margin-top:8px">${A.cut.text}</div>` : ''}
   ${drift}
   <div style="font-size:11px;color:${MUTED};margin-top:10px;white-space:normal;line-height:1.35">Training never changes the goal — only your weight does. Exercise is a fixed allowance, so a big week is extra room, not a reason to eat more.</div>`);""")
 
@@ -558,6 +560,7 @@ const rows = (A.next_down || []).map((d, i) => `<div style="display:flex;justify
 const up = A.next_up ? `<div style="font-size:12px;color:${MUTED};margin-top:12px;white-space:normal;line-height:1.35">Goes the other way too: if your 7-day average weight climbs to ${A.next_up.lb} lb (${A.next_up.away_lb} lb up) the goal would rise to ${k(A.next_up.goal)}.</div>` : '';
 return panel('Next calorie change', k(A.saved_goal) + ' now', null, `
   <div style="white-space:normal;overflow-wrap:break-word;line-height:1.35;font-size:13px;color:${MUTED}">Checked daily${A.last_check ? ' (last ' + fdate(A.last_check) + ')' : ''}. The goal follows your <b>7-day average weight</b> — when it falls far enough, the goal steps down by ${A.drift}+ kcal. ${pace}.</div>
+  ${A.cut && !A.cut.active ? `<div style="white-space:normal;overflow-wrap:break-word;line-height:1.35;font-size:13px;margin-top:8px">${A.cut.text}</div>` : ''}
   <div style="margin-top:8px">${rows}</div>${up}
   <div style="font-size:11px;color:${MUTED};margin-top:10px;white-space:normal;line-height:1.35">Not a schedule — it is triggered by weight, not the calendar. These are estimates; the daily check makes the real call.</div>`);""")
 
