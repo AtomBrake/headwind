@@ -5,11 +5,11 @@ HEADWIND_TESTS_PLAIN=1 turns the first off (every test then migrates, compiles a
 HEADWIND_TESTS_NO_QUEUE=1 the second."""
 import os
 import sqlite3
-import sys
-import time
 
 import pytest
 from jinja2 import BytecodeCache
+
+from scripts.one_at_a_time import take_turn
 
 MANY_FILES = 20      # a run of more test files than this, or of a folder, waits its turn
 
@@ -85,26 +85,8 @@ def _whole_suite(config):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
-    """Before xdist starts its workers: wait until no other whole-suite run is going on this machine."""
+    """Before xdist starts its workers: wait until no other whole-suite run, app build or simulator test is going on
+    this machine (scripts/one_at_a_time.py)."""
     if _turn or not _whole_suite(config):
         return
-    try:
-        import fcntl
-    except ImportError:
-        return                                                   # Windows
-    f = open(f'/tmp/headwind-tests-{os.getuid()}.lock', 'a+', encoding='utf-8')
-    _turn.append(f)
-    since = time.monotonic()
-    while True:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            break
-        except BlockingIOError:
-            if time.monotonic() - since < 1:
-                f.seek(0)
-                print(f'Waiting for another whole-suite run to finish ({f.read().strip()}). HEADWIND_TESTS_NO_QUEUE=1 skips the queue.',
-                      file=sys.__stderr__, flush=True)
-            time.sleep(1)
-    f.truncate(0)
-    f.write(f'pid {os.getpid()} in {os.getcwd()}, started {time.strftime("%H:%M")}')
-    f.flush()
+    _turn.append(take_turn('whole test suite'))

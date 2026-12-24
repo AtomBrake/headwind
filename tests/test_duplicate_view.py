@@ -53,11 +53,11 @@ def test_ride_page_links_to_the_set_aside_recording(client):
 
 def test_hide_puts_the_card_in_the_menu(client):
     html = client.get('/activities/garmin_1').get_data(as_text=True)
-    assert '<div class="card" id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);">' in html     # shown
+    assert '<div class="card mb-5" id="dupsCard" style="border-color:var(--accent);">' in html     # shown
     assert 'id="dupsShow" data-click="dupsShow()" hidden>' in html                                                 # nothing in the menu
     client.set_cookie('headwind_dups_hidden', '1')
     html = client.get('/activities/garmin_1').get_data(as_text=True)
-    assert 'id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);" hidden>' in html
+    assert 'id="dupsCard" style="border-color:var(--accent);" hidden>' in html
     assert 'id="dupsShow" data-click="dupsShow()">' in html
     assert '/activities/garmin_1/duplicate/imp_2' in html                                                         # still there to bring back
 
@@ -70,7 +70,7 @@ def test_a_sport_to_check_is_asked_in_to_check_with_the_card_hidden(client):
     client.set_cookie('headwind_dups_hidden', '1')
     html = client.get('/activities/garmin_1').get_data(as_text=True)
     assert 'id="check-sport"' in html and 'Use E-bike ride' in html             # the question is in To check (services/checks/sport.py)
-    assert 'id="dupsCard" style="margin-bottom:1.25rem;border-color:var(--accent);" hidden>' in html
+    assert 'id="dupsCard" style="border-color:var(--accent);" hidden>' in html
 
 
 def test_view_shows_only_the_set_aside_recording(client):

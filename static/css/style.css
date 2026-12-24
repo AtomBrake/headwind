@@ -1490,3 +1490,21 @@ path.crop-off-case { stroke: var(--black); }
 .together-sub { font-weight: 400; color: var(--text-muted); }
 .together-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
 .together-chart { position: relative; height: 220px; }
+
+/* ── Spacing and text sizes (docs/UI.md) ─────────────────────────
+   In place of a margin or font-size in a style attribute. !important so that they win over a component's own rule, and over a page's
+   <style> block, as the style attribute did. m-0 comes first, so "m-0 mb-3" is no margin but below. */
+.m-0  { margin: 0 !important; }
+.mt-0 { margin-top: 0 !important; }        .mb-0 { margin-bottom: 0 !important; }
+.mt-1 { margin-top: 0.25rem !important; }  .mb-1 { margin-bottom: 0.25rem !important; }
+.mt-2 { margin-top: 0.5rem !important; }   .mb-2 { margin-bottom: 0.5rem !important; }
+.mt-3 { margin-top: 0.75rem !important; }  .mb-3 { margin-bottom: 0.75rem !important; }
+.mt-4 { margin-top: 1rem !important; }     .mb-4 { margin-bottom: 1rem !important; }
+.mt-5 { margin-top: 1.25rem !important; }  .mb-5 { margin-bottom: 1.25rem !important; }
+.mt-6 { margin-top: 1.5rem !important; }   .mb-6 { margin-bottom: 1.5rem !important; }
+.text-2xs { font-size: 0.6875rem !important; }
+.text-xs  { font-size: 0.75rem !important; }
+.text-sm  { font-size: 0.8125rem !important; }
+.text-md  { font-size: 0.875rem !important; }
+.text-lg  { font-size: 1rem !important; }
+.text-xl  { font-size: 1.25rem !important; }
