@@ -1,10 +1,10 @@
 """A change to many activities at once, from any page that makes one: the activity lists' selection bar and "change the type of all results",
-the same answer to a check for many (the lists, the Import page's climbs), what Garmin deleted or changed, and the blips.
+the same answer to a check for many (the lists, To review's climbs), what Garmin deleted or changed, and the blips.
 
 Up to INLINE activities it's done while the page waits (as is one that only writes a column or two each, however many: slow=False). More than
 that it's a job for the worker (KIND, services/jobs.py): deleting, a new type or new heights each match the activity's segments again and
 rewrite its recording, so hundreds would keep the page waiting for minutes on a small machine. The pill at the top of every page
-(routes/tasks.background) and the Tasks page say how far it has got, then what it did, in the words the page would have said.
+(routes/tasks.background) and Settings → Status and logs say how far it has got, then what it did, in the words the page would have said.
 
 Each activity is committed on its own either way, so a sync can write between two of them, and one cut short keeps what it did. They're
 made one at a time, in the order they were asked for, and take turns with imports and restores, which write the same activities
@@ -158,7 +158,7 @@ def answer_label(args):
 
 
 def _climb(db, args, on_each):
-    """The Import page's answer to the climbs ticked (services/elevation.answer_many). args: how, rider."""
+    """To review's answer to the climbs ticked (services/elevation.answer_many). args: how, rider."""
     from services import elevation
     how = args['how']
     counts = elevation.answer_many(db, args['ids'], args['rider'], how, on_each)

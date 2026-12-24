@@ -72,11 +72,13 @@ sealed interface NoticeDestination {
 
     /** Today, which has the goals. */
     data object Goals : NoticeDestination
+    /** The To check list, of one kind of check. */
+    data class ToCheck(val kind: String) : NoticeDestination
     data class Web(val url: String) : NoticeDestination
 
     companion object {
         fun of(notice: Notice, list: NoticeList, server: String): NoticeDestination? {
-            // To check ("check:<kind>") opens the web's list until the app has a To check screen.
+            if (notice.key.startsWith("check:")) return ToCheck(notice.key.removePrefix("check:"))
             if (notice.key == "news") {
                 val item = list.news.firstOrNull { !it.seen }
                 return if (notice.count == 1 && item != null) Item(item) else News

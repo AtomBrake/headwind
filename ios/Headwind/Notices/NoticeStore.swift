@@ -69,10 +69,12 @@ enum NoticeDestination: Equatable {
     case item(NewsItem)
     /// The Goals card on Today.
     case goals
+    /// The To check list, of one kind of check.
+    case toCheck(kind: String)
     case web(URL)
 
     static func of(_ notice: Notice, in list: NoticeList, server: URL) -> NoticeDestination? {
-        // To check ("check:<kind>") opens the web's list until the app has a To check screen.
+        if notice.key.hasPrefix("check:") { return .toCheck(kind: String(notice.key.dropFirst("check:".count))) }
         if notice.key == "news" {
             if notice.count == 1, let item = list.news.first(where: { !$0.seen }) { return .item(item) }
             return .news

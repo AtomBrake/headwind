@@ -14,8 +14,11 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 |---|---|---|
 | Pairing by QR code, by a `headwind://pair` link, or by typing the address and token | ✓ | ✓ |
 | Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
+| Activities filtered by gear and by who they were done with | ✓ | ✓ |
 | An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
-| A climb that looks wrong against the map: the two climbs, the stretches, fix them, use the map's heights, keep what was recorded, go back | ✓ | ✓ *untried* |
+| To check on an activity: what looks wrong, a climb against the map's, an uplift day's lifts to tick, a date to set, a doubtful sport; where it is on the map and the charts | ✓ | ✓ |
+| An activity's changes, with Undo | ✓ | ✓ |
+| The To check list: every activity with something to check, by kind | ✓ | ✓ |
 | Done together: who an activity was done with ("With Sam", how long together), opening theirs, and "with Sam" in the list | ✓ | ✓ *untried* |
 | Done together: their tracks on the activity's map in their colours, and Compare: the two side by side (map, numbers, speed and heart rate charts) | ✓ | ✓ *untried* |
 | Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ *untried* |

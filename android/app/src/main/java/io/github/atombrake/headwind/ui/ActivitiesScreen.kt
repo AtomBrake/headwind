@@ -18,11 +18,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WifiOff
@@ -68,8 +71,11 @@ import io.github.atombrake.headwind.core.ActivityPath
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.FriendList
+import io.github.atombrake.headwind.core.ListChoice
+import io.github.atombrake.headwind.core.ListChoiceGroup
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Units
+import io.github.atombrake.headwind.core.keeping
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -80,8 +86,8 @@ private val sportFilters = listOf("" to "Every sport", "ride" to "Rides", "foot"
     "Strength" to "Strength", "HIIT" to "HIIT", "Yoga" to "Yoga")
 
 /**
- * Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter and search, and a
- * Whose picker for a friend's activities or everyone's together (ios/Headwind/Activities/ActivitiesView.swift).
+ * Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter, search, Gear and
+ * Done with menus (what they offer comes with the first page), and a Whose picker for a friend's activities or everyone's together (ios/Headwind/Activities/ActivitiesView.swift).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,11 +107,24 @@ fun ActivitiesScreen() {
     val search = rememberTextFieldState()
     val query = search.text.toString()
     var group by rememberSaveable { mutableStateOf("") }
+    /** The Gear and Done with menus' choices, sent as ?gear= and ?with=, "" for neither; and what they offer, as the last first page said. */
+    var gear by rememberSaveable { mutableStateOf("") }
+    var with by rememberSaveable { mutableStateOf("") }
+    var gearChoices by remember { mutableStateOf<List<ListChoiceGroup>>(emptyList()) }
+    var withChoices by remember { mutableStateOf<List<ListChoice>>(emptyList()) }
     /** "" for your own, a friend's rider id, or "all": sent as ?rider=. Kept between launches, as the iPhone keeps it. */
     var whose by remember { mutableStateOf(prefs.getString("activities-whose", "").orEmpty()) }
     /** null until asked; empty when there are none, or Friends is switched off. */
     var friends by remember { mutableStateOf<List<FriendList.Friend>?>(null) }
 
+    /** How many of your activities have something to check (ToCheckScreen); 0 from a server before GET /api/v1/findings. */
+    var toCheck by remember { mutableIntStateOf(0) }
+    var showToCheck by remember { mutableStateOf(false) }
+
+    if (showToCheck) {
+        ToCheckScreen(kind = null, onBack = { showToCheck = false })
+        return
+    }
     selectedActivity?.let { selected ->
         ActivityDetailScreen(
             item = selected,
@@ -139,6 +158,8 @@ fun ActivitiesScreen() {
     suspend fun load(reset: Boolean) {
         if (loading && !reset) return
         loading = true
+        val asked = listOf(whose, group, gear, with, search.text.toString())
+        fun current() = asked == listOf(whose, group, gear, with, search.text.toString())
         try {
             val q = buildMap {
                 put("offset", (if (reset) 0 else items.size).toString())
@@ -147,9 +168,17 @@ fun ActivitiesScreen() {
                 val text = search.text.toString()        // read now, not when this was composed: the paging effect below outlives it
                 if (text.isNotEmpty()) put("q", text)
                 if (whose.isNotEmpty()) put("rider", whose)
+                if (gear.isNotEmpty()) put("gear", gear)
+                if (with.isNotEmpty()) put("with", with)
             }
             val page = session.load<ActivityPage>(ActivityPath.LIST, q)
+            if (!current()) return                          // the list has moved on: this page isn't of it
             if (reset) {
+                gearChoices = page.gearChoices.orEmpty()
+                withChoices = page.withChoices.orEmpty()
+                // One no longer offered is no filter: set back, so nothing is chosen in a menu that doesn't show it
+                gear = gearChoices.flatMap { it.choices }.keeping(gear)
+                with = withChoices.keeping(with)
                 items.clear()
                 items.addAll(page.items)
             } else {
@@ -159,18 +188,19 @@ fun ActivitiesScreen() {
             total = page.total
             error = null
         } catch (e: AppError) {
-            error = e
+            if (current()) error = e
         } finally {
             loading = false
         }
     }
 
-    LaunchedEffect(whose, group, query) {
+    LaunchedEffect(whose, group, gear, with, query) {
         if (friends == null) loadFriends()
         if (query.isNotEmpty()) delay(350)                  // typing: wait for a pause before asking the server
         load(reset = true)
     }
 
+    LaunchedEffect(Unit) { toCheck = toCheckCount(session) }        // and again on coming back from the list, or from an activity
     val listState = rememberLazyListState()
     // The next page once the last row is in sight.
     val nearEnd by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 1 } }
@@ -186,6 +216,12 @@ fun ActivitiesScreen() {
                     WhoseMenu(whose, friends.orEmpty(), ::setWhose)
                 }
                 SportMenu(group) { group = it }
+                if (gearChoices.isNotEmpty() && session.isOn(Feature.Gear)) {
+                    ChoiceMenu("Gear", Icons.Filled.Build, "Any gear", gearChoices, gear) { gear = it }
+                }
+                if (withChoices.isNotEmpty()) {
+                    ChoiceMenu("Done with", Icons.Filled.People, "With or without others", listOf(ListChoiceGroup("", withChoices)), with) { with = it }
+                }
             },
         )
         OutlinedTextField(
@@ -205,27 +241,34 @@ fun ActivitiesScreen() {
                     refreshing = true
                     loadFriends()
                     load(reset = true)
+                    toCheck = toCheckCount(session)
                     refreshing = false
                 }
             },
             modifier = Modifier.fillMaxSize(),
         ) {
             val shownError = error
-            when {
-                shownError != null && items.isEmpty() -> Empty(Icons.Filled.WifiOff, "Couldn't reach Headwind", shownError.message) {
-                    Button(onClick = { scope.launch { load(reset = true) } }) { Text("Try again") }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
+                if (toCheck > 0 && whose.isEmpty() && query.isEmpty()) item(key = "to-check") {
+                    ToCheckRow(toCheck) { showToCheck = true }
+                    HorizontalDivider()
                 }
-                items.isEmpty() && !loading -> {
+                // In the list, not behind it, where TalkBack can't reach them; and an empty list can still be pulled to refresh
+                if (shownError != null && items.isEmpty()) item {
+                    Box(Modifier.fillParentMaxSize()) {
+                        Empty(Icons.Filled.WifiOff, "Couldn't reach Headwind", shownError.message) {
+                            Button(onClick = { scope.launch { load(reset = true) } }) { Text("Try again") }
+                        }
+                    }
+                } else if (items.isEmpty() && !loading) item {
                     val friend = friends?.firstOrNull { it.riderId.toString() == whose }
                     val title = when {
-                        query.isNotEmpty() -> "Nothing found"
+                        listOf(query, group, gear, with).any { it.isNotEmpty() } -> "Nothing found"
                         friend != null -> "Nothing synced from ${friend.name} yet"
                         else -> "No activities yet"
                     }
-                    Empty(sportIcon(null), title, null)
+                    Box(Modifier.fillParentMaxSize()) { Empty(sportIcon(null), title, null) }
                 }
-            }
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("activities")) {
                 items(items, key = { it.id }) { item ->
                     ActivityRow(item, session.units, showWhose = whose == "all", onClick = { selectedActivity = item })
                     HorizontalDivider(Modifier.padding(start = 58.dp))
@@ -269,6 +312,28 @@ private fun SportMenu(group: String, onPick: (String) -> Unit) {
             sportFilters.forEach { (key, label) ->
                 val icon = when (key) { "" -> null; "foot" -> sportIcon("Run"); "swim" -> sportIcon("Swim"); else -> sportIcon(key) }
                 MenuChoice(label, group == key, icon) { onPick(key); open = false }
+            }
+        }
+    }
+}
+
+/** The Gear or Done with menu: [none] for no filter, then the server's choices under their headings. */
+@Composable
+private fun ChoiceMenu(name: String, icon: ImageVector, none: String, groups: List<ListChoiceGroup>, chosen: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(icon, contentDescription = name, tint = if (chosen.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 480.dp)) {
+            MenuChoice(none, chosen.isEmpty(), null) { onPick(""); open = false }
+            groups.forEach { g ->
+                if (g.group.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(g.group, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+                g.choices.forEach { c -> MenuChoice(c.label, chosen == c.value, null) { onPick(c.value); open = false } }
             }
         }
     }

@@ -4,7 +4,7 @@
 - A rotating file beside the database (logs/headwind.log, 5 MB × 5) as well as stderr, so a Pi user can send it without `docker logs`.
   LOG_DIR moves it; LOG_DIR=off turns it off.
 - Every line carries an id: the request's (also sent back as X-Request-Id and quoted on the error page) or a background job's (t<TaskLog id>,
-  so the Tasks page can point at the lines of a failed run). '-' outside both.
+  so Settings → Status and logs can point at the lines of a failed run). '-' outside both.
 - One line per request (init_app), one per outbound HTTP call (requests is patched once, so Strava, Garmin, the weather, food lookup and Home
   Assistant all show up) and a log of every unhandled error with its request.
 - Tokens, keys and passwords are blanked in every line, tracebacks included (redact), as a backstop: nothing should log them in the first place.
@@ -140,7 +140,7 @@ def files():
     return [p for p in out if os.path.exists(p)]
 
 
-# ── Reading them back (the Logs card on the Tasks page) ──────────
+# ── Reading them back (the Logs card on Settings → Status and logs) ──────────
 _TEXT_LINE = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}) ([A-Z]+) \[([^\]]*)\] ([^:]+): ?(.*)$')
 LEVELS = ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL')
 _ID = re.compile(r'[0-9a-f]{8}|t\d+')         # a request id or a background run's: matched exactly, so t7 doesn't find t70

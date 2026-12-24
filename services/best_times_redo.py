@@ -70,7 +70,7 @@ def redo(db, rider_id, on_batch=None):
 
 @jobs.handler(JOB)
 def _redo_job(job):
-    """redo() with its progress on the Tasks page, and what it did in the list of what an update changed."""
+    """redo() with its progress on Settings → Status and logs, and what it did in the list of what an update changed."""
     from database import _mmss, get_db
     db = get_db()
     todo = due(db)

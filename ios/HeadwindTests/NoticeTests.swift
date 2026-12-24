@@ -22,7 +22,7 @@ struct NoticeTests {
 
     @Test func aRowOpensTheWebPageOnThePairedServer() throws {
         let l = try list()
-        #expect(NoticeDestination.of(l.notices[1], in: l, server: server) == .web(URL(string: "https://bike.example.com/activities?check=uplift")!))
+        #expect(NoticeDestination.of(l.notices[1], in: l, server: server) == .toCheck(kind: "uplift"))
         #expect(NoticeDestination.of(l.notices[3], in: l, server: server) == .web(URL(string: "https://example.invalid/notes")!))
         let inAFolder = URL(string: "https://example.com/headwind/")!
         #expect(NoticeDestination.page("/riders/1#leftovers", external: false, server: inAFolder)?.absoluteString == "https://example.com/headwind/riders/1#leftovers")

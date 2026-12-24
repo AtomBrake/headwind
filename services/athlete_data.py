@@ -157,7 +157,7 @@ INSTANCE = {
     'News': "what has happened in the owner's goals and challenges, for the News page (services/news.py)",
     'Job': 'background jobs',
     'JobEvent': "a job's progress",
-    'TaskLog': 'the Tasks page',
+    'TaskLog': 'Settings → Status and logs',
     'Wake': 'when the background loops last ran',
     'DataVersion': 'counts writes, so worked-out figures are kept until they change',
     'GearDue': 'today\'s summary of what gear is due, emptied for everyone by any change to gear and worked out again when read',

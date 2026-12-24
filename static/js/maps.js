@@ -1,6 +1,6 @@
 // The map types every Leaflet map offers (activity, segment, roughness, heatmap, route builder, duplicate check) and the picker that
 // switches them: one list, so a new type reaches every map. services/map_tiles.py is the server's half, for the heatmap's HD export, and
-// has each provider's terms. Thunderforest and OS need a key from Settings → Maps (#mapKeys in templates/_maps.html); a type whose
+// has each provider's terms. Thunderforest and OS need a key from Settings → Maps and climbs (#mapKeys in templates/_maps.html); a type whose
 // key isn't saved isn't offered. Each kind of page remembers its viewer's choice in localStorage.
 var HWMap = (function () {
   var KEYS = JSON.parse(document.getElementById('mapKeys').textContent);

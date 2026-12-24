@@ -3,7 +3,7 @@ the sync's cursor back for ever nor is downloaded on every run.
 
 A download or a database write can fail for a while and then work: those are tried again after 25 minutes, then 1¾, 7 and 27 hours, and given
 up on after TRIES. A file that wouldn't parse is tried once more. One given up on is skipped like an activity already here, until Headwind
-is updated (a newer parser may read it: it is tried once more then) or the rider asks for it again on the Tasks page."""
+is updated (a newer parser may read it: it is tried once more then) or the rider asks for it again on Settings → Status and logs."""
 from datetime import datetime, timedelta, timezone
 
 TRIES = {'download': 5, 'insert': 5, 'parse': 2}

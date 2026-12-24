@@ -844,7 +844,7 @@ def scan_all_activities(db, segment_ids=None, on_batch=None):
     streams read, _BATCH at a time: a new segment on a big history reads a few dozen rides, not all of them. Each batch is matched before anything
     is written (match_activity), then written and committed at once, so the write lock is held for the writes alone: holding it through the
     matching made a page's save wait seconds behind a full scan. The PRs are picked at the end, a segment at a time. on_batch(done, total), with
-    the activities read so far of those near enough, before each batch's commit (the Tasks page's progress bar).
+    the activities read so far of those near enough, before each batch's commit (the Status and logs page's progress bar).
     """
     if segment_ids:
         placeholders = ','.join('?' * len(segment_ids))
@@ -1399,7 +1399,7 @@ def import_strava(db, rows):
     here yet. The csv doesn't say whether it's a ride or a foot segment: the activity it was made on does, and without that (it isn't here, or
     the row names none), the family of the activities along it here. When they are all of one family, it's that one's; when they are of more
     than one down the same line (rides and runs down the same lane: _family_options), the row waits for the athlete to choose a ride segment, a foot one, both or neither
-    (services/segment_choice.py, asked on the Import page), with the segment each family's passes make kept for it. Its shape, length and climb
+    (services/segment_choice.py, asked on To review), with the segment each family's passes make kept for it. Its shape, length and climb
     are the average (average_shape) of up to AVERAGE_PASSES passes of that family: the one it was made on, when it's here, whose line the others
     must follow, and the newest. A row with no position, one already saved (a segment of its family with both ends within TOLERANCE_M on the
     same line, _segment_here), one already asked about and answered, or one no activity here went along, is skipped. When the activity it was

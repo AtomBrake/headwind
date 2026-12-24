@@ -219,7 +219,7 @@ def test_one_in_a_race_stays_for_the_race_with_its_efforts(pair):
 
 def test_new_segments_start_private_when_set(client):
     assert client.post('/settings/segment-privacy', data={'newSegmentsPrivate': '1'}).status_code == 302
-    assert 'name="newSegmentsPrivate" value="1"\n      checked' in client.get('/settings/').get_data(as_text=True)
+    assert 'name="newSegmentsPrivate" value="1"\n    checked' in client.get('/settings/sharing').get_data(as_text=True)
     from tests.test_segment_race import line_shape
     shape = line_shape()
     r = client.post('/segments/create', data={'name': 'Made', 'startLat': shape[0][0], 'startLng': shape[0][1], 'endLat': shape[-1][0],

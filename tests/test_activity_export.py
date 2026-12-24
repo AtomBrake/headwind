@@ -168,7 +168,7 @@ def test_every_activity_export_is_the_owners_only(client, tmp_path):
 def test_settings_offers_the_export(client, monkeypatch):
     started = []
     monkeypatch.setattr('services.downloads.start', lambda *a, **k: started.append(a) or True)
-    html = client.get('/settings/').get_data(as_text=True)
+    html = client.get('/settings/backup').get_data(as_text=True)
     assert 'Export all activities' in html
     assert client.post('/settings/activities/export').status_code == 302
     assert started[0][0] == 'activities' and started[0][2] == {'rider': 1, 'originals': False, 'photos': False}
@@ -235,10 +235,10 @@ def test_two_on_a_day_with_one_name_keep_their_files_apart(client, tmp_path):
 def test_settings_offers_the_boxes_and_passes_them_on(client, monkeypatch):
     started = []
     monkeypatch.setattr('services.downloads.start', lambda *a, **k: started.append(a) or True)
-    html = client.get('/settings/').get_data(as_text=True)
+    html = client.get('/settings/backup').get_data(as_text=True)
     assert 'name="photos"' not in html                                  # nothing to add yet: no boxes
     _add_original_and_photos(client)
-    html = client.get('/settings/').get_data(as_text=True)
+    html = client.get('/settings/backup').get_data(as_text=True)
     assert 'Include the original files (1,' in html and 'Include the photos (2,' in html
     client.post('/settings/activities/export', data={'originals': '1'})
     assert started[0][2] == {'rider': 1, 'originals': True, 'photos': False}
