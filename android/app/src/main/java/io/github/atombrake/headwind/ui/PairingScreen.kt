@@ -60,7 +60,7 @@ import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.PairLink
 import kotlinx.coroutines.launch
 
-/** Pairing with a server, by the Phones page's QR code or its details typed in (ios/Headwind/Pairing/PairingView.swift). */
+/** Pairing with a server, by the QR code under Settings → Phones or its details typed in (ios/Headwind/Pairing/PairingView.swift). */
 @Composable
 fun PairingScreen() {
     val session = LocalSession.current
@@ -85,7 +85,7 @@ fun PairingScreen() {
     fun pair(link: String) = run { session.pair(link) }
 
     fun pairManually() {
-        // The token field also takes the whole headwind://pair link, shown as text under the QR code on the Phones page.
+        // The token field also takes the whole headwind://pair link, shown as text under the QR code in Settings → Phones.
         if (token.trim().lowercase().startsWith("headwind://")) return pair(token)
         run { session.pair(PairLink.make(server, token)) }
     }
@@ -120,7 +120,7 @@ fun PairingScreen() {
         Text(
             buildAnnotatedString {
                 append("On your Headwind server, open ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Phones") }
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Settings → Phones") }
                 append(", give this phone a name and create a pairing. Then scan the QR code it shows.")
             },
             style = MaterialTheme.typography.bodyMedium,

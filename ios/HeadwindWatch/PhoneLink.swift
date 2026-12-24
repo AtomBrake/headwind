@@ -285,7 +285,7 @@ final class PhoneLink: NSObject {
             refreshCount()
         case .failure(.unauthorised):
             AppLog.upload.error("The Watch's own upload of \(id: Self.id(of: file)): \(why: AppError.unauthorised)")
-            // Revoked on the Phones page: back to sending through the phone only. A pairing the phone has replaced since is kept.
+            // Revoked under Settings → Phones: back to sending through the phone only. A pairing the phone has replaced since is kept.
             if let pairing, authorization == "Bearer \(pairing.token)" { forgetPairing() }
         case .failure(let error) where error.isRejection:
             AppLog.upload.error("The Watch's own upload of \(id: Self.id(of: file)), left to the phone: \(why: error)")
