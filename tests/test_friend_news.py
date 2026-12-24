@@ -215,3 +215,23 @@ def test_the_page_shows_latest_activities_and_whats_new(page):
     assert 'href="/activities?rider=3"' in html                   # and Jo's name goes to their activities
     page.post('/friends/1/seen')
     assert '<b>Sam</b>' not in page.get('/friends').get_data(as_text=True)
+
+
+@pytest.mark.parametrize('counts', [{'theirs': 0, 'only': 0}, {'theirs': 2, 'only': 1}])      # the plain question, and the one that offers their segments
+def test_the_question_before_a_friend_is_removed_says_their_code_still_works(page, monkeypatch, counts):
+    monkeypatch.setattr('services.segment_sources.counts', lambda db, fid: counts)
+    html = ' '.join(page.get('/friends').get_data(as_text=True).split())
+    assert html.count('they can still read what it shares until you revoke it') == 2        # Sam and Jo
+
+
+def test_a_removed_friends_code_still_works_until_revoked(tom):
+    with tom.app_context():
+        d = database.get_db()
+        d.execute("INSERT INTO Friend (id, name, url, token) VALUES (1, 'Alex', 'https://alex.example', 't')")
+        d.execute('UPDATE FeedToken SET friendId=1')
+        d.commit()
+    c = tom.test_client()
+    assert c.post('/friends/1/delete').status_code == 302
+    assert c.get('/api/feed', headers={'X-Feed-Token': TOKEN}).status_code == 200
+    c.post('/friends/tokens/1/revoke')
+    assert c.get('/api/feed', headers={'X-Feed-Token': TOKEN}).status_code == 403
