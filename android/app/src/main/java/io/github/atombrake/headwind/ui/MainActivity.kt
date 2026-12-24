@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.HeadwindApplication
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.NoticeStore
 import io.github.atombrake.headwind.core.PairLink
 import io.github.atombrake.headwind.core.Session
 import kotlinx.coroutines.launch
@@ -146,9 +149,17 @@ private fun MainTabs() {
     val session = LocalSession.current
     var tab by rememberSaveable { mutableStateOf(Tab.Activities) }
     val scope = rememberCoroutineScope()
+    val notices = remember { NoticeStore(session) }
+    LaunchedEffect(session.pairing) {                       // and another server's notices aren't this one's
+        notices.forget()
+        notices.load()
+    }
     LifecycleResumeEffect(Unit) {
         // Each time the app comes to the front, so a change in the server's Settings shows without restarting the app.
-        val job = scope.launch { session.refreshInfo() }
+        val job = scope.launch {
+            launch { notices.load() }
+            session.refreshInfo()
+        }
         onPauseOrDispose { job.cancel() }
     }
 
@@ -157,7 +168,12 @@ private fun MainTabs() {
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == Tab.Today, onClick = { tab = Tab.Today },
-                    icon = { Icon(Icons.Filled.Today, contentDescription = null) }, label = { Text(Tab.Today.label) },
+                    icon = {
+                        BadgedBox(badge = { if (notices.count > 0) Badge(Modifier.testTag("notices-badge")) { Text("${notices.count}") } }) {
+                            Icon(Icons.Filled.Today, contentDescription = null)
+                        }
+                    },
+                    label = { Text(Tab.Today.label) },
                 )
                 NavigationBarItem(
                     selected = tab == Tab.Activities, onClick = { tab = Tab.Activities },
@@ -188,18 +204,20 @@ private fun MainTabs() {
                 }
             }
             when (tab) {
-                Tab.Today -> TodayTab()
+                Tab.Today -> TodayTab(notices)
                 Tab.Activities -> ActivitiesScreen()
                 Tab.Overview -> OverviewScreen()
-                Tab.Settings -> SettingsScreen()
+                Tab.Settings -> SettingsScreen(notices)
             }
         }
     }
 }
 
 @Composable
-private fun TodayTab() {
+private fun TodayTab(notices: NoticeStore) {
     var showingWeight by rememberSaveable { mutableStateOf(false) }
+    var showingNotices by rememberSaveable { mutableStateOf(false) }
     if (showingWeight) WeightTrendScreen(onBack = { showingWeight = false })
-    else TodayScreen(onWeight = { showingWeight = true })
+    else if (showingNotices) NoticesScreen(notices, onBack = { showingNotices = false })
+    else TodayScreen(notices, onWeight = { showingWeight = true }, onNotices = { showingNotices = true })
 }

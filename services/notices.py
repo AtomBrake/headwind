@@ -15,14 +15,15 @@ To add one, write a source here: a function under @source that is given the page
 - It's left out on the page its action opens, and on the endpoints in pages.
 
 Not now hides a notice from the bar until more are waiting than when it was pressed (NoticeDismissed); one that is BROKEN, for a day. The
-dashboard goes on listing it. A source with a rule of its own (the update, by version) gives notice() its own put_away."""
+dashboard goes on listing it. A source with a rule of its own (the update, by version) gives notice() its own put_away, and a line in PUT_AWAY
+for the phone apps, which get the same list from for_phone()."""
 import json
 import logging
 import sqlite3
 from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 
-from flask import request, session, url_for
+from flask import g, request, session, url_for
 from markupsafe import Markup
 
 log = logging.getLogger(__name__)
@@ -301,11 +302,16 @@ def _hidden(n, dismissed):
     return n['left'] <= kept
 
 
+def _signed_in():
+    """A web session, or a phone's token (device_auth.verify, on the phone API's paths only)."""
+    return bool(session.get('logged_in') or 'device_id' in g)
+
+
 def current():
     """Every notice there is for the owner, in order, each with its key, level, hidden (put away with Not now) and here (this is its own
     page). [] with nobody signed in, or before the tables are made."""
     from services import features, page_facts
-    facts = page_facts.get() if session.get('logged_in') else None
+    facts = page_facts.get() if _signed_in() else None
     if not facts or 'noticesDismissed' not in facts.keys():
         return []
     dismissed = json.loads(facts['noticesDismissed'] or '{}')
@@ -332,6 +338,65 @@ def bar():
     except Exception:
         log.warning('No notices bar', exc_info=True)
         return []
+
+
+def in_full(db, rider_id):
+    """current(), once the counts the bar can be behind on (the sport's and merged gear's) are brought up to date, which can write: for the
+    dashboard's list and the phone's."""
+    from services import checks, page_facts
+    before = db.total_changes
+    checks.refresh(db, rider_id)
+    if db.total_changes != before:
+        page_facts.forget()
+    return current()
+
+
+# ---------- the phone apps ----------
+
+def _plain(text):
+    """A notice's words without the web's markup."""
+    return text.striptags() if isinstance(text, Markup) else text
+
+
+def for_phone(db, rider_id):
+    """GET /api/v1/notices (routes/api_v1.py has its shape): the dashboard's list, and the News page's. mark is what the page's form for
+    putting it away would send back: how many were waiting, the version, or the newest item."""
+    from services import news
+    found = in_full(db, rider_id)
+    out = []
+    for n in found:
+        own = n['put_away']
+        out.append({'key': n['key'], 'level': n['level'], 'text': _plain(n['text']), 'hint': _plain(n['hint']), 'count': n['count'], 'hidden': n['hidden'],
+                    'action': n['action'],
+                    'away': {'label': own['label'] if own else 'Not now', 'mark': str(next(iter(own['fields'].values())) if own else n['left'])}})
+    return {'count': sum(not n['hidden'] for n in found), 'notices': out,
+            'news': [{'id': r['id'], 'kind': r['kind'], 'title': r['title'], 'body': r['body'], 'at': r['at'], 'seen': r['seenAt'] is not None}
+                     for r in news.listing(db)]}
+
+
+def _update_away(db, mark):
+    from services import update_check
+    update_check.dismiss(db, mark[:64])
+
+
+def _news_away(db, mark):
+    from services import news
+    news.dismiss(db, int(mark))
+
+
+PUT_AWAY = {'update': _update_away, 'news': _news_away}         # the sources with a put_away of their own
+
+
+def put_away_from_phone(db, key, mark):
+    """The phone's Not now or Dismiss: key, and the mark its list gave. Raises ValueError for a mark that isn't one."""
+    from services import page_facts
+    if not mark:
+        raise ValueError('no mark')
+    if key in PUT_AWAY:
+        PUT_AWAY[key](db, mark)
+    else:
+        put_away(db, key, int(mark))
+    page_facts.forget()
 
 
 # ---------- Not now ----------
