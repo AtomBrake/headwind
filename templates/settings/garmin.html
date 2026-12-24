@@ -7,7 +7,7 @@
   <div class="card-title">Garmin Connect</div>
   {% if s and s.garminSignInNeeded %}
   <div class="mb-4 text-sm" style="padding:0.5rem 0.75rem; border-radius:8px; color:var(--warning); border:1px solid var(--warning);">
-    Garmin stopped accepting Headwind's sign-in, so syncing has stopped. Enter your password below and press Sign in again.
+    Garmin no longer accepts the sign-in of Headwind, thus the sync stopped. Enter your password below and press Sign in again.
   </div>
   {% elif garmin_on and not s.garminPassword %}
   <p class="m-0 mb-3">Signed in as {{ s.garminEmail }}.</p>
@@ -27,7 +27,7 @@
       <label for="garminPassword">Password</label>
       <input type="password" name="garminPassword" id="garminPassword" value="" autocomplete="off"
              placeholder="{{ 'Only to sign in again' if garmin_on else '••••••••' }}">
-      <p class="hint">Only used to sign in, and never kept. If your account uses 2-step verification, you're asked for the code here.</p>
+      <p class="hint">Headwind uses the password only to sign in, and never keeps it. If your account uses 2-step verification, Headwind asks you for the code here.</p>
     </div>
   </div>
   <div class="form-actions">
@@ -75,8 +75,8 @@
   <label class="check mt-4" id="garminGear">
     <input type="checkbox" {% if s.garminGear %}checked{% endif %} data-change="garminGearSwitch(this)">
     <span>Use gear from Garmin Connect
-      <span class="hint">Puts each new activity on the bike or shoes Garmin says, in place of your default.
-        <a href="{{ url_for('gear.garmin_page') }}">Garmin gear</a> matches it to yours. <span id="garminGearStatus"></span></span></span>
+      <span class="hint">Each new activity gets the bike or shoes from Garmin, and not your default.
+        <a href="{{ url_for('gear.garmin_page') }}">Garmin gear</a> matches the gear to yours. <span id="garminGearStatus"></span></span></span>
   </label>
   {% endif %}
 </form>
@@ -90,7 +90,7 @@
     <a href="#" data-click="setDisplay('garminHistoryAsk', 'block'); event.preventDefault()" style="margin-left:0.35rem;">Fetch more history</a>
   </div>
   <div id="garminHistoryAsk"{% if s.garminHistoryFrom %} class="mt-2" style="display:none;"{% endif %}>
-    <label for="garminHistoryRange">How much should Headwind fetch from Garmin?</label>
+    <label for="garminHistoryRange">How much data must Headwind get from Garmin?</label>
     <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
       <select id="garminHistoryRange" style="width:auto;">
         <option value="all" selected>All of it</option>
@@ -99,11 +99,11 @@
         <option value="365">The last year</option>
         <option value="182">The last 6 months</option>
         <option value="91">The last 3 months</option>
-        <option value="none">None — just the last two weeks</option>
+        <option value="none">None — only the last two weeks</option>
       </select>
       <button type="button" class="btn btn-secondary" data-click="garminHistory()" id="garminHistoryBtn">Fetch history</button>
     </div>
-    <p class="hint m-0 mt-2">Sleep, HRV, resting heart rate, steps and weigh-ins. It downloads in the background; several years can take an hour or two.</p>
+    <p class="hint m-0 mt-2">This is your sleep, HRV, resting heart rate, steps and weigh-ins. Headwind downloads the data in the background. The data of some years can take one or two hours.</p>
   </div>
 </div>
 
@@ -111,12 +111,12 @@
 <div class="card" id="garmin-check">
   <div class="card-title">Check against Garmin</div>
   <form method="POST" action="{{ url_for('garmin.changes_check', whole=1) }}" class="m-0">
-    <p class="hint m-0 mb-2">Compares every activity here with all of your Garmin history. Anything deleted, renamed, cropped or missing goes to
-      <a href="{{ url_for('import_rides.review') }}#garmin-changes">To review</a> for you to decide. A smaller check runs every day by itself.</p>
+    <p class="hint m-0 mb-2">This compares each activity here with your full Garmin history. If an activity is deleted, renamed, cropped or missing, it goes to
+      <a href="{{ url_for('import_rides.review') }}#garmin-changes">To review</a> and you decide what to do. A smaller check runs automatically each day.</p>
     <button type="submit" class="btn btn-secondary">Full re-sync</button>
   </form>
   <p class="hint m-0 mt-4"><a href="{{ url_for('garmin.sports_page') }}">Check activity types with Garmin</a> finds runs, swims and other
-    activities an older sync saved as rides.</p>
+    activities that an older sync saved as rides.</p>
 </div>
 {% endif %}
 {% endif %}

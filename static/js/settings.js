@@ -42,7 +42,7 @@
     if (!found.length && box.value.trim()) {
       var none = document.createElement('p');
       none.className = 'hint';
-      none.textContent = 'No setting found. Try another word.';
+      none.textContent = 'No setting found. Try a different word.';
       out.append(none);
     }
     out.hidden = !box.value.trim();
@@ -117,12 +117,12 @@ function testSetting(kind, btn) {
         status.textContent = '✗ ' + d.error;
         status.style.color = 'var(--danger)';
       } else {
-        status.textContent = kind === 'ai' ? '✓ ' + d.model + ' responded in ' + d.ms + ' ms — now press Save to keep it'
-          : (d.warning ? '⚠ ' : '✓ ') + (d.message || 'Connected to broker — press Save to keep it');
+        status.textContent = kind === 'ai' ? '✓ ' + d.model + ' replied in ' + d.ms + ' ms. Press Save to keep it'
+          : (d.warning ? '⚠ ' : '✓ ') + (d.message || 'Connected to the broker. Press Save to keep it');
         status.style.color = d.warning ? 'var(--warning-text)' : 'var(--success)';     // the MQTT prefix: another Headwind uses it
       }
     })
-    .catch(() => { status.textContent = '✗ Request failed'; status.style.color = 'var(--danger)'; })
+    .catch(() => { status.textContent = '✗ The request failed'; status.style.color = 'var(--danger)'; })
     .finally(() => { btn.disabled = false; });
 }
 
@@ -145,7 +145,7 @@ function mqttPublish() {
       btn.disabled = false;
     })
     .catch(() => {
-      status.textContent = 'Request failed';
+      status.textContent = 'The request failed';
       status.style.color = 'var(--danger)';
       btn.disabled = false;
     });
@@ -171,6 +171,6 @@ function featureGroup(box) {
     if (!sel) return;
     var cur = sel.value || sel.dataset.serverZone;
     if (b && b !== cur && sel.querySelector('option[value="' + b + '"]'))
-      document.getElementById('tzBrowser').textContent = ' This browser is in ' + b.replace(/_/g, ' ') + '.';
+      document.getElementById('tzBrowser').textContent = ' The time zone of this browser is ' + b.replace(/_/g, ' ') + '.';
   } catch (e) {}
 })();

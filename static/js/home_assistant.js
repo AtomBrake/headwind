@@ -36,7 +36,7 @@ function renderMaps() {
         ${Object.entries(TARGETS).map(([k, v]) => `<option value="${k}" ${m.target === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}
       </select>
       <button class="ha-x" data-click="removeMap(${i})" aria-label="Remove">&times;</button>
-    </div>`).join('') || '<p class="ha-status mb-3">No health entities added yet, so no health readings are coming in.</p>';
+    </div>`).join('') || '<p class="ha-status mb-3">No health entities added yet, thus Headwind gets no health readings.</p>';
 }
 renderMaps();
 function setMapTarget(i, target) { maps[i].target = target; autoSave(); }
@@ -62,7 +62,7 @@ $('haTest').onclick = async () => {
   const {ok, d} = await post('/test', creds());
   if (!ok) { say('haConnStatus', '✗ ' + d.error, false); return; }
   const s = await save();   // a working connection is saved straight away
-  say('haConnStatus', s.ok ? `✓ Connected to ${d.name || 'Home Assistant'} (version ${d.version}) and saved` : '✗ Connected, but saving failed: ' + s.d.error, s.ok);
+  say('haConnStatus', s.ok ? `✓ Connected to ${d.name || 'Home Assistant'} (version ${d.version}) and saved` : '✗ Connected, but not saved: ' + s.d.error, s.ok);
 };
 
 async function save() {
@@ -83,7 +83,7 @@ $('haLoad').onclick = async () => {
   const {ok, d} = await post('/entities', creds());
   if (!ok) { say('haPickStatus', '✗ ' + d.error, false); return; }
   entities = d;
-  say('haPickStatus', `${d.length} entities — likely health ones first`);
+  say('haPickStatus', `${d.length} entities. The probable health entities are first`);
   renderEnts();
   $('haSearch').focus();
 };
@@ -131,7 +131,7 @@ function renderWeatherEnts() {
     <button class="ha-ent" data-id="${esc(e.entity_id)}">
       ${esc(e.name)} <b style="float:right">${esc(e.state)}</b>
       <small>${esc(e.entity_id)}</small>
-    </button>`).join('') || '<div class="ha-status">No weather entities found — add the Met Office, OpenWeatherMap or a similar integration in Home Assistant first.</div>';
+    </button>`).join('') || '<div class="ha-status">No weather entities found. First add the Met Office, OpenWeatherMap or a similar integration in Home Assistant.</div>';
 }
 $('haWeatherEnts').onclick = ev => {
   const b = ev.target.closest('.ha-ent'); if (!b) return;
@@ -147,7 +147,7 @@ async function runSync(days) {
   if (!s.ok) { say('haSyncStatus', '✗ ' + s.d.error, false); return; }
   const fd = new FormData(); if (days) fd.append('days', days);
   const {ok, d} = await post('/sync', fd);
-  say('haSyncStatus', ok ? `✓ ${d.weights} weigh-in(s), ${d.metrics} other reading(s)` + (d.replaced_manual ? `, ${d.replaced_manual} hand-typed weigh-in(s) replaced by the scale` : '') + (d.errors.length ? ' — ' + d.errors.join('; ') : '')
+  say('haSyncStatus', ok ? `✓ ${d.weights} weigh-in(s), ${d.metrics} other reading(s)` + (d.replaced_manual ? `, ${d.replaced_manual} typed weigh-in(s) replaced with data from the scale` : '') + (d.errors.length ? '. ' + d.errors.join('; ') : '')
                          : '✗ ' + d.error, ok && !d.errors.length);
   if (ok) setTimeout(() => location.reload(), 1500);
 }

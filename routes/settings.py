@@ -254,7 +254,7 @@ def save_mqtt():
     _update(db, **cols)
     db.commit()
     if tls and cols['mqttCaFile'] and not os.path.isfile(cols['mqttCaFile']):
-        flash(f"There is no CA file at {cols['mqttCaFile']} on this server, so the broker connection will fail until there is.", 'error')
+        flash(f"There is no CA file at {cols['mqttCaFile']} on this server. The broker connection fails until you put the file there.", 'error')
     if prefix.store:
         mqtt_prefix.forget()
     if prefix.send:
@@ -262,8 +262,8 @@ def save_mqtt():
             _mqtt._broker_send(prefix.send, *conn)
         except Exception as e:
             log.warning('Sending the MQTT prefix changes failed', exc_info=True)
-            flash(f'The broker could not be reached to {"move the entities" if prefix.moved else "claim the prefix"} ({e}). '
-                  f'{"Press Save again once it can be, or the old entities stay in Home Assistant." if prefix.moved else ""}', 'error')
+            flash(f'Headwind could not connect to the broker to {"move the entities" if prefix.moved else "claim the prefix"} ({e}). '
+                  f'{"Press Save again when the broker is available. If you do not, the old entities stay in Home Assistant." if prefix.moved else ""}', 'error')
     if prefix.moved:                                                 # the sensors' names follow the prefix: it needs them all
         _mqtt.push_later()
     flash('Home Assistant sensor settings saved.', 'success')
@@ -299,8 +299,8 @@ def save_climbs():
     if not keeps_all(mode) and changed:      # no longer all kept, or fewer: those here go now, but for the latest activities' when keeping those
         _drop_squares(db)
     if now_on and not keeps_all(mode) and (changed or not was_on):
-        flash('Check, under To review, downloads each terrain square as it needs it, and deletes it once its activities are checked'
-              + (f', keeping those your latest {recent} activit{"ies" if recent != 1 else "y"} pass through.'
+        flash('Check, in To review, downloads each terrain square when it needs it, and deletes it after it checks its activities'
+              + (f'. It keeps the squares of your latest {f"{recent} activities" if recent != 1 else "activity"}.'
                  if mode == elevation.KEEP_RECENT else '.'), 'success')
     flash('Climb check settings saved.', 'success')
     return _back('terrain-elevation')
@@ -331,7 +331,7 @@ def _prefix_on_save(db, form, conn):
         except ConnectionError:
             pass
         return _Prefix(store=env if not have else None,
-                       notes=[(warning + ' This one is HEADWIND_MQTT_PREFIX, set in the environment: change it there.', 'error')] if warning else [])
+                       notes=[(warning + ' The environment variable HEADWIND_MQTT_PREFIX sets the prefix of this one. Change it there.', 'error')] if warning else [])
     if not have:
         choice = mp.choose(db, conn)
         return _Prefix(store=choice.prefix, send=[] if choice.warning else [mp.claim_msg(choice.prefix)],    # unreachable: the publisher claims it later
@@ -339,31 +339,31 @@ def _prefix_on_save(db, form, conn):
     want = (form.get('mqttPrefix') or '').strip().lower()
     if want and want != have:
         if not mp.valid(want):
-            return _Prefix(notes=[(f'The prefix was not changed: "{want}" has something other than lowercase letters, digits and _ in it, or is '
+            return _Prefix(notes=[(f'The prefix did not change. "{want}" has characters that are not lowercase letters, digits or _, or it is '
                                    f'longer than {mp.MAX_LEN}.', 'error')])
         from concurrent.futures import ThreadPoolExecutor
         try:
             with ThreadPoolExecutor(2) as pool:          # side by side: a slow broker keeps the save waiting once, not twice
                 new, old = pool.map(lambda p: mp.survey(conn, p), (want, have))
         except ConnectionError as e:
-            return _Prefix(notes=[(f'The prefix was not changed: the broker could not be checked for another Headwind using {want} ({e}).',
+            return _Prefix(notes=[(f'The prefix did not change. Headwind could not ask the broker if a different Headwind uses {want} ({e}).',
                                    'error')])
         if mp.taken(new):
-            return _Prefix(notes=[(f'The prefix was not changed: another Headwind on this broker uses {want}. Choose another.', 'error')])
+            return _Prefix(notes=[(f'The prefix did not change. A different Headwind on this broker uses {want}. Select a different prefix.', 'error')])
         from services.credentials import instance_id
         theirs = old.instance and old.instance != instance_id()     # left to the Headwind that holds it: its entities are its own
         return _Prefix(store=want, moved=True, send=([] if theirs else mp.removals(old, have)) + [mp.claim_msg(want)],
-                       notes=[(f'The prefix is now {want}. Home Assistant drops the entities under {have} and makes them again as sensor.{want}_…, '
-                               'so dashboards, cards and automations need the new entity ids.', 'success')])
+                       notes=[(f'The prefix is now {want}. Home Assistant removes the entities of {have} and makes them again as sensor.{want}_…. '
+                               'Your dashboards, cards and automations need the new entity ids.', 'success')])
     try:
         warning = mp.check(conn, have)
     except ConnectionError:
         return _Prefix()                        # Test connection says why
     if warning and form.get('mqttPrefixTakeOver'):
-        return _Prefix(send=[mp.claim_msg(have)], notes=[(f'This Headwind holds the prefix {have} now.', 'success')])
+        return _Prefix(send=[mp.claim_msg(have)], notes=[(f'This Headwind now has the prefix {have}.', 'success')])
     if warning:
-        return _Prefix(taken=True, notes=[(warning + ' If that one is this Headwind before it moved (a backup restored on a new server), tick '
-                                                     '"Take it over" under the prefix and save.', 'error')])
+        return _Prefix(taken=True, notes=[(warning + ' If that one is this Headwind before it moved (a backup restored on a new server), select '
+                                                     '"Take it over" below the prefix and save.', 'error')])
     return _Prefix()
 
 
@@ -403,8 +403,8 @@ def save_features():
     except Exception:
         log.warning('Home Assistant update after the feature switches changed failed', exc_info=True)
     eff = features.off(rid)
-    flash('Features saved: ' + ('everything is on.' if not eff else ', '.join(features.BY_KEY[n].label for n in features.NAMES if n in eff)
-                                + ' turned off.'), 'success')
+    flash('Features saved: ' + ('all features are on.' if not eff else ', '.join(features.BY_KEY[n].label for n in features.NAMES if n in eff)
+                                + (' is off.' if len(eff) == 1 else ' are off.')), 'success')
     return _back('features')
 
 
@@ -430,7 +430,7 @@ def _queue_squares(db):
     from services import jobs, whose
     rid = whose.rider_id()
     if rid is not None and jobs.enqueue(db, 'dem_tiles', {'riderId': rid}):
-        flash('Downloading the terrain squares your activities pass through. This page says how far it has got.', 'success')
+        flash('The download of the terrain squares for your activities started. This page shows the progress.', 'success')
 
 
 def _squares_busy(db):
@@ -454,10 +454,10 @@ def _drop_squares(db):
     n, left = len(gone), len(dem_tiles.on_disk())
     if left:
         recent = elevation.terrain_keep_recent(db)
-        flash(f'Deleted {n} terrain square{"s" if n != 1 else ""} ({downloads.size_text(freed)}), keeping the {left} your latest {recent} '
-              f'activit{"ies" if recent != 1 else "y"} pass through.', 'success')
+        flash(f'Deleted {n} terrain square{"s" if n != 1 else ""} ({downloads.size_text(freed)}). Kept {left} for your latest '
+              f'{f"{recent} activities" if recent != 1 else "activity"}.', 'success')
     else:
-        flash(f'Deleted the {n} terrain square{"s" if n != 1 else ""} kept here ({downloads.size_text(freed)}).', 'success')
+        flash(f'Deleted the {n} terrain square{"s" if n != 1 else ""} on this server ({downloads.size_text(freed)}).', 'success')
 
 
 @bp.route('/terrain/download', methods=['POST'])
@@ -467,7 +467,7 @@ def terrain_download():
     db = get_db()
     row = db.execute('SELECT elevationCheckOptIn FROM Settings WHERE id=1').fetchone()
     if not row or not row['elevationCheckOptIn'] or elevation.terrain_source(db) != 'glo30' or not elevation.terrain_keep(db):
-        flash('Turn on Check climbs against the map with the terrain kept on this server first.', 'error')
+        flash('First set Check climbs against the map to on, and keep the terrain on this server.', 'error')
     else:
         _queue_squares(db)
     return _back('terrain-elevation')
@@ -478,7 +478,7 @@ def terrain_clear():
     """Delete the downloaded squares (services/dem_tiles.clear). Checks needing them download them again."""
     from services import dem_tiles
     if _squares_busy(get_db()):
-        flash('The squares are in use. Delete them once the download or check has finished.', 'error')
+        flash('A download or a check uses the squares now. Delete them after it finishes.', 'error')
     else:
         n = dem_tiles.clear()
         flash(f'Deleted {n} terrain square{"s" if n != 1 else ""}.', 'success')
@@ -491,17 +491,17 @@ def save_address():
     try:
         url = external_url.clean(request.form.get('externalUrl'))
     except ValueError as e:
-        flash(f"That address won't work: {e}.", 'error')
+        flash(f"Headwind cannot use that address: {e}.", 'error')
         return _back('address')
     db = get_db()
     db.execute('INSERT INTO Settings (id, externalUrl) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET externalUrl=excluded.externalUrl', [url or None])
     db.commit()
     if not url:
-        flash('Outside address cleared.' + (' The APP_URL environment variable is used instead.' if external_url.get() else ''), 'success')
+        flash('Outside address cleared.' + (' Headwind now uses the APP_URL environment variable.' if external_url.get() else ''), 'success')
     elif url.startswith('https://'):
         flash('Outside address saved.', 'success')
     else:
-        flash("Outside address saved, but it isn't https: the phone apps only pair over https, so they can't use it.", 'warning')
+        flash("Outside address saved, but it is not https. The phone apps pair only with https, thus they cannot use it.", 'warning')
     return _back('address')
 
 
@@ -558,12 +558,12 @@ def test_email():
         return jsonify({'error': why}), 400
     to = mail.clean_address(request.form.get('smtpTestTo') or cfg['sender'])
     if not to:
-        return jsonify({'error': 'That is not an email address to send the test to'}), 400
+        return jsonify({'error': 'The address for the test is not an email address'}), 400
     err = mail.send(cfg, [mail.message(cfg, to, 'Headwind: a test email',
-                                       'This is a test from Headwind. Live tracking links will reach your contacts this way.\n')])[0]
+                                       'This is a test from Headwind. Your contacts will get live tracking links from this address.\n')])[0]
     if err:
         return jsonify({'error': err}), 400
-    return jsonify({'ok': True, 'message': f'Sent to {to}: check it arrived (and not in spam), then press Save to keep these settings'})
+    return jsonify({'ok': True, 'message': f'Sent to {to}. Make sure that it arrived, and not in spam. Then press Save to keep these settings'})
 
 
 @bp.route('/segment-privacy', methods=['POST'])
@@ -575,8 +575,8 @@ def save_segment_privacy():
     db.execute('INSERT INTO Settings (id, newSegmentsPrivate) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET newSegmentsPrivate=excluded.newSegmentsPrivate',
                [on])
     db.commit()
-    flash('New segments start private: your friends don’t get them until you share each one.' if on else
-          'New segments go to your friends, as your others do.', 'success')
+    flash('New segments start private. Your friends do not get a new segment until you share it.' if on else
+          'New segments go to your friends, the same as your other segments.', 'success')
     return _back('segment-privacy')
 
 
@@ -590,7 +590,7 @@ def add_privacy_zone():
         lat, lng = privacy_zones.parse_place(request.form.get('place'))
     try:
         made = privacy_zones.add(get_db(), whose.rider_id(), request.form.get('name'), lat, lng, request.form.get('radius'))
-        flash(f"{made['name']} added: nothing within {privacy_zones.radius_label(made['radius'])} of it leaves Headwind.", 'success')
+        flash(f"{made['name']} added. No track data within {privacy_zones.radius_label(made['radius'])} of it leaves Headwind.", 'success')
     except ValueError as e:
         flash(str(e), 'error')
     return _back('privacy')
@@ -651,7 +651,7 @@ def save_safety_after():
     from services import contacts, whose
     try:
         minutes = contacts.set_safety_after_min(get_db(), whose.rider_id(), request.form.get('minutes'))
-        flash(f'Safety alerts go after {minutes} minutes stopped.', 'success')
+        flash(f'Headwind sends a safety alert after a stop of {minutes} minutes.', 'success')
     except ValueError as e:
         flash(str(e), 'error')
     return _back('contacts')
@@ -740,18 +740,18 @@ def test_mqtt():
         client.disconnect()
     except ssl.SSLCertVerificationError as e:
         log.warning('MQTT test connection: certificate not verified', exc_info=True)
-        return jsonify({'error': f"The broker's certificate could not be verified ({e.verify_message}). For a self-signed one, "
+        return jsonify({'error': f"Headwind could not verify the certificate of the broker ({e.verify_message}). For a self-signed certificate, "
                                  "give the CA file that signed it."}), 400
     except ssl.SSLError:
         log.warning('MQTT test connection: TLS failed', exc_info=True)
-        return jsonify({'error': 'The TLS connection failed: is the broker listening for TLS on that port?'}), 400
+        return jsonify({'error': 'The TLS connection failed. Make sure that the broker uses TLS on that port.'}), 400
     except Exception as e:
         log.warning('MQTT test connection failed', exc_info=True)
         return jsonify({'error': str(e)[:200]}), 400
     if 'rc' not in result:
-        return jsonify({'error': 'Broker did not respond'}), 400
+        return jsonify({'error': 'The broker did not reply'}), 400
     if result['rc'] != 0:
-        return jsonify({'error': 'Broker refused the login (bad username/password?)'}), 400
+        return jsonify({'error': 'The broker refused the login. Check the username and password.'}), 400
     message, warning = _prefix_test((host, port, {'username': user, 'password': pw} if user else None,
                                      {'ca_certs': ca_file or None} if tls else None), f.get('mqttPrefix'))
     return jsonify({'ok': True, 'message': message, 'warning': warning})
@@ -774,15 +774,15 @@ def _prefix_test(conn, typed):
     try:
         s = mp.survey(conn, p, role='test')
     except ConnectionError as e:
-        return f'Connected, but the broker could not be read for the prefix {p} ({e}).', True
+        return f'Connected, but Headwind could not read the prefix {p} from the broker ({e}).', True
     if new and mp.taken(s):
-        return (f'Connected. Another Headwind on this broker uses {p}, so '
-                + ('Save will add a short ending to it.' if not have else 'choose another prefix.')), True
+        return (f'Connected. A different Headwind on this broker uses {p}. '
+                + ('Save will add a short ending to it.' if not have else 'Select a different prefix.')), True
     if not new and s.instance and s.instance != instance_id():
         return f'Connected. {mp.advice(p)}', True
     if not have:
         return f'Connected. Press Save to keep it: the Home Assistant entities will be sensor.{p}_….', False
-    return f'Connected to the broker; no other Headwind uses the prefix {p}. Press Save to keep it.', False
+    return f'Connected to the broker. No other Headwind uses the prefix {p}. Press Save to keep it.', False
 
 
 def release_channel(s=None):
@@ -800,7 +800,7 @@ def _update_state():
     if demo.enabled():
         return {**st, 'off': 1, 'ago': None, 'checkedAt': None, 'line': 'The demo never asks GitHub for a newer version.'}
     return {**st, 'ago': tasks._ago(st['checkedAt']), 'line': update_check.describe(st) if st['checkedAt'] else
-            ('Not checked yet: the daily check asks a few minutes after Headwind starts.' if not st['off'] else 'Not checked yet.')}
+            ('Not checked yet. The daily check runs some minutes after Headwind starts.' if not st['off'] else 'Not checked yet.')}
 
 
 @bp.route('/version-check')
@@ -819,8 +819,8 @@ def update_check_switch():
     from services import update_check
     on = bool(request.form.get('on'))
     update_check.set_off(get_db(), not on)
-    flash('Headwind checks for a new version once a day.' if on else
-          "Headwind won't check for a new version by itself. Check for update still asks when you press it.", 'success')
+    flash('Headwind checks for a new version one time each day.' if on else
+          "Headwind does not check for a new version automatically. You can still press Check for update.", 'success')
     return _back('update-check')
 
 
@@ -852,7 +852,7 @@ def save_release_channel():
         update_check.WAKE.set()
     channel = release_channel()
     tag = versions.IMAGE_TAG[channel]
-    flash(f'The update check follows the {channel} {"builds" if channel == "dev" else "releases"} now. To run them, use the image tag :{tag}.',
+    flash(f'The update check now uses the {channel} {"builds" if channel == "dev" else "releases"}. To run them, use the image tag :{tag}.',
           'success')
     return _back('release-channel')
 
@@ -914,7 +914,7 @@ def change_password():
         credentials.save_login(new_username, new_pw)
     except OSError:
         log.exception('Could not save the login')
-        flash("Couldn't save the new login: Headwind can't write to its data folder.", 'error')
+        flash("Headwind could not save the new login, because it cannot write to its data folder.", 'error')
         return _back('login')
 
     session['av'] = credentials.auth_version()   # keep THIS session; every other one is now invalid
@@ -945,7 +945,7 @@ def save_map_keys():
             get_db().commit()
             message = f'Saved. {message}'
         elif typed:
-            message = f"Not saved{', so the key you had is kept' if saved[name] else ''}. {message}"
+            message = f"Not saved{', thus Headwind keeps your old key' if saved[name] else ''}. {message}"
         flash(message, {True: 'card:success', False: 'card:error', None: 'card:warning'}[works])
         said = True
     if not said:
@@ -962,17 +962,17 @@ def save_place_search():
         try:
             value = place_search.clean(request.form.get('placeSearchUrl'))
         except ValueError as e:
-            flash(f"That address won't work: {e}.", 'error')
+            flash(f"Headwind cannot use that address: {e}.", 'error')
             return _back('place-search')
         if not value:
-            flash('Give your Nominatim’s address, or pick another choice.', 'error')
+            flash('Give the address of your Nominatim, or select a different option.', 'error')
             return _back('place-search')
     else:
         value = place_search.OFF if mode == 'off' else None
     db = get_db()
     db.execute('INSERT INTO Settings (id, placeSearch) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET placeSearch=excluded.placeSearch', [value])
     db.commit()
-    flash('Place names aren’t looked up now.' if mode == 'off' else 'Place search saved.', 'success')
+    flash('Headwind now does not find place names.' if mode == 'off' else 'Place search saved.', 'success')
     return _back('place-search')
 
 
@@ -991,7 +991,7 @@ def save_ntfy():
     try:
         cfg = _ntfy_form(notify.config())
     except ValueError as e:
-        flash(f"Not saved: that address won't work: {e}.", 'error')
+        flash(f"Not saved. Headwind cannot use that address: {e}.", 'error')
         return _back('ntfy')
     token = None if request.form.get('clear_ntfyToken') else cfg['token']
     db = get_db()
@@ -999,7 +999,7 @@ def save_ntfy():
                'ON CONFLICT(id) DO UPDATE SET ntfyUrl=excluded.ntfyUrl, ntfyToken=excluded.ntfyToken',
                [cfg['url'] or None, vault.seal(token) if token else None])
     db.commit()
-    flash('Notifications go to your ntfy topic now.' if cfg['url'] else 'Nothing is sent through ntfy now.', 'success')
+    flash('Notifications now go to your ntfy topic.' if cfg['url'] else 'Headwind now sends nothing through ntfy.', 'success')
     return _back('ntfy')
 
 
@@ -1010,16 +1010,16 @@ def test_ntfy():
     try:
         cfg = _ntfy_form(notify.config())
     except ValueError as e:
-        return jsonify({'error': f"That address won't work: {e}"}), 400
+        return jsonify({'error': f"Headwind cannot use that address: {e}"}), 400
     if not cfg['url']:
-        return jsonify({'error': 'Give your topic’s address first'}), 400
+        return jsonify({'error': 'Give the address of your topic first'}), 400
     base = external_url.get()
     err = notify.send(cfg['url'], cfg['token'], 'Headwind: a test notification',
-                      'This is a test from Headwind. Goals reached, gear coming due and challenge news will reach you this way.',
+                      'This is a test from Headwind. You will get news about goals, gear and challenges here.',
                       base + settings_pages.path('ntfy') if base else None)
     if err:
         return jsonify({'error': err[0].upper() + err[1:]}), 400
-    return jsonify({'ok': True, 'message': 'Sent: check it arrived, then press Save to keep it'})
+    return jsonify({'ok': True, 'message': 'Sent. Make sure that it arrived, then press Save to keep it'})
 
 
 def _db_path():
@@ -1055,7 +1055,7 @@ def backup_export():
     key = vault.key_path() if request.form.get('secrets') else None
     started = backup.start(db, _avatar_dir(), key=key, originals=bool(request.form.get('originals')))
     if not started:
-        flash('A backup is already being made: it will be offered here when it\'s ready.', 'error')
+        flash('Headwind is already making a backup. You can download it here when it is ready.', 'error')
     return _back('backup')
 
 
@@ -1071,7 +1071,7 @@ def backup_download(name):
     from services import backup, downloads
     made = downloads.ready(backup.KIND)
     if not made:
-        flash('That backup is no longer kept: make it again.', 'error')
+        flash('Headwind no longer has that backup. Make a new one.', 'error')
         return _back('backup')
     if name != made[1]:
         abort(404)
@@ -1099,7 +1099,7 @@ def backup_token_create():
 def backup_token_revoke(token_id):
     from services import backup_tokens
     backup_tokens.revoke(get_db(), token_id)
-    flash('Token revoked: a script using it can\'t fetch backups now.', 'success')
+    flash('Token revoked. A script that uses it can no longer download backups.', 'success')
     return _back('backup-tokens')
 
 
@@ -1111,7 +1111,7 @@ def originals_setting():
     on = '1' in request.form.getlist('keep')            # the box ticked, after the hidden 0 that stands for it unticked
     originals.set_enabled(db, on)
     db.commit()
-    flash('Each new activity\'s original file is kept.' if on else 'New activities\' original files aren\'t kept now. The ones already kept stay '
+    flash('Headwind now keeps the original file of each new activity.' if on else 'Headwind now does not keep the original files of new activities. The files that it has stay '
           'until you delete them.', 'success')
     return _back('originals')
 
@@ -1120,7 +1120,7 @@ def originals_setting():
 def originals_delete():
     from services import originals
     n = originals.delete_all(get_db())
-    flash(f"Deleted {n:,} original file{'' if n == 1 else 's'}. The activities are as they were.", 'success')
+    flash(f"Deleted {n:,} original file{'' if n == 1 else 's'}. The activities did not change.", 'success')
     return _back('originals')
 
 
@@ -1140,7 +1140,7 @@ def activities_export():
     args = {'rider': whose.rider_id(), 'originals': bool(request.form.get('originals')), 'photos': bool(request.form.get('photos'))}
     if not downloads.start(activity_export.KIND, 'Activities export', args, name, settings_pages.path('export-activities'),
                            url_for('settings.activities_export_download', name=name), notify=True):
-        flash('The activities are already being exported: the zip will be offered here when it\'s ready.', 'error')
+        flash('Headwind is already exporting the activities. You can download the zip here when it is ready.', 'error')
     return _back('export-activities')
 
 
@@ -1156,7 +1156,7 @@ def activities_export_download(name):
     from services import activity_export, downloads
     made = downloads.ready(activity_export.KIND)
     if not made:
-        flash('That export is no longer kept: make it again.', 'error')
+        flash('Headwind no longer has that export. Make a new one.', 'error')
         return _back('export-activities')
     if name != made[1]:
         abort(404)
@@ -1199,7 +1199,7 @@ def backup_import():
         if tmp_dir:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    flash('Restored from backup — previous database saved as .pre-restore.', 'success')
+    flash('Backup restored. Headwind saved the previous database as .pre-restore.', 'success')
     if note:
         flash(note, 'error')
     return _back('restore')

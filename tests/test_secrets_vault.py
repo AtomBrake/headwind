@@ -260,7 +260,7 @@ def test_a_backup_with_the_secrets_key_keeps_them_on_another_server(setup, tmp_p
 
 def test_the_settings_page_offers_the_secrets_key_with_a_warning(setup):
     html = _client(setup[1]).get('/settings/backup').get_data(as_text=True)
-    assert 'name="secrets"' in html and 'Include the secrets key' in html and 'Anyone who gets the zip can read them too' in ' '.join(html.split())
+    assert 'name="secrets"' in html and 'Include the secrets key' in html and 'each person who gets the zip can also read them' in ' '.join(html.split())
 
 
 def test_copies_of_the_database_beside_it_are_encrypted_too(tmp_path, monkeypatch):

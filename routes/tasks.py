@@ -39,13 +39,13 @@ def run_now(job):
     db = get_db()
     if job == 'garmin':
         garmin.SYNC_WAKE.set()
-        flash('Garmin sync started. Refresh in a minute to see how it went.', 'success')
+        flash('Garmin sync started. Load this page again in one minute to see the result.', 'success')
     elif job == 'garmin-retry':
         from services import garmin_failures
         n = garmin_failures.retry_all(db)
         db.commit()
         garmin.SYNC_WAKE.set()
-        flash(f"Trying {n} activit{'y' if n == 1 else 'ies'} again: the Garmin sync has started. Refresh in a minute to see how it went.", 'success')
+        flash(f"Trying {n} activit{'y' if n == 1 else 'ies'} again. The Garmin sync started. Load this page again in one minute to see the result.", 'success')
     elif job in ('history', 'weights'):
         db.execute(f"UPDATE Settings SET {'garminHistoryRetryAt' if job == 'history' else 'garminWeightsRetryAt'}=NULL WHERE id=1")
         db.commit()
@@ -54,15 +54,15 @@ def run_now(job):
     elif job == 'storms':
         from services import storms
         storms.WAKE.set()
-        flash("Checking the Met Office's list of named storms. Refresh in a minute to see how it went.", 'success')
+        flash("The check of the Met Office list of named storms started. Load this page again in one minute to see the result.", 'success')
     elif job == 'update':
         from services import update_check
         update_check.WAKE.set()
-        flash('Asking GitHub for a newer version. Refresh in a moment to see what it said.', 'success')
+        flash('Headwind asked GitHub for a newer version. Load this page again in some seconds to see the answer.', 'success')
     elif job == 'weather':
         from services import weather
         if weather.backfill_offered(weather.backfill_state(db)) and jobs.enqueue(db, 'weather_backfill'):
-            flash('Fetching the weather for older activities. This page follows it.', 'success')
+            flash('The download of the weather for older activities started. This page shows the progress.', 'success')
     return redirect(url_for('tasks.index'))
 
 
@@ -113,7 +113,7 @@ def _dem_tiles(job):
     done, failed = dem_tiles.ensure(keys, keep_going=wanted,
                                     on_each=lambda d, f, total: jobs.progress(db, job['id'], done=d, failed=f, total=total))
     if failed:
-        raise RuntimeError(f'{failed} terrain square{"s" if failed != 1 else ""} could not be downloaded; the next try carries on')
+        raise RuntimeError(f'{failed} terrain square{"s" if failed != 1 else ""} did not download. The next try continues from there')
 
 
 @bp.route('/tasks/job/<int:job_id>')
@@ -149,7 +149,7 @@ def troubleshooting_copy():
                               f"headwind-troubleshooting-{datetime.now():%Y-%m-%d-%H%M}.zip",
                               url_for('tasks.index') + '#copy', url_for('tasks.troubleshooting_copy_download'))
     if not started:
-        flash('A copy is already being made: it will be offered here when it\'s ready.', 'error')
+        flash('Headwind is already making a copy. You can download it here when it is ready.', 'error')
     return redirect(url_for('tasks.index') + '#copy')
 
 
@@ -164,7 +164,7 @@ def troubleshooting_copy_download():
     from services import downloads, troubleshooting_copy as copy
     made = downloads.ready(copy.KIND)
     if not made:
-        flash('That copy is no longer kept: make it again.', 'error')
+        flash('Headwind no longer has that copy. Make a new one.', 'error')
         return redirect(url_for('tasks.index') + '#copy')
     return send_file(made[0], mimetype='application/zip', as_attachment=True, download_name=made[1])
 

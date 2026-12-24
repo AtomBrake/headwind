@@ -6,8 +6,8 @@
      changing them, so they keep their own ticks; static/js/settings.js dims them while it's off. -->
 <form method="POST" action="{{ url_for('settings.save_features') }}" class="card" id="features">
   <div class="card-title">Features</div>
-  <p class="hint m-0 mb-3">What's off leaves the sidebar and the dashboard, and stops working in the background. Nothing is deleted: turn it
-    back on and everything is where it was.</p>
+  <p class="hint m-0 mb-3">A feature that is off does not show in the sidebar or on the dashboard, and does not work in the background.
+    Headwind deletes nothing. If you set the feature to on again, all its data is there.</p>
   <div class="feature-switches">
     {% for top, parts in feature_groups %}
     <div class="feature-group">
@@ -18,7 +18,7 @@
         {% for f in parts %}
         <label class="check"><input type="checkbox" name="on" value="{{ f.key }}" {{ 'checked' if f.key not in features_set }}> <span>{{ f.label }}<span class="hint feature-hint">{{ f.hint }}</span></span></label>
         {% endfor %}
-        <p class="hint feature-off-note">Off with {{ top.label }}. These keep their ticks for when it's back on.</p>
+        <p class="hint feature-off-note">These are off because {{ top.label }} is off. Headwind keeps your selection for when it is on again.</p>
       </div>
       {% endif %}
     </div>
@@ -33,7 +33,7 @@
 <!-- Favourite sports (services/favourites.py): an item each under Activities in the sidebar -->
 <form method="POST" action="{{ url_for('settings.save_favourites') }}" class="card" id="favourites">
   <div class="card-title">Favourite sports</div>
-  <p class="hint m-0 mb-3">Each one gets its own item under Activities in the sidebar.</p>
+  <p class="hint m-0 mb-3">Each favourite sport gets its own item below Activities in the sidebar.</p>
   {{ sport_picker('favourite', favourite_choices, favourites_on, every=false, cover=false) }}
   <button type="submit" class="btn btn-primary mt-4">Save</button>
 </form>

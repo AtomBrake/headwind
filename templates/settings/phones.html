@@ -22,15 +22,16 @@
     <div class="form-group"><label>Name</label><input id="phName" placeholder="e.g. iPhone" value="Phone"></div>
     <div class="form-group"><label>Server address the phone will use</label>
       {% if server_url %}<div style="padding:0.45rem 0;"><code>{{ server_url }}</code> <span class="text-sm"><a href="{{ settings_path('address') }}">Change in Settings</a></span></div>
-      {% else %}<div class="text-md" style="padding:0.45rem 0; color:var(--danger);">⚠ {% if other_url %}<code>{{ other_url }}</code> isn't https, and the app only pairs over https.{% else %}None set yet.{% endif %}
-        Set the https address you reach Headwind on from outside the house under <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</div>{% endif %}
+      {% else %}<div class="text-md" style="padding:0.45rem 0; color:var(--danger);">⚠ {% if other_url %}<code>{{ other_url }}</code> is not
+        https, and the app pairs only with https.{% else %}None set yet.{% endif %} Set the https address that you use for Headwind when you
+        are away from home, in <a href="{{ settings_path('address') }}">Settings → Address and login</a>.</div>{% endif %}
     </div>
     <button class="btn btn-primary" id="phGo" style="min-height:44px" {% if not server_url %}disabled{% endif %}>Create token</button>
   </div>
-  <p class="text-xs m-0 mt-2" style="color:var(--text-muted);">The token is shown once; lose it and just make a new one.</p>
+  <p class="text-xs m-0 mt-2" style="color:var(--text-muted);">Headwind shows the token only one time. If you lose it, make a new one.</p>
   <div id="phResult" class="mt-4">
     <img id="phQr" alt="pairing QR code">
-    <p class="text-md m-0 mt-2">Scan this in the Headwind app — or paste the link:</p>
+    <p class="text-md m-0 mt-2">Scan this in the Headwind app, or paste the link:</p>
     <code id="phLink"></code>
   </div>
 </div>
@@ -40,12 +41,12 @@
   {% if not devices %}<p class="text-md" style="color:var(--text-muted);">None yet.</p>{% endif %}
   {% set stale = devices | selectattr('stale') | list %}
   {% if stale %}
-  <div class="ph-note" id="phStale"><span>{{ stale | length }} token{{ 's have' if stale | length != 1 else ' has' }} not been used for over {{ stale_days }} days. A token works until it's revoked, so revoke the ones for phones you no longer use.</span>
+  <div class="ph-note" id="phStale"><span>{{ stale | length }} token{{ 's have' if stale | length != 1 else ' has' }} not been used for more than {{ stale_days }} days. A token works until you revoke it. Thus revoke the tokens of phones that you no longer use.</span>
     <button class="btn btn-danger-quiet btn-sm" data-click="revokeStale({{ stale | length }})">Revoke {{ 'them' if stale | length != 1 else 'it' }}</button></div>
   {% endif %}
   {% for d in devices %}
   <div class="ph-row"><div>{{ d.name }}{% if d.revokedAt %} <span style="color:var(--danger)">(revoked)</span>{% endif %}
-    <small>added {{ d.createdAt | fmt_date }} · {{ ('last used ' ~ (d.lastUsedAt | fmt_when)) if d.lastUsedAt else 'never used' }}{% if d.stale %} · <span class="ph-stale">unused for over {{ stale_days }} days</span>{% endif %}</small></div>
+    <small>added {{ d.createdAt | fmt_date }} · {{ ('last used ' ~ (d.lastUsedAt | fmt_when)) if d.lastUsedAt else 'never used' }}{% if d.stale %} · <span class="ph-stale">not used for more than {{ stale_days }} days</span>{% endif %}</small></div>
     {% if not d.revokedAt %}<button class="btn btn-danger-quiet btn-sm" data-click="revoke({{ d.id }})">Revoke</button>{% endif %}</div>
   {% endfor %}
 </div>

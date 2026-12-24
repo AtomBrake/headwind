@@ -4,8 +4,8 @@
 <!-- AI Provider -->
 <form method="POST" action="{{ url_for('settings.save_ai') }}" class="card" id="ai">
   <div class="card-title">Provider</div>
-  <p class="hint m-0 mb-3">Writes the coaching notes on your activities.{% if feature('coach') %} What it says and when is on the
-    <a href="{{ url_for('ai_page.index') }}">AI Coach</a> page.{% endif %}</p>
+  <p class="hint m-0 mb-3">The AI writes the coaching notes on your activities.{% if feature('coach') %} To set what it writes and when, use
+    the <a href="{{ url_for('ai_page.index') }}">AI Coach</a> page.{% endif %}</p>
   <div class="ai-grid">
     <div class="form-group">
       <label>Provider</label>

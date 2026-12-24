@@ -16,24 +16,24 @@ Setting = namedtuple('Setting', 'label card words feature url', defaults=(None, 
 PAGES = (
     Page('display', 'you', 'Display', 'Units, light or dark, the time zone and how weeks are counted.',
          ('display', 'units', 'temperature', 'appearance', 'periods', 'time-zone')),
-    Page('features', 'you', 'Features and sports', "Turn off what you don't use, and pick the sports you want in the sidebar.",
+    Page('features', 'you', 'Features and sports', 'Set the features that you do not use to off, and select the sports for the sidebar.',
          ('features', 'favourites')),
-    Page('body', 'you', 'Body and calories', 'What your calorie goals are worked out from.', ('profileCard', 'calories')),
+    Page('body', 'you', 'Body and calories', 'The data for your calorie goals.', ('profileCard', 'calories')),
     Page('phones', 'connections', 'Phones', 'Pair the Headwind app, and see the phones that are paired.', ('pair', 'phones'), '/settings/phones'),
-    Page('garmin', 'connections', 'Garmin', 'Sign in to Garmin Connect and choose what comes in.', ('garmin', 'garmin-sync', 'garmin-history', 'garminGear', 'garmin-check')),
-    Page('home-assistant', 'connections', 'Home Assistant', "Health readings and weather from Home Assistant, and Headwind's sensors out to it.",
+    Page('garmin', 'connections', 'Garmin', 'Sign in to Garmin Connect, and select what Headwind gets from it.', ('garmin', 'garmin-sync', 'garmin-history', 'garminGear', 'garmin-check')),
+    Page('home-assistant', 'connections', 'Home Assistant', 'Health readings and weather from Home Assistant, and the sensors that Headwind sends to it.',
          ('home-assistant', 'ha-entities', 'ha-weather', 'ha-sync', 'mqtt', 'mqtt-prefix'), '/settings/home-assistant/'),
-    Page('ai', 'connections', 'AI', 'Which AI writes the coaching notes.', ('ai',)),
-    Page('maps', 'activities', 'Maps and climbs', 'Extra map types, place search, and checking climbs against the map.',
+    Page('ai', 'connections', 'AI', 'The AI that writes the coaching notes.', ('ai',)),
+    Page('maps', 'activities', 'Maps and climbs', 'Extra map types, place search, and the check of climbs against the map.',
          ('maps', 'place-search', 'terrain-elevation')),
-    Page('sharing', 'activities', 'Privacy and sharing', 'What is kept out of everything you share, and the links that are out there.',
+    Page('sharing', 'activities', 'Privacy and sharing', 'What Headwind removes from the data that you share, and the links that work now.',
          ('privacy', 'segment-privacy', 'shared-links', 'liveLinks', 'contacts')),
-    Page('address', 'server', 'Address and login', 'Where Headwind is reached from outside, and how you sign in.', ('address', 'login')),
-    Page('notifications', 'server', 'Notifications and email', 'How Headwind reaches you, and the mail server it sends through.', ('ntfy', 'email')),
-    Page('backup', 'server', 'Backup and export', 'Keep a copy, put one back, or take your activities elsewhere.',
+    Page('address', 'server', 'Address and login', 'The address of Headwind from outside, and your login.', ('address', 'login')),
+    Page('notifications', 'server', 'Notifications and email', 'How Headwind sends you notifications, and its mail server.', ('ntfy', 'email')),
+    Page('backup', 'server', 'Backup and export', 'Make a backup, restore one, or export your activities.',
          ('backup', 'restore', 'originals', 'backup-tokens', 'export-activities')),
-    Page('updates', 'server', 'Updates', 'The version you are running, and how you hear about newer ones.', ('about', 'update-check', 'release-channel')),
-    Page('status', 'server', 'Status and logs', 'What Headwind is doing in the background, and help when something goes wrong.',
+    Page('updates', 'server', 'Updates', 'The version that you use, and how Headwind tells you about newer ones.', ('about', 'update-check', 'release-channel')),
+    Page('status', 'server', 'Status and logs', 'The background jobs of Headwind, and help if there is a problem.',
          ('jobs', 'runs', 'startup', 'logs', 'report', 'copy'), '/settings/status', False),
 )
 
@@ -167,7 +167,7 @@ def states(db, s):
         out[slug] = {'text': text, 'level': level, 'when': when}
 
     say('display', ', '.join(['Metric' if get('units') == 'metric' else 'Imperial', '°' + (get('tempUnit') or 'C'),
-                              {'light': 'light', 'dark': 'dark'}.get(get('appearance'), 'light or dark as each device is')]))
+                              {'light': 'light', 'dark': 'dark'}.get(get('appearance'), 'light or dark from each device')]))
     off = [f for f in features.stored(whose.rider_id()) if f in features.BY_KEY]
     say('features', f'{len(off)} switched off' if off else 'Everything on')
     pct = get('calorieAdjustPct')
@@ -180,7 +180,7 @@ def states(db, s):
     if not garmin.connected(s):
         say('garmin', 'Not connected', 'off')
     elif get('garminSignInNeeded'):
-        say('garmin', 'Sign in again: syncing has stopped', 'bad')
+        say('garmin', 'Sign in again: the sync stopped', 'bad')
     elif get('garminLastError'):
         say('garmin', 'The last sync failed', 'bad')
     else:
@@ -190,7 +190,7 @@ def states(db, s):
     provider = get('aiProvider') or 'openai'
     ready = {'openai': get('openaiKey'), 'claude': get('claudeKey'), 'ollama': get('ollamaUrl')}.get(provider)
     say('ai', {'openai': 'OpenAI', 'claude': 'Claude', 'ollama': 'Ollama'}.get(provider, provider) if ready else 'Not set up', 'ok' if ready else 'off')
-    say('maps', 'Climbs are checked against the map' if get('elevationCheckOptIn') else 'Climb check off', 'ok' if get('elevationCheckOptIn') else 'off')
+    say('maps', 'Climb check on' if get('elevationCheckOptIn') else 'Climb check off', 'ok' if get('elevationCheckOptIn') else 'off')
     say('sharing', f"{n['zones']} privacy zone{'' if n['zones'] == 1 else 's'}" if n['zones'] else 'No privacy zones', 'ok' if n['zones'] else 'off')
     say('address', address['url'] or 'No outside address', 'ok' if address['url'] else 'off')
     to = [w for w, on in (('ntfy', get('ntfyUrl')), ('email', get('smtpHost'))) if on]

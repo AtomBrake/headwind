@@ -163,7 +163,7 @@ def test_leave_out_the_streams(setup, tmp_path):
 
 def test_the_tasks_page_says_what_is_left(setup):
     html = _client(setup[1]).get('/settings/status').get_data(as_text=True)
-    assert 'Make a copy for troubleshooting' in html and 'Still in it:' in html
+    assert 'Make a copy for troubleshooting' in html and 'The copy still has this data:' in html
     assert 'name="no_gps"' in html and 'name="no_streams"' in html
 
 

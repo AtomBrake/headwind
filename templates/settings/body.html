@@ -5,7 +5,7 @@
 {% if feature('nutrition') %}
 <div class="card" id="profileCard">
   <div class="card-title">Profile &amp; goals</div>
-  <p class="hint m-0 mb-3">Headwind works out your daily calorie, protein, carb and fat goals from these.</p>
+  <p class="hint m-0 mb-3">Headwind calculates your daily calorie, protein, carb and fat goals from this data.</p>
   <div id="pfStatus" class="text-sm mb-3"></div>
   <div class="form-grid">
     <div class="form-group"><label>Sex</label><select id="pfSex"><option value="">—</option><option value="female">Female</option><option value="male">Male</option></select></div>
@@ -26,7 +26,7 @@
       <div id="pfGoalStlb" style="display:flex; gap:0.4rem;"><input type="number" id="pfGSt" min="0" inputmode="numeric" placeholder="st" style="flex:1; min-width:0; width:100%;"><input type="number" id="pfGLb" min="0" max="13.9" step="0.1" inputmode="decimal" placeholder="lb" style="flex:1; min-width:0; width:100%;"></div>
       <input type="number" id="pfGKg" min="0" step="0.1" inputmode="decimal" placeholder="kg" style="display:none;"></div>
     <div class="form-group"><label>Show weights as</label><select id="pfUnit"><option value="stlb">Stone &amp; lb</option><option value="kg">kg</option></select>
-      <small class="hint">Apart from the units under Display.</small></div>
+      <small class="hint">This does not change the units in Display.</small></div>
     <div class="form-group"><label id="pfLossLabel" for="pfLoss">Loss target (lb / week)</label><input type="number" id="pfLoss" min="0" max="2.5" step="0.25" inputmode="decimal" style="flex:1; min-width:0; width:100%;"></div>
     <div class="form-group"><label>Daily steps goal</label><input type="number" id="pfSteps" min="1000" step="500" inputmode="numeric" style="flex:1; min-width:0; width:100%;"></div>
   </div>
@@ -36,7 +36,7 @@
     <span id="pfMsg" class="text-sm" style="color:var(--text-muted);"></span>
   </div>
   <div id="pfPlan" class="text-md mt-3" style="line-height:1.55;"></div>
-  <p class="text-xs m-0 mt-3" style="color:var(--text-muted);">To set the calorie and macro goals by hand, open Goals on the <a href="{{ url_for('nutrition.index') }}">Nutrition page</a>.</p>
+  <p class="text-xs m-0 mt-3" style="color:var(--text-muted);">To set the calorie and macro goals yourself, open Goals on the <a href="{{ url_for('nutrition.index') }}">Nutrition page</a>.</p>
 </div>
 {% endif %}
 
@@ -44,8 +44,8 @@
 <div class="card" id="calories">
   <div class="card-title">Calorie burn adjustment</div>
   <p class="hint mb-4">
-    Burn figures are estimates and tend to read high. This takes a percentage off every one as it comes in.
-    Food, and figures you type in yourself, are never changed.
+    Burn figures are estimates, and are often too high. Headwind can make each new figure smaller by a percentage. It never changes food, or
+    figures that you type in yourself.
   </p>
   <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
     <label for="calAdjPct" class="m-0">Shave off</label>
@@ -56,8 +56,8 @@
     <span id="calAdjStatus" class="text-sm" style="color:var(--text-muted);"></span>
   </div>
   <p class="text-xs mt-3" style="color:var(--text-muted); line-height:1.5;">
-    0 turns it off. "Apply to history" changes your stored activities and Garmin totals too. The original figures are kept, so you can
-    run it again with another percentage, or 0, at any time.
+    0 sets this to off. "Apply to history" also changes your saved activities and Garmin totals. Headwind keeps the original figures. Thus you
+    can do this again at any time with a different percentage, or with 0.
   </p>
 </div>
 {% endblock %}

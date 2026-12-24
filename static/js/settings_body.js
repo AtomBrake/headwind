@@ -9,11 +9,11 @@ function calAdjSave(history) {
     .then(function(r) { return r.json().then(function(d) { return {ok: r.ok, d: d}; }); })
     .then(function(x) {
       if (!x.ok) { st.textContent = x.d.error || 'Could not save'; st.style.color = 'var(--danger)'; return; }
-      if (!history) { st.textContent = '✓ Saved — ' + x.d.pct + '% off new data'; st.style.color = 'var(--success)'; return; }
+      if (!history) { st.textContent = '✓ Saved: ' + x.d.pct + '% off new data'; st.style.color = 'var(--success)'; return; }
       st.textContent = 'Applying to history…';
       return fetch('/settings/calorie-adjust/apply-history', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) {
         var t = d.touched || {};
-        st.textContent = '✓ Saved and applied — ' + (t.Activity || 0) + ' activities, ' + (t.GarminDaily || 0) + ' daily totals';
+        st.textContent = '✓ Saved and applied: ' + (t.Activity || 0) + ' activities, ' + (t.GarminDaily || 0) + ' daily totals';
         st.style.color = 'var(--success)';
       });
     })
@@ -47,7 +47,7 @@ async function pfLoad() {
   PF.auto = p.auto ? 1 : 0; PF.rides = p.ride_kcal_week; PF.ws = d.weight_settings;
   document.getElementById('pfSex').value = p.sex || '';
   document.getElementById('pfBorn').value = (!p.birth_date_guessed && p.birth_date) || '';
-  document.getElementById('pfBornHint').textContent = p.birth_date_guessed ? 'Only the year (' + p.birth_date.slice(0, 4) + ') is known: enter the full date.' : (p.age ? 'Age ' + p.age : '');
+  document.getElementById('pfBornHint').textContent = p.birth_date_guessed ? 'Headwind knows only the year (' + p.birth_date.slice(0, 4) + '). Enter the full date.' : (p.age ? 'Age ' + p.age : '');
   if (p.height_cm) { document.getElementById('pfCm').value = Math.round(p.height_cm); pfHeightFrom('cm'); }
   document.getElementById('pfUnit').value = d.weight_unit; pfShowUnit(d.weight_unit);
   pfFill('pfSt', 'pfLb', 'pfKg', d.weight_kg); pfFill('pfGSt', 'pfGLb', 'pfGKg', d.goal_weight_kg);
@@ -85,11 +85,11 @@ function pfRender(d) {
   var miss = [];
   var p = d.profile || {};
   if (!p.sex) miss.push('sex'); if (!p.age) miss.push('date of birth'); if (!p.height_cm) miss.push('height'); if (!d.weight_kg) miss.push('your weight'); if (!d.goal_weight_kg) miss.push('a goal weight');
-  st.innerHTML = miss.length ? '<span style="color:var(--warning-text);">Still to fill in: ' + miss.join(', ') + '.</span>' : '<span style="color:var(--success-text);">Profile complete.</span>';
+  st.innerHTML = miss.length ? '<span style="color:var(--warning-text);">Still necessary: ' + miss.join(', ') + '.</span>' : '<span style="color:var(--success-text);">Profile complete.</span>';
   apply.disabled = !!d.plan_error;
-  if (d.plan_error) { box.textContent = d.plan_error + ' — fill those in above and save.'; return; }
+  if (d.plan_error) { box.textContent = d.plan_error + '. Enter the missing data above and save.'; return; }
   var pl = d.plan, f = function(n) { return Number(n).toLocaleString('en-GB'); };
-  box.innerHTML = '<b>' + f(pl.goal) + ' kcal</b> a day &nbsp;·&nbsp; protein ' + pl.protein + ' g · carbs ' + pl.carbs + ' g · fat ' + pl.fat + ' g<br><span style="color:var(--text-muted)">From a resting burn of ' + f(pl.bmr) + ' kcal, your step goal and a typical week\'s exercise, minus the deficit for losing ' + pfLossText(p.loss_lb_week, d.weight_unit) + ' a week.' + (pl.cut ? ' ' + pl.cut.text : '') + '</span>';
+  box.innerHTML = '<b>' + f(pl.goal) + ' kcal</b> a day &nbsp;·&nbsp; protein ' + pl.protein + ' g · carbs ' + pl.carbs + ' g · fat ' + pl.fat + ' g<br><span style="color:var(--text-muted)">Calculated from a resting burn of ' + f(pl.bmr) + ' kcal, your step goal and the exercise of a typical week, minus the deficit to lose ' + pfLossText(p.loss_lb_week, d.weight_unit) + ' a week.' + (pl.cut ? ' ' + pl.cut.text : '') + '</span>';
 }
 async function pfSave() {
   var msg = document.getElementById('pfMsg'); msg.textContent = 'Saving…';

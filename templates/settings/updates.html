@@ -22,8 +22,8 @@
           {%- else %} · running from source{% endif %}
         </span>
       </div>
-      {% if build.kind == 'dev' %}<div class="hint m-0">The <code>:dev</code> image: what's coming in the next release, built
-        from each change. It can break, and a database it has changed may not open on the release before it.</div>{% endif %}
+      {% if build.kind == 'dev' %}<div class="hint m-0">This is the <code>:dev</code> image, which is built from each change before the next
+        release. It can have errors. After it changes a database, the release before it possibly cannot open that database.</div>{% endif %}
       <div class="hint m-0" id="update-line">{% if update_state.checkedAt %}Last checked {{ update_state.ago }}: {{ update_state.line }}{% else %}{{ update_state.line }}{% endif %}</div>
     </div>
     <div style="display:flex; align-items:center; gap:0.5rem;">
@@ -38,8 +38,8 @@
     <label style="display:flex; gap:0.5rem; align-items:flex-start; font-weight:normal;">
       <input type="checkbox" name="on" value="1" {{ 'checked' if not update_state.off }} data-change="this.form.submit()" class="mt-1">
       <span><strong>Check every day</strong>
-        <span class="hint" style="display:block;">Asks GitHub once a day whether a newer Headwind is out, and says so at the top of every page. Nothing about
-          you is sent.</span></span>
+        <span class="hint" style="display:block;">Headwind asks GitHub one time each day if there is a newer version. If there is, each page
+          tells you at the top. Headwind sends no data about you.</span></span>
     </label>
     <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>
   </form>
@@ -51,19 +51,19 @@
       <select id="releaseChannel" name="releaseChannel" data-change="this.form.submit()" style="max-width:14rem;">
         {% for c in release_channels %}<option value="{{ c }}"{{ ' selected' if c == release_channel }}>{{ c|capitalize }}</option>{% endfor %}
       </select>
-      <span class="hint">Which releases the check tells you about. To run them, use the image tag <code>:{{ image_tags[release_channel] }}</code> as well.</span>
+      <span class="hint">The check tells you only about the releases of this channel. To run them, you must also use the image tag <code>:{{ image_tags[release_channel] }}</code>.</span>
       <details class="more-about">
         <summary>What each channel is</summary>
-        <p class="hint"><strong>Stable</strong> is releases that have been tested as a beta first (<code>:latest</code>). <strong>Beta</strong> is
-          every release as it comes out (<code>:beta</code>). <strong>Dev</strong> is built from each change before it's released, for testing
-          only: it can break, and a database it has changed may not open on the release before it (<code>:dev</code>). Headwind's
-          docs/INSTALL.md says how to change the tag.</p>
+        <p class="hint"><strong>Stable</strong> has the releases that were first tested as a beta (<code>:latest</code>).
+          <strong>Beta</strong> has each release when it comes out (<code>:beta</code>). <strong>Dev</strong> is built from each change before
+          its release, and is only for tests. It can have errors. After it changes a database, the release before it possibly cannot open that
+          database (<code>:dev</code>). The file docs/INSTALL.md of Headwind tells you how to change the tag.</p>
       </details>
     </div>
     <noscript><button type="submit" class="btn btn-secondary btn-sm">Save</button></noscript>
   </form>
 
-  <p class="hint m-0 mb-3">A few things are set outside the app, as environment variables: Headwind's docs/CONFIGURATION.md lists them.</p>
+  <p class="hint m-0 mb-3">You set some options outside the app, as environment variables. The file docs/CONFIGURATION.md of Headwind lists them.</p>
   <a href="{{ url_for('about.index') }}" class="btn btn-secondary btn-sm">What Headwind does</a>
 </div>
 {% endblock %}

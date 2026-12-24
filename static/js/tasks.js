@@ -63,10 +63,10 @@ function loadLogs() {
         list.append(row);
       });
       document.getElementById('logFoot').textContent = d.records.length
-        ? (d.more ? 'The newest ' + d.records.length + ' matching lines; narrow the search to see older ones.' : d.records.length + ' matching line' + (d.records.length === 1 ? '' : 's') + '.')
+        ? (d.more ? 'The newest ' + d.records.length + ' matching lines. To see older lines, make the search more specific.' : d.records.length + ' matching line' + (d.records.length === 1 ? '' : 's') + '.')
         : 'No matching lines' + (level === 'ERROR' ? ': no errors logged.' : '.');
     })
-    .catch(function () { document.getElementById('logFoot').textContent = 'Could not load the log.'; });
+    .catch(function () { document.getElementById('logFoot').textContent = 'Headwind could not load the log.'; });
 }
 // An activity id the server found (links: {id: {url, name}}) becomes a link to it, named in its tooltip; the rest stays text
 function logMessage(el, text, links) {
