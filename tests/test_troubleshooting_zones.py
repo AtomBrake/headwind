@@ -183,5 +183,5 @@ def test_leaving_out_gps_still_takes_it_all(db):
 
 
 def test_the_readme_says_the_zones_are_cut():
-    assert 'privacy zones cut out' in troubleshooting_copy.readme(False, False)
-    assert 'privacy zones cut out' not in troubleshooting_copy.readme(True, False)
+    assert 'without the parts in your privacy zones' in troubleshooting_copy.readme(False, False)
+    assert 'without the parts in your privacy zones' not in troubleshooting_copy.readme(True, False)

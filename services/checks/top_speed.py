@@ -21,16 +21,17 @@ READS = frozenset({'track', 'sport'})
 WRITES = frozenset({'figures'})
 ANSWER_IDS = ('undo',)
 COLUMNS = ('maxSpeed',)
-WHAT = "Top speed from the GPS, in place of a spike or a faulty speed sensor's"
-WHAT_AVERAGE = 'Top speed from the recording, in place of the average speed, which an old import saved as the top speed'
-WHAT_NONE = 'Top speed from the recording, as none was saved'
-WITH_LIFTS = ' (lifts included: the uplift day leaves them out)'
-WHAT_BEFORE = "Top speed from the GPS, as the speed sensor made distance up (fixed before what it replaced was kept)"
-DONE = {'undo': "Back to the top speed recorded, and kept as recorded: it won't be put right again."}
+WHAT = 'Top speed from the GPS, because of a spike or a faulty speed sensor'
+WHAT_AVERAGE = 'Top speed from the recording, because an old import saved the average speed as the top speed'
+WHAT_NONE = 'Top speed from the recording, because there was no saved top speed'
+WITH_LIFTS = ' (with the lifts: the uplift day does not count them)'
+WHAT_BEFORE = 'Top speed from the GPS, because the speed sensor was wrong (from before Headwind kept the old value)'
+DONE = {'undo': 'The recorded top speed is in use again. Headwind will not correct it again.'}
 
 
 def count_text(n):
-    return f"{n:,} top speed{'' if n == 1 else 's'} from a GPS spike, a faulty speed sensor or an old import, worked out again from the recording"
+    return (f"{n:,} top speed{'' if n == 1 else 's'} calculated again from the recording, because of a GPS spike, a faulty speed sensor or an "
+            'old import')
 
 
 def finding(db, act_id, rider_id, web=False, inputs=False):

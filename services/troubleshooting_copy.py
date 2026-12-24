@@ -474,16 +474,15 @@ def strip(db, no_gps=False, no_streams=False):
 
 def readme(no_gps, no_streams):
     out = [f'A copy of a Headwind database for troubleshooting, made {datetime.now():%Y-%m-%d %H:%M}.', '',
-           'Taken out: every saved key, password and token, the Garmin email, the addresses of Home Assistant, Ollama, ntfy, the MQTT '
-           'broker, the mail server and friends\' servers, the contacts live links go to, your privacy zones, friends\' names, athletes, activities, segments '
-           'and foods, and every photo and avatar.']
+           'Headwind removed: every saved key, password and token, the Garmin email, the addresses of Home Assistant, Ollama, ntfy, the MQTT '
+           "broker, the mail server and friends' servers, the contacts who get live links, your privacy zones, friends' names, athletes, "
+           'activities, segments and foods, and every photo and avatar.']
     if no_gps or no_streams:
-        out.append('Also taken out: GPS (tracks, start points, segments and planned routes).')
+        out.append('Headwind also removed: GPS (tracks, start points, segments and planned routes).')
     if no_streams:
-        out.append('Also taken out: the activities\' streams (GPS, heart rate, power and the rest, point by point).')
-    out += ['', f'Left in it: {LEFT}' + ('.' if no_gps or no_streams else ', and the GPS tracks, with the places inside your privacy zones '
-                                         'cut out of them.'), '',
-            'It is a Headwind backup with no photos: Settings -> Backup and export -> Restore loads it into a test server.']
+        out.append("Headwind also removed: the activities' streams (GPS, heart rate, power and the rest, point by point).")
+    out += ['', f'The copy contains: {LEFT}' + ('.' if no_gps or no_streams else ', and the GPS tracks, without the parts in your privacy zones.'), '',
+            'It is a Headwind backup with no photos: To load it into a test server, use Settings -> Backup and export -> Restore.']
     return '\n'.join(out) + '\n'
 
 

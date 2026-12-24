@@ -59,9 +59,9 @@ def _parse(data, filename, sport):
         else:
             act = parse_gpx(data, stopped_speed=0.2, smooth_gain=True)
     except Exception as e:
-        raise ValueError(f'that is not a readable recording ({type(e).__name__})')
+        raise ValueError(f'Headwind cannot read that recording ({type(e).__name__})')
     if not act or not act.get('startDateLocal'):
-        raise ValueError('could not read a timed track from that file')
+        raise ValueError('Headwind could not find a track with times in that file')
     if is_ride(sport):
         from routes.import_rides import _start_parts
         start = _start_parts(act)

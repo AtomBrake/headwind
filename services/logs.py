@@ -349,7 +349,7 @@ def failed(what):
     """What to show the browser when something failed: `what`, and the id its details were logged under. Never the exception's own text,
     which can carry file paths and internals: the caller logs that (log.exception) before it answers with this."""
     log_id = current_id()
-    return f'{what}. The error has been logged as {log_id}: quote that if you report it.' if log_id else f'{what}. The details are in the log.'
+    return f'{what}. The reference of this error in the log is {log_id}. If you report the error, include it.' if log_id else f'{what}. The details are in the log.'
 
 
 def keep_id(gen):
@@ -420,7 +420,7 @@ def init_app(app):
                                                      request.endpoint)
         if app.debug:                               # HEADWIND_DEBUG=1: the interactive debugger as before
             raise e
-        msg = failed('Something went wrong')
+        msg = failed('There was an error')
         if request.path.startswith(_API_PREFIXES) or request.is_json or 'application/json' in (request.headers.get('Accept') or ''):
             return jsonify(error=msg, request_id=log_id), 500
         try:

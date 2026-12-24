@@ -174,13 +174,14 @@ def what_changes(old, new):
     """What changing an activity saved as `old` to `new` does besides the name of its sport, in a few words for the review list."""
     from services.sports import is_ride, label
     if is_ride(old) and not is_ride(new):
-        return f'Changed to {label(new)}, it would leave your rides and their totals, and lose its bike and its ride segment times.'
+        return (f'If you change it to {label(new)}, your rides and their totals do not include it, and it loses its bike and its ride segment '
+                'times.')
     if is_ride(old):
-        return (f'Changed to {label(new)}, it would stay a ride; a bike it was given by default would become your default bike for '
+        return (f'If you change it to {label(new)}, it is still a ride. If Headwind gave it a default bike, it gets your default bike for '
                 f'{label(new).lower()}s, if you have one (Gear page).')
     if is_ride(new):
-        return f'Changed to {label(new)}, it would join your rides and their totals, and get your default bike, if you have one.'
-    return f'Changed to {label(new)}, it would count as {label(new)} in your totals and filters instead of {label(old)}.'
+        return f'If you change it to {label(new)}, your rides and their totals include it, and it gets your default bike, if you have one.'
+    return f'If you change it to {label(new)}, your totals and filters count it as {label(new)}, and not as {label(old)}.'
 
 
 def _made_up_sql():

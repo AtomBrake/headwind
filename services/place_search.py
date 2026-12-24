@@ -72,12 +72,12 @@ def clean(value):
     """A typed Nominatim address as it's saved: an http(s) address with no trailing slash. Raises ValueError with the reason."""
     url = (value or '').strip().rstrip('/')
     if any(c.isspace() for c in url):
-        raise ValueError('an address has no spaces in it')
+        raise ValueError('an address cannot contain spaces')
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname:
-        raise ValueError('give the whole address, starting https:// (for example https://nominatim.example.com)')
+        raise ValueError('enter the full address, which starts with https:// (for example https://nominatim.example.com)')
     if parts.query or parts.fragment:
-        raise ValueError('give the address on its own, without anything after a ? or #')
+        raise ValueError('enter only the address, without a ? or # and the text after it')
     return url
 
 
@@ -126,7 +126,7 @@ def lookup(text):
         return []
     b = base()
     if not b:
-        raise Unavailable('Looking up place names is off' + (' in the demo' if describe()['demo'] else ' (Settings → Maps and climbs)') + '.')
+        raise Unavailable('The search for place names is off' + (' in the demo' if describe()['demo'] else ' (Settings → Maps and climbs)') + '.')
     key = (b, q.lower())
     now = time.time()
     with _lock:
@@ -144,7 +144,7 @@ def lookup(text):
         r.raise_for_status()
         found = r.json()
     except (requests.RequestException, ValueError) as e:
-        raise Unavailable(f'The place search didn’t answer ({_why(e)}). Try coordinates, or a segment or route by name.') from None
+        raise Unavailable(f'The place search did not reply ({_why(e)}). Enter coordinates, or the name of a segment or route.') from None
     places = []
     for f in found if isinstance(found, list) else []:
         try:
@@ -167,9 +167,9 @@ def lookup(text):
 
 def _why(e):
     if isinstance(e, requests.Timeout):
-        return 'it took too long'
+        return 'the reply took too long'
     if isinstance(e, requests.HTTPError) and e.response is not None:
-        return f'it said {e.response.status_code}'
+        return f'it returned the status {e.response.status_code}'
     if isinstance(e, ValueError):
-        return 'its answer wasn’t a list of places'
-    return 'it couldn’t be reached'
+        return 'its reply was not a list of places'
+    return 'Headwind could not connect to it'

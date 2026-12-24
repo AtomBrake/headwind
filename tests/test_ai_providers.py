@@ -185,7 +185,7 @@ def test_connection_errors_are_retried_and_then_name_the_host(post):
     fake = post(requests.ConnectionError('refused'), openai_reply('back'))
     assert ai.make_chat('ollama')([{'role': 'user', 'content': 'x'}]) == 'back'
     fake = post(requests.ConnectionError('refused'))
-    with pytest.raises(ai.AIError, match="Couldn't reach Ollama at localhost:11434"):
+    with pytest.raises(ai.AIError, match='Headwind could not connect to Ollama at localhost:11434'):
         ai.make_chat('ollama')([{'role': 'user', 'content': 'x'}])
     assert len(fake.calls) == 3
 

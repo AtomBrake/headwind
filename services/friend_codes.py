@@ -35,7 +35,7 @@ RETRY_S = 24 * 3600                 # seconds after its use the same Headwind ca
 PATH = '/api/friend-code'
 _CLAIM = re.compile(r'^[A-Za-z0-9_-]{32,128}$')
 
-REFUSED = "That code doesn't work: it's wrong, has been used, or has run out. Codes work once, for 15 minutes. Ask for a new one."
+REFUSED = 'That code does not work. It is wrong, already used, or expired. A code works one time, for 15 minutes. Ask for a new code.'
 NEVER_USED = 'lastUsedAt IS NULL AND revokedAt IS NULL AND inviteHash IS NOT NULL'      # a code that can be replaced: nothing has been read with it
 
 
@@ -148,20 +148,21 @@ def ask(url, invite, check=False):
         except Exception:
             log.warning('Friends: %s did not answer about a code', url, exc_info=True)
             if last:
-                return None, (f"Their Headwind at {url} didn't answer. Try the same code again: if it was used just now, it still works "
-                              'from this Headwind.')
+                return None, (f'Their Headwind at {url} did not reply. Try the same code again. If the code was used now, it still works from '
+                              'this Headwind.')
     if status == 200:
         token, riders = answer.get('token'), answer.get('riders')
         if isinstance(riders, list) and (check or (isinstance(token, str) and token.startswith(feed_tokens.PREFIX))):
             answer['riders'] = [r for r in riders if isinstance(r, dict) and isinstance(r.get('name'), str)]
             return answer, None
-        return None, "That address answered, but not like a Headwind. Ask for a new code."
+        return None, 'That address replied, but it is not a Headwind. Ask for a new code.'
     if answer.get('feature_off'):
-        return None, 'Friends is switched off on their Headwind.'
+        return None, 'Friends is set to off on their Headwind.'
     if status == 403:
         return None, REFUSED
     if status == 429:
-        return None, "Their Headwind has had too many tries. Wait a minute, then try the same code again."
+        return None, 'Their Headwind got too many tries. Wait a minute, then try the same code again.'
     if status == 404:
-        return None, "The Headwind at that address doesn't take one-time codes: it's an older version. Ask them to update it, then for a new code."
-    return None, f'Their Headwind answered with an error (HTTP {status}). Try the same code again later.'
+        return None, ('The Headwind at that address is an older version, and cannot use one-time codes. Ask your friend to update it, and then '
+                      'to give you a new code.')
+    return None, f'Their Headwind replied with an error (HTTP {status}). Try the same code again later.'

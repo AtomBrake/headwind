@@ -75,7 +75,7 @@ def test_services_refuse_with_a_clear_message(app, side):
         assert gear.save_photo(db, bike, _png(30), path)
         with pytest.raises(ValueError, match='too large'):
             gear.save_photo(db, bike, _png(side), path)
-        with pytest.raises(ValueError, match='not look like a picture'):
+        with pytest.raises(ValueError, match='not a picture'):
             gear.save_photo(db, bike, b'not an image', path)
 
 
@@ -84,7 +84,7 @@ def test_activity_photo_upload(client):
                     content_type='multipart/form-data', follow_redirects=True)
     assert r.status_code == 200
     page = r.get_data(as_text=True)
-    assert 'big.png: that picture is too large (over 50 megapixels)' in page and 'Added 1 photo' in page
+    assert 'big.png: that picture is too large. The maximum is 50 megapixels' in page and 'Added 1 photo' in page
 
 
 def test_bike_photo_upload(client, app):

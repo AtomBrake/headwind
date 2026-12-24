@@ -79,7 +79,7 @@ def _checked(db, rider_id, name, email, contact_id=None):
     """(name, email) as kept, or raise ValueError with why not, fit to show."""
     name = ' '.join(str(name or '').split())[:MAX_NAME]
     if not name:
-        raise ValueError('Give the contact a name: it says who the link went to.')
+        raise ValueError('Enter a name for the contact. The name shows who got the link.')
     address = mail.clean_address(str(email or ''))
     if not address:
         raise ValueError(f'"{str(email or "").strip()[:80]}" is not an email address.')
@@ -94,7 +94,7 @@ def add(db, rider_id, name, email, live_links=True, safety_alerts=False, now=Non
     """Add a contact. Returns it as listing() gives it. Raises ValueError with why not, fit to show. Commits."""
     name, email = _checked(db, rider_id, name, email)
     if db.execute('SELECT COUNT(*) FROM Contact WHERE riderId=?', [rider_id]).fetchone()[0] >= MAX_CONTACTS:
-        raise ValueError(f'You have {MAX_CONTACTS} contacts already: remove one first.')
+        raise ValueError(f'You have {MAX_CONTACTS} contacts. This is the maximum. Remove one first.')
     cid = db.execute('INSERT INTO Contact (riderId, name, email, liveLinks, safetyAlerts, createdAt) VALUES (?,?,?,?,?,?)',
                      [rider_id, name, email, 1 if live_links else 0, 1 if safety_alerts else 0,
                       time.time() if now is None else now]).lastrowid

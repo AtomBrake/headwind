@@ -148,7 +148,8 @@ def test_people_waiting(client, app, statements):  # noqa: F811
     _people(app)
     assert _bar(client) == ['link', 'suggestion', 'invitation']
     text = _text(client)
-    assert 'Carol asks to link with you. From Mine. Answer' in text and 'Sam suggests a change to Mine. It changes nothing unless you accept it. See it' in text
+    assert 'Carol asks to link with you. From Mine. Answer' in text and ('Sam suggests a change to Mine. Nothing changes if you do not accept '
+                                                                         'it. See it') in text
     assert 'Sam invites you to S&lt;b&gt;x. Answer' in text
     statements.clear()
     assert _bar(client) == ['link', 'suggestion', 'invitation']                    # from the frame's one statement
@@ -195,7 +196,7 @@ def test_gear_to_match(client, app, statements):  # noqa: F811
     assert _bar(client) == ['strava_gear', 'garmin_gear']
     assert not [s for s in statements if ('StravaBike' in s or 'GarminGearItem' in s) and 'AS startupUnseen' not in s]
     text = _text(client)
-    assert '1 bike from your Strava export to match. Its rides get a bike once you say which of yours it is. Match it' in text
+    assert 'Select which of your bikes it is, and its rides get that bike. Match it' in text
     assert '2 pieces of gear from Garmin Connect to match.' in text
     with app.test_request_context():
         assert (strava_gear.pending(database.get_db(), 1), garmin_gear.pending(database.get_db(), 1)) == (1, 2)
@@ -211,7 +212,7 @@ def test_the_strava_export_to_import_again(client, app, monkeypatch):  # noqa: F
     from services import strava_export
     _sql(app, "INSERT INTO StravaExportRead (riderId, readAt, advised, dismissed) VALUES (1, '2026-01-01', -1, -1)")
     assert _bar(client) == ['import_again']
-    assert 'Your Strava export is worth importing again.' in _text(client) and '#advice-1"' in client.get('/settings/').get_data(as_text=True)
+    assert 'Import your Strava export again to get more data.' in _text(client) and '#advice-1"' in client.get('/settings/').get_data(as_text=True)
     assert _bar(client, '/import') == []                                           # its card is there
     _not_now(client, 'import_again', len(strava_export.REIMPORT_ADVISED) + 1)      # what the button sends
     assert _bar(client) == [] and _list(client) == [('import_again', True)]

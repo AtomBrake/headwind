@@ -70,7 +70,7 @@ def _num(v, name):
     except (TypeError, ValueError):
         raise ValueError(f'{name} must be a number')
     if x < 0:
-        raise ValueError(f'{name} is out of range')
+        raise ValueError(f'{name} is not in the permitted range')
     return x
 
 
@@ -80,13 +80,13 @@ def _date(v):
     try:
         return date.fromisoformat(str(v)[:10]).isoformat()
     except ValueError:
-        raise ValueError('that is not a valid date')
+        raise ValueError('that date is not valid')
 
 
 def _req_name(v):
     v = _clean(v)
     if not v:
-        raise ValueError('give it a name')
+        raise ValueError('enter a name')
     return v
 
 
@@ -104,7 +104,7 @@ def create(db, rider_id, name, kind='shoes', brand=None, model=None, bought_on=N
     """A new item. replace_m None gives shoes the usual 700 km; 0 means never. sports_: the sports it becomes the default for. Returns its id."""
     name = _clean(name)
     if not name:
-        raise ValueError('give it a name')
+        raise ValueError('enter a name')
     kind = kind if kind in dict(KINDS) else 'other'
     replace = REPLACE_DEFAULT_M.get(kind) if replace_m is None else (_num(replace_m, 'replace at') or None)
     kid = db.execute('INSERT INTO Kit (riderId, kind, name, brand, model, boughtOn, startMeters, replaceAtM, notes) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -249,7 +249,7 @@ def _check(db, act_ids, kit_id):
     if kit_id is not None:
         k = get(db, kit_id)
         if not k or any(r['riderId'] != k['riderId'] for r in rows):
-            raise ValueError('that kit belongs to a different athlete')
+            raise ValueError('that kit is the kit of a different athlete')
     if any(sports.is_ride(r['sportType']) for r in rows):
         raise ValueError('a ride has a bike, not kit')
     return [r['id'] for r in rows]
@@ -259,7 +259,7 @@ def set_activity_kit(db, act_id, kit_id, by_hand=True):
     """Set (or clear, with None) the kit on one activity. by_hand as gear.set_ride_bike's. Does not commit."""
     ids = _check(db, [act_id], kit_id)
     if not ids:
-        raise ValueError('activity not found')
+        raise ValueError('Headwind could not find that activity')
     db.execute('UPDATE Activity SET kitId=? WHERE id=?', [kit_id, act_id])
     if by_hand:
         from services.gear import BY_HAND
@@ -342,7 +342,7 @@ def assign(db, rider_id, kit_id, sports_, date_from=None, date_to=None, only_una
         raise ValueError('that kit is not available')
     keys = {sport_key(s) for s in sports_ or []} - {''}
     if not keys:
-        raise ValueError('pick at least one sport')
+        raise ValueError('select at least one sport')
     sel, args = _selection_sql(None, date_from, date_to)
     rows = db.execute(f'SELECT a.id, a.sportType, a.kitId FROM Activity a WHERE a.riderId=? AND {sel} AND NOT {sports.RIDE_SQL.replace("sportType", "a.sportType")}',
                       [rider_id] + args).fetchall()

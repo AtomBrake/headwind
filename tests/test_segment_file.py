@@ -250,21 +250,21 @@ def test_only_the_new_ones_are_matched_with_progress(client):
 # ── Bad files ────────────────────────────────────────────────────
 
 @pytest.mark.parametrize('data, why', [
-    (b'', 'isn’t a Headwind segment file'),
-    (b'\x89PNG\r\n\x1a\n\xff\xfe', 'isn’t a Headwind segment file'),
-    (b'<gpx></gpx>', 'isn’t a Headwind segment file'),
-    (json.dumps(doc(entry())).encode()[:-40], 'part of it is missing'),
-    (b'[' * 200_000, 'isn’t a Headwind segment file'),
-    (b'9' * 5000, 'isn’t a Headwind segment file'),
-    ([entry()], 'isn’t a Headwind segment file'),
-    ({'segments': [entry()]}, 'isn’t a Headwind segment file'),
-    (doc(entry(), format='other'), 'isn’t a Headwind segment file'),
+    (b'', 'is not a Headwind segment file'),
+    (b'\x89PNG\r\n\x1a\n\xff\xfe', 'is not a Headwind segment file'),
+    (b'<gpx></gpx>', 'is not a Headwind segment file'),
+    (json.dumps(doc(entry())).encode()[:-40], 'a part of it is missing'),
+    (b'[' * 200_000, 'is not a Headwind segment file'),
+    (b'9' * 5000, 'is not a Headwind segment file'),
+    ([entry()], 'is not a Headwind segment file'),
+    ({'segments': [entry()]}, 'is not a Headwind segment file'),
+    (doc(entry(), format='other'), 'is not a Headwind segment file'),
     (doc(entry(), version=2), 'from a newer Headwind'),
-    (doc(entry(), version=0), 'doesn’t know'),
-    (doc(entry(), version=None), 'doesn’t know'),
-    (doc(entry(), version='1'), 'doesn’t know'),
-    (doc(entry(), version=True), 'doesn’t know'),
-    (doc(entry(), version=1.0), 'doesn’t know'),
+    (doc(entry(), version=0), 'does not know the version'),
+    (doc(entry(), version=None), 'does not know the version'),
+    (doc(entry(), version='1'), 'does not know the version'),
+    (doc(entry(), version=True), 'does not know the version'),
+    (doc(entry(), version=1.0), 'does not know the version'),
     (doc(), 'no segments in that file'),
     (doc(segments={'a': 1}), 'no segments in that file'),
 ])
@@ -277,7 +277,7 @@ def test_a_file_that_isnt_one_is_refused_whole(client, data, why):
 def test_too_big_or_too_many_is_refused(client, monkeypatch):
     monkeypatch.setattr(segment_file, 'MAX_SEGMENTS', 2)
     r = send(client, doc(entry(), entry(x=3000), entry(x=6000)))
-    assert r.status_code == 400 and '3 segments. 2 is the most' in said(r)
+    assert r.status_code == 400 and '3 segments. The maximum for one file is 2' in said(r)
     monkeypatch.setattr(segment_file, 'MAX_BYTES', 500)
     r = send(client, doc(entry()))
     assert r.status_code == 400 and 'too large' in said(r)
@@ -288,28 +288,28 @@ def test_too_big_or_too_many_is_refused(client, monkeypatch):
 
 HUGE = 10 ** 400        # JSON has no largest number, and float() raises OverflowError on this one
 BAD = [
-    (None, 'it isn’t a segment'),
-    ('Hill', 'it isn’t a segment'),
-    (entry(family='horse'), 'of a kind'),
-    (entry(family=['ride']), 'of a kind'),
-    ({k: v for k, v in entry().items() if k != 'family'}, 'of a kind'),
-    (entry(startLat=91), 'isn’t a place'),
-    (entry(startLat=HUGE), 'isn’t a place'),
-    (entry(endLng=float('nan')), 'isn’t a place'),
-    (entry(endLat=None), 'isn’t a place'),
-    (entry(polyline='x'), 'line is broken'),
-    (entry(polyline='[' * 200_000), 'line is broken'),
-    (entry(polyline=[]), 'line is broken'),
-    (entry(polyline=[[51.5, -0.12], [51.5, HUGE]]), 'line is broken'),
-    (entry(polyline=[[51.5, -0.12], {'lat': 51.6}]), 'line is broken'),
+    (None, 'it is not a segment'),
+    ('Hill', 'it is not a segment'),
+    (entry(family='horse'), 'does not know its type'),
+    (entry(family=['ride']), 'does not know its type'),
+    ({k: v for k, v in entry().items() if k != 'family'}, 'does not know its type'),
+    (entry(startLat=91), 'is not on the map'),
+    (entry(startLat=HUGE), 'is not on the map'),
+    (entry(endLng=float('nan')), 'is not on the map'),
+    (entry(endLat=None), 'is not on the map'),
+    (entry(polyline='x'), 'line is damaged'),
+    (entry(polyline='[' * 200_000), 'line is damaged'),
+    (entry(polyline=[]), 'line is damaged'),
+    (entry(polyline=[[51.5, -0.12], [51.5, HUGE]]), 'line is damaged'),
+    (entry(polyline=[[51.5, -0.12], {'lat': 51.6}]), 'line is damaged'),
     (entry(polyline=line_shape(x=2000)), 'from its start to its finish'),
     (entry(polyline=line_shape()[::-1]), 'from its start to its finish'),
     (entry(distanceM=5), 'no length'),
     (entry(distanceM=-1200), 'no length'),
     (entry(distanceM=float('inf'), polyline=None), 'no length'),
-    (entry(distanceM=100), 'isn’t its line’s'),
-    (entry(distanceM=50_000), 'isn’t its line’s'),
-    (entry(distanceM=100, polyline=None), 'isn’t its line’s'),
+    (entry(distanceM=100), 'different from the length of its line'),
+    (entry(distanceM=50_000), 'different from the length of its line'),
+    (entry(distanceM=100, polyline=None), 'different from the length of its line'),
 ]
 
 
@@ -346,7 +346,7 @@ def test_many_lines_between_the_same_places_stop_at_a_limit(client, monkeypatch)
     for s in lines:
         s['distanceM'] = sum(segments._haversine(*a, *b) for a, b in zip(s['polyline'], s['polyline'][1:]))
     r = send(client, doc(*lines, entry('Elsewhere', x=3000)))
-    assert said(r) == '4 added, 0 already here, 2 rejected' and 'too many segments go from' in r.get_data(as_text=True)
+    assert said(r) == '4 added, 0 already here, 2 rejected' and 'there are already too many segments from' in r.get_data(as_text=True)
     assert said(send(client, doc(*lines[:3]))) == '0 added, 3 already here, 0 rejected'
 
 
@@ -357,7 +357,7 @@ def test_what_there_was_no_time_to_compare_comes_in_another_time(client, monkeyp
     data['segments'].append(entry('Late', x=3000))
     monkeypatch.setattr(segment_file, 'COMPARE_S', -1)
     r = send(client, data)
-    assert said(r) == '0 added, 1 already here, 1 rejected' and 'import the file again' in r.get_data(as_text=True)
+    assert said(r) == '0 added, 1 already here, 1 rejected' and 'Import the file again' in r.get_data(as_text=True)
     monkeypatch.setattr(segment_file, 'COMPARE_S', 15)
     assert said(send(client, data)) == '1 added, 1 already here, 0 rejected'
 

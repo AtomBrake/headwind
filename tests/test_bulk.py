@@ -187,17 +187,17 @@ def test_its_right_keeps_those_that_look_wrong_of_any_sport(client):
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE flagReason IS NOT NULL")[0][0] == 0
     assert q(client, "SELECT COUNT(*) FROM Activity WHERE flagDismissed=1")[0][0] == 3
     assert q(client, "SELECT COUNT(*) FROM ActivityCheck WHERE kind='looks_wrong' AND status='kept'")[0][0] == 3
-    assert flashes(client) == ["It's right: 3 activities. 1 was left as it was: the answer doesn't fit it, or it was answered already."]
+    assert flashes(client) == ["It's right: 3 activities. 1 did not change, because the answer does not apply to it, or it already had an answer."]
 
 
 def test_the_fixes_go_on_those_they_fit_and_count_the_rest(client):
     flag_some(client)
     many(client, 'looks_wrong', 'elapsed', ['run1', 'r4', 'wk2'])
     assert tuple(q(client, "SELECT movingTime, flagReason FROM Activity WHERE id='run1'")[0]) == (4200, None)
-    assert flashes(client) == ["Use the elapsed time: 1 activity. 2 were left as they were: the answer doesn't fit them, or they were "
-                               "answered already."]
+    assert flashes(client) == ["Use the elapsed time: 1 activity. 2 did not change, because the answer does not apply to them, or they "
+                               "already had an answer."]
     many(client, 'looks_wrong', 'strava_climb', ['r4'])
-    assert flashes(client) == ["Use Strava's climb: 0 activities. 1 was left as it was: the answer doesn't fit it, or it was answered already."]
+    assert flashes(client) == ["Use Strava's climb: 0 activities. 1 did not change, because the answer does not apply to it, or it already had an answer."]
     assert many(client, 'looks_wrong', 'delete', ['r4']).status_code == 404         # not given to many: the bar has Delete
     assert many(client, 'looks_wrong', 'set_start', ['r4']).status_code == 404      # nor one that needs a date for each
 

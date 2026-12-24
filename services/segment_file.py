@@ -56,25 +56,25 @@ def clean_name(name):
 def check(obj):
     """One segment of a file, checked: the segment_sources.FIELDS (its line as JSON text), as a row has them. Raises BadSegment."""
     if not isinstance(obj, dict):
-        raise BadSegment('it isn’t a segment')
+        raise BadSegment('it is not a segment')
     if obj.get('family') not in SEGMENT_FAMILIES:       # never guessed: a kind a newer Headwind has mustn't become a ride segment
-        raise BadSegment('it’s of a kind this Headwind doesn’t know')
+        raise BadSegment('this Headwind does not know its type')
     line = obj.get('polyline')
     if line is not None and not (isinstance(line, list) and clean_polyline(line)):
-        raise BadSegment('its line is broken')
+        raise BadSegment('its line is damaged')
     s = segment_sources.clean_line({**{k: obj.get(k) for k in KEYS}, 'name': clean_name(obj.get('name')), 'id': 0})
     if not s:
-        raise BadSegment('its start or finish isn’t a place on the map')
+        raise BadSegment('its start or finish is not on the map')
     ends = (s['startLat'], s['startLng']), (s['endLat'], s['endLng'])
     shape = json.loads(s['polyline']) if s['polyline'] else None
     along = _path_length_m(shape) if shape else _haversine(*ends[0], *ends[1])
     dist = s['distanceM'] or (along if shape else 0)
     if not MIN_SEGMENT_M <= dist <= MAX_LENGTH_M:
-        raise BadSegment('it has no length, or one that can’t be right')
+        raise BadSegment('it has no length, or a length that is not possible')
     if shape and (_haversine(*shape[0], *ends[0]) > ENDS_M or _haversine(*shape[-1], *ends[1]) > ENDS_M):
-        raise BadSegment('its line doesn’t go from its start to its finish')
+        raise BadSegment('its line does not go from its start to its finish')
     if dist < LENGTH_RATIO[0] * along or (shape and dist > LENGTH_RATIO[1] * along):
-        raise BadSegment('its length isn’t its line’s')
+        raise BadSegment('its length is different from the length of its line')
     gain = s['elevationGainM']
     return {**{k: s[k] for k in segment_sources.FIELDS}, 'distanceM': dist, 'elevationGainM': gain if gain is not None and 0 <= gain <= dist else None}
 
@@ -110,12 +110,12 @@ def chosen(segs, family=None, private=False, zones=False):
 def dump(segs):
     """The file, as bytes, for some of mine(). Raises BadFile when an import would refuse it: none, or too many."""
     if not segs:
-        raise BadFile('There are no segments to export with those choices.')
+        raise BadFile('There are no segments to export for that selection.')
     lines = ',\n'.join(json.dumps(s['entry'], ensure_ascii=False, separators=(',', ':'), allow_nan=False) for s in segs)
     data = f'{{"format":"{FORMAT}","version":{VERSION},"segments":[\n{lines}\n]}}\n'.encode('utf-8')
     if len(segs) > MAX_SEGMENTS or len(data) > MAX_BYTES:
-        raise BadFile(f'That’s too many for one file, which holds up to {MAX_SEGMENTS:,} segments and {MAX_BYTES // 1024 ** 2} MB. '
-                      'Export one kind at a time.')
+        raise BadFile(f'That is too many for one file. The maximum is {MAX_SEGMENTS:,} segments and {MAX_BYTES // 1024 ** 2} MB. Export one type '
+                      'at a time.')
     return data
 
 
@@ -145,23 +145,23 @@ def _crowded(db, s):
 def load(data):
     """The segments in a file (bytes), each still to be checked. Raises BadFile."""
     if len(data) > MAX_BYTES:
-        raise BadFile(f'That file is too large: a segment file is {MAX_BYTES // 1024 ** 2} MB at most.')
+        raise BadFile(f'That file is too large. The maximum for a segment file is {MAX_BYTES // 1024 ** 2} MB.')
     try:
         doc = json.loads(data.decode('utf-8-sig'))
     except (ValueError, RecursionError):                # not text, not JSON, cut short, or nested without end
-        raise BadFile('That isn’t a Headwind segment file, or part of it is missing.') from None
+        raise BadFile('That is not a Headwind segment file, or a part of it is missing.') from None
     if not isinstance(doc, dict) or doc.get('format') != FORMAT:
-        raise BadFile('That isn’t a Headwind segment file.')
+        raise BadFile('That is not a Headwind segment file.')
     version = doc.get('version')
     if type(version) is not int or version != VERSION:
         newer = type(version) is int and version > VERSION
         raise BadFile('That file is from a newer Headwind than this one. Update this one, then import it.' if newer
-                      else 'That file is of a version this Headwind doesn’t know.')
+                      else 'This Headwind does not know the version of that file.')
     segs = doc.get('segments')
     if not isinstance(segs, list) or not segs:
         raise BadFile('There are no segments in that file.')
     if len(segs) > MAX_SEGMENTS:
-        raise BadFile(f'That file has {len(segs):,} segments. {MAX_SEGMENTS:,} is the most for one file.')
+        raise BadFile(f'That file has {len(segs):,} segments. The maximum for one file is {MAX_SEGMENTS:,}.')
     return segs
 
 
@@ -185,7 +185,8 @@ def add(db, data):
         for n, s in good:
             sid = exact.get(_exact(s))
             if sid is None and time.monotonic() > until:
-                rejected.append({'n': n, 'name': s['name'], 'why': 'there wasn’t time to compare it with the ones here: import the file again for it'})
+                rejected.append({'n': n, 'name': s['name'], 'why': ('there was not enough time to compare it with the segments here. Import the '
+                                                                    'file again to add it')})
                 continue
             if sid is None:
                 sid = segment_sources.find_same(db, s)
@@ -194,7 +195,7 @@ def add(db, data):
                 existing.append({'id': sid, 'name': s['name'], 'family': s['family'], 'here': here['name'], 'friend': not segment_sources.ours(here)})
                 continue
             if _crowded(db, s):
-                rejected.append({'n': n, 'name': s['name'], 'why': 'too many segments go from its start to its finish already'})
+                rejected.append({'n': n, 'name': s['name'], 'why': 'there are already too many segments from its start to its finish'})
                 continue
             sid = segment_sources.add_ours(db, s, private)
             if s['polyline']:

@@ -104,7 +104,7 @@ def test_saving_a_map_key_tests_it_and_says_it_works(client, provider):
 def test_a_refused_map_key_is_not_saved_over_one_that_works(client, provider, status):
     provider.update(status=status, type='text/xml')
     html = _save(client, osMapsKey='the-secret')
-    assert 'Not saved. OS Maps refused the key' in html and 'not the Project API Secret' in html
+    assert 'Not saved. OS Maps did not accept the key' in html and 'not the Project API Secret' in html
     assert _keys(client)['os'] == ''
     provider.update(status=200, type='image/png')
     _save(client, osMapsKey='good')
@@ -116,11 +116,11 @@ def test_a_refused_map_key_is_not_saved_over_one_that_works(client, provider, st
 def test_a_map_key_that_cannot_be_tested_is_saved_and_says_so(client, provider, caplog):
     provider['raises'] = map_tiles.requests.ConnectionError('https://api.os.uk/?key=os-456')
     html = _save(client, osMapsKey='os-456')
-    assert 'could not be reached' in html and 'key works' not in html
+    assert 'could not connect to' in html and 'key works' not in html
     assert 'os-456' not in html.split('id="mapKeys"')[0] and 'os-456' not in caplog.text
     assert _keys(client)['os'] == 'os-456'
     provider.update(raises=None, status=503)
-    assert 'answered with an error (503)' in _save(client, osMapsKey='os-789')
+    assert 'replied with an error (503)' in _save(client, osMapsKey='os-789')
     assert _keys(client)['os'] == 'os-789'
 
 

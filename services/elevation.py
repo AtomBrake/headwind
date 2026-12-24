@@ -108,7 +108,7 @@ def _reserve_request(db):
                                 WHERE requests < ?''', [day, MAX_DAILY_REQUESTS]).rowcount
         if not changed:
             db.rollback()
-            raise ElevationQuotaExceeded('Daily terrain lookup budget reached; try again tomorrow')
+            raise ElevationQuotaExceeded('Headwind reached its daily limit for terrain requests. Try again tomorrow')
         db.commit()
     except Exception:
         if db.in_transaction:
@@ -436,7 +436,7 @@ def _terrain_report(streams, hider, db=None, keep_stretches=None):
         raise NotComparable('There is no terrain data for this track')
     coverage = len(known) / len(visible)
     if coverage < MIN_TERRAIN_COVERAGE:
-        raise NotComparable(f'Terrain data covers only {round(coverage * 100)}% of the track; at least 80% is needed')
+        raise NotComparable(f'The terrain data covers only {round(coverage * 100)}% of the track. The minimum is 80%')
 
     ground = [_interpolate(d, known) for d in distances]
     recorded_raw = (streams.get('altitude') or {}).get('data') or []
@@ -606,7 +606,7 @@ def _record_failure(db, activity_id, status, error):
     db.commit()
 
 
-IN_ZONES = 'The whole track is inside your privacy zones'      # NotComparable for Open-Meteo; checked again with the squares here
+IN_ZONES = 'All of the track is in your privacy zones'      # NotComparable for Open-Meteo; checked again with the squares here
 
 # A check whose result left out points in the privacy zones (Open-Meteo's, which drew the ground straight across them): made again from
 # the squares here. Those from before zone_sample_count was kept count the points with no terrain instead, the sea's too, so such a check
@@ -715,7 +715,7 @@ def _opted_in(db):
 
 
 DOWNLOADS_EACH = 3                      # times one run may download the same square (deleted for room, then needed again) before giving up on it
-TOO_MANY_SQUARES = 'There was not enough free space on the disk for all the terrain squares this activity crosses at once'
+TOO_MANY_SQUARES = 'The disk does not have enough free space for all the terrain squares of this activity'
 
 
 def _backfill_by_square(db, rider_id, on_each=None, new_days=None):
@@ -868,10 +868,10 @@ def for_activity(db, activity_id, rider_id):
 
 REASON_TEXT = {                                # why a climb was flagged, as the To check card and the phone apps say it (finding)
     'missing_recorded_altitude': 'it recorded no heights',
-    'recorded_altitude_flat': 'its heights barely change',
+    'recorded_altitude_flat': 'its heights almost do not change',
     'recorded_altitude_all_zero': 'its heights are all zero',
-    'large_climb_difference': "its climb is far from the ground's",
-    'large_descent_difference': "its descent is far from the ground's",
+    'large_climb_difference': 'its climb is very different from the climb of the ground',
+    'large_descent_difference': 'its descent is very different from the descent of the ground',
     'recording_left_the_ground': 'the recording leaves the ground',
 }
 
@@ -897,22 +897,24 @@ def finding(db, activity_id, rider_id):
     if waiting:
         reasons = [REASON_TEXT.get(r, r) for r in result.get('reasons') or []]
         title = 'This climb looks wrong'
-        text = (f"Flagged because {' and '.join(reasons)}. " if reasons else '') + 'Nothing changes until you choose.'
+        text = (f"Headwind asks because {' and '.join(reasons)}. " if reasons else '') + 'Nothing changes until you answer.'
         answers = []
         if stretches and result.get('patched_gain_m') is not None:
             answers.append({'id': 'stretches', 'label': f'Fix {_one_or_all(len(stretches))}',
-                            'confirm': "Use the ground's heights where the recording left it? What was recorded is kept, so you can go back to it."})
+                            'confirm': ("Use the ground's heights where the recording left it? Headwind keeps the recorded heights, and you can "
+                                        'use them again later.')})
         answers += [{'id': 'ground', 'label': "Use the ground's heights",
-                     'confirm': "Use the ground's heights for this activity? What was recorded is kept, so you can go back to it."},
+                     'confirm': ("Use the ground's heights for this activity? Headwind keeps the recorded heights, and you can use them again "
+                                 'later.')},
                     {'id': 'keep', 'label': 'Keep what was recorded', 'confirm': None}]
         if answers[0]['id'] == 'stretches' and _patch_falls_short(result):
             answers[0], answers[1] = answers[1], answers[0]         # the first is the one suggested
         recorded = result.get('recorded_gain_m')
     elif can_revert:
         title = f"Heights {'partly ' if source == 'patched' else ''}from the map"
-        text = ("Where the recording left the ground, this activity's heights are the ground's, from the map; everywhere else they're as "
-                "recorded." if source == 'patched' else
-                "This activity's heights and climb are the ground's, from the map, in place of what was recorded.")
+        text = ('Where the recording left the ground, the heights are those of the ground, from the map. In all other places, they are the '
+                'recorded heights.' if source == 'patched' else
+                'The heights and climb of this activity are those of the ground, from the map, and not the recorded heights.')
         answers = [{'id': 'revert', 'label': 'Use the recorded heights', 'confirm': None}]
         recorded = check['elevationGainRecorded']
     else:
@@ -952,17 +954,17 @@ def apply(db, activity_id, rider_id, stretches_only=False):
     streams = _streams.load(db, activity_id)
     ground = (streams.get('altitudeGround') or {}).get('data') or []
     if not ground or any(not isinstance(v, (int, float)) or not math.isfinite(v) for v in ground):
-        raise ValueError('The checked terrain profile is missing or invalid')
+        raise ValueError('The terrain profile from the check is missing or not valid')
     result = json.loads(check['result'] or '{}')
     if result.get('ground_gain_m') is None:
-        raise ValueError('The checked terrain profile has no climb estimate')
+        raise ValueError('The terrain profile from the check has no climb estimate')
     recorded = (streams.get('altitude') or {}).get('data')
     if stretches_only:
         if not result.get('stretches') or result.get('patched_gain_m') is None:
-            raise ValueError('This check found no stretches to replace')
+            raise ValueError('This check found no parts to replace')
         coords = _coordinates(streams)
         if not recorded or len(recorded) != len(ground) or len(coords) != len(ground):
-            raise ValueError('The recorded heights no longer match the checked track')
+            raise ValueError('The recorded heights do not agree with the track from the check now')
         distances = _distances([(float(p[0]), float(p[1])) for p in coords], streams)
         heights, climb, source = patch_stretches(distances, [float(v) for v in recorded], ground, result['stretches']), \
             result['patched_gain_m'], 'patched'

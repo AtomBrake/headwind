@@ -279,7 +279,7 @@ def answer(db, act_id, rider_id, kind_name, answer_id, given=None):
         from services import crop
         what = crop.later_crop(db, act_id, kind_name)
         if what:
-            raise NotWaiting(f'Undo the later change first: {what}')
+            raise NotWaiting(f'First undo the later change: {what}')
     return m.answer(db, act_id, rider_id, answer_id, given)
 
 
@@ -369,11 +369,11 @@ def undo(db, act_id, rider_id, change_id):
     module."""
     got = next((h for h in history(db, act_id) if h['id'] == change_id), None)
     if got is None:
-        raise NotWaiting('There is no such change to this activity')
+        raise NotWaiting('This activity does not have that change')
     if got['blocked_by']:
-        raise NotWaiting(f'Undo the later change first: {got["blocked_by"]}')
+        raise NotWaiting(f'First undo the later change: {got["blocked_by"]}')
     if not got['can_undo']:
-        raise NotWaiting('That change has been undone already' if got['undone'] else "That change can't be undone")
+        raise NotWaiting('That change is already undone' if got['undone'] else 'You cannot undo that change')
     m = kind(got['kind'])
     m.undo(db, act_id, rider_id, got)
     return m

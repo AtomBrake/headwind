@@ -27,7 +27,7 @@ def _ride_to_workout(db, row, sport, discard_parked=False, keep_parked=False):
     from services.workouts import estimate_calories
     parked = [] if keep_parked else [d['id'] for d in duplicates.parked_for(db, row['id'])]
     if parked and not discard_parked:
-        raise ValueError('this ride has another recording set aside under it: settle that first (open the ride and choose which recording to keep)')
+        raise ValueError('this ride has a second recording. First open the ride and select the recording to keep')
     for dup_id in parked:                                # another device's copy of the same session: not a ride either, so it goes (its id stays remembered)
         duplicates.discard(db, dup_id)
     dist, secs, gain = row['distance'] or 0, int(row['movingTime'] or 0), row['totalElevationGain'] or 0
@@ -81,14 +81,14 @@ def change_sport(db, kind, act_id, sport, discard_parked=False, keep_parked=Fals
     (gear.ebike_sport) no longer goes back once its sport is changed here. Then every check that reads the sport looks again (_checked; `by`,
     the kind of check whose answer this is, doesn't): a change the athlete chose is recorded by services/checks/sport.change, which calls this."""
     if sport not in SPORTS and not (any_sport and isinstance(sport, str) and sport.strip()):
-        raise ValueError('pick one of: ' + ', '.join(SPORTS))
+        raise ValueError('select one of: ' + ', '.join(SPORTS))
     if kind not in ('ride', 'workout', None):
         raise ValueError('kind must be ride or workout')
     row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [act_id]).fetchone()
     if row and kind is None:
         kind = 'ride' if is_ride(row['sportType']) else 'workout'
     if not row or is_ride(row['sportType']) != (kind == 'ride'):
-        raise ValueError('that ride was not found' if kind == 'ride' else 'that activity was not found')
+        raise ValueError('Headwind could not find that ride' if kind == 'ride' else 'Headwind could not find that activity')
     from services import friend_rides
     friend_rides.refuse(db, act_id)
     if (row['sportType'] or '') == sport:

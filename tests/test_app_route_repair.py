@@ -70,7 +70,7 @@ def test_zwift_with_its_route_is_kept_in_place_of_garmins_copy_with_none(db):
     assert res == {'ran': True, 'swapped': [('4000000013', 'garmin_6000000017')]}
     assert _live(db) == ['4000000013']
     kept_behind, reason = _parked(db)['garmin_6000000017']
-    assert kept_behind == '4000000013' and reason.startswith('Kept the Zwift') and reason != duplicates.CHOSEN      # not "you chose"
+    assert kept_behind == '4000000013' and reason.startswith('Kept the recording from Zwift') and reason != duplicates.CHOSEN      # not "you chose"
     row = db.execute('SELECT name, notes FROM Activity WHERE id=?', ['4000000013']).fetchone()
     assert row['notes'] == 'legs gone'                                                   # carried over by park
     assert duplicates._gps_points(db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', ['4000000013']).fetchone()) > 0

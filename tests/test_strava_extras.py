@@ -298,7 +298,7 @@ def test_adding_photos_on_the_activity_page(client):
     with client.session_transaction() as sess:
         flashes = dict(sess['_flashes'])
     assert flashes['success'] == 'Added 2 photos.'
-    assert 'notes.txt: that does not look like a picture' in flashes['error'] and 'IMG_0001.HEIC: Headwind cannot read HEIC' in flashes['error']
+    assert 'notes.txt: that file is not a picture' in flashes['error'] and 'IMG_0001.HEIC: Headwind cannot read HEIC' in flashes['error']
     with client.app_.app_context():
         rows = photos.for_activity(database.get_db(), 'w1')
         pos = [r[0] for r in database.get_db().execute("SELECT position FROM ActivityPhoto WHERE activityId='w1' ORDER BY id")]

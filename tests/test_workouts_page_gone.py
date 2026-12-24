@@ -92,7 +92,7 @@ def test_an_activity_added_by_hand_on_the_activities_page(client):
 
     r = client.post('/activities/new', data=dict(form, date='2999-01-01'))
     assert 'error=' in r.headers['Location']
-    assert 'Headwind could not add that: that is in the future' in client.get(r.headers['Location']).get_data(as_text=True)
+    assert 'Headwind could not add that: that date and time are in the future' in client.get(r.headers['Location']).get_data(as_text=True)
 
 
 def test_a_friends_list_offers_no_form_and_refuses_one(client):

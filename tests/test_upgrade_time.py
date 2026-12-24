@@ -209,7 +209,7 @@ def test_a_worker_stopped_partway_does_it_again(app, monkeypatch):
     with app.app_context():
         db = database.get_db()
         assert _state(db) == 'done' and best_times_redo.due(db) is None
-        assert 'stopped partway' in db.execute("SELECT result FROM TaskLog WHERE task='startup:best_efforts_spread'").fetchone()[0]
+        assert 'stopped and started again' in db.execute("SELECT result FROM TaskLog WHERE task='startup:best_efforts_spread'").fetchone()[0]
 
 
 def test_a_backup_made_while_it_ran_starts_it_again_when_restored(app):

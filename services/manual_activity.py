@@ -41,10 +41,10 @@ def _local_start(local_iso):
         zone = tz.name()
     local, utc = local.replace(microsecond=0), utc.replace(microsecond=0)
     if utc > datetime.now(ZoneInfo('UTC')).replace(tzinfo=None) + timedelta(days=1):
-        raise ValueError('that is in the future')
+        raise ValueError('that date and time are in the future')
     from services.dates import EARLIEST_ACTIVITY
     if local.date() < EARLIEST_ACTIVITY:
-        raise ValueError(f'that date is too far in the past: the earliest is {EARLIEST_ACTIVITY.year}')
+        raise ValueError(f'that date is too early. The earliest date is in {EARLIEST_ACTIVITY.year}')
     return local, utc, zone
 
 
@@ -58,7 +58,7 @@ def _num(v, name, lo=0, hi=None, required=False):
     except (TypeError, ValueError):
         raise ValueError(f'{name} must be a number')
     if not math.isfinite(x) or x < lo or (hi is not None and x > hi):      # JSON's NaN passes every comparison
-        raise ValueError(f'{name} is out of range')
+        raise ValueError(f'{name} is not in the permitted range')
     return x
 
 

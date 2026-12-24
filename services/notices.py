@@ -72,9 +72,9 @@ def _garmin_sync(facts):
         return None
     if s['signIn']:
         return notice('Garmin sync has stopped: sign in again.', settings_pages.path('garmin'), 'Sign in again',
-                      hint="Garmin no longer accepts the saved sign-in. What's missing comes in once you have.")
+                      hint='Garmin does not accept the saved sign-in now. After you sign in, Headwind gets the missing data.')
     return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'See why',
-                  hint='It tries again every half hour. Settings → Status and logs says what went wrong.')
+                  hint='Headwind tries again every half hour. Settings → Status and logs shows the cause.')
 
 
 def _checks_sql():
@@ -91,7 +91,7 @@ def _to_check(facts):
     for c in checks.lines(json.loads(facts['openChecks'] or '{}'), facts['ownerId']):
         text, _, rest = c['text'].partition('. ')
         out.append(notice(text.rstrip('.') + '.', url_for('dashboard.activities_page', check=c['kind']), 'Check it' if c['n'] == 1 else 'Check them',
-                          hint=f'{rest} Nothing changes until you choose.'.strip(), count=c['n'], left=c['left'], key=f"check:{c['kind']}"))
+                          hint=f'{rest} Nothing changes until you answer.'.strip(), count=c['n'], left=c['left'], key=f"check:{c['kind']}"))
     return out
 
 
@@ -126,9 +126,9 @@ def _suggestion(facts):
         return None
     if n == 1:
         return notice(f"{w['name']} suggests a change to {w['challenge']}.", url_for('challenges.index'), 'See it',
-                      hint='It changes nothing unless you accept it.')
-    return notice(f'{n} changes to your challenges are suggested.', url_for('challenges.index'), 'See them', count=n,
-                  hint=f"The newest is {w['name']}'s, to {w['challenge']}. They change nothing unless you accept them.")
+                      hint='Nothing changes if you do not accept it.')
+    return notice(f'There are {n} suggested changes to your challenges.', url_for('challenges.index'), 'See them', count=n,
+                  hint=f"The newest is {w['name']}'s, to {w['challenge']}. Nothing changes if you do not accept them.")
 
 
 def _invitation_sql():
@@ -207,7 +207,7 @@ def _strava_gear(facts):
     n = facts['stravaGear']
     if n:
         return notice(f"{n} bike{'' if n == 1 else 's'} from your Strava export to match.", url_for('gear.strava_page'), 'Match it' if n == 1 else 'Match them',
-                      count=n, hint=f"{'Its' if n == 1 else 'Their'} rides get a bike once you say which of yours {'it' if n == 1 else 'each one'} is.")
+                      count=n, hint=f"Select which of your bikes {'it' if n == 1 else 'each one'} is, and its rides get that bike.")
 
 
 def _garmin_gear_sql():
@@ -221,7 +221,7 @@ def _garmin_gear(facts):
     n = facts['garminGear']
     if n:
         return notice(f"{n} piece{'' if n == 1 else 's'} of gear from Garmin Connect to match.", url_for('gear.garmin_page'), 'Match it' if n == 1 else 'Match them',
-                      count=n, hint=f"Say which of yours {'it' if n == 1 else 'each one'} is, and its activities are put on it.")
+                      count=n, hint=f"Select which of your gear {'it' if n == 1 else 'each one'} is, and its activities get that gear.")
 
 
 @source('leftover', TODO)
@@ -230,8 +230,8 @@ def _leftover(facts):
     n = facts['leftovers']
     if n and facts['ownerId'] is not None:
         return notice(f"{n} other athlete{'' if n == 1 else 's'} still here.", url_for('riders.detail', rid=facts['ownerId'], _anchor='leftovers'),
-                      'Open Profile', count=n, hint="Each Headwind is one person's now, so they're on no page. Move them to their own Headwind, "
-                                                    'or delete them, on your profile.')
+                      'Open Profile', count=n, hint='Each Headwind is now for one person, thus no page shows them. On your profile, move them to '
+                                                    'their own Headwind, or delete them.')
 
 
 @source('import_again', TODO)
@@ -240,9 +240,9 @@ def _import_again(facts):
     Not now here goes by how many releases have advised it, not the count, which is always 1: the next one that does brings it back."""
     from services import strava_export
     if facts['reimportAdvised']:
-        return notice('Your Strava export is worth importing again.', url_for('import_rides.index', _anchor=f"advice-{facts['ownerId']}"),
+        return notice('Import your Strava export again to get more data.', url_for('import_rides.index', _anchor=f"advice-{facts['ownerId']}"),
                       'Open Import', left=len(strava_export.REIMPORT_ADVISED) + 1,
-                      hint='Headwind reads more from it than when it was last imported. The Import page says what it would add.')
+                      hint='Headwind now reads more from it than at the last import. The Import page shows what it adds.')
 
 
 @source('update', INFO)
@@ -253,12 +253,12 @@ def _update(facts):
     if not n:
         return None
     if n['channel'] == 'dev':
-        text = Markup('A newer <code>:dev</code> build is out{}.').format(f": {n['detail']}" if n['detail'] else '')
+        text = Markup('There is a newer <code>:dev</code> build{}.').format(f": {n['detail']}" if n['detail'] else '')
     else:
-        text = Markup('<strong>Headwind {}</strong> is out. You have {}.').format(n['latest'], n['current'])
+        text = Markup('<strong>Headwind {}</strong> is available. You have {}.').format(n['latest'], n['current'])
     return notice(text, n['url'], 'What changed' if n['channel'] == 'dev' else "What's new", external=True,
-                  hint=Markup('To update, run <code>docker compose pull &amp;&amp; docker compose up -d</code> where your '
-                              '<code>docker-compose.yml</code> is.'),
+                  hint=Markup('To update, run <code>docker compose pull &amp;&amp; docker compose up -d</code> in the folder with your '
+                              '<code>docker-compose.yml</code>.'),
                   put_away={'url': url_for('settings.update_dismiss'), 'label': 'Not now', 'fields': {'latest': n['latest']}})
 
 
@@ -269,7 +269,7 @@ def _startup(facts):
     n = facts['startupUnseen']
     if n and not demo.enabled():
         return notice(f"Headwind ran {n} start-up repair{'' if n == 1 else 's'} on your data after the update.", url_for('tasks.index'),
-                      'See what changed', count=n, hint='Settings → Status and logs says what each one did.')
+                      'See what changed', count=n, hint='Settings → Status and logs shows what each one did.')
 
 
 # ---------- reading them ----------

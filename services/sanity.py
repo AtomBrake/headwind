@@ -168,11 +168,11 @@ def reasons(r, system=None):
         out.append('average speed of %s is not possible swimming' % spd(avg_mps))
     if future_start(r):
         d = str(_get(r, 'startDateLocal') or _get(r, 'startDate'))[:10]
-        out.append('starts on %s, which hasn\'t happened yet: the device\'s clock was wrong' % _day(d))
+        out.append('starts on %s, which is in the future: the clock of the device was wrong' % _day(d))
     elif early_start(r):
         from services.dates import EARLIEST_ACTIVITY
         d = str(_get(r, 'startDateLocal') or _get(r, 'startDate'))[:10]
-        out.append('dated %s, before %d: the device\'s clock was wrong' % (_day(d), EARLIEST_ACTIVITY.year))
+        out.append('dated %s, before %d: the clock of the device was wrong' % (_day(d), EARLIEST_ACTIVITY.year))
     if fam and dist <= 0 and moving <= 0 and elapsed <= 0:
         out.append(NOTHING)
     elif empty(r):
@@ -295,18 +295,18 @@ def _spike(what, vals, t, d, limit, top, fam, system):
     if len(out['runs']) == 1 and abs(first['peak'] - top) > (0.5 if what == 'hr' else 0.15):    # the device's top isn't the stream's
         lead += f', of up to {fmt(first["peak"])}'
     if secs > SPIKE_MAX_S:
-        out['text'] = f'{lead}, over {_clock(secs)} in all: more than a spike, so it can\'t just be left out.'
+        out['text'] = f'{lead}, over {_clock(secs)} in total. This is more than a spike, thus Headwind cannot remove it.'
     elif what == 'speed' and real:
         who = 'any bike' if fam == 'ride' else 'anyone on foot'
-        out['text'] = (f'{lead}, and the distance counted {units.fmt_dist(counted, system)} of it: that\'s real movement, faster than {who}, '
-                       f'not a GPS spike, so it can\'t just be left out.')
+        out['text'] = (f'{lead}, and the distance counted {units.fmt_dist(counted, system)} of it. This is real movement, faster than {who}, and '
+                       'not a GPS spike. Thus Headwind cannot remove it.')
     else:
         out['fixable'] = True
         if what == 'speed':
-            moved = f'the distance moved only {round(counted)} m then' if has_d else 'the distance hardly moved then'
-            out['text'] = f"{lead}; {moved}, so it's the GPS jumping, not real speed."
+            moved = f'the distance changed only {round(counted)} m then' if has_d else 'the distance almost did not change then'
+            out['text'] = f'{lead}, but {moved}. Thus this is a GPS error, and not real speed.'
         else:
-            out['text'] = f'{lead}: a strap that lost contact, not a heart.'
+            out['text'] = f'{lead}. The strap lost contact, thus this is not your heart rate.'
     return out
 
 
@@ -341,8 +341,8 @@ def spikes(r, streams, system=None):
                              else 0.0 for i in range(1, len(t))]
         if not v:
             out.append({'kind': 'speed', 'stream': None, 'runs': [], 'fixable': False, 'top_after': None, 'peak': top,
-                        'text': f"There's no recorded speed or track to find where the {units.fmt_speed(top, system, places=0)} came from, "
-                                f"so it can't be left out."})
+                        'text': f'There is no recorded speed or track that shows where the {units.fmt_speed(top, system, places=0)} is from, '
+                                'thus Headwind cannot remove it.'})
         else:
             s = _spike('speed', v, t, d, limit, top, fam, system)
             s['stream'] = key
@@ -352,7 +352,8 @@ def spikes(r, streams, system=None):
         hr = (streams.get('heartrate') or {}).get('data') or []
         if not hr:
             out.append({'kind': 'hr', 'stream': None, 'runs': [], 'fixable': False, 'top_after': None, 'peak': hr_top,
-                        'text': f"There's no recorded heart rate to find where the {round(hr_top)} bpm came from, so it can't be left out."})
+                        'text': (f'There is no recorded heart rate that shows where the {round(hr_top)} bpm is from, thus Headwind cannot remove '
+                                 'it.')})
         else:
             tt = t if len(t) == len(hr) else list(range(len(hr)))
             s = _spike('hr', hr, tt, d if len(d) == len(hr) else [], MAX_HR, hr_top, fam, system)
@@ -371,13 +372,13 @@ def spikes(r, streams, system=None):
                 fmt = units.fmt_speed(got, system, places=0) if s['kind'] == 'speed' else '%d bpm' % round(got)
                 was = units.fmt_speed(top, system, places=0) if s['kind'] == 'speed' else '%d bpm' % round(hr_top)
                 what = 'speed' if s['kind'] == 'speed' else 'heart rate'
-                s['text'] = f"The recording's own top {what} is {fmt}: the device's {was} isn't in it."
+                s['text'] = f"The top {what} in the recording is {fmt}, but the {was} from the device is not in it."
             else:
-                s['text'] = (f"The recording has no {'speed' if s['kind'] == 'speed' else 'heart rate'} under the limit to use instead, "
-                             f"so it can't be left out.")
+                s['text'] = (f"The recording has no {'speed' if s['kind'] == 'speed' else 'heart rate'} below the limit that Headwind can use, "
+                             'thus it cannot remove the spike.')
         elif s['fixable'] and not got:
             s['fixable'] = False
-            s['text'] += ' But nothing is left once it is, so it can\'t be.'
+            s['text'] += ' But there is no data without the spike, thus Headwind cannot remove it.'
     return out
 
 
@@ -514,18 +515,18 @@ def set_start(db, act_id, local, on_moved=None):
     try:
         when = datetime.fromisoformat(str(local or '').strip()[:16])
     except ValueError:
-        return 'Give the date and time it started.'
+        return 'Enter the date and time when it started.'
     r = db.execute(f'SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType, {_streams.sql()} FROM Activity WHERE id=?',
                    [act_id]).fetchone()
     if not r:
-        return 'No such activity.'
+        return 'Headwind could not find that activity.'
     zone = _zone(r)
     utc = when.replace(tzinfo=zone).astimezone(timezone.utc)
     if future_start({'id': r['id'], 'startDate': utc.strftime('%Y-%m-%dT%H:%M:%S'), 'startDateLocal': None}):
-        return "That's in the future too."
+        return 'That date is also in the future.'
     from services.dates import EARLIEST_ACTIVITY
     if when.date() < EARLIEST_ACTIVITY:
-        return f"That's before {EARLIEST_ACTIVITY.year} too."
+        return f'That date is also before {EARLIEST_ACTIVITY.year}.'
     before = {'startDateLocal': r['startDateLocal'], 'startDate': r['startDate'], 'timezone': r['timezone']}
     move_local(db, act_id, r['startDateLocal'], when.strftime('%Y-%m-%dT%H:%M:%S'), utc.strftime('%Y-%m-%dT%H:%M:%S'), zone.key)
     db.execute("UPDATE Activity SET updatedAt=datetime('now') WHERE id=?", [act_id])

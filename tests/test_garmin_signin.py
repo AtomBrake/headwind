@@ -124,13 +124,13 @@ def test_a_sign_in_garmin_turns_down_asks_to_sign_in_again_until_one_works(app):
     _sign_in()
     _set(app, "UPDATE Settings SET garminPassword='hunter2'")       # an older install whose password no longer works (or needs MFA)
     FakeGarmin.turn_down = True
-    with app.app_context(), pytest.raises(garmin.SignInNeeded, match='sign in again'):
+    with app.app_context(), pytest.raises(garmin.SignInNeeded, match='[Ss]ign in again'):
         garmin._client()
     s = _settings(app)
     assert s['garminSignInNeeded'] and s['garminPassword'] is None
     with app.app_context():
         card = next(j for j in tasks.overview(database.get_db())['jobs'] if j['name'] == 'Garmin sync')
-    assert card['state'] == 'failed' and 'sign in again' in card['detail'] and card['action']['label'] == 'Sign in again'
+    assert card['state'] == 'failed' and 'Sign in again' in card['detail'] and card['action']['label'] == 'Sign in again'
 
     FakeGarmin.turn_down = False                                    # a passing fault at Garmin: the next run that works clears it
     with app.app_context():

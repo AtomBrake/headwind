@@ -34,33 +34,36 @@ VERSION = 1
 READS = frozenset({'figures', 'heights', 'start', 'body', 'sport'})
 ANSWER_IDS = ('keep', 'elapsed', 'strava_climb', 'spike', 'crop', 'set_start', 'delete', 'undo')
 WHAT = {'keep': 'Kept as recorded, though it looked wrong',
-        'elapsed': "The elapsed time as the moving time, in place of the file's broken one",
-        'strava_climb': "Strava's climb in place of the file's, which can't be real",
-        'spike': 'A spike left out, the recording kept',
-        'set_start': "The real start, in place of the device's wrong clock"}
-DONE = {'keep': "Kept as it is, and counted in the speed and weather analytics again.",     # what the web page says once answered
-        'elapsed': 'Using the elapsed time as the moving time. The file\'s is kept.',
-        'strava_climb': "Using Strava's climb. The file's is kept.",
-        'spike': 'Left out the spike. The recording is kept.',
-        'crop': 'Cropped. The whole recording is kept: Undo is under Changes.',
-        'set_start': 'Moved to its real start. The track, laps and charts went with it.',
-        'delete': "Deleted. It's in Recently deleted for 30 days.",
-        'undo': 'Back to what the file said.'}
+        'elapsed': 'The elapsed time as the moving time, because the moving time in the file was wrong',
+        'strava_climb': 'The climb from Strava, because the climb from the file is not possible',
+        'spike': 'A spike removed from the top figure, with the recording kept',
+        'set_start': 'The correct start time, because the clock of the device was wrong'}
+DONE = {'keep': 'The activity did not change. The speed and weather analytics count it again.',     # what the web page says once answered
+        'elapsed': 'The elapsed time is now the moving time. Headwind keeps the moving time from the file.',
+        'strava_climb': 'The climb is now from Strava. Headwind keeps the climb from the file.',
+        'spike': 'Headwind removed the spike from the top figure. It keeps the recording.',
+        'crop': 'The crop is complete. Headwind keeps the full recording. To undo the crop, go to Changes.',
+        'set_start': 'The activity now has the correct start time. The track, laps and charts moved with it.',
+        'delete': 'Headwind deleted the activity. You can get it back from Recently deleted for 30 days.',
+        'undo': 'The values from the file are in use again.'}
 # The selection bar's answers on a list filtered to this kind (services/activity_filters.ActivityFilters.answers): (id, label, confirm with
 # {n} for how many are picked)
-MANY = (('keep', "It's right", 'Mark {n} as right? They count in the speed and weather analytics again.'),
-        ('elapsed', 'Use the elapsed time', "Use the elapsed time as the moving time of {n}, where it puts them right? The file's is kept."),
-        ('strava_climb', "Use Strava's climb", "Use Strava's climb on {n}, where there's one to use? The file's is kept."),
-        ('spike', 'Leave out the spike', "Leave out the spike in the top speed or heart rate of {n}, where it's a spike? The recording is kept."))
+MANY = (('keep', "It's right", 'Mark {n} as correct? The speed and weather analytics will count them again.'),
+        ('elapsed', 'Use the elapsed time', ('Use the elapsed time as the moving time of {n}? This changes only the activities that it corrects. '
+                                             'Headwind keeps the moving time from the file.')),
+        ('strava_climb', "Use Strava's climb", ('Use the climb from Strava on {n}? This changes only the activities that have one. Headwind '
+                                                'keeps the climb from the file.')),
+        ('spike', 'Leave out the spike', ('Remove the spike from the top speed or heart rate of {n}? This changes only the activities that have '
+                                          'a spike. Headwind keeps the recording.')))
 STREAM_KEY = 'altitudeFile'      # where the streams keep the altitude "Use Strava's climb" dropped as impossible, for its undo
-DELETE_CONFIRM = ('Delete this activity? It goes to Recently deleted for 30 days, to restore from there, and no sync '
-                  'brings it back.')
+DELETE_CONFIRM = ('Delete this activity? You can get it back from Recently deleted for 30 days. A sync does not bring it back.')
 
 
 def count_text(n):
     """The dashboard's and To review's line for n activities waiting."""
-    return (f"{n:,} activit{'y looks' if n == 1 else 'ies look'} wrong: an impossible speed, a tiny blip, a climb that doesn't fit the distance, "
-            f"a heart rate no heart has. {'It is' if n == 1 else 'They are'} left out of the speed and weather analytics until you decide.")
+    return (f"{n:,} activit{'y looks' if n == 1 else 'ies look'} wrong: for example a speed or a heart rate that is not possible, a very short "
+            'recording, or a climb that does not agree with the distance. The speed and weather analytics do not count '
+            f"{'it' if n == 1 else 'them'} until you answer.")
 
 
 # ---------- working it out ----------
@@ -259,7 +262,7 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
         ch = _newest(db, act_id)
         if not ch or not can_undo(db, act_id, ch):
             return None
-        return {'kind': KIND, 'waiting': False, 'can_revert': True, 'title': f'This {noun} was put right',
+        return {'kind': KIND, 'waiting': False, 'can_revert': True, 'title': f'This {noun} is now correct',
                 'text': f"{ch['what']}. It looked wrong: {'; '.join((check['detail'] or {}).get('reasons') or []) or 'see its changes'}.",
                 'answers': [{'id': 'undo', 'label': 'Use what the file said', 'confirm': None}],
                 'looks_wrong': {'reasons': [], 'groups': [], 'elapsed_s': None, 'strava_climb_m': None, 'future': False, 'early': False,
@@ -289,7 +292,7 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
         answers.append({'id': 'crop', 'label': f"Crop off {cut['words']}", 'confirm': None})
     if (future or early) and inputs:
         answers.append({'id': 'set_start', 'label': 'Set the date', 'confirm': None,
-                        'input': {'type': 'datetime', 'label': 'When did it really start?', 'value': None}})
+                        'input': {'type': 'datetime', 'label': 'What was the correct start time?', 'value': None}})
     if not (future or early):
         answers.append({'id': 'keep', 'label': "It's right, keep it", 'confirm': None})
     if web:
@@ -297,11 +300,12 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     text = '. '.join(r[:1].upper() + r[1:] for r in reasons) + '.'
     text += ''.join(' ' + s['text'] for s in where if s.get('text'))
     if cut:
-        text += f" It's {'at the start and the end' if cut['first_s'] and cut['last_s'] else 'at the start' if cut['first_s'] else 'at the end'}, " \
-                f"so {cut['words']} can be cropped off; the whole recording is kept."
-    text += ' It is left out of the speed and weather analytics until you decide.'
+        text += (' The problem is '
+                 f"{'at the start and the end' if cut['first_s'] and cut['last_s'] else 'at the start' if cut['first_s'] else 'at the end'}, "
+                 f"thus you can crop {cut['words']}. Headwind keeps the full recording.")
+    text += ' The speed and weather analytics do not count it until you answer.'
     if future:
-        text += " Friends you share with won't see it until its date is fixed."
+        text += ' Your friends cannot see it until you correct its date.'
     return {'kind': KIND, 'waiting': True, 'can_revert': False, 'title': f'This {noun} looks wrong', 'text': text, 'answers': answers,
             'looks_wrong': {'reasons': reasons, 'groups': groups, 'elapsed_s': elapsed, 'strava_climb_m': sc, 'future': future, 'early': early,
                             'blip': blip, 'spikes': where, 'crop': cut}}
@@ -429,7 +433,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     from services.checks import NotWaiting
     a = db.execute(f'SELECT {sanity.COLS}, rawData, flagReason FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone()
     if not a or friend_rides.friend_of(db, act_id):
-        raise NotWaiting('That activity is not yours to answer for')
+        raise NotWaiting('You can only answer for your own activities')
     if answer_id == 'undo':
         ch = _newest(db, act_id)
         if not ch or not can_undo(db, act_id, ch):
@@ -439,29 +443,29 @@ def answer(db, act_id, rider_id, answer_id, given=None):
         return act_id
     check = checks.row(db, act_id, KIND)
     if not a['flagReason'] or not check or check['status'] != checks.OPEN:
-        raise NotWaiting('This activity does not look wrong' if not a['flagDismissed'] else 'This activity is kept as recorded already')
+        raise NotWaiting('This activity does not look wrong' if not a['flagDismissed'] else 'This activity already has its recorded values')
     kept = act_id
     if answer_id == 'keep':
         if sanity.future_start(a) or sanity.early_start(a):
-            raise NotWaiting("Its date can't be right: give it the real one")
+            raise NotWaiting('Its date is not possible: enter the correct date')
         keep(db, act_id)
     elif answer_id == 'elapsed':
         if not use_elapsed(db, act_id, check['detail']):
-            raise NotWaiting('The elapsed time does not put this activity right')
+            raise NotWaiting('The elapsed time does not correct this activity')
     elif answer_id == 'strava_climb':
         if sanity.strava_climb(a) is None or not use_strava_climb(db, act_id, check['detail']):
             raise NotWaiting('There is no climb from Strava for this activity')
     elif answer_id == 'spike':
         if not leave_out(db, act_id, check['detail']):
-            raise NotWaiting('There is no spike to leave out of this activity')
+            raise NotWaiting('This activity has no spike to remove')
     elif answer_id == 'crop':
         if not crop_off(db, act_id, check['detail']):
-            raise NotWaiting("What looks wrong isn't at the start or the end of this activity")
+            raise NotWaiting('The part that looks wrong is not at the start or the end of this activity')
     elif answer_id == 'set_start':
         if not (sanity.future_start(a) or sanity.early_start(a)):
-            raise NotWaiting('Its date looks right')
+            raise NotWaiting('Its date looks correct')
         if not isinstance(given, str) or not given.strip():
-            raise ValueError('Give the date and time it started.')
+            raise ValueError('Enter the date and time when it started.')
         kept = set_start(db, act_id, given, check['detail'])
     else:
         delete(db, act_id)
@@ -528,11 +532,11 @@ def undo(db, act_id, rider_id, change):
     r = db.execute('SELECT * FROM ActivityChange WHERE id=? AND activityId=? AND kind=?', [change['id'], act_id, KIND]).fetchone()
     if not r or friend_rides.friend_of(db, act_id) or \
             not db.execute('SELECT 1 FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone():
-        raise NotWaiting('There is no such change to this activity')
+        raise NotWaiting('This activity does not have that change')
     ch = dict(r)
     ch['before'], ch['after'] = json.loads(r['before'] or '{}') or {}, json.loads(r['after'] or '{}') or {}
     if r['undoneAt'] or not can_undo(db, act_id, ch):
-        raise NotWaiting("That change can't be undone")
+        raise NotWaiting('You cannot undo that change')
     _undo(db, act_id, ch)
     db.commit()
 

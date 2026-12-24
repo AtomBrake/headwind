@@ -225,8 +225,8 @@ def check_room(nbytes=SQUARE_MAX):
     """Raise NoRoom unless writing nbytes would leave room_needed() free."""
     free, spare = free_bytes(), room_needed()
     if free - nbytes < spare:
-        raise NoRoom(f'Not enough free space on the disk for another terrain square: {free / 2**30:.1f} GB free, and Headwind always '
-                     f'leaves {spare / 2**30:.1f} GB for the database')
+        raise NoRoom(f'Not enough free space on the disk for another terrain square: {free / 2**30:.1f} GB is free, and Headwind always keeps '
+                     f'{spare / 2**30:.1f} GB for the database')
 
 
 def clear():
@@ -265,7 +265,7 @@ def download(key, timeout=60):
             return 'here'
         failed_at = _failed.get(key)
         if failed_at and time.monotonic() - failed_at < RETRY_S:
-            raise TileError(f'Downloading terrain square {key} failed a moment ago; it will be tried again later')
+            raise TileError(f'Downloading terrain square {key} failed a short time ago. Headwind will try again later')
         try:
             return _download(key, timeout)
         except NoRoom:                                                   # not the host's fault: tried again as soon as there's room
@@ -303,7 +303,7 @@ def _download(key, timeout):
                         os.remove(p)
                 return 'sea'
             if r.status_code not in (200, 206):
-                raise TileError(f'The terrain host answered {r.status_code} for {key}')
+                raise TileError(f'The terrain server returned status {r.status_code} for {key}')
             if r.status_code == 200:                    # a fresh start: no range, or the file changed since the .part
                 start = 0
                 total = int(r.headers.get('Content-Length') or 0) or None
@@ -322,7 +322,7 @@ def _download(key, timeout):
         raise TileError(f'Downloading terrain square {key} failed: {exc}') from exc
     got = os.path.getsize(part)
     if total and got != total:
-        raise TileError(f'Terrain square {key} stopped at {got:,} of {total:,} bytes; the next try carries on')
+        raise TileError(f'Terrain square {key} stopped at {got:,} of {total:,} bytes. The next try continues from there')
     try:
         with open(part, 'rb') as f:
             _Tile.parse(f)
@@ -571,5 +571,5 @@ def heights(points, fetch=False):
                 for i in idx:
                     out[i] = _height(key, t, f, *points[i])
         except (OSError, struct.error, zlib.error, KeyError, IndexError) as exc:
-            raise TileError(f'Terrain square {key} could not be read: {exc}') from exc
+            raise TileError(f'Terrain square {key} is not readable: {exc}') from exc
     return out

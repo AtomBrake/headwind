@@ -20,14 +20,14 @@ READS = frozenset({'heights'})
 WRITES = frozenset({'heights'})
 ANSWER_IDS = ('undo',)
 COLUMNS = ('totalElevationGain',)
-WHAT = "Strava's climb in place of the file's, which can't be real"
+WHAT = 'The climb from Strava, because the climb from the file is not possible'
 STREAM_KEY = 'altitudeFile'          # where the streams keep the altitude dropped as impossible (as "looks wrong"'s Use Strava's climb does)
-DONE = {'undo': "Back to the file's climb, and kept as recorded: it won't be put right again."}
+DONE = {'undo': 'The climb from the file is in use again. Headwind will not correct it again.'}
 FIX_SINCE = '2026-10-20 12:54:47'    # 0.7.12, which brought the import's fix and "Use Strava's climb" (UTC, as Activity.createdAt)
 
 
 def count_text(n):
-    return f"{n:,} climb{'' if n == 1 else 's'} from a file that can't be real, taken from Strava"
+    return f"{n:,} climb{'' if n == 1 else 's'} from Strava, because the climb from the file was not possible"
 
 
 def finding(db, act_id, rider_id, web=False, inputs=False):

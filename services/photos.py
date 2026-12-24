@@ -95,7 +95,7 @@ def save(db, activity_id, data, db_path, caption=None, source_key=None, position
         meta = read_exif(img)
         img = ImageOps.exif_transpose(img)              # upright, before the EXIF (and its orientation tag) goes
     except Exception as e:
-        raise ValueError(limits.IMAGE_TOO_LARGE if limits.image_too_large(e) else 'that does not look like a picture')
+        raise ValueError(limits.IMAGE_TOO_LARGE if limits.image_too_large(e) else 'that file is not a picture')
     img = img.convert('RGB')                            # also drops EXIF (location etc.)
     name = f'act_{secrets.token_hex(6)}.jpg'
     d = photo_dir(db_path)
@@ -286,7 +286,7 @@ def set_place(db, photo_id, activity_id, lat, lng):
     except (TypeError, ValueError):
         raise ValueError('lat and lng must be numbers')
     if not (-90 <= lat <= 90 and -180 <= lng <= 180) or math.isnan(lat) or math.isnan(lng):
-        raise ValueError('that is not a place on the map')
+        raise ValueError('that position is not on the map')
     cur = db.execute("UPDATE ActivityPhoto SET lat=?, lng=?, placedBy='manual' WHERE id=? AND activityId=?",
                      [round(lat, 6), round(lng, 6), photo_id, str(activity_id)])
     return cur.rowcount > 0
@@ -341,7 +341,7 @@ def save_video(db, activity_id, data, db_path, caption=None, source_key=None, po
         raise ValueError('that video is too large')
     kinds = [k for k, _, _, _ in _boxes(data, 0, len(data))]
     if not kinds or kinds[0] != b'ftyp' or b'moov' not in kinds:
-        raise ValueError('that does not look like an MP4 video')
+        raise ValueError('that file is not an MP4 video')
     name = f'act_{secrets.token_hex(6)}.mp4'
     out = bytearray(data)
     _scrub_location(out)

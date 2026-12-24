@@ -90,7 +90,7 @@ def test_a_file_with_a_faulty_sensor_comes_in_with_the_fix_in_its_history_and_an
     assert shown['distance']['data'][-1] == pytest.approx(16000, abs=5)                # the charts: without what was made up
 
     m = checks.undo(db, aid, 1, h['id'])
-    assert m.KIND == 'distance' and 'kept as recorded' in m.DONE['undo']
+    assert m.KIND == 'distance' and 'will not correct it again' in m.DONE['undo']
     r = db.execute('SELECT distance, averageSpeed FROM Activity WHERE id=?', [aid]).fetchone()
     assert r['distance'] == pytest.approx(24700, abs=1) and r['averageSpeed'] == pytest.approx(24700 / 2000, abs=0.01)
     assert _status(db, aid, 'distance') == 'kept' and _one(db, aid, 'distance')['undone']
@@ -197,7 +197,7 @@ def test_the_one_off_pass_finds_what_was_fixed_where_the_original_survives(db):
     assert not db.execute("SELECT 1 FROM Activity WHERE json_extract(rawData, '$.fileClimb') IS NOT NULL").fetchone()
 
     note = db.execute("SELECT result FROM TaskLog WHERE task=?", [auto.TASK]).fetchone()[0]
-    assert '2 activities whose speed sensor made distance up' in note and '1 climb from a file' in note and "can't be undone" in note
+    assert '2 activities with distance from the GPS' in note and 'climb from Strava' in note and "cannot undo the correction" in note
     assert auto.migrate(db) == {'distance': 0, 'top_speed': 0} and file_climb.migrate(db) == {'auto': 0, 'answer': 0}   # once
 
     checks.undo(db, 'climb_auto', 1, c['id'])
@@ -245,8 +245,8 @@ def test_the_changes_card_undoes_it_and_the_tasks_page_links_to_the_list(app, cl
     assert 'Top speed from the GPS' in page and 'Done automatically' in page and f'/changes/{change}/undo' in page
     assert 'spiky' in client.get('/activities?check=auto&why=top_speed').get_data(as_text=True)
     tasks = client.get('/settings/status').get_data(as_text=True)
-    assert '1 top speed from a GPS spike' in tasks and 'check=auto' in tasks and 'See them' in tasks
+    assert '1 top speed calculated again from the recording, because of a GPS spike' in tasks and 'check=auto' in tasks and 'See them' in tasks
     r = client.post(f'/activities/spiky/changes/{change}/undo', follow_redirects=True)
-    assert "kept as recorded: it won&#39;t be put right again" in r.get_data(as_text=True)
+    assert "Headwind will not correct it again" in r.get_data(as_text=True)
     with app.app_context():
         assert _status(database.get_db(), 'spiky', 'top_speed') == 'kept'

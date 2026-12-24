@@ -73,14 +73,14 @@ def test_a_photo_with_a_note_uses_the_photo_prompt(ai):
 
 
 def test_nothing_at_all_is_refused_before_the_ai_is_asked(ai):
-    with pytest.raises(ValueError, match='say what you had'):
+    with pytest.raises(ValueError, match='describe what you had'):
         food_vision.estimate_meal([], '   ')
     assert ai.sent == []
 
 
 def test_a_description_that_isnt_food_says_so(ai):
     ai.reply = {'name': '', 'items': []}
-    with pytest.raises(ValueError, match="couldn't tell what that was"):
+    with pytest.raises(ValueError, match="did not understand the description"):
         food_vision.estimate_meal([], 'my bike')
 
 
@@ -256,7 +256,7 @@ def test_no_more_than_the_limit_are_sent(client, ai):
 
 def test_one_unreadable_photo_is_refused_before_the_ai_is_asked(client, ai):
     r = _estimate(client, [_png(), b'not a picture'])
-    assert r.status_code == 400 and 'not a readable image' in r.get_json()['error'] and ai.sent == []
+    assert r.status_code == 400 and 'cannot read' in r.get_json()['error'] and ai.sent == []
 
 
 def test_the_page_knows_the_limit(client):

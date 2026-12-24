@@ -85,7 +85,7 @@ def test_the_changes_are_the_web_cards_and_can_be_undone(phone, flagged):
     (c,) = _detail(phone, 's')['changes']
     assert c['undone'] and not c['can_undo'] and ' · undone ' in c['note']
     again = _undo(phone, 's', c['id'])
-    assert again.status_code == 409 and 'undone already' in again.get_json()['error']
+    assert again.status_code == 409 and 'already undone' in again.get_json()['error']
 
 
 def test_a_friends_changes_are_not_shown_or_undone(phone, flagged):

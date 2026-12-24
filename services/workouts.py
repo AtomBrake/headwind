@@ -70,9 +70,9 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
     try:
         act = parse_gpx(data, stopped_speed=0.2, smooth_gain=True)     # on foot: a slow stroll is still moving, and phone GPS altitude is noisy
     except Exception as e:                             # not XML / not GPX / truncated upload
-        raise ValueError(f'that is not a readable GPX file ({type(e).__name__})')
+        raise ValueError(f'Headwind cannot read that GPX file ({type(e).__name__})')
     if not act or not act.get('startDateLocal'):
-        raise ValueError('could not read a timed track from that GPX file')
+        raise ValueError('Headwind could not find a track with times in that GPX file')
     tracked = tuple(s for s in WORKOUTS if s not in NO_DISTANCE)
     sport = sport if sport in tracked else (act.get('sportType') if act.get('sportType') in tracked else 'Walk')
     local, utc, zone = _local(act['startDateLocal'], act.get('startLat'), act.get('startLng'), sport)

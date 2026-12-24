@@ -125,7 +125,7 @@ def test_the_copy_leaves_out_secrets_addresses_and_friends(setup, tmp_path):
     a = c.execute(f"SELECT *, {stream_store.sql()} FROM Activity WHERE id='mine'").fetchone()
     assert a['name'] == 'Morning ride' and a['notes'] == 'felt good' and json.loads(a['streams'])['latlng'] == LATLNG
     assert c.execute('PRAGMA freelist_count').fetchone()[0] == 0           # nothing taken out is left in a free page
-    assert 'Left in it' in readme and 'GPS tracks' in readme
+    assert 'The copy contains' in readme and 'GPS tracks' in readme
     # a backup with no photos: it restores
     assert backup.validate(out) == 1
     # the live database is untouched
@@ -148,7 +148,7 @@ def test_leave_out_gps(setup, tmp_path):
     assert c.execute('SELECT COUNT(*) FROM Segment').fetchone()[0] == 0
     assert c.execute('SELECT COUNT(*) FROM ActivityTrack').fetchone()[0] == 0
     assert json.loads(c.execute('SELECT activity FROM GarminMissing').fetchone()[0]) == {'activityName': 'Morning ride', 'distance': 5000}
-    assert 'Also taken out: GPS' in readme
+    assert 'Headwind also removed: GPS' in readme
 
 
 def test_leave_out_the_streams(setup, tmp_path):

@@ -64,7 +64,7 @@ def start(database, avatar_dir, key=None, originals=True, script=None):
     key, and only a failure is notified for one, as it fetches the file itself."""
     from flask import url_for
     if script is not None and key:
-        raise ValueError('a script can\'t have the secrets key')
+        raise ValueError('a script cannot get the secrets key')
     name = f"headwind-backup{'-with-secrets' if key else ''}-{datetime.now():%Y-%m-%d}.zip"
     args = {'database': database, 'avatars': avatar_dir, 'key': key, 'originals': originals}
     if script is not None:
@@ -109,7 +109,7 @@ def build(database, work_dir, avatar_dir, key=None, report=lambda text, pct=None
     # Level 1: on a 1.5 GB database the default level took about 60 s and this 7 s, for a zip 13% bigger. Photos are JPEGs already:
     # stored as they are, as deflating them again only costs time.
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
-        report('Database copied: compressing it')
+        report('The database copy is complete: compressing it')
         zf.write(snap, 'headwind.db')
         os.remove(snap)
         if key:
@@ -191,7 +191,7 @@ def stage_upload(file_storage):
                     key = zf.read(info)[:1024]
                 # anything else in the archive is ignored
         if not found_db:
-            raise BackupError('Invalid backup zip — headwind.db not found inside.')
+            raise BackupError('This is not a Headwind backup: headwind.db is not in the zip.')
         os.remove(upload)
         return tmp_dir, db_path, {'avatars': av_dir, 'foodimg': fi_dir, 'bikeimg': bi_dir, 'rideimg': ri_dir, 'originals': or_dir, 'secrets_key': key}
     except Exception:
@@ -205,10 +205,10 @@ def validate(db_path):
         conn = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
         try:
             if conn.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-                raise BackupError('Backup database failed its integrity check.')
+                raise BackupError('The database in this backup is damaged.')
             tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if not REQUIRED_TABLES.issubset(tables):
-                raise BackupError(f'Invalid backup — missing tables: {REQUIRED_TABLES - tables}')
+                raise BackupError(f'This is not a Headwind backup. These tables are missing: {REQUIRED_TABLES - tables}')
             return conn.execute('SELECT COUNT(*) FROM Rider').fetchone()[0]
         finally:
             conn.close()
@@ -243,7 +243,7 @@ def prepare(staged_db):
             db.commit()
             best_times_redo.queue(db, stopped=True)   # one made while the best times were being worked out again: from the start
     except Exception as e:
-        raise BackupError(f'This backup is not compatible with this version of Headwind ({e}). Nothing was changed.')
+        raise BackupError(f'This backup is not compatible with this version of Headwind ({e}). Headwind did not change anything.')
     validate(staged_db)
 
 
@@ -291,6 +291,7 @@ def secrets_note(key=None):
     lost = vault.unreadable(get_db())
     if not lost:
         return None
-    return ('The backup came from another server, so its saved keys and passwords can\'t be read here. Enter them again: '
-            + '; '.join(lost) + f'. Or copy {vault.KEY_FILE} from beside the old server\'s database to beside this one, and restart, '
-            'or restore a backup made there with "Include the secrets key" ticked.')
+    return ('The backup came from another server, thus Headwind cannot read its saved keys and passwords here. Enter them again: '
+            + '; '.join(lost) + f'. Or copy {vault.KEY_FILE} from the database folder of the old server to the database folder of this server, '
+                                'and restart. As an alternative, make a backup on the old server with "Include the secrets key" selected, and '
+                                'restore it here.')

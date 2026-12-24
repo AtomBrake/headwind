@@ -135,19 +135,19 @@ def check(metric, sport, period=None):
     run's to a ride's. There's no climbing in the water."""
     from services import favourites
     if metric not in METRICS or (isinstance(sport, str) and sport not in GROUPS) or (period is not None and period not in PERIODS):
-        return 'Pick what to count, the sport and how often.'
+        return 'Select what to count, the sport and the period.'
     keys = keys_of(sport)
     if keys == []:
-        return 'Pick at least one sport, or every sport.'
+        return 'Select at least one sport, or every sport.'
     groups = set().union(*(favourites.stat_groups(k) for k in keys or ()))
     if metric == 'distance' and (keys is None or len(groups) > 1):
-        return ('A distance goal needs sports whose distances add up: rides, or runs and walks, not both. A swim’s or a run’s distance '
-                'doesn’t add to a ride’s.')
+        return ('For a distance goal, select sports with distances that you can add together: for example rides, or runs and walks, but not '
+                'rides and runs.')
     if metric == 'climb' and keys is not None:
         if groups == {'swim'}:
-            return 'Swims have no climbing.'
+            return 'Swims do not have climbing.'
         if not any(favourites.group_of(k) in ('ride', 'foot') or sports.has_climbing(k.partition(':')[2]) for k in keys):
-            return 'None of those sports has climbing.'
+            return 'Those sports do not have climbing.'
     return None
 
 
@@ -187,7 +187,7 @@ def add_goal(db, rider_id, metric, period, sport, target_text):
     try:
         target = to_stored(metric, target_text)
     except (TypeError, ValueError):
-        return f'Type the target as a number of {unit_label(metric)}.'
+        return f'Enter the target as a number of {unit_label(metric)}.'
     keys = keys_of(sport)
     db.execute('INSERT INTO Goal (riderId, metric, period, sport, sports, target) VALUES (?,?,?,?,?,?)',
                [rider_id, metric, period, _old_group(keys), favourites.dump_set(keys), target])

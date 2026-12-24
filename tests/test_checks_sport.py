@@ -93,7 +93,7 @@ def test_every_old_answer_comes_through(db):
     assert sport.asking(db, 'imp_run') == {'by': 'pace', 'sport': 'Run', 'file': 'Biking', 'saved': 'Ride'}
     assert sport.asking(db, 'garmin_1')['typeKey'] == 'e_bike_fitness'
     assert [h['what'] for h in checks.history(db, 'garmin_2')] == [
-        'The sport kept as it is, though another was suggested: Ride, though Garmin\'s type said Mountain bike ride']
+        "The sport did not change, but Headwind suggested a different one: Ride, though Garmin's type said Mountain bike ride"]
 
     assert [(c['kind'], c['n']) for c in checks.counts(db, 1)] == [('sport', 3)]      # garmin_4 found by the refresh; garmin_3 not again
     assert sport.asking(db, 'garmin_4')['by'] == 'other' and merged_sport.conflicts(db, 1)[0]['id'] == 'garmin_4'
@@ -131,7 +131,7 @@ def test_two_copies_that_say_the_same_sport_are_one_sentence_and_the_change_is_s
     park(db, 'wk_3', 'garmin_3', 'Swim')
     [f] = checks.findings(db, 'garmin_3', 1)
     assert f['text'].count('recorded it as Swim') == 1 and ' and ' in f['text'].split('recorded it as Swim')[0]
-    assert f['text'].endswith('Changed to Swim, it would count as Swim in your totals and filters instead of Open-water swim.')
+    assert f['text'].endswith('If you change it to Swim, your totals and filters count it as Swim, and not as Open-water swim.')
 
 
 def test_evidence_that_no_longer_stands_goes_and_a_friends_is_never_asked(db):
@@ -156,7 +156,7 @@ def test_a_ride_made_a_run_loses_its_bike_and_its_undo_gives_back_sport_bike_cal
     assert r['sportType'] == 'Run' and r['bikeId'] is None and r['calories'] != 612
     assert _status(db, 'imp_1') == ('fixed', 'use')
     [h] = checks.history(db, 'imp_1')
-    assert h['what'] == 'The sport suggested, in place of the one it was saved with' and h['can_undo']
+    assert h['what'] == 'The suggested sport, and not the saved sport' and h['can_undo']
     assert [(x['column'], x['before'], x['after']) for x in h['figures']][0] == ('sportType', 'Ride', 'Run')
     [f] = checks.findings(db, 'imp_1', 1)                                            # the phone's undo, as the climb's revert
     assert (f['waiting'], [a['id'] for a in f['answers']]) == (False, ['undo'])
@@ -185,7 +185,7 @@ def test_a_change_by_hand_is_kept_settles_the_question_and_undoes(db):
     sport.change(db, 'imp_1', 'Hike')                                                # the type card, the selection bar's Type…, the phone
     assert _status(db, 'imp_1') == ('fixed', 'set') and checks.findings(db, 'imp_1', 1) == []
     [h] = checks.history(db, 'imp_1')
-    assert h['what'] == 'The sport changed by hand' and h['can_undo']
+    assert h['what'] == 'The sport that you selected' and h['can_undo']
     with pytest.raises(NotWaiting):
         checks.answer(db, 'imp_1', 1, 'sport', 'undo')                               # the question's undo is for its own answers
     checks.undo(db, 'imp_1', 1, h['id'])                                             # the Changes card's

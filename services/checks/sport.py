@@ -25,7 +25,7 @@ import sqlite3
 log = logging.getLogger(__name__)
 
 KIND = 'sport'
-LIST_LABEL = 'The sport may be wrong'                    # the activity lists' choice (services/activity_filters.CHECK)
+LIST_LABEL = 'The sport is possibly wrong'                    # the activity lists' choice (services/activity_filters.CHECK)
 SHOWN = 10                                               # after "looks wrong", before the climb and the uplift day: a sport answered may settle those
 VERSION = 1
 READS = frozenset({'sport'})
@@ -34,30 +34,31 @@ SOURCES = ('garmin', 'other', 'pace')                    # the order the evidenc
 # Why it's asked, a choice inside check=sport (services/activity_filters.WHY): the source of the evidence
 WHY = (('pace', 'Its pace'), ('garmin', "Garmin's type"), ('other', 'The other recording'))
 ANSWER_IDS = ('use', 'pace', 'garmin', 'other', 'keep', 'undo')
-WHAT = {'use': 'The sport suggested, in place of the one it was saved with',
-        'pace': 'The sport its pace says, in place of the one the file gave',
-        'garmin': "Garmin's sport, in place of the one it was saved with",
-        'other': "The other recording's sport, in place of this one's",
-        'set': 'The sport changed by hand',
-        'keep': 'The sport kept as it is, though another was suggested'}
-DONE = {'use': "Changed. Its calories, segment times and gear follow the new sport.",    # what the web page says once answered
-        'pace': "Changed. Its calories, segment times and gear follow the new sport.",
-        'garmin': "Changed. Its calories, segment times and gear follow the new sport.",
-        'other': "Changed. Its calories, segment times and gear follow the new sport.",
-        'keep': 'Kept as it is, and not asked again.',
-        'undo': 'Back to the sport it had.'}
+WHAT = {'use': 'The suggested sport, and not the saved sport',
+        'pace': 'The sport that agrees with the pace, and not the sport from the file',
+        'garmin': 'The sport from Garmin, and not the saved sport',
+        'other': 'The sport of the other recording, and not of this one',
+        'set': 'The sport that you selected',
+        'keep': 'The sport did not change, but Headwind suggested a different one'}
+DONE = {'use': 'The sport is now different. The calories, segment times and gear agree with the new sport.',    # what the web page says once answered
+        'pace': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
+        'garmin': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
+        'other': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
+        'keep': 'The sport did not change. Headwind will not ask again.',
+        'undo': 'The activity has its old sport again.'}
 ANCHOR = {'use': '#typeCard', 'pace': '#typeCard', 'garmin': '#typeCard', 'other': '#typeCard'}
 # The selection bar's answers on a list filtered to this kind (services/activity_filters.ActivityFilters.answers): (id, label, confirm)
-MANY = (('use', 'Use the sport suggested', "Change {n} to the sport suggested for each? Those whose sources disagree are left for you to pick. "
-                                           "Their calories, segment times and gear follow the new sport."),
-        ('keep', 'Keep the sport they have', 'Keep the sport of {n} as it is, and not ask again?'))
+MANY = (('use', 'Use the sport suggested', 'Change {n} to the sport that Headwind suggests for each? If the sources do not agree, Headwind does '
+                                           'not change the activity, and you must select the sport. The calories, segment times and gear will '
+                                           'agree with the new sport.'),
+        ('keep', 'Keep the sport they have', 'Keep the sport of {n}? Headwind will not ask again.'))
 _SNAPSHOT = ('sportType', 'bikeId', 'kitId', 'calories', 'caloriesRaw', 'name')     # what a change of sport writes, and its undo puts back
 
 
 def count_text(n):
     """The dashboard's and To review's line for n activities waiting."""
-    return (f"{n:,} activit{'y' if n == 1 else 'ies'} may have the wrong sport: {'its' if n == 1 else 'their'} pace, Garmin's type or another "
-            f"recording of {'it' if n == 1 else 'them'} says another. A sport counts in its own totals, segments and gear.")
+    return (f"{n:,} activit{'y' if n == 1 else 'ies'} possibly {'has' if n == 1 else 'have'} the wrong sport. The pace, the type in Garmin or a "
+            'different recording does not agree with it. The sport decides the totals, segments and gear that an activity counts for.')
 
 
 # ---------- the evidence ----------
@@ -285,15 +286,15 @@ def _why(e, saved):
     """One source's evidence in words."""
     from services.sports import label
     if e['by'] == 'pace':
-        file_said = f'says "{e["file"]}"' if e.get('file') else "doesn't say"
-        strava = ', as Strava writes whatever the sport' if e.get('file') == 'Biking' else ''
-        return (f"It was saved as {_a(label(saved).lower())} because the file {file_said}{strava}, but its pace is "
-                f"{'a walker' if e['sport'] == 'Walk' else 'a runner'}'s.")
+        file_said = f'says "{e["file"]}"' if e.get('file') else 'does not name a sport'
+        strava = ', which Strava writes for every sport' if e.get('file') == 'Biking' else ''
+        return (f'It was saved as {_a(label(saved).lower())} because the file {file_said}{strava}. But its pace is that of '
+                f"{'a walker' if e['sport'] == 'Walk' else 'a runner'}.")
     if e['by'] == 'garmin':
         kind = str(e.get('typeKey') or '').replace('_v2', '').replace('_', ' ')
-        return f"Garmin lists it as {kind}" + (f" ({label(e['sport'])})." if kind.lower() != label(e['sport']).lower() else '.')
+        return f'In Garmin, it is {kind}' + (f" ({label(e['sport'])})." if kind.lower() != label(e['sport']).lower() else '.')
     who = e.get('who') or 'The other recording'
-    return f"{who[:1].upper() + who[1:]} recorded it as {label(e['sport'])}; {e.get('keptBy') or 'this recording'} as {label(saved)}."
+    return f"{who[:1].upper() + who[1:]} recorded it as {label(e['sport'])}, and {e.get('keptBy') or 'this recording'} as {label(saved)}."
 
 
 def _whys(entries, saved):
@@ -362,8 +363,8 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     for sport, entries in suggested:
         lost = parked and not any(e['by'] == 'other' for e in entries) and _family_changes(saved, sport)
         answers.append({'id': 'use' if len(suggested) == 1 else entries[0]['by'], 'label': f'Use {label(sport)}',
-                        'confirm': (f"Change it to {label(sport)}? The other recording set aside under it says {label(saved)}, so it is "
-                                    "deleted with the change.") if lost else None})
+                        'confirm': (f'Change it to {label(sport)}? The other recording set aside under it says {label(saved)}, thus Headwind '
+                                    'deletes that recording when you change the sport.') if lost else None})
     answers.append({'id': 'keep', 'label': f'{label(saved)} is right', 'confirm': None})
     if len(suggested) == 1:
         sport = suggested[0][0]
@@ -372,7 +373,7 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     else:
         title = 'What sport was this?'
         text = _whys([e for _, entries in suggested for e in entries], saved) + \
-            f" It is saved as {label(saved)}: pick the one that's right."
+            f' It is saved as {label(saved)}. Select the correct sport.'
     return {'kind': KIND, 'waiting': True, 'can_revert': False, 'title': title, 'text': text, 'answers': answers,
             'sport': {'saved': saved, 'says': says, 'suggested': [s for s, _ in suggested]}}
 
@@ -440,7 +441,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     from services.sports import label
     a = db.execute('SELECT sportType FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone()
     if not a or friend_rides.friend_of(db, act_id):
-        raise NotWaiting('That activity is not yours to answer for')
+        raise NotWaiting('You can only answer for your own activities')
     if answer_id == 'undo':
         ch = _newest(db, act_id)
         if not ch or ch['answer'] == 'set' or not can_undo(db, act_id, ch):
@@ -451,23 +452,23 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     refresh(db, act_ids=[act_id], commit=False)
     check = checks.row(db, act_id, KIND)
     if not check or check['status'] != checks.OPEN or not _says(check):
-        raise NotWaiting('Its sport is not waiting for an answer')
+        raise NotWaiting('This activity has no question about its sport')
     says = _says(check)
     if answer_id == 'keep':
         checks.set_status(db, act_id, KIND, checks.KEPT, 'keep')
-        checks.record(db, act_id, KIND, f"{WHAT['keep']}: {label(a['sportType'])}, though {_sources(says)} said "
-                      f"{' or '.join(label(s) for s, _ in _suggested(says))}", 'keep')
+        checks.record(db, act_id, KIND, f"{WHAT['keep']}: {label(a['sportType'])}, but {_sources(says)} said "
+                                        f"{' or '.join(label(s) for s, _ in _suggested(says))}", 'keep')
         db.commit()
         return True
     suggested = _suggested(says)
     if answer_id == 'use':
         if len(suggested) != 1:
-            raise NotWaiting(f"{_sources(says)[:1].upper() + _sources(says)[1:]} don't agree: pick one on its page")
+            raise NotWaiting(f'{_sources(says)[:1].upper() + _sources(says)[1:]} do not agree: select the sport on the page of the activity')
         sport = suggested[0][0]
     else:
         sport = next((s for s, entries in suggested if any(e['by'] == answer_id for e in entries)), None)
         if sport is None:
-            raise NotWaiting(f'Nothing from {answer_id!r} is waiting for an answer')
+            raise NotWaiting(f'Nothing from {answer_id!r} needs an answer')
     change(db, act_id, sport, answer_id, says=says)
     db.commit()
     return True
@@ -529,11 +530,11 @@ def undo(db, act_id, rider_id, change_):
     r = db.execute('SELECT * FROM ActivityChange WHERE id=? AND activityId=? AND kind=?', [change_['id'], act_id, KIND]).fetchone()
     if not r or friend_rides.friend_of(db, act_id) or \
             not db.execute('SELECT 1 FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone():
-        raise NotWaiting('There is no such change to this activity')
+        raise NotWaiting('This activity does not have that change')
     ch = dict(r)
     ch['before'], ch['after'] = json.loads(r['before'] or '{}') or {}, json.loads(r['after'] or '{}') or {}
     if r['undoneAt'] or not can_undo(db, act_id, ch):
-        raise NotWaiting("That change can't be undone")
+        raise NotWaiting('You cannot undo that change')
     _undo(db, act_id, ch)
     db.commit()
 
@@ -606,8 +607,8 @@ def migrate(db):
         db.execute('''INSERT OR REPLACE INTO ActivityCheck (activityId, kind, status, answer, detail, version, sport, checkedAt, answeredAt)
                       VALUES (?, ?, 'kept', 'keep', ?, ?, ?, datetime('now'), datetime('now'))''',
                    [act_id, KIND, json.dumps({'says': entries}), VERSION, sport])
-        checks.record(db, act_id, KIND, f"{WHAT['keep']}: {label(sport)}, though {_sources(entries)} said "
-                      f"{' or '.join(label(s) for s, _ in _suggested(entries))}", 'keep')
+        checks.record(db, act_id, KIND, f"{WHAT['keep']}: {label(sport)}, but {_sources(entries)} said "
+                                        f"{' or '.join(label(s) for s, _ in _suggested(entries))}", 'keep')
         n += 1
     for act_id, entries in says.items():
         if act_id in kept:

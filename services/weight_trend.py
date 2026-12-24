@@ -78,13 +78,13 @@ def parse_weight_value(text):
     m = _PLAIN_RE.match(t)
     if m:
         return float(m.group(1))
-    raise ValueError(f"Can't parse weight: {text!r}")
+    raise ValueError(f'Headwind cannot read this weight: {text!r}')
 
 
 def parse_log_date(text):
     t = (text or '').strip()
     if not _DATE_RE.match(t):
-        raise ValueError(f'Date must be YYYY-MM-DD: {text!r}')
+        raise ValueError(f'The date must be YYYY-MM-DD: {text!r}')
     return date.fromisoformat(t)
 
 
@@ -114,7 +114,7 @@ def parse_backfill_rows(text):
         try:
             kg = parse_weight_value(weight_str)
             if not (MIN_SANE_KG <= kg <= MAX_SANE_KG):
-                raise ValueError(f'{kg:.1f}kg is outside the expected range')
+                raise ValueError(f'{kg:.1f}kg is not in the permitted range')
             row['weightKg'] = round(kg, 2)
         except ValueError as e:
             row['error'] = str(e)
@@ -125,7 +125,7 @@ def parse_backfill_rows(text):
         if row.get('error') or not row.get('date'):
             continue
         if row['date'] in seen:
-            row['error'] = f"Duplicate date in this batch (also line {seen[row['date']]})"
+            row['error'] = f"The same date is also on another line (line {seen[row['date']]})"
         else:
             seen[row['date']] = row['line']
     return rows

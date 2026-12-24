@@ -18,25 +18,26 @@ import sqlite3
 log = logging.getLogger(__name__)
 
 KIND = 'uplift'
-LIST_LABEL = 'Might be an uplift day'                   # the activity lists' choice (services/activity_filters.CHECK)
+LIST_LABEL = 'Possibly an uplift day'                   # the activity lists' choice (services/activity_filters.CHECK)
 VERSION = 1             # how a row is worked out (uplift.climbs, uplift.suggest): bump it when they change, and every unanswered one is again
 READS = frozenset({'track', 'heights', 'figures', 'sport'})
 WRITES = frozenset({'figures', 'heights'})
 REFILL = True           # cheap enough to work out again whenever the streams or the sport change (the triggers mark it stale)
 ANSWER_IDS = ('uplift', 'keep', 'undo')
-WHAT = {'uplift': 'Counted as an uplift day, the lifts left out',
+WHAT = {'uplift': 'Counted as an uplift day, without the lifts',
         'keep': 'Kept as recorded: not an uplift day'}
-DONE = {'uplift': 'Counted as an uplift day. The figures as recorded are kept.',      # what the web page says once answered
-        'keep': 'Kept as recorded, and not asked again.',
-        'undo': 'Back to the figures as recorded.'}
+DONE = {'uplift': 'This is now an uplift day. Headwind keeps the recorded figures.',      # what the web page says once answered
+        'keep': 'The activity did not change. Headwind will not ask again.',
+        'undo': 'The recorded figures are in use again.'}
 ANCHOR = {'uplift': '#upliftCard'}                       # where the web page goes back to after an answer (routes/checks.answer)
 _BATCH = 50                                              # activities read at a time while filling: streams are large
 
 
 def count_text(n):
     """The dashboard's and To review's line for n days waiting."""
-    return (f"{n:,} activit{'y' if n == 1 else 'ies'} climbed at lift or van speed. Counted as uplift day{'' if n == 1 else 's'}, the lifts "
-            f"are left out of {'its' if n == 1 else 'their'} moving time, distance, climb, speed and calories.")
+    return (f"{n:,} activit{'y' if n == 1 else 'ies'} climbed at the speed of a lift or a van. If you count "
+            f"{'it as an uplift day' if n == 1 else 'them as uplift days'}, the moving time, distance, climb, speed and calories do not include "
+            'the lifts.')
 
 
 # ---------- working it out ----------
@@ -179,9 +180,9 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     if check and check['status'] == 'fixed' and a['uplift'] == 1:
         lifts = len(uplift.load_spans(a['upliftSpans']))
         return {'kind': KIND, 'waiting': False, 'can_revert': True, 'title': 'Uplift day',
-                'text': (f"Counted as an uplift day: {'its lift is' if lifts == 1 else f'its {lifts} lifts are'} left out of the moving time, "
-                         'distance, climb, speed, calories and segment times, and the day shows as runs.' if lifts else
-                         'Counted as an uplift day, with no lifts ticked: its figures are as recorded.'),
+                'text': ('Counted as an uplift day: the moving time, distance, climb, speed, calories and segment times do not include '
+                         f"{'its lift' if lifts == 1 else f'its {lifts} lifts'}, and the day shows as runs." if lifts else
+                         'Counted as an uplift day, but no lifts are selected. Thus its figures are the recorded figures.'),
                 'answers': [{'id': 'undo', 'label': 'Use the figures as recorded', 'confirm': None}],
                 'uplift': {'snow': snow, 'climbs': []}}
     if check and check['status'] not in ('open', 'fine'):
@@ -194,10 +195,11 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     noun = 'skiing' if snow else 'riding'
     return {'kind': KIND, 'waiting': True, 'can_revert': False,
             'title': 'A day on the lifts?' if snow else 'This looks like an uplift day',
-            'text': (f"{len(lifts)} of its climbs went up at lift or van speed, so its figures count them as {noun}. Counted as an uplift day, "
-                     "they're left out of the moving time, distance, climb, speed, calories and segment times, and the day shows as runs."),
+            'text': (f'{len(lifts)} of its climbs were at the speed of a lift or a van, and its figures count them as {noun}. If you count it as '
+                     'an uplift day, the moving time, distance, climb, speed, calories and segment times do not include them, and the day shows '
+                     'as runs.'),
             'answers': [{'id': 'uplift', 'label': 'Count it as an uplift day', 'confirm': None,
-                         'input': {'type': 'lifts', 'label': 'The climbs a lift or van did',
+                         'input': {'type': 'lifts', 'label': 'The climbs that you did in a lift or a van',
                                    'options': [{'t0': c['t0'], 't1': c['t1'], 'gain_m': c['gain_m'], 'ticked': c['ticked']} for c in climbs]}},
                         {'id': 'keep', 'label': "It wasn't, keep it as it is", 'confirm': None}],
             'uplift': {'snow': snow, 'climbs': climbs}}
@@ -304,7 +306,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
     from services.checks import NotWaiting
     row = db.execute('SELECT sportType, uplift FROM Activity WHERE id=? AND riderId=?', [act_id, rider_id]).fetchone()
     if not row or friend_rides.friend_of(db, act_id):
-        raise NotWaiting('That activity is not yours to answer for')
+        raise NotWaiting('You can only answer for your own activities')
     if not uplift.applies(row['sportType']):
         raise NotWaiting('Only rides outdoors and ski days can be uplift days')
     status = (checks.row(db, act_id, KIND) or {}).get('status')
@@ -312,7 +314,7 @@ def answer(db, act_id, rider_id, answer_id, given=None):
         count(db, act_id, None if given is None else spans_from(given))
     elif answer_id == 'keep':
         if status == checks.KEPT and row['uplift'] != 1:
-            raise NotWaiting('This activity is kept as recorded already')
+            raise NotWaiting('This activity already has its recorded values')
         not_one(db, act_id)
     else:
         _undo(db, act_id, row)

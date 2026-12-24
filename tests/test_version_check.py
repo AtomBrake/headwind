@@ -158,14 +158,14 @@ def test_dev_on_the_newest_image_is_up_to_date(check):
 
 def test_dev_after_a_history_rewrite_is_told(check):
     d = check(kind='dev', commit='abc1234abc12', chan='dev', dev_head='9' * 40, compare={'status': 'diverged', 'ahead_by': 0})
-    assert d['newer'] is True and d['detail'] == 'The dev branch has moved on since yours'
+    assert d['newer'] is True and d['detail'] == 'The dev branch has newer changes than yours'
 
 
 def test_dev_without_a_commit_says_it_cant_compare(check):
     d = check(kind='source', chan='dev', dev_head='9' * 40)
-    assert d['newer'] is False and "doesn't say which commit" in d['detail'] and d['error'] is None
+    assert d['newer'] is False and "does not contain the name of its commit" in d['detail'] and d['error'] is None
     d = check(kind='release', commit='0123456789ab', chan='dev', dev_head='9' * 40, compare=Reply({'message': 'Not Found'}, 404))
-    assert d['newer'] is False and "isn't on GitHub" in d['detail'] and d['error'] is None
+    assert d['newer'] is False and "is not on GitHub" in d['detail'] and d['error'] is None
 
 
 def test_no_releases_is_an_error(check):
@@ -176,7 +176,7 @@ def test_github_unreachable(monkeypatch):
     def fail(*a, **kw):
         raise OSError('no network')
     d = update_check.check('beta', get=fail, build={'kind': 'release', 'commit': None})
-    assert d['error'] == 'Could not reach GitHub' and d['newer'] is False
+    assert d['error'] == 'Headwind could not connect to GitHub' and d['newer'] is False
 
 
 # ---------------------------------------------------------------- kept, due, and the notice on every page
@@ -223,8 +223,8 @@ def test_the_check_is_kept_and_shown_on_every_page(site):
     d = c.get('/settings/version-check').get_json()
     assert d['newer'] is True and d['latest'] == '1.0.0-beta.6'
     shown, html = _notice(c)
-    assert shown and 'Headwind 1.0.0-beta.6</strong> is out' in html and 'You have 1.0.0-beta.5' in html
-    assert 'Last checked just now: Headwind 1.0.0-beta.6 is out.' in html
+    assert shown and 'Headwind 1.0.0-beta.6</strong> is available' in html and 'You have 1.0.0-beta.5' in html
+    assert 'Last checked just now: Headwind 1.0.0-beta.6 is available.' in html
     with app.app_context():
         st = update_check.state(database.get_db())
     assert st['running'] == '1.0.0-beta.5' and st['channel'] == 'beta' and st['newer'] == 1

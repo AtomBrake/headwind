@@ -53,7 +53,7 @@ def _prune_pending():
 
 
 TOKEN_FILE = 'garmin_tokens.json'     # what garminconnect writes in TOKEN_DIR (client/tokens.py token_file_path), 0600 in a 0700 folder
-SIGN_IN_AGAIN = 'Garmin sign-in has expired: sign in again in Settings → Garmin.'
+SIGN_IN_AGAIN = 'The Garmin sign-in has expired. Sign in again in Settings → Garmin.'
 
 
 class SignInNeeded(RuntimeError):
@@ -183,7 +183,7 @@ def complete_mfa(token, code):
     if not entry:
         from garminconnect import GarminConnectAuthenticationError
         raise GarminConnectAuthenticationError(
-            'That code has expired — please reconnect Garmin and try again.'
+            'That code has expired. Connect Garmin again and enter the new code.'
         )
     api, _, email = entry
     api.resume_login(None, code)  # raises on a wrong code; entry stays pending for a retry
@@ -411,7 +411,7 @@ def sync_error(e):
     if isinstance(e, SignInNeeded):
         return str(e)
     if _is_rate_limit(e):
-        return 'Garmin is limiting requests just now: try again in a while.'
+        return 'Garmin limits the number of requests at this time. Try again later.'
     return logs.failed('Garmin sync failed')
 
 
@@ -655,7 +655,7 @@ def backfill_history(rider_id, today=None, pause=0.5):
         return None
     target = s['garminHistoryFrom']
     if target == 'none':
-        msg = 'Only recent days are synced (no older history asked for).'
+        msg = 'Headwind syncs only the recent days, because you did not ask for older history.'
         _history_status(db, garminHistoryDone=1, garminHistoryStatus=msg)
         return msg
 
@@ -667,7 +667,7 @@ def backfill_history(rider_id, today=None, pause=0.5):
 
     def retry_later(why):
         at = datetime.now(timezone.utc) + timedelta(minutes=HISTORY_RETRY_MINS)
-        msg = f'{why} Carrying on from {cursor:%d %b %Y} at {at.astimezone():%H:%M}.'
+        msg = f'{why} Headwind will continue from {cursor:%d %b %Y} at {at.astimezone():%H:%M}.'
         _history_status(db, garminHistoryRetryAt=at.isoformat(timespec='seconds'), garminHistoryStatus=msg)
         return msg
 
@@ -708,21 +708,22 @@ def backfill_history(rider_id, today=None, pause=0.5):
             cursor = start
             empty_run = 0 if found else empty_run + 1
             _history_status(db, garminHistoryCursor=cursor.isoformat(), garminHistoryRetryAt=None,
-                            garminHistoryStatus=f'Fetching health history — back to {cursor:%d %b %Y} so far.')
+                            garminHistoryStatus=f'Headwind is getting the health history. It is complete back to {cursor:%d %b %Y}.')
             if target == 'all' and empty_run >= HISTORY_EMPTY_STOP:
                 break
     except Exception as e:
         db.rollback()
         if _is_rate_limit(e):
-            return retry_later('Garmin asked Headwind to slow down.')
+            return retry_later('Garmin asked Headwind to send fewer requests.')
         log.warning('Garmin history backfill failed: %s', e)
-        return retry_later('Could not reach Garmin.')
+        return retry_later('Headwind could not connect to Garmin.')
     finally:
         if weights:
             _push_weights()
 
     oldest = db.execute('SELECT MIN(date) FROM GarminDaily WHERE steps IS NOT NULL OR restingHR IS NOT NULL').fetchone()[0]
-    msg = f'Health history complete — back to {date.fromisoformat(oldest):%d %b %Y}.' if oldest else 'Health history complete — Garmin had nothing older.'
+    msg = f'The health history is complete, back to {date.fromisoformat(oldest):%d %b %Y}.' if oldest else ('The health history is complete. Garmin '
+                                                                                                      'has no older data.')
     _history_status(db, garminHistoryDone=1, garminHistoryRetryAt=None, garminHistoryStatus=msg)
     return msg
 
@@ -761,14 +762,16 @@ def backfill_weigh_ins(rider_id, today=None):
         db.rollback()
         at = datetime.now(timezone.utc) + timedelta(minutes=HISTORY_RETRY_MINS)
         logging.getLogger(__name__).warning('Garmin weigh-in history failed: %s', e)
-        msg = f'Weight history: {"Garmin asked Headwind to slow down" if _is_rate_limit(e) else "could not reach Garmin"}; trying again at {at.astimezone():%H:%M}.'
+        msg = ('Weight history: '
+               f'{"Garmin asked Headwind to send fewer requests" if _is_rate_limit(e) else "Headwind could not connect to Garmin"}. Headwind '
+               f'will try again at {at.astimezone():%H:%M}.')
         _history_status(db, garminWeightsRetryAt=at.isoformat(timespec='seconds'), garminWeightsStatus=msg)
         return msg
     finally:
         if added:
             _push_weights()
     msg = (f'Weight history: {days} days with a weigh-in on Garmin, {added} added or updated here.' if days
-           else 'Weight history: Garmin has no weigh-ins in that range.')
+           else 'Weight history: Garmin has no weigh-ins for those dates.')
     _history_status(db, garminWeightsDone=1, garminWeightsRetryAt=None, garminWeightsStatus=msg)
     return msg
 
@@ -1212,7 +1215,7 @@ def sync_garmin_activities(rider_id, api=None):
         retry_from = (date.fromisoformat(first_failed) - timedelta(days=1)).isoformat()
         if newest is None or retry_from < newest:
             newest = retry_from if (since is None or retry_from > since) else since
-        yield {'msg': 'Some activities failed to download — they will be retried on the next sync'}
+        yield {'msg': 'Headwind could not download some activities. It will try again at the next sync'}
 
     # Save newest date as next incremental cursor
     if newest:

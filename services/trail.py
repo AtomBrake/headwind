@@ -620,7 +620,7 @@ def _job(job):
     if args.get('pending'):
         with tasks.run(db, JOB, 'Trail challenges: new and changed activities') as t:
             n = drain(db, on_batch=lambda done, total: tasks.progress(db, t.id, done, total))
-            t.result = f"{n:,} activit{'y' if n == 1 else 'ies'} worked out"
+            t.result = f"{n:,} activit{'y' if n == 1 else 'ies'} calculated"
         return
     row = db.execute('SELECT name FROM Challenge WHERE id=?', [args.get('challenge')]).fetchone()
     if row is None:
@@ -642,9 +642,9 @@ def set_excluded(db, cid, act_id, out):
     c = db.execute('SELECT riderId, metric FROM Challenge WHERE id=?', [cid]).fetchone()
     act = db.execute('SELECT riderId FROM Activity WHERE id=?', [act_id]).fetchone()
     if c is None or c['metric'] != TRAIL or act is None:
-        return 'That activity or challenge has gone.'
+        return 'That activity or challenge does not exist now.'
     if act['riderId'] != c['riderId']:
-        return 'Only its own athlete can leave an activity out.'
+        return 'You can only exclude your own activities.'
     if out:
         db.execute('INSERT OR REPLACE INTO TrailExclude (challengeId, activityId, friendId) VALUES (?,?,NULL)', [cid, act_id])
     else:
@@ -688,7 +688,7 @@ def from_route(db, rider_id, route_id):
     r = db.execute('SELECT id, name, track FROM PlannedRoute WHERE id=? AND (riderId IS ? OR riderId IS NULL) AND track IS NOT NULL',
                    [route_id, rider_id]).fetchone() if route_id else None
     if r is None:
-        return 'Pick a saved route that follows a line (from a GPX file, an activity or a Strava export).'
+        return 'Select a saved route that follows a line (from a GPX file, an activity or a Strava export).'
     try:
         line = make_line(json.loads(r['track']))
     except ValueError:
@@ -700,7 +700,7 @@ def from_route(db, rider_id, route_id):
     zones = privacy_zones.hider(db, rider_id)
     g = Geometry(line) if zones else None                  # every 20 m along it, not only its points: a straight stretch is its two ends
     if zones and any(zones.inside(*g.point_at(s)) for s in [*range(0, int(g.length), 20), g.length]):
-        return f'“{r["name"]}” goes into one of your privacy zones, so it can’t go to friends.'
+        return f'“{r["name"]}” goes into one of your privacy zones, thus Headwind cannot send it to friends.'
     return r['name'] or 'Trail', line, r['id']
 
 

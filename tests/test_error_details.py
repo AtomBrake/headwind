@@ -90,7 +90,7 @@ def test_garmin_sync_hides_the_exception(client, monkeypatch):
 
 
 def test_garmin_sync_error_wording():
-    assert 'try again in a while' in garmin.sync_error(RuntimeError('HTTP 429 Too Many Requests'))
+    assert 'Try again later' in garmin.sync_error(RuntimeError('HTTP 429 Too Many Requests'))
     assert garmin.sync_error(RuntimeError(LEAK)) == 'Garmin sync failed. The details are in the log.'     # no request: no id to quote
 
 

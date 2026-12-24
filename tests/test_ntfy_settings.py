@@ -49,10 +49,10 @@ def raw_token(client):
 
 
 @pytest.mark.parametrize('typed, why', [
-    ('ntfy.sh/topic', 'starting https://'),
-    ('https://ntfy.sh', 'topic on the end'),
-    ('https://ntfy.sh/ my topic', 'no spaces'),
-    ('https://ntfy.sh/topic?auth=x', 'after a ?'),
+    ('ntfy.sh/topic', 'starts with https://'),
+    ('https://ntfy.sh', 'end with the topic'),
+    ('https://ntfy.sh/ my topic', 'cannot contain spaces'),
+    ('https://ntfy.sh/topic?auth=x', 'without a ?'),
     ('https://me:pw@ntfy.example.net/topic', 'its own box'),
 ])
 def test_an_address_that_wont_work_says_why(typed, why):
@@ -116,7 +116,7 @@ def test_a_failed_send_is_logged_not_raised(client, posts, caplog):
     posts.fail = requests.ConnectionError('down')
     with client.application.app_context():
         notify.send_notification('A title', 'A body')
-    assert 'ntfy notification failed: couldn\'t reach ntfy.sh' in caplog.text
+    assert 'ntfy notification failed: could not connect to ntfy.sh' in caplog.text
 
 
 def test_the_test_button_sends_to_what_is_typed_and_says_what_went_wrong(client, posts):
@@ -126,13 +126,13 @@ def test_the_test_button_sends_to_what_is_typed_and_says_what_went_wrong(client,
     assert stored(client)['ntfyUrl'] is None                                # a test saves nothing
 
     assert client.post('/settings/test-ntfy', data={'ntfyUrl': ''}).get_json()['error'] == 'Give the address of your topic first'
-    assert 'topic on the end' in client.post('/settings/test-ntfy', data={'ntfyUrl': 'https://ntfy.sh'}).get_json()['error']
+    assert 'end with the topic' in client.post('/settings/test-ntfy', data={'ntfyUrl': 'https://ntfy.sh'}).get_json()['error']
 
     posts.status = 403
     r = client.post('/settings/test-ntfy', data={'ntfyUrl': 'https://ntfy.example.net/locked'})
-    assert r.status_code == 400 and r.get_json()['error'] == 'The server wants an access token for this topic'
+    assert r.status_code == 400 and r.get_json()['error'] == 'This topic needs an access token'
     r = client.post('/settings/test-ntfy', data={'ntfyUrl': 'https://ntfy.example.net/locked', 'ntfyToken': 'tk_wrong'})
-    assert 'refused the access token' in r.get_json()['error'] and posts[-1][2]['Authorization'] == 'Bearer tk_wrong'
+    assert 'did not accept the access token' in r.get_json()['error'] and posts[-1][2]['Authorization'] == 'Bearer tk_wrong'
 
     posts.status = 200
     client.post('/settings/ntfy', data={'ntfyUrl': 'https://ntfy.example.net/locked', 'ntfyToken': 'tk_saved'})

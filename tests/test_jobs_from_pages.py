@@ -73,7 +73,7 @@ def test_the_weather_backfill_runs_in_the_worker_and_the_tasks_page_follows_it(a
     assert _weather_row(client)['state'] == 'running'
     assert jobs.run_queued(app) == 1
     row = _weather_row(client)                                         # the one that failed isn't offered again
-    assert row['state'] == 'done' and not row['action'] and 'nothing for the 1' in row['detail']
+    assert row['state'] == 'done' and not row['action'] and 'no data for the 1' in row['detail']
     client.post('/tasks/run/weather')                                  # nor queued by hand
     with app.app_context():
         db = database.get_db()

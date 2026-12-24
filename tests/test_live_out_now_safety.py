@@ -84,7 +84,7 @@ def test_a_stop_away_from_home_sends_one_alert_then_word_when_moving_on(phone, m
     [m] = server.sent
     assert m['To'] == 'sam@example.com' and m['Subject'] == 'Tom has stopped for 31 minutes'
     body = m.get_content()
-    assert 'away from home' in body and '/live/hwl_' in body and 'battery was at 41%' in body and 'Baker' not in body
+    assert 'away from home' in body and '/live/hwl_' in body and 'battery was 41%' in body and 'Baker' not in body
     t = _stand(phone, t, 20)                                                        # still there: nothing more
     assert _check(phone, t) == 0
     # A contact ticked after the alert doesn't get word that it's over: only the people who had the alert
@@ -161,7 +161,7 @@ def test_the_time_chosen_and_nobody_ticked(phone, monkeypatch):
     assert _mails(server)[-1]['Subject'] == 'Tom has stopped for 16 minutes'
 
 
-@pytest.mark.parametrize('how, subject', [('idle', 'Tom has finished the ride'), ('stop', 'Tom has stopped sharing the ride')])
+@pytest.mark.parametrize('how, subject', [('idle', 'Tom finished the ride'), ('stop', 'Tom stopped the live link of the ride')])
 def test_finishing_or_stopping_after_an_alert_says_so(phone, monkeypatch, how, subject):
     server = _email_on(phone, monkeypatch)
     _safety_contact(phone, 'Sam', 'sam@example.com', live_links=False)

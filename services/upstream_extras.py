@@ -202,12 +202,13 @@ def summary(res):
         parts.append(f"{p} photo{'' if p == 1 else 's'} on {'its activity' if p == 1 else 'their activities'} now show{'s' if p == 1 else ''} here")
     if f:
         parts.append(f"{f} fault{'' if f == 1 else 's'} (a puncture, a snapped chain) {'is' if f == 1 else 'are'} in "
-                     f"{'its activity' + chr(39) + 's' if f == 1 else 'their activities' + chr(39)} notes, as there's no list of faults here")
+                     f"{'its activity' + chr(39) + 's' if f == 1 else 'their activities' + chr(39)} notes, because this Headwind has no list of "
+                     'faults')
     if res['missing']:
         parts.append(f"{res['missing']} photo file{' was' if res['missing'] == 1 else 's were'} missing from rideimg/")
     if res['gone']:
-        parts.append(f"{res['gone']} belonged to activities no longer here")
-    text = '; '.join(parts) + '.' if parts else 'Nothing to bring over.'
+        parts.append(f"{res['gone']} were for activities that are not here now")
+    text = '; '.join(parts) + '.' if parts else 'There is no data to move.'
     if res['others']:
-        text += (' Not used here, so left as they were: ' + ', '.join(_OTHER_WORDS[t] for t in res['others']) + '.')
+        text += (' Headwind does not use these here, thus they did not change: ' + ', '.join(_OTHER_WORDS[t] for t in res['others']) + '.')
     return text[0].upper() + text[1:]

@@ -246,15 +246,15 @@ def _checked(name, lat, lng, radius):
     try:
         lat, lng = float(lat), float(lng)
     except (TypeError, ValueError):
-        raise ValueError('Choose the place on the map, or give it as a latitude and longitude ("51.5072, -0.1276").')
+        raise ValueError('Select the place on the map, or enter its latitude and longitude ("51.5072, -0.1276").')
     if not (-85 <= lat <= 85 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
-        raise ValueError(f'{lat}, {lng} is not a place on the map.')
+        raise ValueError(f'{lat}, {lng} is not on the map.')
     try:
         radius = int(radius)
     except (TypeError, ValueError):
         radius = DEFAULT_RADIUS
     if radius not in RADII:
-        raise ValueError('Choose one of the sizes offered.')
+        raise ValueError('Select one of the sizes in the list.')
     return name, round(lat, 6), round(lng, 6), radius
 
 
@@ -303,7 +303,7 @@ def add(db, rider_id, name, lat, lng, radius=DEFAULT_RADIUS, now=None, rng=rando
     ensure_schema(db)
     name, lat, lng, radius = _checked(name, lat, lng, radius)
     if db.execute('SELECT COUNT(*) FROM PrivacyZone WHERE riderId=?', [rider_id]).fetchone()[0] >= MAX_ZONES:
-        raise ValueError(f'{MAX_ZONES} zones is the most.')
+        raise ValueError(f'The maximum is {MAX_ZONES} zones.')
     cur = db.execute('INSERT INTO PrivacyZone (riderId, name, lat, lng, radiusM, bearing, shift, createdAt) VALUES (?,?,?,?,?,?,?,?)',
                      [rider_id, name, lat, lng, radius, rng.uniform(0, 360), rng.uniform(*SHIFT), time.time() if now is None else now])
     row = _row(db, rider_id, cur.lastrowid)

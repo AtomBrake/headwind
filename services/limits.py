@@ -6,7 +6,7 @@ import zipfile
 MAX_ACTIVITY_BYTES = 200 * 1024 ** 2   # one .fit/.gpx after decompression
 MAX_ZIP_ENTRIES = 50_000
 MAX_IMAGE_PIXELS = 50_000_000          # one picture, decoded at about 4 bytes a pixel: a phone photo is around 12 million (limit_images)
-IMAGE_TOO_LARGE = 'that picture is too large (over 50 megapixels)'
+IMAGE_TOO_LARGE = 'that picture is too large. The maximum is 50 megapixels'
 
 # A request's body, by who can send it (the before_request hook in app.py). The Strava export import and the backup restores take the
 # app-wide MAX_CONTENT_LENGTH (2 GB, config.py).

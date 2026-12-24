@@ -186,16 +186,16 @@ def survey(conn, prefix, seconds=None, configs=True, role=None):
     try:
         c.connect(host, port, keepalive=10)
     except OSError as e:
-        raise ConnectionError(f'Could not reach the broker: {e}') from e
+        raise ConnectionError(f'Headwind could not connect to the broker: {e}') from e
     c.loop_start()
     try:
         end = time.monotonic() + 5
         while state['rc'] is None and time.monotonic() < end:
             time.sleep(0.02)
         if state['rc'] is None:
-            raise ConnectionError('The broker did not respond')
+            raise ConnectionError('The broker did not reply')
         if state['rc'] != 0:
-            raise ConnectionError('The broker refused the login (bad username/password?)')
+            raise ConnectionError('The broker did not accept the login. Make sure that the username and password are correct')
         end = time.monotonic() + 5
         while not state['subscribed'] and time.monotonic() < end:
             time.sleep(0.02)
@@ -264,18 +264,18 @@ def choose(db, conn):
     try:
         s = survey(conn, p)
     except ConnectionError as e:
-        return Choice(p, f'Home Assistant entities will be named {p}_…. The broker could not be checked for another Headwind using that '
-                         f'({e}), so check it under Settings → Home Assistant once the broker is reachable.', True)
+        return Choice(p, f'The names of the Home Assistant entities will start with {p}_. Headwind could not look for a different Headwind with '
+                         f'this prefix on the broker ({e}). When the broker is available, do the check in Settings → Home Assistant.', True)
     if taken(s):
         mine = with_suffix(p)
-        return Choice(mine, f'Another Headwind on this broker uses {p}, so this one is {mine}: its Home Assistant entities are '
-                            f'sensor.{mine}_….', False)
-    return Choice(p, f'Home Assistant entities are named sensor.{p}_…', False)
+        return Choice(mine, f'A different Headwind on this broker uses {p}, thus this one uses {mine}. The names of its Home Assistant entities '
+                            f'start with sensor.{mine}_.', False)
+    return Choice(p, f'The names of the Home Assistant entities start with sensor.{p}_', False)
 
 
 def advice(p):
-    return (f'Another Headwind on this broker publishes under the prefix {p}, so each overwrites the other\'s Home Assistant sensors. '
-            'Give one of them another prefix under Settings → Home Assistant.')
+    return (f'A different Headwind on this broker also uses the prefix {p}, thus each one overwrites the Home Assistant sensors of the other. '
+            'Give one of them a different prefix in Settings → Home Assistant.')
 
 
 def check(conn, p):

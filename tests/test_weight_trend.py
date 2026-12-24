@@ -111,7 +111,7 @@ def test_parse_backfill_rows_duplicate_dates_flagged():
     text = '2026-08-01, 100\n2026-08-01, 101\n'
     rows = parse_backfill_rows(text)
     assert 'error' not in rows[0]
-    assert 'Duplicate' in rows[1]['error']
+    assert 'same date' in rows[1]['error']
 
 
 def test_parse_backfill_rows_skips_blank_lines():

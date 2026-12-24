@@ -652,14 +652,14 @@ def test_a_route_into_a_privacy_zone_is_refused(pair):
     tom, _ = pair
     from services import privacy_zones
     on(tom, lambda d: privacy_zones.add(d, 1, 'Home', *at(2000), radius=400))
-    assert start(tom) == '“Lakes Way” goes into one of your privacy zones, so it can’t go to friends.'
+    assert start(tom) == '“Lakes Way” goes into one of your privacy zones, thus Headwind cannot send it to friends.'
 
 
 def test_a_trail_can_be_done_alone_but_a_total_still_needs_a_friend(pair):
     tom, _ = pair
     assert start(tom, tokens=[]) is None
     assert on(tom, lambda d: challenges.start_challenge(d, 1, MultiDict({'metric': 'climb', 'sport': 'ride', 'startDate': '2026-10-01',
-                                                                         'endDate': '2026-10-31'}))) == 'Pick at least one friend to invite.'
+                                                                         'endDate': '2026-10-31'}))) == 'Select at least one friend to invite.'
 
 
 def test_changing_its_sports_works_it_out_again(pair):

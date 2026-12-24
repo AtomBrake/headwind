@@ -29,8 +29,9 @@ CLASS_FAMILY = {'bike': 'ride', 'ebike': 'ride', 'ride': 'ride', **{f: f for f i
 CLASS_LABELS = {'bike': sports.CLASS_LABELS['bike'], 'ebike': sports.CLASS_LABELS['ebike'], 'ride': 'All rides',
                 **{f: sports.CLASS_LABELS[f] for f in sports.SEGMENT_FAMILIES[1:]}}
 CLASS_ICONS = {**sports.CLASS_ICONS, 'ride': '🚴⚡'}
-CLASS_HINTS = {'bike': 'Pedal bikes only: an e-bike ride doesn’t count.', 'ebike': 'E-bikes only: a pedalled ride doesn’t count.',
-               'ride': 'Every ride counts, pedalled or on an e-bike.',
+CLASS_HINTS = {'bike': 'Only rides on a bike without a motor count. Rides on an e-bike do not count.', 'ebike': ('Only rides on an e-bike count. Rides on a bike without a '
+                                                                                    'motor do not count.'),
+               'ride': 'All rides count, with or without a motor.',
                **{f: sports.SEGMENT_FAMILY_SPORTS[f][0].upper() + sports.SEGMENT_FAMILY_SPORTS[f][1:] + '.' for f in sports.SEGMENT_FAMILIES[1:]}}
 
 
@@ -74,7 +75,7 @@ def ensure_schema(db):
 
 def check(seg_class):
     """An error text for a class a race can't have, else None."""
-    return None if seg_class in CLASS_FAMILY else 'Pick which sport the race is for.'
+    return None if seg_class in CLASS_FAMILY else 'Select the sport of the race.'
 
 
 # ── Shapes ──
@@ -383,9 +384,9 @@ def picked(db, rider_id, ids, seg_class, kept=None):
         return check(seg_class)
     ids = list(dict.fromkeys(ids))
     if not ids:
-        return 'Pick at least one segment.'
+        return 'Select at least one segment.'
     if len(ids) > MAX_SEGMENTS:
-        return f'A race has at most {MAX_SEGMENTS} segments.'
+        return f'The maximum for a race is {MAX_SEGMENTS} segments.'
     zones = privacy_zones.hider(db, rider_id)
     out = []
     for sid in ids:
@@ -396,16 +397,16 @@ def picked(db, rider_id, ids, seg_class, kept=None):
             continue
         s = db.execute('SELECT * FROM Segment WHERE id=? AND COALESCE(challengeOnly, 0) = 0', [sid]).fetchone()
         if not s:
-            return 'One of those segments has gone. Pick again.'
+            return 'One of those segments does not exist now. Select the segments again.'
         if seg_sport(s) != CLASS_FAMILY[seg_class]:
             return family_error(seg_class)
         if zones and (zones.inside(s['startLat'], s['startLng']) or zones.inside(s['endLat'], s['endLng'])):
-            return f'“{s["name"]}” starts or ends in one of your privacy zones, so it can’t go to friends.'
+            return f'“{s["name"]}” starts or ends in one of your privacy zones, thus Headwind cannot send it to friends.'
         if s['private']:
-            return f'“{s["name"]}” is private, so it can’t go to friends.'
+            return f'“{s["name"]}” is private, thus Headwind cannot send it to friends.'
         shape = clean({**dict(s), 'family': seg_sport(s), 'id': None})
         if not shape:
-            return f'“{s["name"]}” has no length to race.'
+            return f'“{s["name"]}” has no length, thus it cannot be in a race.'
         out.append(shape)
     return out
 

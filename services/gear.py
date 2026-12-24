@@ -80,7 +80,7 @@ def parse_date(s):
     try:
         return date.fromisoformat(str(s)[:10])
     except ValueError:
-        raise ValueError('that is not a valid date')
+        raise ValueError('that date is not valid')
 
 
 def to_meters(value, units):
@@ -96,7 +96,7 @@ def _num(v, name, lo=0, hi=None):
     except (TypeError, ValueError):
         raise ValueError(f'{name} must be a number')
     if x < lo or (hi is not None and x > hi):
-        raise ValueError(f'{name} is out of range')
+        raise ValueError(f'{name} is not in the permitted range')
     return x
 
 
@@ -109,7 +109,7 @@ def _clean(s, n=80):
 def create_bike(db, rider_id, name, kind='road', brand=None, model=None, year=None, bought_on=None, start_meters=0, notes=None):
     name = _clean(name)
     if not name:
-        raise ValueError('give the bike a name')
+        raise ValueError('enter a name for the bike')
     if kind not in {k for k, _ in BIKE_KINDS}:
         kind = 'other'
     yr = int(_num(year, 'year', 1900, 2100)) if year not in (None, '') else None
@@ -126,7 +126,7 @@ def create_bike(db, rider_id, name, kind='road', brand=None, model=None, year=No
 def _req_name(v):
     v = _clean(v)
     if not v:
-        raise ValueError('give the bike a name')
+        raise ValueError('enter a name for the bike')
     return v
 
 
@@ -224,7 +224,7 @@ def set_default_for(db, rider_id, key, bike_id):
         return set_default(db, rider_id, bike_id)
     key = sport_key(key)
     if not key:
-        raise ValueError('pick a kind of ride')
+        raise ValueError('select a type of ride')
     if bike_id is None:
         db.execute('DELETE FROM BikeDefault WHERE riderId=? AND sport=?', [rider_id, key])
         return
@@ -390,13 +390,13 @@ def set_ride_bike(db, act_id, bike_id, by_hand=True):
     it's the bike it was on by default; False for an undo putting back what was there."""
     a = db.execute('SELECT id, riderId, sportType FROM Activity WHERE id=?', [act_id]).fetchone()
     if not a:
-        raise ValueError('ride not found')
+        raise ValueError('Headwind could not find that ride')
     from services import friend_rides
     friend_rides.refuse(db, act_id)
     if bike_id is not None:
         b = get_bike(db, bike_id)
         if not b or b['riderId'] != a['riderId']:
-            raise ValueError('that bike belongs to a different athlete')
+            raise ValueError('that bike is the bike of a different athlete')
     before = _classes(db, [act_id])
     db.execute(f"UPDATE Activity SET bikeId=?{', bikeAuto=?' if by_hand else ''} WHERE id=?", [bike_id, *([BY_HAND] if by_hand else []), act_id])
     _repick_moved(db, before)
@@ -505,7 +505,7 @@ def _selection_sql(dates, date_from, date_to):
         lo, hi = (parse_date(date_from).isoformat() if date_from else '0000-01-01'), (parse_date(date_to).isoformat() if date_to else '9999-12-31')
         parts.append('(substr(a.startDateLocal,1,10) BETWEEN ? AND ?)'); args += [lo, hi]
     if not parts:
-        raise ValueError('pick at least one date or a range')
+        raise ValueError('select at least one date or a range')
     return '(' + ' OR '.join(parts) + ')', args
 
 
@@ -658,7 +658,7 @@ def on_ride_added(db, act_id, stamp=True):
 def add_part(db, bike_id, kind, name=None, installed_on=None, initial_meters=0, check_m=None, replace_m=None, check_days=None, replace_days=None, notify=True, cost=None, notes=None):
     b = get_bike(db, bike_id)
     if not b:
-        raise ValueError('bike not found')
+        raise ValueError('Headwind could not find that bike')
     cat = BY_KIND.get(kind) or BY_KIND['custom']
     nm = _clean(name) or cat['label']
     inst = parse_date(installed_on).isoformat() if installed_on else today().isoformat()
@@ -738,13 +738,13 @@ def log_service(db, bike_id, action, on=None, part_id=None, cost=None, notes=Non
     """Record work done. action 'replaced' retires `part_id` on that date and (unless new_part is False) fits a fresh one with the same intervals.
     new_part = optional dict(name=..., cost=..., initial_meters=...) to describe the replacement. Returns {'log': id, 'new_part': id|None}."""
     if action not in {a for a, _ in ACTIONS}:
-        raise ValueError('pick what was done')
+        raise ValueError('select what you did')
     when = parse_date(on).isoformat() if on else today().isoformat()
     if parse_date(when) > today() + timedelta(days=1):
         raise ValueError('that date is in the future')
     b = get_bike(db, bike_id)
     if not b:
-        raise ValueError('bike not found')
+        raise ValueError('Headwind could not find that bike')
     part = None
     if part_id:
         part = db.execute('SELECT * FROM Part WHERE id=? AND bikeId=?', [part_id, bike_id]).fetchone()
@@ -880,12 +880,12 @@ def save_photo(db, bike_id, data, db_path, what='bike'):
     an item of kit (bike_id is then its id)."""
     from PIL import Image
     if len(data) > MAX_PHOTO_BYTES:
-        raise ValueError('that picture is too large (limit 12 MB)')
+        raise ValueError('that picture is too large. The maximum is 12 MB')
     try:
         img = Image.open(io.BytesIO(data))
         img.load()
     except Exception as e:
-        raise ValueError(limits.IMAGE_TOO_LARGE if limits.image_too_large(e) else 'that does not look like a picture')
+        raise ValueError(limits.IMAGE_TOO_LARGE if limits.image_too_large(e) else 'that file is not a picture')
     img = img.convert('RGB')                                     # also drops EXIF (location etc.)
     img.thumbnail((1400, 1400), Image.LANCZOS)
     table = _PHOTO_TABLES[what]

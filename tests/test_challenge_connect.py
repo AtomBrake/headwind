@@ -133,7 +133,7 @@ def test_asking_carol_links_the_two_headwinds(trio):
     ref = card(tom)['others'][0]['ref']
     assert on(tom, lambda d: connect.ask(d, cid, ref, URLS['tom'])) is None
     assert card(tom)['others'][0]['request']['status'] == 'asked'
-    assert on(tom, lambda d: connect.ask(d, cid, ref, URLS['tom'])) == "You've asked Carol already."
+    assert on(tom, lambda d: connect.ask(d, cid, ref, URLS['tom'])) == 'You already asked Carol.'
 
     # Tom's token for Carol is pending: it reads nothing yet, not even through Alice, who saw the code go by
     code = on(alice, lambda d: d.execute("SELECT shareCode FROM ConnectRequest WHERE kind='relay'").fetchone()[0])
@@ -174,7 +174,7 @@ def test_a_no_takes_the_pending_token_away(trio):
     assert waiting_on(carol) == []
     assert card(tom)['others'][0]['request']['status'] == 'declined'
     assert on(tom, lambda d: d.execute("SELECT COUNT(*) FROM FeedToken WHERE name='Carol'").fetchone()[0]) == 0
-    assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) == "You've asked Carol already."
+    assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) == 'You already asked Carol.'
     sync(carol, 'Alice')
     assert waiting_on(carol) == []                            # Alice still passing it on doesn't bring it back
 
@@ -238,7 +238,7 @@ def test_a_starter_on_an_older_headwind_cant_pass_it_on(trio, monkeypatch):
     monkeypatch.setattr(peer_http, 'post_peer', lambda url, headers, payload, timeout=15: (404, {}))
     c = card(tom)
     err = on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom']))
-    assert err == "Alice's Headwind is older than linking from a challenge, so it can't pass the request on."
+    assert err == "Alice's Headwind is too old to link from a challenge, thus it cannot send the request on."
     assert on(tom, lambda d: d.execute("SELECT COUNT(*) FROM FeedToken WHERE name='Carol'").fetchone()[0]) == 0
     assert card(tom)['others'][0]['request'] is None
 
@@ -247,9 +247,9 @@ def test_the_starters_own_404_says_why(trio, monkeypatch):
     """relay answers 404 with its own error when it can't match the asker or the one asked: that's what Tom sees, not "older"."""
     alice, tom, _, _ = trio
     joined_by_all(trio)
-    monkeypatch.setattr(peer_http, 'post_peer', lambda url, headers, payload, timeout=15: (404, {'error': "They're no longer in it."}))
+    monkeypatch.setattr(peer_http, 'post_peer', lambda url, headers, payload, timeout=15: (404, {'error': 'They are not in the challenge now.'}))
     c = card(tom)
-    assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) == "They're no longer in it."
+    assert on(tom, lambda d: connect.ask(d, c['id'], c['others'][0]['ref'], URLS['tom'])) == 'They are not in the challenge now.'
     assert on(tom, lambda d: d.execute("SELECT COUNT(*) FROM FeedToken WHERE name='Carol'").fetchone()[0]) == 0
 
 
@@ -354,7 +354,7 @@ def test_asking_from_the_page_says_why_it_couldnt(client, monkeypatch):
     r = client.post(f'/challenges/{cid}/link', data={'ref': 'aaaaaaaaaaaaaaaa', 'rider': '1'})
     assert r.status_code == 302
     html = client.get(r.headers['Location']).get_data(as_text=True)
-    assert 'older than linking from a challenge' in html
+    assert 'too old to link from a challenge' in html
 
 
 def test_no_thanks_from_the_page(client, monkeypatch):

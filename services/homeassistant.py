@@ -53,11 +53,11 @@ def _get(url, token, path, params=None, timeout=15):
     try:
         r = requests.get(url.rstrip('/') + path, headers=_headers(token), params=params, timeout=timeout)
     except requests.exceptions.RequestException as e:
-        raise HAError(f'Could not reach Home Assistant at {url} ({e.__class__.__name__})')
+        raise HAError(f'Headwind could not connect to Home Assistant at {url} ({e.__class__.__name__})')
     if r.status_code == 401:
-        raise HAError('Home Assistant rejected the token (401) — create a new long-lived access token.')
+        raise HAError('Home Assistant did not accept the token (401). Make a new long-lived access token.')
     if not r.ok:
-        raise HAError(f'Home Assistant returned {r.status_code}')
+        raise HAError(f'Home Assistant returned an error: {r.status_code}')
     return r.json()
 
 
@@ -201,9 +201,9 @@ def sync(rider_id, days=None):
     """Import everything new, into rider_id's weights and body figures. Returns a summary dict; raises HAError on connection problems."""
     cfg = _cfg()
     if not cfg:
-        raise HAError('Home Assistant is not configured yet.')
+        raise HAError('You did not set up Home Assistant yet.')
     if not cfg['mappings']:
-        raise HAError('No entities selected yet.')
+        raise HAError('You did not select any entities yet.')
     if days:
         since = datetime.now(timezone.utc) - timedelta(days=days)
     elif cfg['last']:
@@ -250,7 +250,7 @@ def sync(rider_id, days=None):
     now =datetime.now(timezone.utc).isoformat(timespec='seconds')
     msg = f"{summary['weights']} weigh-in(s), {summary['metrics']} other reading(s)"
     if summary['replaced_manual']:
-        msg += f", {summary['replaced_manual']} hand-typed weigh-in(s) replaced by the scale"
+        msg += f". The scale replaced {summary['replaced_manual']} weigh-in(s) that you entered"
     if summary['errors']:
         msg += ' — errors: ' + '; '.join(summary['errors'])
     db.execute('UPDATE Settings SET haLastSync=?, haLastResult=? WHERE id=1', [now if not summary['errors'] else cfg['last'], msg])

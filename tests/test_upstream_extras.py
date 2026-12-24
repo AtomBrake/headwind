@@ -142,8 +142,8 @@ def test_no_advice_without_strava_activities_or_on_this_headwinds_own_database(t
 
 def test_upstream_tables_left_alone_are_named_on_the_tasks_page():
     res = {'photos': 1, 'faults': 0, 'missing': 0, 'gone': 0, 'others': ['WeighInVerdict', 'DiarySummary']}
-    assert upstream_extras.summary(res) == ('1 photo on its activity now shows here. Not used here, so left as they were: the verdicts on each '
-                                            'weigh-in, the food diary summaries.')
+    assert upstream_extras.summary(res) == ('1 photo on its activity now shows here. Headwind does not use these here, thus they did not change: '
+                                            'the verdicts on each weigh-in, the food diary summaries.')
 
 
 def test_an_older_headwind_that_already_moved_it_gets_its_photos_at_the_next_upgrade(tmp_path):

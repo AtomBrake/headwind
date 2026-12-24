@@ -175,16 +175,17 @@ def _cut_working(kg, p):
     _, _, _, tdee, deficit, floor, goal = _working(kg, p, c['kcal'])
     taken = max(floor, tdee - deficit) - max(floor, tdee - deficit - c['kcal'])
     limited, taken = taken < c['kcal'] - 0.5, int(round(taken))
-    held = f'the goal is held at {floor:,.0f} kcal (1.1 × BMR)'
+    held = f'the minimum goal is {floor:,.0f} kcal (1.1 × BMR)'
     if not limited:
-        text = f"{c['kcal']:,} kcal a day comes off"
+        text = f"your goal decreases by {c['kcal']:,} kcal a day"
     elif taken:
-        text = f"only {taken:,} of the {c['kcal']:,} kcal a day comes off, as {held}"
+        text = f"your goal decreases by only {taken:,} of the {c['kcal']:,} kcal a day, because {held}"
     else:
-        text = f"none of the {c['kcal']:,} kcal a day comes off, as {held}"
+        text = f"your goal does not decrease by the {c['kcal']:,} kcal a day, because {held}"
     on = day_month_year(date.fromisoformat(c['from'])) if c['from'] else None
     if not c['active']:
-        text = f'From {on}, {text}, for a goal of {goal:,}.' + ('' if p['auto'] else ' Your goals don\'t update automatically, so use the new ones that day.')
+        text = f'From {on}, {text}, for a goal of {goal:,}.' + ('' if p['auto'] else (' Your goals do not update automatically, thus select the '
+                                                                                      'new goals on that day.'))
     else:
         text = text[0].upper() + text[1:] + (f', since {on}.' if on and not limited else '.')
     return {**c, 'taken': taken, 'limited': limited, 'goal': goal, 'text': text}

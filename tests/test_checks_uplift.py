@@ -86,7 +86,7 @@ def test_counting_it_keeping_it_and_undoing_it(app):
         checks.answer(d, 'park', 1, 'uplift', 'uplift')
         assert _row(d, 'park')['uplift'] == 1 and checks.row(d, 'park', 'uplift')['status'] == 'fixed'
         f = next(x for x in checks.findings(d, 'park', 1) if x['kind'] == 'uplift')
-        assert not f['waiting'] and f['can_revert'] and [a['id'] for a in f['answers']] == ['undo'] and 'its 3 lifts are' in f['text']
+        assert not f['waiting'] and f['can_revert'] and [a['id'] for a in f['answers']] == ['undo'] and 'do not include its 3 lifts' in f['text']
         first = _lifts(d, 'park')[0]                                       # the lifts changed: the API's ticks, one left unticked
         checks.answer(d, 'park', 1, 'uplift', 'uplift', [{'t0': first[0], 't1': first[1], 'ticked': True}, {'t0': 5, 't1': 9, 'ticked': False}])
         assert json.loads(_row(d, 'park')['upliftSpans']) == [list(first)]
@@ -142,7 +142,7 @@ def test_a_climb_fix_under_an_uplift_day_waits_for_the_day_to_be_undone(db, monk
     day, fix = checks.history(db, 'park')
     assert (day['kind'], fix['kind']) == ('uplift', 'climb')
     assert day['can_undo'] and not fix['can_undo'] and fix['blocked_by'] == check.WHAT['uplift']
-    with pytest.raises(checks.NotWaiting, match='Undo the later change first'):
+    with pytest.raises(checks.NotWaiting, match='First undo the later change'):
         checks.undo(db, 'park', 1, fix['id'])
     assert {x['column']: x['before'] for x in day['figures']}['totalElevationGain'] == 600     # the day was worked out from the map's climb
 
@@ -223,7 +223,7 @@ def test_the_phone_gets_the_question_with_its_lifts_and_answers_it(park):
     r = park.post('/api/v1/activities/park/findings/uplift/uplift', headers=park.H, json={'input': sent})
     assert r.status_code == 200
     f = next(x for x in r.get_json()['findings'] if x['kind'] == 'uplift')
-    assert not f['waiting'] and f['can_revert'] and 'its 2 lifts are' in f['text']
+    assert not f['waiting'] and f['can_revert'] and 'do not include its 2 lifts' in f['text']
     assert park.post('/api/v1/activities/park/findings/uplift/undo', headers=park.H).status_code == 200
     assert _uplift(park)['waiting']
     assert park.post('/api/v1/activities/park/findings/uplift/keep', headers=park.H).status_code == 200

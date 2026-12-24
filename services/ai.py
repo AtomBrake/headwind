@@ -268,7 +268,7 @@ class Chat:
             body['fallbacks'] = 'default'
         data = self._post(body, headers)
         if data.get('stop_reason') == 'refusal':
-            raise AIDeclined('Claude declined this request.')
+            raise AIDeclined('Claude did not accept this request.')
         text = ''.join(b.get('text') or '' for b in data.get('content') or [] if isinstance(b, dict) and b.get('type') == 'text')
         return _json_only(text) if json else text
 
@@ -282,7 +282,7 @@ class Chat:
                 r = requests.post(self._url, json=body, headers=headers, timeout=(_CONNECT_TIMEOUT, self.timeout))
             except requests.ConnectionError as e:    # includes a connect timeout
                 if last:
-                    raise AIError(f"Couldn't reach {self.name} at {urlsplit(self._url).netloc}.") from e
+                    raise AIError(f'Headwind could not connect to {self.name} at {urlsplit(self._url).netloc}.') from e
                 time.sleep(_backoff(None, attempt))
                 continue
             except requests.Timeout as e:

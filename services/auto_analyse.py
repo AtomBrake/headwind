@@ -97,7 +97,7 @@ def _analyse(db, activity):
     try:
         with tasks.run(db, 'ai_analysis', f'AI analysis of "{name}"') as t:
             text = analyse_ride(db, activity)
-            t.result = 'Analysed as it was imported.'
+            t.result = 'Headwind analysed it during the import.'
     except Exception:
         return                                          # logged and kept on Settings → Status and logs by tasks.run
     try:

@@ -48,9 +48,9 @@ def config(db, row=None):
 def problem(cfg):
     """Why email can't be sent with these settings, fit to show, or None when it can."""
     if not cfg['host']:
-        return 'Email isn\'t set up: give Headwind a mail server in Settings → Notifications and email.'
+        return 'Email is not set up. Enter a mail server in Settings → Notifications and email.'
     if not clean_address(cfg['sender']):
-        return 'Email has no address to send from: set one in Settings → Notifications and email.'
+        return 'Email has no sender address. Set one in Settings → Notifications and email.'
     return None
 
 
@@ -88,17 +88,18 @@ def _connect(cfg):
 def _why(e, cfg):
     """A connection's failure, in words to show."""
     if isinstance(e, smtplib.SMTPAuthenticationError):
-        return 'The mail server refused the user name or password (Settings → Notifications and email).'
+        return 'The mail server did not accept the user name or password (Settings → Notifications and email).'
     if isinstance(e, ssl.SSLCertVerificationError):
         return f"The mail server's certificate could not be verified ({e.verify_message})."
     if isinstance(e, ssl.SSLError):
-        return 'The secure connection to the mail server failed: is the security setting right for that port (Settings → Notifications and email)?'
+        return ('The secure connection to the mail server failed. Make sure that the security setting is correct for that port (Settings → '
+                'Notifications and email).')
     if isinstance(e, smtplib.SMTPNotSupportedError):
-        return "The mail server doesn't offer STARTTLS or a login on that port (Settings → Notifications and email)."
+        return 'The mail server does not have STARTTLS or a login on that port (Settings → Notifications and email).'
     if isinstance(e, (socket.timeout, TimeoutError)):
-        return f"The mail server ({cfg['host']}) didn't answer within {TIMEOUT_S} s."
+        return f"The mail server ({cfg['host']}) did not reply in {TIMEOUT_S} s."
     if isinstance(e, (socket.gaierror, ConnectionError, OSError)) and not isinstance(e, smtplib.SMTPException):
-        return f"Couldn't reach the mail server ({cfg['host']}:{cfg['port']}): {getattr(e, 'strerror', None) or e}."
+        return f"Headwind could not connect to the mail server ({cfg['host']}:{cfg['port']}): {getattr(e, 'strerror', None) or e}."
     return f'The mail server said: {e}'[:300]
 
 
@@ -122,7 +123,7 @@ def send(cfg, messages):
                 server.send_message(m)
                 out.append(None)
             except smtplib.SMTPRecipientsRefused:
-                out.append('The mail server would not send to this address.')
+                out.append('The mail server did not accept this address.')
             except smtplib.SMTPServerDisconnected as e:      # gone mid-way: the rest can't go either
                 out.append(_why(e, cfg))
                 out += [_why(e, cfg)] * (len(messages) - len(out))

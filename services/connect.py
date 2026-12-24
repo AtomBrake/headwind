@@ -83,12 +83,12 @@ def ask(db, challenge_id, ref, my_url):
         return 'Join the challenge first.'
     person = db.execute('SELECT * FROM ChallengePerson WHERE challengeId=? AND ref=?', [challenge_id, ref]).fetchone()
     if not person or not person['inviteKey']:
-        return "That person can't be asked: their Headwind is older than linking from a challenge, or they've left it."
+        return 'You cannot ask that person. Their Headwind is too old to link from a challenge, or they left the challenge.'
     if db.execute("SELECT 1 FROM ConnectRequest WHERE kind='out' AND challengeId=? AND ref=?", [challenge_id, ref]).fetchone():
-        return f"You've asked {person['name']} already."
+        return f"You already asked {person['name']}."
     via = db.execute('SELECT * FROM Friend WHERE id=?', [c['viaFriendId']]).fetchone() if c['viaFriendId'] else None
     if not via:
-        return 'The friend who started it is no longer one of your friends, so the request has no way to go.'
+        return 'The friend who started the challenge is not one of your friends now, thus Headwind cannot send the request.'
     token, token_id = feed_tokens.create(person['name'], SHARES, pending=True)      # committed: no write lock held while their server answers
     rid = secrets.token_hex(12)
     payload = {'action': 'ask', 'rid': rid, 'uid': c['uid'], 'ref': ref, 'code': feed_tokens.share_code(my_url, token)}
@@ -113,9 +113,9 @@ def _send(post, via, payload):
         return str(e)
     except Exception:
         log.warning('Connect: %s did not answer', via['name'], exc_info=True)
-        return f"{via['name']}'s Headwind didn't answer, so nothing was sent. Try again later."
+        return f"{via['name']}'s Headwind did not reply, thus Headwind did not send the request. Try again later."
     if status == 404 and not answer.get('error'):      # no /api/connect there; relay's own 404 says why, as below
-        return f"{via['name']}'s Headwind is older than linking from a challenge, so it can't pass the request on."
+        return f"{via['name']}'s Headwind is too old to link from a challenge, thus it cannot send the request on."
     if status != 200:
         return answer.get('error') or f"{via['name']}'s Headwind refused it (HTTP {status})."
     return None
@@ -174,7 +174,7 @@ def answer(db, token_row, payload):
     rid, out = str(payload.get('rid') or ''), {'ok': True}
     r = db.execute("SELECT * FROM ConnectRequest WHERE kind='out' AND rid=? AND tokenId=? AND status='asked'", [rid, token_row['id']]).fetchone()
     if not r:
-        return 404, {'error': 'No such request: it was withdrawn.'}
+        return 404, {'error': 'That request does not exist now, because the person withdrew it.'}
     if payload.get('answer') == 'yes':
         shared = feed_tokens.parse_share_code(payload.get('code'))
         if not shared:
@@ -220,25 +220,25 @@ def relay(db, token_row, payload):
     if payload.get('action') != 'ask':
         return 400, {'error': 'Unknown action.'}
     if not token_row['shareActivities'] or token_row['paused']:
-        return 403, {'error': 'Your token here no longer shares activities, so it has no challenges.'}
+        return 403, {'error': 'Your token here does not share activities now, thus it has no challenges.'}
     from services.whose import owner_rider_id          # the owner's challenges only: a leftover athlete's are nobody's to ask about
     c = db.execute('SELECT * FROM Challenge WHERE uid=? AND mine=1 AND riderId=?', [str(payload.get('uid') or ''), owner_rider_id()]).fetchone()
     asker = db.execute('''SELECT m.*, COALESCE(r.name, f.name) AS name FROM ChallengeMember m JOIN Friend f ON f.id = m.friendId
                           LEFT JOIN Rider r ON r.id = f.riderId WHERE m.challengeId=? AND m.tokenId=?''',
                        [c['id'], token_row['id']]).fetchone() if c else None
     if not asker:
-        return 404, {'error': "That challenge isn't one you're in here."}
+        return 404, {'error': 'You are not in that challenge here.'}
     ref = str(payload.get('ref') or '')
     target = db.execute('''SELECT m.*, COALESCE(r.name, f.name) AS name FROM ChallengeMember m JOIN Friend f ON f.id = m.friendId
                            LEFT JOIN Rider r ON r.id = f.riderId WHERE m.challengeId=? AND m.ref=? AND m.tokenId IS NOT NULL''',
                         [c['id'], ref]).fetchone() if _REF.match(ref) else None
     if not target or target['tokenId'] == token_row['id']:
-        return 404, {'error': "They're no longer in it."}
+        return 404, {'error': 'They are not in the challenge now.'}
     if not feed_tokens.parse_share_code(payload.get('code')):
         return 400, {'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}
     _expire(db)
     if db.execute("SELECT COUNT(*) FROM ConnectRequest WHERE kind='relay' AND fromTokenId=?", [token_row['id']]).fetchone()[0] >= MAX_RELAYS:
-        return 429, {'error': f'{MAX_RELAYS} requests are waiting already: withdraw one, or wait for an answer.'}
+        return 429, {'error': f'{MAX_RELAYS} requests already wait for an answer. Withdraw one, or wait for an answer.'}
     db.execute('''INSERT OR IGNORE INTO ConnectRequest (rid, kind, challengeId, name, fromTokenId, forTokenId, shareCode)
                   VALUES (?,'relay',?,?,?,?,?)''', [rid, c['id'], asker['name'], token_row['id'], target['tokenId'], vault.seal(payload['code'])])
     nudge.send(db, [target['friendId']])            # the one asked: their Headwind fetches it from our feed now
@@ -311,10 +311,10 @@ def approve(db, request_id, my_url, my_name):
     from services.peer_http import post_peer
     r = db.execute("SELECT * FROM ConnectRequest WHERE id=? AND kind='in' AND status='asked'", [request_id]).fetchone()
     if not r:
-        return 'That request has gone: it was answered, or withdrawn.', None
+        return 'That request does not exist now. It has an answer, or the person withdrew it.', None
     shared = feed_tokens.parse_share_code(r['shareCode'])
     if not shared:
-        return "The request's code can't be read here (a backup from another server?).", r['name']
+        return 'Headwind cannot read the code of the request. One possible cause is a backup from a different server.', r['name']
     url, their_token = shared
     if r['joining']:
         done = _linked_already(db, r, url)
@@ -330,7 +330,7 @@ def approve(db, request_id, my_url, my_name):
     if status == 200 and r['joining']:
         their_token = answer_.get('token')
         if not isinstance(their_token, str) or not feed_tokens.parse_share_code(feed_tokens.share_code(url, their_token)):
-            status, err = 0, "Their Headwind's answer had no code for yours in it."
+            status, err = 0, 'The reply from their Headwind did not contain a code for yours.'
     if status != 200:
         feed_tokens.discard(db, token_id, unused=True)
         if r['joining']:
@@ -363,8 +363,8 @@ def _linked_already(db, r, url):
     t = db.execute('SELECT id FROM FeedToken WHERE friendId=? AND revokedAt IS NULL AND pending=0 AND paused=0 AND shareActivities=1 '
                    'ORDER BY COALESCE(lastUsedAt, createdAt) DESC', [f['id']]).fetchone()
     if not t:
-        return (f"You follow {r['name']} already, but have no code out to them that shares activities, which a challenge needs. Tick Activities for "
-                'theirs on the Friends page, or give them a new one, then say yes again.',)
+        return (f"You already follow {r['name']}, but they have no code from you that shares activities. A challenge needs this. On the Friends "
+                'page, select Activities for their code, or give them a new code. Then accept again.',)
     challenge_invites.let_in(db, r['invite'], r['challengeId'], t['id'])
     db.execute("UPDATE ConnectRequest SET status='linked', tokenId=?, friendId=?, error=NULL, shareCode=NULL, answeredAt=datetime('now') WHERE id=?",
                [t['id'], f['id'], r['id']])
@@ -397,7 +397,7 @@ def _answer(post, url, token, payload):
         return 0, str(e), {}
     except Exception:
         log.warning('Connect: %s did not answer', url, exc_info=True)
-        return 0, f"Their Headwind at {url} didn't answer. Try again later.", {}
+        return 0, f'Their Headwind at {url} did not reply. Try again later.', {}
     if status == 200:
         return 200, None, answer_
     return status, answer_.get('error') or f'Their Headwind refused it (HTTP {status}).', answer_

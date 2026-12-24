@@ -49,7 +49,7 @@ def test_a_private_segment_cant_be_picked_for_a_race(pair):
     private(tom, hill)
     assert [s['name'] for s in on(tom, lambda d: segment_race.pickable(d, 1))] == ['Far']
     assert [s['id'] for s in on(tom, lambda d: segment_race.candidates(d, 1))['segments']] == [far]
-    assert start(tom, [far, hill]) == '“Hill” is private, so it can’t go to friends.'
+    assert start(tom, [far, hill]) == '“Hill” is private, thus Headwind cannot send it to friends.'
     assert start(tom, [far]) is None
 
 
@@ -205,7 +205,7 @@ def test_one_in_a_race_stays_for_the_race_with_its_efforts(pair):
     # and editing the race keeps it (it isn't pickable for a new one)
     kept = on(tom, lambda d: segment_race.picked(d, 1, [hill], 'bike', kept=segment_race.race_shapes(d, cid(tom))))
     assert [s['name'] for s in kept] == ['Hill']
-    assert on(tom, lambda d: segment_race.picked(d, 1, [hill], 'bike')) == '“Hill” is private, so it can’t go to friends.'
+    assert on(tom, lambda d: segment_race.picked(d, 1, [hill], 'bike')) == '“Hill” is private, thus Headwind cannot send it to friends.'
     sync(alex, 'Tom')
     assert segs(alex) == [('Hill', 1, 1)]                            # off Alex's Segments page, still in the race
     assert race(alex) == before

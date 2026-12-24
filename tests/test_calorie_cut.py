@@ -62,7 +62,7 @@ def web(client, monkeypatch):
 def test_it_comes_off_the_plan_once_however_often_it_is_used(web):
     before = web.plan()['goal']
     d = web.save(cut_kcal=100, cut_from=day(0))
-    assert d['plan']['goal'] == before - 100 and d['plan']['cut']['text'] == '100 kcal a day comes off, since 23 Dec 2026.'
+    assert d['plan']['goal'] == before - 100 and d['plan']['cut']['text'] == 'Your goal decreases by 100 kcal a day, since 23 Dec 2026.'
     for _ in range(3):
         web.use()
         web.save(cut_kcal=100, cut_from=day(0))
@@ -83,7 +83,7 @@ def test_a_date_to_come_changes_nothing_until_it_comes(web):
     web.use()
     cut = web.save(cut_kcal=100, cut_from=day(3), auto=True)['plan']['cut']
     assert not cut['active'] and cut['goal'] == before - 100
-    assert cut['text'] == f'From 26 Dec 2026, 100 kcal a day comes off, for a goal of {before - 100:,}.'
+    assert cut['text'] == f'From 26 Dec 2026, your goal decreases by 100 kcal a day, for a goal of {before - 100:,}.'
     assert web.plan()['goal'] == web.goals()['cal'] == before
     for n in (1, 2):
         web.on(day(n))
@@ -126,7 +126,7 @@ def test_a_goal_set_by_hand_is_left_alone(web, client):
     web.save(cut_kcal=0)
     d = web.save(cut_kcal=100, cut_from=day(9), auto=True)                  # not in force yet, so nothing to show at once either
     assert not d['applied'] and web.goals()['cal'] == 2345
-    assert 'don\'t update automatically' in web.save(cut_kcal=100, cut_from=day(9))['plan']['cut']['text']
+    assert 'do not update automatically' in web.save(cut_kcal=100, cut_from=day(9))['plan']['cut']['text']
 
 
 def test_the_floor_holds_and_says_how_much_of_the_cut_is_left(web):
@@ -135,12 +135,13 @@ def test_the_floor_holds_and_says_how_much_of_the_cut_is_left(web):
     assert room > 50 and not pl['floored']
     d = web.save(cut_kcal=1000)['plan']
     assert d['floored'] and d['cut']['limited'] and abs(d['cut']['taken'] - room) <= 1 and abs(d['goal'] - d['floor']) <= 5
-    assert d['cut']['text'] == f"Only {d['cut']['taken']} of the 1,000 kcal a day comes off, as the goal is held at {d['floor']:,} kcal (1.1 × BMR)."
+    assert d['cut']['text'] == (f"Your goal decreases by only {d['cut']['taken']} of the 1,000 kcal a day, because the minimum goal is {d['floor']:,} "
+                                'kcal (1.1 × BMR).')
     web.save(loss_lb_week=2.5)                                              # at the floor before the cut
     d = web.save(cut_kcal=100)['plan']
-    assert d['cut']['taken'] == 0 and d['cut']['text'].startswith('None of the 100 kcal a day comes off, as the goal is held at')
+    assert d['cut']['taken'] == 0 and d['cut']['text'].startswith('Your goal does not decrease by the 100 kcal a day, because the minimum goal is')
     future = web.save(cut_kcal=100, cut_from=day(5), auto=True)['plan']
-    assert future['floored'] and future['cut']['text'].startswith('From 28 Dec 2026, none of the 100 kcal')
+    assert future['floored'] and future['cut']['text'].startswith('From 28 Dec 2026, your goal does not decrease by the 100 kcal')
 
 
 def test_home_assistant_and_the_phone_say_the_same(web, client, monkeypatch):
@@ -197,7 +198,7 @@ def test_one_from_upstream_with_no_date_counts_and_stays_undated(web):
         db.execute('UPDATE Settings SET calGoalTrim=150')
         db.commit()
     pl = web.plan()
-    assert pl['goal'] == before - 150 and pl['cut']['text'] == '150 kcal a day comes off.'
+    assert pl['goal'] == before - 150 and pl['cut']['text'] == 'Your goal decreases by 150 kcal a day.'
     assert web.save(cut_kcal=150, cut_from='')['profile']['cut'] == {'kcal': 150, 'from': None, 'active': True}
 
 

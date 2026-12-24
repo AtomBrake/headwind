@@ -485,30 +485,35 @@ def describe(res):
     """One line for the task log."""
     bits = [f"{res[k]} {label}" for k, label in (('deleted', 'deleted in Garmin'), ('edited', 'renamed or given a new sport'),
                                                  ('recordings', 'with a changed recording')) if res[k]]
-    line = ('Flagged for review: ' + ', '.join(bits) + '.') if bits else 'Nothing changed in Garmin.'
+    line = ('For you to review: ' + ', '.join(bits) + '.') if bits else 'There were no changes in Garmin.'
     if res.get('in_step'):
         n = res['in_step']
-        line += (f" {n} activit{'ies' if n != 1 else 'y'} stored with GPS and times out of step read again from Garmin and put right, so "
-                 f"{'they count' if n != 1 else 'it counts'} on segments again.")
+        line += (f" {n} activit{'ies' if n != 1 else 'y'} had GPS data and times that did not agree. Headwind got {'them' if n != 1 else 'it'} "
+                 f"from Garmin again, and {'they count' if n != 1 else 'it counts'} on segments again.")
     if res.get('filled'):
         n = res['filled']
-        line += f" {n} saved with no distance and no time {'were' if n != 1 else 'was'} given Garmin's."
+        line += f" {n} without a distance and a time now {'have' if n != 1 else 'has'} the values from Garmin."
     if res.get('imported') or res.get('failed'):
-        line += f" Brought in {res['imported']} strength, yoga or other gym activit{'ies' if res['imported'] != 1 else 'y'} an older sync skipped" + \
-                (f" ({res['failed']} couldn't be read: tried again next time)." if res['failed'] else '.')
+        line += (f" Headwind imported {res['imported']} strength, yoga or other gym activit{'ies' if res['imported'] != 1 else 'y'} that an "
+                 'older sync did not import') + \
+                (f" ({res['failed']} could not be read, and Headwind will try again next time)." if res['failed'] else '.')
     if res.get('missing'):
         n = res['missing']
-        line += f" {n} other activit{'ies' if n != 1 else 'y'} in Garmin {'are' if n != 1 else 'is'}n't here: listed to bring in or leave out."
+        line += (f" {n} other activit{'ies' if n != 1 else 'y'} in Garmin {'are' if n != 1 else 'is'} not here. The list lets you import or "
+                 f"ignore {'them' if n != 1 else 'it'}.")
     if res.get('deleted_here'):
         n = res['deleted_here']
-        line += f" {n} you deleted here {'are' if n != 1 else 'is'} still in Garmin: listed to bring back."
+        line += (f" {n} that you deleted here {'are' if n != 1 else 'is'} still in Garmin. The list lets you get {'them' if n != 1 else 'it'} "
+                 'back.')
     if res.get('whole'):
-        line = f"Checked all {res['listed']} activities in Garmin. " + line
+        line = f"Headwind checked all {res['listed']} activities in Garmin. " + line
     elif res.get('full') and res['listed']:
-        line += " Garmin's count of your activities didn't match its list, so ones older than the oldest listed weren't judged."
+        line += (' The number of your activities in Garmin did not agree with its list, thus Headwind did not check the activities before the '
+                 'oldest one in the list.')
     if res['suspect']:
-        line += (" None of your Garmin activities were in Garmin's list: signed in to another account? None were taken as deleted." if res.get('whole') else
-                 " Many activities were missing from Garmin's list at once, so none were taken as deleted.")
+        line += ((' The list from Garmin did not contain any of your Garmin activities. Make sure that you signed in to the correct account. '
+                  'Headwind did not mark any activities as deleted.') if res.get('whole') else
+                 ' Many activities were missing from the list from Garmin at the same time, thus Headwind did not mark any as deleted.')
     if res.get('gear'):
         line += ' ' + res['gear']
     return line
@@ -546,13 +551,13 @@ def resolve(db, ride_id, choice):
             db.execute("UPDATE GarminChange SET status='kept' WHERE activityId=?", [ride_id])
             return None
         if choice != 'delete':
-            raise ValueError('choose keep or delete')
+            raise ValueError('select keep or delete')
         from services import duplicates
         db.execute('DELETE FROM GarminChange WHERE activityId=?', [ride_id])
         duplicates.delete_activity(db, ride_id, by_garmin=True)       # only Garmin's record went: a copy set aside behind it stays
         return 'deleted'
     if choice not in ('garmin', 'keep'):
-        raise ValueError("choose garmin or keep")
+        raise ValueError('select garmin or keep')
     changed = None
     if choice == 'garmin':
         from services.checks import sport as sport_check
