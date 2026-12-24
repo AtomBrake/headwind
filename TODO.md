@@ -71,8 +71,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
 
 - [ ] **Turn-by-turn directions while following a route** (the rest of **Follow a route on the iPhone and Watch**, asked 2026-11-22; the route picker, map, finish time, off-route alerts and the live link following it are done). Turns worked out from the route's bends (or from the planner's routing, once it works), with an alert before each one on the Watch and the phone. The line the apps follow is `live_share.route_line`'s, from `GET /api/v1/routes/<id>`.
 
-- [ ] **Two copies of one recording arriving at the same moment** (the phone's and the Watch's; `POST /api/v1/activities`). One activity is kept, but for anything other than a ride the second gets a 500 (`UNIQUE constraint failed: Activity.id`) and an error in the log, where it should be told `exists`; the app tries again and is. Catch it in `services/uploads.receive`.
-
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators the Watch said the phone had the file, but the phone app never got it (a recording neither), so its arrival in **Settings → Export logs** hasn't been seen.
 
 - [ ] **Test on devices.** Each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then the Bluetooth sensors with real ones, which no simulator has: pairing, reconnecting when one drops mid-ride, readings with the screen locked, a timed indoor ride's samples and distance, and iOS handing the connections back if it ends the app mid-ride (`SensorManager`'s restore identifier).
