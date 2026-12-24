@@ -1,6 +1,6 @@
 # A notices bar on every page: design
 
-**Status:** agreed 2026-12-24. Steps 1, 2 and 4 are built (`services/notices.py`, `services/news.py`); the rest are not. **Decided** at the end has the choices made. Function names are the stable reference, not line numbers.
+**Status:** agreed 2026-12-24. Steps 1, 2 and 4 are built (`services/notices.py`, `services/news.py`), and step 6 but for gear to match (`services/gear_due.py`); the rest is not. **Decided** at the end has the choices made. Function names are the stable reference, not line numbers.
 
 One bar under the page title, on every page, says what is waiting for the athlete, and what has just happened. The dashboard shows the same notices in full, in place of its separate cards. It builds on **To check** (`docs/CHECKS-PLAN.md`): `services/checks` already gives every kind of check one shape and one count, and this does the same for everything else that asks for attention.
 
@@ -107,7 +107,7 @@ The rules that follow:
 
 - **The bar reads counts, and the newest unseen news, in the `page_facts` statement.** It adds no queries.
 - **It never calls `checks.refresh`.** The dashboard, the Import page and the lists still do. The sport and merged gear counts on other pages can be behind until one of those is opened.
-- **Gear due is kept, not worked out:** a small stored summary, written when gear alerts are evaluated and when a part, kit or service entry changes.
+- **Gear due is kept, not worked out:** a small stored summary (`GearDue`), emptied by triggers when gear or an activity's gear changes and good for one day. The next page works it out again, the one time the bar adds queries.
 - **Import differences stay off the bar.** They're slow to read and there can be thousands. The Import page has them.
 
 ## Order of work

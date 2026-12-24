@@ -583,16 +583,9 @@ def dashboard():
                                year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
-    gear_due, blips, own = [], 0, {}
+    blips, own = 0, {}
     friend_view = friend_rides.is_friend_rider(get_db(), rid)     # the heading names whose dashboard it is, with no greeting: it isn't them looking
     if not friend_view:
-        if features.on('maintenance'):                 # the due list is maintenance's
-            try:
-                from services import gear
-                from services import kit
-                gear_due = (kit.due_items(get_db(), rid, include_soon=False) + gear.due_items(get_db(), rid, include_soon=False))[:4]   # shoes and the like, then bike parts
-            except Exception:
-                gear_due = []
         from services import checks, news, notices, page_facts
         before = get_db().total_changes
         checks.refresh(get_db(), rid)                       # the bar never does: the sport's and the gear's counts are brought up to date here
@@ -613,7 +606,6 @@ def dashboard():
     return render_template(
         'dashboard.html',
         friend_view=friend_view,
-        gear_due=gear_due,
         blips=blips,
         **own,
         rider_goals=rider_goals,
