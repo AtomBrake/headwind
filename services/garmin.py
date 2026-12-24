@@ -53,7 +53,7 @@ def _prune_pending():
 
 
 TOKEN_FILE = 'garmin_tokens.json'     # what garminconnect writes in TOKEN_DIR (client/tokens.py token_file_path), 0600 in a 0700 folder
-SIGN_IN_AGAIN = 'Garmin sign-in has expired: sign in again in Settings → Garmin Connect.'
+SIGN_IN_AGAIN = 'Garmin sign-in has expired: sign in again in Settings → Garmin.'
 
 
 class SignInNeeded(RuntimeError):
@@ -108,7 +108,7 @@ def _plain_tokens():
 
 def _client():
     """Garmin, signed in with the saved tokens, which renew themselves (garminconnect refreshes them and writes them back). The password is never
-    kept: when Garmin stops accepting the tokens, raises SignInNeeded and sets Settings.garminSignInNeeded for the Settings and Tasks pages; the
+    kept: when Garmin stops accepting the tokens, raises SignInNeeded and sets Settings.garminSignInNeeded for the Settings and Status and logs pages; the
     next run that works clears it, so a passing fault at Garmin doesn't need a sign-in. An install from before this still has the password once:
     it signs in with it if the tokens don't work, and it's deleted as soon as there are tokens, or when Garmin turns it down."""
     from garminconnect import Garmin, GarminConnectAuthenticationError
@@ -614,7 +614,7 @@ HISTORY_FLOOR = GARMIN_HEALTH_EARLIEST    # Garmin's health data has nothing old
 HISTORY_EMPTY_STOP = 13        # 'all' stops after ~a year of windows with no steps and no weigh-ins
 HISTORY_RETRY_MINS = 60        # wait after a rate limit or outage
 HISTORY_WAKE = jobs.Wake('garmin_history')   # set to start the backfill now instead of at its next check (from a page: the worker runs it)
-SYNC_WAKE = jobs.Wake('garmin_sync')         # set to run the regular Garmin sync now instead of after its interval (the Tasks page's "Sync now")
+SYNC_WAKE = jobs.Wake('garmin_sync')         # set to run the regular Garmin sync now instead of after its interval (the Status and logs page's "Sync now")
 
 
 def history_from(choice, today=None):

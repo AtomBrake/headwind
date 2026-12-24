@@ -685,7 +685,7 @@ def is_deleted(db, act_id):
 
 
 def tombstone(db, act_id, rider_id):
-    """Remember that the user doesn't want this activity (only the id, none of its data): one left out on the Import page. One deleted here goes in
+    """Remember that the user doesn't want this activity (only the id, none of its data): one left out on To review. One deleted here goes in
     the bin instead (services/recently_deleted.put), whole, and is cut down to this after its days there. Does not commit."""
     ensure_schema(db)
     db.execute("INSERT OR REPLACE INTO ActivityDuplicate (id, primaryId, riderId, source, reason, status, rowJson) VALUES (?,?,?,?,?,?,?)",
@@ -822,7 +822,7 @@ def keep_both(db, dup_id):
 
 
 def recheck_parked(db, primary_id, only=None):
-    """After an activity's times or distance change (an import's figures taken on the Import page, reimport.resolve): every copy set aside
+    """After an activity's times or distance change (an import's figures taken on To review, reimport.resolve): every copy set aside
     behind it is checked against it again, and one that is no longer the same ride comes back as its own activity, as an import of both would
     have kept it. Strava's elapsed time for a ride trimmed on Strava, say, takes away the hour a device ran on that held the next ride. A copy
     the rider set aside (CHOSEN) stays where it is. only: just these copies (the ones park has just moved behind it). Returns [(id, name)]

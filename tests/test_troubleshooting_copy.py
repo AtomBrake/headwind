@@ -88,7 +88,7 @@ def _client(app):
 def _copy(app, tmp_path, **form):
     c = _client(app)
     r = c.post('/tasks/troubleshooting-copy', data=form)
-    assert r.status_code == 302 and r.headers['Location'].endswith('/tasks#copy')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/settings/status#copy')
     jobs.run_queued(app)
     assert c.get('/tasks/troubleshooting-copy/status').get_json()['state'] == 'ready'
     r = c.get('/tasks/troubleshooting-copy/download')
@@ -162,7 +162,7 @@ def test_leave_out_the_streams(setup, tmp_path):
 
 
 def test_the_tasks_page_says_what_is_left(setup):
-    html = _client(setup[1]).get('/tasks').get_data(as_text=True)
+    html = _client(setup[1]).get('/settings/status').get_data(as_text=True)
     assert 'Make a copy for troubleshooting' in html and 'Still in it:' in html
     assert 'name="no_gps"' in html and 'name="no_streams"' in html
 
@@ -173,14 +173,14 @@ def test_it_is_made_in_the_background_and_offered_when_ready(setup, monkeypatch)
     assert c.get('/tasks/troubleshooting-copy/status').get_json() == {'state': 'none'}
     c.post('/tasks/troubleshooting-copy')
     assert c.get('/tasks/troubleshooting-copy/status').get_json()['state'] == 'running'
-    html = c.get('/tasks').get_data(as_text=True)
+    html = c.get('/settings/status').get_data(as_text=True)
     assert 'Making the copy' in html and 'Make a copy for troubleshooting' not in html
     c.post('/tasks/troubleshooting-copy')                               # one at a time
     with app.app_context():
         assert database.get_db().execute("SELECT COUNT(*) FROM Job WHERE state='queued'").fetchone()[0] == 1
     assert c.get('/tasks/troubleshooting-copy/download').status_code == 302      # nothing to download yet
     jobs.run_queued(app)
-    html = c.get('/tasks').get_data(as_text=True)
+    html = c.get('/settings/status').get_data(as_text=True)
     assert 'Your copy is ready' in html and '/tasks/troubleshooting-copy/download' in html
     folder = os.path.join(os.path.dirname(path), downloads.FOLDER)
     made = os.listdir(folder)
@@ -225,4 +225,4 @@ def test_a_failed_copy_says_why(setup, monkeypatch):
     c.post('/tasks/troubleshooting-copy')
     jobs.run_queued(app)
     assert c.get('/tasks/troubleshooting-copy/status').get_json()['error'] == 'disk full'
-    assert 'The last copy failed: disk full' in c.get('/tasks').get_data(as_text=True)
+    assert 'The last copy failed: disk full' in c.get('/settings/status').get_data(as_text=True)

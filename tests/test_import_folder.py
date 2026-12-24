@@ -241,7 +241,7 @@ def test_the_folder_is_the_owners_and_the_page_can_look_now(app, box):
     import_folder.WAKE.clear()
     page = c.get('/import').get_data(as_text=True)
     assert 'a.gpx' in page and 'So far 1 imported' in page
-    tasks = c.get('/tasks').get_data(as_text=True)
+    tasks = c.get('/settings/status').get_data(as_text=True)
     assert 'Auto-import folder' in tasks and '1 file: 1 imported' in tasks
 
 

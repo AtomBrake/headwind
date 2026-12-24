@@ -280,7 +280,7 @@ def test_the_pages_show_a_flagged_climb_and_its_answers(app, client, monkeypatch
         monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
         assert elevation.inspect(d, 'run1', 1)['status'] == 'open'
 
-    page = client.get('/import').get_data(as_text=True)
+    page = client.get('/import/review').get_data(as_text=True)
     assert 'Climbs against the map' in page and 'Canal run' in page and "Use the ground's" in page
     page = client.get('/activities/run1').get_data(as_text=True)
     assert 'This climb looks wrong' in page and 'its climb is far from the ground' in page
@@ -300,7 +300,7 @@ def test_the_pages_show_a_flagged_climb_and_its_answers(app, client, monkeypatch
     assert client.post('/activities/run1/checks/climb/shout').status_code == 404
     page = client.get('/activities/run1').get_data(as_text=True)
     assert 'This climb looks wrong' not in page and 'The recorded heights kept' in page
-    assert 'Check climbs against the map' in client.get('/settings/').get_data(as_text=True)
+    assert 'Check climbs against the map' in client.get('/settings/maps').get_data(as_text=True)
 
 
 # --- Where the recording leaves the ground: fix only those stretches ---------------------------------------------------------------------
@@ -460,7 +460,7 @@ def test_the_activity_page_offers_to_fix_the_stretches(app, client, monkeypatch)
 
     page = client.get('/activities/run1').get_data(as_text=True)
     assert 'the recording leaves the ground' in page and 'Fix that stretch' in page
-    assert 'Fix the stretches' in client.get('/import').get_data(as_text=True)
+    assert 'Fix the stretches' in client.get('/import/review').get_data(as_text=True)
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
     assert client.post('/activities/run1/checks/climb/stretches').status_code == 302
@@ -626,7 +626,7 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
         d.commit()
         monkeypatch.setattr(elevation, 'fetch_elevation_m', lambda points, **kw: [i * 40.0 for i in range(len(points))])
         assert elevation.inspect(d, 'run1', 1)['status'] == 'open'
-    assert 'id="terrainBatch"' not in client.get('/import').get_data(as_text=True)      # one flagged: its own buttons are enough
+    assert 'id="terrainBatch"' not in client.get('/import/review').get_data(as_text=True)      # one flagged: its own buttons are enough
 
     with app.app_context():
         d = database.get_db()
@@ -635,17 +635,17 @@ def test_the_import_card_answers_the_ticked_climbs(app, client, monkeypatch):
         _streams.save(d, 'run2', _streams.load(d, 'run1'))
         d.commit()
         assert elevation.inspect(d, 'run2', 1)['status'] == 'open'
-    page = client.get('/import').get_data(as_text=True)
+    page = client.get('/import/review').get_data(as_text=True)
     assert 'id="terrainBatch"' in page and 'Tick all 2' in page
     assert page.count('form="terrainBatch"') == 2 and 'value="run1" form="terrainBatch"' in page
 
     assert client.post('/import/elevation/answer', data={'how': 'ground'}).status_code == 302   # nothing ticked
-    assert 'Tick the activities to answer first.' in client.get('/import').get_data(as_text=True)
+    assert 'Tick the activities to answer first.' in client.get('/import/review').get_data(as_text=True)
 
     monkeypatch.setattr('services.duplicates.rebuild_derived', lambda *_: None)
     r = client.post('/import/elevation/answer', data={'how': 'ground', 'id': ['run1', 'run2']})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/import#terrain-elevation')
-    page = client.get('/import').get_data(as_text=True)
+    assert r.status_code == 302 and r.headers['Location'].endswith('/import/review#terrain-elevation')
+    page = client.get('/import/review').get_data(as_text=True)
     assert 'Using the ground&#39;s heights on 2 activities.' in page and 'id="terrainBatch"' not in page
     with app.app_context():
         rows = database.get_db().execute("SELECT status FROM ActivityCheck WHERE kind='climb' ORDER BY activityId").fetchall()

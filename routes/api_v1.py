@@ -3,7 +3,7 @@
   GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes and kit for the app's pickers, and
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
-                            and features_off: what's turned off in Settings → Features (services/features.py), e.g. ["nutrition"]
+                            and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"]
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json)
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
@@ -139,7 +139,7 @@ def ping():
                     'server_time': tz.now().isoformat(timespec='seconds'), 'bikes': _bikes(r['id']) if r else [],
                     'kit': _kit(r['id']) if r else [],
                     'server_url': external_url.https() or None,         # the outside address: an app that paired on another can offer to move
-                    # what's turned off in Settings → Features for this rider, parts of an upper switch that's off included
+                    # what's turned off in Settings → Features and sports for this rider, parts of an upper switch that's off included
                     # (services/features.off); no key (an older server) means everything is on
                     'features_off': sorted(features.off(r['id'])) if r else []})
 

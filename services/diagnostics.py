@@ -1,4 +1,4 @@
-"""The "Download diagnostics" zip on the Tasks page: one file to attach to a GitHub issue. It holds the recent log files (services/logs.py), the
+"""The "Download diagnostics" zip on Settings → Status and logs: one file to attach to a GitHub issue. It holds the recent log files (services/logs.py), the
 version and platform, the settings with anything secret or personal reduced to "set" / "blank", the table row counts and the recent TaskLog rows.
 
 An issue is public, so nothing here may carry a key, password, token, e-mail address, home-network address or body measurement. The logs are

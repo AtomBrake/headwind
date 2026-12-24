@@ -16,7 +16,7 @@ Self-hosted training analytics for cycling, running, swimming and every other sp
 - **Coaching and automation:** optional AI analysis of each activity using your own API key or a local Ollama, Home Assistant sensors over MQTT, and push notifications through ntfy.
 - **Friends without a central server:** link your Headwind straight to a friend's to share activities, leaderboards, the heatmap and challenges.
 
-Your data is one SQLite file in one folder, which you can copy, back up and look inside. You can turn off the parts you don't use under **Settings → Features**.
+Your data is one SQLite file in one folder, which you can copy, back up and look inside. You can turn off the parts you don't use under **Settings → Features and sports**.
 
 ## Quick start
 

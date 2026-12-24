@@ -25,6 +25,8 @@ from datetime import datetime, timedelta, timezone
 from flask import request, session, url_for
 from markupsafe import Markup
 
+from services import settings_pages
+
 log = logging.getLogger(__name__)
 
 # The levels, most urgent first, which is the order of the notices; within one, the order the sources are in below
@@ -62,16 +64,16 @@ def notice(text, url, label, hint='', count=1, left=None, key=None, external=Fal
                        'garminPassword', COALESCE(garminPassword, '') <> '') FROM Settings WHERE id=1"""})
 def _garmin_sync(facts):
     """The Garmin sync failing over and over (app._garmin_heartbeat counts them, and one that works clears it). Not while signed out, when it
-    doesn't run and the count stays as it was. What went wrong is on the Tasks page."""
+    doesn't run and the count stays as it was. What went wrong is on Settings → Status and logs."""
     from services import garmin
     s = json.loads(facts['garminSync'] or '{}')
     if (s.get('fails') or 0) < GARMIN_FAILS or not garmin.connected(s):
         return None
     if s['signIn']:
-        return notice('Garmin sync has stopped: sign in again.', url_for('settings.index', _anchor='garmin'), 'Sign in again',
+        return notice('Garmin sync has stopped: sign in again.', settings_pages.path('garmin'), 'Sign in again',
                       hint="Garmin no longer accepts the saved sign-in. What's missing comes in once you have.")
-    return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'Open Tasks',
-                  hint='It tries again every half hour. The Tasks page says what went wrong.')
+    return notice(f"Garmin sync has failed {s['fails']} times in a row.", url_for('tasks.index'), 'See why',
+                  hint='It tries again every half hour. Settings → Status and logs says what went wrong.')
 
 
 def _checks_sql():
@@ -79,10 +81,10 @@ def _checks_sql():
     return checks.open_counts_sql(page_facts.OWNER_SQL)
 
 
-@source('check', TODO, sql={'openChecks': _checks_sql}, pages=('import_rides.index',))      # the Import page has a To check card
+@source('check', TODO, sql={'openChecks': _checks_sql}, pages=('import_rides.review',))      # To review has a To check card
 def _to_check(facts):
     """To check: a notice for each kind with something waiting (services/checks), from the counts as they are. Never checks.refresh, which can
-    write: the dashboard, the Import page and the lists do that."""
+    write: the dashboard, To review and the lists do that."""
     from services import checks
     out = []
     for c in checks.lines(json.loads(facts['openChecks'] or '{}'), facts['ownerId']):
@@ -198,7 +200,7 @@ def _strava_gear_sql():
     return strava_gear.pending_sql(page_facts.OWNER_SQL)
 
 
-@source('strava_gear', TODO, sql={'stravaGear': _strava_gear_sql}, feature='gear', pages=('gear.index', 'import_rides.index'))     # both say it too
+@source('strava_gear', TODO, sql={'stravaGear': _strava_gear_sql}, feature='gear', pages=('gear.index', 'import_rides.review'))     # both say it too
 def _strava_gear(facts):
     """Bikes a Strava export named that aren't matched to the athlete's yet (services/strava_gear.py)."""
     n = facts['stravaGear']
@@ -261,12 +263,12 @@ def _update(facts):
 
 @source('startup', INFO)
 def _startup(facts):
-    """Start-up repairs nobody has looked at yet (services/tasks.unseen_startup). Opening Tasks is seeing them; the demo has no Tasks page."""
+    """Start-up repairs nobody has looked at yet (services/tasks.unseen_startup). Opening Tasks is seeing them; the demo has no Status and logs page."""
     from services import demo
     n = facts['startupUnseen']
     if n and not demo.enabled():
         return notice(f"Headwind ran {n} start-up repair{'' if n == 1 else 's'} on your data after the update.", url_for('tasks.index'),
-                      'See what changed', count=n, hint='The Tasks page says what each one did.')
+                      'See what changed', count=n, hint='Settings → Status and logs says what each one did.')
 
 
 # ---------- reading them ----------

@@ -68,7 +68,7 @@ DENIED_ENDPOINTS = {
     'nutrition.image_search', 'nutrition.stock_image', 'settings.backup_export', 'settings.backup_download', 'settings.activities_export', 'settings.activities_export_download', 'settings.activities_export_status', 'settings.originals_setting', 'settings.originals_delete', 'activities.export_original', 'riders.move_download', 'riders.move_status', 'route_builder.export_saved', 'import_rides.api_upload_ride',
     'api_v1.sync_nutrition', 'saved_routes.garmin_courses',
     # the server's own logs, jobs and diagnostics (they hold visitors' addresses), the update check (calls GitHub on every visit), contacts, live-tracking links
-    'tasks.index', 'tasks.background', 'tasks.bulk_done', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
+    'tasks.index', 'tasks.old_address', 'tasks.background', 'tasks.bulk_done', 'tasks.diagnostics', 'tasks.job_events', 'tasks.logs_json', 'tasks.troubleshooting_copy_download',
     'tasks.troubleshooting_copy_status', 'settings.version_check', 'settings.update_check_switch', 'settings.update_dismiss', 'settings.backup_status', 'backup_api.start', 'backup_api.status', 'backup_api.file', 'api_v1.contacts_list', 'api_v1.contacts_safety', 'api_v1.friend_list', 'api_v1.live_share',
     'live_share.page', 'live_share.data', 'setup.wizard',
     'share_links.page', 'share_links.page_gpx', 'share_links.links', 'share_links.target_gpx',     # share links: none can be made here
@@ -95,7 +95,7 @@ SAFE_READS = {
     'goals.index',
     'heatmap.data', 'heatmap.index', 'heatmap.zwift_map',
     'homeassistant.index',
-    'import_rides.index', 'import_rides.progress', 'import_rides.status', 'import_rides.deleted_restoring',
+    'import_rides.index', 'import_rides.review', 'import_rides.deleted', 'import_rides.progress', 'import_rides.status', 'import_rides.deleted_restoring',
     'kudos.kudos_status',
     'matched.card',
     'news.index', 'news.open_item',         # the demo's own goals and challenges; opening an item marks it seen, until the nightly reset
@@ -104,14 +104,14 @@ SAFE_READS = {
     'nutrition.lookup', 'nutrition.recent_foods', 'nutrition.search_food', 'nutrition.steps_list', 'nutrition.steps_page', 'nutrition.week_index', 'nutrition.week_log',
     'nutrition.weight_backfill_page', 'nutrition.weight_graph_data', 'nutrition.weight_graph_page',
     'old_rides.moved',
-    'phones.index',
+    'phones.index', 'phones.old_address',
     'riders.detail', 'riders.index', 'riders.old_address',
     'roughness.data', 'roughness.index',
     'route_builder.get_route', 'route_builder.index', 'route_builder.list_routes', 'route_builder.route_waypoints',
     'saved_routes.activities', 'saved_routes.done', 'saved_routes.garmin_status', 'saved_routes.index', 'saved_routes.lines', 'saved_routes.route', 'saved_routes.segments',
     'segments.detail', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
-    'settings.index',
+    'settings.index', 'settings.page',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
 _STATIC = ('static', 'avatar_files', 'root_icon')

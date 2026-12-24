@@ -1,4 +1,4 @@
-// stored in UTC: show in this browser's time, as on the Tasks page
+// stored in UTC: show in this browser's time, as on Settings → Status and logs
 document.querySelectorAll('[data-when]').forEach(function (el) {
   var d = new Date(el.dataset.when);
   if (isNaN(d)) return;

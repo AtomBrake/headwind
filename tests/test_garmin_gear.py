@@ -555,7 +555,7 @@ def client(tmp_path, monkeypatch):
 
 def test_the_switch_the_match_page_and_the_job(client, monkeypatch):
     text = lambda url: client.get(url).get_data(as_text=True)
-    assert 'garminGearSwitch(this)' in text('/settings/') and 'Garmin gear' not in text('/gear/')
+    assert 'garminGearSwitch(this)' in text('/settings/garmin') and 'Garmin gear' not in text('/gear/')
     assert "isn't using your gear" in text('/gear/garmin')
     assert 'error=' in client.post('/gear/garmin/past').headers['Location']
     assert client.post('/garmin/gear', json={'on': 'yes'}).status_code == 400

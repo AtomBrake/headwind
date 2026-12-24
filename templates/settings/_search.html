@@ -1,0 +1,7 @@
+{# Find a setting by its name or a word for it (services/settings_pages.search_index; static/js/settings.js) #}
+<div class="settings-search">
+  <input type="search" id="settingsSearch" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off"
+         role="combobox" aria-expanded="false" aria-controls="settingsFound" aria-autocomplete="list">
+  <div id="settingsFound" class="settings-found" role="listbox" aria-label="Settings found" hidden></div>
+</div>
+<script type="application/json" id="settingsIndex">{{ settings_index() | tojson }}</script>

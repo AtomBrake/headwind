@@ -884,7 +884,7 @@ document.getElementById('pmClose').addEventListener('click', pmClose);
 document.getElementById('ffPhotoBtn').addEventListener('click', () => openPhotoMeal(false));
 document.getElementById('ffDescribeBtn').addEventListener('click', () => openPhotoMeal(true));
 
-// A nudge when the profile the smart goals need is incomplete (it lives under Settings -> Profile & goals)
+// A nudge when the profile the smart goals need is incomplete (it lives under Settings -> Body and calories)
 (async function() {
   try {
     const d = await (await fetch('/nutrition/api/profile')).json();

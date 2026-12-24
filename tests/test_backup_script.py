@@ -177,10 +177,10 @@ def test_a_token_is_shown_once_and_kept_as_a_hash(app):
     row = _in(app, lambda db: dict(db.execute('SELECT * FROM BackupToken').fetchone()))
     assert token.startswith('hwb_') and token not in str(row) and row['lastUsedAt'] is None
     web = _client(app)
-    page = web.get('/settings/').get_data(as_text=True)
+    page = web.get('/settings/backup').get_data(as_text=True)
     assert 'NAS &lt;b&gt;' in page and 'never used' in page and token not in page and row['tokenHash'] not in page
     app.test_client().post('/api/backup', headers=_bearer(token))
-    assert 'last used' in web.get('/settings/').get_data(as_text=True)
+    assert 'last used' in web.get('/settings/backup').get_data(as_text=True)
     assert token not in logs.redact(f'x {token} y')
 
 

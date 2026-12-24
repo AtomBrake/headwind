@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 
 MAX_AT_ONCE = 4         # jobs running at once (a long import needn't hold up a Garmin check)
 _IDLE = 1.0             # seconds between looks for a queued job
-BEAT = 30               # seconds between heartbeats (jobs.beat): the Tasks page says when the worker has stopped
+BEAT = 30               # seconds between heartbeats (jobs.beat): Settings → Status and logs says when the worker has stopped
 
 
 def serve(app, stop=None):

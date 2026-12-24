@@ -215,13 +215,13 @@ def test_sign_out_deletes_the_tokens(app, client):
 
 
 def test_the_settings_form_never_saves_a_garmin_password_or_email(app, client):
-    client.post('/settings/', data={'garminEmail': 'other@example.com', 'garminPassword': 'typed', 'garminSyncMode': 'full'})
+    client.post('/settings/garmin', data={'garminEmail': 'other@example.com', 'garminPassword': 'typed', 'garminSyncMode': 'full'})
     s = _settings(app)
     assert s['garminEmail'] == 'tom@example.com' and s['garminPassword'] is None and s['garminSyncMode'] == 'full'
 
 
 def test_a_save_without_the_secret_fields_keeps_the_saved_secrets(app, client):
-    client.post('/settings/', data={'units': 'metric'})
+    client.post('/settings/display', data={'units': 'metric'})
     s = _settings(app)
     assert (s['openaiKey'], s['claudeKey'], s['mqttPassword']) == ('sk-openai-secret', 'sk-ant-secret', 'mqtt-secret')
 
@@ -229,10 +229,11 @@ def test_a_save_without_the_secret_fields_keeps_the_saved_secrets(app, client):
 def test_the_settings_page_doesnt_carry_the_secrets(app, client):
     _sign_in()
     _set(app, "UPDATE Settings SET garminPassword='hunter2'")
-    html = client.get('/settings/').get_data(as_text=True)
+    html = client.get('/settings/garmin').get_data(as_text=True)
+    ai, ha = (client.get(url).get_data(as_text=True) for url in ('/settings/ai', '/settings/home-assistant/'))
     for secret in ('hunter2', 'sk-openai-secret', 'sk-ant-secret', 'mqtt-secret'):
-        assert secret not in html
-    assert 'Saved: leave blank to keep it' in html and 'Sign out' in html
+        assert secret not in html + ai + ha
+    assert 'Saved: leave blank to keep it' in ai and 'Sign out' in html
 
 
 def test_a_backup_leaves_out_an_older_installs_password(app, client, tmp_path, backup_zip):
