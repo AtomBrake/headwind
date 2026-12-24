@@ -5,7 +5,7 @@ tell() is the one way in. Its callers (services/goal_news, trail and segment_rac
 invitation, a link request and a suggested change are not news but wait for an answer, so they are sent with goal_news._send and not kept.
 
 An item is seen once it's opened (routes/news.open_item) or with Dismiss, which marks them all. The /news page lists KEEP_DAYS, newest first;
-older rows go at start-up (prune). UNSEEN_SQL is what the notices bar will show: news not seen, for BAR_DAYS.
+older rows go at start-up (prune). UNSEEN_SQL is what the notices bar shows (services/notices): news not seen, for BAR_DAYS.
 
 The table is the owner's: a leftover athlete's news (services/whose.py) isn't kept, as it's shown nowhere."""
 import json
@@ -24,9 +24,9 @@ KINDS = {'goal': Kind('goals', 'goal'),
          'race': Kind('challenges', None)}                  # a segment race's new leader
 
 _UNSEEN = f"seenAt IS NULL AND at > datetime('now', '-{BAR_DAYS} days')"
-# One value for the page frame's statement (services/page_facts): JSON {id, kind, title, page, count} of the newest unseen item, count being how
+# One value for the page frame's statement (services/page_facts): JSON {id, kind, title, body, count} of the newest unseen item, count being how
 # many there are with it; no row when there are none. Read with unseen().
-UNSEEN_SQL = (f"SELECT json_object('id', id, 'kind', kind, 'title', title, 'page', page, 'count', (SELECT COUNT(*) FROM News WHERE {_UNSEEN})) "
+UNSEEN_SQL = (f"SELECT json_object('id', id, 'kind', kind, 'title', title, 'body', body, 'count', (SELECT COUNT(*) FROM News WHERE {_UNSEEN})) "
               f'FROM News WHERE {_UNSEEN} ORDER BY id DESC LIMIT 1')
 
 
@@ -59,13 +59,18 @@ def tell(db, kind, title, body, page, rider_id):
 
 
 def unseen(raw):
-    """UNSEEN_SQL's value as {id, kind, title, page, count}, or None."""
+    """UNSEEN_SQL's value as {id, kind, title, body, count}, or None."""
     return json.loads(raw) if raw else None
 
 
 def listing(db):
     """The rows of the last KEEP_DAYS, newest first."""
     return db.execute(f"SELECT * FROM News WHERE at > datetime('now', '-{KEEP_DAYS} days') ORDER BY id DESC").fetchall()
+
+
+def any_kept(db):
+    """Whether the News page has anything on it, for the dashboard's link to it."""
+    return bool(db.execute(f"SELECT 1 FROM News WHERE at > datetime('now', '-{KEEP_DAYS} days') LIMIT 1").fetchone())
 
 
 def open_item(db, news_id):

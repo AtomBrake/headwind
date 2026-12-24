@@ -72,6 +72,25 @@ def _to_check(facts):
     return out
 
 
+def _news_sql():
+    from services import news
+    return news.UNSEEN_SQL
+
+
+@source('news', NEWS, sql={'news': _news_sql}, pages=('news.index',))
+def _news(facts):
+    """What has happened and hasn't been seen (services/news.py), as one notice: an item by its link, which marks it seen, or the newest and how
+    many more, by the News page. Dismiss marks them all seen, up to the newest here."""
+    from services import news
+    n = news.unseen(facts['news'])
+    if not n:
+        return None
+    away = {'url': url_for('news.dismiss'), 'label': 'Dismiss', 'fields': {'upto': n['id']}}
+    if n['count'] == 1:
+        return notice(n['title'], url_for('news.open_item', nid=n['id']), 'See it', hint=n['body'], put_away=away)
+    return notice(f"{n['title']}, and {n['count'] - 1} more", url_for('news.index'), 'See the news', count=n['count'], put_away=away)
+
+
 @source('leftover', TODO)
 def _leftover(facts):
     """Athletes left from the mode with several (services/whose.leftovers): the owner's profile moves or deletes them."""

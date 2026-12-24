@@ -792,6 +792,7 @@ a.metric-tile:hover, a.metric-tile-sub:hover { border-color: var(--accent); }
 .card.notices { margin-bottom: 1.25rem; padding: 0.6rem 1rem; border-color: var(--n-line); }
 .card.notices .notice ~ .notice { border-top: 1px solid var(--divider); }
 .notice-shortcut { margin: 0 0 0.5rem; }
+.notices-foot { margin: 0; padding: 0.4rem 0 0; border-top: 1px solid var(--divider); }
 
 .notices-bar { position: relative; flex-shrink: 0; padding: 0 1.5rem; background: var(--n-soft); border-bottom: 1px solid var(--n-line); }
 .notices-bar > .notice { box-sizing: border-box; min-height: calc(2.75rem - 1px); padding-right: 5.25rem; }
