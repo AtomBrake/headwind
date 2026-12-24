@@ -4,7 +4,8 @@
     python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUnitTest'
 
 For app builds and simulator tests: each takes gigabytes, and two or three at once have a 16 GB Mac swapping until tests time out. They
-take turns with each other and with whole-suite pytest runs (tests/shared_setup.py), from every worktree. Exits with the command's status.
+take turns with each other and with whole-suite pytest runs (tests/shared_setup.py), from every worktree, in the order they were started.
+Exits with the command's status.
 
 - A simulator the command names, and that wasn't running before, is shut down at the end. --keep-simulator leaves it. One that was already
   running is left, so to have it shut down too, boot it inside the command: sh -c 'xcrun simctl boot "..." && ... && xcodebuild ...'
@@ -24,29 +25,80 @@ NO_QUEUE = 'HEADWIND_TESTS_NO_QUEUE'
 GRADLE = '-Dorg.gradle.daemon=false -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process'
 
 
+def _door(fcntl):
+    """The queue's folder and a lock on it, held for a moment to join or to look at the queue."""
+    folder = LOCK + '.queue'
+    os.makedirs(folder, exist_ok=True)
+    door = open(os.path.join(folder, 'door'), 'a', encoding='utf-8')
+    fcntl.flock(door, fcntl.LOCK_EX)
+    return folder, door
+
+
+def _join(fcntl, what):
+    """Join the back of the queue. Returns the ticket: a numbered file, locked for as long as this process is waiting."""
+    folder, door = _door(fcntl)
+    with door:
+        last = max((int(n) for n in os.listdir(folder) if n.isdigit()), default=0)
+        ticket = open(os.path.join(folder, f'{last + 1:08d}'), 'w', encoding='utf-8')
+        fcntl.flock(ticket, fcntl.LOCK_EX)
+        ticket.write(f'{what}, pid {os.getpid()} in {os.getcwd()}, waiting since {time.strftime("%H:%M")}')
+        ticket.flush()
+    return ticket
+
+
+def _ahead(fcntl, ticket):
+    """How many are waiting in front of this ticket. One that nobody holds is from a process that was killed: it's thrown away."""
+    folder, door = _door(fcntl)
+    waiting = 0
+    with door:
+        for name in os.listdir(folder):
+            if not name.isdigit() or int(name) >= int(os.path.basename(ticket.name)):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                with open(path, encoding='utf-8') as other:
+                    fcntl.flock(other, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    os.unlink(path)
+            except BlockingIOError:
+                waiting += 1
+            except FileNotFoundError:           # it has just had its turn
+                pass
+    return waiting
+
+
 def take_turn(what):
-    """Wait until nothing else has the machine's turn, and take it. Returns the lock file: the turn lasts while it is open, so it goes with
-    the process, however that ends. None on Windows, where nothing waits."""
+    """Wait until nothing else has the machine's turn and nobody who asked earlier is waiting, and take it. Returns the lock file: the turn
+    lasts while it is open, so it goes with the process, however that ends. None on Windows, where nothing waits."""
     try:
         import fcntl
     except ImportError:
         return None
     f = open(LOCK, 'a+', encoding='utf-8')
-    told = False
-    while True:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            break
-        except BlockingIOError:
+    ticket, told = _join(fcntl, what), False
+    try:
+        while True:
+            ahead = _ahead(fcntl, ticket)
+            if not ahead:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    pass
             if not told:
                 f.seek(0)
-                print(f'Waiting for another heavy run to finish ({f.read().strip()}). {NO_QUEUE}=1 skips the queue.',
-                      file=sys.__stderr__, flush=True)
+                print(f'Waiting for another heavy run to finish ({f.read().strip()}), with {ahead} waiting in front. '
+                      f'{NO_QUEUE}=1 skips the queue.', file=sys.__stderr__, flush=True)
                 told = True
             time.sleep(1)
-    f.truncate(0)
-    f.write(f'{what}, pid {os.getpid()} in {os.getcwd()}, started {time.strftime("%H:%M")}')
-    f.flush()
+        f.truncate(0)
+        f.write(f'{what}, pid {os.getpid()} in {os.getcwd()}, started {time.strftime("%H:%M")}')
+        f.flush()
+    except BaseException:
+        f.close()
+        raise
+    finally:
+        os.unlink(ticket.name)
+        ticket.close()
     return f
 
 

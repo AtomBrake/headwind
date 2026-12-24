@@ -92,8 +92,8 @@ struct FoodTests {
     }
 
     @Test func onlyANewEnoughServerWithNutritionOnCanLog() {
-        #expect(PingInfo(api: 16).canLogFood && PingInfo(api: 17, featuresOff: ["gear"]).canLogFood)
-        #expect(!PingInfo(api: 15).canLogFood && !PingInfo().canLogFood && !PingInfo(api: 16, featuresOff: ["nutrition"]).canLogFood)
+        #expect(PingInfo(api: 17).canLogFood && PingInfo(api: 18, featuresOff: ["gear"]).canLogFood)
+        #expect(!PingInfo(api: 16).canLogFood && !PingInfo().canLogFood && !PingInfo(api: 17, featuresOff: ["nutrition"]).canLogFood)
     }
 
     @Test func aBarcodeIsOnlyLettersAndDigits() {

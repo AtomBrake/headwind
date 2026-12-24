@@ -21,10 +21,15 @@ struct TodayView: View {
 
     /// Food can be logged: the server knows how, and Nutrition is on.
     private var canLog: Bool { session.info?.canLogFood == true }
+    @Environment(NoticeStore.self) private var notices
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showNotices = false
+    /// The card to scroll to, for a piece of news about it.
+    @State private var position: String?
 
     var body: some View {
         NavigationStack {
-            Loaded(value: diary.today, error: diary.error, retry: diary.refresh) { today in
+            Loaded(value: diary.today, error: diary.error, retry: load) { today in
                 ScrollView {
                     // Each card goes with its switch in the server's Settings → Features, as on the web. The server leaves out what's off
                     // too (steps, goals and challenges come as null), but sends empty food totals with Nutrition off, so that one is asked.
@@ -32,6 +37,9 @@ struct TodayView: View {
                     let steps = today.steps.flatMap { session.isOn(.steps) ? $0 : nil }
                     CardColumns {
                         DiaryNotice()
+                        if let list = notices.list {
+                            NoticesCard(list: list) { showNotices = true }
+                        }
                         if food {
                             CaloriesCard(today: today)
                             MacrosCard(today: today)
@@ -45,7 +53,7 @@ struct TodayView: View {
                             }
                         }
                         if let goals = today.activityGoals, !goals.isEmpty {
-                            GoalsCard(goals: goals)
+                            GoalsCard(goals: goals).id("goals")
                         }
                         if let challenges = today.challenges, !challenges.isEmpty {
                             ChallengesCard(challenges: challenges)
@@ -73,21 +81,35 @@ struct TodayView: View {
                                                description: Text("Your activities, goals and weight show here as they come in."))
                     }
                 }
+                .scrollPosition(id: $position, anchor: .top)
                 .background(Color(.systemGroupedBackground))
                 .refreshable {
                     await session.refreshInfo()
-                    await diary.refresh()
+                    await load()
                 }
             }
             .navigationTitle(title)
             .toolbar {
+                if notices.list != nil {
+                    Button("Notices", systemImage: notices.count > 0 ? "bell.badge" : "bell") { showNotices = true }
+                        .accessibilityIdentifier("notices")
+                }
                 if canLog, let meals = diary.today?.meals, let meal = meals.first(where: { $0.key == MealGuess.key() }) ?? meals.first {
                     Button("Add Food", systemImage: "plus") { sheet = .add(meal) }.accessibilityIdentifier("add-food")
                 }
             }
             .safeAreaInset(edge: .bottom) { undoBar }
+            .navigationDestination(isPresented: $showNotices) {
+                NoticesView(showGoals: (diary.today?.activityGoals ?? []).isEmpty ? nil : {
+                    showNotices = false
+                    withAnimation { position = "goals" }
+                })
+            }
         }
-        .task { await diary.refresh() }
+        .task { await load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await notices.load(using: session) } }        // the diary's own refresh is in HeadwindApp
+        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .add(let meal): AddFoodView(meal: meal)
@@ -99,6 +121,11 @@ struct TodayView: View {
         } message: {
             Text(diary.problem ?? "")
         }
+    }
+
+    private func load() async {
+        Task { await notices.load(using: session) }
+        await diary.refresh()
     }
 
     /// Deleted straight away with an Undo, as on the web: a mis-tap shouldn't cost an entry.
