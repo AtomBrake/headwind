@@ -3,7 +3,7 @@ import XCTest
 /// Records a short ride and a short run on the Watch simulator, checking the map page each has after its figures, and a strength
 /// session, which has no map page. Run with a simulated route on the Watch, e.g.
 ///     xcrun simctl location <watch> start --speed=8 51.4545,-2.5879 51.4645,-2.5879
-/// and a paired iPhone simulator with the Headwind app paired to a server to see the ride arrive and upload.
+/// (a longer one for the whole suite, in ios/README.md: the map tests fail once it has ended) and a paired iPhone simulator with the Headwind app paired to a server to see the ride arrive and upload.
 ///
 /// On a simulator that has never granted Headwind Health access, the first test pages through Apple's permission sheet
 /// itself: its buttons are list cells that load only once scrolled into view, and its last page wants a "how far back"
@@ -149,6 +149,8 @@ final class WatchRecordRideUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(180)   // the Health sheet has several pages
         let carousel = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
         let metrics = clock(app)
+        // Start is disabled while a ride is starting, then goes. One query for both: reading isEnabled fails the test if it goes in between.
+        let ready = app.buttons.matching(NSPredicate(format: "identifier == 'watch-start-ride' AND enabled == true")).firstMatch
         var round = 0
         var pickedHistory = false
         while !metrics.exists && Date() < deadline {
@@ -174,8 +176,8 @@ final class WatchRecordRideUITests: XCTestCase {
                 let controls = labels.map { carousel.descendants(matching: .any).matching(NSPredicate(format: "label == %@", $0)).firstMatch }
                     + [carousel.descendants(matching: .any)["UIA.Health.WatchAuthSheet.ConfigureCell.Button"]]   // the sheet's own, whatever it says
                 if let control = controls.first(where: { $0.exists && $0.isHittable }) { control.tap() }
-            } else if start.exists && start.isEnabled && start.isHittable {        // it's disabled while a ride is starting, then goes
-                start.tap()
+            } else if round > 3 && ready.exists && ready.isHittable {      // the tap was lost
+                ready.tap()
             }
             Thread.sleep(forTimeInterval: 1)
         }

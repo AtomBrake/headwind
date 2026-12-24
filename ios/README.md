@@ -519,15 +519,20 @@ xcrun simctl privacy <device> grant location io.github.atombrake.headwind
 TEST_RUNNER_HW_SERVER=http://localhost:5001 TEST_RUNNER_HW_TOKEN=hw_... xcodebuild test ... -parallel-testing-enabled NO
 ```
 
-The **HeadwindWatch** scheme's UI tests record a ride and a run on a Watch simulator, checking the map page after the figures
-(on the ride only, the crown zooming it and it coming back after the app has been in the background), and a strength session,
-which has no map page. Give the Watch a moving location first, or the map tests fail, with turns so the map has something to draw:
-`xcrun simctl location <watch> start --speed=8 51.4545,-2.5879 51.4581,-2.5879 51.4581,-2.5836 51.4545,-2.5836 51.4545,-2.5879`.
-With `TEST_RUNNER_HW_SERVER` and `TEST_RUNNER_HW_TOKEN` set, one ride is left for the Watch to upload itself (a debug build
-takes the pairing from `HW_WATCH_SERVER` and `HW_WATCH_TOKEN` and leaves its link to the phone off, and `HW_WATCH_GRACE` shortens
-the 45 s it gives the phone first).
-On a simulator that has never granted Headwind Health access, the test pages through the Health sheet itself (Review, each
-switch, Next, Continue, Full History, Done), which takes about 30 s the first time.
+The UI tests of the **HeadwindWatch** scheme use a Watch simulator:
+
+- They record a ride and a run, and examine the map page of each one. Only the ride test turns the crown to zoom the map, and puts the app in the background and opens it again.
+- They record a strength session, which has no map page.
+- With `TEST_RUNNER_HW_SERVER` and `TEST_RUNNER_HW_TOKEN`, the Watch uploads one ride itself. A debug build gets the pairing from `HW_WATCH_SERVER` and `HW_WATCH_TOKEN`, and then does not use its link to the phone. `HW_WATCH_GRACE` decreases the 45 seconds that the Watch gives the phone first.
+
+Before you start the tests, give the Watch a location that moves. The map tests fail if the route stops before they are complete. This route has 20 laps and continues for approximately 58 minutes. It has turns, so that the map has a track to draw:
+
+```sh
+lap="51.4545,-2.5879 51.4581,-2.5879 51.4581,-2.5836 51.4545,-2.5836"
+xcrun simctl location <watch> start --speed=8 $(for i in $(seq 20); do echo "$lap"; done)
+```
+
+If a simulator never gave Headwind access to Health, the test completes the Health sheet itself (Review, each switch, Next, Continue, Full History, Done). This takes approximately 30 seconds the first time.
 
 ## Widgets
 
