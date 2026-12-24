@@ -92,6 +92,15 @@ final class PhoneLink: NSObject {
                 Task { @MainActor in self?.uploadEventsFinished() }
             })
         uploads = URLSession(configuration: .background(withIdentifier: Self.uploadSessionID), delegate: replies, delegateQueue: nil)
+        #if DEBUG
+        // WatchRecordRideUITests' server, in place of the pairing the phone would send. Not kept. The link to the phone stays off: a simulator says
+        // the phone has a recording at once, even with the iPhone shut, and the Watch's own upload is cancelled.
+        let env = ProcessInfo.processInfo.environment
+        if let server = env["HW_WATCH_SERVER"], let token = env["HW_WATCH_TOKEN"] {
+            pairing = try? PairLink.make(server: server, token: token)
+            return
+        }
+        #endif
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
@@ -241,7 +250,7 @@ final class PhoneLink: NSObject {
     }
 
     private func queueDirect(_ file: URL, attempt: Int, at begin: Date) {
-        guard let pairing, FileManager.default.fileExists(atPath: file.path()) else { return }   // the phone took it meanwhile
+        guard let pairing, FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return }   // the phone took it meanwhile
         let isSession = file.pathExtension == WatchLink.sessionKind
         guard let summary = summary(of: file), let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else { return }
         // Made for another server than this pairing's (the phone has moved since): the phone's copy waits for that one.

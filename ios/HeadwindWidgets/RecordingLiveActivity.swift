@@ -2,12 +2,14 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// The HeadwindWidgets extension: the recording's Live Activity (RecordingActivityAttributes), started by the app at Start and ended at
+/// The HeadwindWidgets extension: the Home and Lock Screen widgets (FiguresWidgets.swift), and the recording's Live Activity (RecordingActivityAttributes), started by the app at Start and ended at
 /// Finish or Discard. The Lock Screen shows the sport, the time, distance, speed or pace and heart rate, and whether the live link is
 /// being shared; the Dynamic Island the same, smaller.
 @main
 struct HeadwindWidgets: WidgetBundle {
     var body: some Widget {
+        FoodWidget()
+        WeekWidget()
         RecordingLiveActivity()
     }
 }

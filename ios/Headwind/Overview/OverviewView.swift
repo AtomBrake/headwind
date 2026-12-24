@@ -53,19 +53,10 @@ struct OverviewView: View {
         do throws(AppError) {
             overview = try await session.load("overview")
             error = nil
+            WidgetFeed.reloadWeek()
         } catch {
             self.error = error
         }
-    }
-}
-
-/// The system image for a stat group: 'ride', 'foot', 'swim', or a sport's own name.
-private func groupImage(_ key: String) -> String {
-    switch key {
-    case "ride": "bicycle"
-    case "foot": "figure.run"
-    case "swim": "figure.pool.swim"
-    default: ActivitySport.systemImage(key)
     }
 }
 
@@ -80,7 +71,7 @@ private struct GroupCard: View {
         let hasDistance = group.hasDistance ?? true
         let swim = group.key == "swim"
         Card {
-            Label(group.label, systemImage: groupImage(group.key))
+            Label(group.label, systemImage: ActivitySport.groupImage(group.key))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {

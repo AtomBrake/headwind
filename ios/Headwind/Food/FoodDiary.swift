@@ -248,6 +248,8 @@ final class FoodDiary {
 
     /// When what's shown was loaded.
     var shownAt: Date? { reply(for: day)?.at }
+    /// When `today` is from; nil until today itself has been loaded, as on a new day with no connection.
+    var todayAt: Date? { reply(for: todayDate)?.at }
 
     private func reply(for day: String) -> (diary: Today, at: Date)? {
         if let loaded, let loadedAt, loaded.date == day { return (loaded, loadedAt) }
@@ -706,7 +708,7 @@ final class FoodDiary {
     private func save(_ reply: SavedReply, as name: String) {
         try? FileManager.default.createDirectory(at: savedFolder, withIntermediateDirectories: true)
         try? JSONEncoder().encode(reply).write(to: savedFolder.appending(path: "\(name).json"), options: .atomic)
-        guard name.hasPrefix(Self.dayPrefix), let files = try? FileManager.default.contentsOfDirectory(atPath: savedFolder.path()) else { return }
+        guard name.hasPrefix(Self.dayPrefix), let files = try? FileManager.default.contentsOfDirectory(atPath: savedFolder.path(percentEncoded: false)) else { return }
         for old in files.filter({ $0.hasPrefix(Self.dayPrefix) && $0 != "\(name).json" }).sorted().dropLast(Self.daysKept - 1) {
             try? FileManager.default.removeItem(at: savedFolder.appending(path: old))
         }

@@ -253,7 +253,7 @@ struct MealLoggingTests {
 
     @Test func theDraftIsKeptUntilItsCleared() throws {
         let draft = MealDraft(folder: folder)
-        #expect(draft.isEmpty && draft.keptFrom == nil && !FileManager.default.fileExists(atPath: folder.path()))
+        #expect(draft.isEmpty && draft.keptFrom == nil && !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
         for n in 1...5 { draft.add(Data("\(n)".utf8)) }
         draft.setNote(String(repeating: "x", count: 700))
         #expect(draft.photos.count == 4 && draft.note.count == 600 && draft.room == 0)
@@ -263,7 +263,7 @@ struct MealLoggingTests {
         #expect(again.photos == draft.photos && again.photos.map { String(decoding: $0.jpeg, as: UTF8.self) } == ["1", "3", "4"])
         #expect(again.note == draft.note && again.keptFrom != nil)
         again.clear()
-        #expect(MealDraft(folder: folder).isEmpty && !FileManager.default.fileExists(atPath: folder.path()))
+        #expect(MealDraft(folder: folder).isEmpty && !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
     }
 
     @Test func unpairingForgetsTheDraft() async {

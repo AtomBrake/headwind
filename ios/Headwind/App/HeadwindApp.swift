@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 @main
@@ -19,7 +20,10 @@ struct HeadwindApp: App {
     /// The routes kept on the phone, and following the chosen one through a recording.
     @State private var routes: RouteStore
     @State private var guide: RouteGuide
-    @State private var recordRouter = Router()
+    @State private var recordRouter: Router
+    @State private var tabs: TabChoice
+    /// Starts recordings, for the Record screen and for StartRecordingIntent. Made at launch: iOS may launch the app to run the intent.
+    @State private var starter: RecordingStarter
     @State private var notices = NoticeStore()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -60,6 +64,17 @@ struct HeadwindApp: App {
         }
         let lockScreen = RecordingActivityController()
         lockScreen.read = { (recorder, session.units, liveShare.isSharing(recorder.recordingID)) }
+        let recordRouter = Router(), tabs = TabChoice()
+        let starter = RecordingStarter(recorder: recorder, store: store, live: liveShare, session: session)
+        starter.showRecord = {
+            tabs.tab = .record
+            recordRouter.path = []
+        }
+        AppDependencyManager.shared.add(dependency: starter)
+        store.onUploaded = { WidgetFeed.reloadWeek() }
+        _recordRouter = State(initialValue: recordRouter)
+        _tabs = State(initialValue: tabs)
+        _starter = State(initialValue: starter)
         _session = State(initialValue: session)
         _store = State(initialValue: store)
         _food = State(initialValue: FoodDiary(session: session))
@@ -88,14 +103,25 @@ struct HeadwindApp: App {
                 .environment(guide)
                 .environment(recordRouter)
                 .environment(notices)
-                .onOpenURL { session.handle(url: $0) }
+                .environment(tabs)
+                .environment(starter)
+                .onOpenURL { url in
+                    if let tab = AppTab(link: url) { tabs.tab = tab } else { session.handle(url: url) }
+                }
                 .onChange(of: session.info, initial: true) { syncWatch() }
                 .onChange(of: session.pairing) {
+                    if session.pairing == nil { tabs.tab = .today }     // where the app opens once it's paired again
                     syncWatch()
                     notices.forget()
                     if session.pairing != nil { Task { await notices.load(using: session) } }
                 }
                 .onChange(of: session.pairing?.server) { food.use(session.pairing?.server) }
+                // The Home and Lock Screen widgets (WidgetFeed)
+                .onChange(of: session.pairing, initial: true) { WidgetFeed().use(session.pairing?.server, info: session.info) }
+                .onChange(of: session.info) { WidgetFeed().use(session.pairing?.server, info: session.info) }
+                .onChange(of: FoodState(figures: food.today?.figures, at: food.todayAt), initial: true) {
+                    WidgetFeed().food(food.today, at: food.todayAt, waiting: food.waitingCount > 0, server: session.pairing?.server)
+                }
                 .onChange(of: liveShare.shareByDefault) { syncWatch() }
                 // The route chosen here goes to the Watch with the sport, to follow from there (WatchBridge.sendRoute)
                 .onChange(of: routes.chosen, initial: true) { sendRoute() }
@@ -118,6 +144,11 @@ struct HeadwindApp: App {
                 Task { await health.syncAskingFirst(using: session) }
             }
         }
+    }
+
+    private struct FoodState: Equatable {
+        var figures: FoodFigures?
+        var at: Date?
     }
 
     private func sendRoute() {
@@ -264,34 +295,41 @@ struct RootView: View {
 struct MainTabs: View {
     @Environment(Session.self) private var session
     @Environment(NoticeStore.self) private var notices
+    @Environment(TabChoice.self) private var tabs
 
     /// Paired with another server, each tab starts afresh (`.id(session.pairing)`): nothing the old one sent stays, nor a filter or an
     /// activity opened from it. Not Record, where a ride may be under way.
     var body: some View {
+        @Bindable var tabs = tabs
         Group {
             if #available(iOS 18.0, *) {
-                TabView {
-                    Tab("Today", systemImage: todayIcon) { TodayView().id(session.pairing) }
+                TabView(selection: $tabs.tab) {
+                    Tab("Today", systemImage: todayIcon, value: AppTab.today) { TodayView().id(session.pairing) }
                         .badge(notices.count)
-                    Tab("Record", systemImage: "record.circle") { RecordView() }
-                    Tab("Activities", systemImage: "list.bullet.rectangle") { ActivitiesView().id(session.pairing) }
-                    Tab("Overview", systemImage: "chart.bar") { OverviewView().id(session.pairing) }
-                    Tab("Settings", systemImage: "gearshape") { SettingsView().id(session.pairing) }
+                    Tab("Record", systemImage: "record.circle", value: AppTab.record) { RecordView() }
+                    Tab("Activities", systemImage: "list.bullet.rectangle", value: AppTab.activities) { ActivitiesView().id(session.pairing) }
+                    Tab("Overview", systemImage: "chart.bar", value: AppTab.overview) { OverviewView().id(session.pairing) }
+                    Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsView().id(session.pairing) }
                 }
                 .tabViewStyle(.sidebarAdaptable)
             } else {
-                TabView {
+                TabView(selection: $tabs.tab) {
                     TodayView().id(session.pairing)
                         .tabItem { Label("Today", systemImage: todayIcon) }
                         .badge(notices.count)
+                        .tag(AppTab.today)
                     RecordView()
                         .tabItem { Label("Record", systemImage: "record.circle") }
+                        .tag(AppTab.record)
                     ActivitiesView().id(session.pairing)
                         .tabItem { Label("Activities", systemImage: "list.bullet.rectangle") }
+                        .tag(AppTab.activities)
                     OverviewView().id(session.pairing)
                         .tabItem { Label("Overview", systemImage: "chart.bar") }
+                        .tag(AppTab.overview)
                     SettingsView().id(session.pairing)
                         .tabItem { Label("Settings", systemImage: "gearshape") }
+                        .tag(AppTab.settings)
                 }
             }
         }

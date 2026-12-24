@@ -34,6 +34,8 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Share on a saved route | ✓ | |
 | Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
+| Widgets: today's calories and water, the week's totals | ✓ | |
+| Start a recording from the Action button, Siri or Shortcuts | ✓ | |
 | Live tracking link, contacts it's emailed to | ✓ | |
 | Friends: make a code, add a friend from one | ✓ | |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
