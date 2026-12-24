@@ -85,7 +85,7 @@
     const r = await fetch(`/gear/api/day-rides?dates=${[...selected].sort().join(',')}`), j = await r.json().catch(() => ({}));
     if (seq !== daySeq) return;
     box.hidden = false;
-    if (!r.ok) { box.textContent = j.error || 'Could not list the rides on those days.'; return; }
+    if (!r.ok) { box.textContent = j.error || 'Headwind could not list the rides on those days.'; return; }
     const options = (ride) => (ride.bike && !nameOf[String(ride.bike)] ? `<option value="${ride.bike}" selected>${esc(ride.bike_name || 'another bike')}</option>` : '') +
       `<option value=""${ride.bike ? '' : ' selected'}>No bike</option>` +
       G.bikes.map((id) => `<option value="${id}"${ride.bike === id ? ' selected' : ''}>${esc(nameOf[String(id)])}</option>`).join('');
@@ -93,8 +93,8 @@
       `<div class="hint">${esc(ride.when)} · ${esc(ride.sport)} · ${UNITS.toDist(ride.distance).toFixed(1)} ${UNITS.dist}</div></div>` +
       `<select data-ride="${esc(ride.id)}" data-bike="${ride.bike || ''}" aria-label="Bike for ${esc(ride.name)}">${options(ride)}</select></div>`).join('');
     const more = j.total - j.rides.length;
-    box.innerHTML = `<h3>Rides on the picked day${selected.size === 1 ? '' : 's'}</h3>` + (rows || '<div class="hint">No rides on the picked days.</div>') +
-      (more > 0 ? `<div class="hint">…and ${more.toLocaleString()} more. Pick fewer days to list them all.</div>` : '');
+    box.innerHTML = `<h3>Rides on the selected day${selected.size === 1 ? '' : 's'}</h3>` + (rows || '<div class="hint">No rides on the selected days.</div>') +
+      (more > 0 ? `<div class="hint">…and ${more.toLocaleString()} more. To list all of them, select fewer days.</div>` : '');
   }
   $('dayRides').addEventListener('change', async (e) => {
     const sel = e.target.closest('select[data-ride]'); if (!sel) return;
@@ -102,7 +102,7 @@
     sel.disabled = true;
     const r = await fetch('/gear/api/ride-bike', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ride: sel.dataset.ride, bike: now ? +now : null }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { $('result').textContent = j.error || 'Could not set that bike.'; sel.value = was; sel.disabled = false; return; }
+    if (!r.ok) { $('result').textContent = j.error || 'Headwind could not set that bike.'; sel.value = was; sel.disabled = false; return; }
     if (!was && now) G.span.unassigned = Math.max(0, G.span.unassigned - 1); else if (was && !now) G.span.unassigned += 1;
     $('result').textContent = now ? `Put on ${nameOf[now] || 'that bike'}.` : 'Bike cleared.';
     await load(); loadDayRides(); schedulePreview();
@@ -113,20 +113,20 @@
   const hasSel = () => selected.size > 0 || !!(range().from || range().to);
   function describe() {
     const r = range(), bits = [];
-    if (selected.size) bits.push(`${selected.size} picked day${selected.size === 1 ? '' : 's'}`);
+    if (selected.size) bits.push(`${selected.size} selected day${selected.size === 1 ? '' : 's'}`);
     if (r.from || r.to) bits.push(`${r.from ? r.from : 'the start'} to ${r.to ? r.to : 'the end'}`);
-    $('selInfo').textContent = bits.length ? bits.join(' and ') : 'Nothing picked yet.';
+    $('selInfo').textContent = bits.length ? bits.join(' and ') : 'Nothing selected yet.';
   }
-  function schedulePreview() { describe(); clearTimeout(previewTimer); $('apply').disabled = true; if (!hasSel()) { $('preview').textContent = 'Pick some days or a range to see what will change.'; return; } previewTimer = setTimeout(preview, 250); }
+  function schedulePreview() { describe(); clearTimeout(previewTimer); $('apply').disabled = true; if (!hasSel()) { $('preview').textContent = 'Select some days or a range to see what will change.'; return; } previewTimer = setTimeout(preview, 250); }
   async function preview() {
     const seq = ++previewSeq;
     const r = await fetch('/gear/api/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(true)) });
     const j = await r.json(); if (seq !== previewSeq) return;
-    if (!r.ok) { $('preview').textContent = j.error || 'Could not work that out.'; return; }
+    if (!r.ok) { $('preview').textContent = j.error || 'Headwind could not calculate that.'; return; }
     const target = $('bikeSel').value ? nameOf[$('bikeSel').value] : 'no bike';
     const skipped = j.matched - j.changed;
-    $('preview').innerHTML = j.matched === 0 ? 'No rides in that selection.' : (j.changed === 0 ? `All ${j.matched} ride${j.matched === 1 ? ' is' : 's are'} already as you want them.` :
-      `<strong>${j.changed.toLocaleString()}</strong> ride${j.changed === 1 ? '' : 's'} will be put on <strong>${esc(target)}</strong>.` + (skipped > 0 ? `<div class="hint">${skipped.toLocaleString()} left as they are.</div>` : ''));
+    $('preview').innerHTML = j.matched === 0 ? 'No rides in that selection.' : (j.changed === 0 ? `All ${j.matched} ride${j.matched === 1 ? ' is' : 's are'} already correct.` :
+      `<strong>${j.changed.toLocaleString()}</strong> ride${j.changed === 1 ? '' : 's'} will go on <strong>${esc(target)}</strong>.` + (skipped > 0 ? `<div class="hint">${skipped.toLocaleString()} will not change.</div>` : ''));
     $('apply').disabled = j.changed === 0; $('apply').dataset.n = j.changed;
   }
   $('bikeSel').onchange = $('onlyUn').onchange = schedulePreview;
@@ -136,7 +136,7 @@
     $('apply').disabled = true;
     const r = await fetch('/gear/api/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(false)) });
     const j = await r.json();
-    if (!r.ok) { $('result').textContent = j.error || 'Something went wrong.'; return; }
+    if (!r.ok) { $('result').textContent = j.error || 'That did not work. Try again.'; return; }
     $('result').textContent = `Done: ${j.changed.toLocaleString()} ride${j.changed === 1 ? '' : 's'} updated.`;
     const wasNone = (j.previous && j.previous.none) || 0;
     G.span.unassigned = Math.max(0, G.span.unassigned + ($('bikeSel').value ? -wasNone : j.changed - wasNone));

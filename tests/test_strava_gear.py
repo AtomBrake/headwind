@@ -209,7 +209,7 @@ def test_the_match_page_renders_and_saves(tmp_path, monkeypatch):
     assert b'Match Strava bikes' in c.get('/gear/').data and b'Match Strava bikes' in c.get('/import/review').data
     r = c.post('/gear/strava', data={'name': ['Co Bikes', 'Orange Crush', 'Stumpy Evo'], 'match_0': 'ignore', 'match_1': 'ignore', 'match_2': 'new', 'kind_2': 'mtb'})
     assert r.status_code == 302 and 'done=' in r.headers['Location']
-    assert b'1 ride put on its Strava bike' in c.get(r.headers['Location']).data
+    assert b'1 ride is now on its Strava bike' in c.get(r.headers['Location']).data
     with a.app_context():
         d = database.get_db()
         assert strava_gear.pending(d, 1) == 0

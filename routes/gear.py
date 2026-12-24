@@ -382,7 +382,7 @@ def strava_save():
     except Exception:
         log.warning('Home Assistant update after matching Strava bikes failed', exc_info=True)
     n, m = len(res['created']), res['moved']
-    done = (f"Added {n} bike{'s' if n != 1 else ''}; " if n else '') + (f"{m:,} rides put on their Strava bikes." if m != 1 else "1 ride put on its Strava bike.")
+    done = (f"Added {n} bike{'s' if n != 1 else ''}. " if n else '') + (f"{m:,} rides are now on their Strava bikes." if m != 1 else "1 ride is now on its Strava bike.")
     return redirect(url_for('gear.strava_page', done=done))
 
 
@@ -409,7 +409,7 @@ def garmin_save():
     f = request.form
     rid = _rider_id()
     if not garmin_gear.on(db, rid):
-        return _flash_redirect(url_for('gear.garmin_page'), 'Gear from Garmin Connect is turned off')
+        return _flash_redirect(url_for('gear.garmin_page'), 'Gear from Garmin Connect is set to off')
     choices = {u: {'match': f.get(f'match_{i}'), 'was': f.get(f'was_{i}'), 'kind': f.get(f'kind_{i}'), 'retired': bool(f.get(f'retired_{i}'))}
                for i, u in enumerate(f.getlist('uuid'))}
     try:
@@ -436,9 +436,9 @@ def garmin_past():
     rid = _rider_id()
     back = url_for('gear.garmin_page')
     if not garmin_gear.on(db, rid):
-        return _flash_redirect(back, 'Gear from Garmin Connect is turned off')
+        return _flash_redirect(back, 'Gear from Garmin Connect is set to off')
     if not garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)):
-        return _flash_redirect(back, 'Sign in to Garmin Connect in Settings first')
+        return _flash_redirect(back, 'First sign in to Garmin Connect in Settings')
     garmin_gear.start_past(db)
     db.commit()
     jobs.enqueue(db, garmin_gear.JOB, {'rider': rid})
@@ -507,7 +507,7 @@ def bike_photo(bike_id):
         else:
             up = request.files.get('photo')
             if not up or not up.filename:
-                raise ValueError('choose a picture first')
+                raise ValueError('first select a picture')
             gear.save_photo(db, bike_id, up.read(gear.MAX_PHOTO_BYTES + 1), current_app.config['DATABASE'])
         db.commit()
     except ValueError as e:

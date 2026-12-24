@@ -22,7 +22,7 @@
 {%- if long %}<span class="chip">{{ item.kind_label }}</span>{% endif %}
 {%- if item.defaults %}{% if long %}<span class="hint">Default for</span>{% endif %}{% for d in item.defaults[:(99 if long else limit)] %}<span class="chip default">{{ d }}</span>{% endfor %}{% if not long and item.defaults | length > limit %}<span class="chip default">+{{ item.defaults | length - limit }}</span>{% endif %}{% endif %}
 {%- if item.retired %}<span class="chip">Retired{% if long and item.retired_on %} {{ item.retired_on | fmt_date }}{% endif %}</span>{% endif %}
-{%- if item.quiet and not item.retired %}<span class="chip" title="Maintenance warnings are off: it isn't listed when due and sends no alerts">No warnings</span>
+{%- if item.quiet and not item.retired %}<span class="chip" title="Maintenance warnings are off. Headwind does not list it when it is due, and sends no alerts">No warnings</span>
 {%- elif item.wear and item.wear.level != 'ok' %}<span class="chip {{ item.wear.level }}">{{ 'Replace soon' if item.wear.level == 'soon' and item.what == 'kit' else 'Due soon' if item.wear.level == 'soon' else 'Overdue' if item.wear.level == 'overdue' else 'Due' }}</span>{% endif %}
 {%- endmacro %}
 

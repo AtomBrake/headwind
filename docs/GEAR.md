@@ -40,7 +40,7 @@ You possibly have years of rides without a bike. **Gear > Assign rides** opens a
 1. Select the days:
    * Click a day to select it. Shift-click to select a range.
    * As an alternative, set a **From / To** range. Select "all the way to today" for a range without an end.
-   * As a third method, use a button: **From picked day to today**, This month, This year, **All unassigned rides**.
+   * As a third method, use a button: **From selected day to today**, This month, This year, **All unassigned rides**.
 2. Select the bike.
 3. Decide if rides that already have a bike stay as they are (this is the default).
 4. Read how many rides will change. Headwind shows the exact number *before* you press Apply.

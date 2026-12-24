@@ -26,7 +26,7 @@
     {% if feature('maintenance') %}
     <input type="hidden" name="warnings_shown" value="1">
     <label class="check wide"><input type="checkbox" name="warnings" value="1" {{ '' if item and item.noWarnings else 'checked' }}>
-      <span>Maintenance warnings<span class="hint" style="display:block;">{% if is_bike %}Its parts are listed under Needs attention, on the dashboard and in notifications when they're due. Untick for a bike you don't keep up this way, such as one on a turbo; its parts still show their wear on its page.{% else %}It's listed under Needs attention, on the dashboard and in notifications when it's due for replacing. Untick to keep its wear without the reminders.{% endif %}</span></span></label>
+      <span>Maintenance warnings<span class="hint" style="display:block;">{% if is_bike %}When its parts are due, Headwind shows them in Needs attention, on the dashboard and in notifications. Clear this for a bike that you do not maintain in this way, for example one on a turbo. Its page still shows the wear of its parts.{% else %}When it is time to replace it, Headwind shows it in Needs attention, on the dashboard and in notifications. Clear this to see its wear without the reminders.{% endif %}</span></span></label>
     {% endif %}
     {% if not retired %}
     <fieldset class="wide">
@@ -49,15 +49,15 @@
         {% endfor %}
       </div></div>
       {% endfor %}
-      <p class="hint" style="margin:.4rem 0 0;">{% if is_bike %}A new ride of a ticked kind is put on this bike automatically; "every other ride" means every ride without a default of its own.{% else %}A new activity of a ticked sport is put on this automatically, and ticking a family ticks every sport in it. A trail run, an indoor run or a hike with no default of its own takes its family's first: the runs', the walks'.{% endif %}
-        A commute goes on its commute default whatever its sport. Ticking something another {{ 'bike' if is_bike else 'item' }} has takes it over.</p>
+      <p class="hint" style="margin:.4rem 0 0;">{% if is_bike %}A new ride of a selected kind goes on this bike automatically. "Every other ride" means each ride without a default of its own.{% else %}A new activity of a selected sport goes on this automatically. If you select a family, you select each sport in it. If a trail run, an indoor run or a hike has no default of its own, it first uses the default for runs or walks.{% endif %}
+        A commute gets the commute default for all sports. If you select something that a different {{ 'bike' if is_bike else 'item' }} has, it moves to this one.</p>
     </fieldset>
     {% endif %}
     <label class="wide">Photo (optional)<input name="photo" type="file" accept="image/*"></label>
     {% if item and item.photo %}<label class="check wide"><input type="checkbox" name="remove_photo" value="1"> Remove the photo</label>{% endif %}
     <label class="wide">Notes<textarea name="notes" rows="3" maxlength="1000">{{ item.notes or '' if item else '' }}</textarea></label>
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">{{ 'Save' if item else 'Add' }}</button>
-      <span class="hint">{{ 'Distance adds up from the rides it is on' if is_bike else 'Distance and time add up from the activities it is on' }}, so moving one to other {{ 'bikes' if is_bike else 'gear' }} corrects both. Photos are resized and stored beside your database.</span></div>
+      <span class="hint">{{ 'Headwind calculates the distance from the rides on this bike. If you move a ride to a different bike, the figures of both bikes change.' if is_bike else 'Headwind calculates the distance and time from the activities on this gear. If you move an activity to different gear, the figures of both change.' }} Headwind makes photos smaller and keeps them adjacent to your database.</span></div>
   </form>
 </div>
 {% endblock %}

@@ -137,7 +137,7 @@
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
 
 ### Changed
-- **Simpler text on the pages for settings, activities, import, segments, routes, challenges, friends, nutrition and weight, and in the setup steps.** The hints and messages now use short sentences and common words (Simplified Technical English). The names of pages, cards and buttons did not change.
+- **Simpler text on the pages for settings, activities, import, segments, routes, challenges, friends, nutrition, weight and gear, and in the setup steps.** The hints and messages now use short sentences and common words (Simplified Technical English). The names of pages, cards and buttons did not change.
 - **When you remove a friend, Headwind tells you that their code continues to work.** They can still read what the code shares until you revoke it in **Who Can Read Your Feed**. Before, the message did not say this.
 - **All maps use the map type that you select.** If you select Satellite, OpenTopoMap or a different type on one map, all maps with a picker use it, also in other tabs, until you close the browser. After that, each kind of map uses the last type that you selected on it, as before.
 - **Settings is a set of short pages with a search box.** Settings, Phones and Tasks were three places, and one of them was longer than nine screens. Now **Settings** opens a list of its pages. Each one shows its status (connected, paired, the time of the last backup). **Find a setting** takes you to any of them by its name or by a word for it ("dark", "password", "broker").

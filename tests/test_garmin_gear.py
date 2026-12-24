@@ -556,17 +556,17 @@ def client(tmp_path, monkeypatch):
 def test_the_switch_the_match_page_and_the_job(client, monkeypatch):
     text = lambda url: client.get(url).get_data(as_text=True)
     assert 'garminGearSwitch(this)' in text('/settings/garmin') and 'Garmin gear' not in text('/gear/')
-    assert "isn't using your gear" in text('/gear/garmin')
+    assert "does not use your gear" in text('/gear/garmin')
     assert 'error=' in client.post('/gear/garmin/past').headers['Location']
     assert client.post('/garmin/gear', json={'on': 'yes'}).status_code == 400
     assert client.post('/garmin/gear', json={'on': True}).get_json() == {'on': True}
-    assert 'Garmin gear' in text('/gear/') and 'No gear from Garmin yet' in text('/gear/garmin')
+    assert 'Garmin gear' in text('/gear/') and 'There is no gear from Garmin yet' in text('/gear/garmin')
     api = FakeAPI([act(1, '2026-03-01')], [item(1, '<b>Bike</b>'), item(2, 'Unused', 'Shoes')], {1: [uid(1)]})
     monkeypatch.setattr(garmin, '_client', lambda: api)
     with client.app.app_context():
         d = database.get_db()
         saved(d, 'garmin_1'); d.commit()
-    assert client.post('/gear/garmin/past').status_code == 302 and 'Reading your gear from Garmin now' in text('/gear/garmin')
+    assert client.post('/gear/garmin/past').status_code == 302 and 'Headwind reads your gear from Garmin now' in text('/gear/garmin')
     with client.app.app_context():
         from services import jobs
         d = database.get_db()
@@ -575,7 +575,7 @@ def test_the_switch_the_match_page_and_the_job(client, monkeypatch):
         d.execute("UPDATE Job SET state='done'"); d.commit()
     page = text('/gear/garmin')
     assert '&lt;b&gt;Bike' in page and '<b>Bike' not in page and 'Read 2 pieces of gear' in page and 'Decide later' in page
-    assert 'waiting to be matched' in text('/gear/')
+    assert 'not matched yet' in text('/gear/')
     r = client.post('/gear/garmin', data={'uuid': [uid(1), uid(2)], 'match_0': 'new', 'was_0': 'new:', 'kind_0': 'road', 'match_1': 'later', 'was_1': 'new:'})
     assert 'Added+1+new' in r.headers['Location'] or 'Added%201%20new' in r.headers['Location']
     again = client.post('/gear/garmin', data={'uuid': [uid(1)], 'match_0': 'new', 'was_0': 'new:'})
