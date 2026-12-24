@@ -63,6 +63,16 @@ python3 scripts/one_at_a_time.py xcodebuild test -project ios/Headwind.xcodeproj
 python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUnitTest'
 ```
 
+**iPhone and Watch UI tests** operate the app in real time, so they are slow. Do not run all of them for each change:
+
+- For each change, run only the UI tests of the screens and functions that the change has an effect on. Select them with `-only-testing:`, for example `-only-testing:HeadwindUITests/FoodDiaryUITests`.
+- Before you merge a branch that changes the iPhone or Watch app, run the full set of Watch UI tests (the **HeadwindWatch** scheme) one time.
+
+**Android UI tests** have the same rule. The project has only unit tests for Android at this time, so examine the screens on an emulator:
+
+- For each change, examine only the screens and functions that the change has an effect on. When there are UI tests, run only the tests of those screens.
+- Before you merge a branch that changes the Android app, run all its unit tests (`:app:testDebugUnitTest`) one time. When there are UI tests, run the full set of them also.
+
 `scripts/one_at_a_time.py --queue` shows the current run and the runs that wait.
 
 **A merge order.** If you must merge branches in a set order, use `--merge-order first second`. The runs of these branches, and their full pytest runs, then go before the others in that order. Without it, a branch can pass its tests, wait for a different branch, and then need the tests again.
