@@ -83,6 +83,7 @@ final class PhoneLink: NSObject {
     override init() {
         super.init()
         pairing = keychain.load()
+        AppLog.watch.info("\(fixed: pairing == nil ? "No token of its own: recordings go through the phone" : "The Watch has a token of its own"), \(count: outboxRides().count) recordings waiting")
         let replies = UploadReplies(
             finished: { [weak self] task, authorization, result in
                 Task { @MainActor in self?.finishedDirect(task, authorization: authorization, result) }
@@ -142,6 +143,7 @@ final class PhoneLink: NSObject {
     /// Send the phone this Watch's log, for its Export logs. The system queues it as it does recordings; one still waiting is replaced.
     func sendLog() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else {
+            AppLog.watch.error("Sending the log to the phone: the link to it hasn't started")
             logTransfer = .failed
             return
         }

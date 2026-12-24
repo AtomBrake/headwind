@@ -110,8 +110,8 @@ struct AppLogTests {
         #expect(spell.heard(at: start.addingTimeInterval(46), limit: 20) == nil)
     }
 
-    /// Lines go to the system's log too, for Console. OSLogStore gives the app back those of its own run only, however often it ran before (run
-    /// this twice), which is why there's a file: that one still has the launches before.
+    /// Lines go to the system's log too, for Console. OSLogStore gives the app back those of its own run only, which is why there's a file. To see
+    /// that, run this where the app has been opened before (not on a clone: `-parallel-testing-enabled NO`) with TEST_RUNNER_HW_OPENED_BEFORE=1.
     @Test func linesReachTheSystemsLog() throws {
         let id = UUID()
         AppLog.sync.info("A test's line \(id: id)")
@@ -120,8 +120,10 @@ struct AppLogTests {
             .compactMap { $0 as? OSLogEntryLog }
         #expect(mine.contains { $0.category == "sync" && $0.composedMessage == "A test's line \(id.uuidString.prefix(8))" })
         #expect(mine.allSatisfy { $0.processIdentifier == getpid() })
-        print("Launches in the file: \(AppLog.file.text.components(separatedBy: "[app] Started").count - 1). Oldest line in OSLogStore: "
-              + "\(mine.map(\.date).min()?.formatted(.iso8601) ?? "none"), process \(getpid())")
+        if ProcessInfo.processInfo.environment["HW_OPENED_BEFORE"] == "1" {
+            let launches = AppLog.file.text.components(separatedBy: "[app] Started").count - 1
+            #expect(launches > 1, "The file has only this launch")
+        }
     }
 }
 
