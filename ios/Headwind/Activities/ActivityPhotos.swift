@@ -21,7 +21,7 @@ struct PhotoPin: View {
     var body: some View {
         Group {
             if let thumb = photo.thumbUrl {
-                AuthedImage(path: thumb, friend: photo.isFriends) { missing = !$0 }
+                AuthedImage(path: thumb, friend: photo.isFriends) { missing = photo.isFriends && !$0 }
             } else {
                 Image(systemName: "play.fill")
                     .font(.system(size: size * 0.45))
@@ -232,7 +232,7 @@ struct PhotosCard: View {
         let thumb = Group {
             if let path = photo.thumbUrl {
                 AuthedImage(path: path, friend: photo.isFriends) { shown in
-                    if shown { missing.remove(photo.id) } else { missing.insert(photo.id) }
+                    if shown || !photo.isFriends { missing.remove(photo.id) } else { missing.insert(photo.id) }
                 }
             } else { VideoFrame(path: photo.url) }
         }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The day's food by meal. With `canLog` every meal has an Add button, and an entry opens to change it or is deleted from its menu.
+/// The day's food by meal. With `canLog` every meal has an Add button, and an entry opens to change it or is deleted from its menu. A meal with
+/// something in it can be kept as a saved meal, or have the day before's added to it.
 struct DiaryCard: View {
     var meals: [Today.Meal]
     var rows: [DiaryRow]
@@ -8,6 +9,9 @@ struct DiaryCard: View {
     var add: (Today.Meal) -> Void
     var edit: (DiaryRow) -> Void
     var delete: (DiaryRow) -> Void
+    /// Save as meal and Copy yd, nil from a server that can't.
+    var save: ((Today.Meal, [DiaryRow]) -> Void)?
+    var copy: ((Today.Meal) -> Void)?
 
     private struct Section: Identifiable {
         var meal: Today.Meal
@@ -28,7 +32,7 @@ struct DiaryCard: View {
         Card(title: "Food diary") {
             let sections = sections
             if sections.isEmpty {
-                Text("Nothing logged yet today.").foregroundStyle(.secondary)
+                Text("Nothing logged yet.").foregroundStyle(.secondary)
             }
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 8) {
@@ -45,6 +49,24 @@ struct DiaryCard: View {
                         } else {
                             DiaryRowView(row: row)
                         }
+                    }
+                    if canLog, !section.rows.isEmpty, save != nil || copy != nil {
+                        HStack(spacing: 8) {
+                            if let save {
+                                Button("Save as meal") { save(section.meal, section.rows) }
+                                    .accessibilityLabel("Save \(section.meal.label) as a meal")
+                                    .accessibilityIdentifier("save-as-meal-\(section.meal.key)")
+                            }
+                            if let copy {
+                                Button("Copy yd") { copy(section.meal) }
+                                    .accessibilityLabel("Copy \(section.meal.label) from the day before")
+                                    .accessibilityIdentifier("copy-yd-\(section.meal.key)")
+                            }
+                        }
+                        .font(.caption)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(.secondary)
                     }
                 }
                 if section.id != sections.last?.id { Divider() }
@@ -102,6 +124,48 @@ private struct DiaryRowView: View {
     }
 }
 
+/// The day on screen, with the days either side of it, and Copy yd for the whole day or one meal (the Nutrition page's top line).
+struct DiaryDayBar: View {
+    var meals: [Today.Meal]
+    var canLog: Bool
+    /// A meal, or nil for the whole day.
+    var copy: (Today.Meal?) -> Void
+    @Environment(FoodDiary.self) private var diary
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { diary.step(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 20, minHeight: 24) }
+                .accessibilityLabel("Previous day")
+                .accessibilityIdentifier("previous-day")
+            Button { diary.go(to: nil) } label: {
+                Text(diary.label(diary.day)).font(.subheadline.weight(.semibold)).monospacedDigit().frame(minWidth: 84, minHeight: 24)
+            }
+            .buttonStyle(.plain)
+            .disabled(diary.isToday)
+            .foregroundStyle(diary.isToday ? Color.primary : Color.accentColor)
+            .accessibilityHint(diary.isToday ? "" : "Goes back to today")
+            .accessibilityIdentifier("diary-day")
+            Button { diary.step(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 20, minHeight: 24) }
+                .disabled(!diary.hasNextDay)
+                .accessibilityLabel("Next day")
+                .accessibilityIdentifier("next-day")
+            Spacer()
+            if canLog {
+                Menu("Copy yd") {
+                    Section("Copy from \(diary.label(DiaryDay.move(diary.day, by: -1)))") {
+                        Button("Copy whole day") { copy(nil) }
+                        ForEach(meals) { meal in Button("Copy \(meal.label)") { copy(meal) } }
+                    }
+                }
+                .accessibilityLabel("Copy from the day before")
+                .accessibilityIdentifier("copy-yd")
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    }
+}
+
 /// Today's water, and with `canLog` the Nutrition page's amounts to add, and Undo for the last.
 struct WaterCard: View {
     var today: Today
@@ -136,14 +200,18 @@ struct WaterCard: View {
     }
 }
 
-/// What a Today screen that isn't up to date says at its top: when it's from, and what's waiting to be sent.
+/// What a Today screen that isn't up to date says at its top: that it's loading, when it's from, and what's waiting to be sent.
 struct DiaryNotice: View {
     @Environment(FoodDiary.self) private var diary
 
     private var text: String? {
         let n = diary.waitingCount
         let waiting = n == 0 ? nil : "\(n) food diary change\(n == 1 ? "" : "s") waiting to be sent."
-        if diary.offline, let at = diary.loadedAt {
+        if !diary.isLoaded, let error = diary.error ?? (diary.offline ? .networkError(underlying: URLError(.notConnectedToInternet)) : nil) {
+            let why = error.isNetworkError ? "Couldn't reach Headwind, and this day isn't on the phone." : "Couldn't load this day: \(error.localizedDescription)"
+            return [why, "What you add here is kept.", waiting].compactMap { $0 }.joined(separator: " ")
+        }
+        if diary.offline, let at = diary.shownAt {
             let when = Calendar.current.isDateInToday(at) ? at.formatted(date: .omitted, time: .shortened) : at.formatted(date: .abbreviated, time: .shortened)
             return ["Couldn't reach Headwind. Last updated \(when).", waiting].compactMap { $0 }.joined(separator: " ")
         }
@@ -157,6 +225,9 @@ struct DiaryNotice: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("diary-notice")
+        } else if !diary.isLoaded {
+            HStack(spacing: 8) { ProgressView(); Text("Loading \(diary.label(diary.day))…").font(.footnote).foregroundStyle(.secondary) }
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
