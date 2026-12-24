@@ -23,6 +23,8 @@ struct PingInfo: Codable, Equatable {
     /// The favourite sports picked on the web (Settings → Display), in their order, as one-tap filters on the Activities tab; nil from an
     /// older server, empty when none are picked.
     var favouriteSports: [FavouriteSport]?
+    /// Whether the server has an AI provider set up, for estimating a meal; nil from a server before api 22.
+    var ai: Bool?
 
     /// GET /api/v1/weight is there (api 5) and Weight isn't switched off.
     var hasWeightTrend: Bool { (api ?? 0) >= 5 && isOn(.weight) }
@@ -35,6 +37,9 @@ struct PingInfo: Codable, Equatable {
 
     /// The server has what food logging needs (api 19): the meals and last water in /today, and a saved meal that a retry can't log twice.
     var canLogFood: Bool { (api ?? 0) >= 19 && isOn(.nutrition) }
+
+    /// A meal from photos or a description (api 22: what it logs, a retry can't log twice). Without an AI provider the screen says so.
+    var canEstimateMeal: Bool { (api ?? 0) >= 22 && canLogFood }
 
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.

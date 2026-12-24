@@ -109,6 +109,14 @@ minute to be kept.
   the app says which. Sending and loading `/today` take turns, so an entry never shows twice. The last `/today` and the add
   screen's lists are kept too, for opening with no connection, and forgotten on unpairing; the queue stays, for its own server.
   A new way to add a food is a case in `AddFoodWay` (`Food/AddFoodView.swift`).
+- **A meal from photos or a description:** **Photo or description** on the add screen, while the server's `api` is 22 or more
+  (`PingInfo.canEstimateMeal`). Up to 4 photos (redrawn as JPEGs of at most 1600 px, with no metadata) and a note go to
+  `POST /nutrition/api/estimate-meal`, and the reply is checked before anything is logged. `MealReview` (`Food/MealEstimate.swift`)
+  is the web's review (`static/js/nutrition.js`, `pmRenderReview` to `pmEntries`): change the two together. What's logged is one
+  `FoodOp` (`batch`), its entries and its water in one `POST /nutrition/api/log-batch` with the operation's id as `client_id`;
+  saving it for next time is a request of its own, not queued, and the app says when it fails. The photos and the note
+  (`MealDraft`, Application Support/Food/Draft) stay until the meal is logged, they're cleared or the phone is unpaired, so an
+  estimate can be tried again later. `/ping`'s `ai` says whether an AI provider is set up.
 - **Following a route:** **Follow a route** on the Record screen, before Start, lists the rider's saved routes for the chosen
   sport (`GET /api/v1/routes?sport=`: the same family, or no sport), nearest start first when the phone has a fix, with each
   one's outline, distance, climb and a search. Picking one fetches it (`GET /api/v1/routes/<id>?sport=`: its line as a live link
@@ -334,7 +342,7 @@ is shown and the recording goes on. `ListFiltersUITests` needs a bike with rides
 `TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. `ToCheckUITests` and `ClimbCheckUITests` need real
 activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
 the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
-the offline half. Grant location first:
+the offline half. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
