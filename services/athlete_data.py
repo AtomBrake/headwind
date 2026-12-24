@@ -94,7 +94,8 @@ OWNED = {
     # Food, weight and the body
     'FoodLog': _by(),
     'HydrationLog': _by(),
-    'ClientOp': (_of('entryId', 'FoodLog', only={'kind': 'food'}), _of('entryId', 'HydrationLog', only={'kind': 'water'})),   # a phone's retried log
+    'ClientOp': (_of('entryId', 'FoodLog', only={'kind': 'food'}), _of('entryId', 'HydrationLog', only={'kind': 'water'}),
+                 _of('entryId', 'CustomFood', only={'kind': 'my_food'})),   # a phone's retried log
     'CustomFood': _by(),
     'FoodFavourite': _by(),
     'RecipeBook': _by(),

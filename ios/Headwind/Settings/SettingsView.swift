@@ -52,7 +52,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Live tracking link")
                     } footer: {
-                        Text("Each recording with GPS starts with a link, emailed by your server to the contacts you choose here and ready to send to anyone else by Messages, WhatsApp or mail. It opens in any browser, with no account, and shows where you are, your track and your figures, but not the first 300 m. Anyone with the link can see where you are, until an hour after you finish. Switch it on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Outside address on the web).")
+                        Text("Each recording with GPS starts with a link, emailed by your server to the contacts you choose here and ready to send to anyone else by Messages, WhatsApp or mail. It opens in any browser, with no account, and shows where you are, your track and your figures, but not the first 300 m. Anyone with the link can see where you are, until an hour after you finish. Switch it on or off for one recording on the Record screen. Your server needs an https outside address (Settings → Address and login on the web).")
                     }
                 }
 
@@ -100,13 +100,15 @@ struct SettingsView: View {
                 Section {
                     Button("Unpair this phone", role: .destructive) { confirmUnpair = true }
                 } footer: {
-                    Text("Unpairing forgets the token on this phone, and your Apple Watch's. To stop the tokens working entirely, revoke them on your server's Phones page too.")
+                    Text("Unpairing forgets the token on this phone, and your Apple Watch's. To stop the tokens working entirely, revoke them on your server too, under Settings → Phones.")
                 }
 
                 Section {
                     LabeledContent("App version", value: AppVersion.display)
                     LabeledContent("Server API", value: session.info?.api.map(String.init) ?? "–")
                 }
+
+                LogsSection()
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $addingFriend) { AddFriendView() }

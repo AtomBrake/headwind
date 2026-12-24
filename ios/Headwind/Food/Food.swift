@@ -70,6 +70,8 @@ struct Food: Hashable, Sendable {
         var color: String?
     }
 
+    /// Its row among the Go-Tos or My Foods, for changing or deleting it there.
+    var id: Int?
     var name: String
     var brand: String?
     var barcode: String?
@@ -132,7 +134,7 @@ struct Food: Hashable, Sendable {
 extension Food: Decodable {
     private enum CodingKeys: String, CodingKey {
         // .convertFromSnakeCase (JSONDecoder.headwind) makes kcal_per_100g kcalPer100G
-        case name, foodName, brand, barcode, kcalPer100G, proteinPer100G, carbsPer100G, fatPer100G, fibrePer100G, sugarsPer100G, satFatPer100G,
+        case id, name, foodName, brand, barcode, kcalPer100G, proteinPer100G, carbsPer100G, fatPer100G, fibrePer100G, sugarsPer100G, satFatPer100G,
              saltPer100G, calories, protein, carbs, fat, fibre, sugar, satFat, salt, alcoholUnits, servingG, quantity, mealType, imageUrl,
              nutriScoreGrade, nutriScoreLabel, verified, tags, sharedFrom, abv, abvGuess, alcoholic
     }
@@ -148,6 +150,7 @@ extension Food: Decodable {
 
         let title = text(.name) ?? text(.foodName)
         guard let title else { throw DecodingError.dataCorruptedError(forKey: .name, in: c, debugDescription: "a food with no name") }
+        id = (try? c.decodeIfPresent(Int.self, forKey: .id)).flatMap { $0 }
         name = title
         brand = text(.brand)
         barcode = text(.barcode)

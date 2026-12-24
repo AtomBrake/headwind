@@ -24,6 +24,9 @@ final class FeaturesOffUITests: XCTestCase {
         for food in ["Calories", "Macros", "Water", "Food diary"] {
             XCTAssertFalse(app.staticTexts[food].exists, "\(food) shows with Nutrition off")
         }
+        for control in ["previous-day", "copy-yd", "add-food"] {
+            XCTAssertFalse(app.buttons[control].exists, "\(control) shows with Nutrition off")
+        }
         snapshot(app, "1-today-without-food")
 
         app.tabBars.buttons["Record"].tap()

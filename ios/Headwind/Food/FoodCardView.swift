@@ -1,15 +1,22 @@
 import SwiftUI
 
-/// A food's card: how much of it, for which meal, and what that comes to. Adds it, or changes an entry already in the diary.
+/// A food's card: how much of it, for which meal, and what that comes to. Adds it, changes an entry already in the diary, or hands it on as an
+/// ingredient of a meal being built. Its own figures and photo can be put right here too, for every time it's logged from then on.
 struct FoodCardView: View {
     enum Use: Equatable {
         case add(source: String)
         case edit(EntryRef)
+        case ingredient(source: String)
     }
 
     var use: Use
+    /// The day it's logged on.
+    var day: String
+    /// What's added, given to whoever opened the card; a change to an entry goes to the diary from here.
+    var add: (FoodLogBody) -> Void
     var done: () -> Void
     @Environment(FoodDiary.self) private var diary
+    @Environment(Session.self) private var session
     @State private var serving: Serving
     @State private var meal: String
     @State private var grams: String
@@ -17,14 +24,23 @@ struct FoodCardView: View {
     @State private var abv: String
     @State private var goTo = GoToState.no
     @State private var deleting = false
+    /// Edit nutrition: what's typed in each box, by its label, or nil when they're figures.
+    @State private var typed: [String: String]?
+    /// The weight the typed figures are for mustn't change under them.
+    @State private var holdsAmount = false
+    @State private var correcting = Correcting.no
+    @State private var choosingPhoto = false
     @FocusState private var editing: Field?
 
     private enum Field { case grams, quantity, abv }
     private enum GoToState: Equatable { case no, saving, saved, failed(String) }
+    private enum Correcting: Equatable { case no, saving, saved, failed(String) }
 
-    init(food: Food, meal: String, use: Use, done: @escaping () -> Void) {
+    init(food: Food, meal: String, use: Use, day: String, add: @escaping (FoodLogBody) -> Void = { _ in }, done: @escaping () -> Void) {
         let s = Serving(of: food)
         self.use = use
+        self.day = day
+        self.add = add
         self.done = done
         _serving = State(initialValue: s)
         _meal = State(initialValue: meal)
@@ -35,6 +51,9 @@ struct FoodCardView: View {
 
     private var food: Food { serving.food }
     private var isEdit: Bool { if case .edit = use { true } else { false } }
+    private var isIngredient: Bool { if case .ingredient = use { true } else { false } }
+    /// Go-Tos has it already when it was opened from there.
+    private var offersGoTo: Bool { !isIngredient && use != .add(source: AddFoodTab.goTos.source) }
 
     var body: some View {
         Form {
@@ -47,9 +66,9 @@ struct FoodCardView: View {
                               unit: serving.total.nutrients.alcoholUnits.map { "= \(FoodNumber.text($0)) units" }, id: "serving-abv")
                         .focused($editing, equals: .abv)
                 }
-                MealPicker(meal: $meal)
+                if !isIngredient { MealPicker(meal: $meal) }
             } header: {
-                Text(isEdit ? "Edit Your Food" : "Add Your Food")
+                Text(isEdit ? "Edit Your Food" : isIngredient ? "Add Ingredient" : "Add Your Food")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(serving.needsBase
@@ -60,13 +79,18 @@ struct FoodCardView: View {
                     }
                 }
             }
-            Section { NutrientGrid(nutrients: serving.total.nutrients) }
-            Section {
-                Button(goToLabel) { Task { await addToGoTos() } }
-                    .disabled(goTo == .saving || goTo == .saved)
-                if case .failed(let why) = goTo { Text(why).font(.footnote).foregroundStyle(.red) }
-                if isEdit {
-                    Button("Delete entry", role: .destructive) { deleting = true }
+            .disabled(holdsAmount)
+            nutrition
+            if offersGoTo || isEdit {
+                Section {
+                    if offersGoTo {
+                        Button(goToLabel) { Task { await addToGoTos() } }
+                            .disabled(goTo == .saving || goTo == .saved)
+                        if case .failed(let why) = goTo { Text(why).font(.footnote).foregroundStyle(.red) }
+                    }
+                    if isEdit {
+                        Button("Delete entry", role: .destructive) { deleting = true }
+                    }
                 }
             }
         }
@@ -74,7 +98,10 @@ struct FoodCardView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(isEdit ? "Update" : "Add", action: save).accessibilityIdentifier("save-food")
+                // While the figures are being put right it saves those, as the web's does, so that they aren't left behind
+                Button(isEdit ? "Update" : isIngredient ? "Add to meal" : "Add") { if typed != nil { Task { await saveNutrition() } } else { save() } }
+                    .disabled(correcting == .saving)
+                    .accessibilityIdentifier("save-food")
             }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -83,7 +110,7 @@ struct FoodCardView: View {
         }
         .confirmationDialog("Delete this entry?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                if case .edit(let ref) = use { diary.delete(ref, name: food.name) }
+                if case .edit(let ref) = use { diary.delete(ref, name: food.name, on: day) }
                 done()
             }
         }
@@ -91,7 +118,83 @@ struct FoodCardView: View {
         .onChange(of: quantity) { serving.quantity = FoodNumber.parse(quantity).flatMap { $0 > 0 ? $0 : nil } ?? 1 }
         .onChange(of: abv) { serving.abv = FoodNumber.parse(abv) }
         .onChange(of: editing) { old, _ in if old == .grams { settleBase() } }
+        .sheet(isPresented: $choosingPhoto) {
+            FoodPhotoSheet(food: food) { url in
+                serving.food.imageUrl = url
+                choosingPhoto = false
+                Task { await diary.refresh() }                              // the server has put it on the entries of this food
+            }
+        }
     }
+
+    // MARK: - Its own figures and photo
+
+    private var nutrition: some View {
+        Section {
+            if typed != nil {
+                ForEach(NutrientBox.all) { box in
+                    NumberRow(label: box.label, text: Binding(get: { typed?[box.label] ?? "" }, set: { typed?[box.label] = $0 }), prompt: "not known",
+                              unit: box.unit, id: box.id)
+                }
+            } else {
+                NutrientGrid(nutrients: serving.total.nutrients)
+            }
+            if session.info?.hasWholeDiary == true {
+                Button(typed != nil ? "Save nutrition" : correcting == .saved ? "✓ Saved to your database" : "Edit nutrition",
+                       systemImage: typed != nil ? "square.and.arrow.down" : "pencil") {
+                    if typed != nil { Task { await saveNutrition() } } else { beginCorrecting() }
+                }
+                .disabled(correcting == .saving)
+                .accessibilityIdentifier("edit-nutrition")
+                if typed != nil { Button("Cancel", role: .cancel) { endCorrecting(.no) }.accessibilityIdentifier("cancel-nutrition") }
+                if case .failed(let why) = correcting { Text(why).font(.footnote).foregroundStyle(.red).accessibilityIdentifier("nutrition-error") }
+                Button("Update photo", systemImage: "camera") { choosingPhoto = true }.accessibilityIdentifier("update-photo")
+            }
+        }
+    }
+
+    private func beginCorrecting() {
+        editing = nil
+        settleBase()
+        let total = serving.total
+        typed = Dictionary(uniqueKeysWithValues: NutrientBox.all.map { box in
+            (box.label, total.nutrients[keyPath: box.key].map { FoodNumber.text(MealReview.round($0, box.places), places: box.places) } ?? "")
+        })
+        holdsAmount = total.grams != nil
+        correcting = .no
+    }
+
+    private func endCorrecting(_ state: Correcting) {
+        typed = nil
+        holdsAmount = false
+        correcting = state
+    }
+
+    private func saveNutrition() async {
+        guard let typed else { return }
+        var figures = Nutrients()
+        for box in NutrientBox.all { figures[keyPath: box.key] = FoodNumber.parse(typed[box.label] ?? "") }
+        guard figures.calories != nil else { correcting = .failed("Calories are required."); return }
+        settleBase()
+        guard let correction = serving.correction(to: figures) else {
+            correcting = .failed("Set a serving size in grams first so the values can be saved per 100g.")
+            return
+        }
+        correcting = .saving
+        do throws(AppError) {
+            try await diary.save(correction)
+        } catch {
+            correcting = .failed("Could not save — try again. \(error.localizedDescription)")
+            return
+        }
+        serving.correct(to: figures)
+        endCorrecting(.saved)
+        if case .edit(let ref) = use { diary.change(ref, to: body(source: "manual")) }      // the entry itself is put right too
+        try? await Task.sleep(for: .seconds(2.5))
+        if correcting == .saved { correcting = .no }
+    }
+
+    private func body(source: String) -> FoodLogBody { FoodLogBody(serving, date: day, meal: meal, source: source) }
 
     /// The first weight given to an entry that had none is what its figures weigh. Taken when the box is left, not at each key: 2, 25 and 250
     /// mustn't each scale them.
@@ -102,8 +205,8 @@ struct FoodCardView: View {
     private func save() {
         settleBase()
         switch use {
-        case .add(let source): diary.log(FoodLogBody(serving, date: diary.day, meal: meal, source: source))
-        case .edit(let ref): diary.change(ref, to: FoodLogBody(serving, date: diary.day, meal: meal, source: "manual"))
+        case .add(let source), .ingredient(let source): add(body(source: source))
+        case .edit(let ref): diary.change(ref, to: body(source: "manual"))
         }
         done()
     }
@@ -125,11 +228,13 @@ struct FoodCardView: View {
 /// An entry's card in a sheet of its own.
 struct EditFoodView: View {
     var row: DiaryRow
+    var day: String
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            FoodCardView(food: Food(entry: row.entry), meal: row.entry.mealType ?? "uncategorised", use: .edit(row.ref ?? .server(row.entry.id))) { dismiss() }
+            FoodCardView(food: Food(entry: row.entry), meal: row.entry.mealType ?? "uncategorised", use: .edit(row.ref ?? .server(row.entry.id)),
+                         day: day) { dismiss() }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 }
@@ -175,6 +280,21 @@ private struct NutrientGrid: View {
     }
 }
 
+/// The boxes of Edit nutrition, in the figures' order and to their places.
+private struct NutrientBox: Identifiable {
+    var label: String
+    var key: WritableKeyPath<Nutrients, Double?>
+    var unit = "g"
+    var places = 1
+    var id: String { "nutrition-" + label.lowercased().replacingOccurrences(of: " ", with: "-") }
+
+    @MainActor static let all = [
+        NutrientBox(label: "Calories", key: \.calories, unit: "kcal"), NutrientBox(label: "Protein", key: \.protein), NutrientBox(label: "Carbs", key: \.carbs),
+        NutrientBox(label: "Fats", key: \.fat), NutrientBox(label: "Fibre", key: \.fibre), NutrientBox(label: "Total sugar", key: \.sugar),
+        NutrientBox(label: "Saturates", key: \.satFat), NutrientBox(label: "Salt", key: \.salt, places: 2),
+    ]
+}
+
 /// A labelled box for a number, as text so that an empty box means unknown. A tap selects what's there: the cursor can land in front of it, and a 2
 /// typed over a quantity of 1 mustn't make 21.
 struct NumberRow: View {
@@ -214,8 +334,11 @@ struct NumberRow: View {
 
 /// A food typed in, for one no list or barcode has.
 struct ManualFoodView: View {
+    var day: String
+    /// Typed in as an ingredient of a meal being built, which has no meal of the day.
+    var isIngredient: Bool
+    var add: (FoodLogBody) -> Void
     var done: () -> Void
-    @Environment(FoodDiary.self) private var diary
     @State private var name: String
     @State private var meal: String
     @State private var kcal = ""
@@ -224,7 +347,10 @@ struct ManualFoodView: View {
     @State private var carbs = ""
     @State private var fat = ""
 
-    init(name: String, meal: String, done: @escaping () -> Void) {
+    init(name: String, meal: String, day: String, isIngredient: Bool = false, add: @escaping (FoodLogBody) -> Void, done: @escaping () -> Void) {
+        self.day = day
+        self.isIngredient = isIngredient
+        self.add = add
         self.done = done
         _name = State(initialValue: name)
         _meal = State(initialValue: meal)
@@ -241,7 +367,7 @@ struct ManualFoodView: View {
                 NumberRow(label: "Protein (g)", text: $protein, prompt: "optional", id: "manual-protein")
                 NumberRow(label: "Carbs (g)", text: $carbs, prompt: "optional", id: "manual-carbs")
                 NumberRow(label: "Fat (g)", text: $fat, prompt: "optional", id: "manual-fat")
-                MealPicker(meal: $meal)
+                if !isIngredient { MealPicker(meal: $meal) }
             } footer: {
                 Text("Name and calories are required.")
             }
@@ -250,7 +376,7 @@ struct ManualFoodView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Log it", action: save)
+                Button(isIngredient ? "Add to meal" : "Log it", action: save)
                     .disabled(title.isEmpty || FoodNumber.parse(kcal) == nil)
                     .accessibilityIdentifier("save-food")
             }
@@ -259,8 +385,7 @@ struct ManualFoodView: View {
 
     private func save() {
         let n = Nutrients(calories: FoodNumber.parse(kcal), protein: FoodNumber.parse(protein), carbs: FoodNumber.parse(carbs), fat: FoodNumber.parse(fat))
-        diary.log(FoodLogBody(date: diary.day, name: title, nutrients: n, grams: FoodNumber.parse(grams).flatMap { $0 > 0 ? $0 : nil }, meal: meal,
-                              source: "manual"))
+        add(FoodLogBody(date: day, name: title, nutrients: n, grams: FoodNumber.parse(grams).flatMap { $0 > 0 ? $0 : nil }, meal: meal, source: "manual"))
         done()
     }
 }

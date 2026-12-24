@@ -96,7 +96,8 @@ struct CameraPicker: UIViewControllerRepresentable {
 }
 
 /// An image the server serves only with the device token (GET /api/v1/photos/<name>), which AsyncImage can't send. Kept in memory for the
-/// session so scrolling back doesn't fetch it again.
+/// session so scrolling back doesn't fetch it again. Not a friend's photo (`friend`): their Headwind is asked each time the screen loads
+/// (`photoLoads`), so one they've stopped sharing goes, and one that can't be had says "Not available now", as on the web.
 struct AuthedImage: View {
     /// The server's path for it, e.g. "/api/v1/photos/act_1a2b.jpg".
     var path: String
@@ -105,9 +106,15 @@ struct AuthedImage: View {
     var contentMode: ContentMode? = .fill
     /// Decode it no bigger than this on its longer side: a Zwift world's map is 8192 px across, about 200 MB once decoded whole.
     var maxPixels: Int?
+    var friend = false
+    /// Told whether it could be shown, each time it's fetched.
+    var onLoad: (Bool) -> Void = { _ in }
     @Environment(Session.self) private var session
+    @Environment(\.photoLoads) private var photoLoads
     @State private var image: UIImage?
     @State private var failed = false
+    /// The `photoLoads` a friend's photo was last fetched for: scrolling back to it doesn't ask again.
+    @State private var fetchedFor: Int?
 
     var body: some View {
         Group {
@@ -115,13 +122,19 @@ struct AuthedImage: View {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if let image {
                 Image(uiImage: image).resizable()
+            } else if failed, friend {
+                Text("Not available now")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .padding(4)
             } else if failed {
                 Image(systemName: "photo").foregroundStyle(.secondary)
             } else {
                 ProgressView()
             }
         }
-        .task(id: key) { await load() }
+        .task(id: friend ? "\(key)#\(photoLoads)" : key) { if friend { await loadFriends() } else { await load() } }
     }
 
     private var key: String { ([path] + query.map { "\($0.name)=\($0.value ?? "")" }).joined(separator: "&") }
@@ -134,12 +147,25 @@ struct AuthedImage: View {
         let relative = path.hasPrefix("/api/v1/") ? String(path.dropFirst("/api/v1/".count)) : path
         do throws(AppError) {
             let data = try await session.call { client async throws(AppError) in try await client.data(relative, query: query) }
-            guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; return }
+            guard let loaded = maxPixels.map({ Self.downsampled(data, maxPixels: $0) }) ?? UIImage(data: data) else { failed = true; onLoad(false); return }
             ImageCache.shared.setObject(loaded, forKey: key as NSString)
             image = loaded
+            onLoad(true)
         } catch {
             failed = true
+            if !Task.isCancelled { onLoad(false) }              // scrolled away isn't a picture that can't be had
         }
+    }
+
+    private func loadFriends() async {
+        guard fetchedFor != photoLoads else { return }
+        let relative = path.hasPrefix("/api/v1/") ? String(path.dropFirst("/api/v1/".count)) : path
+        let data = try? await session.call { client async throws(AppError) in try await client.data(relative) }
+        guard !Task.isCancelled else { return }                 // scrolled away: it's asked for again on the way back
+        fetchedFor = photoLoads
+        image = data.flatMap { UIImage(data: $0) }
+        failed = image == nil
+        onLoad(!failed)
     }
 
     /// The image decoded straight to at most `maxPixels` on its longer side (ImageIO's thumbnail), never whole first.
@@ -149,6 +175,11 @@ struct AuthedImage: View {
                                         kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxPixels]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
+}
+
+extension EnvironmentValues {
+    /// How many times the activity on screen has been loaded: a pull to refresh asks for a friend's photos again.
+    @Entry var photoLoads = 0
 }
 
 /// The pictures fetched this session, and the frames of its videos (VideoFrame), by their paths.

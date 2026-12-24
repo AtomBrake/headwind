@@ -7,7 +7,7 @@ import SwiftUI
 /// Its findings (FindingCard): what the checks ask about is at the top, and where it is can be picked out on the map and the charts. What was
 /// changed can be undone under the charts (ChangesCard). An answer or an undo loads the activity again, so the stats and charts follow.
 /// Who it was done with (WithCard): "With Sam", from the tracks on the server, each opening theirs.
-/// A friend's is only shown: no Delete, no Commute switch, no findings and no photo editing, as on the web.
+/// A friend's is only shown: no Delete, no Commute switch and no findings, as on the web, and their photos (api 23) to look at only.
 struct ActivityDetailView: View {
     var item: ActivityItem
     var onDelete: (String) -> Void
@@ -25,6 +25,7 @@ struct ActivityDetailView: View {
     @State private var picked: Finding.Place?
     /// The recording kept in place of this one, when a date set in To check showed it to be a copy of another.
     @State private var keptId: String?
+    @State private var loads = 0
 
     var body: some View {
         Loaded(value: detail, error: error, retry: load) { d in
@@ -152,6 +153,7 @@ struct ActivityDetailView: View {
         .sheet(item: $sharing) { ShareTrackSheet(target: $0) }
         .sheet(item: $mapPhoto) { photo in PhotoViewer(photo: photo) }      // to look at: changes are in the Photos card
         .task { await load() }
+        .environment(\.photoLoads, loads)
     }
 
     /// False for a friend's: the list said so, and the detail confirms it.
@@ -199,6 +201,7 @@ struct ActivityDetailView: View {
         do throws(AppError) {
             // inputs: this app can give an answer's input that has no default, the date to set (api 13)
             detail = try await session.load(path, query: [URLQueryItem(name: "inputs", value: "1")] + PhotoList.withVideos, as: ActivityDetail.self)
+            loads += 1
             error = nil
             Task { await loadSameRoute() }
         } catch {

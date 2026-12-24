@@ -22,7 +22,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- headwind://pair?u=…&t=…, the link in the Phones page's QR code, opened from the camera or a message -->
+            <!-- headwind://pair?u=…&t=…, the link in the QR code under Settings → Phones, opened from the camera or a message -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

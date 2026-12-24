@@ -4,7 +4,7 @@ import io.github.atombrake.headwind.BuildConfig
 import kotlinx.serialization.Serializable
 import java.net.URI
 
-/** One paired server: its base address (no trailing slash) and the per-device token made on the server's Phones page (services/device_auth.py). */
+/** One paired server: its base address (no trailing slash) and the per-device token made under Settings → Phones on the server (services/device_auth.py). */
 @Serializable
 data class Pairing(val server: String, val token: String) {
     /** The host alone, for "Pair with bike.example.com?". */

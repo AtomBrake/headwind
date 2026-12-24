@@ -651,6 +651,12 @@ def create_token():
     return jsonify(made)
 
 
+def another_code(tid, url):
+    """A new code for a friend whose last one ran out or got lost, sharing the same: as new_code, or None once their Headwind has read anything."""
+    invite = friend_codes.renew(get_db(), tid)
+    return _code_json(tid, invite, url) if invite else None
+
+
 _CODE_USED = "That code has been used already, or revoked: there's nothing to replace. Reload the page to see how it stands."
 
 
@@ -658,10 +664,9 @@ _CODE_USED = "That code has been used already, or revoked: there's nothing to re
 def renew_code(tid):
     """A new code for a friend whose last one ran out or got lost, sharing the same, as create_token. The last one stops working. 409 once
     their Headwind has read anything with it."""
-    invite = friend_codes.renew(get_db(), tid)
-    if not invite:
+    made = another_code(tid, share_url())
+    if not made:
         return jsonify(error=_CODE_USED), 409
-    made = _code_json(tid, invite, share_url())
     made['qr'] = qr.data_url(made['link'])
     return jsonify(made)
 

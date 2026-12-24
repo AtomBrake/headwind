@@ -121,6 +121,18 @@ class DecodingTest {
         assertTrue(photos[1].isVideo && photos[1].thumbUrl == null)
     }
 
+    /** As routes/api_v1._friend_photo_list writes them (tests/test_friend_photos.py). */
+    @Test fun decodesAFriendsPhotos() {
+        val detail = decode<ActivityDetail>(
+            """{"id":"f1_ride","own":false,"photos":[{"id":5,"caption":"Top","url":"/api/v1/activities/f1_ride/friend-photo/5","video":false,
+               "friend":true,"thumb_url":"/api/v1/activities/f1_ride/friend-photo/5/thumb","lat":51.5,"lng":-0.1,"placed_by":null}]}"""
+        )
+        val photo = detail.photos!!.single()
+        assertEquals(true, photo.friend)
+        assertEquals("/api/v1/activities/f1_ride/friend-photo/5/thumb", photo.thumbUrl)
+        assertNull(decode<ActivityDetail>("""{"id":"a","photos":[{"id":1,"url":"/api/v1/photos/a.jpg"}]}""").photos!!.single().friend)
+    }
+
     @Test fun decodesWhoAnActivityWasDoneWith() {
         val detail = decode<ActivityDetail>(
             """{"id":"mine","own":true,"with":[{"activity_id":"f1_r1","rider_id":2,"rider":"Sam","own":false,"shared_s":1815,

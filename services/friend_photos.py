@@ -9,9 +9,9 @@ the same questions of the one photo each time (shared), so one that's no longer 
   - videos;
   - a photo inside one of the owner's privacy zones (hidden): neither its place nor the picture, which shows what's there.
 
-What's kept. Only the list, in FriendPhoto: never the pictures. The browser asks our Headwind for one (activities.friend_photo), which asks the
-friend's with their code (fetch), so a photo they delete, or stop sharing, is gone from here too, and with their Headwind off, the page
-says the photo isn't available. A Headwind from before this neither asks nor sends the lines, and one that gets lines it doesn't know skips them."""
+What's kept. Only the list, in FriendPhoto: never the pictures. The browser asks our Headwind for one (activities.friend_photo; an app,
+api_v1.friend_photo), which asks the friend's with their code (fetch), so a photo they delete, or stop sharing, is gone from here too, and
+with their Headwind off, the page says the photo isn't available. A Headwind from before this neither asks nor sends the lines, and one that gets lines it doesn't know skips them."""
 import logging
 import threading
 import time
@@ -138,6 +138,19 @@ def store(db, friend_id, rider_id, sent):
 
 def for_activity(db, activity_id):
     return db.execute('SELECT photoId AS id, caption, lat, lng FROM FriendPhoto WHERE activityId=? ORDER BY position', [str(activity_id)]).fetchall()
+
+
+def picture(db, activity_id, photo_id, full=False):
+    """A listed photo's JPEG bytes, for the web page and the apps. Raises Unavailable, gone when it's no friend's activity or not on its list."""
+    from services import friend_rides
+    friend = friend_rides.friend_of(db, activity_id)
+    if not friend or not db.execute('SELECT 1 FROM FriendPhoto WHERE activityId=? AND photoId=?', [str(activity_id), photo_id]).fetchone():
+        raise Unavailable('not on a friend\'s list', gone=True)
+    try:
+        return fetch(friend, photo_id, full)
+    except Unavailable as e:
+        log.info('Photo %s of "%s" not shown: %s', photo_id, friend['name'], e)
+        raise
 
 
 class Unavailable(Exception):
