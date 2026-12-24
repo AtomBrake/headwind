@@ -44,6 +44,9 @@ struct PingInfo: Codable, Equatable {
     /// A meal from photos or a description (api 22: what it logs, a retry can't log twice). Without an AI provider the screen says so.
     var canEstimateMeal: Bool { (api ?? 0) >= 22 && canLogFood }
 
+    /// The rest of the food diary (api 24): other days, Copy yd and Drink's presets, and saved meals and My Foods a retry can't make twice.
+    var hasWholeDiary: Bool { (api ?? 0) >= 24 && canLogFood }
+
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
@@ -96,6 +99,9 @@ struct Today: Decodable {
     /// The diary's meals in its order, and the water entry Undo takes away (api 19).
     var meals: [Meal]?
     var lastWater: WaterEntry?
+    /// Drink's presets, and the calories of a unit of alcohol (api 24).
+    var drinks: [Drink]?
+    var kcalPerUnit: Double?
     /// Foods logged most and latest, whatever the meal, and the Go-Tos: what the add screen has to show before it has loaded its own lists.
     var recent: [Food]?
     var favourites: [Food]?
@@ -109,6 +115,13 @@ struct Today: Decodable {
         var key: String
         var label: String
         var id: String { key }
+    }
+
+    struct Drink: Decodable, Hashable, Identifiable {
+        var name: String
+        var ml: Double
+        var abv: Double
+        var id: String { name }
     }
 
     struct WaterEntry: Decodable, Equatable {

@@ -191,7 +191,7 @@ struct MealLoggingTests {
         var r = try review()
         r.setSplit(true)
         server.after = [FakeServer.timeout]
-        d.log(r, for: "lunch")
+        d.log(r, for: "lunch", on: d.day)
         #expect(d.rows.map(\.entry.foodName) == ["Fish", "Bitter", "Orange juice"] && d.today?.waterMl == 480 && d.today?.eaten?.calories == 700)
         #expect(d.lastWater == nil && d.rows.allSatisfy { $0.waiting && $0.ref == nil })
         await d.refresh()
@@ -203,7 +203,7 @@ struct MealLoggingTests {
     @Test func loggedOfflineItWaitsThroughARestart() async throws {
         let d = await opened()
         server.down = true
-        d.log(try review(), for: "lunch")
+        d.log(try review(), for: "lunch", on: d.day)
         await d.refresh()
         let later = await opened()
         #expect(later.rows.map(\.entry.foodName) == ["Pub dinner"] && later.waitingCount == 1)
@@ -215,7 +215,7 @@ struct MealLoggingTests {
     @Test func oneEntryCanBeChangedWhileItWaits() async throws {
         let d = await opened()
         server.after = [FakeServer.timeout]
-        d.log(try review(countWater: false), for: "lunch")
+        d.log(try review(countWater: false), for: "lunch", on: d.day)
         await d.refresh()
         let row = try #require(d.rows.first)
         d.change(try #require(row.ref), to: FoodLogBody(date: d.day, name: "Pub lunch", nutrients: Nutrients(calories: 600), grams: nil, meal: "lunch", source: "manual"))
@@ -230,7 +230,7 @@ struct MealLoggingTests {
         }
         var r = try review()
         r.save = .goTo
-        d.log(r, for: "lunch")
+        d.log(r, for: "lunch", on: d.day)
         for _ in 0..<100 where d.problem == nil { try await Task.sleep(for: .milliseconds(20)) }
         await d.refresh()
         #expect(d.problem == "Logged, but it couldn't be saved for next time." && server.names == ["Pub dinner"])
