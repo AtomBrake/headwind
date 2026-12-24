@@ -1,19 +1,82 @@
 # Headwind for iPhone and Apple Watch
 
-A native SwiftUI companion for a Headwind server, on the server's phone API and pairing (`routes/api_v1.py`,
-`routes/phones.py`). It needs a server whose `/api/v1/ping` says `api` 3 or more (Headwind 0.7.47-beta or later): pairing
-with an older one is refused, and an app already paired with one says the server needs updating.
+This is a native SwiftUI companion for a Headwind server. It uses the phone API and the pairing of the server (`routes/api_v1.py`, `routes/phones.py`). The `/api/v1/ping` of the server must give `api` 3 or more (Headwind 0.7.47-beta or later). The app refuses to pair with an older server. If the app is already paired with one, it tells you to update the server.
 
-| Tab | Shows | Endpoint |
-|---|---|---|
-| Today | What's waiting for you and the news (a count on the tab, a card with the most urgent, and the web dashboard's list behind it and the bell, with Not now and Dismiss: `Notices/`), Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, to add to, change and delete from (recent foods, Go-Tos, saved meals, My Foods, search, barcode, a drink, by hand), for today or any other day, with Copy yd and Save as meal, water with a tap, today's other activities with their own icons | `GET /api/v1/today` (`?date=` for another day's diary), `/weight`, `/notices`, `POST /api/v1/notices/away`, `/news/<id>/open`, and `/nutrition/api/` (`log`, `water`, `recent`, `favourites`, `saved-meals`, `my-foods`, `search`, `lookup`, `image`, `copy-day`, `food-nutrition`, `image-search`, `food-image`) |
-| Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike or in chosen kit; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
-| Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), by gear (one bike, shoes or other kit, retired ones too, or no gear: your own list only, and only with Gear on), by who it was done with (anyone, no one or one athlete, once something was done together), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, the Commute switch, charts, the other times on the same route (rank, against the last few, a chart, each opening its activity), segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) photos (add, delete, reorder, caption, pinned on the map and placed by hand) and a Strava export's videos among them (the same but for adding), a friend's photos on theirs to look at only (from their Headwind each time, never kept), what's to check (an activity that looks wrong, a climb against the map's, an uplift day with its lifts to tick, a doubtful sport; where it is picked out on the map and the charts, and the date to set when the clock was wrong), its changes with Undo, a list of every activity with something to check, by kind, Share (a link anyone can open to the way it went, or the GPX file) and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/findings`, `/segments/<id>`, `/shares/activity/<id>` |
-| Overview | A card per sport group for week / month / year / all time (the week and month as the server counts them: the past 7 and 28 days, or calendar ones, with their dates), a 12-week chart of one sport by distance or every sport by time, latest recovery (Garmin's or Apple Health's) | `GET /api/v1/overview` |
-| Settings | Paired server, a newer version of it, rider, units, Bluetooth sensors (pair, forget, battery, wheel size), whether recordings share a live tracking link and the contacts the server emails it to, Apple Health (what to send, how far back), friends (make a QR code for a friend with what they may see, which says when it runs out and then makes a new one; add a friend by scanning or pasting their code), unpair | `GET /api/v1/ping`, `/contacts`, `POST /api/v1/health/days`, `GET`/`DELETE /api/v1/health`, `POST /api/v1/friends/tokens`, `/friends/probe`, `/friends` |
+## The tabs
 
-**Apple Watch:** recording only. Start, pause and end any sport on the wrist with heart rate, calories and, where it has them, GPS,
-speed or pace, distance, climbing, power and cadence, and a map of the track so far, with the route being followed under it. On Apple Watch Ultra the Action button starts and pauses it.
+### Today
+Today shows:
+
+- What waits for you, and the news (`Notices/`). There is a count on the tab, and a card with the most urgent item. Behind the card and the bell is the list of the web dashboard, with **Not now** and **Dismiss**.
+- The Calories ring (eaten / goal / burned), macros, water and steps.
+- Your goals and the current challenges (place, total, the leader).
+- Your weight and its trend. Tap it for the weight trend: a chart from a week to all time, with your weigh-ins, the goal and the change in a week.
+- The food diary by meal, for today or any other day. You can add, change and delete entries (recent foods, Go-Tos, saved meals, My Foods, search, barcode, a drink, by hand). It has **Copy yd** and **Save as meal**, and one tap adds water.
+- The other activities of today, with their own icons.
+
+Endpoints:
+
+- `GET /api/v1/today` (`?date=` for the diary of a different day), `/weight`, `/notices`, `POST /api/v1/notices/away`, `/news/<id>/open`
+- `/nutrition/api/` (`log`, `water`, `recent`, `favourites`, `saved-meals`, `my-foods`, `search`, `lookup`, `image`, `copy-day`, `food-nutrition`, `image-search`, `food-image`)
+
+### Record
+Record shows:
+
+- A map (or a clock for a timed sport) and live stats.
+- Start, pause and finish for any sport that the phone records, on a selected bike or in selected kit.
+- A saved route to follow. The map draws it, with the distance to go, the finish time and off-route alerts.
+- A live tracking link to share.
+- The list of recordings, with their upload status, bike and waiting photos (add, remove, reorder).
+
+Endpoints: `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>`
+
+### Activities
+Activities lists all activities of all sports, in pages, with a search. The filters are:
+
+- **By sport.** The favourite sports that you selected on the web are a row of one-tap buttons at the top.
+- **By gear:** one bike, shoes or other kit, also retired items, or no gear. This is only for your own list, and only while Gear is on.
+- **By the person who did it with you:** any person, no person or one athlete. This shows after you did something together.
+- **By owner:** Me, a friend, Everyone.
+
+Each activity has:
+
+- Its map. A Zwift ride shows on its Zwift world.
+- Stats, the Commute switch and charts.
+- The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
+- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. Each effort opens its activity. A ride segment has All / Bike / E-bike.
+- Photos: add, delete, reorder, caption, and pins on the map that you can place by hand. The videos of a Strava export are with them, with the same functions, but you cannot add one.
+- The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
+- What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
+- Its changes, with Undo.
+- Share (a link to its track that any person can open, or the GPX file) and delete.
+
+There is also a list of all activities with something to check, by kind. The activity of a friend is read-only.
+
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/findings`, `/segments/<id>`, `/shares/activity/<id>`
+
+### Overview
+Overview shows:
+
+- A card for each sport group, for week / month / year / all time. The server decides how to count the week and the month: the past 7 and 28 days, or calendar ones. The card shows the dates.
+- A 12-week chart of one sport by distance, or of all sports by time.
+- The latest recovery data, from Garmin or Apple Health.
+
+Endpoint: `GET /api/v1/overview`
+
+### Settings
+Settings shows:
+
+- The paired server, a newer version of it if there is one, the rider and the units.
+- Bluetooth sensors (pair, forget, battery, wheel size).
+- A switch that makes recordings share a live tracking link, and the contacts to whom the server emails it.
+- Apple Health: what to send, and how far back.
+- Friends. You can make a QR code for a friend, and select what they can see. The app shows when the code runs out, and then makes a new one. To add a friend, scan or paste their code.
+- Unpair.
+
+Endpoints: `GET /api/v1/ping`, `/contacts`, `POST /api/v1/health/days`, `GET`/`DELETE /api/v1/health`, `POST /api/v1/friends/tokens`, `/friends/probe`, `/friends`
+
+### Apple Watch
+The Watch app only records. You can start, pause and end any sport on the wrist, with heart rate and calories. If the sport has them, it also shows GPS, speed or pace, distance, climb, power and cadence. A map shows the track until now, with the route that you follow below it. On Apple Watch Ultra, the Action button starts and pauses the recording.
 
 ## Sports
 
@@ -22,234 +85,294 @@ speed or pace, distance, climbing, power and cadence, and a map of the track so 
 | Ride, E-bike ride | GPS track | ✓ | ✓ | `/activities`, with its bike |
 | Run, Walk, Hike | GPS track | ✓ | ✓ | `/activities` |
 | Open water swim | GPS track | | ✓ (water lock) | `/activities` as a Swim |
-| Indoor ride | Time (Watch: heart rate, calories, a paired speed sensor's distance; iPhone: its Bluetooth sensors' heart rate, power, cadence and a trainer's or wheel sensor's distance) | ✓ | ✓ | `/activities` as VirtualRide, with its bike |
+| Indoor ride | Time. Watch: heart rate, calories, and the distance from a paired speed sensor. iPhone: heart rate, power and cadence from its Bluetooth sensors, and the distance from a trainer or wheel sensor | ✓ | ✓ | `/activities` as VirtualRide, with its bike |
 | Treadmill run | Time (Watch: distance from its steps) | ✓ | ✓ | `/activities` as VirtualRun |
-| Pool swim | Time, lengths (pool length chosen on the Watch) | | ✓ (water lock) | `/activities` as a Swim |
+| Pool swim | Time, lengths (you select the pool length on the Watch) | | ✓ (water lock) | `/activities` as a Swim |
 | Strength, HIIT, Yoga | Time (Watch: heart rate, calories) | ✓ | ✓ | `/activities` |
 
-On the phone a timed sport is a stopwatch: no GPS, so no battery spent on it, plus whatever its Bluetooth sensors measure. A session must last a
-minute to be kept.
+On the phone, a timed sport is a stopwatch. It does not use GPS, thus GPS does not use the battery. It also records the data of its Bluetooth sensors. The app keeps a session only if it is one minute or longer.
 
 ## Recording rides
 
-- **Sport, bike and kit:** pick the sport before Start, on the phone or the Watch, and for a ride the bike, for anything
-  else the shoes or other kit (`/ping`'s `kit`, api 8; Strength, HIIT and Yoga only when some kit is the default for them).
-  Each starts on the one last chosen for that sport on that device, else the server's default for the sport: the bike whose
-  `default_for` has it (an e-bike ride's, an indoor ride's), else the default bike; the kit whose `default_for` has it, the
-  server having worked out the family's shared default (a treadmill run takes the runs' shoes). All are fixed once recording.
-  Every recording uploads to `/api/v1/activities` with its sport, a ride with its `bike_id`, anything else with its `kit_id`.
-  On foot the live stats show pace, and the Watch records the matching Apple Health workout. The bike or kit can be changed
-  later from the recording's menu under Recordings, before or after upload (`/activities/<id>/bike`, `/activities/<id>/kit`).
-- **iPhone:** GPS keeps recording with the screen locked. While recording, the phone reports its position to
-  `/api/v1/live` every 15 s for Home Assistant. Every post carries the recording's id
-  (`recording`), given at Start and kept in the journal; the upload sends the same id as its `client_id`.
-- **Live tracking link (iPhone):** "Share live location" on the Record screen (its default is in Settings) asks the server
-  for a link at Start (`POST /api/v1/live/share`), or mid-recording with the track so far thinned as the server thins it
-  (a point every 10 s or 25 m, at most 5,000), and opens the share sheet with it. While the link runs the phone posts every
-  `send_every_s` (5 s) instead of 15, in the background too. The idle post at Finish or Discard ends it; it then works for an
-  hour, and stays on the Record screen until then to send again, copy or stop (**Stop sharing**: `DELETE /api/v1/live/share`).
-  A 409 (no outside https address) shows the server's reason with a button to its Settings page, and the recording goes on
-  without the link. `Headwind/Record/LiveShareController.swift`, `Shared/LiveShare.swift`.
-- **Contacts for the live link:** Settings → Live tracking link → **Contacts to email it to** lists the people the server
-  emails each new link to (`GET/POST /api/v1/contacts`, `PATCH/DELETE /api/v1/contacts/<id>`; the same list as Settings on
-  the web), each with a switch. The reply to `POST /api/v1/live/share` names them (`contacts`: `sending`, `sent` or `failed`
-  with why), and the phone asks `GET /api/v1/live/share?recording=` every 3 s for up to a minute until none is left sending;
-  the Record screen's link card says "Sent to Sam and Alex." When someone is getting it, Start doesn't open the share sheet:
-  **Send** is there for anyone else. Each contact also has a **Safety alerts** switch (`safety_alerts`, shown when the server
-  sends it), and **Alert after stopping for** sets how long (`safety.after_min` of `safety.choices`, `PUT
-  /api/v1/contacts/safety`): the server emails them when you've stopped that long away from home with a link running, and
-  again when you move on. `Headwind/Settings/ContactsView.swift`.
-- **Live posts from the Watch:** with "Share live location" on at Start (its default comes from the phone's Settings) and a
-  token of its own, a Watch recording with GPS posts `/api/v1/live` itself every 30 s with its recording's id, and idle when
-  it ends: through the phone's connection when it's near, over Wi-Fi or cellular when not. With its first post it asks for
-  the link (`POST /api/v1/live/share`, tried again with each post while there's no signal) and, having no share sheet, hands
-  it to the phone (`transferUserInfo`, `LiveLinkMessage`), which shows a notification ("Your live link is ready"; permission is
-  asked when sharing is switched on in Settings) whose tap opens the share sheet, and keeps the link on the Record screen. At
-  the end it tells the phone, which shows the link as finished. The phone posts nothing itself for a recording the Watch
-  makes. The server emails the link to the contacts itself, so it gets out with the phone left at home: the Watch's controls
-  page says who it went to, asking until the server has finished, then hands the phone the link once more with how it went
-  (`LiveLinkMessage.recipients`). **Stop sharing** on the controls page ends the Watch's link with its own token (`DELETE
-  /api/v1/live/share`, `WorkoutManager.stopLink`) and tells the phone (`LiveLinkMessage.stopped`), which drops it; no link is
-  started again that recording. `HeadwindWatch/WorkoutManager.swift`, `Headwind/Record/LiveLinkNotifier.swift`.
-- **Live Activity (iPhone):** while recording, the Lock Screen and the Dynamic Island show the sport, the time (counting by
-  itself, `Text(timerInterval:)`, still while paused), distance, speed or pace, heart rate, and whether the live link is
-  shared. The app starts it at Start, sends new figures every 10 s and at once on a pause, a resume or the link changing,
-  and ends it at Finish or Discard (`Headwind/Record/RecordingActivityController.swift`). It's drawn by the
-  **HeadwindWidgets** extension (`HeadwindWidgets/RecordingLiveActivity.swift`) from `LiveActivity/`'s attributes, compiled
-  into both. Nothing shows when Live Activities are off for Headwind in the iPhone's Settings.
-- **Watch:** runs as a HealthKit workout of the chosen sport, which keeps the app running with the wrist down and supplies heart
-  rate. The finished ride is saved to Apple Health with its route, and sent to the iPhone as GPX with heart rate
-  on every point. The phone uploads it with its own pairing, so the Watch never needs pairing. Riding without the
-  phone is fine: the system queues the transfer until the two are back in range.
-- **Watch without the phone:** the phone gives the Watch a token of its own (`POST /api/v1/devices/watch`, listed under
-  the phone under Settings → Phones and revoked with it). If the phone hasn't taken a finished ride within 45 s, the Watch
-  uploads it itself over Wi-Fi or cellular, backing off on failure to spare the battery, and cancels the queued transfer
-  once it's on the server. The upload goes through a background `URLSession`, queued when the ride is saved to start when
-  the 45 s are up, so it goes even if the app has been suspended (wrist down, another app opened). Every recording carries the Watch's id for it, sent as its `client_id` either way, so the server
-  keeps one copy.
-- **The Watch's pages while recording:** swipe between the controls (End, Pause, the live link), the figures, and for a sport with
-  GPS a map: the track so far (a `MapPolyline`) and where you are (`UserAnnotation`), with distance and time over it (distance and
-  pace on foot). The page moves the camera to each fix itself, at the zoom the Digital Crown left, turned to the direction of travel
-  from GPS: MapKit's own follow mode would put the zoom back every time it started following again, and the compass would point
-  where the wrist does and keep the compass running. Timed-only sessions (an indoor ride, a
-  treadmill run, a pool swim, strength) have the first two. The track is the recording's own fixes thinned as they arrive
-  (`Shared/MapTrack.swift`): a fix is drawn only when leaving it out would bend the line more than 3 m, the tolerance doubling
-  whenever more than 2,000 points are kept, so a long day redraws as quickly as a short one; the GPX and the journal still keep
-  every fix. Each stretch between pauses is its own line. With the wrist down, in Always On, or on another page, the map rests:
-  dimmed, held where it was and not redrawn, until the wrist comes up. MapKit in an app doesn't use the offline maps downloaded in
-  Apple Maps, so with no phone and no connection the Watch may have no tiles beyond what it has cached: the track and your position
-  still draw, on MapKit's empty grid. `HeadwindWatch/MapPage.swift`; the line layer (`TrackLines`) is there for a route to be drawn
-  under the track.
-- **Logging food:** shown while Nutrition is on and the server's `api` is 19 or more (`PingInfo.canLogFood`). Every change to the
-  diary (`FoodOp`: a food, a saved meal, water, an edit, a delete) goes into a queue on the phone first (`FoodDiary`, Application
-  Support/Food/queue.json), shows on Today at once, and is sent in order. What it logs carries the operation's id as `client_id`,
-  the same at every try, and the server answers a repeat with the entry it already has, so a lost reply logs nothing twice. A
-  change to an entry still in the queue waits for that entry's id. Sending stops when the server can't be reached and starts again
-  when the app opens, the connection comes back or something else is logged; only Headwind's own `{"error": …}` drops a change, and
-  the app says which. Sending and loading `/today` take turns, so an entry never shows twice. The last `/today` and the add
-  screen's lists are kept too, for opening with no connection, and forgotten on unpairing; the queue stays, for its own server.
-  A new way to add a food is a case in `AddFoodWay` (`Food/AddFoodView.swift`).
-- **Other days, Copy yd, drinks and your own foods:** while Nutrition is on and the server's `api` is 24 or more
-  (`PingInfo.hasWholeDiary`). The Today tab shows one day of the diary (`FoodDiary.shown`; `DiaryDay` for the dates), from
-  `/today?date=`, and hides the cards that are only today's. Every `FoodOp` carries the day it's for, so one sent after midnight, or
-  after days with no connection, still lands on that day; **Copy yd** is one `FoodOp` too (`copy`). The last days looked at
-  are kept for opening offline. What changes a list or a food (a saved meal, a My Food, a food's figures or photo: `FoodShelf.swift`) isn't
-  queued: it needs a connection and says when it fails, and making something keeps its `client_id` until there's a reply, so
-  trying again doesn't make two. The drinks and the calories in a unit come with `/today` (`services/alcohol.py`), so the list is changed on
-  the server only.
-- **A meal from photos or a description:** **Photo or description** on the add screen, while the server's `api` is 22 or more
-  (`PingInfo.canEstimateMeal`). Up to 4 photos (redrawn as JPEGs of at most 1600 px, with no metadata) and a note go to
-  `POST /nutrition/api/estimate-meal`, and the reply is checked before anything is logged. `MealReview` (`Food/MealEstimate.swift`)
-  is the web's review (`static/js/nutrition.js`, `pmRenderReview` to `pmEntries`): change the two together. What's logged is one
-  `FoodOp` (`batch`), its entries and its water in one `POST /nutrition/api/log-batch` with the operation's id as `client_id`;
-  saving it for next time is a request of its own, not queued, and the app says when it fails. The photos and the note
-  (`MealDraft`, Application Support/Food/Draft) stay until the meal is logged, they're cleared or the phone is unpaired, so an
-  estimate can be tried again later. `/ping`'s `ai` says whether an AI provider is set up.
-- **Following a route:** **Follow a route** on the Record screen, before Start, lists the rider's saved routes for the chosen
-  sport (`GET /api/v1/routes?sport=`: the same family, or no sport), nearest start first when the phone has a fix, with each
-  one's outline, distance, climb and a search. Picking one fetches it (`GET /api/v1/routes/<id>?sport=`: its line as a live link
-  keeps it, `[lat, lng, metres along, metres climbed so far]` simplified to at most 5,000 points, the athlete's pace for the sport
-  and the predicted time) and keeps it on the phone (`RouteStore`, Application Support/Routes), so it can be followed with no
-  signal; with no signal, a copy kept from before is used. The map draws it under the track. While recording, each fix the
-  recorder keeps goes to `RouteGuide` (`Shared/Routes.swift`), whose `RouteFollower` (`Shared/RouteFollow.swift`) is the live
-  link's `_follow` in Swift: matched first from 100 m behind to 2 km ahead of the last match, at the place nearest where the
-  athlete should be by now, so loops and out-and-backs work; the finish time is `_finish_s`'s, the distance and climb left at
-  the moving pace so far (`MovingSoFar`) with the climbing done along the line (`climbedSoFar`, the share's `routeUp`) taken out,
-  or at the athlete's usual pace for the sport before there's a minute of moving. `OffRouteAlarm`: more than the Settings distance (20, 30, 50 or 100 m; 30 to start)
-  from the line for 5 s, once the route has been joined, is off; back within it is back on. Each alerts once, with **Off-route
-  alerts** on: a notification with the phone in the background (permission is asked when a route is first picked), a haptic
-  with the app open. The choice ends with the recording that followed it. The route chosen on the phone goes to the Watch
-  (`WatchBridge.sendRoute`: the id, sport and alert settings in the application context, the route itself by `transferFile`),
-  which picks it, and the sport, for its next recording unless one is under way; one picked on the Watch since stays until the
-  phone chooses again. The Watch has its own picker on the start screen (the routes kept on it, and with its own token and a
-  connection, the server's), draws the route under the track on its map page with the distance to go and the finish over it,
-  and taps and sounds (`WKInterfaceDevice.play`, `.failure` off, `.success` back on). A live link from either sends the route as
-  `route`, and **Show my route** (beside **Share live location**, off at first) as `show_route`; mid-recording on the phone,
-  switching it asks for the running share again with the new value. A reply with no `route` when one was sent means the server
-  no longer has it, and the link card says so. Not yet: turn-by-turn. `Headwind/Record/RouteViews.swift`,
-  `HeadwindWatch/WatchRoutes.swift`.
-- **Share:** on an activity whose detail says `can_share` (your own, with a GPS track outdoors), and on each route in the
-  **Follow a route** picker when the server's `api` is 20 or more. `ShareTrackSheet` asks `GET /api/v1/shares/<activity|route>/<id>` for the
-  links that work now, whether privacy zones cut anything, and why no link can be made when there's no outside address, with the
-  Settings page for it. Only **Make a link** makes one (`POST`), under the words that say anyone with it can open it; it then opens the
-  share sheet. **Switch off** is `DELETE /api/v1/shares/<link id>`. The GPX file (`…/route.gpx?name=`) is what a link would serve.
-  When a reply is lost the list is loaded again, so a link made all the same shows, to switch off. `Headwind/Sharing/`.
-- **Action button, Siri and Shortcuts (iPhone):** `StartRecordingIntent` (`Headwind/Record/RecordingIntents.swift`) opens the app and
-  starts the chosen sport, and `HeadwindShortcuts` offers it with nothing to set up: Settings → Action Button → Shortcut, "Start a run
-  in Headwind", Spotlight. It goes through `RecordingStarter`, as the Record screen's Start does: the bike or kit last chosen for the
-  sport, the live link if it's on by default, and a recovered recording saved first. One under way goes on untouched and is shown.
-  Unpaired, or with location switched off for a GPS sport, nothing starts and the app says why. There's no intent to stop.
-- **Action button (Apple Watch Ultra):** Settings → Action Button → Workout → Headwind, then pick the sport under First
-  Press. The press starts it (the system opens the app and it starts the workout session); a press during it pauses or
-  resumes; the Action and side buttons together pause and resume too. `HeadwindWatch/WorkoutIntents.swift`.
-- **Power and cadence:** a power meter or cadence sensor paired in the Watch's Bluetooth settings feeds the workout
-  (watchOS 10), and is recorded on every point (`<power>` and `gpxtpx:cad` in the GPX, which the server's parser reads).
-  The screen shows power as a 3 s average, as head units do; the GPX keeps every reading as it came.
-- **Bluetooth sensors on the iPhone:** for riding without the Watch. Pair them on the Sensors screen (Settings → Sensors, or
-  the sensor button on the Record tab): heart rate straps, power meters, speed and cadence sensors and smart trainers (Bluetooth
-  FTMS), Bluetooth LE only. Each shows its connection, battery and live reading; paired ones are remembered on this phone and
-  connect while the Record tab is open and while recording, reconnecting by themselves if one drops. Heart rate, power (as a 3 s
-  average) and cadence go on every GPS point and in the GPX; a run takes only heart rate. A timed session takes a sample every
-  second, journalled, and an indoor ride takes its distance from the trainer, or from a wheel sensor and the wheel's size (2105 mm
-  unless set on the Sensors screen). Bluetooth is asked for only when the Sensors screen first opens. `Headwind/Sensors/`, with the
-  GATT parsing in `Shared/GATT.swift` and `Shared/SensorReadings.swift`. Not yet: a timed session's power and cadence on the server
-  (`/activities` takes average heart rate only), and controlling a smart trainer.
-- **Uploads:** every ride is saved on the phone first, then uploaded as GPX through the server's normal import
-  (best efforts, segment matching, weather); a timed session as its summary. Failed uploads, e.g. when offline, retry
-  when the app is next opened. The server ignores duplicates, so a retry can't create a second copy. Each recording
-  uploads only to the server the phone was paired with when it was made: after pairing with another server, one still
-  waiting says so under Recordings, and its menu offers to upload it to the new server instead. The Watch's too: the phone
-  tells it its server (`WatchLink.serverKey`), the Watch notes it on each recording it saves (`RideSummary.server`) and
-  uploads only those made for its own token's server itself, and the phone files a Watch recording under the server it was
-  made for, however late it arrives.
-- **Photos:** add them from the library or the camera to a recording (Photos in its menu under Recordings) before or after
-  it's uploaded, or to any activity under Activities. They're redrawn as a JPEG of at most 1600 px on the phone (iPhone
-  pictures are HEIC, which the server can't read), wait with the recording until it's on the server, and never hold it up.
-  PhotosPicker needs no photo-library permission: only the pictures picked are shared; the camera asks for the camera
-  permission the QR scanner already uses. On an activity each photo has its own tile while it uploads (tap a failed one to
-  try again); Select deletes several at once and drags them into a new order (the first is the cover); the full-size photo
-  has its caption, Edit caption, Place on the map and Delete. Deleting asks first. A placed photo is a pin of its thumbnail on the
-  activity's map (Zwift's too), which opens it; Place on the map (also in a tile's menu) opens the track to tap where it was
-  taken, or take it off. The JPEG the phone makes for an activity keeps only the picture's GPS position and the time it was
-  taken (a camera photo: now), which the server reads to pin it and then strips (`PhotoPrep.jpeg(keepingPlace:)`). A recording's waiting photos can be removed and reordered,
-  and go up in that order. `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhotosView.swift`.
-- **Videos** (from a Strava export only) are among an activity's photos on a server at api 21, which sends them to an app that asks
-  (`?videos=1`). The server has no thumbnail of one, so the tile is a frame from the video itself (`VideoFrame`), and its pin on the map a
-  ▶. Both that and the player (`AuthedVideo`) stream the file with the device token in every request, rather than fetching it first:
-  Strava's are up to 25 MB. `Headwind/Core/Videos.swift`, `VideosUITests`.
-- **Crash safety:** every GPS point is written to a journal file as it arrives (a timed session notes its progress every
-  30 s). If the app is killed mid-ride, it offers to save the unfinished ride the next time it opens.
-- **Pauses** start a new GPX track segment, so the gap isn't counted as distance or drawn as a straight line.
+### Sport, bike and kit
+Select the sport before Start, on the phone or the Watch. For a ride, also select the bike. For other sports, select the shoes or other kit (the `kit` of `/ping`, api 8). For Strength, HIIT and Yoga, this shows only if some kit is the default for them.
+
+The app starts with the item that you last selected for that sport on that device. If there is none, it uses the default of the server for the sport:
+
+- **Bike:** the bike with the sport in its `default_for` (for an e-bike ride or an indoor ride), or else the default bike.
+- **Kit:** the kit with the sport in its `default_for`. The server calculates the shared default of the family, thus a treadmill run gets the shoes of the runs.
+
+You cannot change them during the recording. Each recording uploads to `/api/v1/activities` with its sport. A ride has its `bike_id`, and all others have their `kit_id`. On foot, the live stats show pace, and the Watch records the applicable Apple Health workout.
+
+You can change the bike or the kit later, before or after the upload. Use the menu of the recording in Recordings (`/activities/<id>/bike`, `/activities/<id>/kit`).
+
+### GPS on the iPhone
+GPS continues to record with a locked screen. During the recording, the phone sends its location to `/api/v1/live` each 15 s for Home Assistant. Each post has the id of the recording (`recording`), which the app makes at Start and keeps in the journal. The upload sends the same id as its `client_id`.
+
+### Live tracking link (iPhone)
+**Share live location** is on the Record screen. Its default is in Settings.
+
+- At Start, the app asks the server for a link (`POST /api/v1/live/share`) and opens the share sheet with it.
+- During a recording, the app also sends the track until now. It first makes the track thinner, as the server does (a point each 10 s or 25 m, a maximum of 5,000).
+- While the link runs, the phone posts each `send_every_s` (5 s) and not each 15 s, also in the background.
+- The idle post at Finish or Discard ends the link. The link then works for one hour. Until then, it stays on the Record screen, where you can send it again, copy it or stop it. **Stop sharing** is `DELETE /api/v1/live/share`.
+- A 409 means that there is no outside https address. The app shows the reason from the server, with a button to the applicable Settings page. The recording continues without the link.
+
+Files: `Headwind/Record/LiveShareController.swift`, `Shared/LiveShare.swift`.
+
+### Contacts for the live link
+**Settings → Live tracking link → Contacts to email it to** lists the persons to whom the server emails each new link. It is the same list as in Settings on the web, with a switch for each person (`GET/POST /api/v1/contacts`, `PATCH/DELETE /api/v1/contacts/<id>`).
+
+- The reply to `POST /api/v1/live/share` names them (`contacts`: `sending`, `sent`, or `failed` with the reason).
+- The phone then asks `GET /api/v1/live/share?recording=` each 3 s, for a maximum of one minute, until none has the status `sending`. The link card of the Record screen shows "Sent to Sam and Alex."
+- If a person gets the link in this way, Start does not open the share sheet. **Send** is there for other persons.
+- Each contact also has a **Safety alerts** switch (`safety_alerts`), which shows if the server sends it.
+- **Alert after stopping for** sets the time (`safety.after_min` from `safety.choices`, `PUT /api/v1/contacts/safety`). The server emails the contacts if you stop for that time away from home while a link runs. It emails them again when you move.
+
+File: `Headwind/Settings/ContactsView.swift`.
+
+### Live posts from the Watch
+This applies if **Share live location** is on at Start, and the Watch has its own token. The default of the switch comes from the Settings of the phone.
+
+- A Watch recording with GPS posts to `/api/v1/live` itself each 30 s, with the id of its recording. It posts idle when it ends. It uses the connection of the phone if the phone is near, or else Wi-Fi or cellular.
+- With its first post, the Watch asks for the link (`POST /api/v1/live/share`). While there is no signal, it tries again with each post.
+- The Watch has no share sheet, thus it gives the link to the phone (`transferUserInfo`, `LiveLinkMessage`). The phone shows a notification ("Your live link is ready"). A tap on it opens the share sheet. The link also stays on the Record screen. The app asks for permission for notifications when you set the switch to on in Settings.
+- At the end, the Watch tells the phone, which shows the link as finished. The phone does not post for a recording that the Watch makes.
+- The server emails the link to the contacts itself, thus it goes out also if the phone is at home. The controls page of the Watch shows who got it. The Watch asks until the server is done, and then sends the link to the phone again with the result (`LiveLinkMessage.recipients`).
+- **Stop sharing** on the controls page ends the link of the Watch with its own token (`DELETE /api/v1/live/share`, `WorkoutManager.stopLink`). It tells the phone (`LiveLinkMessage.stopped`), which removes the link. The Watch does not start a new link during that recording.
+
+Files: `HeadwindWatch/WorkoutManager.swift`, `Headwind/Record/LiveLinkNotifier.swift`.
+
+### Live Activity (iPhone)
+During a recording, the Lock Screen and the Dynamic Island show the sport, time, distance, speed or pace, and heart rate. They also show if you share the live link. The time counts automatically (`Text(timerInterval:)`) and stops during a pause.
+
+- The app starts the Live Activity at Start and ends it at Finish or Discard. It sends new figures each 10 s, and immediately after a pause, a resume or a change of the link (`Headwind/Record/RecordingActivityController.swift`).
+- The **HeadwindWidgets** extension draws it (`HeadwindWidgets/RecordingLiveActivity.swift`). Its attributes are in `LiveActivity/`, which is compiled into the app and the extension.
+- Nothing shows if Live Activities are off for Headwind in the Settings of the iPhone.
+
+### Recording on the Watch
+A recording runs as a HealthKit workout of the selected sport. This keeps the app in operation when the wrist is down, and supplies the heart rate. The Watch saves the finished ride to Apple Health with its route. It sends the ride to the iPhone as GPX, with the heart rate on each point.
+
+The phone uploads the ride with its own pairing, thus you never pair the Watch. You can ride without the phone: the system keeps the transfer in a queue until the two are near each other.
+
+### The Watch without the phone
+The phone gives the Watch its own token (`POST /api/v1/devices/watch`). The token is listed below the phone in **Settings → Phones**, and is revoked with it.
+
+- If the phone did not take a finished ride in 45 s, the Watch uploads it itself through Wi-Fi or cellular. After a failure, it waits longer each time, to save the battery. When the ride is on the server, the Watch cancels the transfer in the queue.
+- The upload uses a background `URLSession`. The Watch adds it to the queue when it saves the ride, and it starts after the 45 s. Thus it runs also if the system suspended the app (the wrist is down, or a different app is open).
+- Each recording has the id that the Watch gave it, which is its `client_id` in the two methods. Thus the server keeps one copy.
+
+### The pages of the Watch during a recording
+Swipe between these pages:
+
+1. The controls (End, Pause, the live link).
+2. The figures.
+3. For a sport with GPS, a map with the track until now (a `MapPolyline`) and your location (`UserAnnotation`). The distance and the time are above it (the distance and the pace on foot).
+
+A session with only a time (an indoor ride, a treadmill run, a pool swim, strength) has only the first two pages.
+
+**The camera.** The page moves the camera to each fix itself. It keeps the zoom that you set with the Digital Crown, and turns the map to the direction of travel from GPS. It does not use the follow mode of MapKit, because that mode sets the zoom back each time that it starts. It does not use the compass, because the compass points where the wrist points, and would have to run continuously.
+
+**The track.** The app makes the track of the recording thinner as the fixes arrive (`Shared/MapTrack.swift`). It draws a fix only if the line would bend more than 3 m without it. This tolerance doubles each time that there are more than 2,000 points. Thus a long day draws as fast as a short one. The GPX file and the journal keep each fix. Each part between pauses is its own line.
+
+**When the map rests.** If the wrist is down, in Always On, or on a different page, the map is dim and does not move or draw. It continues when the wrist comes up.
+
+**Without a connection.** MapKit in an app does not use the offline maps that you downloaded in Apple Maps. Without a phone and a connection, the Watch possibly has only the tiles in its cache. The track and your location still draw, on the empty grid of MapKit.
+
+File: `HeadwindWatch/MapPage.swift`. The line layer (`TrackLines`) can also draw a route below the track.
+
+### Food diary
+The food diary shows while Nutrition is on and the `api` of the server is 19 or more (`PingInfo.canLogFood`).
+
+- **The queue.** Each change to the diary is a `FoodOp`: a food, a saved meal, water, an edit or a delete. It first goes into a queue on the phone (`FoodDiary`, Application Support/Food/queue.json). It shows on Today immediately, and the app sends the queue in sequence.
+- **No double entries.** Each entry has the id of its operation as `client_id`, which is the same at each try. The server answers a repeat with the entry that it already has. Thus a lost reply does not log an entry two times.
+- **Changes to a waiting entry.** A change to an entry that is still in the queue waits for the id of that entry.
+- **When the app sends.** It stops when it cannot get to the server. It starts again when the app opens, the connection comes back, or you log something. Only the `{"error": …}` of Headwind removes a change from the queue, and the app tells you which one.
+- **Load and send.** The app does not send and load `/today` at the same time, thus an entry never shows two times.
+- **Offline.** The app keeps the last `/today` and the lists of the add screen, thus it can open without a connection. It deletes them when you unpair. The queue stays, for its own server.
+- To add a new way to add a food, add a case to `AddFoodWay` (`Food/AddFoodView.swift`).
+
+### Other days, Copy yd, drinks and your own foods
+These show while Nutrition is on and the `api` of the server is 24 or more (`PingInfo.hasWholeDiary`).
+
+- The Today tab shows one day of the diary (`FoodDiary.shown`, with `DiaryDay` for the dates), from `/today?date=`. It hides the cards that are only for today.
+- Each `FoodOp` has its day. Thus an operation that the app sends after midnight, or after days without a connection, still goes to that day. **Copy yd** is also one `FoodOp` (`copy`).
+- The app keeps the days that you last looked at, thus you can open them offline.
+- A change to a list or a food does not go into the queue (`FoodShelf.swift`). Examples are a saved meal, a My Food, or the figures or photo of a food. Such a change needs a connection, and the app tells you when it fails. A new item keeps its `client_id` until there is a reply, thus a second try does not make two.
+- The drinks, and the calories in a unit, come with `/today` (`services/alcohol.py`). Thus you change the list only on the server.
+
+### A meal from photos or a description
+**Photo or description** is on the add screen while the `api` of the server is 22 or more (`PingInfo.canEstimateMeal`).
+
+- A maximum of 4 photos and a note go to `POST /nutrition/api/estimate-meal`. The app first draws the photos again as JPEGs of a maximum of 1600 px, without metadata.
+- You examine the reply before the app logs it. `MealReview` (`Food/MealEstimate.swift`) is the same as the review on the web (`static/js/nutrition.js`, `pmRenderReview` to `pmEntries`). Change the two together.
+- The log is one `FoodOp` (`batch`). Its entries and its water go in one `POST /nutrition/api/log-batch`, with the id of the operation as `client_id`.
+- To save the meal for the next time is a different request, which does not go into the queue. The app tells you when it fails.
+- The photos and the note (`MealDraft`, Application Support/Food/Draft) stay until you log the meal, clear them or unpair the phone. Thus you can try an estimate again later.
+- The `ai` of `/ping` shows if an AI provider is set up.
+
+### Follow a route
+**Select a route on the phone.** **Follow a route** is on the Record screen before Start. It lists the saved routes of the rider for the selected sport (`GET /api/v1/routes?sport=`: the same family, or no sport). If the phone has a fix, the nearest start is first. Each route shows its outline, distance and climb, and there is a search.
+
+**What the phone keeps.** When you select a route, the app gets it with `GET /api/v1/routes/<id>?sport=`. The reply has:
+
+- The line, as a live link keeps it: `[lat, lng, metres along, metres climbed so far]`, simplified to a maximum of 5,000 points.
+- The pace of the athlete for the sport, and the predicted time.
+
+The app keeps the route on the phone (`RouteStore`, Application Support/Routes), thus you can follow it without a signal. If there is no signal when you select it, the app uses a copy from before. The map draws the route below the track.
+
+**How the app follows it.** During the recording, each fix that the recorder keeps goes to `RouteGuide` (`Shared/Routes.swift`). Its `RouteFollower` (`Shared/RouteFollow.swift`) is the `_follow` of the live link, in Swift:
+
+- It first looks from 100 m behind the last match to 2 km ahead of it. It uses the location nearest to where the athlete should be at this time. Thus loops and out-and-back routes work.
+- The finish time is that of `_finish_s`: the distance and the climb that are left, at the moving pace until now (`MovingSoFar`). It first removes the effect of the climbing along the line (`climbedSoFar`, the `routeUp` of the share).
+- Before there is one minute of movement, it uses the usual pace of the athlete for the sport.
+
+**Off-route alerts.** `OffRouteAlarm` uses the distance from Settings (20, 30, 50 or 100 m; 30 at first). You are off the route if you are more than this distance from the line for 5 s, after you joined the route. You are back on it when you are in this distance again. With **Off-route alerts** on, each change gives one alert: a notification if the phone is in the background, or a haptic if the app is open. The app asks for permission when you first select a route.
+
+**On the Watch:**
+
+- The route that you select on the phone goes to the Watch (`WatchBridge.sendRoute`). The id, the sport and the alert settings are in the application context, and the route goes by `transferFile`.
+- The Watch selects the route and the sport for its next recording, unless a recording is in progress. If you then select a different route on the Watch, that one stays until you select again on the phone.
+- The Watch has its own picker on the start screen. It lists the routes that it keeps and, with its own token and a connection, those of the server.
+- The map page draws the route below the track, with the distance to go and the finish time above it. For an alert, the Watch taps and makes a sound (`WKInterfaceDevice.play`, `.failure` for off, `.success` for back on).
+
+**With a live link.** A live link from the phone or the Watch sends the route as `route`, and **Show my route** as `show_route`. This switch is adjacent to **Share live location**, and is off at first. If you change it during a recording on the phone, the app asks for the current share again with the new value. If a reply has no `route` after the app sent one, the server no longer has it, and the link card tells you.
+
+The selected route ends with the recording that followed it. Turn-by-turn directions are not available yet.
+
+Files: `Headwind/Record/RouteViews.swift`, `HeadwindWatch/WatchRoutes.swift`.
+
+### Share a track
+Share is on an activity with `can_share` in its detail (your own, with an outdoor GPS track). It is also on each route in the **Follow a route** picker, if the `api` of the server is 20 or more.
+
+- `ShareTrackSheet` asks `GET /api/v1/shares/<activity|route>/<id>` for the links that work now, and if privacy zones removed a part. If there is no outside address, the reply gives the reason why you cannot make a link, and the applicable Settings page.
+- Only **Make a link** makes a link (`POST`). The text above it tells you that any person with the link can open it. The app then opens the share sheet.
+- **Switch off** is `DELETE /api/v1/shares/<link id>`.
+- The GPX file (`…/route.gpx?name=`) is the same as the file from a link.
+- If a reply is lost, the app loads the list again. Thus a link that was made shows, and you can switch it off.
+
+Files: `Headwind/Sharing/`.
+
+### Action button, Siri and Shortcuts (iPhone)
+`StartRecordingIntent` (`Headwind/Record/RecordingIntents.swift`) opens the app and starts the selected sport. `HeadwindShortcuts` makes it available without a setup: in Settings → Action Button → Shortcut, with "Start a run in Headwind", and in Spotlight.
+
+- It uses `RecordingStarter`, as Start on the Record screen does. Thus it uses the bike or kit that you last selected for the sport, and the live link if it is on by default. It first saves a recovered recording.
+- If a recording is in progress, the app shows it and does not change it.
+- If the app is not paired, or location is off for a GPS sport, nothing starts, and the app tells you why.
+- There is no intent to stop a recording.
+
+### Action button (Apple Watch Ultra)
+1. Go to Settings → Action Button → Workout → Headwind.
+2. Select the sport in First Press.
+
+A press starts the recording: the system opens the app, and the app starts the workout session. A press during the recording pauses or resumes it. The Action button and the side button together also pause and resume it. File: `HeadwindWatch/WorkoutIntents.swift`.
+
+### Power and cadence
+You can pair a power meter or cadence sensor in the Bluetooth settings of the Watch. It then supplies the workout (watchOS 10), and each point has its data (`<power>` and `gpxtpx:cad` in the GPX file, which the parser of the server reads). The screen shows power as a 3 s average, as bike computers do. The GPX file keeps each reading as it came.
+
+### Bluetooth sensors on the iPhone
+These are for rides without the Watch. Pair them on the Sensors screen (Settings → Sensors, or the sensor button on the Record tab). The app works with heart rate straps, power meters, speed and cadence sensors, and smart trainers (Bluetooth FTMS), only with Bluetooth LE.
+
+- Each sensor shows its connection, battery and live reading.
+- This phone remembers the paired sensors. They connect while the Record tab is open and during a recording. If one disconnects, it connects again automatically.
+- Heart rate, power (as a 3 s average) and cadence go on each GPS point and into the GPX file. A run uses only heart rate.
+- A timed session takes a sample each second, and writes it to the journal. An indoor ride gets its distance from the trainer, or from a wheel sensor and the wheel size (2105 mm, unless you set it on the Sensors screen).
+- The app asks for Bluetooth only when you first open the Sensors screen.
+
+Files: `Headwind/Sensors/`. The GATT parser is in `Shared/GATT.swift` and `Shared/SensorReadings.swift`.
+
+Not available yet: the power and cadence of a timed session on the server (`/activities` takes only the average heart rate), and control of a smart trainer.
+
+### Uploads
+The phone saves each ride first. It then uploads the ride as GPX through the usual import of the server (best efforts, segment matches, weather). It uploads a timed session as its summary.
+
+- If an upload fails, for example offline, the app tries again when you next open it. The server ignores duplicates, thus a second try cannot make a second copy.
+- Each recording uploads only to the server with which the phone was paired when you made it. If you pair with a different server, a waiting recording tells you this in Recordings. Its menu offers to upload it to the new server.
+- This also applies to the Watch. The phone tells the Watch its server (`WatchLink.serverKey`), and the Watch writes it on each recording that it saves (`RideSummary.server`). The Watch uploads only the recordings for the server of its own token. The phone files a Watch recording for the server for which it was made, also if it arrives late.
+
+### Photos
+You can add photos from the library or the camera. Add them to a recording (Photos in its menu in Recordings), before or after its upload, or to any activity in Activities.
+
+- **Format.** The phone draws each photo again as a JPEG of a maximum of 1600 px, because the server cannot read the HEIC pictures of an iPhone.
+- **Upload.** The photos wait with the recording until it is on the server. They never delay the recording.
+- **Permissions.** PhotosPicker needs no permission for the photo library, because it shares only the pictures that you select. The camera uses the camera permission that the QR scanner already uses.
+- **Tiles.** On an activity, each photo has its own tile while it uploads. Tap a failed one to try again. Select deletes more than one photo, or drags them into a new sequence. The first photo is the cover.
+- **Full size.** The photo has its caption, Edit caption, Place on the map and Delete. Before the app deletes a photo, it asks you.
+- **On the map.** A placed photo is a pin with its thumbnail on the map of the activity (also for Zwift), which opens the photo. Place on the map (also in the menu of a tile) opens the track. Tap the location where you took the photo, or remove it from the map.
+- **Location.** For an activity, the JPEG keeps only the GPS location of the picture and the time when it was taken (for a camera photo: now). The server uses them for the pin and then removes them (`PhotoPrep.jpeg(keepingPlace:)`).
+- **Waiting photos.** You can remove and reorder the waiting photos of a recording. They upload in that sequence.
+
+Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhotosView.swift`.
+
+### Videos
+Videos come only from a Strava export. They are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`).
+
+- The server has no thumbnail of a video. Thus the tile is a frame from the video (`VideoFrame`), and its pin on the map is a ▶.
+- The frame and the player (`AuthedVideo`) stream the file, with the device token in each request. They do not download it first, because the videos of Strava have a maximum of 25 MB.
+
+Files: `Headwind/Core/Videos.swift`, `VideosUITests`.
+
+### Crash safety and pauses
+The app writes each GPS point to a journal file when it arrives. A timed session writes its progress each 30 s. If the system stops the app during a ride, the app offers to save the ride when you next open it.
+
+A pause starts a new track segment in the GPX file. Thus the gap does not count as distance, and the map does not show it as a straight line.
 
 ## Apple Health
 
-Settings → Apple Health on the phone. Each kind of data is switched on by itself, and HealthKit asks for that one when it is
-(or **Allow all** switches every one on, asking for them in one Health sheet):
-steps, resting heart rate, HRV, sleep, weight, body fat, active and resting calories, and workouts from other apps. Headwind
-only reads, and sends what it reads to your own server (`POST /api/v1/health/days`, one figure per day and metric, safe to
-send twice). Observer queries with background delivery wake the app when there's something new; it also sends whenever it
-comes to the foreground. The first time it goes back as far as you choose (30 days to 3 years). Coming to the foreground, it
-asks HealthKit again for anything switched on that HealthKit has no answer for (Health's permissions were reset, say), then
-looks through that history again, since HealthKit hides what it may not share rather than saying so.
+Apple Health is in the Settings of the app on the phone. You set each kind of data to on individually, and HealthKit then asks for that one. **Allow all** sets them all to on, and asks for them in one Health sheet. The kinds are steps, resting heart rate, HRV, sleep, weight, body fat, active and resting calories, and workouts from other apps.
 
-- Steps, calories and HRV are HealthKit's daily statistics, so the iPhone's and Watch's samples are counted once.
-- Sleep is every asleep stage from every source, overlaps counted once, dated to the morning the night ends. Its deep, core and
-  REM sleep, time awake and time in bed come from one source per night, the Watch's where it recorded the night, else the one with
-  the most staged sleep; a night that's only "asleep" (an iPhone alone, an older Watch) has none.
-- Garmin's figure wins for a day it has one. Apple's HRV is SDNN through the day, Garmin's RMSSD overnight: they're kept
-  apart, and the Overview says which it shows. Apple has no sleep score or body battery.
-- A weigh-in never replaces a manual or Garmin one for the same day.
-- Workouts from other apps go up as Headwind's recordings do (with their route and heart rate, or timed without a route),
-  with `ah_<uuid>` as their client id. A route under a minute or 100 m long counts as none: some apps save one stale
-  location with a workout, and the workout goes up timed with Health's duration, distance, calories and heart rate instead. Before reading a batch's routes and heart rate, the phone asks the server which of
-  those ids it has (`POST /api/v1/activities/known`) and leaves them out, so a look back through years of workouts sends only
-  the new ones. One that went up without a route is the exception, below. One deleted on the server counts as had, so a sync doesn't bring it back. Headwind's own (the Watch saves every workout to Health) are left out, and so are
-  sports Headwind doesn't have (an elliptical, say). A workout deleted in Health isn't deleted on the server: the server's
-  copy may be the one it kept of several. Settings shows what the last look found, by app, and what became of each. It
-  warns when the server refuses one, and when a look through all your history finds no other app's workouts: HealthKit
-  hides data it isn't allowed to share without saying so, so that usually means Workouts is off for Headwind in the
-  Health app.
-- An app has to save a workout before its route, so a workout can be sent before its route is there. New routes are observed as
-  workouts are, with background delivery asked for; Apple's documentation doesn't say whether routes can wake an app, so where
-  they don't, the next sync finds them, whatever started it. Each sync looks at the workouts that ended in the last 30 days
-  (`HealthSync.routeWindow`), other apps' and outdoor sports' only (`worthARouteCheck`). For those Apple Health now has a route for,
-  it asks the server which it has without a track (`no_track` in `/activities/known`, api 15) and sends those again with the route,
-  under the same client id; the server adds the track to the activity it has (`services/late_track.py`). One the server has a track
-  for, or that was deleted there, is remembered as settled and not looked at again. A look through all the history (after going
-  further back, say) does the same for every workout in it, once. With an older server nothing is sent again.
-- **Remove Apple Health data from Headwind** deletes the daily figures and weigh-ins on the server and stops sending.
+Headwind only reads the data, and sends it to your own server (`POST /api/v1/health/days`, one figure for each day and metric). It is safe to send the same data two times.
+
+- Observer queries with background delivery wake the app when there is new data. The app also sends when it comes to the foreground.
+- The first time, it goes back as far as you select (30 days to 3 years).
+- When the app comes to the foreground, it asks HealthKit again for each kind that is on but has no answer in HealthKit. An example is after a reset of the permissions of Health. It then examines that history again, because HealthKit hides the data that it cannot share, and does not tell the app.
+
+### Daily figures
+- Steps, calories and HRV are the daily statistics of HealthKit. Thus the samples of the iPhone and the Watch count one time.
+- Sleep is each asleep stage from each source. Overlaps count one time. The date is the morning when the night ends.
+- The deep, core and REM sleep, the time awake and the time in bed come from one source for each night. This is the Watch if it recorded the night, or else the source with the most sleep stages. A night with only "asleep" (only an iPhone, or an older Watch) has none.
+- If a day has a figure from Garmin, Headwind uses that figure. The HRV of Apple is SDNN through the day, and that of Garmin is RMSSD during the night. They stay apart, and the Overview tells you which one it shows. Apple has no sleep score or body battery.
+- A weigh-in never replaces a manual one or one from Garmin on the same day.
+
+### Workouts from other apps
+The app sends these workouts as it sends the recordings of Headwind: with their route and heart rate, or as a timed activity without a route. Their client id is `ah_<uuid>`.
+
+- A route shorter than one minute or 100 m counts as no route, because some apps save one old location with a workout. The app then sends the workout as a timed activity, with the duration, distance, calories and heart rate of Health.
+- Before the app reads the routes and heart rate of a batch, it asks the server which of those ids it has (`POST /api/v1/activities/known`). It does not send them. Thus, for years of workouts, it sends only the new ones. The exception is a workout that went up without a route (refer to [Late routes](#late-routes)).
+- A workout that you deleted on the server counts as one that the server has. Thus a sync does not bring it back.
+- The app does not send the workouts of Headwind (the Watch saves each workout to Health), or sports that Headwind does not have (an elliptical, for example).
+- If you delete a workout in Health, it stays on the server. The copy of the server is possibly the one that it kept from more than one.
+- Settings shows what the last check found, by app, and the result for each.
+- Settings shows a warning when the server refuses a workout. It also shows one when a check of your full history finds no workouts from other apps. HealthKit hides data that it cannot share and does not tell the app. Thus this usually means that Workouts is off for Headwind in the Health app.
+
+### Late routes
+An app must save a workout before its route. Thus Headwind can send a workout before its route is there.
+
+- The app observes new routes as it observes workouts, and asks for background delivery. The documentation of Apple does not tell if routes can wake an app. If they cannot, the next sync finds them, whatever started it.
+- Each sync examines the workouts that ended in the last 30 days (`HealthSync.routeWindow`). It uses only outdoor sports from other apps (`worthARouteCheck`).
+- For those that now have a route in Apple Health, the app asks the server which ones it has without a track (`no_track` in `/activities/known`, api 15). It sends those again with the route and the same client id. The server adds the track to the activity that it has (`services/late_track.py`).
+- If the server has a track for a workout, or if it was deleted there, the app remembers it as done and does not examine it again.
+- A check of the full history (for example, after you go further back) does the same for each workout in it, one time.
+- With an older server, the app sends nothing again.
+
+**Remove Apple Health data from Headwind** deletes the daily figures and the weigh-ins on the server, and stops the sync.
 
 ## Logs
 
-**Settings → Export logs** opens the share sheet with a text file of what the app did and why something failed, with the app's
-version, iOS's and the iPhone's model at the top. For the Watch's log too, tap **Send log to iPhone** at the bottom of the Watch
-app's start screen first: it goes as recordings do (`transferFile`, so it waits until the phone is in reach), the phone keeps the
-last one, Settings says when it came, and the export has it after the phone's own.
+**Settings → Export logs** opens the share sheet with a text file. The file shows what the app did and why something failed. The version of the app, the version of iOS and the model of the iPhone are at the top.
 
-Each line has the time, a category and what happened; a failure says `FAILED`. Categories: `sync` (pairing, the server's
-settings, Apple Health, the food diary's queue), `recording`, `sensors`, `upload`, `live` (readings and the live link) and `watch`
-(what passes between the two). A recording is named by the first 8 characters of its id, the same on the phone, on the Watch and in
-the `client_id` its upload sends, so it can be followed from Start to the server:
+To include the log of the Watch, first tap **Send log to iPhone** at the bottom of the start screen of the Watch app. It goes as recordings do (`transferFile`), thus it waits until the phone is near. The phone keeps the last one, and Settings shows when it came. In the export, it is after the log of the phone.
+
+Each line has the time, a category and what happened. A failure has the word `FAILED`. The categories are:
+
+- `sync`: pairing, the settings of the server, Apple Health, the queue of the food diary
+- `recording`
+- `sensors`
+- `upload`
+- `live`: readings and the live link
+- `watch`: the data between the phone and the Watch.
+
+The first 8 characters of the id of a recording are its name in the log. They are the same on the phone, on the Watch and in the `client_id` of its upload. Thus you can follow a recording from Start to the server:
 
 ```
 2026-12-24T10:31:07.214+00:00 [recording] Ride 1A2B3C4D started, with GPS, location allowed, with sensors
@@ -257,113 +380,90 @@ the `client_id` its upload sends, so it can be followed from Start to the server
 2026-12-24T11:40:12.377+00:00 [upload] FAILED Uploading Ride 1A2B3C4D, waiting: no answer from the server: NSURLErrorDomain -1009 (offline)
 ```
 
-- **Not logged:** every GPS point, sensor reading or live reading. A gap in the GPS (20 s) or in a sensor's readings (30 s) is a line
-  when it ends, how the sensors stood is one when a recording finishes, and live readings are logged when they start, stop and
-  start getting through.
-- **Never logged:** tokens, links, friend codes, positions, health figures, names (a sensor's or a contact's) and the server's address.
-  `LogLine` (`Shared/AppLog.swift`) takes counts, seconds, ids, an enum's own words and errors, each through a label, and no plain
-  string, so most of these don't compile. An error is its kind and code, not its message, which can name the server; what the server
-  said about a refused recording is under Recordings. `AppLogTests` runs an upload, a live link and a pairing against a server whose
-  replies are full of them, and `tests/test_app_logging.py` (a `guard` test) finds logging any other way.
-- **Where it's kept:** the lines go to the system's log (`os.Logger`, subsystem `io.github.atombrake.headwind`: Console on a Mac with the
-  phone plugged in) and to a file on the device (Application Support/Logs), at most two of 512 KB, not backed up. The export is
-  the file: `OSLogStore` gives an app the lines of its current run only, so after a crash or a restart it has nothing of the run that
-  matters.
+- **Not logged:** each GPS point, sensor reading or live reading. When a gap in the GPS data (20 s) or in the readings of a sensor (30 s) ends, there is one line. When a recording finishes, one line shows the condition of the sensors. For live readings, there is a line when they start, when they stop, and when they first get to the server.
+- **Never logged:** tokens, links, friend codes, locations, health figures, names (of a sensor or a contact) and the address of the server.
+  - `LogLine` (`Shared/AppLog.swift`) takes counts, seconds, ids, the words of an enum and errors, each through a label. It does not take a plain string, thus most of these data do not compile.
+  - An error is its kind and code, not its message, because a message can name the server. The answer of the server for a refused recording is in Recordings.
+  - `AppLogTests` runs an upload, a live link and a pairing against a server with replies that are full of such data. `tests/test_app_logging.py` (a `guard` test) finds log calls that use a different method.
+- **Where the log is:** the lines go to the log of the system and to a file on the device.
+  - The system log is `os.Logger`, subsystem `io.github.atombrake.headwind`. Use Console on a Mac with the phone connected.
+  - The files are in Application Support/Logs: a maximum of two of 512 KB, not in backups.
+  - The export uses the file. `OSLogStore` gives an app only the lines of its current run. Thus, after a crash or a restart, it has nothing from the run that is important.
 
 ## iPhone Duo and other screen sizes
 
-The app follows the size class, never the screen's size, so it works on the iPhone Duo's outer (compact) and inner
-(regular width) screens, in either orientation, and re-flows as it's folded or opened:
+The app follows the size class, and never the size of the screen. Thus it works on the outer (compact) screen and the inner (regular width) screen of the iPhone Duo, in the two orientations. The layout changes when you fold or open the phone:
 
-- Today and Overview lay their cards out in as many columns as fit (`CardColumns`).
-- Record puts the controls beside the map instead of over it.
-- Activities is a `NavigationSplitView`: the list beside the open activity.
-- On iOS 18 the tabs are `.sidebarAdaptable`, so the system can place them where it suits the screen.
+- Today and Overview show their cards in as many columns as fit (`CardColumns`).
+- Record puts the controls adjacent to the map, and not on top of it.
+- Activities is a `NavigationSplitView`: the list is adjacent to the open activity.
+- On iOS 18, the tabs are `.sidebarAdaptable`, thus the system can put them where they are best for the screen.
 
-All recording state lives in objects made at launch (`PhoneRideRecorder`, `RideStore`, `WatchBridge`), not in the views, so a
-fold or rotation mid-ride loses nothing. The fold-specific APIs Apple has shown (reserved regions, ArrangementView) are in the
-iOS 27.1 SDK only; the app uses only what Xcode 16 and iOS 17 have, and the system's own containers keep clear of the fold.
+All recording data is in objects that the app makes when it starts (`PhoneRideRecorder`, `RideStore`, `WatchBridge`), not in the views. Thus, if you fold or turn the phone during a ride, nothing is lost. The fold-specific APIs that Apple showed (reserved regions, ArrangementView) are only in the iOS 27.1 SDK. The app uses only what Xcode 16 and iOS 17 have, and the containers of the system stay away from the fold.
 
-What's planned for the apps (a Watch complication, smart-trainer control, light mode) is in
-[TODO.md](../TODO.md) under **iPhone and Watch** in each priority tier.
+The plans for the apps (a Watch complication, smart-trainer control, light mode) are in [TODO.md](../TODO.md), below **iPhone and Watch** in each priority tier.
 
 ## Requirements
 
 - Xcode 16 or newer (the project uses folder-synchronised groups)
-- iOS 17 or newer on the phone; watchOS 10 or newer on the Watch
-- A Headwind server, 0.7.47-beta or later, reachable over **https://** ([Putting it on the internet safely](../docs/REMOTE-ACCESS.md)
-  has a Cloudflare Tunnel compose file
-  and a Caddyfile)
+- iOS 17 or newer on the phone, and watchOS 10 or newer on the Watch
+- A Headwind server, 0.7.47-beta or later, available through **https://** ([Putting it on the internet safely](../docs/REMOTE-ACCESS.md) has a compose file for Cloudflare Tunnel, and a Caddyfile)
 
 ## Run it
 
 1. Open `ios/Headwind.xcodeproj` in Xcode.
-2. **Simulator:** choose an iPhone simulator and press Run.
-3. **Your own iPhone:** add your Apple ID in Xcode → *Settings* → *Accounts* (a free Apple ID works), then create
-   `ios/Config/Signing.local.xcconfig` containing your Team ID, which that Accounts pane and developer.apple.com
-   show:
+2. **Simulator:** select an iPhone simulator and press Run.
+3. **Your own iPhone:** add your Apple ID in Xcode → *Settings* → *Accounts* (a free Apple ID is sufficient). Then make the file `ios/Config/Signing.local.xcconfig` with your Team ID, which that Accounts pane and developer.apple.com show:
 
    ```
    DEVELOPMENT_TEAM = ABCDE12345
    ```
 
-   `Config/Signing.xcconfig` reads it for every target, and git ignores it. Don't pick the Team in
-   *Signing & Capabilities* instead: Xcode writes it into `project.pbxproj`, which would put your team in a commit.
-   If Xcode complains about the bundle identifier, change it to something unique to you. Plug the phone in and turn on
-   Developer Mode when iOS asks. Builds signed with a free Apple ID expire after 7 days; a paid developer account
-   lasts a year and allows TestFlight.
-4. **Apple Watch and the widgets:** the same team signs the **HeadwindWatch** target, and the **HeadwindWidgets**
-   extension (`io.github.atombrake.headwind.widgets`) embedded in the iPhone app. The app and the extension share an App Group
-   (`group.io.github.atombrake.headwind`, in both entitlements files), which Xcode registers for you; a free Apple ID allows it. If you
-   changed the bundle identifier, change the group too, there and in `AppGroup` in `Shared/PairingStore.swift`. The Watch
-   app is embedded in the iPhone app too, so installing on the phone offers it on the paired Watch (Watch app → *Available Apps*), or run the
-   **HeadwindWatch** scheme with the Watch selected. It needs the HealthKit capability, which Xcode adds from
-   `Config/HeadwindWatch.entitlements`. The iPhone target needs it too, with background delivery, for Apple Health
-   (`Config/Headwind.entitlements`).
+   - `Config/Signing.xcconfig` reads this file for each target, and git ignores it. Do not select the Team in *Signing & Capabilities*. Xcode writes it into `project.pbxproj`, and your team would then be in a commit.
+   - If Xcode shows an error about the bundle identifier, change it to one that no other person uses.
+   - Connect the phone, and set Developer Mode to on when iOS asks.
+   - A build that is signed with a free Apple ID stops after 7 days. With a paid developer account, a build works for one year, and you can use TestFlight.
+4. **Apple Watch and the widgets:** the same team signs the **HeadwindWatch** target and the **HeadwindWidgets** extension (`io.github.atombrake.headwind.widgets`), which is in the iPhone app.
+   - The app and the extension share an App Group (`group.io.github.atombrake.headwind`, in the two entitlements files). Xcode registers it for you, and a free Apple ID permits it.
+   - If you changed the bundle identifier, also change the group, there and in `AppGroup` in `Shared/PairingStore.swift`.
+   - The Watch app is also in the iPhone app. Thus, after you install the app on the phone, the paired Watch can get it (Watch app → *Available Apps*). You can also run the **HeadwindWatch** scheme with the Watch selected.
+   - The Watch app needs the HealthKit capability, which Xcode adds from `Config/HeadwindWatch.entitlements`. The iPhone target also needs it, with background delivery, for Apple Health (`Config/Headwind.entitlements`).
 
 ## Versions
 
-Both apps show their version: the iPhone in **Settings**, the Watch at the bottom of its start screen, as `0.1.1 (2)`
-(the version, then the build number). It lives in `Config/Version.xcconfig`, shared by every target, since the Watch
-app has to match the iPhone app it's inside. Bump it before every build that goes onto a phone or Watch, so you can tell
-which build a device is running:
+The two apps show their version: the iPhone in **Settings**, and the Watch at the bottom of its start screen. An example is `0.1.1 (2)`, which is the version and then the build number. It is in `Config/Version.xcconfig`, which all targets share, because the version of the Watch app must agree with the iPhone app that contains it.
+
+Increase the version before each build that goes onto a phone or Watch. Then you know which build is on a device:
 
 ```sh
 python3 ios/scripts/bump_version.py          # 0.1.1 -> 0.1.2
 ```
 
-The parts move the way the server's do:
+The parts of the version change as those of the server do:
 
-- **patch** (`0.1.1` → `0.1.2`), the default: every build put on a device, whether it fixes something or adds something.
-- **minor** (`bump_version.py minor`, `0.1.7` → `0.2.0`): the app needs a newer server than the last version did, or it
-  changes what it keeps on the device (the recording journal, the upload queue) so that going back a version would lose
-  or misread it.
-- **major** (`bump_version.py major`, `0.x` → `1.0.0`): the app leaves beta.
+- **patch** (`0.1.1` → `0.1.2`), the default: each build that you put on a device, for a correction or a new function.
+- **minor** (`bump_version.py minor`, `0.1.7` → `0.2.0`): the app needs a newer server than the last version did. It is also for a change to the data that the app keeps on the device (the recording journal, the upload queue), if an older version would lose or misread that data.
+- **major** (`bump_version.py major`, `0.x` → `1.0.0`): the app is no longer a beta.
 
-The build number goes up by one with every bump. `bump_version.py --show` prints both without changing them. Builds in
-the simulator and test runs don't need a bump.
+The build number increases by one each time. `bump_version.py --show` shows the two numbers and does not change them. Builds in the simulator and test runs do not need a new version.
 
 ## Pairing
 
-On the server, open **Settings → Phones**, name the phone and press **Create token**. Then either:
+On the server, open **Settings → Phones**, give the phone a name and press **Create token**. Then use one of these methods:
 
-- tap **Scan QR code** in the app,
-- point the iPhone's Camera app at the QR code. The app registers the `headwind://` scheme, so iOS offers to open it, or
-- paste the `headwind://pair?...` link shown under the QR code into *Enter details manually*.
+- Tap **Scan QR code** in the app.
+- Point the Camera app of the iPhone at the QR code. The app registers the `headwind://` scheme, thus iOS offers to open it.
+- Paste the `headwind://pair?...` link, which is below the QR code, into *Enter details manually*.
 
-A link opened from outside the app (the Camera app, a web page, a message) never pairs by itself: the app names the
-server it points to and asks first, and when it would replace the current pairing it names both.
+A link that you open from outside the app (the Camera app, a web page, a message) never pairs automatically. The app names the server and asks you first. If the link would replace the current pairing, the app names the two servers.
 
-A friend's QR code holds a `headwind://friend?c=hwfc_…` link instead. Opened from the Camera app, it goes to *Add a friend*
-rather than pairing; on a phone that isn't paired yet, it waits until it is.
+The QR code of a friend has a `headwind://friend?c=hwfc_…` link. If you open it from the Camera app, it goes to *Add a friend* and does not pair. If the phone is not paired yet, the link waits until it is.
 
-The token is stored in the Keychain. If the server revokes it, the next request gets a 401 and the app returns to the
-pairing screen and says why.
+The app keeps the token in the Keychain. If the server revokes the token, the next request gets a 401. The app then goes back to the pairing screen and tells you why.
 
 ## Development against a local server
 
-Debug builds also accept plain `http://localhost` (or `127.0.0.1`), so the simulator can talk to a dev server on the
-same Mac. Release builds are https-only. Settings → Phones refuses non-https addresses, so mint a token from a shell:
+Debug builds also accept `http://localhost` (or `127.0.0.1`), thus the simulator can connect to a development server on the same Mac. Release builds accept only https. **Settings → Phones** refuses an address without https, thus make a token from a shell:
 
 ```sh
 python -c "from app import create_app; from services import device_auth
@@ -371,43 +471,48 @@ app = create_app()
 with app.app_context(): print(device_auth.create('Simulator')[0])"
 ```
 
-Then pair with server `http://localhost:5001` and that token.
+Then pair with the server `http://localhost:5001` and that token.
 
 ## Tests
 
-With other builds or test runs going on the same Mac, start these through `python3 scripts/one_at_a_time.py`, which has them take turns
-([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
+If other builds or test runs are in progress on the same Mac, start these through `python3 scripts/one_at_a_time.py`. The runs then wait for each other ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
 
 ```sh
 xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-The unit tests cover pairing links, decoding, formatting, and the recording maths: distance, moving time, GPS-jump
-rejection, climbing, pauses, GPX output (with power and cadence), journal recovery (timed sessions too), where each sport
-uploads to (by the server's `api`), the Watch's ids, the Watch map's thinned track (corners and turns kept, under 2,000 points
-after six hours), Apple Health's sleep merging and which workouts are looked at again for a late route, and the Bluetooth sensors: GATT parsing, counters wrapping, 3 s power,
-combining sensors, distance by sensor and a timed session's samples. The decoding tests use JSON captured from a real
-server in `HeadwindTests/Fixtures/`. If an endpoint's shape changes, refresh those files and the tests show what
-the app no longer understands.
+### Unit tests
+The unit tests examine:
 
-The UI tests run against a live server and skip themselves otherwise. `RecordRideUITests` simulates GPS, records a
-ride and waits for the server to accept it. `LiveShareUITests` starts a run with "Share live location" on: a server with an
-https outside address gives the share sheet and then **Stop sharing**; a local one refuses, and the test checks the reason
-is shown and the recording goes on. `ListFiltersUITests` needs a bike with rides and a friend some were done with
-(`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`). `ServerSwitchUITests` pairs with one server and then another
-(`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`), which need different activities, and the first a friend.
-`FavouriteSportsUITests` needs a server whose favourite sports include Rides and Run, and
-`TEST_RUNNER_HW_FAVOURITES=1`: it taps the buttons and checks the list and the sport filter menu follow. `ShareTrackUITests` makes, opens and
-switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`), and has a test each for a server with no outside
-address and one before api 20. `ToCheckUITests` and `ClimbCheckUITests` need real
-activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
-the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
-the offline half. `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, a food's photo) needs `TEST_RUNNER_HW_DIARY=1`, food logged
-yesterday and a connection for the photo search. `FriendPhotosUITests` needs a server with
-two linked friends, one's Headwind running and the other's stopped, and codes that last seconds, as its header says. `ExportLogsUITests` opens the log's share sheet.
-`MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says.
-`WidgetsUITests` puts the widgets on the simulator's Home Screen, in the stages its header lists. `StartRecordingUITests` has the system run
-the intent (`AppIntentsTesting`, iOS 27). Grant location first:
+- pairing links, decoding and formats
+- the calculations of a recording: distance, moving time, rejection of GPS jumps, climb, pauses, and GPX output (with power and cadence)
+- journal recovery, also for timed sessions
+- where each sport uploads to (by the `api` of the server), and the ids of the Watch
+- the thin track of the Watch map (it keeps corners and turns, with fewer than 2,000 points after six hours)
+- how Apple Health sleep data is combined, and which workouts are examined again for a late route
+- the Bluetooth sensors: the GATT parser, counters that go back to zero, 3 s power, combined sensors, distance by sensor, and the samples of a timed session.
+
+The decoding tests use JSON from a real server, in `HeadwindTests/Fixtures/`. If the shape of an endpoint changes, get new files. The tests then show what the app no longer understands.
+
+### UI tests
+The UI tests run against a live server. Without one, they skip themselves.
+
+- `RecordRideUITests` simulates GPS, records a ride, and waits until the server accepts it.
+- `LiveShareUITests` starts a run with "Share live location" on. A server with an https outside address gives the share sheet and then **Stop sharing**. A local server refuses. The test then makes sure that the app shows the reason and that the recording continues.
+- `ListFiltersUITests` needs a bike with rides, and a friend who did some of them with you (`TEST_RUNNER_HW_FILTER_BIKE`, `TEST_RUNNER_HW_WITH_FRIEND`).
+- `ServerSwitchUITests` pairs with one server and then with a different one (`TEST_RUNNER_HW_SERVER2`, `TEST_RUNNER_HW_TOKEN2`). The servers need different activities, and the first one needs a friend.
+- `FavouriteSportsUITests` needs a server with Rides and Run in its favourite sports, and `TEST_RUNNER_HW_FAVOURITES=1`. It taps the buttons, and makes sure that the list and the sport filter menu follow.
+- `ShareTrackUITests` makes, opens and switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`). It also has one test for a server without an outside address, and one for a server from before api 20.
+- `ToCheckUITests` and `ClimbCheckUITests` need real activities with something to check. The comment at the top of each file names them.
+- `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
+- `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
+- `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.
+- `ExportLogsUITests` opens the share sheet of the log.
+- `MealPhotoUITests` needs a test server with a fake AI, and `TEST_RUNNER_HW_MEAL`. Refer to its header.
+- `WidgetsUITests` puts the widgets on the Home Screen of the simulator, in the stages that its header lists.
+- `StartRecordingUITests` makes the system run the intent (`AppIntentsTesting`, iOS 27).
+
+First give the app permission for the location:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
@@ -425,18 +530,13 @@ switch, Next, Continue, Full History, Done), which takes about 30 s the first ti
 
 ## Widgets
 
-**Calories and water** (`GET /api/v1/today`) and **Week's totals** (`/overview`), in `HeadwindWidgets/FiguresWidgets.swift`: small and medium
-on the Home Screen, and on the Lock Screen a rectangle and a line, plus a ring for the calories. What they show is worked out in
-`Shared/WidgetFigures.swift`:
+There are two widgets, in `HeadwindWidgets/FiguresWidgets.swift`: **Calories and water** (`GET /api/v1/today`) and **Week's totals** (`/overview`). They are small and medium on the Home Screen. On the Lock Screen, they are a rectangle and a line, and there is also a ring for the calories. `Shared/WidgetFigures.swift` calculates what they show.
 
-- The extension asks the server itself, every 30 minutes (15 after a miss, and just after midnight), as often as iOS allows, with the
-  app's pairing. That is in the Keychain under the App Group; `KeychainPairingStore.load` moves one from before there were widgets
-  the first time the updated app opens, so the phone stays paired.
-- `/ping` gives the units and what's switched off. With Nutrition off the food widget says so.
-- The last figures are kept in the App Group's folder, with the server they came from. They show with their time when the server doesn't
-  answer, and once the day they're from is over.
-- The app writes the diary's figures there as they change, what's logged with no signal included, and has the widgets look again
-  (`Headwind/Core/WidgetFeed.swift`).
+- The extension asks the server itself, with the pairing of the app. It asks each 30 minutes, 15 minutes after a failure, and immediately after midnight, as often as iOS permits.
+- The pairing is in the Keychain, in the App Group. When the updated app first opens, `KeychainPairingStore.load` moves a pairing from before the widgets. Thus the phone stays paired.
+- `/ping` gives the units, and the functions that are off. If Nutrition is off, the food widget tells you.
+- The folder of the App Group keeps the last figures, with the server from which they came. The widgets show these figures with their time if the server does not answer, and after their day is over.
+- When the figures of the diary change, the app writes them there and makes the widgets look again (`Headwind/Core/WidgetFeed.swift`). This includes food that you log without a signal.
 - A tap opens Today or Overview (`headwind://today`, `headwind://overview`).
 
 ## Layout
