@@ -924,17 +924,32 @@ def change_password():
 
 @bp.route('/maps', methods=['POST'])
 def save_map_keys():
-    """The optional map keys (services/map_tiles.py). A key left blank keeps the saved one; a ticked "Remove" clears it."""
+    """The optional map keys (services/map_tiles.py). A key left blank keeps the saved one; a ticked "Remove" clears it. Each key, typed or
+    already saved, is tried with its provider, and a typed one it refuses isn't saved: it would put a map that never loads in every picker."""
     from services import map_tiles
-    db = get_db()
+    saved = map_tiles.keys(get_db())
+    said = False
     for name, col in map_tiles.KEYS.items():
         typed = request.form.get(col, '').strip()
         if request.form.get(f'clear_{name}'):
-            db.execute(f'UPDATE Settings SET {col}=NULL WHERE id=1')
+            _update(get_db(), **{col: None})
+            get_db().commit()
+            flash(f'{map_tiles.label(name)} key removed.', 'card:success')
+            said = True
+            continue
+        if not (typed or saved[name]):
+            continue
+        works, message = map_tiles.check(name, typed or saved[name])
+        if typed and works is not False:
+            _update(get_db(), **{col: vault.seal(typed)})
+            get_db().commit()
+            message = f'Saved. {message}'
         elif typed:
-            db.execute(f'UPDATE Settings SET {col}=? WHERE id=1', [vault.seal(typed)])
-    db.commit()
-    flash('Map keys saved.', 'success')
+            message = f"Not saved{', so the key you had is kept' if saved[name] else ''}. {message}"
+        flash(message, {True: 'card:success', False: 'card:error', None: 'card:warning'}[works])
+        said = True
+    if not said:
+        flash('No map keys to save.', 'card:warning')
     return _back('maps')
 
 

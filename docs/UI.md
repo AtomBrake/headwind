@@ -192,7 +192,7 @@ What is waiting for the athlete is a notice (`services/notices.py`), never a car
 - **Not now** hides it until more are waiting than when it was pressed, or for a day when it's `broken`. A source with another rule (the update, by version) gives its own form as `put_away`.
 - **A page sized from `100vh`** takes `var(--notices-h)` off as well: `height: calc(100vh - 130px - var(--notices-h))`. It's `0px` with no bar.
 - **The phone apps** draw the same list from `GET /api/v1/notices` (`notices.for_phone`), so a new source shows there with no work in the apps: its action opens the web page. For one of the app's own screens, add the key to `NoticeDestination` in both (`NoticeStore.swift`, `Notices.kt`). A source with its own `put_away` also needs a line in `notices.PUT_AWAY`.
-- Messages after an action ("Saved") stay `.flash-auto` and fade, and work under way stays in the title bar's pills.
+- Messages after an action ("Saved") stay `.flash-auto` and fade, or, when the answer has to be read (whether a map key works), are flashed as `card:success`, `card:error` or `card:warning` and shown in the card itself, where they stay (`templates/settings/maps.html`); and work under way stays in the title bar's pills.
 
 ## What a check found
 
