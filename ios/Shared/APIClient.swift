@@ -18,8 +18,8 @@ struct APIClient: Sendable {
     }
 
     /// POST a JSON body (e.g. /live).
-    func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable, as type: T.Type = T.self) async throws(AppError) -> T {
-        try await send(postRequest(path, json: body), as: type)
+    func post<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], json body: some Encodable, as type: T.Type = T.self) async throws(AppError) -> T {
+        try await send(jsonRequest(path, method: "POST", query: query, json: body), as: type)
     }
 
     /// The request `post` sends, body and all.
@@ -28,8 +28,8 @@ struct APIClient: Sendable {
     }
 
     /// A request with a JSON body, for any method (DELETE /live/share takes one).
-    func jsonRequest(_ path: String, method: String, json body: some Encodable) throws(AppError) -> URLRequest {
-        var req = request(path, method: method)
+    func jsonRequest(_ path: String, method: String, query: [URLQueryItem] = [], json body: some Encodable) throws(AppError) -> URLRequest {
+        var req = request(path, method: method, query: query)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         do {
             req.httpBody = try JSONEncoder().encode(body)
@@ -39,58 +39,64 @@ struct APIClient: Sendable {
         return req
     }
 
-    func delete<T: Decodable & Sendable>(_ path: String, as type: T.Type = T.self) async throws(AppError) -> T {
-        try await send(request(path, method: "DELETE"), as: type)
+    func delete<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], as type: T.Type = T.self) async throws(AppError) -> T {
+        try await send(request(path, method: "DELETE", query: query), as: type)
     }
 
     /// PATCH a JSON body (e.g. a photo's caption).
-    func patch<T: Decodable & Sendable>(_ path: String, json body: some Encodable, as type: T.Type = T.self) async throws(AppError) -> T {
-        var req = request(path, method: "PATCH")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        do {
-            req.httpBody = try JSONEncoder().encode(body)
-        } catch {
-            throw .validationError(message: "Couldn't encode the request: \(error.localizedDescription)")
-        }
-        return try await send(req, as: type)
+    func patch<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], json body: some Encodable, as type: T.Type = T.self) async throws(AppError) -> T {
+        try await send(jsonRequest(path, method: "PATCH", query: query, json: body), as: type)
     }
 
     /// The bytes at a path, e.g. a photo (GET /api/v1/photos/<name>): the request needs the token, so an AsyncImage can't fetch it. Also any
-    /// other request whose reply the caller reads itself, with `json` its body already encoded (FoodDiary's queue).
-    func data(_ path: String, method: String = "GET", query: [URLQueryItem] = [], json: Data? = nil) async throws(AppError) -> Data {
+    /// other request whose reply the caller reads itself, with `body` already encoded (FoodDiary's queue, a meal's photos).
+    func data(_ path: String, method: String = "GET", query: [URLQueryItem] = [], body: Data? = nil, contentType: String = "application/json",
+              timeout: TimeInterval? = nil) async throws(AppError) -> Data {
         var req = request(path, method: method, query: query)
         req.setValue("*/*", forHTTPHeaderField: "Accept")
-        if let json {
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = json
+        if let body {
+            req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
         }
+        if let timeout { req.timeoutInterval = timeout }
         let (data, http) = try await perform(req)
         guard (200..<300).contains(http.statusCode) else { throw Self.failure(http.statusCode, data) }
         return data
     }
 
     /// POST one file as multipart/form-data field `file` (e.g. a GPX to /rides), plus any plain form `fields`.
-    func upload<T: Decodable & Sendable>(_ path: String, file: Data, filename: String, mimeType: String, fields: [String: String] = [:],
-                                         as type: T.Type = T.self) async throws(AppError) -> T {
-        try await send(uploadRequest(path, file: file, filename: filename, mimeType: mimeType, fields: fields), as: type)
+    func upload<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], file: Data, filename: String, mimeType: String,
+                                         fields: [String: String] = [:], as type: T.Type = T.self) async throws(AppError) -> T {
+        try await send(uploadRequest(path, query: query, file: file, filename: filename, mimeType: mimeType, fields: fields), as: type)
     }
 
     /// The request `upload` sends, body and all.
-    func uploadRequest(_ path: String, file: Data, filename: String, mimeType: String, fields: [String: String] = [:]) -> URLRequest {
+    func uploadRequest(_ path: String, query: [URLQueryItem] = [], file: Data, filename: String, mimeType: String, fields: [String: String] = [:]) -> URLRequest {
+        let form = Self.form(fields: fields, files: [FormFile(field: "file", name: filename, mimeType: mimeType, data: file)])
+        var req = request(path, method: "POST", query: query)
+        req.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
+        req.httpBody = form.body
+        req.timeoutInterval = 120   // the server matches segments and fetches weather before it answers
+        return req
+    }
+
+    struct FormFile: Sendable { var field: String, name: String, mimeType: String, data: Data }
+
+    /// A multipart/form-data body, and the content type that goes with it.
+    static func form(fields: [String: String], files: [FormFile]) -> (body: Data, contentType: String) {
         let boundary = "headwind-\(UUID().uuidString)"
         var body = Data()
         for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
-            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(Self.headerSafe(name))\"\r\n\r\n\(value)\r\n".utf8))
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(headerSafe(name))\"\r\n\r\n\(value)\r\n".utf8))
         }
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(Self.headerSafe(filename))\"\r\n".utf8))
-        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
-        body.append(file)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        var req = request(path, method: "POST")
-        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        req.httpBody = body
-        req.timeoutInterval = 120   // the server matches segments and fetches weather before it answers
-        return req
+        for file in files {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(headerSafe(file.field))\"; filename=\"\(headerSafe(file.name))\"\r\n".utf8))
+            body.append(Data("Content-Type: \(file.mimeType)\r\n\r\n".utf8))
+            body.append(file.data)
+            body.append(Data("\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)--\r\n".utf8))
+        return (body, "multipart/form-data; boundary=\(boundary)")
     }
 
     /// A ride's name goes into the multipart header as its filename: a quote or line break there would end the header early.

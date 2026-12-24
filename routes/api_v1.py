@@ -3,7 +3,8 @@
   GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes and kit for the app's pickers, and
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
-                            and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"]
+                            and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"],
+                            and ai: whether an AI provider is set up, for estimating a meal (api 22)
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json); with Nutrition on, meals ([{key,
                             label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 19)
@@ -81,10 +82,16 @@
                             (JSON {kit_id: id or null}, api 8); .../sport (kept in the activity's history, and settling its sport
                             finding, api 14), .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
-                            POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption})
+                            POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption}).
+                            ?videos=1 on any of these, and on GET /api/v1/activities/<id>, has the videos in the photos too, each with
+                            video true and no thumb_url; the file answers Range requests, so a player can stream it (api 21)
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
                             one to follow: its line as a live link keeps it, with metres along and climbed, the athlete's pace and the
                             route's predicted time (api 7)
+  GET  /api/v1/shares/<route|activity>/<id>   Share, as on the web (services/share_links.py): the working links anyone can open to a saved
+                            route's or one of the athlete's own activities' line, and what to say before making one (shares);
+                            POST {name, days} makes one, DELETE /api/v1/shares/<link id> switches one off, and GET .../route.gpx?name=
+                            is the file a link would serve. The activity detail's can_share says whether it has a line to share (api 20)
   GET  /api/v1/zwift/<slug>.png   a Zwift world's map, for a virtual ride's zwift_world in GET /api/v1/activities/<id>
   POST /api/v1/health/days  Apple Health's daily figures from the iPhone (JSON {days: [{date, metric, value}]}), GET /api/v1/health what's stored,
                             DELETE /api/v1/health forgets it all (services/health.py)
@@ -106,8 +113,8 @@
   POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
   POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode>, /recent, /favourites, /saved-meals,
-/my-foods, /image ...) accept the same token. POST /log, /water and /saved-meals/<id>/log (api 19) take a client_id, so a retry after a lost
-reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
+/my-foods, /image, /estimate-meal ...) accept the same token. POST /log, /water, /saved-meals/<id>/log (api 19) and /log-batch (api 22) take a
+client_id, so a retry after a lost reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
 The older paths are gone: POST /api/v1/rides and /api/v1/workouts, GET /api/v1/rides, everything under /api/v1/rides/<kind>/<id>, and
@@ -139,6 +146,7 @@ def _today():
 def ping():
     r = whose.rider()
     from services import favourites
+    from services.ai import get_chat
     s = query_db('SELECT units, calorieAdjustPct, favouriteSports FROM Settings WHERE id=1', one=True)
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
     # The paths from before 3 are gone, so 3 is the least an app can work with (the iPhone app's APIClient.minimumAPI); it goes up when a
@@ -155,7 +163,10 @@ def ping():
     # 17: GET /findings, changes in /activities/<id> and POST /activities/<id>/changes/<change>/undo, and a finding's show.
     # 18: gear= and with= on GET /activities, with gear_choices and with_choices on its first page.
     # 19: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
-    return jsonify({'ok': True, 'api': 19,
+    # 20: share links: GET and POST /shares/<kind>/<id>, its /route.gpx, DELETE /shares/<id>, and can_share in /activities/<id>.
+    # 21: ?videos=1 on /activities/<id> and its /photos calls: the videos among the photos.
+    # 22: a client_id on POST /nutrition/api/log-batch, for logging a meal from photos or a description, and ai here.
+    return jsonify({'ok': True, 'api': 22, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -868,7 +879,9 @@ def activity_detail(rid):
         except Exception:
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
-    from services import phone_checks
+    from services import phone_checks, sports
+    recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
+    can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
     found = [] if friend else phone_checks.add_places(_findings(r['id'], rider['id'], inputs=request.args.get('inputs') == '1'), streams, _downsample)
 
     def series(key):
@@ -896,6 +909,7 @@ def activity_detail(rid):
 
     return jsonify({
         'duplicates': dups,
+        'can_share': can_share,         # its line, on a link anyone can open (GET /shares/activity/<id>), as the web page's Share (api 20)
         'own': not friend, 'rider': friend['name'] if friend else rider['name'],
         'synced': str(r.get('updatedAt') or r.get('createdAt'))[:19] if friend else None,
         'id': str(r['id']), 'name': r.get('name'), 'sport': r.get('sportType'),
@@ -1213,6 +1227,68 @@ def route_detail(route_id):
                     'line': line, 'pace': pace, 'predicted_s': pred})
 
 
+def _shares_json(db, kind, target_id):
+    from services import share_links
+    return [{k: x[k] for k in ('id', 'name', 'url', 'created', 'expires')}
+            for x in share_links.listing(db, kind, target_id) if x['state'] == 'on']
+
+
+@bp.route('/shares/<any(route, activity):kind>/<target_id>', methods=['GET', 'POST'])
+def shares(kind, target_id):
+    """Share, for a saved route or one of the athlete's own activities: the web's Share dialog (routes/share_links.links) for the phone.
+
+    GET: {links: the working ones, newest first, [{id, name, url (null when this server can't show it again), created, expires (null: until
+    it's switched off)}], both times in UTC; name: what a new link is called to begin with ('' for an activity, as its own name often says
+    when and with whom); days: the expiries offered, besides none; cut: privacy zones leave part of it out; hidden: or all of it, so there's
+    nothing to share; why: why no link can be made (no outside address anyone could open), or null, and settings_url, where that's put
+    right; zones_url: the privacy zones' page}.
+    POST {name, days: null or one of days}: make one: 201 {link, links}; 409 {error, settings_url} for GET's why, 400 {error} for the rest.
+    404 for what isn't the athlete's to share: a friend's, a virtual ride's, one with no GPS track."""
+    from services import live_share, settings_pages, share_links
+    db = get_db()
+    t = share_links.target(db, kind, target_id)
+    if not t:
+        return jsonify({'error': 'There is no track here to share.'}), 404
+    _, why = share_links.link_base()
+    fix = live_share.SETTINGS_PATH if why else None
+    if request.method == 'GET':
+        got = share_links.shown(db, t)
+        return jsonify({'links': _shares_json(db, kind, target_id), 'name': t['name'] or '' if kind == share_links.ROUTE else '',
+                        'days': share_links.EXPIRY_DAYS, 'cut': bool(got and got['cut']), 'hidden': not got, 'why': why, 'settings_url': fix,
+                        'zones_url': settings_pages.path('privacy')})
+    if why:
+        return jsonify({'error': why, 'settings_url': fix}), 409
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        row, _token = share_links.create(db, kind, target_id, body.get('name'), body.get('days'))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    made = _shares_json(db, kind, target_id)
+    return jsonify({'link': next(x for x in made if x['id'] == row['id']), 'links': made}), 201
+
+
+@bp.route('/shares/<any(route, activity):kind>/<target_id>/route.gpx')
+def share_gpx(kind, target_id):
+    """The GPX a link would serve, ?name= as its name, for the phone's share sheet. It needs no outside address."""
+    from routes.share_links import gpx_file
+    from services import share_links
+    t = share_links.target(get_db(), kind, target_id)
+    got = share_links.shown(get_db(), t) if t else None
+    if not got:
+        return jsonify({'error': 'There is no track here to share.'}), 404
+    return gpx_file(request.args.get('name'), got['pieces'])
+
+
+@bp.route('/shares/<int:link_id>', methods=['DELETE'])
+def share_off(link_id):
+    """Switch a link off, at once and for good: whoever opens it sees that it has ended."""
+    from services import share_links
+    if not share_links.switch_off(get_db(), link_id):
+        return jsonify({'error': 'No such link.'}), 404
+    return jsonify({'ok': True})
+
+
 def _zwift_world(sport, coords):
     """The Zwift world a virtual ride's track is in, as the ride page draws it (routes/activities._zwift_world) but with its map at /api/v1/zwift,
     which takes the device token; None for a real ride."""
@@ -1235,12 +1311,14 @@ def zwift_map(slug):
 
 def _photo_list(activity_id):
     """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
-    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place). Not its
-    videos (from a Strava export): the app shows pictures only, and photos.reorder keeps the videos where they are when it orders the rest."""
+    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place).
+    With ?videos=1 on the request (api 21), its videos (from a Strava export) are among them, video true and thumb_url null, as they have no
+    thumbnail file. An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
     from services import photos
-    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'thumb_url': f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
+    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': photos.is_video(p['filename']),
+             'thumb_url': None if photos.is_video(p['filename']) else f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
              'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
-            for p in photos.for_activity(get_db(), activity_id, videos=False)]
+            for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]
 
 
 def _own_activity(rid):
@@ -1300,7 +1378,8 @@ def remove_photo(rid, pid):
 
 @bp.route('/activities/<rid>/photos/order', methods=['POST'])
 def order_photos(rid):
-    """The activity's photos in a new order: JSON {ids: [...]}, every photo exactly once, or 400. The first is the cover."""
+    """The activity's photos in a new order: JSON {ids: [...]}, every photo exactly once, or 400. The first is the cover. The videos are in
+    it too from an app that shows them; without them, each keeps its place (photos.reorder)."""
     from services import photos
     if not _own_activity(rid):
         return jsonify({'error': 'not found'}), 404
@@ -1343,7 +1422,8 @@ def caption_photo(rid, pid):
 
 @bp.route('/photos/<name>')
 def photo_file(name):
-    """A photo or its thumbnail, as the web's /activities/photo/<name> serves it, for the app (which has a token, not a login)."""
+    """A photo, its thumbnail or a video, as the web's /activities/photo/<name> serves it, for the app (which has a token, not a login).
+    Range requests are answered (206), which is how a phone's player streams a video."""
     from flask import send_from_directory
     from services import photos
     if not photos.valid_name(name):

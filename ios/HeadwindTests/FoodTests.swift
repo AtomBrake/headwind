@@ -110,7 +110,7 @@ struct FoodTests {
 
 /// A Headwind small enough to read: it keeps the diary, and the client ids it has seen as routes/nutrition.py does.
 @MainActor
-private final class FakeServer {
+final class FakeServer {
     struct Row { var id: Int; var body: [String: Any] }
 
     var rows: [Row] = []
@@ -152,6 +152,12 @@ private final class FakeServer {
         let cid = body["client_id"] as? String ?? ""
         if let id = seen[cid] { return Data(#"{"ok": true, "id": \#(id), "duplicate": true}"#.utf8) }
         let id = next
+        if let items = body["items"] as? [[String: Any]] {                    // log-batch: entries and water together
+            seen[cid] = items.isEmpty ? 0 : id
+            for item in items { rows.append(Row(id: next, body: item.merging(["date": body["date"] ?? ""]) { a, _ in a })); next += 1 }
+            if let ml = body["water_ml"] as? Double { water.append((next, ml)); next += 1 }
+            return Data(#"{"ok": true, "id": \#(items.isEmpty ? "null" : String(id))}"#.utf8)
+        }
         next += 1
         seen[cid] = id
         if call.path.hasSuffix("/water") {

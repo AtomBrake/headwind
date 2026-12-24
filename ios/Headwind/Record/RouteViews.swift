@@ -6,6 +6,8 @@ import UserNotifications
 extension Session {
     /// Whether the route picker shows: Routes switched on in the server's Settings → Features, and a server with GET /api/v1/routes (api 7).
     var canFollowRoutes: Bool { isOn(.routes) && (info?.api ?? 0) >= 7 }
+    /// Whether a route in the picker has Share (ShareTrackSheet).
+    var canShareRoutes: Bool { isOn(.routes) && info?.hasShareLinks == true }
 }
 
 /// Before Start: the route the recording will follow, opening the picker. Only for a sport with GPS.
@@ -81,6 +83,7 @@ struct RoutePickerSheet: View {
     @State private var problem: String?
     @State private var opening: Int?
     @State private var search = ""
+    @State private var sharing: ShareTarget?
 
     var body: some View {
         NavigationStack {
@@ -99,9 +102,18 @@ struct RoutePickerSheet: View {
                     }
                 }
                 ForEach(shown) { route in
-                    Button { Task { await open(route) } } label: { row(route) }
-                        .disabled(opening != nil)
-                        .accessibilityIdentifier("route-\(route.id)")
+                    HStack(spacing: 12) {                       // two buttons in a row need a style each, or a tap presses both
+                        Button { Task { await open(route) } } label: { row(route).contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .disabled(opening != nil)
+                            .accessibilityIdentifier("route-\(route.id)")
+                        if session.canShareRoutes {
+                            Button { sharing = .route(route.id) } label: { Image(systemName: "square.and.arrow.up") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Share \(route.name)")
+                                .accessibilityIdentifier("share-route-\(route.id)")
+                        }
+                    }
                 }
                 if shown.isEmpty, !loading {
                     Text(search.isEmpty
@@ -115,6 +127,7 @@ struct RoutePickerSheet: View {
             .navigationTitle("Follow a route")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .sheet(item: $sharing) { ShareTrackSheet(target: $0) }
             .task { await load() }
             .refreshable { await load() }
         }

@@ -15,6 +15,8 @@ struct FoodOp: Codable, Identifiable, Equatable, Sendable {
         case log(FoodLogBody)
         /// A saved meal; `entries` is what it comes to, for the diary to show meanwhile.
         case meal(id: Int, name: String, scale: Double, meal: String, date: String, entries: [FoodLogBody])
+        /// What came of an estimate (MealReview): its entries and the drinks counted as water, logged together or not at all.
+        case batch(name: String, entries: [FoodLogBody], waterMl: Double, date: String)
         case edit(EntryRef, FoodLogBody)
         case delete(EntryRef, name: String)
         case water(ml: Double, date: String)
@@ -35,7 +37,7 @@ struct FoodOp: Codable, Identifiable, Equatable, Sendable {
     var target: EntryRef? {
         switch kind {
         case .edit(let ref, _), .delete(let ref, _), .undoWater(let ref, _, _): ref
-        case .log, .meal, .water: nil
+        case .log, .meal, .batch, .water: nil
         }
     }
 
@@ -44,7 +46,7 @@ struct FoodOp: Codable, Identifiable, Equatable, Sendable {
         case .edit(_, let body): kind = .edit(ref, body)
         case .delete(_, let name): kind = .delete(ref, name: name)
         case .undoWater(_, let ml, let date): kind = .undoWater(ref, ml: ml, date: date)
-        case .log, .meal, .water: break
+        case .log, .meal, .batch, .water: break
         }
     }
 
@@ -53,6 +55,7 @@ struct FoodOp: Codable, Identifiable, Equatable, Sendable {
         switch kind {
         case .log(let body): "log \(body.name)"
         case .meal(_, let name, _, _, _, _): "log \(name)"
+        case .batch(let name, _, _, _): "log \(name)"
         case .edit(_, let body): "change \(body.name)"
         case .delete(_, let name): "delete \(name)"
         case .water: "log your water"
@@ -67,6 +70,9 @@ struct FoodCall: Equatable, Sendable {
     var path: String
     var query: [URLQueryItem] = []
     var body: Data?
+    var contentType = "application/json"
+    /// Longer than usual for a reply that takes a while.
+    var timeout: TimeInterval?
 }
 
 /// One row of the diary on screen.
@@ -90,6 +96,8 @@ final class FoodDiary {
     typealias Transport = @MainActor (FoodCall) async throws(AppError) -> Data
 
     private(set) var ops: [FoodOp] = []
+    /// The photos and the note of a meal still to be estimated.
+    let mealDraft: MealDraft
     private(set) var error: AppError?
     /// The last try didn't reach the server, so what's shown is from `loadedAt`.
     private(set) var offline = false
@@ -113,7 +121,8 @@ final class FoodDiary {
     convenience init(session: Session) {
         self.init(transport: { call async throws(AppError) in
             try await session.call { client async throws(AppError) in
-                try await client.data(call.path, method: call.method, query: call.query, json: call.body)
+                try await client.data(call.path, method: call.method, query: call.query, body: call.body, contentType: call.contentType,
+                                      timeout: call.timeout)
             }
         }, canSend: { session.info?.canLogFood == true })
         server = session.pairing?.server
@@ -133,6 +142,7 @@ final class FoodDiary {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? FileManager.default.temporaryDirectory
         self.directory = directory ?? base.appending(path: "Food", directoryHint: .isDirectory)
+        mealDraft = MealDraft(folder: self.directory.appending(path: "Draft", directoryHint: .isDirectory))
         self.transport = transport
         self.canSend = canSend
         self.now = now
@@ -147,6 +157,7 @@ final class FoodDiary {
     func use(_ server: URL?) {
         if let server, let mine = self.server, mine.isSameServer(as: server) { return }
         self.server = server
+        mealDraft.clear()
         loaded = nil
         loadedAt = nil
         error = nil
@@ -188,6 +199,7 @@ final class FoodDiary {
         t.waterMl = max(0, mine.reduce(t.waterMl ?? 0) { sum, op in
             switch op.kind {
             case .water(let ml, let date) where date == t.date: sum + ml
+            case .batch(_, _, let ml, let date) where date == t.date: sum + ml
             case .undoWater(_, let ml, let date) where date == t.date: sum - ml
             default: sum
             }
@@ -217,6 +229,12 @@ final class FoodDiary {
                 for (n, body) in entries.enumerated() {
                     rows.append(DiaryRow(ref: nil, entry: body.entry, waiting: !op.done, id: "\(op.id.uuidString)-\(n)"))
                 }
+            case .batch(_, let entries, let water, _):
+                for (n, body) in entries.enumerated() {
+                    // Alone, it can be changed or deleted while it waits; the server answers with the first entry's id only
+                    let ref = entries.count == 1 && water == 0 ? EntryRef.queued(op.id) : nil
+                    rows.append(DiaryRow(ref: ref, entry: body.entry, waiting: !op.done, id: "\(op.id.uuidString)-\(n)"))
+                }
             case .edit(let ref, let body):
                 guard let i = index(of: ref, in: rows) else { continue }
                 var entry = body.entry
@@ -233,6 +251,7 @@ final class FoodDiary {
             switch op.kind {
             case .log(let body) where body.date != day: op.id.uuidString
             case .meal(_, _, _, _, let date, _) where date != day: op.id.uuidString
+            case .batch(_, _, _, let date) where date != day: op.id.uuidString
             default: nil
             }
         })
@@ -254,6 +273,7 @@ final class FoodDiary {
         let undone = Set(mine.compactMap { op -> EntryRef? in if case .undoWater(let ref, _, _) = op.kind { settled(ref) } else { nil } })
         for op in mine.reversed() {
             if case .water(let ml, let date) = op.kind, date == day, !undone.contains(settled(.queued(op.id))) { return (.queued(op.id), ml) }
+            if case .batch(_, _, let ml, let date) = op.kind, ml > 0, date == day { return nil }           // its water has no id here yet
         }
         guard loaded?.date == day, let last = loaded?.lastWater, !undone.contains(.server(last.id)) else { return nil }
         return (.server(last.id), last.ml)
@@ -270,6 +290,22 @@ final class FoodDiary {
                         source: "saved_meal")
         }
         add(.meal(id: meal.id, name: meal.name, scale: scale, meal: mealKey, date: day, entries: entries))
+    }
+
+    /// An estimate as it was checked, kept for next time too if that was chosen.
+    func log(_ review: MealReview, for mealKey: String) {
+        let entries = review.entries(date: day, meal: mealKey), water = review.waterMl
+        guard !entries.isEmpty || water > 0 else { return }
+        add(.batch(name: entries.isEmpty ? "your water" : review.isNamed && !review.name.isEmpty ? review.name : review.aiName, entries: entries, waterMl: water,
+                   date: day))
+        guard let call = review.saveCall(entries) else { return }
+        Task {
+            do throws(AppError) {
+                _ = try await transport(call)
+            } catch {
+                problem = "Logged, but it couldn't be saved for next time."
+            }
+        }
     }
 
     func change(_ ref: EntryRef, to body: FoodLogBody) { add(.edit(settled(ref), body)) }
@@ -390,6 +426,7 @@ final class FoodDiary {
 
     private struct Reply: Decodable { var ok: Bool; var id: Int? }
     private struct MealBody: Encodable { var client_id: String; var date: String; var meal_type: String; var scale: Double }
+    private struct BatchBody: Encodable { var client_id: String; var date: String; var items: [FoodLogBody]; var water_ml: Double? }
     private struct WaterBody: Encodable { var client_id: String; var date: String; var ml: Double }
 
     private func call(for op: FoodOp) throws(AppError) -> FoodCall {
@@ -410,6 +447,8 @@ final class FoodDiary {
             return try post("log", body)
         case .meal(let mealID, _, let scale, let meal, let date, _):
             return try post("saved-meals/\(mealID)/log", MealBody(client_id: op.id.uuidString, date: date, meal_type: meal, scale: scale))
+        case .batch(_, let entries, let water, let date):
+            return try post("log-batch", BatchBody(client_id: op.id.uuidString, date: date, items: entries, water_ml: water > 0 ? water : nil))
         case .water(let ml, let date):
             return try post("water", WaterBody(client_id: op.id.uuidString, date: date, ml: ml))
         case .delete(let ref, _):
@@ -486,6 +525,15 @@ final class FoodDiary {
     func kept(barcode: String) -> Food? {
         let foods = (loaded?.favourites ?? []) + (loaded?.recent ?? []) + rows.map { Food(entry: $0.entry) }
         return foods.first { $0.barcode == barcode }
+    }
+
+    /// What the AI makes of the photos and the note, either of which may be missing. It can take a while, on a local model minutes.
+    func estimate(photos: [Data], note: String) async throws(AppError) -> MealEstimate {
+        let form = APIClient.form(fields: ["hint": note], files: photos.enumerated().map {
+            APIClient.FormFile(field: "photo", name: "photo-\($0.offset + 1).jpg", mimeType: "image/jpeg", data: $0.element)
+        })
+        let data = try await transport(FoodCall(method: "POST", path: "/nutrition/api/estimate-meal", body: form.body, contentType: form.contentType, timeout: 300))
+        return try Self.decode(data)
     }
 
     func addToGoTos(_ serving: Serving) async throws(AppError) {

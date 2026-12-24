@@ -31,6 +31,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Lends the app chosen in the share sheet the one GPX file being sent (ui/ShareTrackScreen.kt) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Google's code scanner downloads its module ahead of the first scan rather than at it -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

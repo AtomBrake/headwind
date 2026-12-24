@@ -16,6 +16,8 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Activities: every sport, paged, searched, filtered by sport and by whose | ✓ | ✓ |
 | Activities filtered by gear and by who they were done with | ✓ | ✓ |
 | An activity's page: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
+| A Strava export's videos among an activity's photos: a frame on the tile, playing, delete, reorder, caption | ✓ | ✓ |
+| Photos and videos pinned on the activity's map, and placed on it by hand | ✓ | |
 | To check on an activity: what looks wrong, a climb against the map's, an uplift day's lifts to tick, a date to set, a doubtful sport; where it is on the map and the charts | ✓ | ✓ |
 | An activity's changes, with Undo | ✓ | ✓ |
 | The To check list: every activity with something to check, by kind | ✓ | ✓ |
@@ -26,6 +28,8 @@ its app ID, is chosen (see `applicationId` in `app/build.gradle.kts`).
 | Notices: what's waiting and the news, with a count on the Today tab, Not now and Dismiss, and a newer Headwind in Settings | ✓ | ✓ |
 | Weight trend | ✓ | ✓ *untried* |
 | Overview: week, month, year and all time per sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |
+| Share on an activity: a link anyone can open, or the GPX file; the links there are, to send again or switch off | ✓ | ✓ |
+| Share on a saved route | ✓ | |
 | Record any sport with GPS, uploading to `POST /api/v1/activities` | ✓ | |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
 | Live tracking link, contacts it's emailed to | ✓ | |

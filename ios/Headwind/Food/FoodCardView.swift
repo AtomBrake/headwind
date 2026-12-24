@@ -201,9 +201,13 @@ struct NumberRow: View {
         }
         .onChange(of: focused) {
             guard focused, !text.isEmpty else { return }
-            DispatchQueue.main.async {                                    // once the tap has placed its cursor
-                UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
-            }
+            Self.selectAll()
+        }
+    }
+
+    static func selectAll() {
+        DispatchQueue.main.async {                                        // once the tap has placed its cursor
+            UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
         }
     }
 }
