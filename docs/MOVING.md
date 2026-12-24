@@ -21,7 +21,7 @@ Keep `./data` and `./garmin_tokens` where they are. Headwind brings the database
 **What looks different afterwards**, because this Headwind puts right what the original saved wrongly:
 - An imported activity starts at the local time where it began. The original showed its UTC time, an hour or more out in summer or abroad.
 - An activity from a Strava export with no track has its real distance. The original saved some 1,000 times too long ("This ride looks wrong").
-- An activity recorded with auto-pause off has a moving time that leaves out the stops.
+- An activity recorded with auto-pause off has a moving time that leaves out the stops. So has one of the few from a Strava export where Strava's moving time counted every stop.
 
 **What doesn't come across**, as this Headwind doesn't have it: where a photo was placed on the map, the verdict on each weigh-in, the food diary summaries, the weight milestone, the automatic trim of the calorie goal, and the usual portion remembered for each food. They stay in the database as they were.
 
