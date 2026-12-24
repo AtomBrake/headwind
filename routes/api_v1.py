@@ -81,7 +81,9 @@
                             (JSON {kit_id: id or null}, api 8); .../sport (kept in the activity's history, and settling its sport
                             finding, api 14), .../commute, .../duplicate/<dup>/<action>
   POST /api/v1/activities/<id>/photos   add one photo (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
-                            POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption})
+                            POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption}).
+                            ?videos=1 on any of these, and on GET /api/v1/activities/<id>, has the videos in the photos too, each with
+                            video true and no thumb_url; the file answers Range requests, so a player can stream it (api 21)
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
                             one to follow: its line as a live link keeps it, with metres along and climbed, the athlete's pace and the
                             route's predicted time (api 7)
@@ -155,7 +157,8 @@ def ping():
     # 17: GET /findings, changes in /activities/<id> and POST /activities/<id>/changes/<change>/undo, and a finding's show.
     # 18: gear= and with= on GET /activities, with gear_choices and with_choices on its first page.
     # 19: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
-    return jsonify({'ok': True, 'api': 19,
+    # 21: ?videos=1 on /activities/<id> and its /photos calls: the videos among the photos.
+    return jsonify({'ok': True, 'api': 21,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1235,12 +1238,14 @@ def zwift_map(slug):
 
 def _photo_list(activity_id):
     """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
-    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place). Not its
-    videos (from a Strava export): the app shows pictures only, and photos.reorder keeps the videos where they are when it orders the rest."""
+    pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place).
+    With ?videos=1 on the request (api 21), its videos (from a Strava export) are among them, video true and thumb_url null, as they have no
+    thumbnail file. An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
     from services import photos
-    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'thumb_url': f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
+    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': photos.is_video(p['filename']),
+             'thumb_url': None if photos.is_video(p['filename']) else f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
              'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
-            for p in photos.for_activity(get_db(), activity_id, videos=False)]
+            for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]
 
 
 def _own_activity(rid):
@@ -1300,7 +1305,8 @@ def remove_photo(rid, pid):
 
 @bp.route('/activities/<rid>/photos/order', methods=['POST'])
 def order_photos(rid):
-    """The activity's photos in a new order: JSON {ids: [...]}, every photo exactly once, or 400. The first is the cover."""
+    """The activity's photos in a new order: JSON {ids: [...]}, every photo exactly once, or 400. The first is the cover. The videos are in
+    it too from an app that shows them; without them, each keeps its place (photos.reorder)."""
     from services import photos
     if not _own_activity(rid):
         return jsonify({'error': 'not found'}), 404
@@ -1343,7 +1349,8 @@ def caption_photo(rid, pid):
 
 @bp.route('/photos/<name>')
 def photo_file(name):
-    """A photo or its thumbnail, as the web's /activities/photo/<name> serves it, for the app (which has a token, not a login)."""
+    """A photo, its thumbnail or a video, as the web's /activities/photo/<name> serves it, for the app (which has a token, not a login).
+    Range requests are answered (206), which is how a phone's player streams a video."""
     from flask import send_from_directory
     from services import photos
     if not photos.valid_name(name):
