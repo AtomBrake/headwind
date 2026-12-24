@@ -33,8 +33,8 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/activities/<id>/matched is there (api 8), for an activity's Same route card.
     var hasSameRoute: Bool { (api ?? 0) >= 8 }
 
-    /// The server has what food logging needs (api 16): the meals and last water in /today, and a saved meal that a retry can't log twice.
-    var canLogFood: Bool { (api ?? 0) >= 16 && isOn(.nutrition) }
+    /// The server has what food logging needs (api 17): the meals and last water in /today, and a saved meal that a retry can't log twice.
+    var canLogFood: Bool { (api ?? 0) >= 17 && isOn(.nutrition) }
 
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
@@ -85,7 +85,7 @@ struct Today: Decodable {
     var steps: Steps?
     var weight: WeightSnapshot?
     var entries: [FoodEntry]?
-    /// The diary's meals in its order, and the water entry Undo takes away (api 16).
+    /// The diary's meals in its order, and the water entry Undo takes away (api 17).
     var meals: [Meal]?
     var lastWater: WaterEntry?
     /// Foods logged most and latest, whatever the meal, and the Go-Tos: what the add screen has to show before it has loaded its own lists.

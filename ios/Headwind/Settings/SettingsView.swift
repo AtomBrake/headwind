@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(SensorManager.self) private var sensors
     @Environment(LiveShareController.self) private var live
     @Environment(RouteStore.self) private var routes
+    @Environment(NoticeStore.self) private var notices
     @State private var confirmUnpair = false
     @State private var confirmRemoveHealth = false
     @State private var healthError: AppError?
@@ -21,6 +22,7 @@ struct SettingsView: View {
                     if let server = session.pairing?.server {
                         Link("Open Headwind in Safari", destination: server)
                     }
+                    if let update = notices.list?.update { UpdateRow(notice: update) }
                 }
 
                 Section {

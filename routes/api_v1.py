@@ -6,7 +6,7 @@
                             and features_off: what's turned off in Settings → Features (services/features.py), e.g. ["nutrition"]
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json); with Nutrition on, meals ([{key,
-                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 16)
+                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 17)
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
@@ -88,8 +88,15 @@
                             DELETE /api/v1/live/share {recording} stops it (services/live_share.py). A new link is emailed to the
                             rider's contacts: GET /api/v1/live/share?recording= says to whom and how it went
   GET  /api/v1/contacts    the people live links are emailed to (services/contacts.py); POST adds one, PATCH/DELETE /api/v1/contacts/<id>
+  GET  /api/v1/notices     what's waiting for the athlete and what has happened (services/notices.for_phone), as the web dashboard's list and its
+                            News page: {count: how many aren't put away, notices: [{key ('check:uplift', 'gear', 'update', ...), level ('broken',
+                            'person', 'news', 'todo' or 'info'), text, hint, count, hidden: put away, action: {url: a path here, or a whole
+                            address with external true, label, external}, away: {label: 'Not now' or 'Dismiss', mark}}], most urgent first,
+                            news: [{id, kind ('goal', 'challenge' or 'race'), title, body, at (UTC), seen}], 90 days, newest first} (api 16)
+  POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
+  POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode>, /recent, /favourites, /saved-meals,
-/my-foods, /image ...) accept the same token. POST /log, /water and /saved-meals/<id>/log (api 16) take a client_id, so a retry after a lost
+/my-foods, /image ...) accept the same token. POST /log, /water and /saved-meals/<id>/log (api 17) take a client_id, so a retry after a lost
 reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
@@ -134,8 +141,9 @@ def ping():
     # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
     # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
     # 15: POST /activities/known takes no_track, and an upload with a track adds it to the activity its client_id was stored as without one.
-    # 16: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
-    return jsonify({'ok': True, 'api': 16,
+    # 16: GET /notices, POST /notices/away and POST /news/<id>/open.
+    # 17: food logging: /today's meals and last_water, and a client_id on POST /nutrition/api/saved-meals/<id>/log.
+    return jsonify({'ok': True, 'api': 17,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -315,6 +323,37 @@ def goals_list():
         'goals': [_goal_json(g, history=True) for g in _goals_of(rider['id'])] if features.on('goals') else None,
         'challenges': [_challenge_json(c, standings=True) for c in _challenges_of(rider['id'])] if features.on('challenges') else None,
     })
+
+
+@bp.route('/notices')
+def notices_list():
+    """What's waiting and the news, in the web's words and order (services/notices.for_phone)."""
+    from services import notices
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    return jsonify(notices.for_phone(get_db(), rider['id']))
+
+
+@bp.route('/notices/away', methods=['POST'])
+def notice_away():
+    """Not now or Dismiss, with the key and mark the list gave; replies with the list as it is after."""
+    from services import notices
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        notices.put_away_from_phone(get_db(), str(body.get('key') or ''), str(body.get('mark') or ''))
+    except ValueError:
+        return jsonify({'error': 'key and mark are what GET /api/v1/notices gave'}), 400
+    return notices_list()
+
+
+@bp.route('/news/<int:nid>/open', methods=['POST'])
+def news_open(nid):
+    """An item opened: seen, as by its link on the web (routes/news.open_item)."""
+    from services import news
+    page = news.open_item(get_db(), nid)
+    return jsonify({'url': page}) if page else (jsonify({'error': 'no such news'}), 404)
 
 
 def _labelled(w):
