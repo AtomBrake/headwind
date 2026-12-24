@@ -200,8 +200,6 @@ The order: the dev branch and the channels, the rename, then the first stable re
       - [ ] Privacy: a segment's line goes public and the pull request carries the submitter's GitHub name. Say so before submitting, and warn (or refuse) when the segment starts or ends near home or inside a **Privacy zone**.
       - [ ] Any sport: the file carries the segment's sport, and a subscriber can take only the sports they do.
 
-- [ ] **Gear from Garmin Connect.** Garmin Connect has its own gear (shoes included) and says which was used on each activity (`get_activity_gear` in garminconnect). Map it on sync as the Strava import does.
-
 - [ ] **Offer the re-import review for files whose id changed.** Importing a Strava export, a zip or a file again compares it with what's saved (`services/reimport.py`). File imports (not Strava) take their id from the start time and distance, so a file that now reads differently gets a new id and is handled by the duplicate check instead (the better recording is kept). Match those on the start time alone to offer the same review.
 
 - [ ] **Faster imports and segment rescans.** Profiled on the test data (200 activities from the Strava export already saved): 97 of 99 s went on reading the files, 86 of them in FIT decoding, 10 in gpxpy; comparing and saving is under 3 s. That was with fitparse; fitdecode has replaced it since (about 40% less time to read a FIT file, `docs/FIT-DECODERS.md`), and reading is still most of an import. Files that can't give anything new are already skipped (`ImportSeen`, `reimport.unchanged`). One Gunicorn worker and the GIL keep the app's Python on one core, and a Pi has four. Measure first; only do this if they feel slow on real data.

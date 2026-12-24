@@ -151,13 +151,15 @@ def retire(db, kit_id, retired=True):
 
 def delete(db, kit_id):
     """Removes the item. Its activities simply have no kit any more; a Strava shoe matched to it is left out of later imports."""
-    db.execute('UPDATE Activity SET kitId=NULL WHERE kitId=?', [kit_id])
+    db.execute('UPDATE Activity SET kitId=NULL, kitAuto=NULL WHERE kitId=?', [kit_id])      # not taken off by hand
     db.execute('DELETE FROM KitDefault WHERE kitId=?', [kit_id])
     db.execute('DELETE FROM KitAlert WHERE kitId=?', [kit_id])
     try:
         db.execute("UPDATE StravaKit SET kitId=NULL, status='ignored' WHERE kitId=?", [kit_id])
     except Exception:                                       # no StravaKit table (a bare test database)
         log.debug('Unmatching Strava shoes from deleted kit failed', exc_info=True)
+    from services import garmin_gear
+    garmin_gear.forget(db, 'kit', kit_id)
     db.execute('DELETE FROM Kit WHERE id=?', [kit_id])
 
 
@@ -253,12 +255,15 @@ def _check(db, act_ids, kit_id):
     return [r['id'] for r in rows]
 
 
-def set_activity_kit(db, act_id, kit_id):
-    """Set (or clear, with None) the kit on one activity. Does not commit."""
+def set_activity_kit(db, act_id, kit_id, by_hand=True):
+    """Set (or clear, with None) the kit on one activity. by_hand as gear.set_ride_bike's. Does not commit."""
     ids = _check(db, [act_id], kit_id)
     if not ids:
         raise ValueError('activity not found')
     db.execute('UPDATE Activity SET kitId=? WHERE id=?', [kit_id, act_id])
+    if by_hand:
+        from services.gear import BY_HAND
+        db.execute('UPDATE Activity SET kitAuto=? WHERE id=?', [BY_HAND, act_id])
     evaluate_alerts_for(db, kit_id)
 
 
@@ -300,17 +305,20 @@ def regear(db, act_id):
 
 def apply_defaults(db, rider_id, include_chosen=False, dry_run=True):
     """gear.apply_defaults for everything that isn't a ride: put past activities on the item their sport and commute tick give now. One with
-    no kit, or still on the item it was given automatically, moves; one on another item only with include_chosen. Nothing loses its kit.
+    no kit, or still on the item it was given automatically, moves; one on another item only with include_chosen. One whose shoes Garmin
+    names (services/garmin_gear.py) is never moved, and nothing loses its kit.
     Returns {kit id: {'none': n, 'auto': n, 'other': n}}. Does not commit."""
     from services.gear import _auto
     d = {r[0]: r[1] for r in db.execute('SELECT d.sport, d.kitId FROM KitDefault d JOIN Kit k ON k.id = d.kitId WHERE d.riderId=? AND k.retiredOn IS NULL',
                                          [rider_id]).fetchall()}
     if not d:
         return {}
+    from services import garmin_gear
+    garmin = garmin_gear.named(db, rider_id)
     plan, moves = {}, {}
     for r in db.execute(f'SELECT id, sportType, commute, kitId, kitAuto FROM Activity WHERE riderId=? AND NOT {sports.RIDE_SQL}', [rider_id]).fetchall():
         new = (r['commute'] == 1 and d.get(COMMUTE)) or d.get(sport_key(r['sportType']))
-        if not new or new == r['kitId']:
+        if not new or new == r['kitId'] or r['id'] in garmin:
             continue
         how = 'none' if r['kitId'] is None else 'auto' if _auto(r['kitId'], r['kitAuto']) else 'other'
         plan.setdefault(new, {'none': 0, 'auto': 0, 'other': 0})[how] += 1
@@ -328,7 +336,7 @@ def apply_defaults(db, rider_id, include_chosen=False, dry_run=True):
 def assign(db, rider_id, kit_id, sports_, date_from=None, date_to=None, only_unassigned=True, dry_run=False):
     """Put this item on every activity of these sports (keys or names) between two dates, as gear.assign_rides does for a bike. only_unassigned
     leaves activities that have other kit alone; dry_run only counts. Returns {'matched', 'changed'}. Does not commit."""
-    from services.gear import _selection_sql
+    from services.gear import BY_HAND, _selection_sql
     k = get(db, kit_id)
     if not k or k['riderId'] != rider_id:
         raise ValueError('that kit is not available')
@@ -342,6 +350,8 @@ def assign(db, rider_id, kit_id, sports_, date_from=None, date_to=None, only_una
     ids = [r['id'] for r in rows if r['kitId'] != kit_id and not (only_unassigned and r['kitId'] is not None)]
     if ids and not dry_run:
         set_activities_kit(db, ids, kit_id)
+    if not dry_run:                                         # those on it already too: now by choice
+        db.executemany('UPDATE Activity SET kitAuto=? WHERE id=?', [[BY_HAND, i] for i in ids + [r['id'] for r in rows if r['kitId'] == kit_id]])
     return {'matched': len(rows), 'changed': len(ids)}
 
 

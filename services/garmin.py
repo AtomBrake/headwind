@@ -779,9 +779,10 @@ def save_laps(db, act_id, laps):
         db.execute('UPDATE Activity SET laps=? WHERE id=? AND laps IS NULL', [laps, act_id])
 
 
-def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed, max_speed, source='garmin', zone=None):
+def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed, max_speed, source='garmin', zone=None, garmin_gear=None):
     """Store a Garmin activity that is not a ride (a workout), keeping the watch's calories (the walking/running estimate would be wrong for a swim).
-    `source` 'manual' for one typed into Garmin Connect; `zone` the IANA name its local time is in. Does not commit."""
+    `source` 'manual' for one typed into Garmin Connect; `zone` the IANA name its local time is in; `garmin_gear` what
+    services/garmin_gear.Lookup.ask found. Does not commit."""
     from services.calorie_adjust import pair as _kcal_pair
     from services import workouts
     cal_raw, cal_adj = _kcal_pair(parsed.get('calories'))
@@ -804,7 +805,9 @@ def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed
     if dup:
         import logging
         logging.getLogger(__name__).warning('Garmin activity %s matched an existing recording; kept the better one', wid)
-    gear.on_ride_added(db, (dup or {}).get('kept', wid))  # the rider's default shoes (or other kit) for the sport
+    from services.garmin_gear import arrived
+    stamp = arrived(db, wid, rider_id, garmin_gear)       # the shoes Garmin says, when that's on
+    gear.on_ride_added(db, (dup or {}).get('kept', wid), stamp=stamp)     # else the rider's default shoes (or other kit) for the sport
     from services import sanity
     sanity.flag(db, (dup or {}).get('kept', wid))        # a run's 9 s moving time over 12 km, a strap's 21 bpm
     from services import segment_race
@@ -924,11 +927,11 @@ def garmin_twin(db, a, rider_id):
     return any(str(t['id']).startswith('garmin_') for t in duplicates.find_duplicates(db, probe, fragments=False))
 
 
-def save_activity(db, api, a, rider_id):
+def save_activity(db, api, a, rider_id, look=None):
     """Fetch an activity from Garmin's list and save it: a ride with its weather, anything else as a workout, then what follows any import (the
     better of two recordings kept, default gear, Garmin's summary remembered for services/garmin_changes). Returns None, or (kind, error) when it
     couldn't be read or saved, for services/garmin_failures. Commits what's waiting before the download, and asks for the weather before it
-    writes, so no write is held open across either; does not commit its own."""
+    writes, so no write is held open across either; does not commit its own. `look` (services/garmin_gear.Lookup) asks for its gear, likewise."""
     from services import duplicates, garmin_changes, garmin_failures
     from services.parser import _map_sport
     from services.sports import is_ride
@@ -943,6 +946,7 @@ def save_activity(db, api, a, rider_id):
     parsed, fail = read_recording(api, a)
     if not parsed:
         return fail
+    garmin_gear = look.ask(activity_id) if look else None
 
     # Prefer API summary for name and sport; FIT has accurate streams
     sport_type  = garmin_sport(type_key) if type_key else _map_sport(parsed.get('sportType') or 'Ride')
@@ -981,7 +985,7 @@ def save_activity(db, api, a, rider_id):
     if not is_ride(sport_type):                             # a run, walk, swim, ...: a workout, not a ride
         try:
             _save_workout(db, db_id, rider_id, sport_type, a.get('activityName') or parsed.get('name'), start_utc, start_local, parsed, max_speed,
-                          'manual' if manual else 'garmin', zone)
+                          'manual' if manual else 'garmin', zone, garmin_gear)
         except Exception as e:
             return 'insert', f'{sport_type}: {e}'
         garmin_failures.clear(db, activity_id)
@@ -1051,7 +1055,9 @@ def save_activity(db, api, a, rider_id):
         if dup:
             log.warning('Garmin activity %s matched an existing recording; kept the better one', activity_id)
         from services import gear
-        gear.on_ride_added(db, (dup or {}).get('kept', db_id))
+        from services.garmin_gear import arrived
+        stamp = arrived(db, db_id, rider_id, garmin_gear)       # the bike Garmin says, when that's on; else the default
+        gear.on_ride_added(db, (dup or {}).get('kept', db_id), stamp=stamp)
         from services.ingest import after_ride_added
         after_ride_added(db, (dup or {}).get('kept', db_id))
     except Exception as e:
@@ -1092,7 +1098,8 @@ def sync_garmin_activities(rider_id, api=None):
 
     s = db.execute('SELECT garminActivitySyncDate FROM Settings WHERE id=1').fetchone()
     since = s['garminActivitySyncDate'] if s and s['garminActivitySyncDate'] else None
-    from services import garmin_changes, garmin_failures
+    from services import duplicates, garmin_changes, garmin_failures, garmin_gear
+    look = garmin_gear.Lookup(db, api, rider_id)
     since = garmin_failures.rewind(db, since)        # back to an activity given up on that a newer Headwind may read
 
     yield {'msg': 'Connected to Garmin Connect' + (f' — fetching activities since {since}' if since else ' — full history sync')}
@@ -1133,6 +1140,9 @@ def sync_garmin_activities(rider_id, api=None):
         if not activities:
             break
 
+        if garmin_gear.on(db, rider_id):
+            here = lambda i: duplicates.exists_anywhere(db, i) or duplicates.is_deleted(db, i)
+            look.expect(sum(not here(f"garmin_{a.get('activityId', '')}") for a in activities))
         for a in activities:
             activity_id  = str(a.get('activityId', ''))
             start_date   = (a.get('startTimeLocal') or '')[:10]
@@ -1150,7 +1160,6 @@ def sync_garmin_activities(rider_id, api=None):
 
             db_id = f'garmin_{activity_id}'
             # Check if Garmin ID already exists
-            from services import duplicates
             if duplicates.exists_anywhere(db, db_id) or duplicates.is_deleted(db, db_id):      # live (any sport), parked, discarded or deleted by the user: never bring it back
                 garmin_changes.remember(db, a, replace=False)      # imported before Garmin's summary was kept: this is its baseline
                 skipped += 1
@@ -1175,7 +1184,7 @@ def sync_garmin_activities(rider_id, api=None):
                     first_failed = start_date
                 continue
 
-            fail = save_activity(db, api, a, rider_id)
+            fail = save_activity(db, api, a, rider_id, look)
             if fail:
                 failed(activity_id, *fail, start_date, a.get('activityName'))
                 continue

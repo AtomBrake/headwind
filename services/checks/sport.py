@@ -507,9 +507,9 @@ def _undo(db, act_id, ch):
     try:
         if is_ride(sport) and 'bikeId' in before and now.get('bikeId') != before['bikeId'] and \
                 (before['bikeId'] is None or gear.get_bike(db, before['bikeId'])):
-            gear.set_ride_bike(db, act_id, before['bikeId'])
+            gear.set_ride_bike(db, act_id, before['bikeId'], by_hand=False)
         elif not is_ride(sport) and 'kitId' in before and now.get('kitId') != before['kitId']:
-            kit.set_activity_kit(db, act_id, before['kitId'])
+            kit.set_activity_kit(db, act_id, before['kitId'], by_hand=False)
     except ValueError:                                 # gear deleted since, or another athlete's: the sport's default stays
         pass
     put = {c: before[c] for c in ('calories', 'caloriesRaw', 'name') if c in before and now.get(c) != before[c]}

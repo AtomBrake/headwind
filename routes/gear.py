@@ -161,12 +161,14 @@ def index():
     bikes = [_item(db, 'bike', b, gear.bike_stats(db, b['id'])) for b in gear.list_bikes(db, rid, include_archived=request.args.get('archived') == '1')]
     from services import strava_gear
     strava = {'pending': strava_gear.pending(db, rid), 'any': bool(query_db('SELECT 1 FROM StravaBike WHERE riderId=?', [rid], one=True))}
+    from services import garmin_gear
+    garmin = {'on': garmin_gear.on(db, rid), 'pending': garmin_gear.pending(db, rid)}
     used = kit.all_stats(db, rid)
     items = [_item(db, 'kit', k, used.get(k['id'], {})) for k in kit.list_kit(db, rid, include_retired=request.args.get('retired') == '1')]
     from services import features
     upkeep = features.on('maintenance')               # off: no "Needs attention" list
     return render_template('gear.html', bikes=bikes, kit_items=items, no_gear=_no_gear(db, rid), kit_due=kit.due_items(db, rid) if upkeep else [], show_retired=request.args.get('retired') == '1',
-                           has_retired=bool(query_db('SELECT 1 FROM Kit WHERE riderId=? AND retiredOn IS NOT NULL', [rid], one=True)), strava=strava, due=gear.due_items(db, rid) if upkeep else [], span=gear.ride_span(db, rid), rid=rid,
+                           has_retired=bool(query_db('SELECT 1 FROM Kit WHERE riderId=? AND retiredOn IS NOT NULL', [rid], one=True)), strava=strava, garmin=garmin, due=gear.due_items(db, rid) if upkeep else [], span=gear.ride_span(db, rid), rid=rid,
                            error=request.args.get('error'), units=units,
                            show_archived=request.args.get('archived') == '1', has_archived=bool(query_db('SELECT 1 FROM Bike WHERE riderId=? AND archived=1', [rid], one=True)),
                            defaults=_defaults_card(db, rid), done=request.args.get('done'), merged=_merged(db, rid))
@@ -382,6 +384,65 @@ def strava_save():
     n, m = len(res['created']), res['moved']
     done = (f"Added {n} bike{'s' if n != 1 else ''}; " if n else '') + (f"{m:,} rides put on their Strava bikes." if m != 1 else "1 ride put on its Strava bike.")
     return redirect(url_for('gear.strava_page', done=done))
+
+
+@bp.route('/garmin')
+def garmin_page():
+    """Match the gear Garmin Connect has to the athlete's (services/garmin_gear.py)."""
+    from services import garmin, garmin_gear, jobs, tasks
+    db = get_db()
+    rid = _rider_id()
+    on = garmin_gear.on(db, rid)
+    rows, strava = garmin_gear.overview(db, rid) if on else ([], 0)
+    s = query_db('SELECT garminEmail, garminPassword, garminGearPast, garminGearReadAt FROM Settings WHERE id=1', one=True)
+    return render_template('gear_garmin.html', on=on, rows=rows, strava=strava, bikes=gear.list_bikes(db, rid, include_archived=True),
+                           items=kit.list_kit(db, rid, include_retired=True), bike_kinds=gear.BIKE_KINDS, kit_kinds=kit.KINDS,
+                           elsewhere=sum(r['elsewhere'] for r in rows), signed_in=garmin.connected(s), past=bool(s and s['garminGearPast']),
+                           unfinished=bool(s and s['garminGearReadAt']), running=bool(jobs.active(db, garmin_gear.JOB)), last=tasks.last(db, garmin_gear.TASK),
+                           error=request.args.get('error'), done=request.args.get('done'))
+
+
+@bp.route('/garmin', methods=['POST'])
+def garmin_save():
+    from services import garmin_gear
+    db = get_db()
+    f = request.form
+    rid = _rider_id()
+    if not garmin_gear.on(db, rid):
+        return _flash_redirect(url_for('gear.garmin_page'), 'Gear from Garmin Connect is turned off')
+    choices = {u: {'match': f.get(f'match_{i}'), 'was': f.get(f'was_{i}'), 'kind': f.get(f'kind_{i}'), 'retired': bool(f.get(f'retired_{i}'))}
+               for i, u in enumerate(f.getlist('uuid'))}
+    try:
+        res = garmin_gear.save(db, rid, choices, replace=bool(f.get('replace')))
+        db.commit()
+    except ValueError as e:
+        db.rollback()
+        return _flash_redirect(url_for('gear.garmin_page'), e)
+    try:
+        from services.mqtt import push_later
+        push_later()
+    except Exception:
+        log.warning('Home Assistant update after matching Garmin gear failed', exc_info=True)
+    n, m = len(res['created']), res['moved']
+    done = 'Saved. ' + (f"Added {n} new: {', '.join(res['created'])}. " if n else '') + f"{m:,} activit{'y' if m == 1 else 'ies'} changed gear."
+    return redirect(url_for('gear.garmin_page', done=done))
+
+
+@bp.route('/garmin/past', methods=['POST'])
+def garmin_past():
+    """Check past activities: read every piece of Garmin gear's whole list, in the worker."""
+    from services import garmin, garmin_gear, jobs
+    db = get_db()
+    rid = _rider_id()
+    back = url_for('gear.garmin_page')
+    if not garmin_gear.on(db, rid):
+        return _flash_redirect(back, 'Gear from Garmin Connect is turned off')
+    if not garmin.connected(query_db('SELECT garminEmail, garminPassword FROM Settings WHERE id=1', one=True)):
+        return _flash_redirect(back, 'Sign in to Garmin Connect in Settings first')
+    garmin_gear.start_past(db)
+    db.commit()
+    jobs.enqueue(db, garmin_gear.JOB, {'rider': rid})
+    return redirect(back)
 
 
 def _merged(db, rid):

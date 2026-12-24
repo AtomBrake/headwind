@@ -252,6 +252,7 @@ ENDPOINTS = {
     'api_v1.health_days': ('steps', 'weight', 'recovery', 'nutrition'), 'api_v1.health_summary': ('steps', 'weight', 'recovery', 'nutrition'),
     'api_v1.friend_token': 'friends', 'api_v1.friend_probe': 'friends', 'api_v1.friend_add': 'friends', 'api_v1.friend_list': 'friends',
     'api_v1.set_bike': 'gear', 'api_v1.set_kit': 'gear',
+    'garmin.gear_switch': 'gear',
     'api_v1.goals_list': ('goals', 'challenges'),        # either half is null with its own switch off
     'api_v1.weight': 'weight',
     'api_v1.segment_detail': 'segments',

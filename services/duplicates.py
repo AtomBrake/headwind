@@ -599,6 +599,10 @@ def park(db, loser_id, primary_id, reason):
         for col in ('notes', 'description') + (('bikeId',) if is_ride(winner['sportType']) else ('kitId',)):      # a ride has a bike, the rest kit
             if col in row.keys() and col in winner.keys() and row[col] and not winner[col]:
                 db.execute(f'UPDATE Activity SET {col}=? WHERE id=?', [row[col], primary_id])
+                from services.gear import BY_HAND
+                auto = col[:-2] + 'Auto'
+                if col in ('bikeId', 'kitId') and _get(row, auto) == BY_HAND:
+                    db.execute(f'UPDATE Activity SET {auto}=? WHERE id=?', [BY_HAND, primary_id])
         if 'commute' in row.keys() and row['commute'] is not None and winner['commute'] is None:
             db.execute('UPDATE Activity SET commute=? WHERE id=?', [row['commute'], primary_id])
             from services import gear

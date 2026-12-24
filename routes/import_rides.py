@@ -594,8 +594,8 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
         if client_id:
             db.execute('UPDATE Activity SET clientId=? WHERE id=?', [client_id, act['id']])
         if bike_id:                                     # before the segment scan, so an e-bike's efforts race for e-bike PRs from the start
-            db.execute('UPDATE Activity SET bikeId=? WHERE id=?', [bike_id, act['id']])
             from services import gear as _gear
+            db.execute('UPDATE Activity SET bikeId=?, bikeAuto=? WHERE id=?', [bike_id, _gear.BY_HAND, act['id']])
             _gear.ebike_sport(db, [act['id']])          # a ride on an e-bike is an e-bike ride
         from services.best_efforts import save_best_efforts
         save_best_efforts(db, act.get('id'), act.get('startDateLocal'), act.get('streams'))
