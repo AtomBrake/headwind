@@ -67,9 +67,11 @@
 </div>
 
 <div class="card" id="ha-entities">
-  <div class="card-title">Readings in</div>
+  <div class="card-title">Health readings from Home Assistant</div>
+  <p class="hint mb-3">Choose which Home Assistant entities Headwind reads, and what each one is: weight, body fat and other
+    smart scale figures, resting heart rate or steps.</p>
   <div id="haMaps"></div>
-  <button class="btn btn-secondary" id="haLoad" style="width:100%;">+ Add an entity from Home Assistant</button>
+  <button class="btn btn-secondary" id="haLoad" style="width:100%;">+ Add a health entity</button>
   <div id="haPicker" class="ha-overlay">
     <div class="ha-overlay-head">
       <h3>Add a health entity</h3>
@@ -83,7 +85,7 @@
     <label>Check for new readings every (minutes)</label>
     <input type="number" id="haMinutes" min="5" max="1440" value="{{ minutes }}" inputmode="numeric" data-change="autoSave()">
   </div>
-  <div class="ha-status">Weight goes into your weight graph. The scale is the source of truth: it replaces a hand-typed weigh-in for the same day, and the last reading each day wins.</div>
+  <div class="ha-status">Weight goes into your weight graph. Your scale is the source of truth: it replaces a hand-typed weigh-in for the same day, and the last reading each day wins.</div>
 </div>
 
 <div class="card" id="ha-weather">
