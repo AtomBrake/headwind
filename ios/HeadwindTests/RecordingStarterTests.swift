@@ -67,10 +67,11 @@ struct RecordingStarterTests {
     @Test func anUnpairedPhoneAndASwimAreRefusedWithAReason() throws {
         let unpaired = try make(paired: false)
         #expect(throws: AppError.self) { try unpaired.starter.start(.yoga) }
-        #expect(unpaired.starter.problem != nil && !unpaired.recorder.isRecording)
+        #expect(!unpaired.recorder.isRecording)
+        #expect(unpaired.starter.problem == nil)            // nothing left to pop up once it's paired
         let p = try make()
         #expect(throws: AppError.self) { try p.starter.start(.poolSwim) }
-        #expect(!p.recorder.isRecording)
+        #expect(p.starter.problem != nil && !p.recorder.isRecording)
         _ = try p.starter.start(.yoga)
         #expect(p.starter.problem == nil)
         p.recorder.discard()

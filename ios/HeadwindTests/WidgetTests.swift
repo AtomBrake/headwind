@@ -103,7 +103,7 @@ struct WidgetLoaderTests {
         #expect(week.title == "Past 7 days")
         #expect(week.groups.map(\.key) == ["ride", "swim"])          // nothing done, no row
         #expect(week.movingS == 12600 && week.count == 3)
-        #expect(week.groups.map { $0.amount(Units(system: units)) } == ["49.7 mi", Units(metric: false).distance(metres: 1500, sport: .poolSwim)])
+        #expect(week.groups.map { $0.amount(Units(system: units)) } == ["49.7 mi", Units(system: "imperial").distance(metres: 1500, sport: .poolSwim)])
         #expect(week.groups[0].amount(Units(system: "metric")) == "80.0 km")
     }
 
@@ -116,13 +116,16 @@ struct WidgetLoaderTests {
     }
 
     @Test func readsTheAppsOwnFixtures() throws {
-        for (name, check) in [("today", { (d: Data) in _ = try JSONDecoder.headwind.decode(WidgetReply.Today.self, from: d).figures }),
-                              ("overview", { d in #expect(try JSONDecoder.headwind.decode(WidgetReply.Overview.self, from: d).figures.groups.count == 2) })] {
-            let url = try #require(Bundle(for: BundleToken.self).url(forResource: name, withExtension: "json"))
-            try check(Data(contentsOf: url))
+        func fixture(_ name: String) throws -> Data {
+            try Data(contentsOf: #require(Bundle(for: BundleToken.self).url(forResource: name, withExtension: "json")))
         }
-        let data = try Data(contentsOf: #require(Bundle(for: BundleToken.self).url(forResource: "today", withExtension: "json")))
-        #expect(try JSONDecoder.headwind.decode(WidgetReply.Today.self, from: data).figures == JSONDecoder.headwind.decode(Today.self, from: data).figures)
+        let decoder = JSONDecoder.headwind
+        let food = try decoder.decode(WidgetReply.Today.self, from: fixture("today")).figures
+        let app = try decoder.decode(Today.self, from: fixture("today")).figures
+        #expect(food == app)
+        let week = try decoder.decode(WidgetReply.Overview.self, from: fixture("overview")).figures
+        #expect(week.groups.map(\.key) == ["ride", "foot"])
+        #expect(week.title == "This week")                  // from a server that doesn't say what its week is
     }
 
     @Test func asksAgainInHalfAnHourSoonerAfterAMissAndAtMidnight() {
