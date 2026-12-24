@@ -87,6 +87,13 @@
                             DELETE /api/v1/live/share {recording} stops it (services/live_share.py). A new link is emailed to the
                             rider's contacts: GET /api/v1/live/share?recording= says to whom and how it went
   GET  /api/v1/contacts    the people live links are emailed to (services/contacts.py); POST adds one, PATCH/DELETE /api/v1/contacts/<id>
+  GET  /api/v1/notices     what's waiting for the athlete and what has happened (services/notices.for_phone), as the web dashboard's list and its
+                            News page: {count: how many aren't put away, notices: [{key ('check:uplift', 'gear', 'update', ...), level ('broken',
+                            'person', 'news', 'todo' or 'info'), text, hint, count, hidden: put away, action: {url: a path here, or a whole
+                            address with external true, label, external}, away: {label: 'Not now' or 'Dismiss', mark}}], most urgent first,
+                            news: [{id, kind ('goal', 'challenge' or 'race'), title, body, at (UTC), seen}], 90 days, newest first} (api 16)
+  POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
+  POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode> ...) accept the same token.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
@@ -131,7 +138,8 @@ def ping():
     # for the answers whose input has no default ({type: 'datetime', ...}). 14: findings of kind 'sport' and 'merged_gear', and a sport
     # changed with POST /activities/<id>/sport is kept in the activity's history and settles its 'sport' finding.
     # 15: POST /activities/known takes no_track, and an upload with a track adds it to the activity its client_id was stored as without one.
-    return jsonify({'ok': True, 'api': 15,
+    # 16: GET /notices, POST /notices/away and POST /news/<id>/open.
+    return jsonify({'ok': True, 'api': 16,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -308,6 +316,37 @@ def goals_list():
         'goals': [_goal_json(g, history=True) for g in _goals_of(rider['id'])] if features.on('goals') else None,
         'challenges': [_challenge_json(c, standings=True) for c in _challenges_of(rider['id'])] if features.on('challenges') else None,
     })
+
+
+@bp.route('/notices')
+def notices_list():
+    """What's waiting and the news, in the web's words and order (services/notices.for_phone)."""
+    from services import notices
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    return jsonify(notices.for_phone(get_db(), rider['id']))
+
+
+@bp.route('/notices/away', methods=['POST'])
+def notice_away():
+    """Not now or Dismiss, with the key and mark the list gave; replies with the list as it is after."""
+    from services import notices
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        notices.put_away_from_phone(get_db(), str(body.get('key') or ''), str(body.get('mark') or ''))
+    except ValueError:
+        return jsonify({'error': 'key and mark are what GET /api/v1/notices gave'}), 400
+    return notices_list()
+
+
+@bp.route('/news/<int:nid>/open', methods=['POST'])
+def news_open(nid):
+    """An item opened: seen, as by its link on the web (routes/news.open_item)."""
+    from services import news
+    page = news.open_item(get_db(), nid)
+    return jsonify({'url': page}) if page else (jsonify({'error': 'no such news'}), 404)
 
 
 def _labelled(w):

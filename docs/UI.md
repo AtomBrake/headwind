@@ -191,6 +191,7 @@ What is waiting for the athlete is a notice (`services/notices.py`), never a car
 - **It may not cost a page anything.** What a source reads is a `SELECT` of one value in its `sql`, which joins the frame's one statement (`services/page_facts.py`; `tests/test_request_cost.py`). It never calls `checks.refresh`, and anything slow is worked out elsewhere and kept.
 - **Not now** hides it until more are waiting than when it was pressed, or for a day when it's `broken`. A source with another rule (the update, by version) gives its own form as `put_away`.
 - **A page sized from `100vh`** takes `var(--notices-h)` off as well: `height: calc(100vh - 130px - var(--notices-h))`. It's `0px` with no bar.
+- **The phone apps** draw the same list from `GET /api/v1/notices` (`notices.for_phone`), so a new source shows there with no work in the apps: its action opens the web page. For one of the app's own screens, add the key to `NoticeDestination` in both (`NoticeStore.swift`, `Notices.kt`). A source with its own `put_away` also needs a line in `notices.PUT_AWAY`.
 - Messages after an action ("Saved") stay `.flash-auto` and fade, and work under way stays in the title bar's pills.
 
 ## What a check found
