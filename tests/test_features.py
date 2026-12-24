@@ -75,6 +75,7 @@ def is_on(app, name, rider_id=1):
 
 # ── The table of endpoints ──────────────────────────────────────────────
 
+@pytest.mark.guard
 def test_every_endpoint_and_blueprint_named_is_real(app):
     endpoints = {r.endpoint for r in app.url_map.iter_rules()}
     blueprints = set(app.blueprints)

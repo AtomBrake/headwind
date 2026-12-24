@@ -35,6 +35,44 @@ def test_waits_for_the_turn(tmp_path):
     assert seen == [False] and done.exists()
 
 
+def tickets():
+    return sorted(n for n in os.listdir(turns.LOCK + '.queue') if n.isdigit())
+
+
+def test_turns_go_in_the_order_they_were_asked_for(monkeypatch):
+    held, order, threads = turns.take_turn('first'), [], []
+    pause = time.sleep
+    monkeypatch.setattr(turns.time, 'sleep', lambda s: pause(0.01 if threading.current_thread().name == 'late' else 0.2))
+
+    def wait(n):
+        turn = turns.take_turn(n)
+        order.append(n)
+        turn.close()
+    for n in range(4):                      # the last to ask looks far more often than those in front of it
+        threads.append(threading.Thread(target=wait, args=(n,), name='late' if n == 3 else 'early'))
+        threads[-1].start()
+        while len(tickets()) <= n:
+            pause(0.01)
+    held.close()
+    for t in threads:
+        t.join(20)
+    assert order == [0, 1, 2, 3] and tickets() == []
+
+
+def test_a_waiter_that_was_killed_holds_nobody_up():
+    held = turns.take_turn('first')
+    code = f'from scripts import one_at_a_time as t; t.LOCK = {turns.LOCK!r}; t.take_turn("killed")'
+    p = subprocess.Popen([sys.executable, '-c', code], cwd=ROOT, stderr=subprocess.PIPE)
+    assert b'Waiting' in p.stderr.readline() and len(tickets()) == 1
+    p.kill()
+    p.wait(20)
+    p.stderr.close()
+    held.close()
+    assert len(tickets()) == 1              # it couldn't clear up after itself
+    turns.take_turn('next').close()
+    assert tickets() == []
+
+
 def test_no_queue_does_not_wait(monkeypatch):
     held = turns.take_turn('first')
     monkeypatch.setenv(turns.NO_QUEUE, '1')

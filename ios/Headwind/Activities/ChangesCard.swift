@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// An activity's history (api 16's `changes`), as the web page's Changes card: what the checks changed and what you answered, newest first, with
+/// An activity's history (api 17's `changes`), as the web page's Changes card: what the checks changed and what you answered, newest first, with
 /// the figures before and after, and Undo on each that can be undone (POST .../changes/<id>/undo). The words come from the server.
 struct ChangesCard: View {
     var changes: [ActivityChange]

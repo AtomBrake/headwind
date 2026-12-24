@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.Feature
+import io.github.atombrake.headwind.core.NoticeStore
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Today
 import io.github.atombrake.headwind.core.Units
@@ -50,7 +55,7 @@ internal fun todaySections(today: Today, nutrition: Boolean, steps: Boolean, wei
     }
 
 @Composable
-fun TodayScreen(onWeight: () -> Unit) {
+fun TodayScreen(notices: NoticeStore, onWeight: () -> Unit, onNotices: () -> Unit) {
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
     var today by remember { mutableStateOf<Today?>(null) }
@@ -59,6 +64,7 @@ fun TodayScreen(onWeight: () -> Unit) {
 
     suspend fun load() {
         loading = true
+        scope.launch { notices.load() }
         try {
             today = session.load("today")
             error = null
@@ -71,7 +77,11 @@ fun TodayScreen(onWeight: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) { load() }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(today?.let { todayTitle(it.date) } ?: "Today") })
+        TopAppBar(title = { Text(today?.let { todayTitle(it.date) } ?: "Today") }, actions = {
+            if (notices.list != null) IconButton(onClick = onNotices, Modifier.testTag("notices")) {
+                Icon(Icons.Filled.Notifications, contentDescription = "Notices")
+            }
+        })
         when {
             today == null && loading -> CenterMessage { CircularProgressIndicator() }
             today == null && error != null -> CenterMessage {
@@ -92,6 +102,7 @@ fun TodayScreen(onWeight: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     error?.let { Text("Couldn't refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
+                    notices.list?.let { NoticesCard(it, onNotices) }
                     if (visible.isEmpty()) EmptyPanel("Nothing today yet", "Your activities, goals and weight show here as they come in.")
                     if (TodaySection.Nutrition in visible) NutritionCards(data)
                     if (TodaySection.Water in visible) {

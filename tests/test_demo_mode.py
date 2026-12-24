@@ -291,6 +291,7 @@ def demo_app(tmp_path, monkeypatch):
     return _make_app(tmp_path, monkeypatch, True)
 
 
+@pytest.mark.guard
 def test_every_endpoint_has_a_demo_decision(demo_app):
     """A new page or API is shut in the demo until it's on one of the lists: this says which ones need a look, so the demo doesn't just show 'switched off'.
     Endpoints that only take writes are refused unless allowed, which is what they should be, so only those that answer GET need a decision."""

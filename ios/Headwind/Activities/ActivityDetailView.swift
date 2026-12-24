@@ -73,7 +73,7 @@ struct ActivityDetailView: View {
                         }
                         if let changes = d.changes {                    // the history, with Undo, under the charts it changed
                             if !changes.isEmpty { ChangesCard(changes: changes, path: path) { await answered($0) } }
-                        } else {                                        // a server before api 16: the answered findings, to undo
+                        } else {                                        // a server before api 17: the answered findings, to undo
                             ForEach((d.findings ?? []).filter { !$0.waiting }) { finding in
                                 FindingCard(finding: finding, path: path, units: session.units, picked: $picked) { await answered($0) }
                             }

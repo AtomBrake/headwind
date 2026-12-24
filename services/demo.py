@@ -80,7 +80,7 @@ SAFE_READS = {
     'activities.bulk_options', 'activities.detail', 'activities.export_gpx', 'activities.export_tcx', 'activities.photo', 'activities.view_duplicate', 'activities.compare_together', 'activities.crop_page',
     'ai_page.count', 'ai_page.index',
     'api_v1.activity_detail', 'api_v1.activity_list', 'api_v1.activity_together', 'api_v1.health_summary', 'api_v1.live', 'api_v1.overview', 'api_v1.perform',
-    'api_v1.goals_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
+    'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
     'api_v1.findings_list',                         # the To check list: the demo's own activities, as the filtered list shows them

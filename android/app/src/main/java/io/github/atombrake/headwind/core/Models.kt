@@ -219,7 +219,7 @@ data class ActivityDetail(
     val segmentRate: String? = null,
     /** What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, null from an older server. */
     val findings: List<Finding>? = null,
-    /** Its history, newest first (api 16): what the checks changed and what you answered; null from an older server. */
+    /** Its history, newest first (api 17): what the checks changed and what you answered; null from an older server. */
     val changes: List<ActivityChange>? = null,
     /** Who it was done with, longest together first (api 10), found from the tracks on the server. Null from an older server. */
     val with: List<DoneWith>? = null,
@@ -254,7 +254,7 @@ data class ActivityDetail(
  * Something checked on an activity, with the answers it allows (api 9): GET /api/v1/activities/<id>'s findings, answered at
  * POST /api/v1/activities/<id>/findings/<kind>/<answer>. Every kind has the same title, text and answers, so the card shows one it doesn't
  * know; a kind it knows adds its own part: climb (services/elevation.finding, the climb checked against the map's) and uplift
- * (services/checks/uplift.finding, the climbs a lift or van may have done). show is where it is, to pick out on the map and the charts (api 16).
+ * (services/checks/uplift.finding, the climbs a lift or van may have done). show is where it is, to pick out on the map and the charts (api 17).
  * As Finding in ios/Headwind/Core/Models.swift.
  */
 @Serializable
@@ -304,7 +304,7 @@ data class Finding(
 @Serializable
 data class FindingReply(val id: String, val elevM: Double? = null, val findings: List<Finding> = emptyList())
 
-/** One line of an activity's history (api 16, services/phone_checks.changes), in words ready to show. */
+/** One line of an activity's history (api 17, services/phone_checks.changes), in words ready to show. */
 @Serializable
 data class ActivityChange(
     val id: Int, val kind: String, val what: String, val figures: List<Figure> = emptyList(), val note: String = "",
@@ -313,7 +313,7 @@ data class ActivityChange(
     @Serializable data class Figure(val column: String, val label: String, val before: String, val after: String)
 }
 
-/** GET /api/v1/findings (api 16): the activities with something to check, newest first, a page at a time; counts is what waits, by kind. */
+/** GET /api/v1/findings (api 17): the activities with something to check, newest first, a page at a time; counts is what waits, by kind. */
 @Serializable
 data class ToCheckPage(val total: Int = 0, val counts: List<Count> = emptyList(), val items: List<Item> = emptyList()) {
     @Serializable data class Count(val kind: String, val n: Int, val text: String)
