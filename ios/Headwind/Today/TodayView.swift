@@ -2,9 +2,13 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(Session.self) private var session
+    @Environment(NoticeStore.self) private var notices
     @Environment(\.scenePhase) private var scenePhase
     @State private var today: Today?
     @State private var error: AppError?
+    @State private var showNotices = false
+    /// The card to scroll to, for a piece of news about it.
+    @State private var position: String?
 
     var body: some View {
         NavigationStack {
@@ -15,6 +19,9 @@ struct TodayView: View {
                     let food = session.isOn(.nutrition)
                     let steps = today.steps.flatMap { session.isOn(.steps) ? $0 : nil }
                     CardColumns {
+                        if let list = notices.list {
+                            NoticesCard(list: list) { showNotices = true }
+                        }
                         if food {
                             CaloriesCard(today: today)
                             MacrosCard(today: today)
@@ -35,7 +42,7 @@ struct TodayView: View {
                             }
                         }
                         if let goals = today.activityGoals, !goals.isEmpty {
-                            GoalsCard(goals: goals)
+                            GoalsCard(goals: goals).id("goals")
                         }
                         if let challenges = today.challenges, !challenges.isEmpty {
                             ChallengesCard(challenges: challenges)
@@ -62,6 +69,7 @@ struct TodayView: View {
                                                description: Text("Your activities, goals and weight show here as they come in."))
                     }
                 }
+                .scrollPosition(id: $position, anchor: .top)
                 .background(Color(.systemGroupedBackground))
                 .refreshable {
                     await session.refreshInfo()
@@ -69,6 +77,18 @@ struct TodayView: View {
                 }
             }
             .navigationTitle(title)
+            .toolbar {
+                if notices.list != nil {
+                    Button("Notices", systemImage: notices.count > 0 ? "bell.badge" : "bell") { showNotices = true }
+                        .accessibilityIdentifier("notices")
+                }
+            }
+            .navigationDestination(isPresented: $showNotices) {
+                NoticesView(showGoals: (today?.activityGoals ?? []).isEmpty ? nil : {
+                    showNotices = false
+                    withAnimation { position = "goals" }
+                })
+            }
         }
         .task { await load() }
         .onChange(of: scenePhase) { _, phase in
@@ -98,6 +118,7 @@ struct TodayView: View {
     }
 
     private func load() async {
+        Task { await notices.load(using: session) }
         do throws(AppError) {
             today = try await session.load("today")
             error = nil

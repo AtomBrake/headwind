@@ -18,6 +18,7 @@ struct HeadwindApp: App {
     @State private var routes: RouteStore
     @State private var guide: RouteGuide
     @State private var recordRouter = Router()
+    @State private var notices = NoticeStore()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -77,9 +78,14 @@ struct HeadwindApp: App {
                 .environment(routes)
                 .environment(guide)
                 .environment(recordRouter)
+                .environment(notices)
                 .onOpenURL { session.handle(url: $0) }
                 .onChange(of: session.info, initial: true) { syncWatch() }
-                .onChange(of: session.pairing) { syncWatch() }
+                .onChange(of: session.pairing) {
+                    syncWatch()
+                    notices.forget()
+                    if session.pairing != nil { Task { await notices.load(using: session) } }
+                }
                 .onChange(of: liveShare.shareByDefault) { syncWatch() }
                 // The route chosen here goes to the Watch with the sport, to follow from there (WatchBridge.sendRoute)
                 .onChange(of: routes.chosen, initial: true) { sendRoute() }
@@ -239,12 +245,14 @@ struct RootView: View {
 /// TabView itself never changes.
 struct MainTabs: View {
     @Environment(Session.self) private var session
+    @Environment(NoticeStore.self) private var notices
 
     var body: some View {
         Group {
             if #available(iOS 18.0, *) {
                 TabView {
                     Tab("Today", systemImage: todayIcon) { TodayView() }
+                        .badge(notices.count)
                     Tab("Record", systemImage: "record.circle") { RecordView() }
                     Tab("Activities", systemImage: "list.bullet.rectangle") { ActivitiesView() }
                     Tab("Overview", systemImage: "chart.bar") { OverviewView() }
@@ -255,6 +263,7 @@ struct MainTabs: View {
                 TabView {
                     TodayView()
                         .tabItem { Label("Today", systemImage: todayIcon) }
+                        .badge(notices.count)
                     RecordView()
                         .tabItem { Label("Record", systemImage: "record.circle") }
                     ActivitiesView()
