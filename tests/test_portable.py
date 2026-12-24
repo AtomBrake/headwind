@@ -2,6 +2,9 @@
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.guard
 ROOT = Path(__file__).resolve().parent.parent
 BAD = re.compile(r"%-[dmHIMSjyYe]")           # glibc-only "no padding" flags: ValueError ('Invalid format string') on Windows
 
