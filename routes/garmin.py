@@ -73,13 +73,13 @@ def connect_mfa():
 
 
 def _signed_in_as(email):
-    """After Garmin accepted a sign-in (its tokens are saved): remember the account, and drop an older install's saved password and any
-    "sign in again" flag."""
+    """After Garmin accepted a sign-in (its tokens are saved): remember the account, and drop an older install's saved password, any
+    "sign in again" flag and the count of syncs that failed with the old sign-in."""
     db = get_db()
     prev = db.execute('SELECT garminEmail FROM Settings WHERE id=1').fetchone()
     db.execute('''
         INSERT INTO Settings (id, garminEmail) VALUES (1, ?)
-        ON CONFLICT(id) DO UPDATE SET garminEmail=excluded.garminEmail, garminPassword=NULL, garminSignInNeeded=NULL
+        ON CONFLICT(id) DO UPDATE SET garminEmail=excluded.garminEmail, garminPassword=NULL, garminSignInNeeded=NULL, garminFailCount=0, garminLastError=NULL
     ''', [vault.seal(email)])
     if prev and prev['garminEmail'] and prev['garminEmail'].lower() != email.lower():
         # a different account has its own history: ask the first-run question again
