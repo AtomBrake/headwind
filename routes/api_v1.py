@@ -7,7 +7,8 @@
                             and ai: whether an AI provider is set up, for estimating a meal (api 22)
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
                             ones under way, and invitations), short (_goal_json, _challenge_json); with Nutrition on, meals ([{key,
-                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 19)
+                            label}], the diary's, in its order) and last_water, the entry Undo takes away ({id, ml}, or null) (api 19),
+                            and drinks, Drink's presets ([{name, ml, abv}]), with kcal_per_unit. ?date=YYYY-MM-DD: another day's food diary (api 24)
   GET  /api/v1/goals       the rider's goals, each with its history, and every challenge they have, with its standings (api 4)
   GET  /api/v1/overview    every sport group's totals for the week, month, year and all time, and the last 12 weeks (the app's Overview tab)
   GET  /api/v1/perform     best efforts, biggest climbs and segment PRs
@@ -113,8 +114,8 @@
   POST /api/v1/notices/away   Not now, or Dismiss on the news: JSON {key, mark}, as its away gave it. Replies as GET does (api 16)
   POST /api/v1/news/<id>/open   marks an item seen; replies {url}, the path of the page it's about (api 16)
 The nutrition endpoints the app also uses (/nutrition/api/log, /water, /search, /lookup/<barcode>, /recent, /favourites, /saved-meals,
-/my-foods, /image, /estimate-meal ...) accept the same token. POST /log, /water, /saved-meals/<id>/log (api 19) and /log-batch (api 22) take a
-client_id, so a retry after a lost reply logs nothing twice; /log with an id changes that entry, to exactly the fields sent.
+/my-foods, /image, /estimate-meal ...) accept the same token. POST /log, /water, /saved-meals/<id>/log (api 19), /log-batch (api 22), /copy-day,
+/saved-meals and /my-foods (api 24) take a client_id, so a retry after a lost reply does nothing twice; /log with an id changes that entry, to exactly the fields sent.
 An endpoint of a feature turned off in Settings answers 403 {error, feature_off: <name>, settings_url} (services/features.ENDPOINTS); one
 that mixes several (/today, /overview, /perform, /sync/nutrition) answers without the parts that are off (null or empty).
 The older paths are gone: POST /api/v1/rides and /api/v1/workouts, GET /api/v1/rides, everything under /api/v1/rides/<kind>/<id>, and
@@ -166,7 +167,9 @@ def ping():
     # 20: share links: GET and POST /shares/<kind>/<id>, its /route.gpx, DELETE /shares/<id>, and can_share in /activities/<id>.
     # 21: ?videos=1 on /activities/<id> and its /photos calls: the videos among the photos.
     # 22: a client_id on POST /nutrition/api/log-batch, for logging a meal from photos or a description, and ai here.
-    return jsonify({'ok': True, 'api': 22, 'ai': get_chat() is not None,
+    # 24: the rest of the food diary: ?date= on /today, its drinks and kcal_per_unit, and a client_id on POST /nutrition/api/copy-day,
+    # /saved-meals and /my-foods.
+    return jsonify({'ok': True, 'api': 24, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -237,17 +240,22 @@ def _weight_kg(rider_id):
 
 @bp.route('/today')
 def today():
+    """The day so far, for the Today screen. ?date= is another day's food diary (api 24): its entries, water, burn and weight, with what's only
+    about today (steps, activities, goals, challenges, the foods to pick from) null."""
     from routes import nutrition as nu
-    from services import workouts
+    from services import alcohol, workouts
     from services.mqtt import _best_steps_for
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
-    d = _today()
+    d = request.args.get('date') or _today()
+    if not nu._valid_date(d):
+        return jsonify({'error': 'date is YYYY-MM-DD'}), 400
+    now = d == _today()
     food = features.on('nutrition')                     # the Today screen is still sent with Nutrition off, without the food diary
     day = nu.day_log(d).get_json() if food else {}
-    recent = nu.recent_foods().get_json() if food else []
-    favs = nu.list_favourites().get_json() if food else []
+    recent = nu.recent_foods().get_json() if food and now else []
+    favs = nu.list_favourites().get_json() if food and now else []
     water = query_db('SELECT id, ml FROM HydrationLog WHERE id=?', [day['last_water_id']], one=True) if day.get('last_water_id') else None
     g = query_db('SELECT steps FROM GarminDaily WHERE date=?', [d], one=True)
     goal = (query_db('SELECT stepGoal FROM Settings WHERE id=1', one=True) or {'stepGoal': None})['stepGoal'] or 8000
@@ -260,21 +268,22 @@ def today():
         'remaining': {'calories': round((goals.get('cal') or 0) - eaten['calories']) if goals.get('cal') else None,
                       'protein': round((goals.get('protein') or 0) - eaten['protein']) if goals.get('protein') else None},
         'meals': [{'key': k, 'label': v} for k, v in nu.MEALS.items()] if food else [],     # the diary's meals, in its order
+        'drinks': alcohol.DRINKS if food else [], 'kcal_per_unit': alcohol.KCAL_PER_UNIT,   # Drink's presets, and its calories from the alcohol
         'water_ml': day.get('water_ml', 0), 'water_goal_ml': goals.get('water'),
         'last_water': dict(water) if water else None,      # the one Undo takes away
         'burned': day.get('burned'), 'burn_source': day.get('burn_source'),
-        'steps': {'today': _best_steps_for(rider['id'], d, g['steps'] if g else None), 'goal': goal} if features.on('steps') else None,
+        'steps': {'today': _best_steps_for(rider['id'], d, g['steps'] if g else None), 'goal': goal} if now and features.on('steps') else None,
         'weight': day.get('weight') if food else nu._weight_snapshot(rider['id'], d) if features.on('weight') else None,
         'weight_kg': _weight_kg(rider['id']) if features.any_on(('weight', 'nutrition')) else None,
         'calorie_adjust_pct': __import__('services.calorie_adjust', fromlist=['get_pct']).get_pct(),   # the phone applies the same % to its own live estimate
         'entries': day.get('entries', []),
         'recent': (recent.get('items') if isinstance(recent, dict) else recent) or [],
         'favourites': favs or [],
-        'workouts': [_labelled(w) for w in workouts.recent(rider['id'], 0)],
+        'workouts': [_labelled(w) for w in workouts.recent(rider['id'], 0)] if now else None,
         # the rider's goals and challenges (not `goals`, which is the nutrition goals): null with the feature off
-        'activity_goals': [_goal_json(x) for x in _goals_of(rider['id'])] if features.on('goals') else None,
+        'activity_goals': [_goal_json(x) for x in _goals_of(rider['id'])] if now and features.on('goals') else None,
         'challenges': [_challenge_json(c) for c in _challenges_of(rider['id']) if c['status'] == 'on' and c['joined'] or c['invitation']]
-                      if features.on('challenges') else None,
+                      if now and features.on('challenges') else None,
     })
 
 
