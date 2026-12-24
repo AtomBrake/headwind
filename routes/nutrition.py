@@ -295,7 +295,8 @@ def steps_delete(day):
 @bp.route('/')
 def index():
     from services.food_vision import MAX_MEAL_PHOTOS
-    return render_template('nutrition.html', max_meal_photos=MAX_MEAL_PHOTOS)
+    from services.alcohol import DRINKS, KCAL_PER_UNIT
+    return render_template('nutrition.html', max_meal_photos=MAX_MEAL_PHOTOS, drinks=DRINKS, kcal_per_unit=KCAL_PER_UNIT)
 
 
 # ── Goals ─────────────────────────────────────────────────────────────
@@ -1580,6 +1581,9 @@ def delete_favourite(fav_id):
 # Stored as per-100g values, same shape as an OFF product, so they slot into
 # the same search/serving-picker flow as scanned/searched foods.
 
+_MY_FOOD_NUMBERS = ('kcal_per_100g', 'protein_per_100g', 'carbs_per_100g', 'fat_per_100g', 'fibre_per_100g', 'sat_fat_per_100g', 'salt_per_100g', 'serving_g')
+
+
 def _custom_food_dict(row):
     item = dict(row)
     item['barcode'] = None
@@ -1613,11 +1617,18 @@ def list_custom_foods():
 
 @bp.route('/api/my-foods', methods=['POST'])
 def create_custom_food():
-    d = request.get_json()
+    """A food of the athlete's own, per 100 g. With a client_id (the apps') a retry after a lost reply makes no second one."""
+    d = request.get_json(silent=True) or {}
     rider_id = whose.rider_id()
-    name = (d.get('name') or '').strip()
-    if not name:
-        return jsonify({'error': 'name required'}), 400
+    name = str(d.get('name') or '').strip()
+    bad = _bad_numbers(d, _MY_FOOD_NUMBERS)
+    if not name or bad:
+        return jsonify({'error': f'{bad} must be a number between 0 and 100000' if bad else 'name required'}), 400
+    cid, op_key = d.get('client_id'), None
+    if cid:
+        op_key, prev = _claim_client_op('my_food', rider_id, cid)
+        if prev:
+            return jsonify({'ok': True, 'id': prev['entryId'], 'duplicate': True})
     db = get_db()
     cur = db.execute('''
         INSERT INTO CustomFood (riderId, name, brand, calories, protein, carbs, fat, fibre100g, satFat100g, salt100g, servingG, imageUrl)
@@ -1627,16 +1638,24 @@ def create_custom_food():
         d.get('kcal_per_100g'), d.get('protein_per_100g'), d.get('carbs_per_100g'), d.get('fat_per_100g'),
         d.get('fibre_per_100g'), d.get('sat_fat_per_100g'), d.get('salt_per_100g'), d.get('serving_g'), d.get('image_url'),
     ])
+    if cid:
+        db.execute("INSERT OR IGNORE INTO ClientOp (clientId, kind, entryId) VALUES (?, 'my_food', ?)", [op_key, cur.lastrowid])
     db.commit()
     return jsonify({'ok': True, 'id': cur.lastrowid}), 201
 
 
 @bp.route('/api/my-foods/<int:food_id>', methods=['PUT'])
 def update_custom_food(food_id):
-    d = request.get_json()
-    name = (d.get('name') or '').strip()
-    if not name:
-        return jsonify({'error': 'name required'}), 400
+    """Every field, but for the fibre, saturated fat and salt when they aren't sent: Edit food has no boxes for them, and they stay as they were."""
+    d = request.get_json(silent=True) or {}
+    name = str(d.get('name') or '').strip()
+    bad = _bad_numbers(d, _MY_FOOD_NUMBERS)
+    if not name or bad:
+        return jsonify({'error': f'{bad} must be a number between 0 and 100000' if bad else 'name required'}), 400
+    old = query_db('SELECT fibre100g, satFat100g, salt100g FROM CustomFood WHERE id=?', [food_id], one=True)
+    if not old:
+        return jsonify({'error': 'That food is no longer in My Foods'}), 404
+    kept = [d[k] if k in d else old[col] for k, col in (('fibre_per_100g', 'fibre100g'), ('sat_fat_per_100g', 'satFat100g'), ('salt_per_100g', 'salt100g'))]
     db = get_db()
     db.execute('''
         UPDATE CustomFood SET name=?, brand=?, calories=?, protein=?, carbs=?, fat=?, fibre100g=?, satFat100g=?, salt100g=?, servingG=?, imageUrl=?
@@ -1644,7 +1663,7 @@ def update_custom_food(food_id):
     ''', [
         name, d.get('brand'),
         d.get('kcal_per_100g'), d.get('protein_per_100g'), d.get('carbs_per_100g'), d.get('fat_per_100g'),
-        d.get('fibre_per_100g'), d.get('sat_fat_per_100g'), d.get('salt_per_100g'), d.get('serving_g'), d.get('image_url'), food_id,
+        *kept, d.get('serving_g'), d.get('image_url'), food_id,
     ])
     db.commit()
     return jsonify({'ok': True})
@@ -1682,11 +1701,23 @@ def list_saved_meals():
 
 @bp.route('/api/saved-meals', methods=['POST'])
 def create_saved_meal():
-    d = request.get_json()
-    name  = (d.get('name') or 'Saved Meal').strip()[:100]
+    """Foods kept together under a name. With a client_id (the apps') a retry after a lost reply makes no second one."""
+    d = request.get_json(silent=True) or {}
+    name  = str(d.get('name') or 'Saved Meal').strip()[:100]
     items = d.get('items') or []
     if not items:
         return jsonify({'error': 'No items provided'}), 400
+    if not isinstance(items, list) or any(not isinstance(i, dict) or not str(i.get('foodName') or '').strip() for i in items):
+        return jsonify({'error': 'every item needs a foodName'}), 400
+    for i in items:
+        bad = _bad_numbers(i, ('calories', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'satFat', 'salt', 'servingG'))
+        if bad:
+            return jsonify({'error': f'{bad} must be a number between 0 and 100000'}), 400
+    cid, op_key = d.get('client_id'), None
+    if cid:
+        op_key, prev = _claim_client_op('saved_meal', whose.rider_id(), cid)
+        if prev:
+            return jsonify({'id': prev['entryId'], 'name': name, 'duplicate': True})
     db = get_db()
     cur = db.execute('INSERT INTO SavedMeal (name) VALUES (?)', [name])
     meal_id = cur.lastrowid
@@ -1699,6 +1730,8 @@ def create_saved_meal():
             item.get('calories'), item.get('protein'), item.get('carbs'),
             item.get('fat'), item.get('fibre'), item.get('sugar'), item.get('satFat'), item.get('salt'), item.get('servingG'), item.get('barcode'),
         ])
+    if cid:
+        db.execute("INSERT OR IGNORE INTO ClientOp (clientId, kind, entryId) VALUES (?, 'saved_meal', ?)", [op_key, meal_id])
     db.commit()
     return jsonify({'id': meal_id, 'name': name}), 201
 
@@ -1770,14 +1803,23 @@ def log_saved_meal(meal_id):
 
 @bp.route('/api/copy-day', methods=['POST'])
 def copy_day():
-    d         = request.get_json()
+    """A day's entries, or one meal's (`meal_type`), copied to another day. `count` says how many, 0 when nothing was logged there. With a
+    client_id (the apps' queue) a retry copies nothing twice, as /api/log; one that found nothing isn't kept, so it may find something later."""
+    d         = request.get_json(silent=True) or {}
     from_date = d.get('from_date')
     to_date   = d.get('to_date')
     meal_type = d.get('meal_type')
     rider_id  = whose.rider_id()
+    if not _valid_date(from_date) or not _valid_date(to_date):
+        return jsonify({'error': 'valid dates (YYYY-MM-DD) to copy from and to are required'}), 400
+    cid, op_key = d.get('client_id'), None
+    if cid:
+        op_key, prev = _claim_client_op('food', rider_id, cid)
+        if prev:
+            return jsonify({'ok': True, 'id': prev['entryId'], 'duplicate': True})
     if meal_type:
         entries = query_db(
-            'SELECT * FROM FoodLog WHERE riderId=? AND logDate=? AND mealType=?',
+            "SELECT * FROM FoodLog WHERE riderId=? AND logDate=? AND COALESCE(mealType, 'uncategorised')=?",
             [rider_id, from_date, meal_type],
         )
     else:
@@ -1786,7 +1828,9 @@ def copy_day():
             [rider_id, from_date],
         )
     if not entries:
-        return jsonify({'count': 0})
+        get_db().rollback()                    # lets go of the claim's lock
+        return jsonify({'ok': True, 'count': 0})
+    first_id = None
     db = get_db()
     for e in entries:
         db.execute('''
@@ -1801,9 +1845,12 @@ def copy_day():
             e['mealType'] if e['mealType'] else 'uncategorised',
             e['brand'], e['imageUrl'], e['nutriScoreGrade'],
         ])
+        first_id = first_id or db.execute('SELECT last_insert_rowid()').fetchone()[0]
+    if cid:
+        db.execute("INSERT OR IGNORE INTO ClientOp (clientId, kind, entryId) VALUES (?, 'food', ?)", [op_key, first_id])
     db.commit()
     _mqtt_nutrition()
-    return jsonify({'ok': True, 'count': len(entries)})
+    return jsonify({'ok': True, 'id': first_id, 'count': len(entries)})
 
 
 # ── Food overrides ────────────────────────────────────────────────────

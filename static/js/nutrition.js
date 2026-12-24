@@ -2007,25 +2007,21 @@ async function onScanSuccess(code) {
 // ── Manual entry ──────────────────────────────────────────────────────
 document.getElementById('btnManual').addEventListener('click', () => { currentMealType=guessMealType(); openManual(''); });
 // ── Drinks: alcohol units ─────────────────────────────────────────────
-const DRINKS = [
-  ['Pint of lager', 568, 4.5], ['Pint of bitter / ale', 568, 4.2], ['Pint of cider', 568, 4.5], ['Half pint', 284, 4.5],
-  ['Bottle of beer', 330, 5], ['Can of beer', 440, 4.5], ['Small wine (125 ml)', 125, 13], ['Medium wine (175 ml)', 175, 13],
-  ['Large wine (250 ml)', 250, 13], ['Glass of prosecco', 125, 11], ['Single spirit (25 ml)', 25, 40], ['Double spirit (50 ml)', 50, 40],
-];
+const { drinks: DRINKS, kcalPerUnit: DR_KCAL } = JSON.parse(document.getElementById('drinksData').textContent);     // services/alcohol.DRINKS
 const drUnits = () => { const q = parseFloat(document.getElementById('drQty').value) || 1, ml = parseFloat(document.getElementById('drMl').value) || 0, a = parseFloat(document.getElementById('drAbv').value) || 0; return ml * a / 1000 * q; };
 function drRecalc(fromPreset) {
   const q = parseFloat(document.getElementById('drQty').value) || 1, ml = parseFloat(document.getElementById('drMl').value) || 0, a = parseFloat(document.getElementById('drAbv').value) || 0;
   const eachUnits = ml * a / 1000;
-  if (fromPreset !== 'kcal') document.getElementById('drKcal').value = Math.round(eachUnits * 55.2) || '';
+  if (fromPreset !== 'kcal') document.getElementById('drKcal').value = Math.round(eachUnits * DR_KCAL) || '';
   const total = eachUnits * q;
   document.getElementById('drSummary').textContent = total ? `${Math.round(total * 10) / 10} units` + (q > 1 ? ` (${Math.round(eachUnits * 10) / 10} each)` : '') : '';
 }
 function openDrink() {
   const box = document.getElementById('drPresets');
-  box.innerHTML = DRINKS.map((d, i) => `<button class="btn btn-secondary" data-i="${i}">${d[0]}<small>${d[1]} ml · ${d[2]}% · ${Math.round(d[1] * d[2]) / 1000} u</small></button>`).join('');
+  box.innerHTML = DRINKS.map((d, i) => `<button class="btn btn-secondary" data-i="${i}">${d.name}<small>${d.ml} ml · ${d.abv}% · ${Math.round(d.ml * d.abv) / 1000} u</small></button>`).join('');
   box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     const d = DRINKS[+b.dataset.i];
-    document.getElementById('drName').value = d[0].replace(/ \(.*\)/, ''); document.getElementById('drMl').value = d[1]; document.getElementById('drAbv').value = d[2]; document.getElementById('drQty').value = 1;
+    document.getElementById('drName').value = d.name.replace(/ \(.*\)/, ''); document.getElementById('drMl').value = d.ml; document.getElementById('drAbv').value = d.abv; document.getElementById('drQty').value = 1;
     drRecalc();
   }));
   ['drQty', 'drMl', 'drAbv'].forEach(id => { document.getElementById(id).value = id === 'drQty' ? 1 : ''; });
@@ -2042,7 +2038,7 @@ document.getElementById('drLog').addEventListener('click', async () => {
   const name = document.getElementById('drName').value.trim() || 'Drink';
   if (!(ml > 0) || !(a > 0)) { alert('Pick a drink, or enter its size (ml) and strength (% ABV).'); return; }
   const kcal = parseFloat(document.getElementById('drKcal').value);
-  await postLog({ name: q > 1 ? `${name} x${q}` : name, calories: isNaN(kcal) ? Math.round(ml * a / 1000 * 55.2 * q) : kcal * q, protein: 0, carbs: null, fat: 0,
+  await postLog({ name: q > 1 ? `${name} x${q}` : name, calories: isNaN(kcal) ? Math.round(ml * a / 1000 * DR_KCAL * q) : kcal * q, protein: 0, carbs: null, fat: 0,
                   serving_g: ml * q, quantity: 1, alcohol_units: Math.round(ml * a / 1000 * q * 100) / 100, meal_type: document.getElementById('drMeal').value, source: 'drink' });
   document.getElementById('drinkModal').classList.remove('open');
 });
