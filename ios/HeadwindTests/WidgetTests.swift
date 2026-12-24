@@ -14,7 +14,7 @@ private var utc: Calendar {
 }
 
 private func makeStore() -> WidgetStore {
-    WidgetStore(folder: FileManager.default.temporaryDirectory.appending(path: "widgets-\(UUID().uuidString)", directoryHint: .isDirectory))
+    WidgetStore(folder: FileManager.default.temporaryDirectory.appending(path: "widgets \(UUID().uuidString)", directoryHint: .isDirectory))
 }
 
 private let today = #"{"date":"2026-12-24","eaten":{"calories":1380},"goals":{"cal":2200,"water":2000},"remaining":{"calories":820},"water_ml":1250,"water_goal_ml":2000,"entries":[]}"#
