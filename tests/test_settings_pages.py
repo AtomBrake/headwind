@@ -10,6 +10,7 @@ import database
 from services import settings_pages
 from tests.test_appearance import app, client  # noqa: F401
 
+pytestmark = pytest.mark.guard
 TEMPLATES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'templates')
 
 
