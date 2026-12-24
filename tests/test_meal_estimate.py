@@ -187,7 +187,7 @@ def _rows(client, sql, args=()):
 def test_a_drink_logs_its_units_and_its_water(client):
     r = _log(client, [{'name': 'Pint of Guinness', 'calories': 210, 'protein': 2, 'carbs': 18, 'fat': 0, 'alcohol_units': 2.39,
                        'serving_g': 568, 'meal_type': 'dinner', 'source': 'text_ai'}], water_ml=850)
-    assert r.status_code == 200 and r.get_json() == {'ok': True, 'count': 1, 'water_ml': 850}
+    assert r.status_code == 200 and r.get_json() == {'ok': True, 'id': 1, 'count': 1, 'water_ml': 850}
     [row] = _rows(client, 'SELECT foodName, alcoholUnits, servingG, source, mealType FROM FoodLog')
     assert row == {'foodName': 'Pint of Guinness', 'alcoholUnits': 2.39, 'servingG': 568, 'source': 'text_ai', 'mealType': 'dinner'}
     assert _rows(client, 'SELECT riderId, logDate, ml FROM HydrationLog') == [{'riderId': 1, 'logDate': '2026-12-18', 'ml': 850}]
