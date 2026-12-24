@@ -6,7 +6,7 @@ with an older one is refused, and an app already paired with one says the server
 
 | Tab | Shows | Endpoint |
 |---|---|---|
-| Today | What's waiting for you and the news (a count on the tab, a card with the most urgent, and the web dashboard's list behind it and the bell, with Not now and Dismiss: `Notices/`), Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, to add to, change and delete from (recent foods, Go-Tos, saved meals, My Foods, search, barcode, by hand), water with a tap, today's other activities with their own icons | `GET /api/v1/today`, `/weight`, `/notices`, `POST /api/v1/notices/away`, `/news/<id>/open`, and `/nutrition/api/` (`log`, `water`, `recent`, `favourites`, `saved-meals`, `my-foods`, `search`, `lookup`, `image`) |
+| Today | What's waiting for you and the news (a count on the tab, a card with the most urgent, and the web dashboard's list behind it and the bell, with Not now and Dismiss: `Notices/`), Calories ring (eaten / goal / burned), macros, water, steps, your goals and the challenges under way (place, total, who leads), weight and its trend (tap it for the weight trend: a chart for a week up to all time, with your weigh-ins, the goal and the change a week), food diary by meal, to add to, change and delete from (recent foods, Go-Tos, saved meals, My Foods, search, barcode, a drink, by hand), for today or any other day, with Copy yd and Save as meal, water with a tap, today's other activities with their own icons | `GET /api/v1/today` (`?date=` for another day's diary), `/weight`, `/notices`, `POST /api/v1/notices/away`, `/news/<id>/open`, and `/nutrition/api/` (`log`, `water`, `recent`, `favourites`, `saved-meals`, `my-foods`, `search`, `lookup`, `image`, `copy-day`, `food-nutrition`, `image-search`, `food-image`) |
 | Record | Map (or a clock for a timed sport), live stats, start / pause / finish any sport the phone records, on a chosen bike or in chosen kit; follow a saved route (drawn on the map, with distance to go, finish time and off-route alerts); share a live tracking link; list of recordings, their upload status, bike and waiting photos (add, remove, reorder) | `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>` |
 | Activities | Every activity of every sport, paged, searchable and filtered by sport (the favourite sports picked on the web are a row of one-tap buttons at the top), by gear (one bike, shoes or other kit, retired ones too, or no gear: your own list only, and only with Gear on), by who it was done with (anyone, no one or one athlete, once something was done together), and by whose (Me, a friend, Everyone); each with its map (a Zwift ride's over its Zwift world), stats, the Commute switch, charts, the other times on the same route (rank, against the last few, a chart, each opening its activity), segments (time, PR, lap, trend and others' times that day; tap for the segment's screen: its line, numbers, difficulty, your times over the years, the leaderboard and your efforts, each opening its activity, with All / Bike / E-bike on a ride segment) photos (add, delete, reorder, caption, pinned on the map and placed by hand) and a Strava export's videos among them (the same but for adding), what's to check (an activity that looks wrong, a climb against the map's, an uplift day with its lifts to tick, a doubtful sport; where it is picked out on the map and the charts, and the date to set when the clock was wrong), its changes with Undo, a list of every activity with something to check, by kind, Share (a link anyone can open to the way it went, or the GPX file) and delete. A friend's is read-only | `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/findings`, `/segments/<id>`, `/shares/activity/<id>` |
 | Overview | A card per sport group for week / month / year / all time (the week and month as the server counts them: the past 7 and 28 days, or calendar ones, with their dates), a 12-week chart of one sport by distance or every sport by time, latest recovery (Garmin's or Apple Health's) | `GET /api/v1/overview` |
@@ -109,6 +109,14 @@ minute to be kept.
   the app says which. Sending and loading `/today` take turns, so an entry never shows twice. The last `/today` and the add
   screen's lists are kept too, for opening with no connection, and forgotten on unpairing; the queue stays, for its own server.
   A new way to add a food is a case in `AddFoodWay` (`Food/AddFoodView.swift`).
+- **Other days, Copy yd, drinks and your own foods:** while Nutrition is on and the server's `api` is 24 or more
+  (`PingInfo.hasWholeDiary`). The Today tab shows one day of the diary (`FoodDiary.shown`; `DiaryDay` for the dates), from
+  `/today?date=`, and hides the cards that are only today's. Every `FoodOp` carries the day it's for, so one sent after midnight, or
+  after days with no connection, still lands on that day; **Copy yd** is one `FoodOp` too (`copy`). The last days looked at
+  are kept for opening offline. What changes a list or a food (a saved meal, a My Food, a food's figures or photo: `FoodShelf.swift`) isn't
+  queued: it needs a connection and says when it fails, and making something keeps its `client_id` until there's a reply, so
+  trying again doesn't make two. The drinks and the calories in a unit come with `/today` (`services/alcohol.py`), so the list is changed on
+  the server only.
 - **A meal from photos or a description:** **Photo or description** on the add screen, while the server's `api` is 22 or more
   (`PingInfo.canEstimateMeal`). Up to 4 photos (redrawn as JPEGs of at most 1600 px, with no metadata) and a note go to
   `POST /nutrition/api/estimate-meal`, and the reply is checked before anything is logged. `MealReview` (`Food/MealEstimate.swift`)
@@ -356,7 +364,8 @@ switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links
 address and one before api 20. `ToCheckUITests` and `ClimbCheckUITests` need real
 activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
 the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
-the offline half. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
+the offline half. `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, a food's photo) needs `TEST_RUNNER_HW_DIARY=1`, food logged
+yesterday and a connection for the photo search. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
@@ -384,7 +393,7 @@ ios/
     App/                   entry point, root view, tabs
     Core/                  API client, models, Keychain, session, shared views
     Pairing/  Today/  Overview/  Settings/
-    Food/                  logging food from Today: the diary and its queue, the add screen, a food's card, the barcode scanner
+    Food/                  logging food from Today: the diary, its days and its queue, the add screen, a food's card, drinks, My Foods and meals, the barcode scanner
     Friends/               share codes: make one for a friend as a QR code, add a friend from theirs
     Activities/            every activity from the server, and one in detail with its photos
     Sharing/               links anyone can open to an activity's track or a saved route, and the GPX file
