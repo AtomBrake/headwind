@@ -146,6 +146,11 @@ minute to be kept.
   Settings page for it. Only **Make a link** makes one (`POST`), under the words that say anyone with it can open it; it then opens the
   share sheet. **Switch off** is `DELETE /api/v1/shares/<link id>`. The GPX file (`…/route.gpx?name=`) is what a link would serve.
   When a reply is lost the list is loaded again, so a link made all the same shows, to switch off. `Headwind/Sharing/`.
+- **Action button, Siri and Shortcuts (iPhone):** `StartRecordingIntent` (`Headwind/Record/RecordingIntents.swift`) opens the app and
+  starts the chosen sport, and `HeadwindShortcuts` offers it with nothing to set up: Settings → Action Button → Shortcut, "Start a run
+  in Headwind", Spotlight. It goes through `RecordingStarter`, as the Record screen's Start does: the bike or kit last chosen for the
+  sport, the live link if it's on by default, and a recovered recording saved first. One under way goes on untouched and is shown.
+  Unpaired, or with location switched off for a GPS sport, nothing starts and the Record screen says why. There's no intent to stop.
 - **Action button (Apple Watch Ultra):** Settings → Action Button → Workout → Headwind, then pick the sport under First
   Press. The press starts it (the system opens the app and it starts the workout session); a press during it pauses or
   resumes; the Action and side buttons together pause and resume too. `HeadwindWatch/WorkoutIntents.swift`.
@@ -240,7 +245,7 @@ All recording state lives in objects made at launch (`PhoneRideRecorder`, `RideS
 fold or rotation mid-ride loses nothing. The fold-specific APIs Apple has shown (reserved regions, ArrangementView) are in the
 iOS 27.1 SDK only; the app uses only what Xcode 16 and iOS 17 have, and the system's own containers keep clear of the fold.
 
-What's planned for the apps (food from a photo, widgets, smart-trainer control, following a route on the iPhone and Watch) is in
+What's planned for the apps (a Watch complication, smart-trainer control, light mode) is in
 [TODO.md](../TODO.md) under **iPhone and Watch** in each priority tier.
 
 ## Requirements
@@ -268,8 +273,10 @@ What's planned for the apps (food from a photo, widgets, smart-trainer control, 
    If Xcode complains about the bundle identifier, change it to something unique to you. Plug the phone in and turn on
    Developer Mode when iOS asks. Builds signed with a free Apple ID expire after 7 days; a paid developer account
    lasts a year and allows TestFlight.
-4. **Apple Watch and the Live Activity:** the same team signs the **HeadwindWatch** target, and the **HeadwindWidgets**
-   extension (`io.github.atombrake.headwind.widgets`) embedded in the iPhone app, which needs nothing more. The Watch
+4. **Apple Watch and the widgets:** the same team signs the **HeadwindWatch** target, and the **HeadwindWidgets**
+   extension (`io.github.atombrake.headwind.widgets`) embedded in the iPhone app. The app and the extension share an App Group
+   (`group.io.github.atombrake.headwind`, in both entitlements files), which Xcode registers for you; a free Apple ID allows it. If you
+   changed the bundle identifier, change the group too, there and in `AppGroup` in `Shared/PairingStore.swift`. The Watch
    app is embedded in the iPhone app too, so installing on the phone offers it on the paired Watch (Watch app → *Available Apps*), or run the
    **HeadwindWatch** scheme with the Watch selected. It needs the HealthKit capability, which Xcode adds from
    `Config/HeadwindWatch.entitlements`. The iPhone target needs it too, with background delivery, for Apple Health
@@ -356,7 +363,9 @@ switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links
 address and one before api 20. `ToCheckUITests` and `ClimbCheckUITests` need real
 activities with something to check, named as the comment at the top of each says. `FoodLoggingUITests` writes to
 the food diary, so it needs `TEST_RUNNER_HW_FOOD=1` and a test server with recent foods and a saved meal; its header says how to run
-the offline half. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says. Grant location first:
+the offline half. `MealPhotoUITests` needs a test server with a fake AI behind it, and `TEST_RUNNER_HW_MEAL`, as its header says.
+`WidgetsUITests` puts the widgets on the simulator's Home Screen, in the stages its header lists. `StartRecordingUITests` has the system run
+the intent (`AppIntentsTesting`, iOS 27). Grant location first:
 
 ```sh
 xcrun simctl privacy <device> grant location io.github.atombrake.headwind
@@ -370,6 +379,22 @@ page. Give the Watch a moving location first, with turns so the map has somethin
 On a simulator that has never granted Headwind Health access, the test pages through the Health sheet itself (Review, each
 switch, Next, Continue, Full History, Done), which takes about 30 s the first time.
 
+## Widgets
+
+**Calories and water** (`GET /api/v1/today`) and **Week's totals** (`/overview`), in `HeadwindWidgets/FiguresWidgets.swift`: small and medium
+on the Home Screen, and on the Lock Screen a rectangle and a line, plus a ring for the calories. What they show is worked out in
+`Shared/WidgetFigures.swift`:
+
+- The extension asks the server itself, every 30 minutes (15 after a miss, and just after midnight), as often as iOS allows, with the
+  app's pairing. That is in the Keychain under the App Group; `KeychainPairingStore.load` moves one from before there were widgets
+  the first time the updated app opens, so the phone stays paired.
+- `/ping` gives the units and what's switched off. With Nutrition off the food widget says so.
+- The last figures are kept in the App Group's folder, with the server they came from. They show with their time when the server doesn't
+  answer, and once the day they're from is over.
+- The app writes the diary's figures there as they change, what's logged with no signal included, and has the widgets look again
+  (`Headwind/Core/WidgetFeed.swift`).
+- A tap opens Today or Overview (`headwind://today`, `headwind://overview`).
+
 ## Layout
 
 ```
@@ -378,7 +403,7 @@ ios/
   Config/                  Info.plists (URL scheme, background modes), the Watch's HealthKit entitlements, signing and
                            the apps' version (Version.xcconfig)
   scripts/                 bump_version.py
-  Shared/                  compiled into both apps: sports, ride tracker, the map's thinned track, GPX writer, crash journal, ride summary, units,
+  Shared/                  compiled into both apps and the widgets: what the widgets show, sports, ride tracker, the map's thinned track, GPX writer, crash journal, ride summary, units,
                            API client and pairing, upload routing, Bluetooth sensor parsing and readings
   Headwind/
     App/                   entry point, root view, tabs
@@ -393,7 +418,8 @@ ios/
     Sensors/               Bluetooth sensors: CoreBluetooth manager and the Sensors screen
   HeadwindWatch/           Watch app: HealthKit workout + GPS recorder, iPhone link and direct upload, Action button intents, screens
                            (the recording's map page in MapPage.swift)
-  HeadwindWidgets/         the iPhone's widget extension: the recording's Live Activity (Lock Screen, Dynamic Island)
+  HeadwindWidgets/         the iPhone's widget extension: the Home and Lock Screen widgets, and the recording's Live Activity (Lock Screen,
+                           Dynamic Island)
   LiveActivity/            compiled into the iPhone app and HeadwindWidgets: the Live Activity's attributes
   HeadwindTests/           Swift Testing unit tests
   HeadwindUITests/         end-to-end iPhone tests against a live server

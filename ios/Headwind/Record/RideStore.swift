@@ -64,6 +64,8 @@ final class RideStore {
     private(set) var sendingPhoto: [UUID: String] = [:]
     /// The server a new recording belongs to. HeadwindApp gives the paired one, or the last one when a ride finishes after a mid-ride unpair.
     @ObservationIgnored var serverForNewRides: () -> URL? = { nil }
+    /// Set by the app: a recording has reached the server.
+    @ObservationIgnored var onUploaded: (() -> Void)?
 
     init(directory: URL? = nil) {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
@@ -297,6 +299,7 @@ final class RideStore {
                 $0.serverId = reply.serverId
                 $0.message = reply.isNew ? nil : "Already on the server"
             }
+            onUploaded?()
             return true
         } catch {
             if Task.isCancelled {

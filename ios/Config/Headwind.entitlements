@@ -9,5 +9,10 @@
 	<array/>
 	<key>com.apple.developer.healthkit.background-delivery</key>
 	<true/>
+	<!-- Shared with the widgets (HeadwindWidgets.entitlements): the pairing, kept in the Keychain under this group, and the last figures. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.io.github.atombrake.headwind</string>
+	</array>
 </dict>
 </plist>
