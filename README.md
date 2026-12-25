@@ -48,7 +48,7 @@ Headwind is one self-hosted web app that replaces the four or five services that
 - Use a fast food diary with a barcode scanner, recent foods for each meal, saved meals and hydration.
 - See your weight trend, and set calorie goals that include your training.
 - Log food for any day on the web or in the iPhone app. The app also works without a connection.
-- See the calories and water of the day on the Home Screen and Lock Screen widgets of the iPhone.
+- See the calories and water of the day on the Home Screen and Lock Screen widgets of the iPhone, and your calories on the face of the Apple Watch.
 - Log food from a photo of the plate, if you set up an AI provider.
 
 **Coaching and automation**

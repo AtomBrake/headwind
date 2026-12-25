@@ -69,6 +69,7 @@ Endpoint: `GET /api/v1/overview`
 Settings shows:
 
 - The paired server, a newer version of it if there is one, the rider and the units.
+- The appearance: Auto (as the iPhone), Light or Dark (`Core/Appearance.swift`). The phone keeps this selection.
 - Bluetooth sensors (pair, forget, battery, wheel size).
 - A switch that makes recordings share a live tracking link, and the contacts to whom the server emails it.
 - Apple Health: what to send, and how far back.
@@ -407,7 +408,7 @@ The app follows the size class, and never the size of the screen. Thus it works 
 
 All recording data is in objects that the app makes when it starts (`PhoneRideRecorder`, `RideStore`, `WatchBridge`), not in the views. Thus, if you fold or turn the phone during a ride, nothing is lost. The fold-specific APIs that Apple showed (reserved regions, ArrangementView) are only in the iOS 27.1 SDK. The app uses only what Xcode 16 and iOS 17 have, and the containers of the system stay away from the fold.
 
-The plans for the apps (a Watch complication, smart-trainer control, light mode) are in [TODO.md](../TODO.md), below **iPhone and Watch** in each priority tier.
+The plans for the apps (such as smart-trainer control) are in [TODO.md](../TODO.md), below **iPhone and Watch** in each priority tier.
 
 ## Requirements
 
@@ -429,8 +430,8 @@ The plans for the apps (a Watch complication, smart-trainer control, light mode)
    - If Xcode shows an error about the bundle identifier, change it to one that no other person uses.
    - Connect the phone, and set Developer Mode to on when iOS asks.
    - A build that is signed with a free Apple ID stops after 7 days. With a paid developer account, a build works for one year, and you can use TestFlight.
-4. **Apple Watch and the widgets:** the same team signs the **HeadwindWatch** target and the **HeadwindWidgets** extension (`io.github.atombrake.headwind.widgets`), which is in the iPhone app.
-   - The app and the extension share an App Group (`group.io.github.atombrake.headwind`, in the two entitlements files). Xcode registers it for you, and a free Apple ID permits it.
+4. **Apple Watch and the widgets:** the same team signs the **HeadwindWatch** target and the two extensions. **HeadwindWidgets** (`io.github.atombrake.headwind.widgets`) is in the iPhone app, and **HeadwindWatchWidgets** (`io.github.atombrake.headwind.watchkitapp.widgets`) is in the Watch app.
+   - Each app and its extension share an App Group (`group.io.github.atombrake.headwind`, in the four entitlements files). Xcode registers it for you, and a free Apple ID permits it.
    - If you changed the bundle identifier, also change the group, there and in `AppGroup` in `Shared/PairingStore.swift`.
    - The Watch app is also in the iPhone app. Thus, after you install the app on the phone, the paired Watch can get it (Watch app → *Available Apps*). You can also run the **HeadwindWatch** scheme with the Watch selected.
    - The Watch app needs the HealthKit capability, which Xcode adds from `Config/HeadwindWatch.entitlements`. The iPhone target also needs it, with background delivery, for Apple Health (`Config/Headwind.entitlements`).
@@ -513,6 +514,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.
+- `AppearanceUITests` opens each tab in light and in dark mode, and keeps a picture of each. Look at the pictures.
 - `ReadinessUITests` needs a server with readiness on its last day (`TEST_RUNNER_HW_READINESS`).
 - `ExportLogsUITests` opens the share sheet of the log.
 - `MealPhotoUITests` needs a test server with a fake AI, and `TEST_RUNNER_HW_MEAL`. Refer to its header.
@@ -552,6 +554,11 @@ There are two widgets, in `HeadwindWidgets/FiguresWidgets.swift`: **Calories and
 - When the figures of the diary change, the app writes them there and makes the widgets look again (`Headwind/Core/WidgetFeed.swift`). This includes food that you log without a signal.
 - A tap opens Today or Overview (`headwind://today`, `headwind://overview`).
 
+**On the Watch**, `HeadwindWatchWidgets/WatchWidgets.swift` has three complications: **Record**, **Calories** and **Week's time**. Each has the shapes circle, corner, rectangle and line. A tap opens the Watch app.
+
+- They use the same `WidgetFigures.swift` as the iPhone, and ask the server with the token of the Watch (`KeychainPairingStore.watch`). When the updated Watch app first opens, it moves the token to the App Group. Thus the Watch stays paired.
+- `PhoneLink` makes them look again when the pairing changes.
+
 ## Layout
 
 ```
@@ -578,6 +585,7 @@ ios/
                            (the recording's map page in MapPage.swift)
   HeadwindWidgets/         the iPhone's widget extension: the Home and Lock Screen widgets, and the recording's Live Activity (Lock Screen,
                            Dynamic Island)
+  HeadwindWatchWidgets/    the Watch's widget extension: its complications
   LiveActivity/            compiled into the iPhone app and HeadwindWidgets: the Live Activity's attributes
   HeadwindTests/           Swift Testing unit tests
   HeadwindUITests/         end-to-end iPhone tests against a live server
