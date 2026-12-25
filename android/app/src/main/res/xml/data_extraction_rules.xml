@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pairing is sealed with a Keystore key that never leaves this phone, so a copy restored elsewhere can't be read: leave it out. -->
+<!-- The pairing is sealed with a Keystore key that never leaves this phone, so a copy restored elsewhere can't be read: leave it out.
+     Recordings go to a new phone, but not to a cloud: a track shows where you live, and the photos can be more than a backup holds. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="pairing.xml" />
         <exclude domain="sharedpref" path="session.xml" />
+        <exclude domain="file" path="recordings" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="pairing.xml" />

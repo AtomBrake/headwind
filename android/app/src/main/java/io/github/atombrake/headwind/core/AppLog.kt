@@ -36,6 +36,15 @@ object AppLog {
     /** Pairing, the server's /ping and the food diary's queue. */
     val sync = LogChannel("sync")
 
+    /** A recording: start, pauses, end, and gaps in the GPS. */
+    val recording = LogChannel("recording")
+
+    /** The recordings on the phone, and their way to the server. */
+    val upload = LogChannel("upload")
+
+    /** The readings that go to /api/v1/live. */
+    val live = LogChannel("live")
+
     /** This phone's log; null until [start]. */
     @Volatile var file: LogFile? = null
         private set
@@ -118,6 +127,7 @@ object LogReason {
         mapOf<AppError, String>(
             AppError.serverTooOld to "the server is too old", AppError.notAPairingLink to "not a pairing link", AppError.missingServer to "no address",
             AppError.insecureServer to "not https", AppError.badToken to "not a token",
+            AppError.rideTooShort to "too short to save", AppError.sessionTooShort to "too short to save",
         )
     }
 

@@ -16,6 +16,8 @@ data class PingInfo(
     val serverTime: String? = null,
     /** The rider's bikes that aren't archived, for the bike picker. */
     val bikes: List<Bike>? = null,
+    /** The rider's shoes and other kit, for the kit picker (api 8). */
+    val kit: List<Kit>? = null,
     /** The https address the server is reached on from outside (Settings → Address and login), or null when none is set. */
     val serverUrl: String? = null,
     /** What's turned off in the server's Settings → Features, e.g. ["nutrition"]; null from an older server, which has everything on. */
@@ -66,7 +68,35 @@ data class Bike(
     val name: String,
     val kind: String? = null,
     val isDefault: Boolean? = null,
-)
+    /** The kinds of ride it is the default for ("EBikeRide", "VirtualRide", "Commute"). */
+    val defaultFor: List<String>? = null,
+) {
+    companion object {
+        /** The bike to record on: the one last chosen for the sport if the server still has it, else the server's for the sport (services/gear.pick_bike). */
+        fun pick(chosen: Int?, bikes: List<Bike>, sport: Sport): Int? = chosen?.takeIf { id -> bikes.any { it.id == id } }
+            ?: bikes.firstOrNull { sport.gearKey in it.defaultFor.orEmpty() }?.id ?: bikes.firstOrNull { it.isDefault == true }?.id
+    }
+}
+
+/** Shoes, a wetsuit or other kit that isn't a bike (services/kit.py). */
+@Serializable
+data class Kit(
+    val id: Int,
+    val name: String,
+    val kind: String? = null,
+    /** The sports whose new activities the server gives it. */
+    val defaultFor: List<String>? = null,
+) {
+    companion object {
+        /** The one last chosen for the sport if the server still has it, else the server's for the sport. */
+        fun pick(chosen: Int?, kit: List<Kit>, sport: Sport): Int? =
+            chosen?.takeIf { id -> kit.any { it.id == id } } ?: kit.firstOrNull { sport.gearKey in it.defaultFor.orEmpty() }?.id
+
+        /** Never for a ride, which has a bike; for strength and yoga only when there is kit for them. */
+        fun hasPicker(sport: Sport, kit: List<Kit>): Boolean =
+            !sport.isRide && kit.isNotEmpty() && (sport.hasDistance || kit.any { sport.gearKey in it.defaultFor.orEmpty() })
+    }
+}
 
 /** GET /api/v1/activities: a page of every activity, newest first. */
 @Serializable
