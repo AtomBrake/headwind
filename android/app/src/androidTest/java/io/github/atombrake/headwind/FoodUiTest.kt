@@ -25,6 +25,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.atombrake.headwind.core.Today
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +36,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.time.LocalDate
 import kotlin.concurrent.thread
 
 /** What the tests of the food diary share. They write to the diary, so they run only with hw_food, and each uses names of its own. */
@@ -44,11 +48,24 @@ abstract class FoodTestBase : LiveServerTest() {
         assumeTrue("Set hw_food=1 with a test server whose food diary this may write to", argument("hw_food") != null)
         tab("Today")
         waitForTag("add-food", 30)
+        before = entries()
     }
 
-    /** What the app has not sent goes before it closes, thus the next test starts with nothing that waits. */
-    @After fun nothingWaits() {
-        if (argument("hw_food") != null) compose.waitUntil(20_000) { diary.waitingCount == 0 }
+    private var before = emptySet<Int>()
+
+    /** Today and yesterday, where the tests write. */
+    private fun entries(): Set<Int> = runBlocking {
+        listOf(0L, 1L).flatMap { api.get<Today>("today", mapOf("date" to "${LocalDate.now().minusDays(it)}")).entries.orEmpty() }.map { it.id }.toSet()
+    }
+
+    /**
+     * What the app has not sent goes before it closes, thus the next test starts with nothing that waits. The entries of the test go too: the
+     * recent foods are the first 20 only, and those of many runs filled that list.
+     */
+    @After fun nothingStays() {
+        if (argument("hw_food") == null) return
+        compose.waitUntil(20_000) { diary.waitingCount == 0 }
+        runBlocking { (entries() - before).forEach { api.delete<JsonElement>("/nutrition/api/log/$it") } }
     }
 
     protected fun tag(tag: String) = tapOn(waitForTag(tag))
@@ -234,7 +251,7 @@ class FoodDiaryTest : FoodTestBase() {
         waitFor(entry(pie))
         tag("save-as-meal-lunch")
         write("meal-name", meal)
-        text("Save")
+        waitForText("Save").performClick()                          // the keyboard belongs to the dialog, thus the page cannot hide it
         waitForText("Saved “$meal” in Recipes")
 
         tag("add-food")
