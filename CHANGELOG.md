@@ -173,6 +173,10 @@
   - **Record** opens the Watch app to start a recording.
   - **Calories** shows what is left of your goal for today. **Week's time** shows your time and activities this week.
   - The Watch asks your server itself, thus the phone does not have to be near. Without a connection, the complications keep the last figures and show their time.
+- **Turn-by-turn directions on the iPhone and the Apple Watch.** While you follow a route, the app shows the next turn and how far it is. It gives an alert approximately 10 seconds before each turn.
+  - The Watch taps in a different way for left and right. The phone sends a notification, or vibrates if the app is open. Two turns near each other are one alert.
+  - Headwind finds the turns from the bends of the route. It does not know the junctions or the names of the roads, thus a sharp bend also gives an alert.
+  - **Turn alerts** in **Settings** is on at first. On a trail with many bends, you can set it to off. Select the route again to get its turns. The phone API is at 28, with `turns` in `GET /api/v1/routes/<id>`.
 - **More from Apple Health.** The iPhone app now sends the heart rate variability of your night, which readiness needs. Set **Vitals in the night** to on in **Settings → Apple Health** to send your breathing rate, blood oxygen, wrist temperature and breathing disturbances also.
   - The wrist temperature is the change from your usual one, thus it starts after five nights.
   - The app also reads your sleep for these figures, to know when the night was. iOS can ask you for a permission again.

@@ -185,7 +185,8 @@ def ping():
     # /saved-meals and /my-foods.
     # 25: GET and POST /activities/<id>/crop, POST /activities/<id>/analysis, and can_crop and analysing in /activities/<id>.
     # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
-    return jsonify({'ok': True, 'api': 27, 'ai': get_chat() is not None,
+    # 28: turns in /routes/<id>.
+    return jsonify({'ok': True, 'api': 28, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1293,13 +1294,15 @@ def route_list():
 
 @bp.route('/routes/<int:route_id>')
 def route_detail(route_id):
-    """One of the rider's routes to follow: {id, name, sport, distance_m, climb_m, created_at, line, pace, predicted_s}. line: what a live link
+    """One of the rider's routes to follow: {id, name, sport, distance_m, climb_m, created_at, line, turns, pace, predicted_s}. line: what a live link
     following it keeps (live_share.route_line), [[lat, lng, metres along, metres climbed so far], ...], the climb left out when the route has
-    no heights, simplified to at most 5,000 points, so the phone, the Watch and the live page agree on where along it the athlete is. pace:
+    no heights, simplified to at most 5,000 points, so the phone, the Watch and the live page agree on where along it the athlete is. turns:
+    [{at (metres along the line), lat, lng, way ('left', 'right', 'sharp_left', 'sharp_right' or 'around'), text ('Turn left')}], [] for none
+    (route_turns.turns). pace:
     the athlete's (_pace) for ?sport= (what they're recording), else the route's sport. predicted_s: the time the route's page predicts
     (route_time.predict), or for another sport than the route's, its distance and climb at that pace; None when there's none. 404 for a
     route that isn't the rider's."""
-    from services import live_share, route_time, sports
+    from services import live_share, route_time, route_turns, sports
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
@@ -1320,7 +1323,7 @@ def route_detail(route_id):
         pred = None
     return jsonify({'id': route_id, 'name': r['name'], 'sport': route_sport, 'distance_m': round(r['distance'] or line[-1][2]),
                     'climb_m': round(r['elevationGain']) if r['elevationGain'] is not None else None, 'created_at': r['createdAt'],
-                    'line': line, 'pace': pace, 'predicted_s': pred})
+                    'line': line, 'turns': route_turns.turns(line), 'pace': pace, 'predicted_s': pred})
 
 
 def _shares_json(db, kind, target_id):

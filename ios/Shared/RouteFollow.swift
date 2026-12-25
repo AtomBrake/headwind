@@ -47,6 +47,8 @@ struct FollowRoute: Codable, Sendable, Identifiable, Equatable {
     var pace: RoutePace?
     /// The route's page's predicted time, seconds.
     var predictedS: Double?
+    /// Its turns in sequence (api 28); nil from an older server.
+    var turns: [RouteTurn]?
     /// When this copy was fetched (set by the app, not the server).
     var fetchedAt: Date?
 
@@ -60,6 +62,70 @@ struct FollowRoute: Codable, Sendable, Identifiable, Equatable {
     var coordinates: [MapTrack.Coordinate] { line.compactMap { $0.count >= 2 ? MapTrack.Coordinate(lat: $0[0], lon: $0[1]) : nil } }
 
     var isUsable: Bool { line.count >= 2 && line.allSatisfy { $0.count >= 3 } }
+}
+
+/// A turn of the route (services/route_turns.py): the metres along the line, and which way. The server finds them from the bends of the line.
+struct RouteTurn: Codable, Sendable, Equatable {
+    var at: Double
+    /// left, right, sharp_left, sharp_right or around. A different word, from a newer server, is a turn with no direction.
+    var way: String
+    /// Its words from the server: "Turn left".
+    var text: String
+
+    var isLeft: Bool { way.hasSuffix("left") }
+    var isRight: Bool { way.hasSuffix("right") }
+
+    var symbol: String {
+        switch way {
+        case "left": "arrow.turn.up.left"
+        case "right": "arrow.turn.up.right"
+        case "sharp_left": "arrow.down.left"
+        case "sharp_right": "arrow.down.right"
+        case "around": "arrow.uturn.down"
+        default: "arrow.triangle.turn.up.right.diamond"
+        }
+    }
+}
+
+/// The next turn, and the alert before it: one time for each turn, `notice` seconds before it at the speed so far. Turns near each other are
+/// one alert, because a second alert would come too late.
+struct TurnAlarm: Sendable, Equatable {
+    struct Event: Sendable, Equatable {
+        var turn: RouteTurn
+        /// The turn immediately after it, if it is near.
+        var then: RouteTurn?
+        /// Metres to the turn.
+        var metres: Double
+
+        /// "Turn left, then turn right".
+        var words: String {
+            then.map { "\(turn.text), then \($0.text.prefix(1).lowercased())\($0.text.dropFirst())" } ?? turn.text
+        }
+    }
+
+    static let notice: TimeInterval = 10
+    /// The alert is never nearer or farther than this.
+    static let nearest = 30.0, farthest = 150.0
+    /// A turn this near after another is in the same alert.
+    static let together = 40.0
+
+    /// The metres along the line up to which the turns had their alert.
+    private var told = -1.0
+
+    /// The first turn after `done` metres along the line.
+    static func next(in turns: [RouteTurn], after done: Double) -> RouteTurn? {
+        turns.first { $0.at > done }
+    }
+
+    /// The athlete is `done` metres along the line, at `speed` m/s. Returns the alert, if one is due now.
+    mutating func update(turns: [RouteTurn], done: Double, speed: Double) -> Event? {
+        let ahead = min(Self.farthest, max(Self.nearest, speed * Self.notice))
+        guard let i = turns.firstIndex(where: { $0.at > max(done, told) }), turns[i].at - done <= ahead else { return nil }
+        let turn = turns[i]
+        let then = i + 1 < turns.count && turns[i + 1].at - turn.at <= Self.together ? turns[i + 1] : nil
+        told = then?.at ?? turn.at
+        return Event(turn: turn, then: then, metres: turn.at - done)
+    }
 }
 
 /// Where along the route the athlete is, matched forward from the last match, as the live page does (live_share._follow): a loop or an

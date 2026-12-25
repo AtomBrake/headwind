@@ -123,6 +123,10 @@ final class WorkoutManager: NSObject {
         if let recovered { AppLog.recording.info("\(word: recovered.sport) \(id: recovered.id) wasn't finished: offered to save") }
         // Off the route and back on it: a tap and a sound, as the Watch's own directions give.
         routes.onAlarm = { event, _ in WKInterfaceDevice.current().play(event == .off ? .failure : .success) }
+        // Before a turn: the taps of the Watch's own directions, different for left and right.
+        routes.onTurn = { event in
+            WKInterfaceDevice.current().play(event.turn.isLeft ? .navigationLeftTurn : event.turn.isRight ? .navigationRightTurn : .navigationGenericManeuver)
+        }
         phone.onRouteChoice = { [weak self] in self?.phoneChose($0) }
         phone.onRouteFile = { [weak self] in self?.phoneSentRoute($0) }
     }
@@ -346,6 +350,7 @@ final class WorkoutManager: NSObject {
     /// the Watch since stays unless the phone clears its own. One not yet here is fetched, or picked when the phone's file arrives.
     private func phoneChose(_ choice: PhoneRouteChoice) {
         if let alerts = choice.alerts { routes.store.alerts = alerts }
+        if let turns = choice.turnAlerts { routes.store.turnAlerts = turns }
         if let off = choice.offMetres, off > 0 { routes.store.offMetres = off }
         guard choice.id != phoneRoute, !isActive, state != .saving else { return }
         let was = phoneRoute

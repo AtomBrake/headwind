@@ -71,6 +71,8 @@ struct SettingsView: View {
 
                 if session.canFollowRoutes {
                     Section {
+                        Toggle("Turn alerts", isOn: Binding(get: { routes.turnAlerts }, set: { routes.turnAlerts = $0 }))
+                            .accessibilityIdentifier("settings-turn-alerts")
                         Toggle("Off-route alerts", isOn: Binding(get: { routes.alerts }, set: { routes.alerts = $0 }))
                             .accessibilityIdentifier("settings-route-alerts")
                         Picker("Off route at", selection: Binding(get: { routes.offMetres }, set: { routes.offMetres = $0 })) {
@@ -83,7 +85,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Following a route")
                     } footer: {
-                        Text("On the Record screen, select one of the routes saved on your server. The map then shows the route, the distance to go and the estimated finish time. If you are farther than this distance from the route for some seconds, you get an alert. The Watch taps and makes a sound, and the phone sends a notification (or vibrates if the app is open). You get a second alert when you are back on the route. Your Apple Watch uses the same settings.")
+                        Text("On the Record screen, select one of the routes saved on your server. The map then shows the route, the next turn, the distance to go and the estimated finish time. You get an alert before each turn. Headwind finds the turns from the bends of the route, thus it does not know the names of the roads. If you are farther than this distance from the route for some seconds, you get an alert. The Watch taps and makes a sound, and the phone sends a notification (or vibrates if the app is open). You get a second alert when you are back on the route. Your Apple Watch uses the same settings.")
                     }
                 }
 

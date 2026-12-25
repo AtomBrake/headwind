@@ -125,13 +125,23 @@ struct WatchRouteStatus: View {
                         .padding(.horizontal, 10).padding(.vertical, 3)
                         .background(.black.opacity(0.6), in: Capsule())
                 } else if let left = f.left {
-                    HStack(spacing: 6) {
-                        Text("\(phone.units.distance(metres: left)) to go")
-                        if let finish = guide.finishAt { Text(finish.formatted(date: .omitted, time: .shortened)).foregroundStyle(.purple) }
+                    VStack(spacing: 3) {
+                        if let next = guide.nextTurn {
+                            Label(phone.units.nearby(metres: next.metres), systemImage: next.turn.symbol)
+                                .padding(.horizontal, 10).padding(.vertical, 3)
+                                .background(.black.opacity(0.6), in: Capsule())
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(next.turn.text) in \(phone.units.nearby(metres: next.metres))")
+                                .accessibilityIdentifier("watch-next-turn")
+                        }
+                        HStack(spacing: 6) {
+                            Text("\(phone.units.distance(metres: left)) to go")
+                            if let finish = guide.finishAt { Text(finish.formatted(date: .omitted, time: .shortened)).foregroundStyle(.purple) }
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .accessibilityIdentifier("watch-route-left")
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(.black.opacity(0.6), in: Capsule())
-                    .accessibilityIdentifier("watch-route-left")
                 }
             }
             .font(.system(.footnote, design: .rounded).weight(.semibold).monospacedDigit())

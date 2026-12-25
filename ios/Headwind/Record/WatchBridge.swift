@@ -106,16 +106,16 @@ final class WatchBridge: NSObject {
 
     // MARK: - The route to follow
 
-    /// The route chosen on the phone, with the sport, for the Watch: {id (0: none), sport, alerts, off}.
+    /// The route chosen on the phone, with the sport, for the Watch: {id (0: none), sport, alerts, off, turns}.
     @ObservationIgnored private var routeChoice: [String: Any]?
     /// The route the Watch was last sent, and the copy (when it was fetched), so a sport changed doesn't send it again.
     @ObservationIgnored private var routeSent: (id: Int, fetched: Date?)?
 
     /// The route chosen on the phone goes to the Watch, which picks it with the sport for its next recording; none clears the Watch's choice
-    /// of one the phone sent. The route itself goes as a file, queued and delivered whenever the Watch is next in reach. The off-route
-    /// alert settings go with it.
-    func sendRoute(_ route: FollowRoute?, sport: Sport, alerts: Bool, offMetres: Double) {
-        routeChoice = ["id": route?.id ?? 0, "sport": sport.rawValue, "alerts": alerts, "off": offMetres]
+    /// of one the phone sent. The route itself goes as a file, queued and delivered whenever the Watch is next in reach. The alert
+    /// settings go with it.
+    func sendRoute(_ route: FollowRoute?, sport: Sport, alerts: Bool, offMetres: Double, turnAlerts: Bool) {
+        routeChoice = ["id": route?.id ?? 0, "sport": sport.rawValue, "alerts": alerts, "off": offMetres, "turns": turnAlerts]
         sendContext()
         guard let route, routeSent.map({ $0.id != route.id || $0.fetched != route.fetchedAt }) ?? true,
               WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired,

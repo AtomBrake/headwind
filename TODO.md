@@ -124,7 +124,9 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### iPhone and Watch
 
-- [ ] **Turn-by-turn directions while following a route.** This is the remaining part of **Follow a route on the iPhone and Watch** (asked 2026-11-22). The route picker, map, finish time, off-route alerts and the live link that follows the route are done. The app must calculate the turns from the bends of the route, or from the router of the planner after it works. It must give an alert before each turn on the Watch and the phone. The apps follow the line of `live_share.route_line`, from `GET /api/v1/routes/<id>`.
+- [ ] **Try the turn alerts on a real ride** (built 2026-12-25, CHANGELOG, Unreleased). Do this on roads and on a trail, with the Watch and with the phone in a pocket.
+  - [ ] Make sure that the alert comes in time, and that you can feel the difference between left and right.
+  - [ ] Count the alerts for bends that are not turns. If there are too many, change the limits in `services/route_turns.py`. The router of the planner could remove them, because it knows the junctions.
 
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
 
@@ -407,6 +409,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
 - [ ] **Paused time on the segment screen of the Android app.** The web and the iPhone show it (`pausedText` in `ios/Headwind/Core/Models.swift`, `EffortRows` in `ios/Headwind/Activities/SegmentView.swift`). Read `paused_s` of each effort in `GET /api/v1/segments/<id>` (api 26). Show it below the time, as "0:20 paused", only if it is more than 0. It is 0 for no stop, and null if the server does not know. An older server does not send it.
+- [ ] **Turn alerts in the Android app**, with its **Follow a route**. Use `turns` in `GET /api/v1/routes/<id>` (api 28). `TurnAlarm` in `ios/Shared/RouteFollow.swift` has the rules, and `RouteFollowTests.swift` has the cases as numbers.
 - [ ] **Complications and tiles for Wear OS.** The Watch has **Record**, **Calories** and **Week's time** (`ios/HeadwindWatchWidgets/WatchWidgets.swift`, figures from `ios/Shared/WidgetFigures.swift`). They use `GET /api/v1/today` and `/overview` with the token of the watch, thus the server needs nothing new.
 - [ ] **Light, dark or automatic in the Android app.** The iPhone app has the selection in its Settings (`ios/Headwind/Core/Appearance.swift`), and keeps it on the phone. Text in a status colour needs a contrast of 4.5 to 1 or more in the two modes (`AppearanceTests`).
 

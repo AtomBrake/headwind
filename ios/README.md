@@ -220,6 +220,7 @@ These show while Nutrition is on and the `api` of the server is 24 or more (`Pin
 **What the phone keeps.** When you select a route, the app gets it with `GET /api/v1/routes/<id>?sport=`. The reply has:
 
 - The line, as a live link keeps it: `[lat, lng, metres along, metres climbed so far]`, simplified to a maximum of 5,000 points.
+- `turns`, the turns in sequence (api 28): `{at, lat, lng, way, text}`. `at` is the distance along the line in metres. An older server does not send them, and the app then shows none.
 - The pace of the athlete for the sport, and the predicted time.
 
 The app keeps the route on the phone (`RouteStore`, Application Support/Routes), thus you can follow it without a signal. If there is no signal when you select it, the app uses a copy from before. The map draws the route below the track.
@@ -230,6 +231,13 @@ The app keeps the route on the phone (`RouteStore`, Application Support/Routes),
 - The finish time is that of `_finish_s`: the distance and the climb that are left, at the moving pace until now (`MovingSoFar`). It first removes the effect of the climbing along the line (`climbedSoFar`, the `routeUp` of the share).
 - Before there is one minute of movement, it uses the usual pace of the athlete for the sport.
 
+**Turns.** The server finds them from the bends of the line (`services/route_turns.py`): a change of direction of 45° or more in 25 m on each side. It does not know the junctions or the names of the roads. The screen shows the next turn with its distance. With **Turn alerts** on, `TurnAlarm` gives one alert for each turn:
+
+- The alert comes 10 s before the turn at the current speed, but never nearer than 30 m or farther than 150 m.
+- A turn less than 40 m after another is in the same alert ("Turn left, then turn right").
+- There is no alert before you join the route or while you are off it.
+- The phone sends a notification, or vibrates if the app is open. The Watch has different taps for left and right.
+
 **Off-route alerts.** `OffRouteAlarm` uses the distance from Settings (20, 30, 50 or 100 m; 30 at first). You are off the route if you are more than this distance from the line for 5 s, after you joined the route. You are back on it when you are in this distance again. With **Off-route alerts** on, each change gives one alert: a notification if the phone is in the background, or a haptic if the app is open. The app asks for permission when you first select a route.
 
 **On the Watch:**
@@ -237,11 +245,11 @@ The app keeps the route on the phone (`RouteStore`, Application Support/Routes),
 - The route that you select on the phone goes to the Watch (`WatchBridge.sendRoute`). The id, the sport and the alert settings are in the application context, and the route goes by `transferFile`.
 - The Watch selects the route and the sport for its next recording, unless a recording is in progress. If you then select a different route on the Watch, that one stays until you select again on the phone.
 - The Watch has its own picker on the start screen. It lists the routes that it keeps and, with its own token and a connection, those of the server.
-- The map page draws the route below the track, with the distance to go and the finish time above it. For an alert, the Watch taps and makes a sound (`WKInterfaceDevice.play`, `.failure` for off, `.success` for back on).
+- The map page draws the route below the track, with the next turn, the distance to go and the finish time above it. For an off-route alert, the Watch taps and makes a sound (`WKInterfaceDevice.play`, `.failure` for off, `.success` for back on).
 
 **With a live link.** A live link from the phone or the Watch sends the route as `route`, and **Show my route** as `show_route`. This switch is adjacent to **Share live location**, and is off at first. If you change it during a recording on the phone, the app asks for the current share again with the new value. If a reply has no `route` after the app sent one, the server no longer has it, and the link card tells you.
 
-The selected route ends with the recording that followed it. Turn-by-turn directions are not available yet.
+The selected route ends with the recording that followed it.
 
 Files: `Headwind/Record/RouteViews.swift`, `HeadwindWatch/WatchRoutes.swift`.
 

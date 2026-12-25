@@ -56,6 +56,7 @@ struct HeadwindApp: App {
         let routes = RouteStore()
         let guide = RouteGuide(store: routes)
         recorder.onFix = { point, id, sport in guide.fix(lat: point.lat, lon: point.lon, at: point.time, recording: id, sport: sport) }
+        guide.onTurn = { event in RouteAlerts.turn(event, units: session.units) }
         guide.onAlarm = { event, route in RouteAlerts.alert(event, route: route, units: session.units, offBy: guide.follower?.offBy) }
         liveShare.followedRoute = { recorder.isRecording ? guide.route?.id ?? routes.chosen?.id : routes.chosen?.id }
         recorder.onRecordingEnded = { id in
@@ -127,8 +128,7 @@ struct HeadwindApp: App {
                 // The route chosen here goes to the Watch with the sport, to follow from there (WatchBridge.sendRoute)
                 .onChange(of: routes.chosen, initial: true) { sendRoute() }
                 .onChange(of: recorder.sport) { sendRoute() }
-                .onChange(of: routes.alerts) { sendRoute() }
-                .onChange(of: routes.offMetres) { sendRoute() }
+                .onChange(of: routeAlerts) { sendRoute() }
                 // The recording on the Lock Screen and in the Dynamic Island (RecordingActivityController)
                 .onChange(of: recorder.state, initial: true) { lockScreen.follow() }
                 .onChange(of: liveShare.isSharing(recorder.recordingID)) { lockScreen.follow() }
@@ -152,8 +152,19 @@ struct HeadwindApp: App {
         var at: Date?
     }
 
+    private struct RouteAlertSettings: Equatable {
+        var off: Bool
+        var offMetres: Double
+        var turns: Bool
+    }
+
+    private var routeAlerts: RouteAlertSettings {
+        RouteAlertSettings(off: routes.alerts, offMetres: routes.offMetres, turns: routes.turnAlerts)
+    }
+
     private func sendRoute() {
-        watch.sendRoute(routes.chosen, sport: recorder.sport, alerts: routes.alerts, offMetres: routes.offMetres)
+        watch.sendRoute(routes.chosen, sport: recorder.sport, alerts: routes.alerts, offMetres: routes.offMetres,
+                        turnAlerts: routes.turnAlerts)
     }
 
     private func syncWatch() {
