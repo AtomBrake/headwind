@@ -394,7 +394,10 @@ The web part of this section is complete: training load, fitness and zones, plan
 - [ ] **Food logging in the iPhone app: what is left** (`ios/Headwind/Food/`; built 2026-12-24, CHANGELOG, Unreleased).
   - [ ] **Scan a real barcode on a real phone.** The simulator has no camera, thus only a typed barcode was tried. Try an EAN-13, an EAN-8, and a US one (UPC-A). iOS reads a UPC-A as an EAN-13 with a 0 at the front. Thus it does not find a correction that was saved from the web with the 12 digits. Also refuse the permission for the camera.
 
-- [ ] **A Watch complication** that opens the Watch app to start a recording, and possibly shows the calories of the day or the time of the week. The iPhone has its widgets (`ios/HeadwindWidgets/FiguresWidgets.swift`). `ios/Shared/WidgetFigures.swift` calculates what they show, and is also compiled into the Watch app. The Watch needs its own widget extension. It also needs an App Group in its entitlements to share the token of the Watch (`KeychainPairingStore` of `PhoneLink`, `group: nil` today), as the iPhone does.
+- [ ] **Try the complications on a real Watch** (`ios/HeadwindWatchWidgets/`; built 2026-12-25, CHANGELOG, Unreleased). A test cannot put a complication on a face.
+  - [ ] Put each one on a face in each shape (circle, corner, rectangle, line). Look at them on a face with one colour too.
+  - [ ] Make sure that the Watch stays paired after the update, because its token moves to the App Group (`KeychainPairingStore.watch`).
+  - [ ] See how frequently watchOS lets them ask the server on a usual day.
 
 - [ ] **Suggest the ride's own photos in the app.** Offer the photos that were taken between the start and the end of the activity. This needs read access to the photo library (PhotosPicker needs none). Thus ask only when the user sets this function to on.
 
@@ -404,12 +407,8 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
 - [ ] **Paused time on the segment screen of the Android app.** The web and the iPhone show it (`pausedText` in `ios/Headwind/Core/Models.swift`, `EffortRows` in `ios/Headwind/Activities/SegmentView.swift`). Read `paused_s` of each effort in `GET /api/v1/segments/<id>` (api 26). Show it below the time, as "0:20 paused", only if it is more than 0. It is 0 for no stop, and null if the server does not know. An older server does not send it.
-- [ ] **Light mode in the iPhone app.** The web follows the device (Settings → Display → Appearance).
-  - [ ] iOS: the app already uses system colours (`Color(.systemGroupedBackground)`, `.secondarySystemGroupedBackground`, `.regularMaterial`) and never sets a scheme. Thus it should already follow the light/dark setting of the iPhone.
-    - Look at each screen in light mode (Today, Overview, Record, Pairing).
-    - If the orange is too strong on black, give `AccentColor.colorset` a variant for dark mode.
-    - Add an Auto / Light / Dark selection in the app (`.preferredColorScheme`, `nil` for Auto). It could come from the Appearance setting of the server.
-  - [ ] watchOS has no light mode, thus the Watch app (`ios/HeadwindWatch`) stays dark. Only make sure that the accent and status colours (`.accentColor`, `.yellow`, `.green` in `HeadwindWatchApp.swift`) are easy to read on black and in always-on (dim) mode.
+- [ ] **Complications and tiles for Wear OS.** The Watch has **Record**, **Calories** and **Week's time** (`ios/HeadwindWatchWidgets/WatchWidgets.swift`, figures from `ios/Shared/WidgetFigures.swift`). They use `GET /api/v1/today` and `/overview` with the token of the watch, thus the server needs nothing new.
+- [ ] **Light, dark or automatic in the Android app.** The iPhone app has the selection in its Settings (`ios/Headwind/Core/Appearance.swift`), and keeps it on the phone. Text in a status colour needs a contrast of 4.5 to 1 or more in the two modes (`AppearanceTests`).
 
 ### Android
 

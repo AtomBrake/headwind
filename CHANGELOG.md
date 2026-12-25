@@ -168,6 +168,11 @@
   - The card also shows your vitals in the night. It tells you when one is out of your usual range.
   - The **Weight** screen tells you what your last weigh-in means, as the Weight page on the web does.
   - The phone API is at 27: `recovery` in `GET /api/v1/overview` has `readiness_word`.
+- **Light or dark in the iPhone app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the iPhone, as before. The text in orange, green and yellow is darker in light mode, so that it is easy to read.
+- **Headwind on the face of the Apple Watch.** There are three complications. They work in all the shapes of a face, and also in the Smart Stack.
+  - **Record** opens the Watch app to start a recording.
+  - **Calories** shows what is left of your goal for today. **Week's time** shows your time and activities this week.
+  - The Watch asks your server itself, thus the phone does not have to be near. Without a connection, the complications keep the last figures and show their time.
 - **More from Apple Health.** The iPhone app now sends the heart rate variability of your night, which readiness needs. Set **Vitals in the night** to on in **Settings → Apple Health** to send your breathing rate, blood oxygen, wrist temperature and breathing disturbances also.
   - The wrist temperature is the change from your usual one, thus it starts after five nights.
   - The app also reads your sleep for these figures, to know when the night was. iOS can ask you for a permission again.
