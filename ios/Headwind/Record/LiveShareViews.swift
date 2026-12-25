@@ -68,7 +68,7 @@ struct LiveLinkCard: View {
             Label(link.ended ? "Live link" : link.fromWatch == true ? "Sharing live location from your Watch" : "Sharing live location",
                   systemImage: link.ended ? "flag.checkered" : "dot.radiowaves.left.and.right")
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(link.ended ? Color.primary : Color.green)
+                .foregroundStyle(link.ended ? Color.primary : Color.good)
             Text(link.ended
                  ? "Your recording has ended. Each person with the link can see it until \(link.expiresAt.formatted(date: .omitted, time: .shortened))."
                  : "Each person with the link can see where you are, until one hour after you finish.")
@@ -80,13 +80,13 @@ struct LiveLinkCard: View {
             if link.routeMissing == true, !link.ended {
                 Label("The link does not show your route, because the route is not on your server now.", systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.caution)
                     .accessibilityIdentifier("live-link-route-missing")
             }
             if let recipients = link.recipients, let said = LiveRecipients.summary(recipients) {
                 Label(said, systemImage: recipients.contains(where: \.isFailed) ? "exclamationmark.triangle" : "envelope")
                     .font(.caption)
-                    .foregroundStyle(recipients.allSatisfy(\.isFailed) ? Color.orange : Color.secondary)
+                    .foregroundStyle(recipients.allSatisfy(\.isFailed) ? Color.caution : Color.secondary)
                     .accessibilityIdentifier("live-link-recipients")
             }
             HStack(spacing: 8) {

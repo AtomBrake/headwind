@@ -6,5 +6,10 @@
 	<true/>
 	<key>com.apple.developer.healthkit.access</key>
 	<array/>
+	<!-- Shared with the complications (HeadwindWatchWidgets.entitlements): the token of the Watch, and the last figures. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.io.github.atombrake.headwind</string>
+	</array>
 </dict>
 </plist>

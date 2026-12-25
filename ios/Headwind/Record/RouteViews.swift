@@ -89,7 +89,7 @@ struct RoutePickerSheet: View {
         NavigationStack {
             List {
                 if let problem {
-                    Label(problem, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.orange)
+                    Label(problem, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.caution)
                 }
                 Button {
                     routes.choose(nil)

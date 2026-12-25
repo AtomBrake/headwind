@@ -281,7 +281,7 @@ private struct VitalsView: View {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(v.text).monospacedDigit()
                         if let unusual = v.unusual {
-                            Text(unusual == "high" ? "Above your usual range" : "Below your usual range").font(.caption).foregroundStyle(.orange)
+                            Text(unusual == "high" ? "Above your usual range" : "Below your usual range").font(.caption).foregroundStyle(.caution)
                         }
                     }
                 }

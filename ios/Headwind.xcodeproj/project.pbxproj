@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4E1000000000000000000080 /* HeadwindWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4E100000000000000000000B /* HeadwindWatch.app */; settings = {ATTRIBUTES = (RemoveHeaderOnCopy, ); }; };
 		4E10000000000000000000A7 /* HeadwindWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4E10000000000000000000A4 /* HeadwindWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeaderOnCopy, ); }; };
+		4E10000000000000000000B7 /* HeadwindWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4E10000000000000000000B4 /* HeadwindWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeaderOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +48,13 @@
 			remoteGlobalIDString = 4E10000000000000000000A0;
 			remoteInfo = HeadwindWidgets;
 		};
+		4E10000000000000000000B9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4E1000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4E10000000000000000000B0;
+			remoteInfo = HeadwindWatchWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -72,6 +80,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4E10000000000000000000B8 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4E10000000000000000000B7 /* HeadwindWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -81,6 +100,7 @@
 		4E1000000000000000000003 /* Headwind.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Headwind.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E1000000000000000000004 /* HeadwindTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HeadwindTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E10000000000000000000A4 /* HeadwindWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HeadwindWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E10000000000000000000B4 /* HeadwindWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HeadwindWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -93,6 +113,7 @@
 		4E1000000000000000000007 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Config; sourceTree = "<group>"; };
 		4E10000000000000000000A5 /* HeadwindWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HeadwindWidgets; sourceTree = "<group>"; };
 		4E10000000000000000000A6 /* LiveActivity */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LiveActivity; sourceTree = "<group>"; };
+		4E10000000000000000000B5 /* HeadwindWatchWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HeadwindWatchWidgets; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -138,6 +159,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4E10000000000000000000B2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -149,6 +177,7 @@
 				4E100000000000000000000C /* Shared */,
 				4E10000000000000000000A6 /* LiveActivity */,
 				4E10000000000000000000A5 /* HeadwindWidgets */,
+				4E10000000000000000000B5 /* HeadwindWatchWidgets */,
 				4E1000000000000000000006 /* HeadwindTests */,
 				4E100000000000000000000A /* HeadwindUITests */,
 				4E100000000000000000000F /* HeadwindWatchUITests */,
@@ -163,6 +192,7 @@
 				4E1000000000000000000003 /* Headwind.app */,
 				4E100000000000000000000B /* HeadwindWatch.app */,
 				4E10000000000000000000A4 /* HeadwindWidgets.appex */,
+				4E10000000000000000000B4 /* HeadwindWatchWidgets.appex */,
 				4E1000000000000000000004 /* HeadwindTests.xctest */,
 				4E1000000000000000000009 /* HeadwindUITests.xctest */,
 				4E100000000000000000000E /* HeadwindWatchUITests.xctest */,
@@ -203,10 +233,12 @@
 				4E1000000000000000000071 /* Sources */,
 				4E1000000000000000000072 /* Frameworks */,
 				4E1000000000000000000073 /* Resources */,
+				4E10000000000000000000B8 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4E10000000000000000000BA /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4E100000000000000000000D /* HeadwindWatch */,
@@ -317,6 +349,29 @@
 			productReference = 4E10000000000000000000A4 /* HeadwindWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		4E10000000000000000000B0 /* HeadwindWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E10000000000000000000BB /* Build configuration list for PBXNativeTarget "HeadwindWatchWidgets" */;
+			buildPhases = (
+				4E10000000000000000000B1 /* Sources */,
+				4E10000000000000000000B2 /* Frameworks */,
+				4E10000000000000000000B3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4E10000000000000000000B5 /* HeadwindWatchWidgets */,
+				4E100000000000000000000C /* Shared */,
+			);
+			name = HeadwindWatchWidgets;
+			packageProductDependencies = (
+			);
+			productName = HeadwindWatchWidgets;
+			productReference = 4E10000000000000000000B4 /* HeadwindWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -348,6 +403,9 @@
 					4E10000000000000000000A0 = {
 						CreatedOnToolsVersion = 16.0;
 					};
+					4E10000000000000000000B0 = {
+						CreatedOnToolsVersion = 16.0;
+					};
 				};
 			};
 			buildConfigurationList = 4E1000000000000000000041 /* Build configuration list for PBXProject "Headwind" */;
@@ -370,6 +428,7 @@
 				4E1000000000000000000070 /* HeadwindWatch */,
 				4E1000000000000000000090 /* HeadwindWatchUITests */,
 				4E10000000000000000000A0 /* HeadwindWidgets */,
+				4E10000000000000000000B0 /* HeadwindWatchWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -411,6 +470,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4E10000000000000000000A3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E10000000000000000000B3 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -462,6 +528,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4E10000000000000000000B1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -489,6 +562,11 @@
 			isa = PBXTargetDependency;
 			target = 4E10000000000000000000A0 /* HeadwindWidgets */;
 			targetProxy = 4E10000000000000000000A9 /* PBXContainerItemProxy */;
+		};
+		4E10000000000000000000BA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4E10000000000000000000B0 /* HeadwindWatchWidgets */;
+			targetProxy = 4E10000000000000000000B9 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -812,6 +890,56 @@
 			};
 			name = Release;
 		};
+		4E10000000000000000000BC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HeadwindWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/WatchWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Headwind;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.atombrake.headwind.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		4E10000000000000000000BD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HeadwindWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/WatchWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Headwind;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.atombrake.headwind.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -874,6 +1002,15 @@
 			buildConfigurations = (
 				4E10000000000000000000AC /* Debug */,
 				4E10000000000000000000AD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4E10000000000000000000BB /* Build configuration list for PBXNativeTarget "HeadwindWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E10000000000000000000BC /* Debug */,
+				4E10000000000000000000BD /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

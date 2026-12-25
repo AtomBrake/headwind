@@ -169,7 +169,7 @@ private struct PairedSensorRow: View {
             if let level = sensors.battery[sensor.id] {
                 Label("\(level)%", systemImage: Self.batteryImage(level))
                     .font(.caption)
-                    .foregroundStyle(level <= 15 ? .orange : .secondary)
+                    .foregroundStyle(level <= 15 ? .caution : .secondary)
             }
         }
         .accessibilityElement(children: .combine)

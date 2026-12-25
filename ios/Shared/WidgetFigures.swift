@@ -5,6 +5,8 @@ import Foundation
 
 enum WidgetKind {
     static let food = "food", week = "week"
+    /// The Watch only: opens the app to start a recording.
+    static let start = "start"
 }
 
 /// The links a widget opens the app with, each to a tab. They only show a screen: any page or message can open one.
@@ -58,6 +60,8 @@ struct WeekFigures: Codable, Equatable, Sendable {
     /// Time and activities add up across sports; a swim's metres and a ride's miles don't.
     var movingS: Double { groups.reduce(0) { $0 + $1.movingS } }
     var count: Int { groups.reduce(0) { $0 + $1.count } }
+    /// "4:30", for a complication.
+    var hours: String { String(format: "%d:%02d", Int(movingS) / 3600, Int(movingS) % 3600 / 60) }
     var countLine: String { count == 1 ? "1 activity" : "\(count) activities" }
 }
 
@@ -164,6 +168,18 @@ enum WidgetMessage: Equatable, Sendable {
         }
     }
 
+    #if os(watchOS)
+    /// The Watch gets its token from the iPhone app.
+    var detail: String {
+        switch self {
+        case .openApp, .notPaired, .revoked: "Open Headwind on your iPhone."
+        case .nutritionOff: "It is off on your server."
+        case .serverTooOld: "Update Headwind on your server."
+        case .locked: "Unlock your Watch."
+        case .unreachable: "Headwind does not reply."
+        }
+    }
+    #else
     var detail: String {
         switch self {
         case .openApp: "Open the app one time. Your figures then show here."
@@ -175,6 +191,7 @@ enum WidgetMessage: Equatable, Sendable {
         case .unreachable: "Your figures show here when Headwind replies."
         }
     }
+    #endif
 
     var symbol: String {
         switch self {

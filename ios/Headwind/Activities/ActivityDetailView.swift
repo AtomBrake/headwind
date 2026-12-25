@@ -387,7 +387,7 @@ private struct SegmentsList: View {
                     Text(Units.clock(seconds: r.elapsedS))
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(r.elapsedS < e.elapsedS ? .green : r.elapsedS > e.elapsedS ? .red : .secondary)
+                        .foregroundStyle(r.elapsedS < e.elapsedS ? .good : r.elapsedS > e.elapsedS ? .red : .secondary)
                     TrendLabel(trend: r.trend)
                 }
             }
@@ -409,7 +409,7 @@ private struct TrendLabel: View {
 
     var body: some View {
         switch trend?.dir {
-        case "up": Text("↑ " + Units.clock(seconds: trend?.deltaS ?? 0)).foregroundStyle(.green).font(.caption.weight(.semibold)).monospacedDigit()
+        case "up": Text("↑ " + Units.clock(seconds: trend?.deltaS ?? 0)).foregroundStyle(.good).font(.caption.weight(.semibold)).monospacedDigit()
         case "down": Text("↓ " + Units.clock(seconds: trend?.deltaS ?? 0)).foregroundStyle(.red).font(.caption.weight(.semibold)).monospacedDigit()
         default: Text("—").foregroundStyle(.secondary).font(.caption)
         }

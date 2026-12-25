@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import os
 import WatchConnectivity
+import WidgetKit
 
 /// Watch end of the iPhone link. Finished rides go to the phone with transferFile, which the system queues and
 /// delivers whenever the phone is reachable, even hours later, so riding without the phone is fine.
@@ -54,7 +55,7 @@ final class PhoneLink: NSObject {
     /// Waiting in `uploadEventsHandled` for the upload session's replies; `eventsHandled` is set if they came before anyone waited.
     @ObservationIgnored private var eventWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var eventsHandled = false
-    @ObservationIgnored private let keychain = KeychainPairingStore(service: "io.github.atombrake.headwind.watch", account: "watch")
+    @ObservationIgnored private let keychain = KeychainPairingStore.watch
 
     /// How long the phone has to take a ride before the Watch sends it itself: long enough for a phone in the jersey pocket, short enough
     /// that a ride from a run without the phone is on the server before the Watch is back on its charger.
@@ -88,7 +89,8 @@ final class PhoneLink: NSObject {
 
     override init() {
         super.init()
-        pairing = keychain.load()
+        pairing = keychain.load()         // moves one from before the complications to where they can read it
+        if pairing != nil { WidgetStore.shared.markOpened() }
         AppLog.watch.info("\(fixed: pairing == nil ? "No token of its own: recordings go through the phone" : "The Watch has a token of its own"), \(count: outboxRides().count) recordings waiting")
         let replies = UploadReplies(
             finished: { [weak self] task, authorization, result in
@@ -298,6 +300,7 @@ final class PhoneLink: NSObject {
                 transfer.cancel()
             }
             lastDirect = .now
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.week)
             delivered(file)
             refreshCount()
         case .failure(.unauthorised):
@@ -355,6 +358,8 @@ final class PhoneLink: NSObject {
         AppLog.watch.info("The Watch has a token of its own from the phone")
         keychain.save(made)
         pairing = made
+        WidgetStore.shared.markOpened()
+        WidgetCenter.shared.reloadAllTimelines()
         // Uploads queued with an earlier pairing carry its token: queue them again with this one, those made for this server only.
         Task {
             for task in await uploads.allTasks { task.cancel() }
@@ -366,6 +371,8 @@ final class PhoneLink: NSObject {
         AppLog.watch.info("The Watch forgot its own token: recordings go through the phone")
         keychain.clear()
         pairing = nil
+        WidgetStore.shared.clear()
+        WidgetCenter.shared.reloadAllTimelines()
         cancelDirect()
     }
 

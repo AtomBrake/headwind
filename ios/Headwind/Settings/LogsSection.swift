@@ -23,7 +23,7 @@ struct LogsSection: View {
                 LabeledContent("Apple Watch log", value: date.formatted(.relative(presentation: .named)))
             }
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                Label(problem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.caution)
             }
         } header: {
             Text("Logs")

@@ -105,6 +105,7 @@ struct HeadwindApp: App {
                 .environment(notices)
                 .environment(tabs)
                 .environment(starter)
+                .followsAppearance()
                 .onOpenURL { url in
                     if let tab = AppTab(link: url) { tabs.tab = tab } else { session.handle(url: url) }
                 }
