@@ -26,6 +26,9 @@ class Session(
     /** A pairing link opened from outside the app (the camera, a message); waits for the user to confirm its server. */
     var pendingLink by mutableStateOf<String?>(null)
 
+    /** A friend's code opened from outside the app; waits for a paired phone, and for the user to add them (MainTabs). */
+    var pendingFriendCode by mutableStateOf<String?>(null)
+
     init {
         if (pairing != null) {
             info = prefs?.getString(INFO_KEY, null)?.let { runCatching { ApiClient.json.decodeFromString<PingInfo>(it) }.getOrNull() }
@@ -34,6 +37,10 @@ class Session(
 
     /** A link opened from outside the app. The pairing this phone already has is dropped: there's nothing to ask. */
     fun offer(link: String) {
+        FriendLink.code(link)?.let {
+            pendingFriendCode = it
+            return
+        }
         val offered = runCatching { PairLink.parse(link) }.getOrNull()
         if (offered != null && offered == pairing) return
         pendingLink = link

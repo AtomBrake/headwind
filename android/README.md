@@ -34,7 +34,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Widgets: the calories and water of today, the totals of the week | ✓ | |
 | Start a recording from the Action button, Siri or Shortcuts | ✓ | |
 | Live tracking link, and the contacts who get it by email | ✓ | |
-| Friends: make a code, add a friend from a code | ✓ | |
+| Friends: make a code (QR code or text, when it runs out, a new one), add a friend from a code | ✓ | ✓ |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
 | Move to the new address of the server | ✓ | |
@@ -105,4 +105,5 @@ adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%
   - `Models`: the replies of the API, with the same names as in `ios/Headwind/Core/Models.swift`.
 - `PairingStore` encrypts the token with a key in the Android Keystore, which never leaves the phone. The iPhone keeps it in the Keychain for the same purpose. Backups do not include it.
 - `ui/` has one file for each screen. Each one is a port of its SwiftUI view, with the same text.
-- The QR scanner is the code scanner of Google (Play services). Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair.
+- ZXing (`com.google.zxing:core`) draws the QR code of a friend code.
+- The QR scanner is the code scanner of Google (Play services). Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.

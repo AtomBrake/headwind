@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.play.services.code.scanner)
     implementation(libs.osmdroid.android)
+    implementation(libs.zxing.core)                       // draws the QR code of a friend's code
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

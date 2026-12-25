@@ -1,4 +1,4 @@
-var FRIENDS = document.currentScript.dataset;      // createUrl, outNowUrl
+var FRIENDS = document.currentScript.dataset;      // createUrl, outNowUrl, scannerUrl
 
 function copyToken(text, btn) {
   if (navigator.clipboard) {
@@ -228,6 +228,76 @@ function probeInstance(via) {
     errEl.style.display = 'block';
   });
 }
+
+// ── Scan QR code: the camera reads a friend's code, then it's as if it had been pasted ──
+// html5-qrcode uses the browser's own BarcodeDetector where there is one, and its own decoder in Safari and Firefox. It's loaded at the
+// first scan, as it's large and most visits never scan.
+var SCAN_HINT = 'Point the camera at the QR code on the screen of your friend.';
+var _scanLib = null, _scanTurn = 0;     // a new turn for each opening and closing: a camera that starts late sees that its turn is over
+
+function scanLibrary() {
+  if (!_scanLib) {
+    _scanLib = new Promise(function(done, fail) {
+      var s = document.createElement('script');
+      s.src = FRIENDS.scannerUrl;
+      s.onload = done;
+      s.onerror = function() { _scanLib = null; s.remove(); fail(new Error('Headwind could not load the scanner. Try again.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return _scanLib;
+}
+
+function isFriendCode(text) { return /^\s*(hwfc_|headwind:\/\/friend\/?\?)/i.test(text); }
+
+function scanProblem(e) {
+  var name = String((e && e.name) || e);
+  if (/NotAllowed|Permission/i.test(name)) return 'The browser does not permit the camera. Permit it for this site, or paste the code.';
+  if (/NotFound|Overconstrained/i.test(name)) return 'This device has no camera that Headwind can use. Paste the code.';
+  if (/NotReadable/i.test(name)) return 'A different app uses the camera. Close that app and try again, or paste the code.';
+  return (e && e.message) || 'The camera did not start. Paste the code.';
+}
+
+function openScan() {
+  var turn = ++_scanTurn, view = el('scan-view');
+  view.textContent = '';
+  view.hidden = false;
+  el('scan-hint').textContent = 'The camera starts…';
+  el('scan-dialog').showModal();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {      // browsers give a page the camera on https (or localhost) only
+    scanStopped('The browser permits the camera only on an https address. Open Headwind on its https address, or paste the code.');
+    return;
+  }
+  scanLibrary().then(function() {
+    if (turn !== _scanTurn) return;
+    var box = document.createElement('div');            // one for each scan: the last one may still be stopping in its own
+    box.id = 'scan-camera-' + turn;
+    view.appendChild(box);
+    var camera = new Html5Qrcode(box.id, { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false });
+    var started = camera.start({ facingMode: 'environment' }, { fps: 10 }, function(text) {
+      if (turn !== _scanTurn) return;
+      if (!isFriendCode(text)) {
+        el('scan-hint').textContent = 'That is not a friend code from Headwind. ' + SCAN_HINT;
+        return;
+      }
+      closeScan();
+      el('probe-code').value = text.trim();
+      probeInstance('code');
+    }, function() {});                                  // called for each frame with no code in it
+    el('scan-dialog').addEventListener('close', function() {
+      started.then(function() { return camera.stop(); }).catch(function() {}).then(function() { box.remove(); });
+    }, { once: true });
+    return started.then(function() { if (turn === _scanTurn) el('scan-hint').textContent = SCAN_HINT; });
+  }).catch(function(e) { if (turn === _scanTurn) scanStopped(scanProblem(e)); });
+}
+
+function scanStopped(why) {
+  el('scan-view').hidden = true;
+  el('scan-hint').textContent = why;
+}
+
+function closeScan() { el('scan-dialog').close(); }
+el('scan-dialog').addEventListener('close', function() { _scanTurn++; });      // Cancel, Escape, or a code that was read
 
 function syncFriend(fid, btn) {
   btn.textContent = 'Syncing…';

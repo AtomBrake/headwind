@@ -28,6 +28,9 @@
   .fr-edit .fr-quick { grid-column:2 / -1; }
   .fr-connect { grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; justify-content:stretch; }
   .fr-code { grid-template-columns:minmax(0,1fr) auto; justify-content:stretch; }
+  .fr-code.fr-scan { grid-template-columns:minmax(0,1fr) auto auto; }
+  #scan-view { min-height:12rem; margin-bottom:0.75rem; border-radius:0.5rem; overflow:hidden; background:var(--black); }
+  #scan-view video { display:block; width:100%; }
 
   .fr-table { width:100%; border-collapse:collapse; font-size:0.85rem; }
   .fr-table th { padding:0.5rem; text-align:left; font-size:0.75rem; font-weight:600; color:var(--text-muted); border-bottom:1px solid var(--border); }
@@ -72,6 +75,8 @@
     .fr-edit { grid-template-columns:1fr 1fr; justify-content:stretch; }
     .fr-edit > :first-child, .fr-edit .fr-quick, .fr-edit > .btn { grid-column:1 / -1; }
     .fr-connect { grid-template-columns:1fr; }
+    .fr-code.fr-scan { grid-template-columns:1fr 1fr; }
+    .fr-code.fr-scan > .fr-field { grid-column:1 / -1; }
   }
   /* On a phone each table row is a small card: name and buttons on top, the details under it */
   @media (max-width: 700px) {
@@ -253,7 +258,8 @@
     <img id="new-token-qr" class="fr-live-code" alt="QR code for your friend">
     <div>
       <div class="fr-live-code">Code for <b id="new-token-name"></b>. Send it now, because Headwind does not show it again. Your friend can
-        scan the QR code with the Headwind app on their iPhone. Or they can paste the code into Friends → Add a Friend on their Headwind.</div>
+        scan the QR code with the Headwind app on their iPhone, or with <b>Scan QR code</b> in Friends → Add a Friend on their Headwind. Or
+        they can paste the code there.</div>
       <div class="fr-copy fr-live-code">
         <code id="new-token-code"></code>
         <button type="button" class="btn btn-secondary" data-click="copyFrom('new-token-code', this)">Copy</button>
@@ -394,11 +400,12 @@
   <p class="fr-intro">Ask your friend for a code. They make one for you in Who Can Read Your Feed, on their Headwind. It works one time, and for 15 minutes only.</p>
 
   <!-- Step 1: connect, with a code or with the address and token -->
-  <div class="fr-grid fr-code">
+  <div class="fr-grid fr-code fr-scan">
     <label class="fr-field">Their code
       <input id="probe-code" type="text" placeholder="hwfc_…" autocomplete="off">
     </label>
     <button type="button" data-click="probeInstance('code')" class="btn btn-secondary probe-btn" style="white-space:nowrap;">Connect</button>
+    <button type="button" data-click="openScan()" class="btn btn-secondary" id="scan-open" style="white-space:nowrap;">Scan QR code</button>
   </div>
   <p class="fr-or">If their Headwind does not make codes, use their address and a feed token:</p>
   <div class="fr-grid fr-connect">
@@ -432,6 +439,16 @@
   </form>
 </div>
 
+<!-- The camera, for the QR code of a friend's code (friends.js): closed in any way, it stops the camera -->
+<dialog class="share-dialog" id="scan-dialog" aria-labelledby="scan-title">
+  <h2 id="scan-title">Scan the QR code of your friend</h2>
+  <p class="hint" id="scan-hint" role="status"></p>
+  <div id="scan-view"></div>
+  <div class="form-actions" style="justify-content:flex-end;">
+    <button type="button" class="btn btn-secondary" data-click="closeScan()">Cancel</button>
+  </div>
+</dialog>
+
 <!-- Auto-sync interval -->
 <div class="card fr-card" style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
   <div style="flex:1 1 14rem; min-width:0;">
@@ -453,5 +470,6 @@
 {% set names = {} %}{% for f in friends %}{% set _ = names.update({f.id | string: f.name}) %}{% endfor %}
 <script type="application/json" id="friendNames">{{ names | tojson }}</script>
 <script src="{{ url_for('static', filename='js/friends.js') }}" data-create-url="{{ url_for('friends.create_token') }}"
-        data-out-now-url="{{ url_for('friends.out_now_friends') }}"></script>
+        data-out-now-url="{{ url_for('friends.out_now_friends') }}"
+        data-scanner-url="{{ url_for('static', filename='vendor/html5-qrcode-2.3.8/html5-qrcode.min.js') }}"></script>
 {% endblock %}

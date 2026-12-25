@@ -419,10 +419,8 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **Merge two segments by hand** (left from **Keep friends' segments**, which is built: refer to the changelog). Headwind combines two copies of one segment when `services/segments.same_segment` finds that they are the same (`services/segment_sources.py`). **Not the same** divides a wrong result again. Possibly add **Merge with...** on the page of a segment. It is for two that the test calls different but that you know are one (for example, a friend drew it longer, or with a different finish line). `segment_sources.merge_into` moves the sources, race links and efforts. The source must stay merged at the next sync, which it does, because its line is found by its source.
 
-- [ ] **Friend codes: what is left.** One-time codes and QR codes are done (`services/friend_codes.py`, the Friends page and the iPhone app). The two show when a code runs out, and make a new one.
+- [ ] **Friend codes: what is left.** One-time codes and QR codes are done (`services/friend_codes.py`, the Friends page and the iPhone app). The two show when a code runs out, and make a new one. The web can scan a QR code, and the Android app has the same functions as the iPhone app.
   - [ ] Remove `token` from the reply of `POST /api/v1/friends/tokens` (`routes/api_v1.friend_token`). It is always empty, and only iPhone apps from before phone API 23 need the key. Do this after no person has one of those apps.
-  - [ ] Add "Scan QR code" to Add a Friend on the web (the camera in the browser, through `BarcodeDetector` or a small JS decoder). Today, the web accepts only a pasted code. Safari and Firefox have no `BarcodeDetector`.
-  - [ ] The Android app: make a code, with its **Out now** and **Photos** checkboxes (`out_now` and `photos` on `POST /api/v1/friends/tokens`). Show when it runs out (`expires_in`) and offer a new one (`POST /api/v1/friends/tokens/<id>/code`), as `ShareWithFriendView.swift` does. Also add a friend from a code.
 
 ### Routes and maps
 

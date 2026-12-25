@@ -26,6 +26,12 @@ data class PingInfo(
 
     /** GET /api/v1/weight is there (api 5) and Weight isn't switched off. */
     val hasWeightTrend: Boolean get() = (api ?: 0) >= 5 && isOn(Feature.Weight)
+
+    /** A friend's code can share your photos (api 23). */
+    val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
+
+    /** POST /api/v1/friends/tokens/<id>/code is there (api 23). */
+    val canRenewFriendCode: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
 }
 
 enum class Feature(val key: String) {

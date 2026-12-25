@@ -105,7 +105,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
     fun make() = attempt {
         val made = session.call { it.post<SharedLinkMade>(path, ShareWords.request(name, days)) }
         info = info?.copy(links = made.links)
-        made.link.url?.let { sendLink(context, it, made.link.name) }
+        made.link.url?.let { sendText(context, it, made.link.name) }
     }
 
     fun switchOff(link: SharedLink) = attempt({ "“${link.name}” possibly still works: ${it.message}" }) {
@@ -187,7 +187,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
                         Text(link.terms(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             link.url?.let { url ->          // Copy is in the system's share sheet
-                                OutlinedButton(onClick = { sendLink(context, url, link.name) }, enabled = !busy) { Text("Send") }
+                                OutlinedButton(onClick = { sendText(context, url, link.name) }, enabled = !busy) { Text("Send") }
                             }
                             TextButton(onClick = { ending = link }, enabled = !busy, modifier = Modifier.testTag("share-off-${link.id}")) {
                                 Text("Switch off", color = MaterialTheme.colorScheme.error)
@@ -216,8 +216,8 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
     }
 }
 
-private fun sendLink(context: Context, url: String, name: String) = chooser(
-    context, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url).putExtra(Intent.EXTRA_SUBJECT, name),
+internal fun sendText(context: Context, text: String, subject: String) = chooser(
+    context, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject),
 )
 
 private fun sendGpx(context: Context, file: File) {

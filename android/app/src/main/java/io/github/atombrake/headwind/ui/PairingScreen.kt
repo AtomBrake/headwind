@@ -1,5 +1,6 @@
 package io.github.atombrake.headwind.ui
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,15 @@ import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.PairLink
 import kotlinx.coroutines.launch
 
+/** Google's code scanner, which runs in Play services with its own camera screen, so the app needs no camera permission (as the iPhone's
+ * VisionKit scanner needs none of its own). Closing it without a scan calls neither. */
+internal fun scanQr(context: Context, onText: (String) -> Unit, onFailure: (String?) -> Unit) {
+    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    GmsBarcodeScanning.getClient(context, options).startScan()
+        .addOnSuccessListener { code -> code.rawValue?.let(onText) }
+        .addOnFailureListener { e -> onFailure(e.message) }
+}
+
 /** Pairing with a server, by the QR code under Settings → Phones or its details typed in (ios/Headwind/Pairing/PairingView.swift). */
 @Composable
 fun PairingScreen() {
@@ -91,12 +101,7 @@ fun PairingScreen() {
     }
 
     fun scan() {
-        // Google's code scanner runs in Play services with its own camera screen, so the app needs no camera permission
-        // (as the iPhone's VisionKit scanner needs none of its own).
-        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        GmsBarcodeScanning.getClient(context, options).startScan()
-            .addOnSuccessListener { code -> code.rawValue?.let(::pair) }
-            .addOnFailureListener { e -> error = "The app could not open the scanner: ${e.message}. Enter the details manually." }
+        scanQr(context, ::pair) { error = "The app could not open the scanner: $it. Enter the details manually." }
     }
 
     // A headwind://pair link opened from outside while unpaired: one that can't be read says why here; one that can waits for the
