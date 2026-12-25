@@ -192,6 +192,16 @@ struct WeightHistory: Decodable {
     var summary: Summary?
     var milestones: [Milestone]?
     var goalWeightKg: Double?
+    /// What the last weigh-in means (services/weighin.py). Nil without one in the last week, and from an older server.
+    var verdict: Verdict?
+
+    struct Verdict: Decodable {
+        var date: String
+        var headline: String
+        /// What the days before can explain, only what points the way that the weight went.
+        var reasons: [String]?
+        var trend: String?
+    }
 
     struct WeighIn: Decodable, Identifiable {
         var date: String
@@ -366,6 +376,28 @@ struct Overview: Decodable {
         var hrvKind: String?
         /// "garmin", "apple_health", or both joined by "+".
         var source: String?
+        /// Headwind's own figure for the morning, 0 to 100, against the athlete's last 30 days (services/readiness.py). Nil if it does not have
+        /// sufficient days, or from an older server.
+        var readiness: Double?
+        /// "Low", "Below usual", "Usual" or "High" (api 27).
+        var readinessWord: String?
+        /// What moved it, the most first.
+        var readinessReasons: [String]?
+        /// The vitals of the night.
+        var vitals: [Vital]?
+
+        struct Vital: Decodable, Identifiable {
+            var key: String
+            var label: String
+            /// The value with its unit, as the server writes it: "14.2 breaths/min", "+0.3 °C".
+            var text: String
+            /// "high" or "low" when it is out of the athlete's usual range.
+            var unusual: String?
+            var id: String { key }
+        }
+
+        /// The readiness to show. Body Battery is a different figure from Garmin, and has priority, as on the web.
+        var shownReadiness: Double? { (bodyBattery ?? 0) > 0 ? nil : readiness }
     }
 
     /// One stat group's totals (routes/api_v1.py _group_totals).
@@ -516,6 +548,8 @@ struct SegmentPage: Decodable {
         var sport: String?
         var date: String?
         var elapsedS: Double
+        /// The seconds that the athlete stood still in it, which elapsedS includes (api 26). 0 for no stop, nil if the server does not know.
+        var pausedS: Double?
         var avgSpeedMps: Double?
         var pr: Bool?
         /// A close match whose time is estimated, shown with ≈.
@@ -526,6 +560,12 @@ struct SegmentPage: Decodable {
         var rider: String?
         /// This athlete's, not a friend's.
         var own: Bool?
+
+        /// "0:20 paused", as the leaderboard of the web shows it below the time. Nil without a stop.
+        var pausedText: String? {
+            guard let pausedS, pausedS > 0 else { return nil }
+            return Units.clock(seconds: pausedS) + " paused"
+        }
     }
 
     var isMine: Bool { mine ?? true }

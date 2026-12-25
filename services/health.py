@@ -183,7 +183,8 @@ def _stages(g, a):
 
 
 def _with_readiness(rid, days):
-    """Add Headwind's own figures to merged days (services/readiness.py): readiness (0 to 100, or None), readiness_reasons and vitals."""
+    """Add Headwind's own figures to merged days (services/readiness.py): readiness (0 to 100, or None), readiness_word (its
+    word, as the Recovery page has it, or None), readiness_reasons and vitals."""
     from services import readiness
     if not days:
         return days
@@ -193,7 +194,7 @@ def _with_readiness(rid, days):
     readings = readiness.gather(garmin, _apple(rid, since, last), tz.today().isoformat())
     for d in days:
         r = readiness.score(readings, d['date'])
-        d.update(readiness=r['score'] if r else None, readiness_reasons=r['reasons'] if r else [], vitals=readiness.vitals(readings, d['date']))
+        d.update(readiness=r['score'] if r else None, readiness_word=readiness.words(r['score']) if r else None, readiness_reasons=r['reasons'] if r else [], vitals=readiness.vitals(readings, d['date']))
     return days
 
 

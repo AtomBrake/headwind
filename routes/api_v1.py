@@ -184,8 +184,8 @@ def ping():
     # 24: the rest of the food diary: ?date= on /today, its drinks and kcal_per_unit, and a client_id on POST /nutrition/api/copy-day,
     # /saved-meals and /my-foods.
     # 25: GET and POST /activities/<id>/crop, POST /activities/<id>/analysis, and can_crop and analysing in /activities/<id>.
-    # 26: paused_s in the efforts of /segments/<id>.
-    return jsonify({'ok': True, 'api': 26, 'ai': get_chat() is not None,
+    # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
+    return jsonify({'ok': True, 'api': 27, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}

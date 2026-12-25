@@ -232,7 +232,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 The web part of this section is complete: training load, fitness and zones, planned workouts, plans from the AI, readiness, the vitals of the night, intervals, and the verdict on a weigh-in (`services/training_load.py`, `training_plan.py`, `readiness.py`, `intervals.py`, `weighin.py`). These items are left:
 
 - [ ] **What upstream's rewrite (lordmaa/headwind 0.8 onwards) has that this one does not** (found with a 0.9.1 database, 2026-11-24). A database from there keeps these rows in the tables of upstream, which nothing here reads (`services/upstream_extras.py`, `UPSTREAM_TABLES`). Thus a later feature can use them. These are useful, approximately in this sequence:
-  - [ ] **The verdict on a weigh-in, the other parts:** the Weight card of the iPhone (`GET /api/v1/weight` already sends it as `verdict`), and an optional text from the AI that must not disagree with the result.
+  - [ ] **The verdict on a weigh-in, the other parts:** an optional text from the AI that must not disagree with the result. Also the Weight screen of the Android app: `verdict` of `GET /api/v1/weight` (`date`, `headline`, `reasons`, `trend`, or null), as `VerdictCard` in `ios/Headwind/Today/WeightView.swift` shows it.
   - [ ] **The usual portion of each food** (`FoodDefaultWeight`, upstream `/api/v1/food-defaults`): the grams that were last used for a food, as the default for the next time. The Android app of upstream uses it. It is useful when the iPhone app logs food.
   - [ ] **A list of faults** (`RideFault`, `/gear/faults` of upstream: by category and season, lost minutes, still to repair, reminders). The move writes each fault as a line in the notes of its activity, which is sufficient now.
   - [ ] Possibly: **a summary of a day's food** (`DiarySummary`, `Settings.diarySummary`, upstream `services/diary_summary.py`). This is a short verdict on what the person ate, with the exercise around it. It uses rules first, and the text from the AI is optional. A part of it is the same as the AI coach.
@@ -254,14 +254,11 @@ The web part of this section is complete: training load, fitness and zones, plan
     - Decide if we also offer the Workout app of Apple through WorkoutKit (`CustomWorkout`, `WorkoutScheduler`, iOS 17 / watchOS 10, which are our deployment targets). That app then records the session, which comes back through the Apple Health sync and not as a Headwind recording.
   - [ ] The Android and Wear OS apps, when they are available (**Android** below).
 
-- [ ] **Readiness on the iPhone.** `latest_recovery` already sends `readiness` and `readiness_reasons` to the app. Show them on the Overview (`RecoveryCard` in `ios/Headwind/Overview/OverviewView.swift`) if there is no Body Battery, with the name of Headwind.
-  - [ ] **Send the HRV of the night.** The app sends the average of the full day (`daily(.heartRateVariabilitySDNN, .discreteAverage, ...)` in `ios/Headwind/Health/HealthSync.swift`). Thus readiness does not use the HRV of today from Apple. Send the readings from the night, with the date of the morning, as `hrv_sdnn_night_apple`. The server already accepts and prefers it.
-
-- [ ] **Overnight vitals from Apple Health** (raised 2026-10-31). The server accepts and shows them (`METRICS` in `services/health.py`). The iPhone app does not read them yet. Each needs a new permission, as a new `HealthMetric` case or in the `objectTypes` of `.sleep`:
-  - [ ] The breathing rate during sleep (`respiratoryRate`) as `respiratory_rate_apple`.
-  - [ ] The change of wrist temperature (`appleSleepingWristTemperature`, Series 8 / Ultra and later) as `wrist_temp_apple`.
-  - [ ] The blood oxygen (`oxygenSaturation`, which not each Watch records) as `spo2_night_apple`.
-  - [ ] Breathing disturbances (`appleSleepingBreathingDisturbances`, only iOS 18, thus behind `#available`) as `breathing_disturbances_apple`.
+- [ ] **Readiness and the vitals of the night on Android.** The iPhone has them on the Recovery card of Overview (`ReadinessView` and `VitalsView` in `ios/Headwind/Overview/OverviewView.swift`). They come in `recovery` of `GET /api/v1/overview`: `readiness`, `readiness_word` (api 27), `readiness_reasons` and `vitals`.
+  - Show readiness only if there is no `bodyBattery`, with the name of Headwind.
+- [ ] **The figures of the night on a real iPhone and Watch.** The app sends the HRV of the night and the vitals (`HealthSync.vitals`, `nightWindows`). Only unit tests examined them, because a simulator has no sleep data. On the iPhone:
+  - Set **Vitals in the night** to on, and accept the Health sheet. Compare a night with the Health app: breathing rate, blood oxygen, wrist temperature, breathing disturbances, HRV and the hours of sleep.
+  - After the update, make sure that readiness uses the HRV of the night, and that the hours of sleep of the last weeks agree with the Health app.
 - [ ] **Examine the vitals of Garmin with real data.** `services/garmin.py` reads them from the sleep answer of Garmin (`averageRespirationValue`, `averageSpO2Value`, `avgSkinTempDeviationC`). Nobody has seen the last two names in a real answer. If a name is incorrect, its chart does not show.
 
 - [ ] **Laps and intervals:** Nordic and backcountry skiing get the simple page. Ski touring could show climbs and descents.
@@ -406,7 +403,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
-- [ ] **Paused time on the segment screen of the iPhone and Android apps.** The leaderboard of a segment on the web shows it (`SegmentEffort.pausedSecs`). Add it to each effort in `GET /api/v1/segments/<id>` (`routes/api_v1.segment_detail`), and show it below the time.
+- [ ] **Paused time on the segment screen of the Android app.** The web and the iPhone show it (`pausedText` in `ios/Headwind/Core/Models.swift`, `EffortRows` in `ios/Headwind/Activities/SegmentView.swift`). Read `paused_s` of each effort in `GET /api/v1/segments/<id>` (api 26). Show it below the time, as "0:20 paused", only if it is more than 0. It is 0 for no stop, and null if the server does not know. An older server does not send it.
 - [ ] **Light mode in the iPhone app.** The web follows the device (Settings → Display → Appearance).
   - [ ] iOS: the app already uses system colours (`Color(.systemGroupedBackground)`, `.secondarySystemGroupedBackground`, `.regularMaterial`) and never sets a scheme. Thus it should already follow the light/dark setting of the iPhone.
     - Look at each screen in light mode (Today, Overview, Record, Pairing).

@@ -163,10 +163,20 @@
   - The map and the chart show the part that the crop cuts off, and the screen tells you the distance and time that stay.
   - Headwind keeps the full recording. To go back, use **Undo** in **Changes**.
   - The phone API is at 25: `GET` and `POST /api/v1/activities/<id>/crop`, `POST /api/v1/activities/<id>/analysis`, and `can_crop` and `analysing` of an activity. With an older server, the apps do not show these functions.
+- **Readiness, the vitals of the night and the verdict on a weigh-in in the iPhone app.**
+  - The **Recovery** card of **Overview** shows your readiness from Headwind, with what moved it, if there is no Body Battery from Garmin.
+  - The card also shows your vitals in the night. It tells you when one is out of your usual range.
+  - The **Weight** screen tells you what your last weigh-in means, as the Weight page on the web does.
+  - The phone API is at 27: `recovery` in `GET /api/v1/overview` has `readiness_word`.
+- **More from Apple Health.** The iPhone app now sends the heart rate variability of your night, which readiness needs. Set **Vitals in the night** to on in **Settings → Apple Health** to send your breathing rate, blood oxygen, wrist temperature and breathing disturbances also.
+  - The wrist temperature is the change from your usual one, thus it starts after five nights.
+  - The app also reads your sleep for these figures, to know when the night was. iOS can ask you for a permission again.
+  - After the update, the app sends the daily figures of your history one time again.
 - **Paused time on a segment.** If an athlete stopped during a segment, the leaderboard of the segment shows the paused time below the time of the effort: "3:20 paused".
   - The time of the effort does not change: it includes the stop, as before. The ranks and PRs also stay the same.
   - Headwind counts stops of 5 seconds or more. Shorter ones are frequently GPS errors on a slow trail.
   - The efforts that you have get it too, also those of friends, from their GPS tracks. Database step 65 adds it.
+  - The segment screen of the iPhone app shows it also, in the leaderboard and in your efforts.
   - The phone API is at 26: each effort in `GET /api/v1/segments/<id>` has `paused_s`.
 
 ### Changed
@@ -204,6 +214,7 @@
   - The page also has the steps to get the Ordnance Survey key. It tells you which API to add, and that you need the Project API Key, and not the Project API Secret.
 
 ### Fixed
+- **Sleep before midnight counted for the incorrect day (iPhone app).** The Watch saves each stage of your sleep separately. The app gave the stages that ended before midnight to the day before. Thus the last night was too short, and an earlier night had a part of the next one. Now the full night has the date of its morning. The app sends your history again to correct it, as far back as **Send history from** in **Settings → Apple Health**.
 - **The heatmap zooms to the activities of the dates that you select.** Before, the map stayed where it was when you selected a different period or typed a date. Thus the activities could be out of view.
 - **iPhone and Watch: the app offers a recording again after a crash.** The app keeps a recording on the phone or the Watch while it records. Thus, if a crash or iOS stops the app, you can save the recording when you next open it. The app never wrote that file, and the recording was lost. Now it does: open **Record** (or the Watch app) and select **Save** or **Discard**.
 - **The Watch uploads a recording itself when the iPhone is not near.** It was designed to do this through Wi-Fi or its own cellular connection, if the iPhone did not take the recording in 45 seconds. But it never did, and each recording waited for the phone. If the two send the same recording, your Headwind keeps one copy.

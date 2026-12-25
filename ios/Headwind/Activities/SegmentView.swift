@@ -263,10 +263,20 @@ private struct EffortRows: View {
                 Text(details(e)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text((e.approx == true ? "≈ " : "") + Units.clock(seconds: e.elapsedS))
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(e.pr == true && e.own != false ? Color.accentColor : .primary)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text((e.approx == true ? "≈ " : "") + Units.clock(seconds: e.elapsedS))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(e.pr == true && e.own != false ? Color.accentColor : .primary)
+                if let paused = e.pausedText {
+                    Text(paused)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("\(paused). The time includes the stop.")
+                }
+            }
+            .fixedSize()
             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())

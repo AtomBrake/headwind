@@ -177,6 +177,7 @@ def test_garmins_night_vitals_are_kept(db):
     db.commit()
     now = health.latest_recovery(1)
     assert now['readiness'] is not None and [v['key'] for v in now['vitals']] == ['respiration']
+    assert now['readiness_word'] == readiness.words(now['readiness'])          # the Recovery page's word, for the apps
 
 
 # ── Intervals ───────────────────────────────────────────────────────────────
