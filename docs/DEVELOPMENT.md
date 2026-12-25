@@ -25,6 +25,13 @@ All documents and new CHANGELOG entries use Simplified Technical English. [How t
 
 **CI** runs the tests on Linux at each push, and again at each release tag before it builds the image.
 
+If a push changes `ios/` or `android/`, CI also builds that app without signing and runs its unit tests:
+
+- `.github/workflows/ios.yml` builds the Watch app and the iPhone app, and runs `HeadwindTests` on a simulator. It uses a macOS runner.
+- `.github/workflows/android.yml` builds the debug and release versions, and runs `:app:testDebugUnitTest`. It also runs if `ios/HeadwindTests/Fixtures/` changes, because the Android tests read these files.
+
+CI does not run the UI tests of the apps, because they need a live server. Run them yourself, as below.
+
 **Text files.** A test fails if it opens a text file without `encoding=` (`pytest.ini`). Without it, Windows reads the file as cp1252 when Headwind runs from source.
 
 **The image test.** Before CI pushes an image, `scripts/docker_smoke.sh` starts it on an empty data folder. The script makes sure of these results:

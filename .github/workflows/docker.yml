@@ -18,6 +18,8 @@ on:
       - 'docker-compose*.yml'
       - '.env.example'
       - '.github/workflows/tests.yml'
+      - '.github/workflows/ios.yml'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
