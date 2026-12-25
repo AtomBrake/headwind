@@ -64,8 +64,8 @@ struct PlannedWorkout: Codable, Sendable, Identifiable, Equatable, Hashable {
 
     /// What to record it as; nil for a sport that the apps do not record.
     var recordAs: Sport? { Sport(planned: sport) }
-    /// Still to do: it can be started.
-    var isOpen: Bool { activity == nil && !skipped && !steps.isEmpty }
+    /// Still to do: it can be started. A partly done one also, because a short commute of that day can look like it.
+    var isOpen: Bool { status != "done" && !skipped && !steps.isEmpty }
 }
 
 extension Sport {
