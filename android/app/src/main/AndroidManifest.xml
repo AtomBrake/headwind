@@ -5,6 +5,17 @@
     <!-- To send what waits in the food diary when the connection comes back -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Record: the position while the app is open or its recording runs, and the notification that shows that it runs. A timed session (yoga,
+         a treadmill) needs no position: its service is of the health type, which asks for a sensor permission. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
     <application
         android:name=".HeadwindApplication"
         android:allowBackup="true"
@@ -39,6 +50,11 @@
                 <data android:scheme="headwind" android:host="friend" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".ui.RecordService"
+            android:exported="false"
+            android:foregroundServiceType="location|health" />
 
         <receiver
             android:name=".ui.FoodWidgetReceiver"

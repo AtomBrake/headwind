@@ -90,18 +90,18 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
     }
 
     suspend inline fun <reified T> upload(
-        path: String, bytes: ByteArray, filename: String, fields: Map<String, String> = emptyMap(),
-    ): T = upload(path, bytes, filename, fields, serializer<T>())
+        path: String, bytes: ByteArray, filename: String, fields: Map<String, String> = emptyMap(), type: String = "image/jpeg", timeoutS: Long? = null,
+    ): T = upload(path, bytes, filename, fields, serializer<T>(), type, timeoutS)
 
     suspend fun <T> upload(
         path: String, bytes: ByteArray, filename: String, fields: Map<String, String>,
-        strategy: DeserializationStrategy<T>,
+        strategy: DeserializationStrategy<T>, type: String = "image/jpeg", timeoutS: Long? = null,
     ): T {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", filename, bytes.toRequestBody("image/jpeg".toMediaType()))
+            .addFormDataPart("file", filename, bytes.toRequestBody(type.toMediaType()))
             .apply { fields.forEach { (key, value) -> addFormDataPart(key, value) } }
             .build()
-        val (status, response) = perform(request(path).newBuilder().post(body).build())
+        val (status, response) = perform(request(path).newBuilder().post(body).build(), timeoutS)
         return reply(response, status, strategy)
     }
 

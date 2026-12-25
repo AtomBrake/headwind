@@ -53,6 +53,10 @@ class Units(system: String?) {
         else -> speed(metresPerSecond)
     }
 
+    /** For a recording: pace on foot and in the water, speed for the others. */
+    fun rate(metresPerSecond: Double, sport: Sport): String =
+        if (sport.isSwim) swimPace(metresPerSecond) else if (sport.isOnFoot) pace(metresPerSecond) else speed(metresPerSecond)
+
     /** The length of a segment, with two decimals as on the web: a segment is often less than a mile. */
     fun segmentDistance(metres: Double): String {
         val value = if (metric) metres / 1000 else metres / 1609.344
@@ -60,6 +64,11 @@ class Units(system: String?) {
     }
 
     companion object {
+        fun rateCaption(sport: Sport, average: Boolean = false): String {
+            val pace = sport.isSwim || sport.isOnFoot
+            return if (average) (if (pace) "Avg pace" else "Avg speed") else if (pace) "Pace" else "Speed"
+        }
+
         /** Stopwatch style for a session in progress: 0:42, 12:05, 1:03:27. */
         fun clock(seconds: Double): String {
             val total = maxOf(0, seconds.toInt())

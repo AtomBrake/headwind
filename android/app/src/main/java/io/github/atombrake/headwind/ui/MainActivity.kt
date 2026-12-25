@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.BarChart
@@ -26,6 +27,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -135,7 +137,9 @@ private fun Root() {
     LaunchedEffect(session.pairing?.server) { diary.use(session.pairing?.server) }
     ForWidgets()
 
-    if (session.pairing != null) MainTabs() else PairingScreen()
+    // Unpaired during a recording (the token was revoked): Pause and Finish stay within reach, and the recording waits on the phone
+    val app = LocalContext.current.applicationContext as HeadwindApplication
+    if (session.pairing != null) MainTabs() else if (app.recorder.isRecording) RecordTab() else PairingScreen()
 
     // Paired already: a pairing link would replace the server, so ask. Unpaired, PairingScreen asks instead.
     val link = session.pendingLink
@@ -143,7 +147,8 @@ private fun Root() {
         val current = session.pairing?.host ?: "a server"
         val new = runCatching { PairLink.parse(link).host }.getOrNull()
         val foods = session.pairing?.let { diary.waitingCount(it.server) } ?: 0
-        val stay = if (foods == 0) "" else " $foods food diary change${if (foods == 1) "" else "s"} not yet sent will wait for $current."
+        val recordings = session.pairing?.let { app.rides.waitingCount(it.server) } ?: 0
+        val stay = (if (recordings == 0) "" else " $recordings recording${if (recordings == 1) "" else "s"} not yet uploaded will wait for $current.") + if (foods == 0) "" else " $foods food diary change${if (foods == 1) "" else "s"} not yet sent will wait for $current."
         AlertDialog(
             onDismissRequest = { session.pendingLink = null },
             title = { Text("Pair with a different server?") },
@@ -178,7 +183,7 @@ private fun Root() {
     if (moved != null && moved.server != moveFailed && link == null && !switching && moveError == null) AlertDialog(
         onDismissRequest = {},                              // a tap beside it is no answer
         title = { Text("Your Headwind has a new address") },
-        text = { Text("Your Headwind now uses the address ${moved.host}, but this phone uses ${session.pairing?.host}. If you move, this phone keeps its pairing and what waits to be sent.") },
+        text = { Text("Your Headwind now uses the address ${moved.host}, but this phone uses ${session.pairing?.host}. If you move, this phone keeps its pairing and its recordings.") },
         confirmButton = {
             TextButton(onClick = {
                 val old = session.pairing?.server
@@ -187,7 +192,10 @@ private fun Root() {
                     // The pairing moves only once the new address answers with this phone's token; what waits follows it there.
                     try {
                         session.pair(moved)
-                        if (old != null) diary.serverMoved(old, moved.server)
+                        if (old != null) {
+                            diary.serverMoved(old, moved.server)
+                            app.rides.serverMoved(old, moved.server)
+                        }
                     } catch (e: AppError) {
                         moveError = e
                         moveFailed = moved.server
@@ -237,15 +245,15 @@ private fun ForWidgets() {
     }
 }
 
-internal enum class Tab(val label: String) { Today("Today"), Activities("Activities"), Overview("Overview"), Settings("Settings") }
+internal enum class Tab(val label: String) { Today("Today"), Record("Record"), Activities("Activities"), Overview("Overview"), Settings("Settings") }
 
-/** The companion tabs; recording and sensor features remain outside this milestone. */
 @Composable
 private fun MainTabs() {
     val session = LocalSession.current
     var tab by rememberSaveable { mutableStateOf(Tab.Activities) }
     MainActivity.openTab?.let { asked -> LaunchedEffect(asked) { tab = asked; MainActivity.openTab = null } }
     val scope = rememberCoroutineScope()
+    val app = LocalContext.current.applicationContext as HeadwindApplication
     val diary = LocalDiary.current
     val notices = remember { NoticeStore(session) }
     LaunchedEffect(session.pairing) {                       // and another server's notices aren't this one's
@@ -257,6 +265,7 @@ private fun MainTabs() {
         val job = scope.launch {
             launch { notices.load() }
             session.refreshInfo()
+            app.upload()                                    // what did not get to the server
             diary.refresh()                                 // after /ping, which says if food can be sent
         }
         onPauseOrDispose { job.cancel() }
@@ -276,6 +285,12 @@ private fun MainTabs() {
                         }
                     },
                     label = { Text(Tab.Today.label) },
+                )
+                NavigationBarItem(
+                    selected = tab == Tab.Record, onClick = { tab = Tab.Record },
+                    // Red while it records, on any tab
+                    icon = { Icon(Icons.Filled.FiberManualRecord, contentDescription = null, tint = if (app.recorder.isRecording) BAD else LocalContentColor.current) },
+                    label = { Text(Tab.Record.label) },
                 )
                 NavigationBarItem(
                     selected = tab == Tab.Activities, onClick = { tab = Tab.Activities },
@@ -306,8 +321,11 @@ private fun MainTabs() {
                 }
             }
             // Paired with another server, the tab starts afresh: nothing the old one sent stays, nor a filter or an activity opened from it.
-            key(session.pairing) {
+            // Not Record, which can have a recording under way
+            if (tab == Tab.Record) RecordTab()
+            else key(session.pairing) {
                 when (tab) {
+                    Tab.Record -> {}
                     Tab.Today -> TodayTab(notices)
                     Tab.Activities -> ActivitiesScreen()
                     Tab.Overview -> OverviewScreen()

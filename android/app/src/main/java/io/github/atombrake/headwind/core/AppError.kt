@@ -31,6 +31,8 @@ sealed class AppError(override val message: String, cause: Throwable? = null) : 
     class Storage(cause: Throwable) : AppError("Headwind could not save on this phone: ${cause.message ?: "no reason given"}", cause)
 
     val isNetwork: Boolean get() = this is Network
+    /** The server read what it was sent, and refuses it: the same again gets the same answer. */
+    val isRejection: Boolean get() = this is Server && status in setOf(400, 413, 422)
     val isNotFound: Boolean get() = this is Server && status == 404
 
     companion object {
@@ -44,6 +46,8 @@ sealed class AppError(override val message: String, cause: Throwable? = null) : 
         val badToken = Validation(
             "That token is not correct. A token starts with hw_. Headwind shows it one time, when you create a pairing."
         )
+        val rideTooShort = Validation("There is not enough GPS data to save this ride. Before you start, wait for \"GPS ready\".")
+        val sessionTooShort = Validation("This is too short to save. Headwind keeps sessions of one minute or more.")
         val serverTooOld = Validation(
             "This Headwind server is too old for this app. Update Headwind on the server to 0.7.47 or later, then try again."
         )

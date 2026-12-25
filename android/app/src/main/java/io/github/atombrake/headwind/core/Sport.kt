@@ -21,8 +21,40 @@ enum class Sport(val raw: String, val title: String) {
     val usesGps: Boolean get() = this in setOf(Ride, EBike, Run, Walk, Hike, OpenWaterSwim)
     val hasDistance: Boolean get() = this !in setOf(Strength, Hiit, Yoga)
 
+    /** The end of the name of a recording: "Morning Ride", "Evening E-bike Ride". */
+    val nameWord: String get() = when (this) {
+        EBike -> "E-bike Ride"
+        IndoorRide -> "Indoor Ride"
+        Treadmill -> "Treadmill Run"
+        PoolSwim, OpenWaterSwim -> "Swim"
+        Strength -> "Strength Session"
+        else -> title
+    }
+
+    /** The server's name for it (services/sports.py). Both swims are a Swim there. */
+    val serverSport: String get() = if (this == OpenWaterSwim) "Swim" else raw
+
+    /** The sport as the server keeps a default bike or kit for it (services/kit.sport_key). */
+    val gearKey: String get() = serverSport.filter { it.isLetterOrDigit() }
+
+    /** The type of the track in a GPX file, which services/parser.py _SPORT_MAP reads. Only sports with GPS have a file. */
+    val gpxType: String get() = when (this) {
+        EBike -> "ebike"
+        Run -> "running"
+        Walk -> "walking"
+        Hike -> "hiking"
+        OpenWaterSwim -> "swimming"
+        else -> "cycling"
+    }
+
     companion object {
         fun of(raw: String?): Sport? = entries.firstOrNull { it.raw == raw }
+
+        /** A sport that the phone kept: one that this version doesn't know is a ride. */
+        fun stored(raw: String?): Sport = of(raw) ?: Ride
+
+        /** What the phone can record: all but swims, when it stays at the side of the pool. */
+        val onPhone: List<Sport> = entries.filter { !it.isSwim }
     }
 }
 

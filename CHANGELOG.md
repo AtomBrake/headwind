@@ -158,6 +158,12 @@
   - A notice about activities to check opens this list in the app.
   - The phone API is at 17: `GET /api/v1/findings`, the `changes` of an activity (undo with `POST /api/v1/activities/<id>/changes/<change>/undo`), and the `show` of each finding. With an older server, the app keeps its cards from before.
   - In the Android app, an activity with a map no longer stops the app when you open it.
+- **Record in the Android app.** The new **Record** tab records a ride, run, walk or hike with GPS, or a timed session such as yoga or strength, as in the iPhone app.
+  - It continues with the screen off or with a different app open. A notification shows the time and distance, with **Pause** and **Resume**. Only the app has **Finish**, because it asks if you want to save.
+  - If the phone stops the app during a recording, the app offers to save the recorded part when you next open it.
+  - The app uploads each recording to your Headwind. Without a connection, the recording waits on the phone. **Recordings** (the list icon) shows them all. You can change the bike or gear, add photos, share the GPX file or delete a recording there.
+  - During a recording with GPS, your Headwind gets your position each 15 seconds, for Home Assistant.
+  - The app asks for your location and for notifications when you start your first recording.
 - **The Android app moves to the new address of your Headwind.** If your server has a different outside address, the app asks if you want to move. It keeps its pairing, and the food diary changes that it did not send yet. The iPhone app already does this.
 - **Home Screen widgets for Android.** One shows your calories and water today, and one shows the totals of the week by sport. If the app cannot connect to your Headwind, they show the last figures with their time.
 - **Photos and videos on the map in the Android app.** Each photo or video with a location shows as a small round picture on the map of its activity, or as ▶ for a video. Tap it to open it. On your own activity, **Place on the map** in an open photo lets you tap the map where you took it. You can also move it or remove it from the map. The iPhone app already does this.

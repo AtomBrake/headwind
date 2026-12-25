@@ -51,6 +51,10 @@ class Session(
         pendingLink = link
     }
 
+    /** The server of the last pairing, for a recording that ends after the phone lost it. */
+    var lastServer: String? = prefs?.getString(LAST_KEY, null)
+        private set
+
     val units: Units get() = Units(info?.units)
 
     /** The paired server answered /ping with an `api` older than this app works with. */
@@ -132,11 +136,16 @@ class Session(
     }
 
     private fun remember(ping: PingInfo) {
+        pairing?.server?.takeIf { it != lastServer }?.let {
+            lastServer = it
+            prefs?.edit()?.putString(LAST_KEY, it)?.apply()
+        }
         info = ping
         prefs?.edit()?.putString(INFO_KEY, ApiClient.json.encodeToString(ping))?.apply()
     }
 
     companion object {
+        private const val LAST_KEY = "last-server"
         private const val INFO_KEY = "ping-info"
         private const val DECLINED_KEY = "declined-move"
 

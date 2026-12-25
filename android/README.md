@@ -33,7 +33,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | |
-| Record any sport with GPS, with an upload to `POST /api/v1/activities` | ✓ | |
+| Record any sport with GPS, or timed, with the screen off; an upload to `POST /api/v1/activities`; the recordings with their upload, photos and GPX file | ✓ | ✓ |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
 | Widgets: the calories and water of today, the totals of the week | ✓ | ✓ |
 | Start a recording from the Action button, Siri or Shortcuts | ✓ | |
@@ -81,7 +81,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### UI tests
 
-`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and delete them at the end.
+`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and the Record tests make activities. They delete them at the end.
 
 ```sh
 adb reverse tcp:5551 tcp:5551
@@ -105,6 +105,7 @@ These arguments are not the id of an activity:
 | Argument | Value |
 |---|---|
 | `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
+| `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server |
 | `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
 If other builds or test runs are in progress on the same computer, start Gradle through `python3 ../scripts/one_at_a_time.py`. The runs then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
@@ -131,7 +132,14 @@ adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%
 
 **Settings → Export logs** opens the share sheet with a text file. The file shows what the app did and why something failed. The version of the app, the version of Android and the model of the phone are at the top.
 
-Each line has the time, a category and what happened. A failure has the word `FAILED`. There is one category at this time: `sync`, for pairing, the settings of the server and the food diary. Each function that comes from the iPhone app adds its own category (refer to "Logs" in `ios/README.md`).
+Each line has the time, a category and what happened. A failure has the word `FAILED`. The categories are the same as in the iPhone app:
+
+- `sync`: pairing, the settings of the server and the food diary
+- `recording`
+- `upload`
+- `live`: the readings during a recording.
+
+Each function that comes from the iPhone app adds its own category (refer to "Logs" in `ios/README.md`).
 
 - The lines also go to logcat, with the tag `Headwind`: `adb logcat -s Headwind`.
 - **Never logged:** tokens, links, friend codes, locations, health figures, names and the address of the server. `LogValue` (`core/AppLog.kt`) takes counts, seconds, ids, the words of an enum and errors. It does not take a string. `tests/test_app_logging.py` makes sure that the words of a line are plain text.
@@ -145,9 +153,13 @@ Each line has the time, a category and what happened. A failure has the word `FA
   - `Units` and `Sport`.
   - `FoodDiary`: the Today screen, and the changes to the food diary that wait on the phone until the server has them. `Food` and `MealEstimate` have the calculations for a serving, a drink and an estimate.
   - `WidgetFigures`: what the Home Screen widgets show (`ui/FiguresWidgets.kt`, with Jetpack Glance). WorkManager asks the server each 30 minutes while a widget is on the Home Screen, and the app gives them its newer figures.
+  - `RideRecorder`: the recording that runs, which belongs to the app and not to a screen. `Recording` has the rules of the iPhone app for the track, the time, the climb and the GPX file. Each point goes to a journal (`RideJournal`) at once, thus a stop of the app loses no more than the last second.
+  - `RideStore`: the finished recordings and their uploads, each with a `client_id`, thus a second try makes no second activity. Each one belongs to the server that the phone was paired with.
   - `AppLog`: the log of the app (refer to **Logs**).
   - `Models`: the replies of the API, with the same names as in `ios/Headwind/Core/Models.swift`.
 - `PairingStore` encrypts the token with a key in the Android Keystore, which never leaves the phone. The iPhone keeps it in the Keychain for the same purpose. Backups do not include it.
 - `ui/` has one file for each screen. Each one is a port of its SwiftUI view, with the same text.
+- `ui/RecordService.kt` is a foreground service. It keeps the app running during a recording and shows the notification. The position comes from the GPS of the phone itself (`LocationManager`), and not from the location service of Google. Android 12 and later start this service only from the open app.
+- A track shows where you live. Thus the recordings are not in the cloud backup, but they go to a new phone in a direct transfer.
 - ZXing (`com.google.zxing:core`) draws the QR code of a friend code.
 - The QR scanner is the code scanner of Google (Play services). It also reads the barcode of a product. The camera app of the phone takes the photos. Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.

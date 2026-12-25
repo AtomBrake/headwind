@@ -4,15 +4,28 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.BatteryManager
+import io.github.atombrake.headwind.core.ApiClient
+import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.AppLog
 import io.github.atombrake.headwind.core.FoodDiary
 import io.github.atombrake.headwind.core.KeystorePairingStore
+import io.github.atombrake.headwind.core.LivePostLog
+import io.github.atombrake.headwind.core.RecordChoices
+import io.github.atombrake.headwind.core.RideJournal
+import io.github.atombrake.headwind.core.RideRecorder
+import io.github.atombrake.headwind.core.RideStore
 import io.github.atombrake.headwind.core.Session
 import io.github.atombrake.headwind.core.WidgetFigures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import io.github.atombrake.headwind.ui.PhoneGps
+import io.github.atombrake.headwind.ui.RecordService
+import io.github.atombrake.headwind.ui.UploadWork
+import io.github.atombrake.headwind.ui.WidgetWork
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 
 class HeadwindApplication : Application() {
     lateinit var session: Session
@@ -21,7 +34,24 @@ class HeadwindApplication : Application() {
         private set
     lateinit var widgets: WidgetFigures
         private set
+    lateinit var rides: RideStore
+        private set
+    lateinit var recorder: RideRecorder
+        private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** A recording or a photo that the paired server doesn't have yet. */
+    val somethingWaits: Boolean get() = session.pairing?.server.let { server -> rides.rides.any { it.belongsTo(server) && (it.waits || it.photos.isNotEmpty()) } }
+
+    /** Uploads what waits. If it can't now, Android does it when there is a connection. It belongs to the app, thus it continues on another page. */
+    fun upload() = uploadWith { rides.uploadPending() }
+
+    fun uploadWith(work: suspend () -> Unit) {
+        scope.launch {
+            work()
+            if (somethingWaits) UploadWork.wait(this@HeadwindApplication)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -31,9 +61,31 @@ class HeadwindApplication : Application() {
         diary = FoodDiary(
             filesDir.resolve("food"), scope, canSend = { session.info?.canLogFood == true }, canPickDay = { session.info?.hasWholeDiary == true },
         ) { call -> session.call { it.send(call) } }
+        rides = RideStore(
+            filesDir.resolve("recordings"), session, serverForNew = { session.pairing?.server ?: session.lastServer },
+            onWaiting = { UploadWork.wait(this) }, onUploaded = { scope.launch { widgets.refresh(listOf(WidgetFigures.week)); WidgetWork.redraw(this@HeadwindApplication) } },
+        )
+        val readings = LivePostLog()
+        val gps = PhoneGps(this) { recorder.received(it) }
+        recorder = RideRecorder(
+            RideJournal(filesDir.resolve("recordings/in-progress.jsonl")), RecordChoices(getSharedPreferences("record", Context.MODE_PRIVATE)), scope, gps,
+            battery = { getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } },
+            postLive = { update ->
+                // Not through session.call: a refused token doesn't unpair the phone in the middle of a recording
+                session.pairing?.let { pairing ->
+                    try {
+                        ApiClient(pairing).post<JsonElement>("live", update.json)
+                        readings.note(update, null)
+                    } catch (e: AppError) {
+                        readings.note(update, e)
+                    }
+                }
+            },
+            onChange = { RecordService.follow(this, it) },
+        )
         // What was logged without a connection goes when there is one again
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { scope.launch { diary.connected() } }
+            override fun onAvailable(network: Network) { scope.launch { diary.connected(); rides.uploadPending() } }
         })
     }
 }
