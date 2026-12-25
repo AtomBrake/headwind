@@ -22,7 +22,7 @@ import sqlite3
 
 log = logging.getLogger(__name__)
 
-KINDS = ('distance', 'top_speed', 'moving_time', 'file_climb', 'zwift_sport')     # the order the list's choice gives them in
+KINDS = ('distance', 'top_speed', 'moving_time', 'file_climb', 'zwift_sport', 'gpx_totals')     # the order the list's choice gives them in
 LIST_LABEL = 'Fixed without asking'                     # check=auto on the activity lists (services/activity_filters.CHECK)
 
 

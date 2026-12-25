@@ -8,8 +8,10 @@ import Foundation
 struct RideTracker: Sendable {
     /// Fixes less accurate than this are dropped (a phone in a pocket under trees can report ±100 m).
     static let maxAccuracy = 50.0
-    /// At or above this speed counts as moving — gpxpy's default stopped-speed threshold, which the server uses for rides.
-    static let movingSpeed = 1.0
+    /// At or above this speed counts as moving: the server's limit (services/parser.py MOVING_MPS).
+    static let movingSpeed = 0.3
+    /// Slower than this, the direction of a fix is mostly noise: the map page keeps the last one.
+    static let headingSpeed = 1.0
     /// Faster than this between two fixes is a GPS jump, not riding (the server's own plausibility cap).
     static let maxPlausibleSpeed = 30.0
     /// Climbing is counted once altitude has risen this far from the last low point, to ignore GPS altitude jitter.

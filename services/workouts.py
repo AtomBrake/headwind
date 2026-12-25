@@ -76,7 +76,7 @@ def save_from_gpx(rider_id, data, sport=None, name=None, client_id=None, steps=N
     tracked = tuple(s for s in WORKOUTS if s not in NO_DISTANCE)
     sport = sport if sport in tracked else (act.get('sportType') if act.get('sportType') in tracked else 'Walk')
     local, utc, zone = _local(act['startDateLocal'], act.get('startLat'), act.get('startLng'), sport)
-    wid = track_id(rider_id, client_id or f"{local}|{round(act.get('distance') or 0)}")
+    wid = track_id(rider_id, client_id or f"{local}|{round(act.get('idDistance') or 0)}")     # not the distance shown: the id must not change
     existing = _get(wid)
     if existing:                                       # sent again (or since changed to another sport: it is still that recording)
         return existing, False
