@@ -63,7 +63,8 @@ def ensure_schema(db):
         important  INTEGER NOT NULL DEFAULT 0,
         skipped    INTEGER NOT NULL DEFAULT 0,
         was        TEXT,                                    -- JSON {day, title, steps, important} before an accepted suggestion
-        changed    TEXT                                     -- and why it changed
+        changed    TEXT,                                    -- and why it changed
+        activityId TEXT                                     -- the activity recorded as this workout (link), NULL: found by day and sport
     )''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_plannedworkout_day ON PlannedWorkout(riderId, day)')
 
@@ -282,7 +283,11 @@ def _match(db, rider_id, rows, since, until):
         w['activity'] = None
         for a in done.get((w['day'], sports.family(w['sport'])), []) if not w['skipped'] else []:
             pairs.append((a['sportType'] != w['sport'], abs(a['secs'] - w['secs']), w['id'], w, a))
-    used = set()
+    # A recording that was started as a workout is that workout, whatever its sport or its day.
+    linked = _linked(db, rider_id)
+    used = {a['id'] for a in linked.values()}
+    for w in rows:
+        w['activity'] = linked.get(w['id']) if not w['skipped'] else None
     for _, _, _, w, a in sorted(pairs, key=lambda p: p[:3]):
         if w['activity'] is None and a['id'] not in used:
             w['activity'] = a
@@ -295,6 +300,23 @@ def _match(db, rider_id, rows, since, until):
             w['status'] = 'done' if share >= DONE_SHARE else 'partly'
         else:
             w['status'] = 'skipped' if w['skipped'] else 'missed' if w['day'] < today else 'today' if w['day'] == today else 'planned'
+
+
+def link(db, rider_id, wid, activity_id):
+    """Say that an activity was recorded as this workout (the phone and the Watch send its id with the upload). A second recording of one workout
+    changes nothing: the first stays. Does not commit."""
+    if wid not in _linked(db, rider_id):
+        db.execute('UPDATE PlannedWorkout SET activityId=?, skipped=0 WHERE id=? AND riderId=?', [activity_id, wid, rider_id])
+
+
+def _linked(db, rider_id):
+    """{workout id: its activity} for the workouts with a link. The link of an activity that was merged with a duplicate goes to the copy that is
+    kept. While an activity is deleted, its workout has no link here, and is matched by day and sport; the link works again if it is restored."""
+    return {r['wid']: {k: r[k] for k in ('id', 'name', 'sportType', 'day', 'secs', 'distance')} for r in db.execute(
+        '''SELECT w.id AS wid, a.id, a.name, a.sportType, date(a.startDateLocal) AS day, COALESCE(NULLIF(a.movingTime, 0), a.elapsedTime, 0) AS secs,
+                  a.distance FROM PlannedWorkout w LEFT JOIN ActivityDuplicate d ON d.id = w.activityId
+           JOIN Activity a ON a.id IN (w.activityId, d.primaryId) AND a.riderId = w.riderId
+           WHERE w.riderId = ? AND w.activityId IS NOT NULL ORDER BY a.id = w.activityId''', [rider_id])}
 
 
 def get(db, rider_id, wid):
@@ -436,7 +458,12 @@ def compliance(steps, streams, th, day):
 def for_activity(db, activity, streams):
     """The planned workout an activity was, for its page: {'workout', 'steps': compliance()}, or None."""
     rid, day = activity['riderId'], str(activity['startDateLocal'] or '')[:10]
-    if rid is None or not day or not db.execute('SELECT 1 FROM PlannedWorkout WHERE riderId=? AND day=? LIMIT 1', [rid, day]).fetchone():
+    if rid is None or not day:
+        return None
+    wid = next((w for w, a in _linked(db, rid).items() if a['id'] == activity['id']), None)
+    if wid:
+        day = get(db, rid, wid)['day']
+    elif not db.execute('SELECT 1 FROM PlannedWorkout WHERE riderId=? AND day=? LIMIT 1', [rid, day]).fetchone():
         return None
     th = training_load.rated(db, rid, until=day)[1] if training_load.ready(db, rid) else None
     w = next((w for w in workouts(db, rid, day, day, th) if w['activity'] and w['activity']['id'] == activity['id']), None)
