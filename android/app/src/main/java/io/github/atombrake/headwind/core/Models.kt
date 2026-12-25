@@ -20,7 +20,12 @@ data class PingInfo(
     val serverUrl: String? = null,
     /** What's turned off in the server's Settings → Features, e.g. ["nutrition"]; null from an older server, which has everything on. */
     val featuresOff: List<String>? = null,
+    /** Whether the server has an AI provider set up (api 22); null from an older server. */
+    val ai: Boolean? = null,
 ) {
+    /** POST /api/v1/activities/<id>/analysis' button (api 25): the AI coach is on, and the server has an AI provider to write with. */
+    val canWriteAnalysis: Boolean get() = (api ?: 0) >= 25 && ai == true && isOn(Feature.Coach)
+
     /** Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off as off itself. */
     fun isOn(feature: Feature): Boolean = feature.key !in featuresOff.orEmpty()
 
@@ -236,6 +241,10 @@ data class ActivityDetail(
     val notes: String? = null,
     /** The AI coach's analysis, as plain text with blank lines between its paragraphs; null when Headwind has not analysed it. */
     val kudos: String? = null,
+    /** The coach writes the analysis of this new activity now (api 25), thus there is nothing to press yet. */
+    val analysing: Boolean? = null,
+    /** It has a recording to cut the start or the end off (CropScreen, api 25); null from an older server, which has no such endpoint. */
+    val canCrop: Boolean? = null,
     val track: List<List<Double>>? = null,
     val zwiftWorld: ZwiftWorld? = null,
     val series: Series? = null,

@@ -63,6 +63,14 @@
                             are its history, newest first: [{id, kind, what, figures: [{column, label, before, after}] in words, by_athlete,
                             at, note, undone, can_undo, blocked_by}] ([] for a friend's) (api 17)
   POST /api/v1/activities/<id>/changes/<change>/undo   undo one of those, replying as an answer does; 409 {error} when it can't be (api 17)
+  GET  /api/v1/activities/<id>/crop   what the Crop screen draws, as the web's Crop page (services/crop.page): {t: seconds in, ll: [[lat, lng] or
+                            null] or null, d: metres along, v: m/s, hr, first, last, start, end, min_s, clock_s}; 409 {error} for one that
+                            can't be cropped. POST {start, end, last} cuts off what is before start and after end, seconds in, and replies as
+                            an answer does. last is the one GET gave: 409 when the recording isn't that long any more, so that a retry after a
+                            lost reply can't cut twice. The detail's can_crop says whether to offer it; its undo is in changes (api 25)
+  POST /api/v1/activities/<id>/analysis   the AI coach writes its analysis of one of the athlete's own activities, or writes it again, in the
+                            personality last chosen on the web: {kudos}, the detail's text. It can take a minute or more; 400 {error} with no AI
+                            provider, 409 while a new activity's is being written (the detail's analysing) (api 25)
   GET  /api/v1/findings    the To check list, ?status=open (or fixed, auto, kept) &kind=&offset=&limit=: {total, offset, counts: [{kind, n,
                             text}] waiting by kind, items: [an activity's id, name, sport, date and figures, and findings: [{kind, title,
                             says}]]}, newest first; limit=0 for the counts alone (services/phone_checks.listed, api 17)
@@ -139,6 +147,7 @@ from services import streams as _streams
 log = logging.getLogger(__name__)
 bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
 MAX_GPX = 25 * 1024 * 1024
+CROP_POINTS = 1500                 # on the Crop screen's map and chart
 MAX_PHOTOS = 60                    # per activity, from the app
 # A whole request is at most limits.MAX_PHONE_REQUEST (the size hook in app.py)
 
@@ -174,7 +183,8 @@ def ping():
     # 23: a friend's photos in /activities/<id>, with /activities/<id>/friend-photo/<pid>, and POST /friends/tokens/<id>/code.
     # 24: the rest of the food diary: ?date= on /today, its drinks and kcal_per_unit, and a client_id on POST /nutrition/api/copy-day,
     # /saved-meals and /my-foods.
-    return jsonify({'ok': True, 'api': 24, 'ai': get_chat() is not None,
+    # 25: GET and POST /activities/<id>/crop, POST /activities/<id>/analysis, and can_crop and analysing in /activities/<id>.
+    return jsonify({'ok': True, 'api': 25, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -896,6 +906,8 @@ def activity_detail(rid):
     from services import phone_checks, sports
     recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
     can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
+    can_crop = not friend and len((streams.get('time') or {}).get('data') or []) > 2       # as the web page's menu (activities._can_crop)
+    from services import auto_analyse
     found = [] if friend else phone_checks.add_places(_findings(r['id'], rider['id'], inputs=request.args.get('inputs') == '1'), streams, _downsample)
 
     def series(key):
@@ -924,6 +936,7 @@ def activity_detail(rid):
     return jsonify({
         'duplicates': dups,
         'can_share': can_share,         # its line, on a link anyone can open (GET /shares/activity/<id>), as the web page's Share (api 20)
+        'can_crop': can_crop,           # GET and POST /activities/<id>/crop (api 25)
         'own': not friend, 'rider': friend['name'] if friend else rider['name'],
         'synced': str(r.get('updatedAt') or r.get('createdAt'))[:19] if friend else None,
         'id': str(r['id']), 'name': r.get('name'), 'sport': r.get('sportType'),
@@ -936,6 +949,7 @@ def activity_detail(rid):
         'calories': num('calories', 0), 'steps': r.get('steps'), 'suffer': num('sufferScore', 0),
         'weather': {'summary': r.get('weatherSummary'), 'temp_c': num('weatherTempC', 1), 'wind_kph': num('weatherWindKph', 0), 'rain_mm': num('weatherRainMm', 1)},
         'description': r.get('description'), 'notes': r.get('notes'), 'kudos': r.get('aiKudos'),
+        'analysing': not friend and auto_analyse.is_pending(r['id'], get_db()),      # a new activity's analysis is on its way (api 25)
         'track': [[round(c[0], 6), round(c[1], 6)] for c in _downsample(coords, 700)],
         'zwift_world': _zwift_world(r.get('sportType'), coords),
         'series': {'elevation': series('altitude'), 'speed': series('velocity_smooth'), 'heartrate': series('heartrate'), 'watts': series('watts')},
@@ -1046,6 +1060,71 @@ def undo_change(rid, change_id):
     row = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [rid]).fetchone()
     return jsonify({'id': str(rid), 'elev_m': None if not row or row[0] is None else round(row[0]),
                     'findings': _findings(rid, rider['id'], inputs=request.args.get('inputs') == '1')})
+
+
+@bp.route('/activities/<rid>/crop', methods=['GET', 'POST'])
+def crop_screen(rid):
+    """Cut the start or the end off one of the athlete's activities (services/crop.py), as the web's Crop page (routes/activities.crop_page). GET is
+    what the screen draws; POST {start, end, last}, seconds into the recording, crops it. last is the recording's end as GET gave it: a second
+    POST after a lost reply finds a shorter recording and is refused, where its seconds would cut into what is left. Replies as an answer does:
+    {id, elev_m, findings}. 404 for an activity that isn't the athlete's, 409 {error} when it can't be cropped (there) (api 25)."""
+    import json as _json
+    import math
+    from services import crop
+    rider = whose.rider()
+    if not rider or not _own_activity(rid):
+        return jsonify({'error': 'not found'}), 404
+    db = get_db()
+    row = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [rid]).fetchone()
+    try:
+        streams = _json.loads(row['streams'] or '{}') or {}
+    except ValueError:
+        streams = {}
+    why = crop.why_not(row, streams)
+    if why:
+        return jsonify({'error': why}), 409
+    if request.method == 'GET':
+        return jsonify(crop.page(row, streams, points=CROP_POINTS))
+    body = request.get_json(silent=True)
+    given = [body.get(k) if isinstance(body, dict) else None for k in ('start', 'end', 'last')]
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in given):
+        return jsonify({'error': 'start, end and last must be seconds into the recording'}), 400
+    start, end, last = given
+    if abs(streams['time']['data'][-1] - last) > 0.5:
+        return jsonify({'error': 'The recording changed after you opened this screen, thus Headwind did not crop it. Open the activity again.'}), 409
+    try:
+        crop.apply(db, rid, start, end)
+    except crop.CantCrop as exc:
+        db.rollback()
+        return jsonify({'error': str(exc)}), 409
+    db.commit()
+    from services.ingest import after_ride_removed
+    after_ride_removed()                                # the Home Assistant totals follow its new figures, as on the web
+    elev = db.execute('SELECT totalElevationGain FROM Activity WHERE id=?', [rid]).fetchone()[0]
+    return jsonify({'id': str(rid), 'elev_m': None if elev is None else round(elev),
+                    'findings': _findings(rid, rider['id'], inputs=request.args.get('inputs') == '1')})
+
+
+@bp.route('/activities/<rid>/analysis', methods=['POST'])
+def write_analysis(rid):
+    """The AI coach writes its analysis of one of the athlete's own activities, or writes it again, as the web page's button (routes/kudos.kudos), in
+    the personality last chosen there. Replies {kudos: the text}. 404 for an activity that isn't the athlete's, 409 while a new activity's
+    analysis is already being written, 400 {error} with no AI provider or when it declined (api 25)."""
+    from services import auto_analyse, logs
+    from services.ai import AIDeclined, AIUnavailable, analyse_ride
+    if not _own_activity(rid):
+        return jsonify({'error': 'not found'}), 404
+    db = get_db()
+    if auto_analyse.is_pending(rid, db):
+        return jsonify({'error': 'The AI coach analyses this activity now. Look again in a minute.'}), 409
+    activity = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [rid]).fetchone()
+    try:
+        return jsonify({'kudos': analyse_ride(db, activity)})
+    except (AIUnavailable, AIDeclined) as e:            # our own words: no key set, or the model said no
+        return jsonify({'error': str(e)}), 400
+    except Exception:
+        log.exception('AI analysis failed')
+        return jsonify({'error': logs.failed('The AI analysis failed')}), 500
 
 
 @bp.route('/findings')
