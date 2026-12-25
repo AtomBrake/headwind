@@ -62,6 +62,8 @@ final class TrainingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["workout-clear"].exists, "The workout is still chosen after the recording")
 
+        app.tabBars.buttons["Training"].tap()                 // the workout's page is still open there
+        app.navigationBars.buttons["BackButton"].tap()
         openOverview(app)
         XCTAssertTrue(app.staticTexts["Distance"].firstMatch.waitForExistence(timeout: 10), "The switch does not show the Overview")
         snapshot(app, "t8-overview")

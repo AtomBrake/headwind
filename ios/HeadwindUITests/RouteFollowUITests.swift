@@ -46,12 +46,13 @@ final class RouteFollowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(identifier: "route-off").firstMatch.exists)
         snapshot(app, "f3-following")
 
-        // Off it: 150 m to the side, for a while.
+        // Off it: 150 m away, for a while, in the direction that is farthest from all of the route. A fixed direction can stay on it.
         let here = fix(along: 400, of: route.line).coordinate
+        let (north, east) = try wayOff(from: here, line: route.line)
         for second in 1...12 {
-            let off = CLLocationCoordinate2D(latitude: here.latitude, longitude: here.longitude + (150 + Double(second)) / 69_000)
+            let off = move(here, north: north * (150 + Double(second)), east: east * (150 + Double(second)))
             device.location = XCUILocation(location: CLLocation(coordinate: off, altitude: 20, horizontalAccuracy: 5, verticalAccuracy: 5,
-                                                                course: 90, speed: 2, timestamp: Date()))
+                                                                course: -1, speed: 2, timestamp: Date()))
             Thread.sleep(forTimeInterval: 1)
         }
         XCTAssertTrue(app.staticTexts.matching(identifier: "route-off").firstMatch.waitForExistence(timeout: 5), "No off-route warning")
@@ -156,6 +157,23 @@ final class RouteFollowUITests: XCTestCase {
         let list: RouteList = try get("routes?sport=Ride")
         guard let first = list.routes.first else { throw XCTSkip("The server has no ride route for the athlete.") }
         return try get("routes/\(first.id)?sport=Ride")
+    }
+
+    private func move(_ c: CLLocationCoordinate2D, north: Double, east: Double) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: c.latitude + north / 111_320, longitude: c.longitude + east / (111_320 * cos(c.latitude * .pi / 180)))
+    }
+
+    /// North, east, south or west (1 m of each): the one that is farthest from the route 150 m from here. It must be 100 m or more from it.
+    private func wayOff(from here: CLLocationCoordinate2D, line: [[Double]]) throws -> (north: Double, east: Double) {
+        func gap(_ way: (north: Double, east: Double)) -> Double {
+            let p = move(here, north: way.north * 150, east: way.east * 150)
+            let at = CLLocation(latitude: p.latitude, longitude: p.longitude)
+            return stride(from: 0, through: line.last?[2] ?? 0, by: 10).map { at.distance(from: fix(along: $0, of: line)) }.min() ?? 0
+        }
+        let ways: [(north: Double, east: Double)] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        let best = try XCTUnwrap(ways.max { gap($0) < gap($1) })
+        XCTAssertGreaterThan(gap(best), 100, "No direction leaves the route here")
+        return best
     }
 
     /// A fix `metres` along the route's line ([lat, lng, metres along, ...]).
