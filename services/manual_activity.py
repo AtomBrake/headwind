@@ -1,7 +1,7 @@
 """Activities typed in by hand, or timed on the phone or the Watch with no track: a ride you forgot to record, a turbo session, a walk without
 GPS, a strength session, a pool swim.
 
-Walk / Run / Hike / VirtualRun (an indoor run), Swim, Strength / HIIT / Yoga and Ride / VirtualRide are Activity rows like everything recorded by a device; the ride ones get a bike. A manual ride has no
+Any sport of services/sports.SPORTS can be one. Each is an Activity row like everything recorded by a device; the ride ones get a bike. A manual ride has no
 GPS track, so it has no map or best efforts, but it counts in the totals. If a real recording of the same ride arrives later (Garmin sync, phone
 upload) the duplicate logic keeps the recording and parks the typed-in copy.
 """
@@ -13,9 +13,9 @@ from zoneinfo import ZoneInfo
 
 from services import duplicates, nudge
 from services import tz
-from services.sports import INDOOR_RUN, NO_DISTANCE, ON_FOOT, RIDES, is_ride
+from services.sports import FAMILY_SPORTS, NO_DISTANCE, SPORTS, is_ride
 
-SPORTS = RIDES + ON_FOOT + (INDOOR_RUN, 'Swim') + NO_DISTANCE
+NEEDS_DISTANCE = tuple(s for f in ('ride', 'run', 'walk', 'swim') for s in FAMILY_SPORTS[f])     # the rest (a climb, a surf) can do without one
 SOURCES = ('manual', 'ios', 'android')                # who made it: typed in, or timed by a phone app (its own recording, so not "manual")
 MAX_DURATION_S, MAX_DISTANCE_M, MAX_ELEV_M = 48 * 3600, 1_500_000, 20_000
 
@@ -71,14 +71,14 @@ def create(db, rider_id, sport, local_iso, duration_s, distance_m, elev_m=None, 
            source='manual', avg_hr=None):
     """Store one manual activity. Returns {'kind', 'id', 'created', 'duplicate'}: id is the activity that stands for it, and created is False when it
     was here already or was set aside behind another recording of it. Raises ValueError with a readable reason. Commits.
-    Strength, HIIT and Yoga need no distance. `source` is SOURCES; a phone's timed session also gives its average heart rate."""
+    Only NEEDS_DISTANCE must have a distance, and NO_DISTANCE never keeps one. `source` is SOURCES; a phone's timed session also gives its average heart rate."""
     if sport not in SPORTS:
         raise ValueError('sport must be one of ' + ', '.join(SPORTS))
     if source not in SOURCES:
         source = 'manual'
     start, start_utc, zone = _local_start(local_iso)
     secs = int(_num(duration_s, 'duration', 60, MAX_DURATION_S, required=True))
-    dist = (0.0 if sport in NO_DISTANCE else _num(distance_m, 'distance', 0, MAX_DISTANCE_M, required=True)) or 0.0
+    dist = (0.0 if sport in NO_DISTANCE else _num(distance_m, 'distance', 0, MAX_DISTANCE_M, required=sport in NEEDS_DISTANCE)) or 0.0
     hr = _num(avg_hr, 'heart rate', 25, 250)
     gain = _num(elev_m, 'elevation', 0, MAX_ELEV_M) or 0
     kcal = _num(calories, 'calories', 0, 20_000)

@@ -13,6 +13,12 @@ import Foundation
 /// them into the app's intent metadata, which is what Settings > Action Button shows.
 enum HeadwindWorkoutStyle: String, AppEnum, CaseIterable {
     case ride, ebike, run, walk, hike, indoorRide, treadmill, poolSwim, openWaterSwim, strength, hiit, yoga
+    case gravelRide, mountainBikeRide, eMountainBikeRide, trailRun, surf, kitesurf, wingfoil
+    case windsurf, sail, standUpPaddle, kayak, canoe, row, indoorRow
+    case paddle, waterSport, alpineSki, backcountrySki, nordicSki, snowboard, snowshoe
+    case ski, pilates, elliptical, stairStepper, workout, tennis, padel
+    case pickleball, squash, badminton, racquetball, tableTennis, climb, golf
+    case iceSkate, inlineSkate, skate, other
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Workout"
 
@@ -23,15 +29,93 @@ enum HeadwindWorkoutStyle: String, AppEnum, CaseIterable {
         .walk: DisplayRepresentation(title: "Walk", subtitle: "Outdoor, with GPS", image: .init(systemName: "figure.walk")),
         .hike: DisplayRepresentation(title: "Hike", subtitle: "Outdoor, with GPS", image: .init(systemName: "figure.hiking")),
         .indoorRide: DisplayRepresentation(title: "Indoor ride", subtitle: "Timed, with heart rate", image: .init(systemName: "figure.indoor.cycle")),
-        .treadmill: DisplayRepresentation(title: "Treadmill run", subtitle: "Timed, with heart rate", image: .init(systemName: "figure.run.circle")),
+        .treadmill: DisplayRepresentation(title: "Indoor run", subtitle: "Timed, with heart rate", image: .init(systemName: "figure.run.circle")),
         .poolSwim: DisplayRepresentation(title: "Pool swim", subtitle: "Lengths, with water lock", image: .init(systemName: "figure.pool.swim")),
-        .openWaterSwim: DisplayRepresentation(title: "Open water swim", subtitle: "With GPS and water lock",
+        .openWaterSwim: DisplayRepresentation(title: "Open-water swim", subtitle: "With GPS and water lock",
                                               image: .init(systemName: "figure.open.water.swim")),
         .strength: DisplayRepresentation(title: "Strength", subtitle: "Timed, with heart rate",
                                          image: .init(systemName: "figure.strengthtraining.traditional")),
         .hiit: DisplayRepresentation(title: "HIIT", subtitle: "Timed, with heart rate",
                                      image: .init(systemName: "figure.highintensity.intervaltraining")),
         .yoga: DisplayRepresentation(title: "Yoga", subtitle: "Timed, with heart rate", image: .init(systemName: "figure.yoga")),
+        .gravelRide: DisplayRepresentation(title: "Gravel ride", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.outdoor.cycle")),
+        .mountainBikeRide: DisplayRepresentation(title: "Mountain bike ride", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "mountain.2.fill")),
+        .eMountainBikeRide: DisplayRepresentation(title: "E-mountain bike ride", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "bolt.circle.fill")),
+        .trailRun: DisplayRepresentation(title: "Trail run", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.run")),
+        .surf: DisplayRepresentation(title: "Surf", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.surfing")),
+        .kitesurf: DisplayRepresentation(title: "Kitesurf", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "wind")),
+        .wingfoil: DisplayRepresentation(title: "Wingfoil", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "wind")),
+        .windsurf: DisplayRepresentation(title: "Windsurf", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "wind")),
+        .sail: DisplayRepresentation(title: "Sail", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.sailing")),
+        .standUpPaddle: DisplayRepresentation(title: "Stand-up paddle", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.rower")),
+        .kayak: DisplayRepresentation(title: "Kayak", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.rower")),
+        .canoe: DisplayRepresentation(title: "Canoe", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.rower")),
+        .row: DisplayRepresentation(title: "Row", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.rower")),
+        .indoorRow: DisplayRepresentation(title: "Indoor row", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.rower")),
+        .paddle: DisplayRepresentation(title: "Paddle", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.rower")),
+        .waterSport: DisplayRepresentation(title: "Water sport", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.water.fitness")),
+        .alpineSki: DisplayRepresentation(title: "Alpine ski", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skiing.downhill")),
+        .backcountrySki: DisplayRepresentation(title: "Backcountry ski", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skiing.crosscountry")),
+        .nordicSki: DisplayRepresentation(title: "Nordic ski", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skiing.crosscountry")),
+        .snowboard: DisplayRepresentation(title: "Snowboard", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.snowboarding")),
+        .snowshoe: DisplayRepresentation(title: "Snowshoe", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "snowflake")),
+        .ski: DisplayRepresentation(title: "Ski", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skiing.downhill")),
+        .pilates: DisplayRepresentation(title: "Pilates", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.pilates")),
+        .elliptical: DisplayRepresentation(title: "Elliptical", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.elliptical")),
+        .stairStepper: DisplayRepresentation(title: "Stair stepper", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.stair.stepper")),
+        .workout: DisplayRepresentation(title: "Workout", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.mixed.cardio")),
+        .tennis: DisplayRepresentation(title: "Tennis", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.tennis")),
+        .padel: DisplayRepresentation(title: "Padel", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.tennis")),
+        .pickleball: DisplayRepresentation(title: "Pickleball", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.pickleball")),
+        .squash: DisplayRepresentation(title: "Squash", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.squash")),
+        .badminton: DisplayRepresentation(title: "Badminton", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.badminton")),
+        .racquetball: DisplayRepresentation(title: "Racquetball", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.racquetball")),
+        .tableTennis: DisplayRepresentation(title: "Table tennis", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.table.tennis")),
+        .climb: DisplayRepresentation(title: "Climb", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.climbing")),
+        .golf: DisplayRepresentation(title: "Golf", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.golf")),
+        .iceSkate: DisplayRepresentation(title: "Ice skate", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skating")),
+        .inlineSkate: DisplayRepresentation(title: "Inline skate", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skating")),
+        .skate: DisplayRepresentation(title: "Skate", subtitle: "Outdoor, with GPS",
+            image: .init(systemName: "figure.skating")),
+        .other: DisplayRepresentation(title: "Other", subtitle: "Timed, with heart rate",
+            image: .init(systemName: "figure.mixed.cardio")),
     ]
 
     var sport: Sport {
@@ -48,6 +132,45 @@ enum HeadwindWorkoutStyle: String, AppEnum, CaseIterable {
         case .strength: .strength
         case .hiit: .hiit
         case .yoga: .yoga
+        case .gravelRide: .gravelRide
+        case .mountainBikeRide: .mountainBikeRide
+        case .eMountainBikeRide: .eMountainBikeRide
+        case .trailRun: .trailRun
+        case .surf: .surf
+        case .kitesurf: .kitesurf
+        case .wingfoil: .wingfoil
+        case .windsurf: .windsurf
+        case .sail: .sail
+        case .standUpPaddle: .standUpPaddle
+        case .kayak: .kayak
+        case .canoe: .canoe
+        case .row: .row
+        case .indoorRow: .indoorRow
+        case .paddle: .paddle
+        case .waterSport: .waterSport
+        case .alpineSki: .alpineSki
+        case .backcountrySki: .backcountrySki
+        case .nordicSki: .nordicSki
+        case .snowboard: .snowboard
+        case .snowshoe: .snowshoe
+        case .ski: .ski
+        case .pilates: .pilates
+        case .elliptical: .elliptical
+        case .stairStepper: .stairStepper
+        case .workout: .workout
+        case .tennis: .tennis
+        case .padel: .padel
+        case .pickleball: .pickleball
+        case .squash: .squash
+        case .badminton: .badminton
+        case .racquetball: .racquetball
+        case .tableTennis: .tableTennis
+        case .climb: .climb
+        case .golf: .golf
+        case .iceSkate: .iceSkate
+        case .inlineSkate: .inlineSkate
+        case .skate: .skate
+        case .other: .other
         }
     }
 

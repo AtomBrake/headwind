@@ -2,6 +2,17 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
+## [Unreleased]
+
+### Changed
+- **The Apple Watch has the same list of sports as the web.** Before, it had only 12 sports. Now it has all the families, such as **Water sports**, **Snow sports** and **Racket sports**, with the same names in the same sequence. Tap **Sport**, then a family, then the sport.
+  - Outdoor sports record GPS. Gym sessions, racket sports, an indoor row and a climb record the time, the heart rate and the calories.
+  - "Treadmill run" is now **Indoor run**, and "Open water swim" is now **Open-water swim**, as on the web. The iPhone app also has the new name for the indoor run.
+  - A swim from the Watch is now saved as a pool swim or an open-water swim, and not only as a swim. Swims that you already have do not change.
+  - The Action button of the Apple Watch Ultra can start each of these sports.
+  - Update Headwind before the app. With an older Headwind, the Watch shows the 12 sports from before.
+- **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
+
 ## [1.0.0-beta.4] - 2026-12-25
 
 **The main changes**

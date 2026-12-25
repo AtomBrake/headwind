@@ -31,8 +31,9 @@ struct TrainingTests {
     }
 
     @Test func aPlannedSportIsTheNearestThatTheAppsRecord() {
-        #expect(Sport(planned: "GravelRide") == .ride && Sport(planned: "EMountainBikeRide") == .ebike && Sport(planned: "TrailRun") == .run)
+        #expect(Sport(planned: "GravelRide") == .gravelRide && Sport(planned: "Handcycle Ride") == .ride && Sport(planned: "PoolSwim") == .poolSwim)
         #expect(Sport(planned: "VirtualRide") == .indoorRide && Sport(planned: "WeightTraining") == .strength && Sport(planned: "Kayaking") == nil)
+        #expect(Sport.ride.suits(.gravelRide) && Sport.run.suits(.trailRun) && Sport.strength.suits(.workout))       // what the iPhone records them as
         #expect(Sport.indoorRide.suits(.ride) && !Sport.run.suits(.ride))
     }
 

@@ -69,12 +69,11 @@ struct StartView: View {
                 .disabled(workout.state == .starting)
                 .accessibilityIdentifier("watch-start-ride")
 
-                Picker("Sport", selection: Binding(get: { workout.sport }, set: { workout.choose(sport: $0) })) {
-                    ForEach(Sport.allCases) { sport in
-                        Label(sport.title, systemImage: sport.systemImage).tag(sport)
-                    }
+                NavigationLink {
+                    WatchSportPicker()
+                } label: {
+                    LabeledContent("Sport", value: workout.sport.title)
                 }
-                .pickerStyle(.navigationLink)
                 .disabled(workout.state == .starting)
                 .accessibilityIdentifier("watch-sport-picker")
 

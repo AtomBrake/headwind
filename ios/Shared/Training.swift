@@ -71,10 +71,9 @@ struct PlannedWorkout: Codable, Sendable, Identifiable, Equatable, Hashable {
 extension Sport {
     /// The sport to record for a planned one: the same, or the nearest that the apps have.
     init?(planned sport: String) {
-        if let same = Sport(rawValue: sport) { self = same; return }
+        if let same = Sport(listed: sport) ?? Sport(rawValue: sport) { self = same; return }
         switch sport {
-        case "EMountainBikeRide": self = .ebike
-        case "WeightTraining", "Workout", "Crossfit": self = .strength
+        case "WeightTraining", "Crossfit": self = .strength
         case _ where sport.hasSuffix("Ride"): self = .ride
         case _ where sport.hasSuffix("Run"): self = .run
         default: return nil
@@ -83,7 +82,7 @@ extension Sport {
 
     /// Near enough to a planned sport for its steps: a ride indoors for a ride outdoors, but not a run for a ride.
     func suits(_ planned: Sport) -> Bool {
-        self == planned || (isRide && planned.isRide) || (isOnFoot && planned.isOnFoot) || (isSwim && planned.isSwim)
+        self == planned || (isRide && planned.isRide) || (isOnFoot && planned.isOnFoot) || (isSwim && planned.isSwim) || self == planned.onPhone
     }
 }
 

@@ -18,7 +18,7 @@ enum RecordingSport: String, AppEnum, CaseIterable {
         .walk: DisplayRepresentation(title: "Walk", image: .init(systemName: "figure.walk")),
         .hike: DisplayRepresentation(title: "Hike", image: .init(systemName: "figure.hiking")),
         .indoorRide: DisplayRepresentation(title: "Indoor ride", image: .init(systemName: "figure.indoor.cycle")),
-        .treadmill: DisplayRepresentation(title: "Treadmill run", image: .init(systemName: "figure.run.circle")),
+        .treadmill: DisplayRepresentation(title: "Indoor run", image: .init(systemName: "figure.run.circle")),
         .strength: DisplayRepresentation(title: "Strength", image: .init(systemName: "figure.strengthtraining.traditional")),
         .hiit: DisplayRepresentation(title: "HIIT", image: .init(systemName: "figure.highintensity.intervaltraining")),
         .yoga: DisplayRepresentation(title: "Yoga", image: .init(systemName: "figure.yoga")),
