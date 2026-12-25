@@ -2,7 +2,7 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
-## [Unreleased]
+## [1.0.0-beta.4] - 2026-12-25
 
 **The main changes**
 - **Training:** a new page with your fitness, planned workouts and plans from the AI, and a readiness figure from Headwind.
