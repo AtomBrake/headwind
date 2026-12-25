@@ -18,7 +18,7 @@ data class Pairing(val server: String, val token: String) {
 object PairLink {
     const val TOKEN_PREFIX = "hw_"
 
-    /** Plain http only for a server on this device, in debug builds: with `adb reverse tcp:5002 tcp:5002` that's a dev server on the Mac. */
+    /** Plain http only for a server on this device, in debug builds: with `adb reverse tcp:5551 tcp:5551` that's a dev server on the Mac. */
     private val allowsLocalHttpByDefault = BuildConfig.DEBUG
 
     fun parse(text: String, allowsLocalHttp: Boolean = allowsLocalHttpByDefault): Pairing {

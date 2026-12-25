@@ -3,6 +3,8 @@ package io.github.atombrake.headwind
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
@@ -95,6 +98,38 @@ class ActivityPageTest : LiveServerTest() {
                 until("the photo is deleted") { detail(id).photos.orEmpty().size == before.size + 1 - n }
             }
             assertEquals(before, detail(id).photos.orEmpty().map { it.id })
+        } finally {
+            val left = detail(id).photos.orEmpty().map { it.id } - before.toSet()
+            runBlocking { left.forEach { api.delete<JsonElement>("activities/$id/photos/$it") } }
+        }
+    }
+
+    /** hw_photos: a photo without a place goes where the test taps the map, and off it again. */
+    @Test fun aPhotoIsPlacedOnTheMapAndRemovedFromIt() {
+        val id = activityFrom("hw_photos")
+        val before = detail(id).photos.orEmpty().map { it.id }
+        runBlocking { api.upload<JsonElement>("activities/$id/photos", picture(Color.GREEN), "photo.jpg") }
+        fun added() = detail(id).photos.orEmpty().last()
+        try {
+            assertEquals(null, added().lat)
+            open(id)
+            waitForTag("photo-tile")
+            compose.onAllNodesWithTag("photo-tile").onLast().performScrollTo().performClick()
+            waitForText("Place on the map").performClick()
+            waitForTag("place-photo")
+            compose.onNodeWithTag("save-place").assertIsNotEnabled()
+            compose.onNodeWithTag("place-map").performTouchInput { down(center); up() }
+            until("the place is selected") { runCatching { compose.onNodeWithTag("save-place").assertIsEnabled() }.isSuccess }
+            compose.onNodeWithTag("save-place").performClick()
+            until("the server has the place") { added().lat != null }
+            val track = detail(id).track.orEmpty()
+            assertTrue("the place is on the map that the track fills", added().lat!! in track.minOf { it[0] }..track.maxOf { it[0] })
+
+            until("the page is not busy") { !shows("Saving…") }
+            compose.onAllNodesWithTag("photo-tile").onLast().performScrollTo().performClick()
+            waitForText("Move on the map").performClick()
+            waitForTag("remove-place").performClick()
+            until("the server has no place") { added().lat == null }
         } finally {
             val left = detail(id).photos.orEmpty().map { it.id } - before.toSet()
             runBlocking { left.forEach { api.delete<JsonElement>("activities/$id/photos/$it") } }

@@ -158,6 +158,9 @@
   - A notice about activities to check opens this list in the app.
   - The phone API is at 17: `GET /api/v1/findings`, the `changes` of an activity (undo with `POST /api/v1/activities/<id>/changes/<change>/undo`), and the `show` of each finding. With an older server, the app keeps its cards from before.
   - In the Android app, an activity with a map no longer stops the app when you open it.
+- **The Android app moves to the new address of your Headwind.** If your server has a different outside address, the app asks if you want to move. It keeps its pairing, and the food diary changes that it did not send yet. The iPhone app already does this.
+- **Home Screen widgets for Android.** One shows your calories and water today, and one shows the totals of the week by sport. If the app cannot connect to your Headwind, they show the last figures with their time.
+- **Photos and videos on the map in the Android app.** Each photo or video with a location shows as a small round picture on the map of its activity, or as ▶ for a video. Tap it to open it. On your own activity, **Place on the map** in an open photo lets you tap the map where you took it. You can also move it or remove it from the map. The iPhone app already does this.
 - **Export logs from the Android app.** **Settings → Export logs** shares a text file of what the app did and why something failed, as in the iPhone app. It contains no tokens, links, locations, health figures or server address.
 - **Export logs from the iPhone app.** **Settings → Export logs** shares a text file of what the app did and why something failed. Examples are a recording that did not upload, a sensor that disconnected, or a live link that did not start.
   - To include the log of the Apple Watch, first tap **Send log to iPhone** at the bottom of the start screen of the Watch app.

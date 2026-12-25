@@ -10,10 +10,10 @@ import androidx.compose.ui.graphics.Color
 import io.github.atombrake.headwind.core.Session
 
 /** The iPhone app's accent (AccentColor in ios/Headwind/Assets.xcassets) and the web's. */
-private val Accent = Color(0xFFFC4C02)
+internal val Accent = Color(0xFFFC4C02)
 
-private val Light = lightColorScheme(primary = Accent, onPrimary = Color.White, secondary = Accent)
-private val Dark = darkColorScheme(primary = Accent, onPrimary = Color.White, secondary = Accent)
+internal val Light = lightColorScheme(primary = Accent, onPrimary = Color.White, secondary = Accent)
+internal val Dark = darkColorScheme(primary = Accent, onPrimary = Color.White, secondary = Accent)
 
 @Composable
 fun HeadwindTheme(content: @Composable () -> Unit) {

@@ -1,5 +1,7 @@
 package io.github.atombrake.headwind.ui
 
+import io.github.atombrake.headwind.HeadwindApplication
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,9 +58,12 @@ fun OverviewScreen() {
     var error by remember { mutableStateOf<AppError?>(null) }
     var period by rememberSaveable { mutableStateOf("week") }
 
+    val context = LocalContext.current.applicationContext
+    val widgets = (context as HeadwindApplication).widgets
     suspend fun load() {
         try {
             overview = session.load("overview")
+            overview?.let { widgets.fromOverview(it); WidgetWork.redraw(context) }
             error = null
         } catch (e: AppError) {
             error = e

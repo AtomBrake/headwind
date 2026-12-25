@@ -16,7 +16,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
 | The videos of a Strava export with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
 | The photos of a friend on their activity, only to look at | ✓ | ✓ |
-| Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | |
+| Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | ✓ |
 | To check on an activity: what looks wrong, a climb against the map, the lifts of an uplift day to select, a date to set, a sport that is not sure, and the location on the map and the charts | ✓ | ✓ |
 | The changes of an activity, with Undo | ✓ | ✓ |
 | The analysis of the AI coach on your own activity, with a button to write it or write it again | ✓ | ✓ |
@@ -35,13 +35,13 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Share on a saved route | ✓ | |
 | Record any sport with GPS, with an upload to `POST /api/v1/activities` | ✓ | |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
-| Widgets: the calories and water of today, the totals of the week | ✓ | |
+| Widgets: the calories and water of today, the totals of the week | ✓ | ✓ |
 | Start a recording from the Action button, Siri or Shortcuts | ✓ | |
 | Live tracking link, and the contacts who get it by email | ✓ | |
 | Friends: make a code (QR code or text, when it runs out, a new one), add a friend from a code | ✓ | ✓ |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
-| Move to the new address of the server | ✓ | |
+| Move to the new address of the server | ✓ | ✓ |
 | Export logs in Settings: what the app did and why something failed, as a text file | ✓ | ✓ |
 | Watch (Apple Watch, Wear OS) | ✓ | |
 
@@ -81,7 +81,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### UI tests
 
-`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and leave them there.
+`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and delete them at the end.
 
 ```sh
 adb reverse tcp:5551 tcp:5551
@@ -144,6 +144,7 @@ Each line has the time, a category and what happened. A failure has the word `FA
   - `PairLink`: the same checks and messages as `ios/Shared/Pairing.swift`.
   - `Units` and `Sport`.
   - `FoodDiary`: the Today screen, and the changes to the food diary that wait on the phone until the server has them. `Food` and `MealEstimate` have the calculations for a serving, a drink and an estimate.
+  - `WidgetFigures`: what the Home Screen widgets show (`ui/FiguresWidgets.kt`, with Jetpack Glance). WorkManager asks the server each 30 minutes while a widget is on the Home Screen, and the app gives them its newer figures.
   - `AppLog`: the log of the app (refer to **Logs**).
   - `Models`: the replies of the API, with the same names as in `ios/Headwind/Core/Models.swift`.
 - `PairingStore` encrypts the token with a key in the Android Keystore, which never leaves the phone. The iPhone keeps it in the Keychain for the same purpose. Backups do not include it.

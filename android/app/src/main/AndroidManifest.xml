@@ -40,6 +40,29 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".ui.FoodWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_food">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_food" />
+        </receiver>
+        <receiver
+            android:name=".ui.WeekWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_week" />
+        </receiver>
+
         <!-- Lends the app chosen in the share sheet the one file being sent: a GPX file (ui/ShareTrackScreen.kt) or the log -->
         <provider
             android:name="androidx.core.content.FileProvider"
