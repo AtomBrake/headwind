@@ -154,14 +154,14 @@ def chart_axes(streams):
     return out
 
 
-def axes(streams, idx, system=None):
+def axes(streams, idx, system=None, places=2):
     """Where each chart point (idx: its place in the streams) is on each x-axis: {'dist': along the activity in the rider's unit, 'secs':
     seconds since the start, 'labels': the distance, or the time without one (else the place itself)}. 'dist' or 'secs' is None when the
     activity has no such stream, and a point the stream has nothing for is None."""
     have = chart_axes(streams)
     dist, time = _data(streams, 'distance'), _data(streams, 'time')
     t0 = next((t for t in time if t is not None), 0)
-    d = [round(units.dist(dist[i], system), 2) if i < len(dist) and dist[i] is not None else None for i in idx] if 'distance' in have else None
+    d = [round(units.dist(dist[i], system), places) if i < len(dist) and dist[i] is not None else None for i in idx] if 'distance' in have else None
     t = [round(time[i] - t0) if i < len(time) and time[i] is not None else None for i in idx] if 'time' in have else None
     return {'dist': d, 'secs': t, 'labels': d if d is not None else t if t is not None else list(idx)}
 

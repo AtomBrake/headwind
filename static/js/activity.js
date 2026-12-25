@@ -441,6 +441,7 @@ function enterSegmentMode() {
   document.getElementById('segEndSlider').max = maxIdx;
   document.getElementById('segEndSlider').value = maxIdx;
 
+  loadFineCharts();
   updateSegmentFromSliders();
   window._rideMap.addLayer(_segState.segLineGroup);
   window._rideMap.getContainer().style.cursor = 'default';
@@ -487,6 +488,12 @@ function clearSpan() {
   _linkedCharts.forEach(function (l) { l.chart.$span = null; l.chart.update('none'); });
 }
 
+function placeSpan(l) {                   // where the stretch is on a chart, which may show only a new segment's part of the activity
+  var j0 = _span.btn ? coordToChart(l.data, _span.i0) : -1, j1 = _span.btn ? coordToChart(l.data, _span.i1) : -1;
+  var off = _segState.active && !l.data.mins && (_span.i1 < _segState.startIdx || _span.i0 > _segState.endIdx);
+  l.chart.$span = off || j0 < 0 || j1 < 0 ? null : [j0, j1];
+}
+
 function showSpan(i0, i1, btn) {
   var map = window._rideMap, coords = window._rideCoords || [];
   if (!map || !coords.length) return;
@@ -503,11 +510,12 @@ function showSpan(i0, i1, btn) {
     L.circleMarker(pts[0], { radius: i0 === i1 ? 8 : 5, weight: 2, color: cssVar('--card-bg'), fillColor: cssVar('--c-purple'), fillOpacity: 1, interactive: false })
   ]).addTo(map);
   _span.btn = btn;
+  _span.i0 = i0;
+  _span.i1 = i1;
   btn.setAttribute('aria-pressed', 'true');
   lightRow(btn, true);
   _linkedCharts.forEach(function (l) {
-    var j0 = coordToChart(l.data, i0), j1 = coordToChart(l.data, i1);
-    l.chart.$span = j0 < 0 || j1 < 0 ? null : [j0, j1];
+    placeSpan(l);
     l.chart.update('none');
   });
   map.fitBounds(_span.line.getBounds(), { padding: [40, 40], maxZoom: 16 });
@@ -572,6 +580,7 @@ function resetSegmentMode() {
   document.getElementById('segSliders').style.display = 'none';
   document.getElementById('segForm').style.display = 'none';
   if (map) map.getContainer().style.cursor = '';
+  cropCharts();
 }
 
 function updateSegmentFromSliders(moved) {
@@ -665,6 +674,16 @@ function updateSegmentFromSliders(moved) {
   document.getElementById('segDistM').value = Math.round(dist);
   document.getElementById('segElevGainM').value = Math.round(elevGain);
   document.getElementById('segPolyline').value = JSON.stringify(segCoords);
+
+  cropCharts();
+  if (moved) keepInView(coords[moved === 'end' ? ei : si]);
+}
+
+// The marker that moves stays on the map: the map moves only when the marker gets to its edge, at the same zoom. A smaller margin while the
+// marker is dragged, or the map would move away under the cursor.
+function keepInView(point) {
+  var pad = _segState.dragging ? 15 : 40;
+  window._rideMap.panInside(point, { padding: [pad, pad], animate: false });
 }
 
 // Holding a marker drags it, not the map, until the button comes up anywhere on the page.
@@ -729,6 +748,7 @@ function segSnapIdx(latlng, which) {
 var _linkedCharts = [], _hoverDot = null, COORDS_FROM_STREAM = PAGE.coordsFromStream;
 
 function chartAlong(data, j) {            // how far along the activity a chart point is, 0 to 1
+  if (data.full) return chartAlong(data.full, data.at[j]);     // a part of the activity (cropSeries)
   var xs = data.dist || data.secs || data.idx, last = xs[xs.length - 1];
   return last > 0 && xs[j] != null ? xs[j] / last : 0;
 }
@@ -781,11 +801,13 @@ function showOnMap(ci) {                  // a point of the track, or null to ta
 
 function linkChart(chart, data) {
   if (!window._rideMap || !window._rideCoords || !window._rideCoords.length || (data.mins && !window._rideTime)) return;
-  _linkedCharts.push({ chart: chart, data: data });
+  var link = { chart: chart, data: data };           // data changes with the part of the activity the chart shows (drawAxisCharts)
+  _linkedCharts.push(link);
   chart.options.interaction = { mode: 'index', intersect: false };
-  chart.options.onHover = function (e, active) { showOnMap(active.length ? chartToCoord(data, active[0].index) : null); };
+  chart.options.onHover = function (e, active) { showOnMap(active.length ? chartToCoord(link.data, active[0].index) : null); };
   chart.update('none');
   chart.canvas.addEventListener('mouseleave', function () { showOnMap(null); });
+  return link;
 }
 
 (function () {
@@ -864,19 +886,26 @@ function chartLast(series, axis) {        // the far end of the axis
   return 0;
 }
 
+function chartFirst(series, axis) {       // the near end: 0, or where a part of the activity (cropSeries) starts
+  var xs = chartXs(series, axis);
+  if (series.full) for (var k = 0; k < xs.length; k++) if (xs[k] != null) return xs[k];
+  return 0;
+}
+
 function chartXScale(axis, series) {
-  var max = chartLast(series, axis);
+  var min = chartFirst(series, axis), max = chartLast(series, axis);
+  if (series.full && max <= min) max = min + (axis === 'distance' ? 0.01 : 1);           // both markers on one spot
   var ticks = { color: cssVar('--text-muted'), font: { size: 10 }, maxTicksLimit: X_TICKS, maxRotation: 0, includeBounds: false };   // no tick at an odd end
-  var scale = { type: 'linear', min: 0, max: max || undefined, ticks: ticks, grid: { display: false } };
-  if (axis === 'time') {                  // whole minutes and hours, as h:mm
-    var steps = [60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 21600, 43200, 86400], step = steps[steps.length - 1];
-    for (var k = 0; k < steps.length; k++) if (max / steps[k] <= X_TICKS - 1) { step = steps[k]; break; }
-    ticks.callback = function (v) { return hmm(v); };
+  var scale = { type: 'linear', min: min, max: max || undefined, ticks: ticks, grid: { display: false } };
+  if (axis === 'time') {                  // whole minutes and hours, as h:mm (h:mm:ss for a part of a few minutes)
+    var steps = (series.full ? [5, 10, 15, 30] : []).concat([60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 21600, 43200, 86400]), step = steps[steps.length - 1];
+    for (var k = 0; k < steps.length; k++) if ((max - min) / steps[k] <= X_TICKS - 1) { step = steps[k]; break; }
+    ticks.callback = function (v) { return hmm(v, step < 60); };
     // Made here: given a stepSize, Chart.js stretches it to fit the range whenever that's within stepSize / 1000 steps of whole,
     // which in seconds is nearly always (a 4:57 ride got a tick every 0:59)
-    scale.afterBuildTicks = function (sc) { sc.ticks = []; for (var v = 0; v <= max; v += step) sc.ticks.push({ value: v }); };
+    scale.afterBuildTicks = function (sc) { sc.ticks = []; for (var v = Math.ceil(min / step) * step; v <= max; v += step) sc.ticks.push({ value: v }); };
   } else if (axis === 'distance') {
-    ticks.callback = function (v) { return +v.toFixed(2); };
+    ticks.callback = function (v) { return +v.toFixed(3); };
   } else {
     ticks.display = false;
   }
@@ -896,8 +925,9 @@ function inPause(a, b) {                  // is there a stop between these two t
   return false;
 }
 
-function pauseSegment(series) {           // Chart.js segment styles: nothing drawn across a stop, against time
+function pauseSegment(c, k) {             // Chart.js segment styles: nothing drawn across a stop, against time
   var hide = function (ctx) {
+    var series = c.shown[k].series;
     return _chartAxis === 'time' && series.secs && inPause(series.secs[ctx.p0DataIndex], series.secs[ctx.p1DataIndex]) ? 'transparent' : undefined;
   };
   return { borderColor: hide, backgroundColor: hide };
@@ -905,19 +935,83 @@ function pauseSegment(series) {           // Chart.js segment styles: nothing dr
 
 // A chart drawn from the activity's series (each dataset's series and the values it plots), redrawn when the axis changes.
 function axisChart(id, sets, options) {
-  var axis = _chartAxis;
+  var axis = _chartAxis, c = { sets: sets, shown: sets };      // shown: the sets, or their part in a new segment (cropCharts)
   options.scales.x = chartXScale(axis, sets[0].series);
-  options.plugins.tooltip.callbacks = Object.assign({ title: function (ctx) { return chartTitle(sets[ctx[0].datasetIndex].series, ctx[0].dataIndex); } },
+  options.plugins.tooltip.callbacks = Object.assign({ title: function (ctx) { return chartTitle(c.shown[ctx[0].datasetIndex].series, ctx[0].dataIndex); } },
                                                     options.plugins.tooltip.callbacks || {});
-  var chart = new Chart(document.getElementById(id), {
+  c.chart = new Chart(document.getElementById(id), {
     type: 'line',
-    data: { datasets: sets.map(function (s) {
-      return Object.assign({ data: chartPoints(s.series, axis, s.values), pointRadius: 0, borderWidth: 1.5, segment: pauseSegment(s.series) }, s.style);
+    data: { datasets: sets.map(function (s, k) {
+      return Object.assign({ data: chartPoints(s.series, axis, s.values), pointRadius: 0, borderWidth: 1.5, segment: pauseSegment(c, k) }, s.style);
     }) },
     options: Object.assign({ animation: false, maintainAspectRatio: false }, options)
   });
-  _axisCharts.push({ chart: chart, sets: sets });
-  linkChart(chart, sets[0].series);
+  _axisCharts.push(c);
+  c.link = linkChart(c.chart, sets[0].series);
+}
+
+function drawAxisCharts() {               // the charts again, against the axis chosen and for the part of the activity they show
+  _axisCharts.forEach(function (c) {
+    c.chart.data.datasets.forEach(function (d, k) { d.data = chartPoints(c.shown[k].series, _chartAxis, c.shown[k].values); });
+    c.chart.options.scales.x = chartXScale(_chartAxis, c.shown[0].series);
+    if (c.link) { c.link.data = c.shown[0].series; placeSpan(c.link); }
+    c.chart.update('none');
+  });
+}
+
+// ── The charts of a new segment ──────────────────────────────────
+// While a segment is made, the charts show only the part between its markers, and follow them as they move. The page's own series have too
+// few points for a short part, so every point is loaded when the tool opens (routes/activities.chart_detail); until then, and if that
+// fails, the part comes from the page's.
+var CROP_POINTS = 400, _fine = null, _fineAsked = false, _cropDue = false;
+
+function loadFineCharts() {
+  if (_fineAsked || !_axisCharts.length) return;
+  _fineAsked = true;
+  fetch('/activities/' + encodeURIComponent(PAGE.id) + '/charts').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+    _fine = {};
+    Object.keys(d.charts).forEach(function (name) {
+      var values = d.charts[name];
+      _fine[name] = { idx: values.map(function (v, i) { return i; }), dist: d.dist, secs: d.secs, values: values };
+    });
+    cropCharts();
+  }).catch(function () { _fineAsked = false; });       // asked again the next time the tool opens
+}
+
+// The part of a series between two points of the track, in at most about CROP_POINTS points. The points kept between the ends are multiples
+// of the step, so the line stays still while an end moves. `full` and `at`: the series it's from and each point's place in it.
+function cropSeries(series, values, i0, i1) {
+  var n = series.idx.length, lo = 0, hi = n - 1, k, at = [];
+  var dist = window._rideDist, all = dist[dist.length - 1] || 1;
+  var pos = function (j) { return COORDS_FROM_STREAM ? series.idx[j] : chartAlong(series, j); };
+  var from = COORDS_FROM_STREAM ? i0 : dist[i0] / all, to = COORDS_FROM_STREAM ? i1 : dist[i1] / all;
+  for (k = 0; k < n && pos(k) <= from; k++) lo = k;
+  for (k = lo; k < n; k++) if (pos(k) >= to) { hi = k; break; }
+  var step = Math.max(1, Math.ceil((hi - lo) / CROP_POINTS));
+  at.push(lo);
+  for (k = (Math.floor(lo / step) + 1) * step; k < hi; k += step) at.push(k);
+  if (hi > lo) at.push(hi);
+  var pick = function (list) { return list && at.map(function (j) { return list[j] === undefined ? null : list[j]; }); };
+  return { series: { idx: pick(series.idx), dist: pick(series.dist), secs: pick(series.secs), full: series, at: at }, values: pick(values) };
+}
+
+function cropCharts() {                   // once a frame at most: a marker that's dragged moves more often than that
+  if (_cropDue) return;
+  _cropDue = true;
+  requestAnimationFrame(function () {
+    _cropDue = false;
+    var i0 = _segState.startIdx, i1 = _segState.endIdx;
+    var part = _segState.active && (i0 > 0 || i1 < window._rideCoords.length - 1);
+    _axisCharts.forEach(function (c) {
+      c.chart.setActiveElements([]);                  // a point that was pointed at may not be there any more
+      c.chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+      c.shown = !part ? c.sets : c.sets.map(function (s) {
+        var fine = _fine && _fine[s.name];
+        return fine ? cropSeries(fine, s.fit ? fine.values.map(s.fit) : fine.values, i0, i1) : cropSeries(s.series, s.values, i0, i1);
+      });
+    });
+    drawAxisCharts();
+  });
 }
 
 function setChartAxis(axis) {
@@ -925,11 +1019,7 @@ function setChartAxis(axis) {
   try { localStorage.setItem(AXIS_KEY, axis); } catch (e) {}
   _chartAxis = axis;
   showChartAxis(axis);
-  _axisCharts.forEach(function (c) {
-    c.chart.data.datasets.forEach(function (d, k) { d.data = chartPoints(c.sets[k].series, axis, c.sets[k].values); });
-    c.chart.options.scales.x = chartXScale(axis, c.sets[0].series);
-    c.chart.update('none');
-  });
+  drawAxisCharts();
 }
 
 function showChartAxis(axis) {
@@ -948,12 +1038,12 @@ function yScale(extra) {
 function groundSet(ground, axisId) {
   var style = { label: 'Ground (' + UNITS.elev + ')', borderColor: cssVar('--c-purple'), borderDash: [5, 4], fill: false };
   if (axisId) style.yAxisID = axisId;
-  return { series: ground, values: ground.values, style: style };
+  return { name: 'ground', series: ground, values: ground.values, style: style };
 }
 
 function makeElevGroundChart(id, elevData, ground) {
   axisChart(id, [
-    { series: elevData, values: elevData.values, style: { label: 'Recorded (' + UNITS.elev + ')', borderColor: cssVar('--success'), fill: true,
+    { name: 'elevation', series: elevData, values: elevData.values, style: { label: 'Recorded (' + UNITS.elev + ')', borderColor: cssVar('--success'), fill: true,
       backgroundColor: cssVar('--success', 0.08) } },
     groundSet(ground)
   ], {
@@ -962,8 +1052,8 @@ function makeElevGroundChart(id, elevData, ground) {
   });
 }
 
-function makeChart(id, data, colour) {     // colour: a variable from style.css, e.g. '--success'
-  axisChart(id, [{ series: data, values: data.values,
+function makeChart(id, name, data, colour) {     // name: its key in PAGE.charts. colour: a variable from style.css, e.g. '--success'
+  axisChart(id, [{ name: name, series: data, values: data.values,
                    style: { borderColor: cssVar(colour), fill: true, backgroundColor: cssVar(colour, 0.08) } }], {
     plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
     scales: { y: yScale() }
@@ -975,7 +1065,8 @@ function makePaceChart(id, data, colour) {
   var mmss = function (v) { v = Math.round(v); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
   var vals = data.values.filter(function (v) { return v; }).sort(function (a, b) { return a - b; });
   var cap = vals.length ? vals[Math.floor(vals.length * 0.95)] * 1.15 : null;      // a slow shuffle at a junction shouldn't squash the rest
-  axisChart(id, [{ series: data, values: data.values.map(function (v) { return v && cap && v > cap ? cap : v; }),
+  var fit = function (v) { return v && cap && v > cap ? cap : v; };
+  axisChart(id, [{ name: 'pace', series: data, values: data.values.map(fit), fit: fit,
                    style: { borderColor: cssVar(colour), fill: false, spanGaps: false } }], {
     plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false, callbacks: { label: function (ctx) { return mmss(ctx.parsed.y); } } } },
     scales: { y: yScale({ reverse: true, ticks: { color: cssVar('--text-muted'), font: { size: 10 }, callback: mmss } }) }
@@ -984,9 +1075,9 @@ function makePaceChart(id, data, colour) {
 
 function makeElevHrChart(id, elevData, hrData, ground) {
   axisChart(id, [
-    { series: elevData, values: elevData.values, style: { label: 'Elev (' + UNITS.elev + ')', borderColor: cssVar('--success'), fill: true,
+    { name: 'elevation', series: elevData, values: elevData.values, style: { label: 'Elev (' + UNITS.elev + ')', borderColor: cssVar('--success'), fill: true,
       backgroundColor: cssVar('--success', 0.08), yAxisID: 'yElev' } },
-    { series: hrData, values: hrData.values, style: { label: 'HR (bpm)', borderColor: cssVar('--danger'), fill: false, yAxisID: 'yHr' } }
+    { name: 'heartrate', series: hrData, values: hrData.values, style: { label: 'HR (bpm)', borderColor: cssVar('--danger'), fill: false, yAxisID: 'yHr' } }
   ].concat(ground ? [groundSet(ground, 'yElev')] : []), {
     plugins: {
       legend: { display: false },     // the card's title names each line in its colour (templates/activity.html): a legend took the plot's height
@@ -1005,12 +1096,12 @@ function makeElevHrChart(id, elevData, hrData, ground) {
   showChartAxis(_chartAxis);
   if (c.elevation && c.heartrate) makeElevHrChart('elevChart', c.elevation, c.heartrate, c.ground);
   else if (c.elevation && c.ground) makeElevGroundChart('elevChart', c.elevation, c.ground);
-  else if (c.elevation) makeChart('elevChart', c.elevation, '--success');
-  if (c.speed) makeChart('speedChart', c.speed, '--c-sky');
+  else if (c.elevation) makeChart('elevChart', 'elevation', c.elevation, '--success');
+  if (c.speed) makeChart('speedChart', 'speed', c.speed, '--c-sky');
   if (c.pace) makePaceChart('paceChart', c.pace, '--c-sky');
-  if (c.heartrate && !c.elevation) makeChart('hrChart', c.heartrate, '--danger');
-  if (c.power) makeChart('powerChart', c.power, '--accent');
-  if (c.cadence) makeChart('cadenceChart', c.cadence, '--c-purple');
+  if (c.heartrate && !c.elevation) makeChart('hrChart', 'heartrate', c.heartrate, '--danger');
+  if (c.power) makeChart('powerChart', 'power', c.power, '--accent');
+  if (c.cadence) makeChart('cadenceChart', 'cadence', c.cadence, '--c-purple');
 })();
 
 (function() {

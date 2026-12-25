@@ -161,7 +161,7 @@ The heatmap shows all the places where you were, by date and sport. Your activit
 <img src="docs/screenshots/heatmap.jpg" alt="Heatmap" width="900">
 
 ### Segments and leaderboards
-Draw a segment on any activity that has a map: a ride, a run, an open-water swim, a paddle, a kite session or a ski day. Headwind then finds all efforts of that kind in your history, and it includes each lap. The segment page shows PRs, a trend chart, and linked friends on the same leaderboard.
+Draw a segment on any activity that has a map: a ride, a run, an open-water swim, a paddle, a kite session or a ski day. While you draw it, the charts show only that part of the activity. Headwind then finds all efforts of that kind in your history, and it includes each lap. The segment page shows PRs, a trend chart, and linked friends on the same leaderboard.
 
 The Segments page shows all segments on a map. When you zoom or move the map, the list changes to agree with it. You can export your segments as a file for any person who has a Headwind, and you can import their file.
 
