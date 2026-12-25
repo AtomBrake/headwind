@@ -1,6 +1,6 @@
 import XCTest
 
-/// The gallery, against a server at api 30 with photos and at least one video. It changes nothing there:
+/// The gallery, against a server at api 31 with photos and at least one video. It changes nothing there:
 ///
 ///     TEST_RUNNER_HW_SERVER=http://localhost:5311 TEST_RUNNER_HW_TOKEN=hw_... \
 ///         xcodebuild test -only-testing:HeadwindUITests/GalleryUITests -parallel-testing-enabled NO ...

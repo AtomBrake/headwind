@@ -55,8 +55,8 @@ data class PingInfo(
     /** GET /api/v1/activities/<id>/matched is there (api 8), for the Same route card. */
     val hasSameRoute: Boolean get() = (api ?: 0) >= 8
 
-    /** GET /api/v1/gallery is there (api 30), for the gallery. */
-    val hasGallery: Boolean get() = (api ?: 0) >= 30
+    /** GET /api/v1/gallery is there (api 31), for the gallery. */
+    val hasGallery: Boolean get() = (api ?: 0) >= 31
 
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
@@ -235,6 +235,8 @@ data class Today(
         val id: Int, val name: String, val icon: String? = null, val invitation: Boolean? = null,
         val creator: String? = null, val daysLeft: Int? = null, val place: Int? = null, val of: Int? = null,
         val text: String? = null, val leader: String? = null, val leaderText: String? = null, val leaderIsMe: Boolean? = null,
+        /** Who leads in the server's words, a tie too: "You are tied with Sam for first place · 18 pts" (api 30). */
+        val leadLine: String? = null,
     ) {
         /** "2nd of 3 · 45.2 mi", or "Invitation from Sam"; null when you are not on its board. */
         val standing: String? get() {
@@ -245,7 +247,9 @@ data class Today(
 
         /** "You lead", "Sam leads · 60.1 mi", or null when no person has a total yet. */
         val leaderLine: String? get() = when {
-            invitation == true || leader == null -> null
+            invitation == true -> null
+            leadLine != null -> leadLine
+            leader == null -> null
             leaderIsMe == true -> "You lead"
             else -> listOfNotNull("$leader leads", leaderText).joinToString(" · ")
         }
@@ -490,7 +494,7 @@ data class ToCheckPage(val total: Int = 0, val counts: List<Count> = emptyList()
 }
 
 /**
- * GET /api/v1/gallery (api 30): a page of the photos and videos of your activities, the newest activity first. [after] asks for the next page, and
+ * GET /api/v1/gallery (api 31): a page of the photos and videos of your activities, the newest activity first. [after] asks for the next page, and
  * is null at the end. The rest comes with the first page only: how many match, the filters that are on, and what each filter offers.
  */
 @Serializable

@@ -59,8 +59,8 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/training is there (api 29) and Training isn't switched off.
     var hasTraining: Bool { (api ?? 0) >= 29 && isOn(.training) }
 
-    /// GET /api/v1/gallery is there (api 30), for the gallery.
-    var hasGallery: Bool { (api ?? 0) >= 30 }
+    /// GET /api/v1/gallery is there (api 31), for the gallery.
+    var hasGallery: Bool { (api ?? 0) >= 31 }
 
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
@@ -288,6 +288,8 @@ struct ChallengeStanding: Decodable, Identifiable {
     var leader: String?
     var leaderText: String?
     var leaderIsMe: Bool?
+    /// Who leads in the server's words, a tie too: "You are tied with Sam for first place · 18 pts" (api 30).
+    var leadLine: String?
 
     /// "1st", "2nd", "3rd", "11th", "22nd".
     nonisolated static func ordinal(_ n: Int) -> String {
@@ -306,7 +308,9 @@ struct ChallengeStanding: Decodable, Identifiable {
 
     /// "You lead", "Sam leads · 60.1 mi", or nil when nobody has anything yet.
     var leaderLine: String? {
-        guard invitation != true, let leader else { return nil }
+        guard invitation != true else { return nil }
+        if let leadLine { return leadLine }
+        guard let leader else { return nil }
         if leaderIsMe == true { return "You lead" }
         return [leader + " leads", leaderText].compactMap { $0 }.joined(separator: " · ")
     }
@@ -935,7 +939,7 @@ struct ToCheckPage: Decodable {
     }
 }
 
-/// GET /api/v1/gallery (api 30): a page of the photos and videos of your activities, the newest activity first. `after` asks for the next page,
+/// GET /api/v1/gallery (api 31): a page of the photos and videos of your activities, the newest activity first. `after` asks for the next page,
 /// and is nil at the end. The rest comes with the first page only: how many match, the filters that are on, and what each filter offers.
 struct GalleryPage: Decodable {
     var items: [Item]

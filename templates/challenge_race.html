@@ -42,7 +42,7 @@
       {% for o in race.overall %}
       <tr{% if o.me %} style="background:var(--accent-soft);"{% endif %}>
         <td style="color:var(--text-muted);">{{ o.place }}</td>
-        <td>{{ rider(o) }}</td>
+        <td>{{ rider(o) }}{% if o.points and race.overall | selectattr('place', 'equalto', o.place) | list | length > 1 %} <span class="chip">Tied</span>{% endif %}</td>
         <td class="num" style="font-weight:600;">{{ o.points }}</td>
         <td class="num wide-only">{{ o.wins }}</td>
         <td class="num wide-only">{{ o.done }} of {{ race.segments | length }}</td>
@@ -51,7 +51,8 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">The places on each segment get 10, 8, 6, 5, 4, 3, 2 and 1 points. If the points are equal, the athlete with more segments won is ahead, then the one with less time. {% if c.segClass == 'ride' %}The efforts of all rides from the first day to the last day count, with or without an e-bike (⚡){% else %}Only {{ class_noun }} efforts from the first day to the last day count{% endif %}. The fastest effort of each athlete counts, but not a close match (≈).</p>
+  {% for d in race.decided %}<p class="hint"><strong>{{ d.text }}</strong></p>{% endfor %}
+  <p class="hint">The places on each segment get 10, 8, 6, 5, 4, 3, 2 and 1 points. If the points are equal, the athlete with more segments won is ahead, then the one with more segments done, then the one with the lower total time. Athletes who are equal on all of these are tied. If two times on a segment are equal, the earlier one is ahead. {% if c.segClass == 'ride' %}The efforts of all rides from the first day to the last day count, with or without an e-bike (⚡){% else %}Only {{ class_noun }} efforts from the first day to the last day count{% endif %}. The fastest effort of each athlete counts, but not a close match (≈).</p>
   {% else %}
   <p class="hint">No athletes in it yet.</p>
   {% endif %}

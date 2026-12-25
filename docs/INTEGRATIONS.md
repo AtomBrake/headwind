@@ -83,7 +83,7 @@ Headwind publishes the state when an event occurs, and also at regular intervals
 
 - `challenge_<id>_place`: your place, with the position of each athlete as an attribute.
 - `challenge_<id>_total`: your distance, climb, time or count, your points in a segment race, or your distance along a trail in miles.
-- `challenge_<id>_leader`: the name of the leader.
+- `challenge_<id>_leader`: the name of the leader. If athletes are tied for the first place, it has all their names, and the attribute `tied` is true.
 
 The entities appear when you set a goal or when a challenge starts. Headwind removes them in these conditions:
 

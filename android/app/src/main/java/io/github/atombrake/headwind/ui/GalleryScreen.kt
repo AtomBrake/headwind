@@ -77,7 +77,7 @@ internal fun GalleryRow(onClick: () -> Unit) {
 
 /**
  * Every photo and video of your activities, the newest activity first, by month, with the filters of the web's Gallery page (GET /api/v1/gallery,
- * api 30). A tile opens the photo or video large, and from there its activity. [onDeleted]: an activity opened here was deleted. As GalleryView in
+ * api 31). A tile opens the photo or video large, and from there its activity. [onDeleted]: an activity opened here was deleted. As GalleryView in
  * the iPhone app.
  */
 @OptIn(ExperimentalMaterial3Api::class)

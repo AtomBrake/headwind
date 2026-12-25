@@ -15,7 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** The gallery, against a server with photos and at least one video (api 30). It changes nothing there. */
+/** The gallery, against a server with photos and at least one video (api 31). It changes nothing there. */
 class GalleryTest : LiveServerTest() {
     private fun page(vararg filters: Pair<String, String>) = runBlocking { api.get<GalleryPage>("gallery", mapOf(*filters)) }
 

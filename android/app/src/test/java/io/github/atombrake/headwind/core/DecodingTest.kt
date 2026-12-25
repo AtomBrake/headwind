@@ -156,15 +156,15 @@ class DecodingTest {
         assertNull(later.sportChoices)
     }
 
-    @Test fun theGalleryCountsInWordsAndNeedsApi30() {
+    @Test fun theGalleryCountsInWordsAndNeedsApi31() {
         assertEquals("%,d photos and 1 video".format(1204), GalleryPage.counted(1204, 1))
         assertEquals("1 photo", GalleryPage.counted(1, 0))
         assertEquals("2 videos", GalleryPage.counted(0, 2))
         assertEquals("0 photos", GalleryPage.counted(0, 0))
         assertEquals("October 2026", ActivityDates.month("2026-10", java.util.Locale.UK))
         assertEquals("No date", ActivityDates.month(""))
-        assertTrue(decode<PingInfo>("""{"api": 30}""").hasGallery)
-        assertFalse(decode<PingInfo>("""{"api": 29}""").hasGallery)
+        assertTrue(decode<PingInfo>("""{"api": 31}""").hasGallery)
+        assertFalse(decode<PingInfo>("""{"api": 30}""").hasGallery)
     }
 
     /** As routes/api_v1._friend_photo_list writes them (tests/test_friend_photos.py). */

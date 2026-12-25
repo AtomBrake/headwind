@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Headwind
 
-/// The gallery (api 30), as routes/api_v1.gallery_list writes it (tests/test_phone_gallery.py).
+/// The gallery (api 31), as routes/api_v1.gallery_list writes it (tests/test_phone_gallery.py).
 struct GalleryTests {
     private func page(_ json: String) throws -> GalleryPage { try JSONDecoder.headwind.decode(GalleryPage.self, from: Data(json.utf8)) }
 
@@ -40,9 +40,9 @@ struct GalleryTests {
         #expect(ActivityDates.month("2026-10").contains("2026") && ActivityDates.month("") == "No date")
     }
 
-    @Test func itNeedsApi30() throws {
+    @Test func itNeedsApi31() throws {
         func ping(_ json: String) throws -> PingInfo { try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)) }
-        #expect(try ping(#"{"api": 30}"#).hasGallery)
-        #expect(try !ping(#"{"api": 29}"#).hasGallery)
+        #expect(try ping(#"{"api": 31}"#).hasGallery)
+        #expect(try !ping(#"{"api": 30}"#).hasGallery)
     }
 }

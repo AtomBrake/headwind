@@ -5,7 +5,7 @@
 ## [Unreleased]
 
 ### Added
-- **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 30).
+- **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).
 
 ### Changed
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
@@ -13,6 +13,11 @@
 ### Fixed
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
 - **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
+- **A tie in a challenge shows as a tie.** Before, Headwind always showed one of the athletes as the winner. In a challenge on distance, climbing, time or activities, each athlete saw themselves in first place on their own Headwind.
+  - Athletes with equal results now share the place, with **Tied** on the card. The dashboard, the finished challenges, Home Assistant and the phone apps also show the tie. An athlete's name never decides a place.
+  - In a segment race with equal points, the card and the page of the race now tell you what decided: segments won, segments done or the total time, with the two figures. Segments done is a new rule. Before, an athlete with fewer segments could go ahead, because their total time was lower.
+  - In a trail challenge, athletes who finish on the same day share the place.
+  - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 
 ## [1.0.0-beta.4] - 2026-12-25
 

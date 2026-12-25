@@ -93,6 +93,15 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - If it is not safe to move a release, refuse it at the start with a clear message (as `SchemaTooNew` does). Do not migrate only a part of it.
   - [ ] **Then write it in the docs.** In **Moving from the original Headwind** (`docs/MOVING.md`), list the tested upstream releases and the newest one. Include what a rider must do by hand (a new import, settings that do not move). **Where Headwind came from** has a link to that section, and must agree with it. Name only the versions of upstream, and not those of this repo, which would become old. Add a CHANGELOG line for each round that changed the code or the README.
 
+### Challenges
+
+- [ ] **In a challenge with a target, the first athlete to reach it must win** (found 2026-12-25). The form says "With a target, the first to reach it wins" (`templates/challenges.html`, `templates/challenge_edit.html`), and the title of the challenge starts with "First to". But `services/challenges._measure` puts the athletes in order only by their total. `done` tells only that an athlete reached the target, and not when. Thus an athlete who reaches the target later, and then does more, goes ahead of the athlete who was first. Two athletes with equal totals are tied, although one was first.
+  - [ ] Find the day on which each athlete reached the target, from the same activities that `services/goals.total` adds. Put the athletes who reached it first in the standings, in order of that day. Put the others after them, by total. A trail challenge does this now (`finished` in `services/trail.progress`). `ranking.give_places` takes the new order.
+  - [ ] Decide what occurs if two athletes reach the target on the same day: they share the place, as in a trail challenge, or the time of the activity decides.
+  - [ ] Decide if the challenge ends when the first athlete reaches the target. Now it continues until the last day.
+  - [ ] Show the day on the card, and in the API for the apps. Make the news agree: `goal_news.check_overtakes` compares only the totals, thus it can tell you that a friend overtook you after you won.
+  - [ ] Add tests for two linked servers, where the first to reach the target has the lower total at the end.
+
 ## P2, soon
 
 ### Activities and stats

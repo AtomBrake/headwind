@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Every photo and video of your activities, the newest activity first, by month, with the filters of the web's Gallery page
-/// (GET /api/v1/gallery, api 30). A tile opens the photo or video large, and from there its activity. For a NavigationStack: GallerySheet has its own.
+/// (GET /api/v1/gallery, api 31). A tile opens the photo or video large, and from there its activity. For a NavigationStack: GallerySheet has its own.
 struct GalleryView: View {
     @Environment(Session.self) private var session
     @State private var items: [GalleryPage.Item] = []

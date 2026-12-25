@@ -1,4 +1,4 @@
-"""GET /api/v1/gallery (api 30): the Gallery page for the iPhone and Android apps (routes/api_v1.gallery_list). Its order, filters and pages are
+"""GET /api/v1/gallery (api 31): the Gallery page for the iPhone and Android apps (routes/api_v1.gallery_list). Its order, filters and pages are
 services/gallery.py's, which tests/test_gallery.py tests. Throwaway DB."""
 import pytest
 
@@ -79,7 +79,7 @@ def test_no_photos_and_no_token(phone):  # noqa: F811
     page = get(phone)
     assert page['items'] == [] and page['sport_choices'] == [] and page['photos'] == page['videos'] == 0
     assert phone.get('/api/v1/gallery').status_code == 401
-    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 30
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 31
 
 
 def test_its_addresses_are_the_activitys_own(filled):
