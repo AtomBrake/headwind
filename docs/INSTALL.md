@@ -58,7 +58,7 @@ sudo usermod -aG docker $USER
 2. Log out, and log in again.
 3. Run the commands in [Docker](#docker).
 
-The arm64 image is new. If you find a fault, please report it. Recommendations:
+Headwind has had only a small quantity of tests on a Raspberry Pi. If you find a fault, please report it. Recommendations:
 
 - Keep `./data` on an SSD or on a good SD card, because SQLite needs reliable storage.
 - The first Garmin history sync and the weather backfill take longer than on a PC.
