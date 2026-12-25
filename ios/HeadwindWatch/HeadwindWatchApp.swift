@@ -171,7 +171,7 @@ struct RecordingView: View {
 
     var body: some View {
         TabView(selection: $page) {
-            ControlsPage().tag(0)
+            ControlsPage(onLock: { page = workout.workouts.run != nil ? 3 : 1 }).tag(0)   // locked, no swipe can reach the figures
             MetricsPage().tag(1)
             if workout.workouts.run != nil { WorkoutStepPage().tag(3) }
             // The sport is fixed once recording, so the page count doesn't change mid-recording.
@@ -236,11 +236,24 @@ private struct MetricsPage: View {
 private struct ControlsPage: View {
     @Environment(WorkoutManager.self) private var workout
     @State private var confirmStop = false
+    /// The screen is about to lock: show the page to read while it is.
+    var onLock: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
                 buttons
+                Button {
+                    onLock()
+                    workout.lockScreen()
+                } label: {
+                    Label("Lock", systemImage: "lock.fill")
+                }
+                .accessibilityIdentifier("watch-lock")
+                Text("To unlock, hold the Digital Crown")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                 if workout.postingLive {
                     liveLink
                         .font(.footnote)
