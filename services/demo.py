@@ -318,6 +318,7 @@ DATE_COLUMNS = [
     ('FoodLog', ('logDate',), 'd'), ('HydrationLog', ('logDate',), 'd'), ('WeightLog', ('logDate',), 'd'), ('BodyMetric', ('logDate',), 'd'),
     ('GarminDaily', ('date',), 'd'), ('Part', ('installedOn', 'retiredOn'), 'd'), ('ServiceLog', ('date',), 'd'), ('Bike', ('boughtOn',), 'd'),
     ('SportEffort', ('activityDate',), 'd'), ('Kit', ('boughtOn',), 'd'), ('Challenge', ('startDate', 'endDate'), 'd'), ('ChallengeSeen', ('seenAt',), 'dt'),
+    ('ActivityPhoto', ('takenAt',), 'dt'),
 ]
 
 
@@ -440,9 +441,23 @@ def fill_tracks(db_path):
     return n
 
 
-def reset_now(live_db, pristine, bike_src=None, bike_dst=None):
-    """Replace the live database with the pristine copy and restore bike pictures. The copy is migrated to this version, its dates moved on and its
-    map summaries made in a folder of its own first (a clean copy built by an older Headwind would otherwise leave the demo on an old schema until
+def _restore_folder(src, dst):
+    """Make the folder `dst` hold the files of `src` and no others. A missing `src` (a clean copy without them) changes nothing."""
+    if not (src and dst and os.path.isdir(src)):
+        return
+    os.makedirs(dst, exist_ok=True)
+    for f in os.listdir(dst):
+        try:
+            os.remove(os.path.join(dst, f))
+        except OSError:
+            pass
+    for f in os.listdir(src):
+        shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+
+
+def reset_now(live_db, pristine, bike_src=None, bike_dst=None, photo_src=None, photo_dst=None):
+    """Replace the live database with the pristine copy and restore the bikes' pictures and the activities' photos. The copy is migrated
+    to this version, its dates moved on and its map summaries made in a folder of its own first (a clean copy built by an older Headwind would otherwise leave the demo on an old schema until
     the next restart, and the first visitor to the heatmap waiting for every activity's line), then swapped in with SQLite's backup API: atomic,
     WAL-aware, other connections just see the new data."""
     if not pristine or not os.path.isfile(pristine):
@@ -472,15 +487,8 @@ def reset_now(live_db, pristine, bike_src=None, bike_dst=None):
             dst.close()
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    if bike_src and bike_dst and os.path.isdir(bike_src):
-        os.makedirs(bike_dst, exist_ok=True)
-        for f in os.listdir(bike_dst):
-            try:
-                os.remove(os.path.join(bike_dst, f))
-            except OSError:
-                pass
-        for f in os.listdir(bike_src):
-            shutil.copy2(os.path.join(bike_src, f), os.path.join(bike_dst, f))
+    _restore_folder(bike_src, bike_dst)
+    _restore_folder(photo_src, photo_dst)
     log.warning('Demo data reset from %s in %.1f s', pristine, time.monotonic() - t0)
     return True
 
@@ -491,6 +499,7 @@ def reset_loop(app, hour=4):
     data_dir = os.path.dirname(os.path.abspath(live))
     pristine = os.environ.get('DEMO_PRISTINE_DB', '/demo/pristine.db')
     bike_src = os.environ.get('DEMO_PRISTINE_BIKEIMG', '/demo/bikeimg')
+    photo_src = os.path.join(os.path.dirname(os.path.abspath(pristine)), 'rideimg')      # beside it, so a compose file from before needs no change
     done_for = datetime.now(LOCAL).date() if datetime.now(LOCAL).hour >= hour else None      # a restart after 04:00 must not reset again straight away
     flag = os.path.join(data_dir, 'reset.flag')
     try:
@@ -506,7 +515,7 @@ def reset_loop(app, hour=4):
             if due:
                 if os.path.exists(flag):
                     os.remove(flag)
-                reset_now(live, pristine, bike_src, os.path.join(data_dir, 'bikeimg'))     # migrated and brought up to date before it goes live
+                reset_now(live, pristine, bike_src, os.path.join(data_dir, 'bikeimg'), photo_src, os.path.join(data_dir, 'rideimg'))     # migrated and brought up to date before it goes live
                 done_for = now.date()
         except Exception as e:                                              # pragma: no cover
             log.warning('Demo reset failed: %s', e)

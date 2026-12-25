@@ -8,7 +8,7 @@ It fails when the demo has anything of the real database's in it:
   * an id: an activity's;
   * a setting, secret or token: any text value of Settings, RiderSettings, Friend, FeedToken, DeviceToken, Contact, LiveShare or SharedLink;
   * a place: a generated point (an activity's start, a sample of each track and of its map summary, a segment, a planned route, a trail
-    challenge's line) within --radius
+    challenge's line, a photo's pin) within --radius
     of a place the real activities often start or finish at, or of a privacy zone. Only how far, never where, is printed.
 It also fails when the demo has a secret of its own, a friend with an address that isn't example.org's, or a device or feed token.
 Both databases are opened read-only.
@@ -122,7 +122,8 @@ def track_points(demo):
 
 
 def demo_points(demo, every=25):
-    """The demo's generated points: activity starts, every `every`th track point, the map summaries' (track_points), segments, planned routes."""
+    """The demo's generated points: activity starts, every `every`th track point, the map summaries' (track_points), segments, planned routes,
+    and where its photos are pinned."""
     for r in demo.execute(f'SELECT startLat, startLng, {_streams.sql()} FROM Activity'):
         if r['startLat'] is not None:
             yield (r['startLat'], r['startLng'])
@@ -142,6 +143,8 @@ def demo_points(demo, every=25):
     if 'PlannedRoute' in tables(demo):
         for r in demo.execute('SELECT track FROM PlannedRoute WHERE track IS NOT NULL'):
             yield from (tuple(p[:2]) for p in json.loads(r[0] or '[]')[::10])
+    if 'ActivityPhoto' in tables(demo):                           # up to 400 m off the track (demo_photos.NEAR_M)
+        yield from (tuple(r) for r in demo.execute('SELECT lat, lng FROM ActivityPhoto WHERE lat IS NOT NULL AND lng IS NOT NULL'))
     if 'ChallengeTrail' in tables(demo):                          # a trail challenge's line (services/trail.py), thinned already
         for r in demo.execute('SELECT line FROM ChallengeTrail'):
             yield from (tuple(p[:2]) for p in json.loads(r[0] or '[]')[::2])

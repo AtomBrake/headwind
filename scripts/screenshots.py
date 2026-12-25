@@ -70,7 +70,7 @@ def free_port():
 class Instance:
     """A Headwind served from a temporary folder on a free port. `pristine` is copied in (and prepared), or None for an empty first run."""
 
-    def __init__(self, python, pristine=None, bikeimg=None, label='demo'):
+    def __init__(self, python, pristine=None, images=None, label='demo'):
         self.python, self.label = python, label
         self.dir = tempfile.mkdtemp(prefix=f'headwind-shots-{label}-')
         self.data = os.path.join(self.dir, 'data')
@@ -80,7 +80,7 @@ class Instance:
         self.url = f'http://127.0.0.1:{self.port}'
         self.user, self.password = 'alex', secrets.token_urlsafe(16)
         if pristine:
-            self._copy(pristine, bikeimg)
+            self._copy(pristine, images)
         env = {'DATABASE_URL': self.db, 'SECRET_KEY': secrets.token_hex(32), 'APP_USERNAME': self.user, 'APP_PASSWORD': self.password,
                'APP_URL': self.url, 'PORT': str(self.port), 'AVATAR_DIR': os.path.join(self.data, 'avatars'),
                'HEADWIND_TOKEN_DIR': os.path.join(self.dir, 'tokens'), 'HEADWIND_MQTT_PREFIX': f'headwind_shots_{self.port}'}
@@ -90,7 +90,7 @@ class Instance:
         os.chmod(self.env_file, 0o600)
         self.proc = None
 
-    def _copy(self, pristine, bikeimg):
+    def _copy(self, pristine, images):
         src = sqlite3.connect(f'file:{pristine}?mode=ro', uri=True)
         out = sqlite3.connect(self.db)
         try:
@@ -98,8 +98,9 @@ class Instance:
         finally:
             src.close()
             out.close()
-        if bikeimg and os.path.isdir(bikeimg):
-            shutil.copytree(bikeimg, os.path.join(self.data, 'bikeimg'))
+        for d in ('bikeimg', 'rideimg'):                                                # the bikes' pictures and the activities' photos
+            if images and os.path.isdir(os.path.join(images, d)):
+                shutil.copytree(os.path.join(images, d), os.path.join(self.data, d))
         subprocess.run([self.python, '-c', _PREPARE, self.db], cwd=REPO, check=True, env=self._env())
         c = sqlite3.connect(self.db)
         try:
@@ -500,7 +501,7 @@ def promos(browser, names):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('--build', default=os.path.expanduser('~/headwind-demo-build/full'), help='a demo build folder: pristine.db and bikeimg/')
+    ap.add_argument('--build', default=os.path.expanduser('~/headwind-demo-build/full'), help='a demo build folder: pristine.db, bikeimg/ and rideimg/')
     ap.add_argument('--python', default=sys.executable, help="a Python with Headwind's requirements, to serve the pages")
     ap.add_argument('--only', help='comma-separated names to take, as in SHOTS')
     ap.add_argument('--serve', action='store_true', help='start both instances, print where, and wait for Ctrl-C')
@@ -510,7 +511,7 @@ def main():
     if not os.path.isfile(pristine):
         raise SystemExit(f'No pristine.db in {a.build}: build the demo first (demo/README.md)')
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))                              # so a kill still stops the servers and tidies up
-    demo = Instance(a.python, pristine, os.path.join(a.build, 'bikeimg'), 'demo')
+    demo = Instance(a.python, pristine, a.build, 'demo')
     empty = Instance(a.python, label='empty')
     try:
         demo.start()

@@ -219,6 +219,7 @@
 - **Commute, Same route and the page of a segment in the Android app.** These are as in the iPhone app.
   - The page of your activity has a **Commute** switch, and **Same route** shows your other times on that route.
   - Tap a segment to open its page. It has your efforts with a chart, the leaderboard, the climb and the map. If you were paused during an effort, the time that you were paused is below it.
+- **Photos in the demo.** Some activities in the public demo now have photos, on the page of the activity and on its map. They show the places that the made-up routes pass. They come from Wikimedia Commons with the CC0 licence, and `demo/demo_photos.py` names the photographers. The nightly reset puts them back with the other data.
 
 ### Changed
 - **The weather request no longer contains your exact start point.** Headwind now rounds the point to approximately 1 km before it asks Open-Meteo. The weather is almost always the same: in our test, the temperature usually changed by approximately 0.1 °C. The weather that your activities already have does not change.
