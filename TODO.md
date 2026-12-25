@@ -41,10 +41,10 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [x] **Screenshots and promo images:** made again on 2026-11-30. This includes the food search and the ride pictures, after their corrections. Make them again before the release (**Retake them before each release** below Housekeeping).
   - [ ] **README.** Write **Beta status — read this first** and the orange `status-beta` badge again for a stable release, and keep a short note on the beta channel. Change "There's no `latest` tag until the first stable release" (`docs/INSTALL.md`, **Which image tag to run**, and `docs/DOCKER_HUB.md`). Change `docker-compose.yml` and the examples to `:latest`. Explain the channels and how to change between them. Compare the full README with the app again (**Keep the README and the docs up to date** below).
   - [ ] **A last review before the public release:**
-    - The security notes in `docs/PRIVACY-AND-SECURITY.md`, which still describe the 0.1.0-beta review.
+    - Done 2026-12-25: `SECURITY.md`, `CONTRIBUTING.md`, and the security notes in `docs/PRIVACY-AND-SECURITY.md`, compared with the code.
     - The issue forms, which must ask for the version and the channel.
-    - A `SECURITY.md` that tells people how to report a vulnerability privately.
-    - A `CONTRIBUTING.md` that tells people to make PRs against `dev`.
+    - **Supported versions** in `SECURITY.md`, which names only the newest beta. Add the stable release.
+    - `tests.yml` runs only on a push. Add `pull_request`, or a pull request from a fork gets no tests here.
   - [ ] **Then release** `1.0.0` from the tested beta. Follow `docs/RELEASING.md` exactly, and correct the document where it is wrong.
 
 ### Housekeeping

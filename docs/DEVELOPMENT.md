@@ -94,7 +94,7 @@ python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUn
   ```
   To keep the current versions and add only the changes from `requirements.txt`, remove `--upgrade`. CI runs `pip-audit` on the lock file at each push.
 - **Branches and releases:** put your work on `dev`. Each push to `dev` builds the `:dev` image, unless it changes only files that are not in the image, such as `docs/`, `ios/` and `CHANGELOG.md`. `main` has only released code, and changes only when `scripts/release.py` makes a release from `dev`. Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable release.
-- **Contributions are welcome.** For a large change, open an issue first. Make pull requests to `dev`, and not to `main`. If you change the behaviour, include a test or a smoke check.
+- **Contributions are welcome.** [How to contribute](../CONTRIBUTING.md) has the procedure for a pull request.
 
 ## From source
 

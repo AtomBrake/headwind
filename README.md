@@ -258,6 +258,7 @@ To update, run `docker compose pull && docker compose up -d`.
 - [Troubleshooting](docs/TROUBLESHOOTING.md).
 - [The iPhone and Apple Watch app](ios/README.md): how to build it and install it on your phone.
 - [The Android app](android/README.md): how to build it, and a comparison with the iPhone app.
+- [How to contribute](CONTRIBUTING.md): how to make a pull request, and the rules that are easy to miss.
 - [Development](docs/DEVELOPMENT.md): how to run Headwind from source, the tests, and the structure of the code.
 - [How to write for Headwind](docs/WRITING.md): the rules for the documentation and the changelog.
 - [CHANGELOG](CHANGELOG.md): the changes in each release.
@@ -274,7 +275,9 @@ To update, run `docker compose pull && docker compose up -d`.
 - a feature that you want
 - a function that works but is not easy to use.
 
-Small requests are also welcome. The requests of users decide how Headwind grows.
+Small requests are also welcome. The requests of users decide how Headwind grows. If you want to help with the code or the documents, read [How to contribute](CONTRIBUTING.md).
+
+**Do not open an issue for a vulnerability.** The [security policy](SECURITY.md) tells you how to report it in private.
 
 **New issue** has one form for a bug and one form for a feature request. In a bug report, include this information:
 

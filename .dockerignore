@@ -52,6 +52,8 @@ ios/
 android/
 README.md
 CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
 TODO.md
 /logo.png
 docker-compose*.yml
