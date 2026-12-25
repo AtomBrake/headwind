@@ -74,6 +74,9 @@ function watchGallery() {
 
 (function () {
   var d = document.getElementById('galleryDialog'), video = document.getElementById('galleryDialogVideo');
-  if (d) d.addEventListener('close', function () { video.pause(); video.removeAttribute('src'); video.load(); });
+  if (d) {
+    d.addEventListener('close', function () { video.pause(); video.removeAttribute('src'); video.load(); });
+    sayUnplayable(video, document.getElementById('galleryDialogCaption'));
+  }
   watchGallery();
 })();

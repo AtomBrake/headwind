@@ -46,7 +46,7 @@ function openPhoto(a) {
   var d = document.getElementById('photoDialog');
   if (!d.showModal) return true;                        // no <dialog>: just open the picture
   var img = document.getElementById('photoDialogImg'), video = document.getElementById('photoDialogVideo');
-  var isVideo = a.hasAttribute('data-video');           // a video from a Strava export: played here, with its controls
+  var isVideo = a.hasAttribute('data-video');           // played here, with its controls
   img.hidden = isVideo;
   if (video) video.hidden = !isVideo;
   if (isVideo) {
@@ -65,7 +65,9 @@ function openPhoto(a) {
 // A video stops when its dialog closes (a click outside it, or Esc)
 (function () {
   var d = document.getElementById('photoDialog'), video = document.getElementById('photoDialogVideo');
-  if (d && video) d.addEventListener('close', function () { video.pause(); video.removeAttribute('src'); video.load(); });
+  if (!d || !video) return;
+  d.addEventListener('close', function () { video.pause(); video.removeAttribute('src'); video.load(); });
+  sayUnplayable(video, document.getElementById('photoDialogCaption'));
 })();
 // A pin on the map opens the photo as its thumbnail in the grid does
 function showPhoto(pid) {
@@ -85,6 +87,14 @@ function photoMissing(img) {
 }
 function addPhotos(input) {
   if (!input.files.length) return;
+  var max = function (what) { return Number(input.getAttribute('data-max-' + what)); };
+  var mb = function (bytes) { return Math.floor(bytes / 1048576) + ' MB'; };
+  var files = Array.from(input.files), all = files.reduce(function (sum, f) { return sum + f.size; }, 0);
+  var big = files.filter(function (f) { return /^video\//.test(f.type) && f.size > max('video'); })[0];
+  var why = big ? big.name + ' is too large. The maximum for a video is ' + mb(max('video')) + '.'
+    : files.length > max('files') ? 'You can add ' + max('files') + ' files at one time. Select fewer files.'
+    : all > max('all') - 1048576 ? 'These files are too large together. The maximum at one time is ' + mb(max('all')) + '. Select fewer files.' : '';
+  if (why) { input.value = ''; alert(why); return; }    // said now, not after minutes of upload
   input.closest('label').firstChild.textContent = 'Adding…';
   input.form.submit();
 }
@@ -103,7 +113,9 @@ function savePhotoCaption(input) {
     input.value = text;
     input.classList.remove('is-error');
     fig.querySelector('a').setAttribute('data-caption', text);
-    fig.querySelector('img').alt = text || 'Photo from this activity';
+    var img = fig.querySelector('img'), video = fig.querySelector('video');
+    if (img) img.alt = text || 'Photo from this activity';
+    if (video) video.setAttribute('aria-label', text || 'Video from this activity');
   }).catch(function() { input.classList.add('is-error'); });
 }
 function photoOrder(grid) {
@@ -178,7 +190,7 @@ function _pinButton(p) {
   var on = p.lat != null;
   b.classList.toggle('is-placed', on);
   b.title = on ? 'On the map: move it' : 'Place it on the map';
-  b.setAttribute('aria-label', on ? 'Move this photo on the map' : 'Place this photo on the map');
+  b.setAttribute('aria-label', (on ? 'Move' : 'Place') + ' this ' + (p.isVideo ? 'video' : 'photo') + ' on the map');
 }
 function startPlacing(pid) {
   var map = window._rideMap, p = _photoById(pid), bar = document.getElementById('photoPlaceBar');

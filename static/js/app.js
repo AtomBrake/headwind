@@ -366,3 +366,19 @@ function fmtMonth(ym) {
     });
   });
 })();
+
+// Says below a large video (the page of an activity, the Gallery) that this browser can't play it, with a link to download it. A phone's HEVC
+// video in a browser without HEVC gives an error, or its sound with no picture.
+function sayUnplayable(video, caption) {
+  function say() {
+    if (!video.getAttribute('src')) return;             // only emptied, as its dialog closed
+    var link = document.createElement('a');
+    link.href = video.getAttribute('src');
+    link.download = '';
+    link.textContent = 'Download the video';
+    link.style.color = 'inherit';
+    caption.replaceChildren('This browser cannot play this video. ', link);
+  }
+  video.addEventListener('error', say);
+  video.addEventListener('loadedmetadata', function () { if (!video.videoWidth) say(); });
+}

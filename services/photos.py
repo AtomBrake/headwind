@@ -7,25 +7,28 @@ placedBy: 'exif', 'time', or 'manual' for one put there by hand, upstream's word
 A picture that came from somewhere else keeps where it came from in sourceKey (a Strava export's 'media/<uuid>.jpg'), so importing the same
 export again adds nothing twice.
 
-A video (from a Strava export: save_video) is a row here too, `act_<hex>.mp4`, so it is ordered, captioned, pinned by hand, moved, binned,
-backed up and deleted with the photos. It is kept as it came, with no thumbnail: Strava has already re-encoded it (H.264, which every browser
-plays) and dropped where it was taken, and Headwind has no video encoder. It has no time either, so it goes on the map only by hand."""
+A video (added on the activity page, or from a Strava export: save_video) is a row here too, `act_<hex>.mp4`, so it is ordered, captioned,
+pinned, moved, binned, backed up and deleted with the photos. It is kept as it came, with no thumbnail, because Headwind has no video encoder,
+but for where it was taken (services/videos.py). An added one is placed on the map as a photo is. Strava has re-encoded its own and dropped
+their place and time, so those go on the map only by hand."""
 import io
 import logging
 import math
 import os
 import re
 import secrets
+import shutil
 from datetime import datetime, timedelta, timezone
 
-from services import limits
+from services import limits, tz, videos
 
 log = logging.getLogger(__name__)
 
 _NAME_RE = re.compile(r'^act_[a-f0-9]{12}(?:(_t)?\.jpg|\.mp4)$')
 MAX_BYTES = 25 * 1024 * 1024
-MAX_VIDEO_BYTES = 200 * 1024 * 1024                     # Strava's are 30 s at most: under 25 MB in a real export
-VIDEO_EXTENSIONS = ('.mp4',)
+MAX_VIDEO_BYTES = 200 * 1024 * 1024                     # Strava's are 30 s at most: under 25 MB in a real export. A phone's: 1 to 3 minutes
+VIDEO_EXTENSIONS = ('.mp4',)                            # in a Strava export
+UPLOAD_VIDEO_EXTENSIONS = ('.mp4', '.mov', '.m4v')      # picked on the activity page: a MOV has an MP4's boxes, and is kept as .mp4
 FULL = 1600
 THUMB = 360
 PHOTO_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
@@ -292,64 +295,49 @@ def set_place(db, photo_id, activity_id, lat, lng):
     return cur.rowcount > 0
 
 
-_ISO6709 = re.compile(rb'[+-]\d{1,3}\.\d+[+-]\d{1,3}\.\d+(?:[+-]\d+(?:\.\d+)?)?/?')    # '+51.5074-000.1278+012.3/'
-_PLACE_BOXES = (b'\xa9xyz', b'loci')                    # QuickTime's ISO 6709 text, 3GPP's fixed-point degrees
-_HOLDS_META = (b'moov', b'trak', b'udta')
+def is_video_upload(filename, mimetype):
+    """Whether a file picked on a page is meant as a video: by its type or its name, as a HEIC picture starts like an MP4 does."""
+    return (mimetype or '').startswith('video/') or (filename or '').lower().endswith(UPLOAD_VIDEO_EXTENSIONS)
 
 
-def _boxes(data, start, end):
-    """(type, start, where its contents start, end) of each MP4 box from start to end. Stops at one whose size doesn't fit."""
-    i = start
-    while i + 8 <= end:
-        size, kind = int.from_bytes(data[i:i + 4], 'big'), bytes(data[i + 4:i + 8])
-        head = 8
-        if size == 1 and i + 16 <= end:
-            size, head = int.from_bytes(data[i + 8:i + 16], 'big'), 16
-        elif size == 0:
-            size = end - i
-        if size < head or i + size > end:
-            return
-        yield kind, i, i + head, i + size
-        i += size
-
-
-def _scrub_location(out, start=0, end=None):
-    """Take out of an MP4 (a bytearray, changed in place) any place it says it was taken, so no box changes size and it still plays: a
-    ©xyz or loci box becomes a 'free' one (which players skip) full of zeros, and the ISO 6709 text Apple keeps under meta/ilst
-    (com.apple.quicktime.location.ISO6709) has its digits zeroed. Looks where metadata lives: moov, each trak, their udta and meta.
-    Strava's videos have none of these."""
-    end = len(out) if end is None else end
-    for kind, a, body, b in _boxes(out, start, end):
-        if kind in _PLACE_BOXES:
-            out[a + 4:a + 8] = b'free'
-            out[body:b] = bytes(b - body)
-        elif kind in _HOLDS_META:
-            _scrub_location(out, body, b)
-        elif kind == b'meta':                           # ISO's is a full box (4 bytes of version and flags first), QuickTime's isn't
-            full = bytes(out[body + 4:body + 8]) != b'hdlr' and bytes(out[body + 8:body + 12]) == b'hdlr'
-            _scrub_location(out, body + 4 if full else body, b)
-        elif kind == b'ilst':
-            out[a:b] = _ISO6709.sub(lambda m: bytes(48 if 49 <= c <= 57 else c for c in m.group(0)), bytes(out[a:b]))
-
-
-def save_video(db, activity_id, data, db_path, caption=None, source_key=None, position=0):
-    """Store a video on an activity, as it came (see the module's note) but for where it was taken. Returns the new filename, or None when
-    this source_key is already here. Raises ValueError for something that isn't an MP4. Does not commit."""
+def save_video(db, activity_id, data, db_path, caption=None, source_key=None, position=0, on_map=False):
+    """Store a video on an activity: its bytes, or an open file (an upload, copied without reading it all into memory). It stays as it came
+    (see the module's note) but for where it was taken (services/videos.clean). on_map: pin it by its own position or time, as a photo.
+    Returns the new filename, or None when this source_key is already here. Raises ValueError for something that isn't an MP4 or MOV. Does
+    not commit."""
     if source_key and have(db, source_key):
         return None
-    if len(data) > MAX_VIDEO_BYTES:
-        raise ValueError('that video is too large')
-    kinds = [k for k, _, _, _ in _boxes(data, 0, len(data))]
-    if not kinds or kinds[0] != b'ftyp' or b'moov' not in kinds:
-        raise ValueError('that file is not an MP4 video')
+    src = io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data
+    if src.seek(0, 2) > MAX_VIDEO_BYTES:
+        raise ValueError(f'that video is too large. The maximum is {MAX_VIDEO_BYTES // 1024 ** 2} MB')
+    src.seek(0)
     name = f'act_{secrets.token_hex(6)}.mp4'
-    out = bytearray(data)
-    _scrub_location(out)
-    with open(os.path.join(photo_dir(db_path), name), 'wb') as f:
-        f.write(out)
-    db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position) VALUES (?,?,?,?,?)',
-               [str(activity_id), name, (caption or '').strip()[:MAX_CAPTION] or None, source_key, position])
+    path = os.path.join(photo_dir(db_path), name)
+    try:
+        with open(path, 'wb') as f:
+            shutil.copyfileobj(src, f, 1024 * 1024)
+        meta = videos.clean(path)
+    except Exception:                                   # not a video, or the disk is full: leave no part of it
+        if os.path.exists(path):
+            os.remove(path)
+        raise
+    lat = lng = how = taken = None
+    if on_map:
+        taken = _local_taken(db, activity_id, meta['taken'])
+        lat, lng, how = place(db, activity_id, meta['lat'], meta['lng'], taken)
+    db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position, lat, lng, takenAt, placedBy) VALUES (?,?,?,?,?,?,?,?,?)',
+               [str(activity_id), name, (caption or '').strip()[:MAX_CAPTION] or None, source_key, position, lat, lng,
+                taken.isoformat() if taken else None, how])
     return name
+
+
+def _local_taken(db, activity_id, taken):
+    """A video's time in UTC (most say no offset) at the clock where the activity was, as photos have it: place() compares clock times when
+    the activity doesn't know its own zone."""
+    if not taken or taken.utcoffset() != timedelta(0):
+        return taken
+    t = _track(db, activity_id)
+    return taken.astimezone(tz.zone_at(*t['pts'][0][:2])) if t and t['pts'] else taken
 
 
 def next_position(db, activity_id):
