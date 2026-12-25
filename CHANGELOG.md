@@ -2,6 +2,11 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
+## [Unreleased]
+
+### Added
+- **You can edit a goal.** Before, you had to delete the goal and add a new one. On the Goals page, **Edit** opens the form of the goal with its values. You can change what it counts, its period, its target and its sports. The entity of the goal in Home Assistant stays the same.
+
 ## [1.0.0-beta.4] - 2026-12-25
 
 **The main changes**
