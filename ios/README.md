@@ -48,12 +48,13 @@ Each activity has:
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
 - Its changes, with Undo.
-- The analysis of the AI coach, on your own activities, while the AI coach is on in Settings.
+- The analysis of the AI coach, on your own activities, while the AI coach is on in Settings. A button writes it, or writes it again, if the server has an AI provider.
+- A crop of its start or end: two ends to drag on the map and the chart, with buttons for an exact second. Undo is in its changes.
 - Share (a link to its track that any person can open, or the GPX file) and delete.
 
 There is also a list of all activities with something to check, by kind. The activity of a friend is read-only.
 
-Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/findings`, `/segments/<id>`, `/shares/activity/<id>`
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/segments/<id>`, `/shares/activity/<id>`
 
 ### Overview
 Overview shows:

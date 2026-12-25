@@ -371,7 +371,7 @@ The saved picture does not contain the location or the details of the camera. He
 **Videos** from a Strava export are with the photos, have a ▶ on their tile, and play in the same viewer. You can give them captions, change their sequence, put them on the map and delete them, as with a photo. You cannot add a video from the page. The iPhone and Android apps also show and play them.
 
 ### Crop
-**⋯ → Crop the start or end** on the page of an activity removes a drive home, or a start that was too early. It has two sliders above the map and the speed of the activity. Headwind calculates the figures, laps, best times and segments again from the part that stays. It keeps the full recording, and **Undo** below **Changes** puts it back. If an activity looks wrong because of the speed at its start or end, it offers the crop.
+**⋯ → Crop the start or end** on the page of an activity removes a drive home, or a start that was too early. It has two sliders above the map and the speed of the activity. Headwind calculates the figures, laps, best times and segments again from the part that stays. It keeps the full recording, and **Undo** below **Changes** puts it back. If an activity looks wrong because of the speed at its start or end, it offers the crop. The iPhone and Android apps have the same menu item. There, you drag the two ends on the map or on the chart.
 
 ### Export
 The **⋯** menu of an activity has these items:
@@ -979,7 +979,7 @@ The prompt includes:
 - Your other training in the 30 days before it, as load. This includes other types of ride or run.
 - Recovery.
 
-There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity.
+There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity. There, you can also write the notes, or write them again.
 
 ### Home Assistant / MQTT
 There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards.
@@ -1115,7 +1115,8 @@ Without a connection, the entries wait on the phone. The app sends them later, a
 - **To check.** A line at the top of the Activities list shows how many of your activities have a question. It opens them, for all types or for one type. An activity asks the same as its web page: what looks wrong, a climb against the map, the climbs of an uplift day, a sport that is not sure, or the date if the clock of the device was wrong.
 - **Show on the map** highlights the location on the map and the charts.
 - **Changes**, below the charts, lists the changes, with **Undo**.
-- To answer many questions together, or to crop an activity, use the web.
+- **⋯ → Crop the start or end** cuts off a drive home, or a start that was too early (refer to [Crop](#crop)).
+- To answer many questions together, use the web.
 - **Share** is on each activity of yours with a GPS track, and on a saved route in **Follow a route**. It sends a link that any person can open, or the GPX file, through the share sheet. The app makes the link only when you tap **Make a link**. A list shows the links that work now. You can send each one again or switch it off (refer to [Routes](#routes)).
 
 ### Apple Health in the app

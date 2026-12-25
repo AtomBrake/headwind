@@ -453,10 +453,10 @@ def as_here(db, saved, act):
 PAGE_POINTS = 4000
 
 
-def page(row, streams, start=None, end=None):
-    """What the Crop page draws (templates/crop.html, static/js/crop.js): {t: seconds in, ll: [[lat, lng] or null] (null altogether without a track, or
+def page(row, streams, start=None, end=None, points=PAGE_POINTS):
+    """What the Crop page draws (templates/crop.html, static/js/crop.js), and the apps' Crop screen (routes/api_v1.crop_screen): {t: seconds in, ll: [[lat, lng] or null] (null altogether without a track, or
     in a made-up world), d: metres along (the saved distance's measure), v: speed in m/s, hr, first, last (the recording's ends), start, end (the
-    sliders to begin with), clock_s (the time of day it starts, in seconds)}, thinned to PAGE_POINTS."""
+    sliders to begin with), min_s (the least that can be kept), clock_s (the time of day it starts, in seconds)}, thinned to `points`."""
     from services.parser import _haversine
     from services.sports import is_virtual
     t = _data(streams, 'time')
@@ -478,7 +478,7 @@ def page(row, streams, start=None, end=None):
     v = in_step('velocity_smooth')
     if v is None and d is not None:
         v = [0.0] + [(d[i] - d[i - 1]) / (t[i] - t[i - 1]) if t[i] > t[i - 1] and None not in (d[i], d[i - 1]) else 0.0 for i in range(1, n)]
-    step = -(-n // PAGE_POINTS)
+    step = -(-n // points)
     idx = list(range(0, n, step))
     if idx[-1] != n - 1:
         idx.append(n - 1)
