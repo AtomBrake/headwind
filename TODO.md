@@ -104,12 +104,8 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **A gallery of all photos and videos** (asked 2026-12-25). Today, photos and videos show only on the page of their activity: in the **Photos** card, and as pins on the map. Each row of `ActivityPhoto` has its `activityId` (`services/photos.py`), thus this needs no database step.
-  - [ ] Add a **Photos** page on the web. It shows a grid of all photos and videos of the athlete, with the newest first, in groups by month. It loads them in pages.
-  - [ ] Show the name and the date of the activity on each one, with a link to that activity. A click on a photo or a video opens it large, with the same link.
-  - [ ] Add filters for the sport, the year, and photos or videos only.
-  - [ ] Load the videos only when the user scrolls to them. They have no thumbnail, thus the browser must read a part of each file.
-  - [ ] Then add the gallery to the iPhone and Android apps, with a new endpoint in `/api/v1`.
+- [ ] **The gallery of all photos and videos, in the apps** (asked 2026-12-25). The **Photos** page on the web is built (CHANGELOG, Unreleased; `services/gallery.py`, `routes/gallery.py`).
+  - [ ] Add the gallery to the iPhone and Android apps, with a new endpoint in `/api/v1`. `services/gallery.Gallery` has the order, the filters and the pages.
   - Photos of friends are not in the first version, because they come from the servers of the friends (`services/friend_photos.py`).
 
 ### Nutrition

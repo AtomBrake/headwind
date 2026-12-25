@@ -46,6 +46,10 @@
         <span class="nav-emoji" aria-hidden="true">{{ f.icon }}</span> {{ f.label }}
       </a>
       {% endfor %}
+      <a href="{{ url_for('gallery.index') }}"
+         class="nav-item {% if request.blueprint == 'gallery' %}active{% endif %}">
+        {% include 'icons/_photo.svg' %} Photos
+      </a>
       <a href="{{ url_for('data.index') }}"
          class="nav-item {% if request.blueprint == 'data' %}active{% endif %}">
         {% include 'icons/_bars.svg' %} Analytics

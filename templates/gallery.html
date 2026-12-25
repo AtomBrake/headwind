@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Photos{% endblock %}
+{% block page_title %}Photos{% endblock %}
+
+{% block content %}
+{% if not g.any %}
+<div class="card empty-state">
+  <div class="empty-icon">📷</div>
+  <h3>No photos yet</h3>
+  <p>Open any activity, then select <strong>Add photos</strong>. Photos and videos from a Strava export also show here.</p>
+  <a class="btn btn-primary" href="{{ url_for('dashboard.activities_page') }}">Go to Activities</a>
+</div>
+{% else %}
+<form method="GET" class="toolbar">
+  <div class="form-group-sm">
+    <label for="gallerySport">Sport</label>
+    <select id="gallerySport" name="sport" data-autosubmit>
+      <option value="">All sports</option>
+      {% for f in g.tree %}
+      {% if f.sports | length > 1 %}
+      <optgroup label="{{ f.label }}">
+        <option value="{{ f.key }}"{{ ' selected' if g.sport == f.key }}>{{ f.icon }} All {{ f.label | lower }}</option>
+        {% for s, lab in f.sports %}<option value="{{ s }}"{{ ' selected' if g.sport == s }}>{{ s | sport_icon }} {{ lab }}</option>{% endfor %}
+      </optgroup>
+      {% else %}
+      <option value="{{ f.key }}"{{ ' selected' if g.sport in (f.key, f.sports[0][0]) }}>{{ f.icon }} {{ f.label }}</option>
+      {% endif %}
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group-sm">
+    <label for="galleryYear">Year</label>
+    <select id="galleryYear" name="year" data-autosubmit>
+      <option value="">All years</option>
+      {% for y in g.years %}<option{{ ' selected' if g.year == y }}>{{ y }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group-sm">
+    <label for="galleryShow">Show</label>
+    <select id="galleryShow" name="show" data-autosubmit>
+      {% for value, label in show_choices %}<option value="{{ value }}"{{ ' selected' if g.show == value }}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><button class="btn btn-secondary btn-sm">Show</button></noscript>
+  <span class="hint gallery-count">{% if n_photos or not n_videos %}{{ '{:,}'.format(n_photos) }} photo{{ '' if n_photos == 1 else 's' }}{% endif %}{% if n_photos and n_videos %} and {% endif %}{% if n_videos %}{{ '{:,}'.format(n_videos) }} video{{ '' if n_videos == 1 else 's' }}{% endif %}</span>
+</form>
+{% if months %}
+<div id="gallery">{% include '_gallery_months.html' %}</div>
+{% else %}
+<div class="card empty-state">
+  <div class="empty-icon">📷</div>
+  <h3>Nothing matches these filters</h3>
+  <a class="btn btn-secondary" href="{{ url_for('gallery.index') }}">Show them all</a>
+</div>
+{% endif %}
+<dialog id="galleryDialog" class="gallery-dialog" data-click="this.close()">
+  <img id="galleryDialogImg" alt="">
+  <video id="galleryDialogVideo" controls playsinline hidden data-click="event.stopPropagation()"></video>
+  <div id="galleryDialogCaption" class="text-md mt-2"></div>
+  <div class="text-md mt-1"><a id="galleryDialogActivity" href="#"></a> <span id="galleryDialogDate"></span></div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/gallery.js') }}"></script>
+{% endblock %}
