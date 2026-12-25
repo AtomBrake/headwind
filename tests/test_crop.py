@@ -236,6 +236,44 @@ def test_the_apps_can_answer_it(app, phone):  # noqa: F811
         assert get(database.get_db(), 'w')['elapsedTime'] == 1499
 
 
+def test_the_apps_choose_where_to_crop(phone):  # noqa: F811
+    """GET and POST /api/v1/activities/<id>/crop (api 25): what the screen draws, the crop, and its undo in changes."""
+    with phone.application.app_context():
+        d = database.get_db()
+        save(d, 'w', walk())
+        save(d, 'sams', walk(), riderId=2)
+        d.execute("INSERT INTO Activity (id, name, sportType, riderId, startDateLocal, distance) VALUES ('typed', 'typed', 'Walk', 1, '2026-02-01T09:00:00', 5000)")
+        d.commit()
+    ask = lambda path, **kw: phone.open(f'/api/v1/{path}', headers=phone.H, **kw)
+    cut = lambda aid, **body: ask(f'activities/{aid}/crop', method='POST', json=body)
+    assert ask('ping').get_json()['api'] >= 25
+    assert ask('activities/w').get_json()['can_crop'] is True and ask('activities/typed').get_json()['can_crop'] is False
+    page = ask('activities/w/crop').get_json()
+    assert (page['start'], page['end'], page['first'], page['last'], page['min_s'], page['clock_s']) == (0, 1524, 0, 1524, crop.MIN_S, 9 * 3600)
+    assert len(page['t']) == len(page['ll']) == len(page['d']) == len(page['v']) <= 1501 and page['t'][-1] == 1524
+
+    assert ask('activities/sams/crop').status_code == 404 and cut('sams', start=0, end=1499, last=1524).status_code == 404
+    r = ask('activities/typed/crop')
+    assert r.status_code == 409 and r.get_json()['error'] == 'This activity has no recording to crop.'
+    for bad in ({'start': 0, 'end': 1499}, {'start': 'x', 'end': 1499, 'last': 1524}, {'start': True, 'end': 1499, 'last': 1524},
+                {'start': 0, 'end': float('nan'), 'last': 1524}):
+        assert cut('w', **bad).status_code == 400
+    assert ask('activities/w/crop', method='POST', json=[1]).status_code == 400
+    r = cut('w', start=0, end=1524, last=1524)
+    assert r.status_code == 409 and 'full recording' in r.get_json()['error']
+
+    r = cut('w', start=60, end=1499, last=1524)
+    assert r.status_code == 200 and r.get_json()['id'] == 'w' and r.get_json()['findings'] == []
+    again = cut('w', start=60, end=1499, last=1524)                  # the reply was lost, and the app sends it again
+    assert again.status_code == 409 and 'changed' in again.get_json()['error']
+    now = ask('activities/w').get_json()
+    assert now['elapsed_s'] == 1439 and now['date'] == '2026-03-01T09:01:00'
+    change = now['changes'][0]
+    assert change['kind'] == 'crop' and change['can_undo']
+    assert ask(f'activities/w/changes/{change["id"]}/undo', method='POST', json={}).status_code == 200
+    assert ask('activities/w').get_json()['elapsed_s'] == 1524
+
+
 # ---------- the page ----------
 
 def test_the_page(app, client):  # noqa: F811

@@ -136,7 +136,12 @@
   - To include the log of the Apple Watch, first tap **Send log to iPhone** at the bottom of the start screen of the Watch app.
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
 - **The AI analysis of an activity in the iPhone and Android apps.** If the AI coach analysed an activity, its page in the app shows the text in the **AI Coaching Analysis** card, as on the web.
-  - The card shows only on your own activities, and only while **AI coach** is on in Settings. To write an analysis or write it again, use the web page.
+  - The card shows only on your own activities, and only while **AI coach** is on in Settings. **Analyse activity** writes the analysis, and **Regenerate** writes it again. The coach uses the personality that you last selected on the web.
+  - The buttons show only if the server has an AI provider.
+- **Crop the start or end of an activity in the iPhone and Android apps.** **⋯ → Crop the start or end** on one of your activities opens a screen with a map and a chart. Drag the two ends on one of them, or use the buttons to move an end by 1 or 10 seconds.
+  - The map and the chart show the part that the crop cuts off, and the screen tells you the distance and time that stay.
+  - Headwind keeps the full recording. To go back, use **Undo** in **Changes**.
+  - The phone API is at 25: `GET` and `POST /api/v1/activities/<id>/crop`, `POST /api/v1/activities/<id>/analysis`, and `can_crop` and `analysing` of an activity. With an older server, the apps do not show these functions.
 
 ### Changed
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
