@@ -1255,7 +1255,7 @@ tr.span-on td { background: color-mix(in srgb, var(--c-purple) 10%, transparent)
 
 /* public demo banner */
 .demo-banner { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 75%, var(--black))); color:var(--on-accent); font-size:.8rem; font-weight:600; letter-spacing:.02em; padding:.4rem 1rem; text-align:center; }
-.demo-banner a { color:var(--on-accent); text-decoration:underline; }
+.demo-banner a, .demo-banner a:visited { color:var(--on-accent); text-decoration:underline; }
 
 /* ── Select mode on activity lists (templates/_bulk_bar.html, static/js/bulk.js) ── */
 .bulk-bar {

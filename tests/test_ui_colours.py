@@ -78,3 +78,10 @@ def test_colours_that_share_a_value_in_one_scheme_share_it_in_the_other():
     clashes = [(a, b, dark[a], dark[b], light[a], light[b]) for a in through_js for b in through_js
                if a < b and (dark[a] == dark[b]) != (light[a] == light[b])]
     assert not clashes
+
+
+def test_the_demo_banner_link_keeps_its_colour_after_a_visit():
+    """a:not([class]):visited is more specific than .demo-banner a, so without its own :visited rule a visited link
+    gets the accent colour, on a banner of the accent colour."""
+    rule = re.search(r'^\.demo-banner a, \.demo-banner a:visited \{([^}]*)\}', CSS, re.M)
+    assert rule and 'color:var(--on-accent)' in rule.group(1)
