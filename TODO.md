@@ -357,9 +357,6 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 - [ ] **Merge two segments by hand** (left from **Keep friends' segments**, which is built: refer to the changelog). Headwind combines two copies of one segment when `services/segments.same_segment` finds that they are the same (`services/segment_sources.py`). **Not the same** divides a wrong result again. Possibly add **Merge with...** on the page of a segment. It is for two that the test calls different but that you know are one (for example, a friend drew it longer, or with a different finish line). `segment_sources.merge_into` moves the sources, race links and efforts. The source must stay merged at the next sync, which it does, because its line is found by its source.
 
-- [ ] **Friend codes: what is left.** One-time codes and QR codes are done (`services/friend_codes.py`, the Friends page and the iPhone app). The two show when a code runs out, and make a new one. The web can scan a QR code, and the Android app has the same functions as the iPhone app.
-  - [ ] Remove `token` from the reply of `POST /api/v1/friends/tokens` (`routes/api_v1.friend_token`). It is always empty, and only iPhone apps from before phone API 23 need the key. Do this after no person has one of those apps.
-
 ### Routes and maps
 
 - [ ] **Zwift: routes and a world filter.** Headwind matches a virtual ride to its Zwift world and draws it on the map of that world (`services/zwift.py`). The heatmap does not show Zwift rides at first.

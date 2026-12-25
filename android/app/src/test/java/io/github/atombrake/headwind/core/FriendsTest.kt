@@ -31,7 +31,7 @@ class FriendsTest {
     }
 
     @Test fun aCodeRunsOut() {
-        val made = MadeCode.of("Sam", share(""", "token": "", "expires": "14:32", "expires_in": 900"""), asked = 1_000)
+        val made = MadeCode.of("Sam", share(""", "expires": "14:32", "expires_in": 900"""), asked = 1_000)
         assertEquals("15 min left", made.left(1_000))
         assertEquals("2 min left", made.left(901_000 - 61_000))
         assertEquals("1 min left", made.left(901_000 - 60_000))
