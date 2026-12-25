@@ -81,12 +81,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### UI tests
 
-`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only.** The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and leave them there.
+`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and leave them there.
 
 ```sh
-adb reverse tcp:5002 tcp:5002
+adb reverse tcp:5551 tcp:5551
 ./gradlew :app:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.hw_server=http://localhost:5002 \
+  -Pandroid.testInstrumentationRunnerArguments.hw_server=http://localhost:5551 \
   -Pandroid.testInstrumentationRunnerArguments.hw_token=hw_…
 ```
 
@@ -116,15 +116,15 @@ The ID of a debug build ends in `.debug`. Thus it installs adjacent to a release
 The app needs `https://` to pair. A debug build also accepts `http://localhost`. This gets to your computer through `adb reverse`, on the emulator or on a phone that is connected by USB:
 
 ```sh
-adb reverse tcp:5002 tcp:5002         # the device's localhost:5002 is now the computer's
+adb reverse tcp:5551 tcp:5551         # the device's localhost:5551 is now the computer's
 ```
 
-Then pair with `http://localhost:5002` and a token from **Settings → Phones** on the server. That page makes a pairing only after the server has an https outside address (**Settings → Address and login**). For a development server without one, make a token from a Flask shell: `device_auth.create('Android emulator')` in `services/device_auth.py`, in an app context with the `DATABASE` of the server.
+Then pair with `http://localhost:5551` and a token from **Settings → Phones** on the server. That page makes a pairing only after the server has an https outside address (**Settings → Address and login**). For a development server without one, make a token from a Flask shell: `device_auth.create('Android emulator')` in `services/device_auth.py`, in an app context with the `DATABASE` of the server.
 
 To open a pairing link as the camera does:
 
 ```sh
-adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%2F%2Flocalhost%3A5002&t=hw_…'"
+adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%2F%2Flocalhost%3A5551&t=hw_…'"
 ```
 
 ## Logs
