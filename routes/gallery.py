@@ -1,4 +1,4 @@
-"""The Photos page: every photo and video of the athlete's activities, by month (services/gallery.py)."""
+"""The Gallery page: every photo and video of the athlete's activities, by month (services/gallery.py)."""
 from itertools import groupby
 
 from flask import Blueprint, render_template, request, url_for
@@ -16,7 +16,7 @@ def _tile(r):
             'name': r['name'] or r['sport'], 'start': r['start'], 'sport': r['sport']}
 
 
-@bp.route('/photos')
+@bp.route('/gallery')
 def index():
     """The page. With part=1, only the tiles from after= on, which static/js/gallery.js adds below the ones already there. The link to them is
     a plain one to the page itself, so it works without the script too."""

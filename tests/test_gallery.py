@@ -1,4 +1,4 @@
-"""The Photos page (routes/gallery.py, services/gallery.py): what it lists, its order and months, its filters and its pages. Throwaway DB."""
+"""The Gallery page (routes/gallery.py, services/gallery.py): what it lists, its order and months, its filters and its pages. Throwaway DB."""
 import re
 
 import pytest
@@ -79,7 +79,7 @@ def _shown(page):
     return [int(n, 16) for n in re.findall(r'class="gallery-open" href="/activities/photo/act_([0-9a-f]{12})\.', page)]
 
 
-def _get(client, url='/photos'):
+def _get(client, url='/gallery'):
     r = client.get(url)
     assert r.status_code == 200
     return r.get_data(as_text=True)
@@ -88,7 +88,7 @@ def _get(client, url='/photos'):
 def test_empty(client):
     page = _get(client)
     assert 'No photos yet' in page and '<select' not in page
-    assert re.search(r'href="/photos"\s+class="nav-item active"', page)
+    assert re.search(r'href="/gallery"\s+class="nav-item active"', page)
 
 
 def test_newest_activity_first_by_month_in_the_activitys_order(client, filled):
@@ -116,13 +116,13 @@ def test_a_video_is_not_loaded_with_the_page(client, filled):
     ('show=videos', [4]), ('show=photos', [3, 2, 1, 5]), ('show=videos&year=2025', []),
     ('sport=nope&year=20&show=x&after=junk', [3, 2, 4, 1, 5])])            # anything else is no filter
 def test_filters(client, filled, query, want):
-    page = _get(client, '/photos?' + query)
+    page = _get(client, '/gallery?' + query)
     assert _shown(page) == want
     assert ('Nothing matches' in page) == (not want)
 
 
 def test_the_filters_offer_what_there_is(client, filled):
-    page = _get(client, '/photos?sport=GravelRide&year=2026')
+    page = _get(client, '/gallery?sport=GravelRide&year=2026')
     assert re.findall(r'<option( selected)?>(\d+)</option>', page) == [(' selected', '2026'), ('', '2025')]
     assert '<option value="ride" selected>' in page and 'All runs' in page and 'Swim' not in page
 
@@ -132,7 +132,7 @@ def test_pages_have_each_photo_once_and_keep_the_filters(client, app, monkeypatc
     for n in range(1, 9):
         _add(app, 'ride' if n % 2 else 'run', n, position=0 if n < 5 else 1)
     _add(app, 'run', 20, video=True)
-    url, seen = '/photos?show=photos', []
+    url, seen = '/gallery?show=photos', []
     page = _get(client, url)
     while True:
         seen.append(_shown(page))
@@ -161,4 +161,4 @@ def test_an_activity_without_a_date(client, app):
 
 
 def test_it_needs_a_sign_in(app):
-    assert app.test_client().get('/photos').status_code == 302
+    assert app.test_client().get('/gallery').status_code == 302

@@ -48,7 +48,7 @@
       {% endfor %}
       <a href="{{ url_for('gallery.index') }}"
          class="nav-item {% if request.blueprint == 'gallery' %}active{% endif %}">
-        {% include 'icons/_photo.svg' %} Photos
+        {% include 'icons/_photo.svg' %} Gallery
       </a>
       <a href="{{ url_for('data.index') }}"
          class="nav-item {% if request.blueprint == 'data' %}active{% endif %}">

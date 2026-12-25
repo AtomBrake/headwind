@@ -359,7 +359,7 @@ You can mark any activity as a commute.
 ### Photos and videos
 You can add photos to any activity. On the page of the activity, you can give a photo a caption and drag the photos into a sequence. The first photo is the cover.
 
-**The Photos page.** **Photos** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page.
+**The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page.
 
 **On the map.** Headwind puts a photo on the map of the activity automatically, as a pin with its thumbnail. The pin opens the photo. Headwind finds the location in this sequence:
 

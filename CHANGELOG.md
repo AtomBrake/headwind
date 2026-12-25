@@ -13,7 +13,7 @@
   - **The calendar** shows the planned workouts of a month with your activities. Drag a workout to a different day to move it. Headwind finds the activity of the same type on the same day, and marks the workout as done, partly done or missed. The page of the activity shows how much of each step was in its target.
   - **Plans from the AI.** Write your goals in your own words, and select the sports, days, hours and weeks. The AI writes a draft from your last six weeks. You can ask for changes in words before you use it. Headwind refuses a plan that is not correct. The page tells you which data goes to your AI provider. You can make workouts by hand without an AI.
   - **Suggestions.** After a bad night or with much fatigue, Headwind suggests an easier session or a different day for a difficult workout. It also suggests a new day for an important workout that you missed. Each suggestion shows its reason. Nothing changes until you accept it, and you can undo it.
-- **A Photos page, with all your photos and videos.** It is in the sidebar. It shows the newest activity first, in groups by month, and loads more when you scroll.
+- **A Gallery page, with all your photos and videos.** It is in the sidebar. It shows the newest activity first, in groups by month, and loads more when you scroll.
   - Each photo and video shows the name and the date of its activity, with a link to it. Click one to see it large.
   - You can filter by sport and by year, and show photos only or videos only.
   - The photos of friends are not on this page. They are on the pages of their activities.

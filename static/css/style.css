@@ -398,7 +398,7 @@ body {
 .photo-place-bar span { margin-right: auto; }
 .leaflet-container.placing-photo { cursor: crosshair; }
 
-/* The Photos page (templates/gallery.html): square tiles with the activity below, and the dialog that shows one large */
+/* The Gallery page (templates/gallery.html): square tiles with the activity below, and the dialog that shows one large */
 #gallery .page-section + .page-section { margin-top: 1.5rem; }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem 0.5rem; }
 .gallery-tile { margin: 0; min-width: 0; }

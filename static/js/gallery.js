@@ -1,4 +1,4 @@
-// The Photos page (templates/gallery.html): opens a photo or video large, adds the next page as the end comes near, and loads a video only when
+// The Gallery page (templates/gallery.html): opens a photo or video large, adds the next page as the end comes near, and loads a video only when
 // it comes into view, because the browser must read a part of its file to show a frame.
 function openGallery(a) {
   var d = document.getElementById('galleryDialog');

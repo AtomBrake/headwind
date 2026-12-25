@@ -104,7 +104,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **The gallery of all photos and videos, in the apps** (asked 2026-12-25). The **Photos** page on the web is built (CHANGELOG, Unreleased; `services/gallery.py`, `routes/gallery.py`).
+- [ ] **The gallery of all photos and videos, in the apps** (asked 2026-12-25). The **Gallery** page on the web is built (CHANGELOG, Unreleased; `services/gallery.py`, `routes/gallery.py`).
   - [ ] Add the gallery to the iPhone and Android apps, with a new endpoint in `/api/v1`. `services/gallery.Gallery` has the order, the filters and the pages.
   - Photos of friends are not in the first version, because they come from the servers of the friends (`services/friend_photos.py`).
 
