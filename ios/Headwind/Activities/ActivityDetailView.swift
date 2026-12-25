@@ -6,6 +6,7 @@ import SwiftUI
 /// switch, its charts, the other times on the same route (SameRouteCard) and its photos and videos (PhotosCard, which adds photos, and deletes, orders and captions both).
 /// Its findings (FindingCard): what the checks ask about is at the top, and where it is can be picked out on the map and the charts. What was
 /// changed can be undone under the charts (ChangesCard). An answer or an undo loads the activity again, so the stats and charts follow.
+/// The menu has the crop of its start or end (CropView), and the coach's analysis is last (AnalysisCard).
 /// Who it was done with (WithCard): "With Sam", from the tracks on the server, each opening theirs.
 /// A friend's is only shown: no Delete, no Commute switch and no findings, as on the web, and their photos (api 23) to look at only.
 struct ActivityDetailView: View {
@@ -19,6 +20,8 @@ struct ActivityDetailView: View {
     @State private var confirmDelete = false
     /// The Share sheet, open: links anyone can open to the way this went, and its GPX file.
     @State private var sharing: ShareTarget?
+    /// The Crop screen, open.
+    @State private var cropping = false
     /// A photo opened from its pin on the map.
     @State private var mapPhoto: ActivityDetail.Photo?
     /// Where a finding is, picked out on the map and the charts.
@@ -98,13 +101,8 @@ struct ActivityDetailView: View {
                         if let notes = [d.description, d.notes].compactMap({ $0?.isEmpty == false ? $0 : nil }).first {
                             Card(title: "Notes") { Text(notes) }
                         }
-                        if let analysis = d.analysis(coachOn: session.isOn(.coach)) {
-                            Card(title: "AI Coaching Analysis") {
-                                Text(verbatim: analysis)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityIdentifier("ai-analysis")
-                            }
+                        if own, session.isOn(.coach) {
+                            AnalysisCard(path: path, text: d.analysis(coachOn: true), analysing: d.analysing == true) { detail?.kudos = $0 }
                         }
                     }
                 }
@@ -130,6 +128,10 @@ struct ActivityDetailView: View {
                 Menu {
                     if let server = session.pairing?.server {
                         Link(destination: server.appending(path: ActivityPath.page(id))) { Label("Open in Safari", systemImage: "safari") }
+                    }
+                    if own, detail?.canCrop == true {
+                        Button("Crop the start or end", systemImage: "scissors") { cropping = true }
+                            .accessibilityIdentifier("crop-open")
                     }
                     if own {
                         Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -159,6 +161,7 @@ struct ActivityDetailView: View {
             Text(e.localizedDescription)
         }
         .sheet(item: $sharing) { ShareTrackSheet(target: $0) }
+        .sheet(isPresented: $cropping, onDismiss: { Task { await reload() } }) { CropView(path: path, sport: detail?.sport) }
         .sheet(item: $mapPhoto) { photo in PhotoViewer(photo: photo) }      // to look at: changes are in the Photos card
         .task { await load() }
         .environment(\.photoLoads, loads)
@@ -202,6 +205,12 @@ struct ActivityDetailView: View {
     private func answered(_ reply: FindingReply) async {
         picked = nil
         if reply.id != id { keptId = reply.id }
+        await load()
+    }
+
+    /// After the Crop screen, also after Cancel: a crop whose reply was lost is on the server.
+    private func reload() async {
+        picked = nil
         await load()
     }
 

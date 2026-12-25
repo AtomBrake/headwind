@@ -53,6 +53,9 @@ struct PingInfo: Codable, Equatable {
     /// The rest of the food diary (api 24): other days, Copy yd and Drink's presets, and saved meals and My Foods a retry can't make twice.
     var hasWholeDiary: Bool { (api ?? 0) >= 24 && canLogFood }
 
+    /// POST /api/v1/activities/<id>/analysis' button (api 25): the AI coach is on, and the server has an AI provider to write with.
+    var canWriteAnalysis: Bool { (api ?? 0) >= 25 && ai == true && isOn(.coach) }
+
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
@@ -571,6 +574,10 @@ struct ActivityDetail: Decodable {
     var notes: String?
     /// The AI coach's analysis, as plain text with blank lines between its paragraphs; nil when Headwind has not analysed it.
     var kudos: String?
+    /// The coach writes the analysis of this new activity now (api 25), thus there is nothing to press yet.
+    var analysing: Bool?
+    /// It has a recording to cut the start or the end off (CropView, api 25); nil from an older server, which has no such endpoint.
+    var canCrop: Bool?
     var track: [[Double]]?
     /// The Zwift world a virtual ride's track is in (services/zwift), to draw it over that world's map; nil for a real ride.
     var zwiftWorld: ZwiftWorld?

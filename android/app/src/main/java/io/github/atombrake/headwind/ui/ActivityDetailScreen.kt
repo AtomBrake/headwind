@@ -24,17 +24,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -130,6 +132,12 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         ShareTrackScreen(shared, onBack = { sharing = null })
         return
     }
+    // The Crop screen (api 25); the activity loads again after it
+    var cropping by remember(item.id) { mutableStateOf<String?>(null) }
+    cropping?.let { cropped ->
+        CropScreen(cropped, item.sport, onDone = { cropping = null })
+        return
+    }
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
     var detail by remember(item.id) { mutableStateOf<ActivityDetail?>(null) }
@@ -202,6 +210,13 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                 if (detail?.own == true && detail?.canShare == true) IconButton(onClick = { sharing = id }, Modifier.testTag("share-track")) {
                     Icon(Icons.Filled.Share, contentDescription = "Share")
                 }
+                if (detail?.own == true && detail?.canCrop == true) Box {
+                    var more by remember { mutableStateOf(false) }
+                    IconButton(onClick = { more = true }, Modifier.testTag("activity-more")) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(text = { Text("Crop the start or end") }, onClick = { more = false; cropping = id })
+                    }
+                }
                 if (detail?.own ?: item.isOwn) IconButton(onClick = { confirmDelete = true }) {
                     Icon(Icons.Filled.Delete, contentDescription = "Delete activity", tint = MaterialTheme.colorScheme.error)
                 }
@@ -235,6 +250,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                     }
                 },
                 onRefresh = { scope.launch { load() } },
+                onAnalysis = { detail = detail?.copy(kudos = it) },
                 onOpenWith = { w ->
                     opened = ActivityItem(id = w.activityId, sport = detail?.sport, date = detail?.date ?: item.date, rider = w.rider, own = w.own)
                 },
@@ -345,6 +361,7 @@ private fun ActivityBody(
     onDeletePhoto: (ActivityDetail.Photo) -> Unit,
     onMovePhoto: (Int, Int) -> Unit,
     onRefresh: () -> Unit,
+    onAnalysis: (String) -> Unit,
     onOpenWith: (ActivityDetail.DoneWith) -> Unit,
     onCompare: (ActivityDetail.DoneWith) -> Unit,
     picked: Finding.Place?,
@@ -521,9 +538,7 @@ private fun ActivityBody(
             }
         }
         listOfNotNull(detail.description, detail.notes).firstOrNull { it.isNotBlank() }?.let { CardContent("Notes") { Text(it) } }
-        detail.analysis(session.isOn(Feature.Coach))?.let {
-            CardContent("AI Coaching Analysis") { SelectionContainer { Text(it, Modifier.testTag("ai-analysis")) } }
-        }
+        if (own && session.isOn(Feature.Coach)) AnalysisCard(path, detail, session, onAnalysis)
         OutlinedButton(onClick = onRefresh, Modifier.fillMaxWidth()) { Text("Refresh activity") }
     }
 }
