@@ -146,11 +146,11 @@ Headwind also sends a message when you reach a goal, when a friend goes ahead of
 ## Friends (peer-to-peer)
 Each Headwind is for one person. Two people connect their Headwinds as friends, in different countries or in the same house ([A Headwind for a second person](INSTALL.md#a-headwind-for-a-second-person)).
 
-1. **Make a code.** On each instance, open **Friends**, enter the name of the other person, select what they can see and press **Create Code**. In the iPhone app, use Settings → **Share with a friend**. Headwind shows a QR code and a code that starts with `hwfc_`, one time only.
+1. **Make a code.** On each instance, open **Friends**, enter the name of the other person, select what they can see and press **Create Code**. In the iPhone or Android app, use Settings → **Share with a friend**. Headwind shows a QR code and a code that starts with `hwfc_`, one time only.
    - The code works one time, for 15 minutes. After that, a photo or screenshot of it has no use.
    - Send the code privately. Until your friend uses it, any person who has the code can use it.
-   - If the code expires or you lose it, use **New code** adjacent to the name of your friend under **Who Can Read Your Feed**. The iPhone app also has **New code**, after the code expires. The new code shares the same data.
-2. **Use the code.** The other person scans the QR code with the Headwind iPhone app (Settings → **Add a friend**) or the Camera app. As an alternative, they use **Friends → Add a Friend** on their Headwind, and paste the code or select **Scan QR code**. The browser permits the camera only on an https address. If your friend has an older Headwind that shares more than one athlete, you must select which athlete to follow.
+   - If the code expires or you lose it, use **New code** adjacent to the name of your friend under **Who Can Read Your Feed**. The phone apps also have **New code**, after the code expires. The new code shares the same data.
+2. **Use the code.** The other person scans the QR code with the Headwind app for iPhone or Android (Settings → **Add a friend**), or with the Camera app of an iPhone. As an alternative, they use **Friends → Add a Friend** on their Headwind, and paste the code or select **Scan QR code**. The browser permits the camera only on an https address. If your friend has an older Headwind that shares more than one athlete, you must select which athlete to follow.
 
    The code contains your address. This is the address in **Settings → Address and login**, if it is https. If not, it is the address that your browser used. If that is an address on your home network, the page gives a warning, because the server of a friend in a different place cannot connect to it. Set the outside address first. A second Headwind on your own network can connect to the address of the machine, but not to `localhost`.
 3. **Sync.** The activities and segments of your friend come into your database. Segments that you both have show on shared leaderboards, and you can show their activities on the heatmap. Headwind does not send data from inside your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones), and does not send your private segments.
@@ -175,7 +175,7 @@ Each Headwind is for one person. Two people connect their Headwinds as friends, 
 2. Press **Make a token instead**.
 3. Send your friend the address and the feed token. They work until you revoke the token.
 
-A code from an older Headwind works in this one, and friends who are already linked stay linked. The iPhone app does not need an update to make a code or add a friend, because its Headwind does the exchange. But an older app does not show when a code expires.
+A code from an older Headwind works in this one, and friends who are already linked stay linked. To make a code in the iPhone app, you need version 0.3.0 (14) or later of the app. An older version can still add a friend, because its Headwind does the exchange.
 
 **Problems with a code:**
 

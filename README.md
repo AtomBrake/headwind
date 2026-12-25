@@ -34,7 +34,7 @@ Headwind is one self-hosted web app that replaces the four or five services that
 - Compare an activity with the other times that you did the same route.
 - Use segments, goals and a GPS heatmap of all the places where you were.
 - Save routes, with a predicted time. The prediction uses your recent pace and climbing, or typical figures for the sport, adjusted for your fitness.
-- Send a saved route to Garmin as a course, follow it in the iPhone and Watch app, or share it with a link.
+- Send a saved route to Garmin as a course, follow it in the phone apps or on the Apple Watch, or share it with a link.
 
 **Gear and maintenance**
 
@@ -47,8 +47,8 @@ Headwind is one self-hosted web app that replaces the four or five services that
 
 - Use a fast food diary with a barcode scanner, recent foods for each meal, saved meals and hydration.
 - See your weight trend, and set calorie goals that include your training.
-- Log food for any day on the web or in the iPhone app. The app also works without a connection.
-- See the calories and water of the day on the Home Screen and Lock Screen widgets of the iPhone, and your calories on the face of the Apple Watch.
+- Log food for any day on the web or in the phone apps. The apps also work without a connection.
+- See the calories and water of the day on a Home Screen widget of your phone. The iPhone also has Lock Screen widgets, and the Apple Watch shows your calories on its face.
 - Log food from a photo of the plate, if you set up an AI provider.
 
 **Coaching and automation**
@@ -57,6 +57,12 @@ Headwind is one self-hosted web app that replaces the four or five services that
 - Send sensors to Home Assistant through MQTT.
 - Get push notifications.
 - See one line on each page, and in the phone apps, that tells you what is new and what needs an answer.
+
+**Phone apps**
+
+- Record an activity with the screen off, follow a saved route with turn alerts, and send a live tracking link.
+- See your activities, food diary and totals, and correct an activity that looks wrong.
+- Use the iPhone and Apple Watch app, or the Android app, which is at an early stage. You build each app yourself. [The Android app](docs/FEATURES.md#the-android-app) lists what it does not have yet.
 
 **A social layer without a central server**
 
@@ -83,7 +89,7 @@ Headwind runs on a Raspberry Pi, a NAS, a spare PC or a VPS. Your data is in one
 This repository started in October 2026 as a fork of the original at version 0.5.3-beta. It is now a separate project with different aims:
 
 - all sports, not cycling first
-- an iPhone and Apple Watch app
+- an iPhone and Apple Watch app, and an Android app
 - more ways to import your history
 - many corrections.
 
@@ -99,6 +105,7 @@ Headwind is a real application, and its maintainer uses it each day. The first p
 - **There is one login, for one person.** The instance holds the activities of one person. It is not a multi-user system. A second person needs a second container, with a different port and data folder. See [A Headwind for a second person](docs/INSTALL.md#a-headwind-for-a-second-person). You can then link the two as friends. Do not give your login to a person if you do not trust that person with your data.
 - **Make a backup before you upgrade**, and before you import years of history.
 - **The iPhone and Apple Watch app is not on the App Store.** You must build it with Xcode (see [ios/README.md](ios/README.md)). We did not test it on all the devices that it supports.
+- **The Android app is at an early stage, and there is no APK to download.** You must build it (see [android/README.md](android/README.md)). We tested it only on an emulator, and not on a real phone. Do not depend on it for a recording that you cannot lose.
 - **The arm64 (Raspberry Pi) image is new**, and Docker Desktop on Windows has had only a small quantity of tests.
 - **Do not connect Headwind to the internet without HTTPS.** See [Putting it on the internet safely](docs/REMOTE-ACCESS.md).
 
@@ -151,7 +158,7 @@ For an impossible top speed or heart rate, the card tells you where it is and sh
 
 These corrections also go on the Changes card, and **Undo** restores the recorded data. They do not count as activities to check. To see them, use the **Fixed without asking** filter in the list, or the line on **Settings → Status and logs**.
 
-**In the phone apps**, the iPhone app has the same list and questions, and the changes of each activity with **Undo**. The iPhone and Android apps both ask about an activity, a climb or a sport that looks wrong, with the same answers.
+**The iPhone and Android apps** have the same list, questions and answers. They also show the changes of each activity, with **Undo**.
 
 <img src="docs/screenshots/ride-detail.jpg" alt="Ride detail" width="900">
 
@@ -175,7 +182,7 @@ This page shows speed or pace over time, monthly distance, a comparison of years
 <img src="docs/promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Training
-The **Training** page has a calendar with your planned workouts adjacent to your activities. Make workouts by hand, or write your goals in your own words and let the AI write a plan. Headwind shows which workouts you did, and suggests a change after a bad night or a missed workout. You decide if it changes anything. In the iPhone and Apple Watch apps, you can start a planned workout, and the app takes you through its steps.
+The **Training** page has a calendar with your planned workouts adjacent to your activities. Make workouts by hand, or write your goals in your own words and let the AI write a plan. Headwind shows which workouts you did, and suggests a change after a bad night or a missed workout. You decide if it changes anything. In the iPhone and Apple Watch apps, you can start a planned workout, and the app takes you through its steps. The Android app does not have this yet.
 
 It also shows your fitness, fatigue and form, your power curve, and your zones. The page of each activity shows its training load.
 
@@ -192,9 +199,9 @@ The food diary is fast to use:
 
 The diary also counts fibre, total sugar, saturated fat and salt. For saturated fat and salt it uses the daily limits of the UK, unless you set your own.
 
-If you set up an AI provider, you can take a photo of the plate, the packet or the menu. You can also write or say what you had, for example "a pint of Guinness and a bag of crisps". The AI estimates the calories, the macros, the alcohol units and the water. You examine each item before Headwind logs it, as one entry or as one entry per item. This works on the web and in the iPhone app.
+If you set up an AI provider, you can take a photo of the plate, the packet or the menu. You can also write or say what you had, for example "a pint of Guinness and a bag of crisps". The AI estimates the calories, the macros, the alcohol units and the water. You examine each item before Headwind logs it, as one entry or as one entry per item. This works on the web and in the phone apps.
 
-The iPhone app has the same diary, for any day. Your weigh-ins get a smoothed trend line and show your progress to your goal.
+The iPhone and Android apps have the same diary, for any day. Your weigh-ins get a smoothed trend line and show your progress to your goal.
 
 <img src="docs/screenshots/nutrition-day.jpg" alt="Nutrition diary" width="900">
 
@@ -241,7 +248,7 @@ To update, run `docker compose pull && docker compose up -d`.
 
 - [Install](docs/INSTALL.md): Windows, Mac, Raspberry Pi and Linux, the first start, image tags, a Headwind for a second person, and the setup wizard.
 - [Moving to Headwind](docs/MOVING.md): how to move from the original Headwind or the Windows app, and how to move an athlete to a different Headwind.
-- [Features](docs/FEATURES.md): each feature in detail, and the iPhone and Apple Watch app. [Every page and feature](docs/SCREENSHOTS.md) has screenshots of all 78 screens.
+- [Features](docs/FEATURES.md): each feature in detail, and the phone apps. [Every page and feature](docs/SCREENSHOTS.md) has screenshots of all 78 screens.
 - [Gear](docs/GEAR.md): bikes, shoes, parts and the service log.
 - [Configuration](docs/CONFIGURATION.md): environment variables, how to turn features off, and the contents of the data folder.
 - [Integrations](docs/INTEGRATIONS.md): Garmin Connect, Home Assistant and MQTT, AI coaching, friends and notifications.
@@ -250,6 +257,7 @@ To update, run `docker compose pull && docker compose up -d`.
 - [Privacy and security](docs/PRIVACY-AND-SECURITY.md): the data that leaves your machine, privacy zones, and security notes.
 - [Troubleshooting](docs/TROUBLESHOOTING.md).
 - [The iPhone and Apple Watch app](ios/README.md): how to build it and install it on your phone.
+- [The Android app](android/README.md): how to build it, and a comparison with the iPhone app.
 - [Development](docs/DEVELOPMENT.md): how to run Headwind from source, the tests, and the structure of the code.
 - [How to write for Headwind](docs/WRITING.md): the rules for the documentation and the changelog.
 - [CHANGELOG](CHANGELOG.md): the changes in each release.
@@ -274,7 +282,7 @@ Small requests are also welcome. The requests of users decide how Headwind grows
 - how you run Headwind: Docker on Linux, Docker Desktop on Windows or a Mac, a Raspberry Pi, or from source
 - what you did, and the result that you expected.
 
-To get the logs, use **Download diagnostics** on **Settings → Status and logs**. Read the file before you attach it, because it can contain the names and places of activities. For a problem in the iPhone or Watch app, also attach the file from **Settings → Export logs** in the app.
+To get the logs, use **Download diagnostics** on **Settings → Status and logs**. Read the file before you attach it, because it can contain the names and places of activities. For a problem in one of the apps, also attach the file from **Settings → Export logs** in the app.
 
 ---
 

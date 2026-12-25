@@ -30,7 +30,10 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | A meal from photos or a description, estimated by the AI and checked before it is logged | ✓ | ✓ |
 | Notices: what waits and the news, with a count on the Today tab, Not now and Dismiss, and a newer Headwind in Settings | ✓ | ✓ |
 | Weight trend | ✓ | ✓ |
+| What the last weigh-in means, on the weight trend | ✓ | |
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
+| Readiness and the vitals in the night, on Overview | ✓ | |
+| Training: the form, suggestions and planned workouts, and a workout step by step in a recording | ✓ | |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | ✓ |
 | Follow a route: the next turn, the distance to go, the finish time, and alerts for a turn and off the route | ✓ | ✓ |
@@ -42,6 +45,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Friends: make a code (QR code or text, when it runs out, a new one), add a friend from a code | ✓ | ✓ |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
+| Light, dark or automatic in Settings | ✓ | |
 | Move to the new address of the server | ✓ | ✓ |
 | Export logs in Settings: what the app did and why something failed, as a text file | ✓ | ✓ |
 | Watch (Apple Watch, Wear OS) | ✓ | |
