@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Headwind</string>
+    <string name="tile_record">Start recording</string>
     <string name="widget_food">Calories and water</string>
     <string name="widget_food_about">Your food and drink today, compared with your goals.</string>
     <string name="widget_week">Totals of the week</string>

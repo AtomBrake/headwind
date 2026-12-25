@@ -78,6 +78,11 @@ class RideRecorder(
     private val postLive: (suspend (LiveUpdate) -> Unit)? = null,
     /** Start, pause, resume and end, for the notification and its service. */
     private val onChange: (RideRecorder) -> Unit = {},
+    /** Each point that the recording kept, for the route that it follows. */
+    private val onFix: (RidePoint) -> Unit = {},
+    private val onStarted: (UUID, Sport) -> Unit = { _, _ -> },
+    /** After the last reading is on its way. */
+    private val onEnded: (UUID) -> Unit = {},
 ) {
     enum class State { Idle, Recording, Paused }
 
@@ -115,6 +120,14 @@ class RideRecorder(
     private var onScreen = false
     private var lastLive = 0L
     private var ticking: Job? = null
+
+    /** How often the position goes to the server: more often with a live link, whose page then has one at once. */
+    var liveEveryMs = LIVE_MS
+        set(value) {
+            val sooner = value < field
+            field = value
+            if (sooner && isRecording) sendLive(force = true)
+        }
 
     // For the log
     private var leftOut = 0
@@ -190,6 +203,7 @@ class RideRecorder(
                 }
             }
         }
+        onStarted(id, sport)
         onChange(this)
         sendLive(force = true)
     }
@@ -271,7 +285,10 @@ class RideRecorder(
         if (onScreen && sport.usesGps) feed?.start(background = false) else feed?.stop()
         onChange(this)
         sendLive(force = true)                              // idle, with the id of the recording
+        val ended = recordingId
         recordingId = null
+        liveEveryMs = LIVE_MS
+        ended?.let(onEnded)
     }
 
     /** It stays offered, with its journal, unless [keep] works. */
@@ -311,12 +328,13 @@ class RideRecorder(
         if (tracker.add(point)) {
             journal.append(point)
             fixes++
+            onFix(point)
         } else leftOut++
         sendLive()
     }
 
     private fun sendLive(force: Boolean = false) {
-        if (!force && now() - lastLive < LIVE_MS) return
+        if (!force && now() - lastLive < liveEveryMs) return
         lastLive = now()
         post(LiveUpdate(
             isRecording, recordingId, sport, tracker.distance, elapsedS, if (state == State.Recording) tracker.currentSpeed else 0.0,

@@ -8,13 +8,18 @@ import android.os.BatteryManager
 import io.github.atombrake.headwind.core.ApiClient
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.AppLog
+import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.FoodDiary
 import io.github.atombrake.headwind.core.KeystorePairingStore
 import io.github.atombrake.headwind.core.LivePostLog
+import io.github.atombrake.headwind.core.LiveShareController
 import io.github.atombrake.headwind.core.RecordChoices
+import io.github.atombrake.headwind.core.RecordingStarter
 import io.github.atombrake.headwind.core.RideJournal
 import io.github.atombrake.headwind.core.RideRecorder
 import io.github.atombrake.headwind.core.RideStore
+import io.github.atombrake.headwind.core.RouteGuide
+import io.github.atombrake.headwind.core.RouteStore
 import io.github.atombrake.headwind.core.Session
 import io.github.atombrake.headwind.core.WidgetFigures
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.atombrake.headwind.ui.PhoneGps
 import io.github.atombrake.headwind.ui.RecordService
+import io.github.atombrake.headwind.ui.RouteAlerts
+import io.github.atombrake.headwind.ui.StartRecordingActivity
 import io.github.atombrake.headwind.ui.UploadWork
 import io.github.atombrake.headwind.ui.WidgetWork
 import kotlinx.coroutines.launch
@@ -38,6 +45,14 @@ class HeadwindApplication : Application() {
         private set
     lateinit var recorder: RideRecorder
         private set
+    lateinit var routes: RouteStore
+        private set
+    lateinit var guide: RouteGuide
+        private set
+    lateinit var live: LiveShareController
+        private set
+    lateinit var starter: RecordingStarter
+        private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** A recording or a photo that the paired server doesn't have yet. */
@@ -45,6 +60,9 @@ class HeadwindApplication : Application() {
 
     /** Uploads what waits. If it can't now, Android does it when there is a connection. It belongs to the app, thus it continues on another page. */
     fun upload() = uploadWith { rides.uploadPending() }
+
+    /** Continues when its screen closes. */
+    fun run(work: suspend () -> Unit) { scope.launch { work() } }
 
     fun uploadWith(work: suspend () -> Unit) {
         scope.launch {
@@ -65,6 +83,10 @@ class HeadwindApplication : Application() {
             filesDir.resolve("recordings"), session, serverForNew = { session.pairing?.server ?: session.lastServer },
             onWaiting = { UploadWork.wait(this) }, onUploaded = { scope.launch { widgets.refresh(listOf(WidgetFigures.week)); WidgetWork.redraw(this@HeadwindApplication) } },
         )
+        routes = RouteStore(filesDir.resolve("routes"), getSharedPreferences("routes", Context.MODE_PRIVATE))
+        guide = RouteGuide(routes, onAlarm = { event, route, offBy -> RouteAlerts.alarm(this, event, route, session.units, offBy) }, onTurn = { RouteAlerts.turn(this, it, session.units) })
+        live = LiveShareController(getSharedPreferences("live", Context.MODE_PRIVATE), scope, { session.pairing },
+            followedRoute = { (if (recorder.isRecording) guide.route else routes.chosen)?.id })
         val readings = LivePostLog()
         val gps = PhoneGps(this) { recorder.received(it) }
         recorder = RideRecorder(
@@ -82,7 +104,19 @@ class HeadwindApplication : Application() {
                 }
             },
             onChange = { RecordService.follow(this, it) },
+            onFix = { guide.fix(it) },
+            onStarted = { id, sport ->
+                guide.begin(id, sport)
+                StartRecordingActivity.offer(this, sport)
+            },
+            onEnded = { id ->
+                guide.end(id)
+                live.recordingEnded(id)
+                RouteAlerts.clear(this)
+            },
         )
+        starter = RecordingStarter(recorder, rides, session, { PhoneGps.hasPermission(this) }, ::upload,
+            shareLive = { if (live.wanted && session.isOn(Feature.Live)) run { live.start(recorder) } })
         // What was logged without a connection goes when there is one again
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { scope.launch { diary.connected(); rides.uploadPending() } }

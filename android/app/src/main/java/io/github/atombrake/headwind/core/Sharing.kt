@@ -51,8 +51,8 @@ data class SharedLink(
 data class SharedLinkMade(val link: SharedLink, val links: List<SharedLink> = emptyList())
 
 object ShareWords {
-    /** Where an activity's links are in the phone API; its GPX file is under it. */
-    fun path(activityId: String) = "shares/activity/$activityId"
+    /** Where the links of an activity or a route are in the phone API; its GPX file is under it. */
+    fun path(kind: String, id: String) = "shares/$kind/$id"
 
     /** POST's body. No days: the link works until it's switched off. */
     fun request(name: String, days: Int?): JsonObject = buildJsonObject {

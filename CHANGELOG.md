@@ -144,7 +144,7 @@
   - **Gear** lists the activities with one bike, pair of shoes or other kit, also retired items, or those without gear. It is only for your own activities, while Gear is on.
   - **Done with** lists those that you did with any person, with one friend, or with no person. It shows after you did something together. It also works on the list of a friend, where you are one of the options.
   - The two work together with the sport filter and the search. They need this version of Headwind on the server.
-- **Share a route or an activity from the phone.** The iPhone app has **Share** on each activity of yours with a GPS track, and on each saved route in **Follow a route**. The Android app has it on activities.
+- **Share a route or an activity from the phone.** The iPhone app has **Share** on each activity of yours with a GPS track, and on each saved route in **Follow a route**. The Android app has it on activities and routes too.
   - It is the same as Share on the web. It makes a link that any person can open, with a name and an end date and without your [privacy zones](docs/PRIVACY-AND-SECURITY.md#privacy-zones). It can also send the GPX file. Each one goes through the share sheet of the phone.
   - Before you make a link, the screen tells you who can open it and what they will see. The app makes no link until you tap **Make a link**. The screen lists the links that work now, from the phone or the web, each with **Send** and **Switch off**.
   - Without an outside address, it tells you what is necessary and takes you to the setting. The file does not need one.
@@ -164,6 +164,12 @@
   - The app uploads each recording to your Headwind. Without a connection, the recording waits on the phone. **Recordings** (the list icon) shows them all. You can change the bike or gear, add photos, share the GPX file or delete a recording there.
   - During a recording with GPS, your Headwind gets your position each 15 seconds, for Home Assistant.
   - The app asks for your location and for notifications when you start your first recording.
+- **Follow a route in the Android app.** Before you start a recording with GPS, select one of the routes saved on your server. The map shows the route, and the screen shows the next turn, the distance to go and the estimated finish time.
+  - You get an alert before each turn, when you leave the route and when you are back on it. The phone vibrates if the app is open, and sends a notification if not. **Settings → Following a route** has the switches and the distance.
+  - The app keeps the routes that you select on the phone, thus you can follow them again without a signal.
+  - Each route in the list has **Share**, for a link or the GPX file.
+- **The live tracking link in the Android app.** **Share live location** on the **Record** tab makes a link that shows where you are, in any browser. You can send it, copy it or stop it. It stops one hour after you finish. **Settings → Live tracking link** can start one with each recording, and has the contacts who get the link or a safety alert by email.
+- **Start a recording from outside the Android app.** Press the icon of the app for some seconds and select a sport, or add the **Start recording** tile to Quick Settings. A recording that runs always continues.
 - **The Android app moves to the new address of your Headwind.** If your server has a different outside address, the app asks if you want to move. It keeps its pairing, and the food diary changes that it did not send yet. The iPhone app already does this.
 - **Home Screen widgets for Android.** One shows your calories and water today, and one shows the totals of the week by sport. If the app cannot connect to your Headwind, they show the last figures with their time.
 - **Photos and videos on the map in the Android app.** Each photo or video with a location shows as a small round picture on the map of its activity, or as ▶ for a video. Tap it to open it. On your own activity, **Place on the map** in an open photo lets you tap the map where you took it. You can also move it or remove it from the map. The iPhone app already does this.

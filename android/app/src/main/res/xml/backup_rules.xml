@@ -3,5 +3,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="pairing.xml" />
     <exclude domain="sharedpref" path="session.xml" />
+    <exclude domain="sharedpref" path="live.xml" />
     <exclude domain="file" path="recordings" />
+    <exclude domain="file" path="routes" />
 </full-backup-content>
