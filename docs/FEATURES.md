@@ -57,7 +57,7 @@ While you make a segment, the charts of the activity show only the part between 
 These rules apply to an effort:
 
 - A steep climb counts at any speed, also if you push the bike, if you continue to climb.
-- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort, on the web and in the iPhone app.
+- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort, on the web and in the phone apps.
 - A stop at the start before you go, or at the end after you finish, is not in the time.
 - An effort must follow the line of the segment. A different path between the same start and finish does not count. Examples are a road around a steep path, or the second of two trails down a hill.
 - Each lap counts. If an activity does a segment more than one time, there is one effort for each lap. The activity and the leaderboard show them as lap 1, lap 2, ...
@@ -217,7 +217,7 @@ You get a notification:
 - When a friend invites you to the challenge of a different person.
 - When a person whom a friend invited asks to join your challenge.
 
-Home Assistant gets one entity for each goal, and three for each current challenge (your place, your total, the leader). The Today screen of the iPhone app has a card for each.
+Home Assistant gets one entity for each goal, and three for each current challenge (your place, your total, the leader). The Today screen of the phone apps has a card for each.
 
 ### Gear: bikes, shoes, parts and service
 You can add your bikes, shoes and other kit, with photos. Give each type of activity a default: road, mountain bike, gravel, e-bike, indoor, commutes, runs. Then each new activity goes to the correct gear.
@@ -386,14 +386,14 @@ Headwind makes these files from the activity as it is now, with its sport, name,
 **Settings → Backup and export → Export all activities** makes the same zip file for all activities. It runs in the background, as a backup does. Use it for a different app, or to keep, because a backup goes back only into Headwind. Its checkboxes add the original file and the photos of each activity. These are in the folders `originals` and `photos`, have the name of the activity, and are in the CSV file.
 
 ### Original files
-Headwind keeps the FIT, GPX or TCX file of each activity as it arrived, from an upload, the import folder, the iPhone app, Garmin or a Strava export. **Download original** in the **⋯** menu of the activity gives you this file. It tells you what changed here after that (the name, sport, start time or length).
+Headwind keeps the FIT, GPX or TCX file of each activity as it arrived, from an upload, the import folder, a phone app, Garmin or a Strava export. **Download original** in the **⋯** menu of the activity gives you this file. It tells you what changed here after that (the name, sport, start time or length).
 
 An activity from before Headwind kept files can still have its file. Headwind gets it from Garmin while Garmin is connected, or from the Strava export that it kept.
 
 In **Settings → Backup and export → Original files**, you can stop this function, see how much space the files use, and delete them. They use approximately 60 KB for each activity.
 
 ### Phone and watch recording
-The iPhone and Apple Watch app records each sport and uploads it (refer to [The iPhone and Apple Watch app](#the-iphone-and-apple-watch-app)).
+The iPhone, Apple Watch and Android apps record an activity and upload it (refer to [The iPhone and Apple Watch app](#the-iphone-and-apple-watch-app) and [The Android app](#the-android-app)).
 
 ### Auto-import folder
 Set `HEADWIND_IMPORT_DIR` to a folder. Headwind then imports each `.fit`, `.gpx` or `.tcx` file (also gzipped), or a zip of them, that appears in this folder or in a folder in it. This works as an upload does.
@@ -459,7 +459,7 @@ You can select or clear any climb. If you answer that it was not an uplift day, 
 This card shows the other times that you did the route of this activity: the same start, finish, roads and direction, and the same type of activity. It ranks them by moving time, compares the activity with the last 20, and shows them on a chart. The AI coach gets the same comparison.
 
 ### Zwift rides and runs
-Headwind finds the Zwift world of a ride or run, and shows the activity on the map of that world, without a satellite map around it. This applies on the page of the activity, in the iPhone app, and when you compare recordings.
+Headwind finds the Zwift world of a ride or run, and shows the activity on the map of that world, without a satellite map around it. This applies on the page of the activity, in the phone apps, and when you compare recordings.
 
 - **More filters → Zwift world** on the Activities page and the dashboard lists the activities in a world. It has only the worlds where you did an activity.
 - A ride or run that starts in one of the fictional worlds of Zwift (Watopia, Makuri Islands, France, Crit City) counts as a Zwift activity, whatever its file called it.
@@ -534,7 +534,7 @@ A goal is for distance, climbing, time or number of activities, for each week, m
 - **Home Assistant.** The weekly activity sensor of Home Assistant also counts your weekly goal for the number of activities.
 - **Pace.** With calendar weeks and months, Headwind compares a goal with an even pace. With the past 7 and 28 days, a goal shows what you did in those days (refer to **This week and this month** below).
 - **Notification.** When you reach a goal, you get a notification one time for each week, month or year. With the past 7 or 28 days, you get it when the goal changes from not reached to reached.
-- Each goal is an entity in Home Assistant, and a bar on the Today screen of the iPhone app.
+- Each goal is an entity in Home Assistant, and a bar on the Today screen of the phone apps.
 
 ### This week and this month
 In **Settings → Display**, select how Headwind counts them:
@@ -771,16 +771,18 @@ With Garmin connected, **Send to Garmin** on the page of a route makes a course 
 - Headwind removes your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones) from the line.
 - A link works until you switch it off, or for the time that you select. **Settings → Privacy and sharing → Shared links** lists all links.
 - On a phone, **Share GPX file** sends the file through the share sheet.
-- The iPhone and Android apps also have **Share** on an activity. The iPhone app also has it on each route in **Follow a route**. The links are the same.
+- The iPhone and Android apps also have **Share** on an activity, and on each route in **Follow a route**. The links are the same.
 - Links need an https **Outside address**.
 - A route that was drawn as waypoints has no heights, thus its link shows none.
 
 For more data, refer to [Privacy and security](PRIVACY-AND-SECURITY.md#shared-links).
 
 ### Follow a route
-In the iPhone and Apple Watch app, you can use **Follow a route** while you record (refer to [The iPhone and Apple Watch app](#the-iphone-and-apple-watch-app)).
+In the iPhone, Apple Watch and Android apps, you can use **Follow a route** while you record (refer to [The iPhone and Apple Watch app](#the-iphone-and-apple-watch-app) and [The Android app](#the-android-app)).
 
-## A live tracking link (iPhone app)
+## A live tracking link
+The iPhone and Android apps can make this link, and also the Apple Watch.
+
 Set **Share live location** to on on the Record screen, or make it the default in Settings. The phone makes a link when you start, or when you set the switch to on during a recording. It then opens the share sheet, and you can send the link with Messages, WhatsApp or mail.
 
 The link opens in any browser without an account. It shows your location, your track until now, distance, time, speed or pace, and the battery of the phone. It shows nothing less than 300 m from your start, or in your [privacy zones](PRIVACY-AND-SECURITY.md#privacy-zones).
@@ -864,7 +866,7 @@ Each other sport also has its own sensors for totals.
 - An optional **screenshot import**, for example from a different food app, with your own key.
 - You can install Headwind as a PWA on a phone.
 
-**AI estimate of what you ate or drank.** This is optional, and uses your own key. It is on the web and in the iPhone app (**Photo or description**).
+**AI estimate of what you ate or drank.** This is optional, and uses your own key. It is on the web and in the phone apps (**Photo or description**).
 
 - It can use a maximum of 4 photos together (the plate, the packet or label, the menu, the receipt). It can use a description that you type in **Describe** ("a pint of Guinness and a bag of salt and vinegar crisps"). It can also use the two together.
 - Drinks come with their volume. Alcohol comes with its strength and UK units, which count for the units of the week. Water, tea, coffee and soft drinks can count for the water of the day.
@@ -896,14 +898,14 @@ Each other sport also has its own sensors for totals.
 ## Social (peer-to-peer)
 
 ### Link with a friend
-To add the Headwind of a friend, use the code that they made for you. Paste it on the Friends page, or scan their QR code there or with the iPhone app. Their activities (rides, runs, walks, any sport), segments and shared foods sync directly into your database. There is no central server. Headwind works on a LAN, through a VPN or on the public internet (use HTTPS).
+To add the Headwind of a friend, use the code that they made for you. Paste it on the Friends page, or scan their QR code there or with a phone app. Their activities (rides, runs, walks, any sport), segments and shared foods sync directly into your database. There is no central server. Headwind works on a LAN, through a VPN or on the public internet (use HTTPS).
 
-**One code for each friend.** You make the code on the Friends page or in the iPhone app. For each code, you select:
+**One code for each friend.** You make the code on the Friends page or in a phone app. For each code, you select:
 
 - What it shares: your activities, segments and foods. If you select them, it also shares photos, and when you are out now.
 - The date range: all, past 6 months, past month, from today, or your own dates.
 
-Thus you can stop one person and not change the others. A code works one time, for 15 minutes, thus a screenshot of it has no use after that. The Friends page and the iPhone app show when it runs out, and make a new one. If a Headwind is too old for one-time codes, you can give it your address and a token.
+Thus you can stop one person and not change the others. A code works one time, for 15 minutes, thus a screenshot of it has no use after that. The Friends page and the phone apps show when it runs out, and make a new one. If a Headwind is too old for one-time codes, you can give it your address and a token.
 
 ### See the activities of your friends
 You can see the activities of a friend, but you cannot change them on your Headwind. The athlete buttons on the dashboard and the Activities page show the activities of one friend. **Friends** shows those of all friends together, with the newest first and the avatar of each person. The heatmap shows your activities, those of one friend, or those of all persons together. In the iPhone app, the **Whose** menu on the Activities tab does the same.
@@ -914,7 +916,7 @@ You can see the activities of a friend, but you cannot change them on your Headw
   - Headwind never shares a photo that was taken in a [privacy zone](PRIVACY-AND-SECURITY.md#privacy-zones), and never shares videos.
   - The pictures stay on your Headwind, and your friend's Headwind gets them only when they look at them. Thus, if you delete a photo or stop sharing it, they cannot see it. While your Headwind is off, the tile shows **Not available now**.
   - The iPhone and Android apps also show them, but you cannot change them.
-- **Out now.** If you select this for the code of a friend, their Friends page shows when you are out with a live tracking link, with the link to follow you (refer to [A live tracking link](#a-live-tracking-link-iphone-app)).
+- **Out now.** If you select this for the code of a friend, their Friends page shows when you are out with a live tracking link, with the link to follow you (refer to [A live tracking link](#a-live-tracking-link)).
 
 ### Done together
 If an activity was the same ride, run, walk, hike or paddle as that of a friend, it shows this below its title: "With Sam". This has a link to their activity, and their face is adjacent to the title. If only a part was together, it shows, for example, "together for 1 h 10 of 2 h 05".
@@ -950,7 +952,7 @@ Each Headwind calculates the standings from the activities that it can see. The 
 - The person who started a challenge can change it. Friends get the change in some seconds, or with their next timed sync.
 - **Also in it** shows the persons in a friend's challenge who are not linked with you. **Ask to link** sends one of them a request through the friend who started it. They answer on their Challenges page or Friends page.
 - You get a notification when a friend gets ahead of you.
-- Each current challenge is in Home Assistant and on the Today screen of the iPhone app.
+- Each current challenge is in Home Assistant and on the Today screen of the phone apps.
 
 ### Sync with friends
 **Instant sync.** Your Headwind tells the Headwind of a friend to sync with you immediately in these conditions:
@@ -1079,7 +1081,7 @@ A token works until you revoke it. The same page shows when each token was last 
   - Timed sessions (indoor rides, treadmill runs, strength, HIIT, yoga).
 - **Sensors.** The phone reads Bluetooth heart rate straps, power meters, speed and cadence sensors, and smart trainers. The Watch uses the sensors that are paired in its own settings.
 - **After the recording**, it goes through the usual import (best times, segments, weather). During the recording, the phone shares its location with Home Assistant.
-- **A live tracking link** to send when you start. You can stop it from the phone, the Watch or **Settings → Privacy and sharing** (refer to [A live tracking link](#a-live-tracking-link-iphone-app)).
+- **A live tracking link** to send when you start. You can stop it from the phone, the Watch or **Settings → Privacy and sharing** (refer to [A live tracking link](#a-live-tracking-link)).
 - **On the Lock Screen and in the Dynamic Island**, a recording on the iPhone shows its time, distance, speed or pace and heart rate. It also shows if you share its live link.
 - **Start from the Action button, Siri or Shortcuts.** **Start Recording** opens the app on the iPhone and starts the sport that you select (**Settings → Action Button → Shortcut**, or "Start a run in Headwind"). It never replaces a current recording. You stop the recording in the app.
 - **A map on the Watch.** While you record with GPS, a third page after the figures shows your track and your location, in the direction in which you move. The distance and the time (or the pace, on foot) are above it. The Digital Crown zooms the map.
@@ -1141,3 +1143,36 @@ Make a share code as a QR code. The app shows when it runs out, and then makes a
 
 ### Export logs
 **Export logs** in Settings makes a text file of what the app did and why something failed. Send it to a person who helps you with a problem. It also has the log of the Watch, after you send that log from the start screen of the Watch app. The file has no tokens, links, friend codes, locations, health figures or server address.
+
+## The Android app
+
+This is a native app in [`android/`](../android/README.md), for Android 9 or later. It uses the same phone API as the iPhone app, and pairs in the same way (refer to [Requirements and pairing](#requirements-and-pairing)).
+
+**The app is at an early stage.** There is no APK to download, thus you must build it. [android/README.md](../android/README.md) has the steps. We tested it only on an emulator, and not on a real phone.
+
+### What it does
+These functions are the same as in the iPhone app, unless this list tells you a difference:
+
+- **Record** rides, runs, walks and hikes with GPS, and timed sessions (indoor rides, treadmill runs, strength, HIIT, yoga).
+  - It continues with the screen off. A notification shows the time and distance, with **Pause** and **Resume**.
+  - If the phone stops the app during a recording, the app offers to save the recorded part when you next open it.
+  - Without a connection, the recording waits on the phone. The app uploads it later.
+- **Follow a saved route**, with the next turn, the distance that is left, the finish time and the alerts. The phone vibrates if the app is open, and sends a notification if not.
+- **A live tracking link**, with the contacts who get it or a safety alert by email.
+- **Start from outside the app.** Hold the icon of the app and select a sport, or add the **Start recording** tile to Quick Settings.
+- **Activities, segments, Today, Overview, the weight trend and the notices.**
+- **The food diary**, also without a connection, and meals from photos or a description.
+- **Check, crop and share activities.**
+- **Friends:** make a code, or add a friend from their code.
+- **Widgets** for the Home Screen: the calories and water of today, and the totals of the week by sport.
+- **Export logs** in Settings.
+
+### What it does not have yet
+- Bluetooth sensors.
+- Health data from other apps (Health Connect).
+- The **Training** tab and planned workouts.
+- Readiness and the vitals in the night on Overview, and the verdict on your last weigh-in.
+- A **Light** or **Dark** selection in its Settings.
+- A Wear OS app for a watch.
+
+The table in [android/README.md](../android/README.md#compared-with-the-iphone-app) compares the two apps.

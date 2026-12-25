@@ -98,7 +98,7 @@ Notes:
   4. Import the zip at `http://<server-ip>:5001`.
   5. Undo the two changes, and run `docker compose up -d` again.
 - **Cloudflare Access** (the sign-in page of Zero Trust) can add a second login in front of Headwind. But the phone app and the friend sync cannot go through it. If you turn it on, they stop working.
-- **To pair the phone app**, set **Settings → Address and login** to the `https://` address, because the QR code contains it. If the address changes later, the iPhone app offers to move to the new address the next time that it opens.
+- **To pair the phone app**, set **Settings → Address and login** to the `https://` address, because the QR code contains it. If the address changes later, the iPhone and Android apps offer to move to the new address the next time that you open them.
 
 ## Other reverse proxies
 

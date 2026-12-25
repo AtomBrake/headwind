@@ -431,7 +431,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **A try on a real phone:** the code scanner (a friend code, a pairing code and the barcode of a product), a meal from the camera, the camera that opens a pairing link, a photo from the camera, and the Keystore after a restart. Also a recording: one hour outdoors with the screen off (the track, the climb and the battery), one with an indoor sport, and one with no signal that uploads later. Also a route with its turn alerts while the phone is in a pocket, a live link that a different phone opens, the shortcuts, and the Quick Settings tile (also from the lock screen). All the screens were tried on an emulator, and `app/src/androidTest` has their UI tests.
   - [ ] **The list and the page of an activity adjacent to each other** on a tablet or an unfolded phone, as with `NavigationSplitView` on the iPhone (`ui/ActivitiesScreen.kt`).
   - [ ] **Keep it at parity.** Each iPhone or Watch function gets its Android or Wear OS equivalent in the same change, or a TODO entry. Each **iPhone and Watch** entry here also tells you what Android needs. Keep the table in `android/README.md` up to date.
-  - [ ] When it is released, add it to the README.
+  - [ ] When it is released, update the README and `docs/FEATURES.md`. They tell the reader that there is no APK, and that nobody tried it on a real phone. Keep the list **What it does not have yet** in `docs/FEATURES.md` up to date.
 
 ## Someday
 
