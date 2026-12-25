@@ -451,6 +451,7 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
         'startLat':           latlng[0][0] if latlng else None,
         'startLng':           latlng[0][1] if latlng else None,
         'streams':            json.dumps(streams),
+        'laps':               gpx_laps(text, file_start),
         **_guessed(not (gpx.tracks and gpx.tracks[0].type), None, streams),      # no <type>: a ride, as it always was, unless it moved like a run
     }
 
@@ -651,6 +652,41 @@ def fit_laps(lap_msgs, length_msgs, session, start):
         out['pool_m'] = pool_m
         out['pool_unit'] = 'yd' if session.get('pool_length_unit') == 'statute' else 'm'
     return json.dumps(out)
+
+
+def _laps_json(laps):
+    """Laps read from a TCX or GPX file ({key: number or None}, as fit_laps' own), as JSON for Activity.laps. None for fewer than two, and for
+    laps with no start or no time, which say nothing."""
+    laps = [{k: v for k, v in lap.items() if v is not None} for lap in laps if lap.get('t') is not None and lap.get('secs')]
+    return json.dumps({'laps': sorted(laps, key=lambda l: l['t'])}) if len(laps) > 1 else None
+
+
+def gpx_laps(text, start):
+    """The laps in a GPX file's <extensions>, where some apps write them in Cluetrust's gpxdata format: <gpxdata:lap> with a startTime, an
+    elapsedTime in seconds and a distance in metres. JSON for Activity.laps, or None. start: the activity's, as the file says it."""
+    if ':lap>' not in text and ':lap ' not in text:
+        return None
+    import xml.etree.ElementTree as ET
+    from datetime import timezone
+    try:
+        root = ET.fromstring(text.encode() if isinstance(text, str) else text)
+    except ET.ParseError:
+        return None
+    start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+    laps = []
+    for el in root.iter():
+        if _tag(el) != 'lap':
+            continue
+        f = {_tag(c): c for c in el}
+        at = _tcx_time(f['startTime'].text) if 'startTime' in f else None
+        if at is None:
+            continue
+        at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+        secs = _num(f['elapsedTime']) if 'elapsedTime' in f else None
+        dist = _num(f['distance']) if 'distance' in f else None
+        laps.append({'t': max(0, int(round((at - start).total_seconds()))), 'secs': _num_or_none(secs), 'dist': _num_or_none(dist),
+                     'mps': round(dist / secs, 3) if dist and secs else None})
+    return _laps_json(laps)
 
 
 def crop_laps(laps_json, off, seconds):
@@ -1071,6 +1107,26 @@ def crop(act, start, seconds, strava_m=None):
     return new
 
 
+def _tcx_laps(rows, points, start):
+    """JSON for Activity.laps from a TCX file's laps: the device's own figures for each, and the average power and any missing heart rate from
+    the lap's trackpoints."""
+    out = []
+    for r in rows:
+        inside = points[r['first']:r['last']]
+        mean = lambda key: (lambda v: sum(v) / len(v) if v else None)([p[key] for p in inside if p.get(key) is not None])
+        at = r['at'] or (inside[0]['time'] if inside else None)
+        secs, dist = r.get('secs'), r.get('dist')
+        try:
+            t = max(0, int(round((at - start).total_seconds()))) if at else None
+        except TypeError:                               # one time with a zone and one without: no telling how far apart they are
+            t = None
+        out.append({'t': t, 'secs': _num_or_none(secs), 'dist': _num_or_none(dist),
+                    'mps': round(dist / secs, 3) if dist and secs else None, 'hr': _num_or_none(r.get('hr') or mean('heartrate'), 0),
+                    'maxHr': _num_or_none(r.get('maxHr'), 0), 'cad': _num_or_none(r.get('cad') or mean('cadence'), 0),
+                    'watts': _num_or_none(mean('watts'), 0)})
+    return _laps_json(out)
+
+
 def parse_tcx(data: bytes):
     """Garmin Training Center XML (.tcx): older Garmins (the Edge 705), TrainerRoad and Strava's own exports. Laps hold the device's totals
     (timer time, distance, calories, maxima); trackpoints hold time, position, altitude, distance, heart rate, cadence, and speed / power / run
@@ -1089,10 +1145,18 @@ def parse_tcx(data: bytes):
     laps = [el for el in activity if _tag(el) == 'Lap']
     lap_time = lap_dist = calories = 0.0
     dev_max = {'maxSpeed': None, 'maxHeartrate': None}
-    points = []
+    points, lap_rows = [], []
     for lap in laps:
+        row = {'at': _tcx_time(lap.get('StartTime')), 'first': len(points)}
+        lap_rows.append(row)
         for el in lap:
             name = _tag(el)
+            if name in ('TotalTimeSeconds', 'DistanceMeters'):
+                row['secs' if name == 'TotalTimeSeconds' else 'dist'] = _num(el)
+            elif name in ('AverageHeartRateBpm', 'MaximumHeartRateBpm'):
+                row['hr' if name.startswith('Average') else 'maxHr'] = _num(next((c for c in el if _tag(c) == 'Value'), None))
+            elif name == 'Cadence':
+                row['cad'] = _num(el)
             if name == 'TotalTimeSeconds':
                 lap_time += _num(el) or 0
             elif name == 'DistanceMeters':
@@ -1135,6 +1199,7 @@ def parse_tcx(data: bytes):
                             p['cadence'] = _num(c)
             if p.get('time'):
                 points.append(p)
+        row['last'] = len(points)
 
     if not points:
         return None
@@ -1185,6 +1250,7 @@ def parse_tcx(data: bytes):
         'startLat':           latlng[0][0] if latlng else None,
         'startLng':           latlng[0][1] if latlng else None,
         'streams':            json.dumps(streams),
+        'laps':               _tcx_laps(lap_rows, points, start),
         **_guessed(file_sport in (None, '', 'Biking'), file_sport or None, streams),     # Strava writes Biking whatever the sport
         **_fixes(streams, sport_type, file_distance, distance, lap_time, moving_time, extremes, device_top, fault),
     }

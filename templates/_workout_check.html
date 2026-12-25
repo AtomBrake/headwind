@@ -1,0 +1,8 @@
+{# How well an activity kept to its planned workout (services/training_plan.compliance). Needs `checked`. #}
+<div class="table-wrap mt-3">
+  <table class="table table-compact">
+    <thead><tr><th>Step</th><th>Target</th><th class="num">Average</th><th class="num">In the target</th></tr></thead>
+    <tbody>{% for s in checked %}<tr><td>{{ s.label }}</td><td>{{ s.text }}</td><td class="num">{{ s.average or '—' }}</td><td class="num">{{ s.pct }}%</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+<p class="hint m-0 mt-2">Headwind measures the steps from the start of the recording. If you started the workout later, the figures are too low.</p>

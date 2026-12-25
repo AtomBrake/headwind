@@ -41,7 +41,8 @@ def index():
     start = tz.today() - timedelta(days=days - 1)
     date_index = {r['date']: r for r in rows}
 
-    labels, rhr, battery, sleep, steps, stress, has_ride = [], [], [], [], [], [], []
+    labels, rhr, battery, sleep, steps, stress, has_ride, ready = [], [], [], [], [], [], [], []
+    vitals = {}                                                    # key: its name and unit, with a value, the usual range and 'unusual' for each day
     stages = {'deep': [], 'rem': [], 'light': [], 'awake': []}     # a night without stages is drawn as one bar of its hours
     for i in range(days):
         d = (start + timedelta(days=i)).isoformat()
@@ -49,6 +50,11 @@ def index():
         labels.append(d)
         rhr.append(r['restingHR'] if r else None)
         battery.append(r['bodyBattery'] if r else None)
+        ready.append(r['readiness'] if r else None)
+        for v in r['vitals'] if r else []:
+            series = vitals.setdefault(v['key'], {'key': v['key'], 'label': v['label'], 'unit': v['unit'], **{k: [None] * days for k in ('value', 'low', 'high', 'unusual')}})
+            for k in ('value', 'low', 'high', 'unusual'):
+                series[k][i] = v[k]
         sleep.append(r['sleepHours'] if r else None)
         staged = bool(r and r['sleepDeep'] is not None)
         for k, col in (('deep', 'sleepDeep'), ('rem', 'sleepRem'), ('light', 'sleepLight')):
@@ -65,7 +71,11 @@ def index():
     hr_day, hr_stream = _day_chart('hrStream')
     bb_day, bb_stream = _day_chart('bodyBatteryStream')
 
+    latest = next((r for r in table_rows if r['readiness'] is not None), None)
+    from services.readiness import VITALS, words
     return render_template('garmin.html',
+        readiness=ready, latest=latest, latest_words=words(latest['readiness']) if latest else None,
+        vitals=[vitals[k] for k in VITALS if k in vitals],
         labels=labels,
         rhr=rhr,
         battery=battery,

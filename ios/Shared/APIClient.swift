@@ -17,9 +17,12 @@ struct APIClient: Sendable {
         try await send(request(path, query: query), as: type)
     }
 
-    /// POST a JSON body (e.g. /live).
-    func post<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], json body: some Encodable, as type: T.Type = T.self) async throws(AppError) -> T {
-        try await send(jsonRequest(path, method: "POST", query: query, json: body), as: type)
+    /// POST a JSON body (e.g. /live). `timeout` is for a request that the server needs more than the usual 20 seconds to answer.
+    func post<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], json body: some Encodable, timeout: TimeInterval? = nil,
+                                       as type: T.Type = T.self) async throws(AppError) -> T {
+        var req = try jsonRequest(path, method: "POST", query: query, json: body)
+        if let timeout { req.timeoutInterval = timeout }
+        return try await send(req, as: type)
     }
 
     /// The request `post` sends, body and all.

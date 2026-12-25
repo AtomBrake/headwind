@@ -5,6 +5,21 @@
 ## [Unreleased]
 
 ### Added
+- **A Training page, with your fitness, planned workouts and training plans.** It is in the sidebar. You can set it to off in **Settings → Features**. Database step 64 adds its tables.
+  - **Training load.** Each activity gets a load, where one hour at your threshold is 100. The load comes from power, else from heart rate, else from pace. Without these, Headwind uses the time and your usual load for the sport. After the update, Headwind calculates the load of your activities one time in the background.
+  - **Fitness and zones** shows your fitness, fatigue and form as a chart, your power curve, and your zones for power, heart rate and run pace. Headwind estimates your FTP and other thresholds from your best efforts. You can set your own figure from a date.
+  - **The page of an activity** shows its load, normalised power, intensity and the time in each zone.
+  - **Workouts.** Make a workout with steps and repeats, for all sports. A target is a percentage of your threshold, an effort from 1 to 10, or nothing. The page shows it in watts, beats per minute or pace for that day.
+  - **The calendar** shows the planned workouts of a month with your activities. Drag a workout to a different day to move it. Headwind finds the activity of the same type on the same day, and marks the workout as done, partly done or missed. The page of the activity shows how much of each step was in its target.
+  - **Plans from the AI.** Write your goals in your own words, and select the sports, days, hours and weeks. The AI writes a draft from your last six weeks. You can ask for changes in words before you use it. Headwind refuses a plan that is not correct. The page tells you which data goes to your AI provider. You can make workouts by hand without an AI.
+  - **Suggestions.** After a bad night or with much fatigue, Headwind suggests an easier session or a different day for a difficult workout. It also suggests a new day for an important workout that you missed. Each suggestion shows its reason. Nothing changes until you accept it, and you can undo it.
+- **A readiness figure from Headwind.** It is from 0 to 100, and compares your HRV, resting heart rate and sleep with your own last 30 days. A usual day is 70. It starts after 14 days with data.
+  - The **Recovery** page shows it with a chart and the reasons. The dashboard shows it if Garmin gives no Body Battery. The AI coach and Home Assistant also get it. The new sensor is **Recovery Headwind Readiness**.
+  - Headwind never compares a reading from Garmin with readings from Apple Health, because the two measure differently.
+- **The vitals of the night on the Recovery page.** Breathing rate, blood oxygen and wrist temperature show as charts with your usual range. A night out of the range has a red mark. They come from the next Garmin sync, if your watch measures them.
+- **Intervals on the page of an activity.** If a ride with power or a run has three or more similar efforts, and no laps of your own, the page lists them with their time, power or pace, heart rate and rest.
+- **What your last weigh-in means.** The **Weight** page says if the change is a normal swing for you or more than that. It also shows what can explain it: food, salt, alcohol, water, training, sleep or the time of day. It uses arithmetic only, and sends nothing to an AI.
+- **Laps from TCX and GPX files.** An import now keeps the laps of these files. For activities that you already have, import the file again.
 - **One bar on every page for what waits for you.** A line below the page title shows the most urgent item, with a link to it. **+3 more** opens the others below it.
   - It can show a Garmin sync that continues to fail, a friend who waits for your answer, activities to check, or gear that is due for a check or a replacement. It can also show bikes from a Strava export or gear from Garmin Connect to match with yours, and athletes that stayed from when Headwind had more than one. The other items are a Strava export to import again, a newer Headwind, and repairs that were made at the start.
   - Before, **To check** showed only on the dashboard and the Import page, and gear that was due only on the dashboard and the Gear page. A request to link, a change that a friend suggests and an invitation waited on the Friends and Challenges pages. The **Goals** card of the dashboard no longer counts the invitations, because the list of the dashboard has them.
@@ -136,11 +151,16 @@
   - To include the log of the Apple Watch, first tap **Send log to iPhone** at the bottom of the start screen of the Watch app.
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
 - **The AI analysis of an activity in the iPhone and Android apps.** If the AI coach analysed an activity, its page in the app shows the text in the **AI Coaching Analysis** card, as on the web.
-  - The card shows only on your own activities, and only while **AI coach** is on in Settings. To write an analysis or write it again, use the web page.
+  - The card shows only on your own activities, and only while **AI coach** is on in Settings. **Analyse activity** writes the analysis, and **Regenerate** writes it again. The coach uses the personality that you last selected on the web.
+  - The buttons show only if the server has an AI provider.
+- **Crop the start or end of an activity in the iPhone and Android apps.** **⋯ → Crop the start or end** on one of your activities opens a screen with a map and a chart. Drag the two ends on one of them, or use the buttons to move an end by 1 or 10 seconds.
+  - The map and the chart show the part that the crop cuts off, and the screen tells you the distance and time that stay.
+  - Headwind keeps the full recording. To go back, use **Undo** in **Changes**.
+  - The phone API is at 25: `GET` and `POST /api/v1/activities/<id>/crop`, `POST /api/v1/activities/<id>/analysis`, and `can_crop` and `analysing` of an activity. With an older server, the apps do not show these functions.
 - **Paused time on a segment.** If an athlete stopped during a segment, the leaderboard of the segment shows the paused time below the time of the effort: "3:20 paused".
   - The time of the effort does not change: it includes the stop, as before. The ranks and PRs also stay the same.
   - Headwind counts stops of 5 seconds or more. Shorter ones are frequently GPS errors on a slow trail.
-  - The efforts that you have get it too, also those of friends, from their GPS tracks. Database step 64 adds it.
+  - The efforts that you have get it too, also those of friends, from their GPS tracks. Database step 65 adds it.
 
 ### Changed
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.

@@ -1,0 +1,38 @@
+{# The Training pages' shared parts: the links between them, the line while a job makes the figures, and a workout's steps. #}
+{% macro training_nav(here) %}
+<nav class="page-toc" aria-label="Training pages">
+  {% for end, label in [('training.index', 'Calendar'), ('training.fitness', 'Fitness and zones')] %}
+  <a class="btn btn-secondary btn-sm{{ ' active' if here == end }}" href="{{ url_for(end) }}"{% if here == end %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro training_pending() %}
+<div class="flash flash-warning">Headwind calculates the training load of your activities now. This occurs one time and can take some minutes. Load this page again to see the figures.</div>
+{% endmacro %}
+
+{% macro workout_steps(lines) %}
+<ul class="workout-steps">
+  {% for s in lines %}<li class="step-{{ s.kind }}{{ ' inside' if s.inside }}"><strong>{{ s.label }}</strong>{% if s.text %} <span>{{ s.text }}</span>{% endif %}</li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro workout_status(w) %}
+<span class="workout-status is-{{ w.status }}">{{ {'done': 'Done', 'partly': 'Partly done', 'missed': 'Missed', 'skipped': 'Skipped', 'today': 'Today', 'planned': 'Planned'}[w.status] }}</span>
+{% endmacro %}
+
+{% macro plan_job(job) %}
+<div class="card mb-4" id="planJob" data-job="{{ job }}" role="status"><strong>The AI writes your plan.</strong>
+  <p class="hint m-0 mt-1">This can take some minutes. You can leave this page, and the work continues.</p></div>
+{% endmacro %}
+
+{% macro plan_progress(p, g) %}
+<p class="m-0">{% if g.due %}You did {{ g.done }} of {{ g.due }} workouts until now{% if g.load is not none %}, with a load of {{ g.load }} from {{ g.load_planned }} planned{% endif %}.{% else %}The plan starts on {{ p.startDate | fmt_date }}.{% endif %}</p>
+{% if g.due %}<div class="plan-bar mt-2" role="img" aria-label="{{ g.done }} of {{ g.due }} workouts done"><span style="width:{{ (100 * g.done / g.due) | round | int }}%;"></span></div>{% endif %}
+{% if g.goals %}
+<ul class="plan-goals">
+  {% for x in g.goals %}<li>{{ x.text }}{% if x.days is not none %} <span class="hint">{% if x.days > 0 %}{{ x.days }} day{{ '' if x.days == 1 else 's' }} to go{% elif x.days == 0 %}today{% else %}{{ x.date | fmt_date }}{% endif %}</span>{% endif %}
+    {% if x.weight %}<span class="hint">{% if x.weight.now %}{{ x.weight.now }} now, {% endif %}{{ x.weight.target }} is the target</span>{% endif %}</li>{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% from '_training.html' import training_nav, training_pending %}
+{% block title %}Fitness{% endblock %}
+{% block page_title %}Fitness and zones{% endblock %}
+{% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='vendor/chart.js-4.4.0/chart.umd.js') }}"></script>{% endblock %}
+{% block content %}
+{{ training_nav('training.fitness') }}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if pending %}{{ training_pending() }}{% elif not days %}
+<div class="card empty-state"><div class="empty-icon">📈</div><h3>No activities yet</h3><p>Record or import activities. This page then shows how your fitness changes.</p></div>
+{% else %}
+<div class="card mb-4">
+  <div class="cal-head"><div class="card-title m-0">Fitness, fatigue and form</div>
+    <span style="margin-left:auto; display:flex; gap:0.4rem;">{% for s in spans %}<a class="btn btn-secondary btn-sm{{ ' active' if s == span }}" href="?days={{ s }}">{{ s ~ 'd' if s else 'All' }}</a>{% endfor %}</span></div>
+  <div class="form-figures"><span><b>{{ now.fitness | round | int }}</b> fitness</span><span><b>{{ now.fatigue | round | int }}</b> fatigue</span><span><b>{{ '%+d' | format(now.form | round | int) }}</b> form</span></div>
+  <p class="m-0 mt-1 mb-3">{{ words }}.</p>
+  <div style="height:280px; position:relative;"><canvas id="formChart"></canvas></div>
+  <p class="hint m-0 mt-3">Fitness is your average load for each day in approximately the last six weeks. Fatigue is the same for the last week. Form is your fitness less your fatigue at the start of the day. The load of an activity comes from its power, else from its heart rate, else from its pace. Without these, Headwind uses its time and your usual load for the sport. One hour at your threshold is a load of 100.</p>
+</div>
+
+{% if best %}
+<div class="card mb-4">
+  <div class="card-title">Power curve</div>
+  <div style="height:240px; position:relative;"><canvas id="curveChart"></canvas></div>
+  <details class="more-about mt-3"><summary>The figures</summary>
+    <div class="table-wrap"><table class="table table-compact">
+      <thead><tr><th>Time</th><th class="num">Last 90 days</th><th class="num">Best</th><th>Best ride</th></tr></thead>
+      <tbody>{% for c in best %}<tr><td>{% if c.secs < 60 %}{{ c.secs }} s{% elif c.secs < 3600 %}{{ c.secs // 60 }} min{% else %}{{ c.secs // 3600 }} h{% endif %}</td>
+        <td class="num">{% set r = recent_by.get(c.secs) %}{{ (r.watts | round | int ~ ' W') if r else '—' }}</td><td class="num">{{ c.watts | round | int }} W</td>
+        <td><a href="{{ url_for('activities.detail', rid=c.id) }}">{{ c.day | fmt_date }}</a></td></tr>{% endfor %}</tbody>
+    </table></div></details>
+  <p class="hint m-0">Your best average power for each time. E-bike rides do not count.</p>
+</div>
+{% endif %}
+
+<div class="card mb-4" id="thresholds">
+  <div class="card-title">Thresholds</div>
+  <p class="hint">A threshold is the most that you can hold for approximately one hour. Headwind estimates your thresholds from your best efforts. If you know a better figure, for example from a test, set it here. It applies from its date.</p>
+  {% for t in limits %}
+  <form class="threshold-row" method="POST" action="{{ url_for('training.save_threshold') }}">
+    <input type="hidden" name="kind" value="{{ t.kind }}">
+    <div><strong>{{ t.name }}</strong><div class="hint">{% if t.text %}{{ t.text }}, {{ 'set by you' if t.how == 'set' else 'an estimate' }}{% else %}Not known yet{% endif %}</div></div>
+    <input type="{{ 'text' if t.pace else 'number' }}" name="value" aria-label="{{ t.name }} ({{ t.unit }})" placeholder="{{ 'min:sec ' if t.pace }}{{ t.unit }}"{% if not t.pace %} min="{{ t.lo }}" max="{{ t.hi }}" step="1"{% endif %} required>
+    <input type="date" name="from" aria-label="From" value="{{ today }}" max="{{ today }}" required>
+    <button class="btn btn-secondary btn-sm" type="submit">Save</button>
+  </form>
+  {% endfor %}
+  {% if history %}
+  <div class="table-wrap mt-3"><table class="table table-compact"><thead><tr><th>From</th><th>Threshold</th><th class="num">Value</th><th></th></tr></thead>
+    <tbody>{% for h in history %}<tr><td>{{ h.fromDate | fmt_date }}</td><td>{{ h.name }}</td><td class="num">{{ h.text }}</td>
+      <td class="num"><form method="POST" action="{{ url_for('training.delete_threshold', tid=h.id) }}" data-confirm="Delete {{ h.name }} {{ h.text }}? Headwind then uses the figure before it, or an estimate. You cannot undo this."><button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form></td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</div>
+
+{% if zones %}
+<div class="section-grid">
+  {% for z in zones %}
+  <div class="card"><div class="card-title">{{ z.title }} zones</div>
+    <table class="table table-compact"><tbody>{% for r in z.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.text }}</td></tr>{% endfor %}</tbody></table></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if days %}<script type="application/json" id="fitnessData">{{ {'days': days, 'recent': recent, 'best': best} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/training_fitness.js') }}"></script>
+{% endif %}
+{% endblock %}

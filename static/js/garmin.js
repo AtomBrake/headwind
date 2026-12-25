@@ -167,6 +167,31 @@ if (rhrEl && rhrData.some(v => v !== null)) {
   });
 }
 
+// Headwind's readiness
+const readyEl = document.getElementById('readinessChart');
+if (readyEl) {
+  const colour = v => v === null ? 'transparent' : v < 40 ? cssVar('--danger') : v < 60 ? cssVar('--warning') : cssVar('--success');
+  const opts = baseOpts('', v => String(v));
+  new Chart(readyEl, {
+    type: 'bar',
+    data: { labels: shortLabels, datasets: [{ data: PAGE.readiness, backgroundColor: PAGE.readiness.map(colour), borderRadius: 3 }, { ...rideDataset, order: -1, backgroundColor: cssVar('--text') }] },
+    options: { ...opts, scales: { ...opts.scales, y: { ...opts.scales.y, min: 0, max: 100 } } },
+  });
+}
+
+// The vitals of the night: the athlete's usual range as a band, and a night outside it in red
+PAGE.vitals.forEach(v => {
+  const opts = baseOpts('', x => String(x));
+  const edge = (data, fill) => ({ data, borderWidth: 0, pointRadius: 0, pointHitRadius: 0, fill, backgroundColor: cssVar('--c-blue', 0.15), spanGaps: true, tension: 0.3 });
+  const colour = v.unusual.map(u => cssVar(u ? '--danger' : '--c-blue'));
+  new Chart(document.getElementById('vital-' + v.key), {
+    type: 'line',
+    data: { labels: shortLabels, datasets: [{ data: v.value, borderColor: cssVar('--c-blue'), borderWidth: 1.5, pointRadius: v.unusual.map(u => u ? 4 : 2), pointBackgroundColor: colour, pointBorderColor: colour, tension: 0.3 },
+                                            edge(v.low, false), edge(v.high, 1)] },
+    options: { ...opts, plugins: { ...opts.plugins, tooltip: { filter: c => c.datasetIndex === 0, callbacks: { label: c => c.raw === null ? 'no data' : c.raw + (v.unit ? ' ' + v.unit : '') } } } },
+  });
+});
+
 // Body Battery
 const batEl = document.getElementById('batteryChart');
 if (batEl && batData.some(v => v !== null)) {
