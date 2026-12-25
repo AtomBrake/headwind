@@ -48,6 +48,23 @@ final class WatchRecordRideUITests: XCTestCase {
         endRecording(app)
     }
 
+    /// Lock on the controls page goes to the figures, as no swipe can once the screen is locked. Look at the picture for the lock itself:
+    /// it is the system's, and only holding the crown ends it, so this test ends the app and drops the recording instead.
+    func testLockTheScreen() throws {
+        let app = launch()
+        try startRecording(app, sport: "Strength")
+        app.swipeRight()   // controls page
+        let lock = app.buttons["watch-lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 5), "No Lock on the controls page")
+        snapshot(app, "lock-controls")
+        lock.tap()
+        Thread.sleep(forTimeInterval: 2)
+        snapshot(app, "locked")
+        XCTAssertTrue(clock(app).isHittable, "The figures don't show after Lock")
+        app.terminate()
+        _ = launch()       // discards it
+    }
+
     /// A planned workout: chosen on the start screen, its steps change at their time, by hand and with a minute added. The workout comes from
     /// the launch arguments, where UserDefaults also looks for what the phone sent (WatchWorkouts).
     func testAPlannedWorkoutOnTheWatch() throws {

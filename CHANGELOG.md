@@ -2,6 +2,11 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
+## [Unreleased]
+
+### Added
+- **Lock the screen of the Apple Watch during a recording.** Swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing, and the recording continues. Hold the Digital Crown to unlock the screen. It works for all sports.
+
 ## [1.0.0-beta.4] - 2026-12-25
 
 **The main changes**

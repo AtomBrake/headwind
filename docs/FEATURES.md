@@ -1098,6 +1098,7 @@ A token works until you revoke it. The same page shows when each token was last 
 - **On the Lock Screen and in the Dynamic Island**, a recording on the iPhone shows its time, distance, speed or pace and heart rate. It also shows if you share its live link.
 - **Start from the Action button, Siri or Shortcuts.** **Start Recording** opens the app on the iPhone and starts the sport that you select (**Settings → Action Button → Shortcut**, or "Start a run in Headwind"). It never replaces a current recording. You stop the recording in the app.
 - **A map on the Watch.** While you record with GPS, a third page after the figures shows your track and your location, in the direction in which you move. The distance and the time (or the pace, on foot) are above it. The Digital Crown zooms the map.
+- **A screen lock on the Watch.** While you record, swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing. Hold the Digital Crown to unlock the screen.
 - **The Watch alone.** If the phone is not near, the Watch uploads through Wi-Fi or cellular. It has its own token, which is listed below the phone in **Settings → Phones** and revoked with it. On Apple Watch Ultra, the Action button starts and pauses a workout.
 
 ### Follow a saved route
