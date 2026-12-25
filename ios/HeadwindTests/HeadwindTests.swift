@@ -126,6 +126,15 @@ struct DecodingTests {
         #expect(today.goals?.cal == 2400)                    // the nutrition goals keep their own key
     }
 
+    @Test func aTieIsInTheServersWords() throws {
+        let c = try JSONDecoder.headwind.decode(ChallengeStanding.self, from: Data(#"""
+            {"id": 5, "name": "e", "place": 1, "of": 2, "text": "18 pts", "leader": null, "leader_is_me": false,
+             "lead_line": "You are tied with Sam for first place · 18 pts"}
+            """#.utf8))
+        #expect(c.standing == "1st of 2 · 18 pts")
+        #expect(c.leaderLine == "You are tied with Sam for first place · 18 pts")
+    }
+
     @Test func ordinals() {
         #expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(ChallengeStanding.ordinal)
                 == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "103rd", "111th"])

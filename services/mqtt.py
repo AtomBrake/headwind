@@ -1154,11 +1154,11 @@ def _challenge_sensors(c, base):
     """The three entities of one challenge under way (services/challenges.challenges' dict), or none when the rider here isn't on its board."""
     race = c.get('race')
     if race:                                    # a segment race: its overall table, on points
-        rows = [(o['name'], o['points'], o['me'], f"{o['points']} pt{'s' if o['points'] != 1 else ''}") for o in race['overall']]
+        rows = [(o['name'], o['points'], o['me'], f"{o['points']} pt{'s' if o['points'] != 1 else ''}", o['place']) for o in race['overall']]
         unit = 'pts'
         val = lambda v: v                       # noqa: E731
     else:                                       # a total, or a trail challenge: the distance along it, best first (finishers by when)
-        rows = [(x['name'], x['value'], x['me'], x['fmt']) for x in c['standings']]
+        rows = [(x['name'], x['value'], x['me'], x['fmt'], x['place']) for x in c['standings']]
         metric = 'distance' if c.get('trail') else c['metric']
         unit = _PROGRESS_UNITS.get(metric)
         val = (lambda v: _in_units(metric, v)) if unit else (lambda v: v)     # noqa: E731
@@ -1166,19 +1166,18 @@ def _challenge_sensors(c, base):
     if me is None:
         return []
     mine = rows[me][1]
-    place = 1 + sum(1 for r in rows if r[1] > mine) if c['metric'] in _PROGRESS_UNITS else me + 1      # a total's tie shares the place
-    lead = rows[0] if rows and c['leader'] else None
+    lead = rows[0] if c['leaders'] else None                    # one of them, when the first place is shared
     common = {'challenge': c['name'], 'title': c['title'], 'start': c['start'], 'end': c['end'], 'days_left': c['days_left'],
               'url': f"{base}/challenges" + (f"/{c['id']}" if race or c.get('trail') else '')}
     uid = f"challenge_{c['id']}"
     return [
-        {'uid': f'{uid}_place', 'name': f"{c['name']} Place", 'icon': 'mdi:podium', 'unit': None, 'number': True, 'state': place,
-         'attrs': {**common, 'of': len(rows), 'standings': [{'name': r[0], 'value': val(r[1]), 'text': r[3], 'me': r[2]} for r in rows]}},
+        {'uid': f'{uid}_place', 'name': f"{c['name']} Place", 'icon': 'mdi:podium', 'unit': None, 'number': True, 'state': rows[me][4],
+         'attrs': {**common, 'of': len(rows), 'standings': [{'name': r[0], 'value': val(r[1]), 'text': r[3], 'me': r[2], 'place': r[4]} for r in rows]}},
         {'uid': f'{uid}_total', 'name': f"{c['name']} Total", 'icon': 'mdi:sigma', 'unit': unit, 'number': True, 'state': val(mine),
          'attrs': {**common, 'text': rows[me][3], 'target': c['target_fmt']}},
         {'uid': f'{uid}_leader', 'name': f"{c['name']} Leader", 'icon': 'mdi:crown', 'unit': None, 'number': False,
-         'state': c['leader'] or NO_VALUE,
-         'attrs': {**common, 'value': val(lead[1]) if lead else None, 'text': lead[3] if lead else None, 'me': bool(lead and lead[2]),
+         'state': ', '.join(c['leaders']) or NO_VALUE,
+         'attrs': {**common, 'value': val(lead[1]) if lead else None, 'text': lead[3] if lead else None, 'me': bool(lead and rows[me][4] == 1), 'tied': len(c['leaders']) > 1,
                    'gap': val(lead[1] - mine) if lead else None}},
     ]
 

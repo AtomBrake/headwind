@@ -751,3 +751,23 @@ def test_starting_with_no_route_says_why(client):
     resp = client.post('/challenges', data={'rider': '1', 'metric': 'trail', 'from': 'trail', 'every': '1'})
     assert resp.status_code == 302 and 'kind=trail' in resp.headers['Location'] and 'error=' in resp.headers['Location']
     assert 'no saved route with a line' in client.get('/challenges/new?kind=trail').get_data(as_text=True)
+
+
+def test_finishing_on_the_same_day_shares_the_place(pair):
+    tom, _ = pair
+    start(tom)
+
+    def go(d):
+        d.execute("INSERT INTO Rider (id, name, isDefault) VALUES (7, 'Alex', 0)")
+        d.execute("INSERT INTO Friend (id, name, url, token, riderId, lastSynced) VALUES (9, 'Alex', 'https://alex.example', 't', 7, '2026-01-01')")
+        d.execute('INSERT INTO ChallengeMember (challengeId, friendId) SELECT id, 9 FROM Challenge')
+        for aid, rider in (('a', 7), ('t', 1)):
+            walk(d, aid, '2026-03-11', along(0, 5000), rider=rider)
+    on(tom, go)
+    settle(tom)
+
+    def places(d):
+        c = d.execute('SELECT * FROM Challenge').fetchone()
+        people = [(1, 'Tom', None, True), (7, 'Alex', None, False)]
+        return [(o['name'], o['finished'], o['place']) for o in trail.progress(d, c, people, date(2026, 11, 20))['riders']]
+    assert on(tom, places) == [('Alex', '2026-03-11', 1), ('Tom', '2026-03-11', 1)]

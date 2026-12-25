@@ -161,7 +161,17 @@ Then do these steps:
 
 Headwind finds a place name with Nominatim from OpenStreetMap, which gets the text that you type. To use your own Nominatim, or none, go to **Settings → Maps and climbs → Place search**.
 
-The best time of each athlete on each segment counts. The places give 10, 8, 6, 5, 4, 3, 2 and 1 points. The page of the race has a map of the segments, the overall table and a board for each segment. It marks the times that are new after your last visit.
+The best time of each athlete on each segment counts. The places give 10, 8, 6, 5, 4, 3, 2 and 1 points. If two times on a segment are equal, the earlier one is ahead.
+
+If the points of two athletes are equal, these rules decide, in this sequence:
+
+1. The athlete with more segments won is ahead.
+2. The athlete with more segments done is ahead.
+3. The athlete with the lower total time is ahead.
+
+The card and the page of the race tell you which rule decided, with the two figures. If all of these are equal, the athletes are tied.
+
+The page of the race has a map of the segments, the overall table and a board for each segment. It marks the times that are new after your last visit.
 
 The segments go to friends with the race. Thus a friend who does not have a segment can still race on it. You cannot select a private segment, or a segment that starts or ends in your privacy zones. If you set up [ntfy](INTEGRATIONS.md#notifications), you get a notification when a person takes the first place on a segment.
 
@@ -961,6 +971,8 @@ A challenge is a race between set dates. It has its own page, and goes to the fr
 - The full length of a long trail, which you do in parts (a trail challenge). It has the trail on a map, the progress of each person and your gaps.
 
 Each Headwind calculates the standings from the activities that it can see. The dashboard shows your place in the current challenges.
+
+Athletes with equal results share a place, and the card shows **Tied**. In a trail challenge, this includes athletes who finish on the same day. A [segment race](#segment-race) has more rules for equal points.
 
 - The person who started a challenge can change it. Friends get the change in some seconds, or with their next timed sync.
 - **Also in it** shows the persons in a friend's challenge who are not linked with you. **Ask to link** sends one of them a request through the friend who started it. They answer on their Challenges page or Friends page.
