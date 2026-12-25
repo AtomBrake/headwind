@@ -1259,7 +1259,8 @@ tr.span-on td { background: color-mix(in srgb, var(--c-purple) 10%, transparent)
   .sidebar.open { transform: translateX(0); }
   .sidebar-overlay.open { display: block; }
   .menu-toggle { display: flex; }
-  .main { width: 100%; min-height: 100vh; overflow: visible; }
+  /* isolate: no z-index in the page (Leaflet's go up to 1000) can come above the open menu */
+  .main { width: 100%; min-height: 100vh; overflow: visible; isolation: isolate; }
   /* Actions that don't fit beside the title wrap to a second row rather than widen the page. */
   .topbar { height: auto; min-height: 52px; padding: 0.5rem 1rem; gap: 0.5rem 0.75rem; flex-wrap: wrap; }
   .topbar h1 { flex: 1 1 8rem; }
