@@ -21,6 +21,9 @@ struct TrainingTests {
         #expect(w.steps.count == 10 && w.outline.count == 5 && w.recordAs == .ride && w.isOpen)
         #expect(w.steps[1].target?.low == 190 && w.steps[1].target?.unit == "W" && w.steps[0].target == nil)
         let done = try #require(page.workouts.first { $0.title == "Easy run" })
+        var commute = w
+        commute.status = "partly"
+        #expect(commute.isOpen)
         #expect(done.status == "done" && !done.isOpen && done.steps[0].target?.low == nil)
         #expect(try JSONDecoder().decode(TrainingPage.self, from: JSONEncoder().encode(page)) == page)      // as the phone and the Watch keep it
         let pending = try self.page("training_pending")
