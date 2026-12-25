@@ -357,7 +357,7 @@ Headwind keeps a deleted activity of any sport, with all its data, for 30 days. 
 You can mark any activity as a commute.
 
 ### Photos and videos
-You can add photos to any activity. On the page of the activity, you can give a photo a caption and drag the photos into a sequence. The first photo is the cover.
+You can add photos and videos to any activity. On its page, select **Add photos or videos**. You can give a photo a caption and drag the photos into a sequence. The first photo is the cover.
 
 **The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page.
 
@@ -370,7 +370,18 @@ Photos from a Strava export have no location and no time, because Strava does no
 
 The saved picture does not contain the location or the details of the camera. Headwind does not keep a location that is away from the track.
 
-**Videos** from a Strava export are with the photos, have a ▶ on their tile, and play in the same viewer. You can give them captions, change their sequence, put them on the map and delete them, as with a photo. You cannot add a video from the page. The iPhone and Android apps also show and play them.
+**Videos** are with the photos, have a ▶ on their tile, and play in the same viewer. You can give them captions, change their sequence, put them on the map and delete them, as with a photo. They come from two sources:
+
+- **Your own videos,** which you add on the page of the activity. They can be MP4 or MOV files, with a maximum of 200 MB each and 512 MB at one time. Headwind puts them on the map by their location or time, as with a photo.
+- **A Strava export,** if you select **Videos** for the import. These have no location and no time.
+
+Headwind keeps the picture and the sound of a video as they are, and does not make the file smaller. It removes the location, and also the GPS track that an action camera records in the file.
+
+Some phones record in HEVC ("High Efficiency"), and not all browsers can play it. If your browser cannot, the viewer tells you, and has a link to download the video. To prevent this on an iPhone, select **Settings → Camera → Formats → Most Compatible** before you record.
+
+If you use a Cloudflare Tunnel, Cloudflare can refuse a large video. Refer to [Putting it on the internet safely](REMOTE-ACCESS.md).
+
+The iPhone and Android apps show and play the videos, but you cannot add a video in the apps.
 
 ### Crop
 **⋯ → Crop the start or end** on the page of an activity removes a drive home, or a start that was too early. It has two sliders above the map and the speed of the activity. Headwind calculates the figures, laps, best times and segments again from the part that stays. It keeps the full recording, and **Undo** below **Changes** puts it back. If an activity looks wrong because of the speed at its start or end, it offers the crop. The iPhone and Android apps have the same menu item. There, you drag the two ends on the map or on the chart.

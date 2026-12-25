@@ -91,7 +91,7 @@ Open `https://headwind.example.com` and sign in. The Cloudflare dashboard must n
 Notes:
 
 - **The limit on sign-in tries uses the address of each visitor.** `cloudflared` connects to Headwind from a private Docker address, which Headwind trusts by default. It sends the address of the visitor in `X-Forwarded-For`. Do not set `TRUSTED_PROXIES`.
-- **Cloudflare limits uploads to 100 MB** on the free plan, and a Strava export zip is frequently larger. To import a large zip, open the port on your home network for a short time:
+- **Cloudflare limits uploads to 100 MB** on the free plan, and a Strava export zip is frequently larger. A video that you add to an activity can also be larger. To import a large zip, open the port on your home network for a short time:
   1. Add `ports: ["5001:5001"]` to the `headwind` service.
   2. Put `SESSION_COOKIE_SECURE=false` in `.env`. If you do not, the browser does not send the login cookie through plain HTTP.
   3. Run `docker compose up -d`.

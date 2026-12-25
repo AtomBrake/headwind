@@ -29,7 +29,7 @@ Headwind is one self-hosted web app that replaces the four or five services that
 **Activity analytics**
 
 - Import activities from Garmin Connect, from FIT, GPX or TCX files, or from a Strava export.
-- See each activity on a map, with your photos at the places where you took them. Photos, and the videos from a Strava export, show on the web and in the apps.
+- See each activity on a map, with your photos at the places where you took them. You can also add videos. Photos and videos show on the web and in the apps.
 - Look through all your photos and videos on one page, by month, sport and year.
 - See streams, weather, wind, splits, laps, and best times and records for each sport.
 - Compare an activity with the other times that you did the same route.

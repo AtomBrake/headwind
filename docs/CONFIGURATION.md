@@ -119,7 +119,7 @@ If a feature is off, its API endpoints answer `403`, with the name of the featur
 | `/data/avatars/` | Profile photos. |
 | `/data/foodimg/` | Food photos that Headwind downloaded or you uploaded. |
 | `/data/bikeimg/` | Photos of bikes, shoes and other gear. |
-| `/data/rideimg/` | Photos that you added to activities or that came from a Strava export, and videos from a Strava export. |
+| `/data/rideimg/` | Photos and videos that you added to activities or that came from a Strava export. |
 | `/data/strava_exports/` | The latest Strava export that you imported, for **Import again**. It is not in backups. |
 | `/data/logs/` | `headwind.log` and its older copies. |
 | `/data/.secret_key`, `/data/.admin_login` | The generated session key, and the login (mode 600). The login has the username, a scrypt hash of the password, and a scrypt hash of the environment credentials at the time of the save. |
