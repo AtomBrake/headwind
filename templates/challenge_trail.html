@@ -90,7 +90,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within approximately 50 m, in one of the two directions. A diversion also counts, if it comes back to the trail further on. It can replace a maximum of 3 km of trail, must stay within some hundred metres of the trail, and must not be a short cut. A part that you do two times counts one time, and a walk that only crosses the trail does not count. The athlete with the most distance is first in the table. The first to finish the full trail wins.</p>
+  <p class="hint">The trail is {{ km(path.distanceM) }}, in {{ path.pieces }} pieces of 100 m. A piece is done when an activity follows most of it within approximately 50 m, in one of the two directions. A diversion also counts, if it comes back to the trail further on. It can replace a maximum of 3 km of trail, must stay within some hundred metres of the trail, and must not be a short cut. A part that you do two times counts one time, and a walk that only crosses the trail does not count. The athlete with the most distance is first in the table. The first to finish the full trail wins. Athletes who finish on the same day share the place.</p>
   {% else %}
   <p class="hint">No athletes in it yet.</p>
   {% endif %}
