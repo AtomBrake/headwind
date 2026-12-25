@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% from '_training.html' import workout_steps, workout_status %}
+{% block title %}{{ w.title }}{% endblock %}
+{% block page_title %}{{ w.icon }} {{ w.title }}{% endblock %}
+{% block parent %}{% if plan and plan.state != 'active' %}<a href="{{ url_for('training.plan', pid=plan.id) }}">{{ plan.name }}</a>{% else %}<a href="{{ url_for('training.index', month=w.day[:7]) }}">Training</a>{% endif %}{% endblock %}
+{% block topbar_actions %}
+<a class="btn btn-secondary" href="{{ url_for('training.edit_workout', wid=w.id) }}">Edit</a>
+{% if not w.activity %}<form method="POST" action="{{ url_for('training.change_workout', wid=w.id, what='skip') }}"><button class="btn btn-secondary" type="submit">{{ 'Plan again' if w.skipped else 'Skip' }}</button></form>{% endif %}
+<form method="POST" action="{{ url_for('training.change_workout', wid=w.id, what='delete') }}" data-confirm="Delete the workout {{ w.title }}? Your activities stay. You cannot undo this."><button class="btn btn-danger" type="submit">Delete</button></form>
+{% endblock %}
+{% block content %}
+<div class="card mb-4">
+  <p class="m-0">{{ workout_status(w) }} {{ w.day | fmt_date }} · {{ w.sport_label }} · {{ w.secs | fmt_hours }}{% if w.metres %} · {{ w.metres | fmt_dist }}{% endif %} · load {{ w.load }}{% if w.important %} · ★ important{% endif %}</p>
+  {% if w.why %}<p class="m-0 mt-2">{{ w.why }}</p>{% endif %}
+  {% if w.was %}
+  <form class="mt-3" method="POST" action="{{ url_for('training.change_workout', wid=w.id, what='undo') }}">
+    <p class="m-0 mb-2">You accepted a suggestion for this workout: {{ w.changed }}{% if w.was.day != w.day %} It was on {{ w.was.day | fmt_date }}.{% endif %}</p>
+    <button class="btn btn-secondary btn-sm" type="submit">Undo the change</button>
+  </form>
+  {% endif %}
+</div>
+<div class="card mb-4">
+  <div class="card-title">Steps</div>
+  {{ workout_steps(steps) }}
+</div>
+{% if w.activity %}
+<div class="card mb-4">
+  <div class="card-title">What you did</div>
+  <p class="m-0"><a href="{{ url_for('activities.detail', rid=w.activity.id) }}">{{ w.activity.name or w.sport_label }}</a> · {{ w.activity.secs | fmt_duration }}{% if w.activity.distance %} · {{ w.activity.distance | fmt_dist }}{% endif %}</p>
+  {% if checked %}{% include '_workout_check.html' %}{% endif %}
+</div>
+{% endif %}
+{% endblock %}

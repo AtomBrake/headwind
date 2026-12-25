@@ -98,3 +98,21 @@ def test_dispatch_by_extension():
     assert '.tcx.gz' in ACTIVITY_EXTENSIONS
     assert parse_activity_file('activities/123.TCX.gz', gzip.decompress(gzip.compress(data)))['distance'] == 155.0
     assert parse_activity_file('notes.txt', data) is None
+
+
+def test_each_lap_is_kept():
+    laps = json.loads(parse_tcx(_tcx(_outdoor()))['laps'])['laps']
+    assert [(lap['t'], lap['secs'], lap['dist'], lap['maxHr']) for lap in laps] == [(0, 600.5, 105.0, 150), (5, 300, 50.0, 155)]
+    assert laps[0]['hr'] == 122 and laps[0]['cad'] == 80
+    assert parse_tcx(_tcx(_outdoor()[:1]))['laps'] is None                  # one lap is the whole activity
+
+
+def test_a_gpx_files_laps_are_kept():
+    from services.parser import parse_gpx
+    pts = ''.join(f'<trkpt lat="{50 + n / 1000}" lon="-3"><time>2020-05-01T10:{n:02d}:00Z</time></trkpt>' for n in range(20))
+    lap = lambda at: f'<gpxdata:lap><gpxdata:startTime>2020-05-01T10:{at}:00Z</gpxdata:startTime><gpxdata:elapsedTime>600</gpxdata:elapsedTime><gpxdata:distance>1500</gpxdata:distance></gpxdata:lap>'
+    text = ('<gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxdata="http://www.cluetrust.com/XML/GPXDATA/1/0">'
+            f'<trk><trkseg>{pts}</trkseg></trk><extensions>{lap("00")}{lap("10")}</extensions></gpx>')
+    laps = json.loads(parse_gpx(text.encode())['laps'])['laps']
+    assert [(x['t'], x['secs'], x['dist'], x['mps']) for x in laps] == [(0, 600, 1500, 2.5), (600, 600, 1500, 2.5)]
+    assert parse_gpx(text.replace('gpxdata:lap>', 'gpxdata:x>').encode())['laps'] is None

@@ -1,0 +1,20 @@
+{# An activity's training load, its time in each zone, and the workout it was planned as (services/training_load.for_activity, training_plan.for_activity). #}
+<div class="card mt-4" id="trainingCard">
+  <div class="card-title">Training</div>
+  {% if load and load.pending %}<p class="hint m-0">Headwind calculates the training load of your activities now. Load this page again in some minutes.</p>
+  {% elif load %}
+  <div class="form-figures"><span><b>{{ load.load }}</b> load</span>{% if load.np %}<span><b>{{ load.np }} W</b> normalised power</span>{% endif %}{% if load.if %}<span><b>{{ '%.2f' | format(load.if) }}</b> intensity</span>{% endif %}</div>
+  <p class="hint m-0 mt-1">From {{ load.source_label }}. One hour at your threshold is a load of 100. <a href="{{ url_for('training.fitness') }}">Fitness and zones</a></p>
+  {% for title, zones, limit in [('Power zones', load.power_zones, load.ftp), ('Heart rate zones', load.hr_zones, load.lthr)] %}{% if zones %}
+  <h3 class="m-0 mt-4 mb-1 text-md">{{ title }} <span class="hint" style="font-weight:400;">{{ 'FTP' if loop.first else 'threshold' }} {{ limit | round | int }} {{ 'W' if loop.first else 'bpm' }}</span></h3>
+  {% for z in zones %}
+  <div class="zone-row"><span title="{% if not z.from %}{{ z.to }} or less{% elif z.to %}{{ z.from }} to {{ z.to }}{% else %}{{ z.from }} or more{% endif %}">{{ z.name }}</span><span class="bar"><span style="width:{{ z.pct }}%;"></span></span><span class="num">{{ z.secs | round | int | fmt_duration }} · {{ z.pct }}%</span></div>
+  {% endfor %}{% endif %}{% endfor %}
+  {% if load.estimated %}<p class="hint m-0 mt-2">Headwind estimates your threshold. You can <a href="{{ url_for('training.fitness') }}#thresholds">set your own figure</a>.</p>{% endif %}
+  {% endif %}
+  {% if planned %}{% set checked = planned.steps %}
+  <h3 class="m-0 mt-4 mb-1 text-md">Planned workout: <a href="{{ url_for('training.workout', wid=planned.workout.id) }}">{{ planned.workout.title }}</a></h3>
+  <p class="hint m-0">{{ 'Done' if planned.workout.status == 'done' else 'Partly done' }}. The plan was {{ planned.workout.secs | fmt_hours }} with a load of {{ planned.workout.load }}.</p>
+  {% if checked %}{% include '_workout_check.html' %}{% endif %}
+  {% endif %}
+</div>

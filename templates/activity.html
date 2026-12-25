@@ -829,6 +829,21 @@
 </div>
 {% endif %}
 
+{% if load or planned %}{% include '_training_load.html' %}{% endif %}
+
+{% if efforts %}
+<div class="card mt-4" id="effortsCard">
+  <div class="card-title">Intervals <span class="text-xs" style="font-weight:400; color:var(--text-muted);">found by Headwind from the {{ 'power' if efforts_by == 'power' else 'pace' }}</span></div>
+  {% set effort_hr = efforts | selectattr('hr') | list %}
+  <div class="table-wrap"><table class="table table-compact">
+    <thead><tr><th>Interval</th><th class="num">Start</th><th class="num">Time</th><th class="num">{{ 'Power' if efforts_by == 'power' else 'Pace' }}</th>{% if effort_hr %}<th class="num">HR</th>{% endif %}<th class="num">Rest</th></tr></thead>
+    <tbody>{% for e in efforts %}<tr><td>{{ e.n }}</td><td class="num">{{ e.t | fmt_duration }}</td><td class="num">{{ e.secs | fmt_duration }}</td>
+      <td class="num">{% if efforts_by == 'power' %}{{ e.value | round | int }} W{% else %}{{ e.value | fmt_pace }}{% endif %}</td>{% if effort_hr %}<td class="num">{{ e.hr | round | int if e.hr else '—' }}</td>{% endif %}
+      <td class="num">{{ e.rest | fmt_duration if e.rest else '—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
 {% if detail.laps %}
 <div class="card mt-4" style="overflow-x:auto;" id="lapsCard">
   <div class="card-title">Laps <span class="text-xs" style="font-weight:400; color:var(--text-muted);">as the device recorded them</span></div>

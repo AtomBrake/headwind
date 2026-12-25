@@ -53,6 +53,7 @@ OWNED = {
     'ActivityDuplicate': _by(),                      # copies set aside, Recently deleted and the tombstones that keep a deleted id from coming back
     'ActivityStream': (_ACT,),
     'ActivityTrack': (_ACT,),
+    'ActivityLoad': (_ACT,),                         # normalised power, power curve and heart rate times (services/training_load.py)
     'ActivityCheck': (_ACT, _BIN),                   # what each kind of check found and its answer (services/checks), kept through the bin
     'ActivityChange': (_ACT, _BIN),                  # an activity's history of what the checks changed
     'ActivityCrop': (_ACT, _BIN),                    # the whole recording of an activity cropped here, for its undo (services/crop.py)
@@ -101,6 +102,11 @@ OWNED = {
     'RecipeBook': _by(),
     'WeightLog': _by(),
     'BodyMetric': _by(),
+
+    # Training
+    'TrainingThreshold': _by(),
+    'TrainingPlan': _by(),
+    'PlannedWorkout': _by(),
 
     # Goals and challenges
     'Goal': _by(),

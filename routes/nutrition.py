@@ -2167,7 +2167,7 @@ def weight_graph(rider_id, period='M', end_param=None):
     """The Weight page's graph for a period (W, M, 3M, 6M, Y or ALL) ending on end_param (today when None): weigh-ins, the trend line, the
     change over the period, the milestone lines and the dated target (services/weight_target.load), if there is one. Also the phone's
     (GET /api/v1/weight)."""
-    from services import tz, weight_target
+    from services import tz, weighin, weight_target
     period = (period or 'M').upper()
     entries = _all_weight_entries(rider_id)
     settings = _weight_settings()
@@ -2178,7 +2178,7 @@ def weight_graph(rider_id, period='M', end_param=None):
         return {
             'raw': [], 'trend': [], 'unit': unit, 'dietStartDate': diet_start,
             'periodStart': None, 'periodEnd': None, 'summary': None, 'milestones': [],
-            'target': weight_target.load({}, tz.today()),
+            'target': weight_target.load({}, tz.today()), 'verdict': None,
         }
 
     today = date.today()
@@ -2262,6 +2262,7 @@ def weight_graph(rider_id, period='M', end_param=None):
         'summary':       summary,
         'milestones':    milestones,
         'target':        weight_target.load(trend_map, tz.today()),
+        'verdict':       weighin.verdict(get_db(), rider_id, entries, trend_map, unit, tz.today()),
     }
 
 

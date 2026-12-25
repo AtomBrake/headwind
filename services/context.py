@@ -365,6 +365,11 @@ def _build_garmin_context(ride_date, rid, steps=True):
                 parts.append(f'efficiency {r["sleepEfficiency"]}% ({r["sleepAwakeMin"] or 0} min awake)')
             if r['sleepScore']:
                 parts.append(f'score {r["sleepScore"]}')
+        if r['readiness'] is not None:
+            parts.append(f"readiness {r['readiness']} of 100, worked out by Headwind ({'; '.join(r['readiness_reasons'])})")
+        for v in r['vitals']:
+            if v['unusual']:
+                parts.append(f"{v['label'].lower()} {v['text']}, {v['unusual']} for them")
         if r['bodyBattery']:
             parts.append(f'body battery {r["bodyBattery"]}%')
         if r['steps'] and steps:
@@ -711,6 +716,14 @@ def build_context(activity):
     if garmin_ctx:
         lines.append('')
         lines.append(garmin_ctx)
+
+    if wanted('training'):
+        from database import get_db
+        from services import training_load
+        load_ctx = training_load.coach_lines(get_db(), activity)
+        if load_ctx:
+            lines.append('')
+            lines.append(load_ctx)
 
     other_ctx = _build_other_training_context(activity['riderId'], ride_id, day, p)
     if other_ctx:

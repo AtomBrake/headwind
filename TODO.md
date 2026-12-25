@@ -229,55 +229,21 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### Health and training
 
+The web part of this section is complete: training load, fitness and zones, planned workouts, plans from the AI, readiness, the vitals of the night, intervals, and the verdict on a weigh-in (`services/training_load.py`, `training_plan.py`, `readiness.py`, `intervals.py`, `weighin.py`). These items are left:
+
 - [ ] **What upstream's rewrite (lordmaa/headwind 0.8 onwards) has that this one does not** (found with a 0.9.1 database, 2026-11-24). A database from there keeps these rows in the tables of upstream, which nothing here reads (`services/upstream_extras.py`, `UPSTREAM_TABLES`). Thus a later feature can use them. These are useful, approximately in this sequence:
-  - [ ] **A verdict on each weigh-in** (upstream `services/weighin.py`, table `WeighInVerdict`, switches `Settings.weighInVerdict` and `weighInAi`). It explains why the weight changed today, from what occurred: food and burn, training, the time of day, steps, sleep, alcohol, water, and the time since the last weigh-in. It first uses only arithmetic ("Down 1.2 lb: a normal swing, not a trend yet"). The AI can optionally write the text, but must not disagree with the result. It is applicable to the Weight page and the Weight card of the iPhone.
+  - [ ] **The verdict on a weigh-in, the other parts:** the Weight card of the iPhone (`GET /api/v1/weight` already sends it as `verdict`), and an optional text from the AI that must not disagree with the result.
   - [ ] **The usual portion of each food** (`FoodDefaultWeight`, upstream `/api/v1/food-defaults`): the grams that were last used for a food, as the default for the next time. The Android app of upstream uses it. It is useful when the iPhone app logs food.
   - [ ] **A list of faults** (`RideFault`, `/gear/faults` of upstream: by category and season, lost minutes, still to repair, reminders). The move writes each fault as a line in the notes of its activity, which is sufficient now.
   - [ ] Possibly: **a summary of a day's food** (`DiarySummary`, `Settings.diarySummary`, upstream `services/diary_summary.py`). This is a short verdict on what the person ate, with the exercise around it. It uses rules first, and the text from the AI is optional. A part of it is the same as the AI coach.
   - Not necessary: `WorkoutTombstone`, where upstream records deleted workouts, thus its Android app does not bring them back with a second try. Here, `clientId` identifies uploads.
 
-- [ ] **Training metrics** — FTP, power and HR zones, power curve, NP/IF/TSS, and fitness/fatigue/form (CTL/ATL/TSB). The input data is already saved (`weightedAvgWatts`, streams, Garmin HRV). The `sufferScore` column exists but is never filled.
-  - [ ] Use numpy for the calculations on streams (architecture review 2026-11-01). Rolling averages for NP, and the best power for each duration of the power curve, are slow as Python loops for thousands of activities. Numpy has wheels for arm64 (the Pi) and x86. Use it only there, not in the full app. The segment matching (`match_segment` in `services/segments.py`, simple loops along the track) could use it later.
-
-- [ ] **Workouts and training plans, built by AI from the rider's goals** (asked 2026-11-24). A rider writes their goal in their own words. The AI coach builds single workouts and full plans, which go on a calendar and to the iPhone and Watch. Headwind then compares them with what the rider really did. This is for each sport, not only rides: intervals on the bike, runs by pace or heart rate, swims, and strength sessions with sets and reps.
-  - [ ] **Kinds of goal.** A plan can have more than one ("lose 5 kg and finish a half Ironman"):
-    - An event, to finish it or to finish in a time ("finish my first marathon in April", "a sub-50 10k in March", "a sportive in May under 6 hours").
-    - A target for body weight ("lose 6 kg by summer").
-    - A target for strength ("deadlift 150 kg", "10 pull-ups").
-    - A fitness figure (an FTP, a 5k time).
-    - A habit ("4 hours a week, no Mondays").
-  - [ ] **Multisport and all-round athletes:** a plan is not only for one sport.
-    - It mixes sessions of different sports in one week. An example is a triathlon, with the swim, bike and run, and brick sessions of one immediately after a different one. A second example is runs, rides, gym and a climbing session for a person who only wants to be fit.
-    - It balances the load across the sports, and does not plan each one as if it were the only one. It puts time between difficult sessions, thus a heavy leg day is not the day before intervals.
-    - The rider tells it which sports they do and how much time each one gets. The AI can also divide the time from the goal and the history.
-  - [ ] **A workout:** a named list of steps (warm-up, work, recovery, cool-down, and repeats of a block).
-    - Each step has a time or a distance (or reps, for strength). It can have a target: power, heart rate, pace or speed, as a range or a zone.
-    - Save it as JSON in a new table with a numbered step (`database.STEPS`). The server, the apps and the output of the AI share one schema, thus Headwind can validate the workout before it saves it.
-    - If the rider has an FTP, a threshold pace or heart-rate zones (**Training metrics** above), the targets are a part of them. Headwind changes them to watts or minutes per km for the day. Thus a plan is still correct after the FTP increases.
-  - [ ] **Built by the AI:** a text box ("what do you want to work on?") and the history of the rider from `services/context.py` (recent load, best efforts, their sports).
-    - The result is one workout or a programme: the number of weeks, the sessions in a week and the days when they can train. The load increases, and then decreases before the goal date.
-    - Use `get_chat()` in `services/ai.py`, ask for JSON (`_json_only`), and validate it against the schema. If a model (Ollama especially) gives a result that does not agree, try again or tell the user.
-    - Show the result before it is saved. The rider can ask for changes in words ("move the long run to Sunday", "easier week 3") and edit steps by hand.
-    - Use `missing_key_message` when no AI is set up. It must also be possible to make workouts by hand without an AI.
-  - [ ] **The calendar:** a Training page with a month view and a week view of planned workouts, with the completed activities adjacent to them. The rider can drag a session to a different day. Headwind matches each planned workout to its activity (the same day and sport, with the nearest time and length). It marks the workout as done, partly done or missed. The activity page shows how accurately the rider did the steps (the time in the target range of each step).
-  - [ ] **Adapts to load and recovery.** After each sync and each morning, Headwind examines:
-    - The current training load of the rider (fitness, fatigue and form from **Training metrics**, for all sports).
-    - The recovery (HRV and resting HR against their baseline, sleep, Body Battery or **Our own readiness figure** below, from `services/health.py`).
-    - What the rider missed, or did harder than planned.
-
-    It then updates the next sessions:
-    - It makes a difficult day easier, or exchanges it, if the recovery is bad or the fatigue is high.
-    - It moves an important session that was missed, and does not remove it.
-    - It increases the load faster if the rider adapts well.
-    - Rules make small changes (scale the targets or the length of a session, exchange it with an easy day). For larger changes (a week of illness, a goal that is no longer possible), the AI makes the remaining plan again.
-    - Each change shows its reason ("HRV 15% under your usual and slept 5 h: intervals moved to Thursday") and has an undo. The rider selects if changes are automatic or only suggestions.
-    - Changed sessions go to the iPhone and Watch at their next sync. If the session of today changed, a notification tells the rider.
-  - [ ] **Progress towards the goal:** a progress card for each goal on the Training page and the dashboard. It shows the completed sessions against the plan, the load against the plan, and the days to the event. It also shows the figure of the goal, against its start and against where it must be now. The sources are:
-    - `BestEffort` / `SportEffort` for event times (best 10k, longest ride), and a predicted finish time.
-    - The trend for body weight (`services/weight_trend.py`, `WeightLog`). Headwind offers a calorie goal in Nutrition that agrees with the target and the date (`services/goal_model.py`).
-    - **Training metrics** for the FTP.
-    - A usual `Goal` for a habit or a volume, which already counts any set of sports (`Goal.sports`, `services/goals.py`).
-  - [ ] **Strength needs a log first:** nothing saves sets, reps or weights today (a Strength activity is a time and a heart rate). Add exercises with sets, reps and weight to an activity. The rider enters them on the web, the iPhone and the Watch during the workout. Then a lift goal follows the best set (and an estimated one-rep max from it), and the AI plans the progression from the lifted weights.
+- [ ] **Training plans, the other parts:**
+  - [ ] **Test the plans with real AI models.** The tests use a stand-in for the AI. Try Claude, OpenAI and Ollama, and correct the prompt in `services/training_plan.py` if a model often gives a plan that is refused.
+  - [ ] **Changes without a question.** Today, Headwind only suggests a change, and the athlete accepts it. Add a setting for automatic changes, with a notification if the session of today changed. Also increase the load when the athlete adapts well, and let the AI make the remaining plan again after a week of illness.
+  - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
+  - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
+  - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
   - [ ] **iPhone:** a Training tab with the workouts of today and of the week from a new `GET /api/v1/training`. It has the step list of each, and Start, which opens Record in that sport with the workout.
     - During the workout, it shows the current step, its target, the time or distance that is left, and the next step. It gives a sound and a haptic at each change.
     - With a smart trainer, ERG follows the steps (**Smart trainers on the iPhone**, its **Workouts later** item, which this replaces).
@@ -286,44 +252,20 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - It shows the step, the target, a gauge of your value against it (heart rate, pace or power) and a countdown. It gives a haptic at each change of step and when you are out of the range. You can skip or extend a step with the Digital Crown or a tap.
     - `WorkoutManager` keeps the clock of the steps, thus a pause stops it.
     - Decide if we also offer the Workout app of Apple through WorkoutKit (`CustomWorkout`, `WorkoutScheduler`, iOS 17 / watchOS 10, which are our deployment targets). That app then records the session, which comes back through the Apple Health sync and not as a Headwind recording.
-  - [ ] Also: a Features switch for Training (`services/features.py`), and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift. Also the Android and Wear OS apps when they are available (**Android** below). Tests:
-    - A defective plan from a model is refused with a message, and not saved.
-    - Zone targets change to watts from the FTP on that day.
-    - A ride matches its planned session, and a different sport does not.
-    - A missed session shows as missed.
-    - A morning with bad recovery makes the difficult session of that day easier, with its reason. An undo puts the initial session back.
+  - [ ] The Android and Wear OS apps, when they are available (**Android** below).
 
-- [ ] **Our own readiness figure, for days with no Body Battery** (raised 2026-10-31). Apple Health has no Body Battery, sleep score or stress score.
-  - Riders with an Apple Watch see "—" in those columns on Recovery (`_merge` in `services/health.py` takes `sleepScore`, `bodyBattery` and `stressScore` only from `GarminDaily`).
-  - The gauge of the dashboard (`templates/dashboard.html`, `{% if recovery.bodyBattery %}`) and the "Body battery" stat of the iOS Overview (`RecoveryCard` in `ios/Headwind/Overview/OverviewView.swift`) never show.
+- [ ] **Readiness on the iPhone.** `latest_recovery` already sends `readiness` and `readiness_reasons` to the app. Show them on the Overview (`RecoveryCard` in `ios/Headwind/Overview/OverviewView.swift`) if there is no Body Battery, with the name of Headwind.
+  - [ ] **Send the HRV of the night.** The app sends the average of the full day (`daily(.heartRateVariabilitySDNN, .discreteAverage, ...)` in `ios/Headwind/Health/HealthSync.swift`). Thus readiness does not use the HRV of today from Apple. Send the readings from the night, with the date of the morning, as `hrv_sdnn_night_apple`. The server already accepts and prefers it.
 
-  Calculate a readiness of 0–100 from the data that we have. Call it the readiness of Headwind, and never show it as a figure from Garmin.
-  - [ ] **Inputs:** the HRV and the resting HR of that morning against the rolling baseline of the rider. An example is the mean and spread of the last 30 days, with a minimum of 14 days of data before it shows anything. Also use the sleep of last night against their usual sleep. The training load of the last few days is optional, after **Training metrics** above has one. The score is the distance from the baseline, thus it means the same for a person with an HRV of 30 or of 90.
-  - [ ] **Each source against its own baseline:** the HRV of Apple is SDNN, and that of Garmin is RMSSD during the night (`hrv_kind`). Never mix the two in one baseline. Compare a day with Garmin HRV with the Garmin days, and an Apple day with the Apple days.
-  - [ ] **Apple's HRV is the average of the full day** (`daily(.heartRateVariabilitySDNN, .discreteAverage, ...)` in `ios/Headwind/Health/HealthSync.swift`). Thus the figure of this morning is only a part of a day, and you cannot compare it with yesterday. Send the readings from the night (the Watch takes some during sleep), with the date of the morning, as for sleep (`HealthSync.nights`). Use a new metric, for example `hrv_sdnn_night_apple`.
-  - [ ] **Where it shows:**
-    - A Readiness column and chart on Recovery.
-    - The gauge of the dashboard: the Body Battery of Garmin if there is one, or else readiness with its own label.
-    - `latest_recovery` for `/api/v1` and the iOS Overview.
-    - The recovery block of the AI coach (`services/context.py`).
-    - An MQTT sensor adjacent to `garmin_body_battery` (`services/mqtt.py`).
-  - [ ] **Explain it:** when you tap or point at the figure, it shows what changed it ("HRV 12% under your usual, slept 5.8 h against 6.7 h"). Then the user can understand the figure.
-  - [ ] It also works for riders with Garmin, thus they can compare it with Body Battery. Decide if we show the two or only that of Garmin.
-  - [ ] Tests: there is no figure with less than 14 days of data. A day with a low HRV and a short sleep has a lower score than a usual day. A Garmin day is not compared with the baseline of Apple.
+- [ ] **Overnight vitals from Apple Health** (raised 2026-10-31). The server accepts and shows them (`METRICS` in `services/health.py`). The iPhone app does not read them yet. Each needs a new permission, as a new `HealthMetric` case or in the `objectTypes` of `.sleep`:
+  - [ ] The breathing rate during sleep (`respiratoryRate`) as `respiratory_rate_apple`.
+  - [ ] The change of wrist temperature (`appleSleepingWristTemperature`, Series 8 / Ultra and later) as `wrist_temp_apple`.
+  - [ ] The blood oxygen (`oxygenSaturation`, which not each Watch records) as `spo2_night_apple`.
+  - [ ] Breathing disturbances (`appleSleepingBreathingDisturbances`, only iOS 18, thus behind `#available`) as `breathing_disturbances_apple`.
+- [ ] **Examine the vitals of Garmin with real data.** `services/garmin.py` reads them from the sleep answer of Garmin (`averageRespirationValue`, `averageSpO2Value`, `avgSkinTempDeviationC`). Nobody has seen the last two names in a real answer. If a name is incorrect, its chart does not show.
 
-- [ ] **Overnight vitals from Apple Health** (raised 2026-10-31). The Vitals app of Apple flags nights when these figures move from your usual ones, often before you feel ill. The app does not read them today. Thus each needs a new permission, as a new `HealthMetric` case or in the `objectTypes` of `.sleep`:
-  - [ ] Read these figures:
-    - The breathing rate during sleep (`respiratoryRate`, samples in the sleep of the night).
-    - The change of wrist temperature (`appleSleepingWristTemperature`, a difference from the baseline of the person, Series 8 / Ultra and later).
-    - The blood oxygen (`oxygenSaturation`, which not each Watch records).
-    - Breathing disturbances (`appleSleepingBreathingDisturbances`, only iOS 18, thus behind `#available` while the deployment target is 17.0).
-  - [ ] Save one figure for each night, with the date of the morning as for sleep, into `METRICS` with sensible ranges (breathing 5–40 per minute, wrist temperature −5 to +5 °C, SpO₂ 70–100 %).
-  - [ ] Show them on Recovery as small charts adjacent to Sleep, only if there is data. Show the figure of each night against the 30-day range of the rider, with marks on the unusual ones, as Vitals does. Give the AI coach a line when one is out of range ("breathing rate high for you last night").
-  - [ ] Garmin also has the breathing rate and SpO₂ (`get_respiration_data`, `get_spo2_data` in garminconnect). Decide if we sync those in `services/garmin.py`, thus the two sources fill the same charts.
-
-- [ ] **Laps and intervals** — the activity page shows the laps of FIT files, after the sport-specific pages were added (`Activity.laps`). What is left: find interval efforts automatically, and read laps from TCX.
-  - [ ] Read laps from TCX files (`parse_tcx` uses them only to add the time and the distance) and from GPX `<extensions>`. Activities that were imported before this have no laps. Only a new import of the file adds them, because the files are not kept.
-  - [ ] Nordic and backcountry skiing get the simple page. Ski touring could show climbs and descents.
+- [ ] **Laps and intervals:** Nordic and backcountry skiing get the simple page. Ski touring could show climbs and descents.
+- [ ] `match_segment` in `services/segments.py` (simple loops along the track) could use numpy, which is now a dependency.
 
 ### Data and import
 
@@ -467,6 +409,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
+- [ ] **Paused time on the segment screen of the iPhone and Android apps.** The leaderboard of a segment on the web shows it (`SegmentEffort.pausedSecs`). Add it to each effort in `GET /api/v1/segments/<id>` (`routes/api_v1.segment_detail`), and show it below the time.
 - [ ] **Light mode in the iPhone app.** The web follows the device (Settings → Display → Appearance).
   - [ ] iOS: the app already uses system colours (`Color(.systemGroupedBackground)`, `.secondarySystemGroupedBackground`, `.regularMaterial`) and never sets a scheme. Thus it should already follow the light/dark setting of the iPhone.
     - Look at each screen in light mode (Today, Overview, Record, Pairing).
