@@ -59,6 +59,9 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/training is there (api 29) and Training isn't switched off.
     var hasTraining: Bool { (api ?? 0) >= 29 && isOn(.training) }
 
+    /// GET /api/v1/gallery is there (api 30), for the gallery.
+    var hasGallery: Bool { (api ?? 0) >= 30 }
+
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
     func isOn(_ feature: Feature) -> Bool { !(featuresOff ?? []).contains(feature.rawValue) }
@@ -929,6 +932,53 @@ struct ToCheckPage: Decodable {
             ActivityItem(id: id, name: name, sport: sport, label: label, group: group, date: date, distanceM: distanceM, movingS: movingS,
                          elevM: elevM, city: city)
         }
+    }
+}
+
+/// GET /api/v1/gallery (api 30): a page of the photos and videos of your activities, the newest activity first. `after` asks for the next page,
+/// and is nil at the end. The rest comes with the first page only: how many match, the filters that are on, and what each filter offers.
+struct GalleryPage: Decodable {
+    var items: [Item]
+    var after: String?
+    var photos: Int?
+    var videos: Int?
+    var sport: String?
+    var year: String?
+    var show: String?
+    /// Empty when there are no photos at all.
+    var sportChoices: [ListChoiceGroup]?
+    var years: [String]?
+    var showChoices: [ListChoice]?
+
+    struct Item: Decodable, Identifiable {
+        var photo: ActivityDetail.Photo
+        var activity: ActivityItem
+        var id: Int { photo.id }
+
+        /// What VoiceOver calls it: its caption, else the activity it's from.
+        var spoken: String { photo.caption == nil ? "\(photo.spoken) from \(activity.title)" : photo.spoken }
+    }
+
+    /// The items of one month, "2026-10", or "" for activities without a date.
+    struct Month: Identifiable {
+        var id: String
+        var items: [Item]
+    }
+
+    /// The items in their order, by month.
+    static func months(_ items: [Item]) -> [Month] {
+        items.reduce(into: []) { months, item in
+            let key = String(item.activity.date.prefix(7))
+            if months.last?.id == key { months[months.count - 1].items.append(item) } else { months.append(Month(id: key, items: [item])) }
+        }
+    }
+
+    /// "1,204 photos and 1 video", in words as on the web.
+    static func counted(photos: Int, videos: Int) -> String {
+        var parts: [String] = []
+        if photos > 0 || videos == 0 { parts.append("\(photos.formatted()) \(photos == 1 ? "photo" : "photos")") }
+        if videos > 0 { parts.append("\(videos.formatted()) \(videos == 1 ? "video" : "videos")") }
+        return parts.joined(separator: " and ")
     }
 }
 

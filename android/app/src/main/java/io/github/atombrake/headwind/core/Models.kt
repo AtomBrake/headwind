@@ -55,6 +55,9 @@ data class PingInfo(
     /** GET /api/v1/activities/<id>/matched is there (api 8), for the Same route card. */
     val hasSameRoute: Boolean get() = (api ?: 0) >= 8
 
+    /** GET /api/v1/gallery is there (api 30), for the gallery. */
+    val hasGallery: Boolean get() = (api ?: 0) >= 30
+
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
 
@@ -483,6 +486,36 @@ data class ToCheckPage(val total: Int = 0, val counts: List<Count> = emptyList()
         val findings: List<Found> = emptyList(),
     ) {
         val activity: ActivityItem get() = ActivityItem(id, name, sport, label, group, date, distanceM, movingS, elevM, city = city)
+    }
+}
+
+/**
+ * GET /api/v1/gallery (api 30): a page of the photos and videos of your activities, the newest activity first. [after] asks for the next page, and
+ * is null at the end. The rest comes with the first page only: how many match, the filters that are on, and what each filter offers.
+ */
+@Serializable
+data class GalleryPage(
+    val items: List<Item> = emptyList(), val after: String? = null,
+    val photos: Int? = null, val videos: Int? = null,
+    val sport: String? = null, val year: String? = null, val show: String? = null,
+    /** Empty when there are no photos at all. */
+    val sportChoices: List<ListChoiceGroup>? = null, val years: List<String>? = null, val showChoices: List<ListChoice>? = null,
+) {
+    @Serializable data class Item(val photo: ActivityDetail.Photo, val activity: ActivityItem)
+
+    /** The items of one month, "2026-10", or "" for activities without a date. */
+    data class Month(val key: String, val items: List<Item>)
+
+    companion object {
+        /** The items in their order, by month. */
+        fun months(items: List<Item>): List<Month> =
+            items.groupBy { it.activity.date.take(7) }.map { (key, these) -> Month(key, these) }
+
+        /** "1,204 photos and 1 video", in words as on the web. */
+        fun counted(photos: Int, videos: Int): String = listOfNotNull(
+            "%,d %s".format(photos, if (photos == 1) "photo" else "photos").takeIf { photos > 0 || videos == 0 },
+            "%,d %s".format(videos, if (videos == 1) "video" else "videos").takeIf { videos > 0 },
+        ).joinToString(" and ")
     }
 }
 
