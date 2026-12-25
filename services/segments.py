@@ -24,6 +24,8 @@ MAX_GRADE = 0.25            # a segment's gain over its length is taken as no st
 MIN_SEGMENT_M = 10      # a hand-made segment shorter than this is a start and end picked on the same spot
 WAIT_SLACK_M = 5        # a rider waiting at a segment's start or finish stands within this of their nearest point to it, give or take GPS drift
 WAIT_MIN_S = 5          # ... for at least this long all told: one slow GPS sample as they roll through isn't a wait
+PAUSE_MIN_S = 5         # a stop part way along an effort shows as paused time when it lasts this long (paused_secs)
+PAUSED_MPS = {'swim': 0.1}  # slower than this between two points is stopped, where MOVING_MPS is too fast: an easy swim is close to it
 MIN_COVERED = 0.7       # an exact effort's own track must be at least this share of the segment's length (a shortcut between the ends isn't it)
 CLOSE_TOL_M = 75        # a ride counts as "on the shape" within this many metres (GPS drift, a different lane, a cycle path beside the road)
 CLOSE_COVER = 0.85      # share of the segment's length the ride must follow, in order, to count as a close (approximate) match
@@ -281,6 +283,24 @@ def _moving_secs(latlng, times, i0, i1):
         if dt > 0 and _fast_m(latlng[j][0], latlng[j][1], latlng[j + 1][0], latlng[j + 1][1]) / dt >= MOVING_MPS:
             moving += dt
     return moving
+
+
+def paused_secs(latlng, times, i0, i1, fam='ride'):
+    """Seconds an effort stood still between points i0 and i1 of its track: its stops of PAUSE_MIN_S or more in a row at under the family's
+    PAUSED_MPS, for the segment page to show beside a time that has them in it. Shorter ones aren't counted: GPS on a slow, twisty trail gives
+    many points of a second or two that look still (28 s of them on a 143 s descent of a real export, with no stop)."""
+    floor = PAUSED_MPS.get(fam, MOVING_MPS)
+    paused = run = 0
+    for j in range(i0, i1):
+        dt = times[j + 1] - times[j]
+        if dt <= 0:
+            continue
+        if _fast_m(latlng[j][0], latlng[j][1], latlng[j + 1][0], latlng[j + 1][1]) / dt < floor:
+            run += dt
+            continue
+        paused += run if run >= PAUSE_MIN_S else 0
+        run = 0
+    return int(paused + (run if run >= PAUSE_MIN_S else 0))
 
 
 def _sample_checkpoints(polyline_json, n=CHECKPOINT_N):
@@ -777,7 +797,7 @@ def scan_activity_against_segments(db, activity, segments, track=None, pool=None
 
 
 def match_activity(db, activity, segments, track=None, pool=None):
-    """One activity's laps of each of the segments it rode, as [(segment, [(elapsed, i0, approx), ...], times)], without writing anything (it
+    """One activity's laps of each of the segments it rode, as [(segment, [(elapsed, i0, approx, paused), ...], times)], without writing anything (it
     reads the activity's family): write_matches stores them. The streams are parsed once, and a segment the track doesn't reach (seg_reach) is
     skipped without looking at a single point. `track`: (box, cells) when the caller already has them (ActivityTrack). `pool`: every segment,
     when `segments` is only some of them, for their siblings (siblings_of); a dict of segment id to siblings_of will do."""
@@ -798,7 +818,7 @@ def match_activity(db, activity, segments, track=None, pool=None):
         except (TypeError, ValueError, IndexError):
             box = None                                  # a bad point somewhere: no box, so nothing is skipped and the matchers decide as before
         cells = tracks.cells_of(ll) if box and len(segments) > 1 else None   # for one segment, the box alone is cheaper than the cells
-    times = None
+    points = times = None
     from services import uplift
     lifts = uplift.spans_of(db, activity['id'])         # an uplift day: an effort partly on a lift or in the van isn't the athlete's
     lift_times = _track(streams)[1] if lifts else None
@@ -811,12 +831,13 @@ def match_activity(db, activity, segments, track=None, pool=None):
         if lifts:
             exact = [f for f in exact if not uplift.overlaps(lift_times, f[1], f[2], lifts)]
             close = [f for f in close if not uplift.overlaps(lift_times, f[2], f[3], lifts)]
-        laps = sorted([(f[0], f[1], 0) for f in exact] + [(f[0], f[2], 1) for f in close], key=lambda f: f[1])
-        if not laps:
+        if not exact and not close:
             continue
         if times is None:
-            times = _track(streams)[1]
-        found.append((seg, laps, times))
+            points, times = _track(streams)
+        laps = [(secs, i0, approx, paused_secs(points, times, i0, i1, fam))
+                for secs, i0, i1, approx in [(*f, 0) for f in exact] + [(f[0], f[2], f[3], 1) for f in close]]
+        found.append((seg, sorted(laps, key=lambda f: f[1]), times))
     return found
 
 
@@ -828,11 +849,36 @@ def write_matches(db, activity, found):
         db.execute('DELETE FROM SegmentEffort WHERE segmentId=? AND activityId=?', [seg['id'], activity['id']])   # its laps as they are now
         db.executemany('''
             INSERT INTO SegmentEffort
-              (segmentId, activityId, activityDate, elapsedSecs, avgSpeedMps, approx, startSecs)
-            VALUES (?,?,?,?,?,?,?)
+              (segmentId, activityId, activityDate, elapsedSecs, avgSpeedMps, approx, startSecs, pausedSecs)
+            VALUES (?,?,?,?,?,?,?,?)
         ''', [(seg['id'], activity['id'], str(activity['startDateLocal'] or '')[:10], elapsed,
-               dist_m / elapsed if dist_m and elapsed else None, approx, times[i0]) for elapsed, i0, approx in laps])
+               dist_m / elapsed if dist_m and elapsed else None, approx, times[i0], paused) for elapsed, i0, approx, paused in laps])
     return len(found)
+
+
+def fill_paused(db):
+    """SegmentEffort.pausedSecs for the efforts that have none (stored before it was kept), from their activities' tracks. It matches nothing
+    again: an exact effort runs from startSecs for elapsedSecs, and an approximate one, whose time is scaled up, to where _close_effort ends it.
+    One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Does not commit."""
+    rows = {}
+    for e in db.execute('''SELECT e.id, e.activityId, e.elapsedSecs, e.startSecs, e.approx, s.sport, s.distanceM, s.elevationGainM, s.polyline
+                           FROM SegmentEffort e JOIN Segment s ON s.id = e.segmentId
+                           WHERE e.pausedSecs IS NULL AND e.startSecs IS NOT NULL''').fetchall():
+        rows.setdefault(e['activityId'], []).append(e)
+    for aid, efforts in rows.items():
+        r = db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', [aid]).fetchone()
+        points, times = _track(_parsed(r[0])) if r and r[0] else (None, None)
+        if not points:
+            continue
+        at = {t: i for i, t in reversed(list(enumerate(times)))}       # the first point at each second
+        for e in efforts:
+            i0 = at.get(e['startSecs'])
+            i1 = at.get(e['startSecs'] + e['elapsedSecs'])
+            if e['approx'] and i0 is not None:
+                close = _close_effort(points, times, e, (), i0, len(points))
+                i1 = close[3] if close else None
+            if i0 is not None and i1 is not None:
+                db.execute('UPDATE SegmentEffort SET pausedSecs=? WHERE id=?', [paused_secs(points, times, i0, i1, seg_sport(e)), e['id']])
 
 
 def scan_all_activities(db, segment_ids=None, on_batch=None):

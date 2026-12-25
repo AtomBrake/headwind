@@ -473,6 +473,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
+- [ ] **Paused time on the segment screen of the iPhone and Android apps.** The leaderboard of a segment on the web shows it (`SegmentEffort.pausedSecs`). Add it to each effort in `GET /api/v1/segments/<id>` (`routes/api_v1.segment_detail`), and show it below the time.
 - [ ] **Light mode in the iPhone app.** The web follows the device (Settings → Display → Appearance).
   - [ ] iOS: the app already uses system colours (`Color(.systemGroupedBackground)`, `.secondarySystemGroupedBackground`, `.regularMaterial`) and never sets a scheme. Thus it should already follow the light/dark setting of the iPhone.
     - Look at each screen in light mode (Today, Overview, Record, Pairing).

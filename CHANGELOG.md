@@ -137,6 +137,10 @@
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
 - **The AI analysis of an activity in the iPhone and Android apps.** If the AI coach analysed an activity, its page in the app shows the text in the **AI Coaching Analysis** card, as on the web.
   - The card shows only on your own activities, and only while **AI coach** is on in Settings. To write an analysis or write it again, use the web page.
+- **Paused time on a segment.** If an athlete stopped during a segment, the leaderboard of the segment shows the paused time below the time of the effort: "3:20 paused".
+  - The time of the effort does not change: it includes the stop, as before. The ranks and PRs also stay the same.
+  - Headwind counts stops of 5 seconds or more. Shorter ones are frequently GPS errors on a slow trail.
+  - The efforts that you have get it too, also those of friends, from their GPS tracks. Database step 64 adds it.
 
 ### Changed
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
