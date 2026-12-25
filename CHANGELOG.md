@@ -6,8 +6,14 @@
 
 ### Added
 - **You can edit a goal.** Before, you had to delete the goal and add a new one. On the Goals page, **Edit** opens the form of the goal with its values. You can change what it counts, its period, its target and its sports. The entity of the goal in Home Assistant stays the same.
+- **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).
+
+### Changed
+- **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 
 ### Fixed
+- **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
+- **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
 - **A tie in a challenge shows as a tie.** Before, Headwind always showed one of the athletes as the winner. In a challenge on distance, climbing, time or activities, each athlete saw themselves in first place on their own Headwind.
   - Athletes with equal results now share the place, with **Tied** on the card. The dashboard, the finished challenges, Home Assistant and the phone apps also show the tie. An athlete's name never decides a place.
   - In a segment race with equal points, the card and the page of the race now tell you what decided: segments won, segments done or the total time, with the two figures. Segments done is a new rule. Before, an athlete with fewer segments could go ahead, because their total time was lower.

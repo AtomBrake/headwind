@@ -131,6 +131,42 @@ class DecodingTest {
         assertTrue(photos[1].isVideo && photos[1].thumbUrl == null)
     }
 
+    /** As routes/api_v1.gallery_list writes it (tests/test_phone_gallery.py). */
+    @Test fun decodesTheGalleryAndPutsItInMonths() {
+        val page = decode<GalleryPage>(
+            """{"items": [
+                 {"photo": {"id": 3, "caption": "At the top", "url": "/api/v1/photos/act_3.jpg", "video": false, "thumb_url": "/api/v1/photos/act_3_t.jpg"},
+                  "activity": {"id": "ride", "name": "Hill loop", "sport": "GravelRide", "label": "Gravel ride", "group": "ride", "date": "2026-10-20T08:00:00"}},
+                 {"photo": {"id": 2, "caption": null, "url": "/api/v1/photos/act_2.mp4", "video": true, "thumb_url": null},
+                  "activity": {"id": "ride", "name": "Hill loop", "sport": "GravelRide", "label": "Gravel ride", "group": "ride", "date": "2026-10-20T08:00:00"}},
+                 {"photo": {"id": 1, "caption": null, "url": "/api/v1/photos/act_1.jpg", "video": false, "thumb_url": "/api/v1/photos/act_1_t.jpg"},
+                  "activity": {"id": "run", "name": null, "sport": "TrailRun", "label": "Trail run", "group": "foot", "date": ""}}],
+                "after": "2025-05-01T09:00:00|run|0|1", "photos": 1204, "videos": 1, "sport": "", "year": "2026", "show": "",
+                "sport_choices": [{"group": "", "choices": [{"value": "run", "label": "Runs"}]},
+                                  {"group": "Rides", "choices": [{"value": "ride", "label": "All rides"}, {"value": "Ride", "label": "Ride"}]}],
+                "years": ["2026", "2025"], "show_choices": [{"value": "photos", "label": "Photos only"}]}"""
+        )
+        assertEquals(listOf(false, true, false), page.items.map { it.photo.isVideo })
+        assertEquals("Trail run", page.items[2].activity.title)                      // no name: its sport
+        assertEquals(listOf("2026-10" to 2, "" to 1), GalleryPage.months(page.items).map { it.key to it.items.size })
+        assertEquals("2026", page.year)
+        assertEquals("ride", page.sportChoices!![1].choices[0].value)
+        val later = decode<GalleryPage>("""{"items": [], "after": null}""")
+        assertNull(later.after)
+        assertNull(later.sportChoices)
+    }
+
+    @Test fun theGalleryCountsInWordsAndNeedsApi31() {
+        assertEquals("%,d photos and 1 video".format(1204), GalleryPage.counted(1204, 1))
+        assertEquals("1 photo", GalleryPage.counted(1, 0))
+        assertEquals("2 videos", GalleryPage.counted(0, 2))
+        assertEquals("0 photos", GalleryPage.counted(0, 0))
+        assertEquals("October 2026", ActivityDates.month("2026-10", java.util.Locale.UK))
+        assertEquals("No date", ActivityDates.month(""))
+        assertTrue(decode<PingInfo>("""{"api": 31}""").hasGallery)
+        assertFalse(decode<PingInfo>("""{"api": 30}""").hasGallery)
+    }
+
     /** As routes/api_v1._friend_photo_list writes them (tests/test_friend_photos.py). */
     @Test fun decodesAFriendsPhotos() {
         val detail = decode<ActivityDetail>(

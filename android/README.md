@@ -16,6 +16,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
 | The videos of a Strava export with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
 | The photos of a friend on their activity, only to look at | ✓ | ✓ |
+| Gallery: all your photos and videos by month, with filters for the sport, the year, and photos or videos only | ✓ | ✓ |
 | Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | ✓ |
 | To check on an activity: what looks wrong, a climb against the map, the lifts of an uplift day to select, a date to set, a sport that is not sure, and the location on the map and the charts | ✓ | ✓ |
 | The changes of an activity, with Undo | ✓ | ✓ |
