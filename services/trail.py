@@ -38,7 +38,7 @@ from datetime import date
 from functools import lru_cache
 from math import cos, hypot, radians
 
-from services import favourites, jobs, sports
+from services import favourites, jobs, ranking, sports
 
 log = logging.getLogger(__name__)
 
@@ -786,9 +786,8 @@ def progress(db, c, people_in, today=None):
                       'pct': min(100, int(100 * got / geom.length)) if geom.length else 0, 'finished': p['finished'],
                       'runs': runs, 'gaps': [{'from_m': a, 'to_m': b, 'm': b - a} for a, b in gaps], 'activities': p['acts'], 'covers': p['covers'],
                       'note': _note(c['name'], p['acts']) if p['finished'] else None})
-    table.sort(key=lambda o: (o['finished'] is None, o['finished'] or '', -o['covered_m'], (o['name'] or '').casefold()))
-    for i, o in enumerate(table, 1):
-        o['place'] = i
+    table.sort(key=lambda o: (o['name'] or '').casefold())       # the order of those who share a place, by the day they finished or the metre
+    ranking.give_places(table, lambda o: (o['finished'] is None, o['finished'] or '', -round(o['covered_m'])))
     return {'name': t['name'], 'distanceM': geom.length, 'pieces': geom.n, 'riders': table,
             'line': [[p[0], p[1]] for p in geom.line], 'cum': [round(m) for m in geom.cum], 'ele': _heights(geom.line),
             'all_finished': bool(table) and all(o['finished'] for o in table), 'excluded': mine_out}
@@ -842,8 +841,8 @@ def _note(name, acts):
 
 
 def standings(race):
-    """progress() as a card's standings, best first: [{name, avatar, value (metres covered), fmt, pct, me, done (finished), finished}]."""
-    return [{'name': o['name'], 'avatar': o['avatar'], 'value': o['covered_m'], 'me': o['me'], 'done': bool(o['finished']),
+    """progress() as a card's standings, best first: [{name, avatar, value (metres covered), fmt, pct, me, place, done (finished), finished}]."""
+    return [{'name': o['name'], 'avatar': o['avatar'], 'value': o['covered_m'], 'me': o['me'], 'place': o['place'], 'done': bool(o['finished']),
              'finished': o['finished'], 'pct': o['pct'], 'fmt': f"{_fmt_km(o['covered_m'])} · {o['pct']}%"} for o in race['riders']]
 
 
