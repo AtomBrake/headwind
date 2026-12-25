@@ -28,7 +28,7 @@ struct ToCheckView: View {
             Section {
                 ForEach(items) { item in
                     // Deleted there, it's gone from here when this shows again
-                    NavigationLink { Opened(item: item.activity) } label: { ToCheckItemRow(item: item, units: session.units) }
+                    NavigationLink { OpenedActivity(item: item.activity) } label: { ToCheckItemRow(item: item, units: session.units) }
                         .accessibilityIdentifier("to-check-row")
                         .onAppear {
                             if item.id == items.last?.id, items.count < total { Task { await load(more: true) } }
@@ -86,14 +86,14 @@ struct ToCheckView: View {
     static func count(using session: Session) async -> Int {
         (try? await session.load("findings", query: [URLQueryItem(name: "limit", value: "0")], as: ToCheckPage.self))?.total ?? 0
     }
+}
 
-    /// An activity pushed from the list, which goes back to it when it's deleted.
-    private struct Opened: View {
-        var item: ActivityItem
-        @Environment(\.dismiss) private var dismiss
+/// An activity pushed from To check or the gallery, which goes back there when it's deleted.
+struct OpenedActivity: View {
+    var item: ActivityItem
+    @Environment(\.dismiss) private var dismiss
 
-        var body: some View { ActivityDetailView(item: item) { _ in dismiss() } }
-    }
+    var body: some View { ActivityDetailView(item: item) { _ in dismiss() } }
 }
 
 /// ToCheckView on its own, from the Activities list.

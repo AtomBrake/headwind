@@ -8,6 +8,7 @@ import pytest
 pytestmark = pytest.mark.guard
 ROOT = Path(__file__).resolve().parent.parent
 CONVERTED = ['templates/activity.html', 'templates/gallery.html', 'templates/_gallery_months.html', 'templates/_training.html', 'templates/_training_load.html', 'templates/_workout_check.html', 'templates/import.html', 'templates/review.html', 'templates/deleted.html',
+             'templates/goals.html', 'templates/_goal_form.html', 'templates/goal_edit.html',
              *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'templates').glob('training*.html')),
              *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 'templates' / 'settings').glob('*.html'))]
 

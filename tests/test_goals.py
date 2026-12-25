@@ -1,6 +1,7 @@
 """Goals (services/goals.py): progress from the activities as they are, by kind of sport, against an even pace. Throwaway DBs. The two linked
 instances here (pair) are tests/test_challenges.py's too."""
 import io
+import re
 from datetime import date
 
 import pytest
@@ -263,3 +264,47 @@ def test_the_goal_form_takes_any_set_of_sports(client):
     assert 'error' not in r.headers['Location']                      # Every sport wins over a sport left ticked
     html = client.get('/goals').get_data(as_text=True)
     assert '3 activities (rides or runs) a week' in html and '20h 00m of time' in html
+
+
+def test_an_edit_changes_the_goal_in_place(client):
+    client.post('/goals/add', data={'metric': 'distance', 'period': 'week', 'target': '100', 'sports': ['group:ride']})
+    assert 'href="/goals/1/edit"' in client.get('/goals').get_data(as_text=True)
+    page = client.get('/goals/1/edit').get_data(as_text=True)
+    assert 'action="/goals/1/edit"' in page and 'value="100" required' in page and '<option value="week" selected>' in page
+    assert re.search(r'value="group:ride" data-group[^>]* checked', page) and not re.search(r'name="every"[^>]* checked', page)
+    r = client.post('/goals/1/edit', data={'metric': 'count', 'period': 'month', 'target': '8', 'sports': ['group:ride', 'sport:Run'], 'rider': '1'})
+    assert r.status_code == 302 and r.headers['Location'] == '/goals'
+    html = client.get('/goals').get_data(as_text=True)
+    assert '8 activities (rides or runs)' in html and '100 km' not in html and '/goals/2/edit' not in html
+    page = client.get('/goals/1/edit').get_data(as_text=True)
+    assert '<option value="count" selected>' in page and '<span data-unit-for="goalMetric">activities</span>' in page
+    client.post('/goals/1/edit', data={'metric': 'time', 'period': 'week', 'target': '5', 'every': '1'})
+    assert re.search(r'name="every"[^>]* checked', client.get('/goals/1/edit').get_data(as_text=True))
+
+
+def test_an_edit_that_cannot_be_saved_keeps_the_goal_and_what_was_typed(client):
+    client.post('/goals/add', data={'metric': 'distance', 'period': 'week', 'target': '100', 'sports': ['group:ride']})
+    r = client.post('/goals/1/edit', data={'metric': 'distance', 'period': 'year', 'target': '250', 'sports': ['group:ride', 'sport:Run']})
+    page = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'For a distance goal, select sports' in page
+    assert 'value="250" required' in page and '<option value="year" selected>' in page
+    assert re.search(r'value="sport:Run"[^>]* checked', page)
+    r = client.post('/goals/1/edit', data={'metric': 'nonsense', 'period': 'week', 'target': 'lots'})
+    assert r.status_code == 200 and 'Select what to count' in r.get_data(as_text=True)
+    assert '100 km of distance (rides) a week' in client.get('/goals').get_data(as_text=True)
+    assert client.get('/goals/9/edit').status_code == client.post('/goals/9/edit', data={'metric': 'count'}).status_code == 404
+
+
+def test_an_edit_keeps_a_target_that_was_not_changed_and_only_the_riders_own_goal(pair):
+    tom, _ = pair
+
+    def go(d):
+        goals.add_goal(d, 1, 'distance', 'week', 'ride', '50')
+        d.execute('UPDATE Goal SET target=80000')                                          # set in km: 49.7 mi on the form
+        assert goals.edit_goal(d, 1, 1, 'distance', 'month', ['group:ride'], '49.7') is None
+        assert goals.edit_goal(d, 2, 1, 'count', 'week', None, '1') == 'That goal is no longer here.'
+        kept = tuple(d.execute('SELECT target, period, sport, sports FROM Goal').fetchone())
+        assert goals.edit_goal(d, 1, 1, 'distance', 'month', ['group:ride'], '49.8') is None
+        return kept, d.execute('SELECT target FROM Goal').fetchone()[0]
+    kept, changed = on(tom, go)
+    assert kept == (80000, 'month', 'ride', '["group:ride"]') and round(changed) == 80145

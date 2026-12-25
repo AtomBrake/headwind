@@ -1,28 +1,23 @@
 {% extends 'base.html' %}
 {% from '_goals.html' import goal_progress %}
-{% from '_sport_picker.html' import sport_picker %}
+{% from '_goal_form.html' import goal_fields %}
 {% block title %}Goals{% endblock %}
 {% block page_title %}Goals{% endblock %}
 {% block content %}
 {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
 
 {% macro rider_field() %}<input type="hidden" name="rider" value="{{ rid }}">{% endmacro %}
-{% macro metric_select(id) %}
-<select name="metric" id="{{ id }}" data-units='{{ units_of | tojson }}' data-change="goalUnit(this)">
-  {% for k, label in metrics.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
-</select>
-{% endmacro %}
-
 <h2 class="section-head">Your goals</h2>
 {% if goals %}
 <div class="goal-grid">
   {% for g in goals %}
   <div class="card">
     {{ goal_progress(g) }}
-    <form method="POST" action="{{ url_for('goals.delete_goal', gid=g.id) }}" style="margin-top:0.6rem;"
-          data-confirm="Delete the goal {{ g.title }}? Your activities stay. You cannot undo this.">
-      {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button>
-    </form>
+    <div class="form-actions mt-3">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('goals.edit_goal', gid=g.id, **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Edit</a>
+      <form method="POST" action="{{ url_for('goals.delete_goal', gid=g.id) }}" data-confirm="Delete the goal {{ g.title }}? Your activities stay. You cannot undo this.">
+        {{ rider_field() }}<button class="btn btn-danger-quiet btn-sm" type="submit">Delete</button></form>
+    </div>
   </div>
   {% endfor %}
 </div>
@@ -38,14 +33,7 @@
   <summary>+ Add a goal</summary>
   <form method="POST" action="{{ url_for('goals.add_goal') }}" class="form-grid">
     {{ rider_field() }}
-    <label>What{{ metric_select('goalMetric') }}</label>
-    <label>How often<select name="period">{% for p in periods %}<option value="{{ p }}"{{ ' selected' if p == 'week' }}>{{ every[p][:1] | upper }}{{ every[p][1:] }}</option>{% endfor %}</select></label>
-    <label><span>Target (<span data-unit-for="goalMetric">{{ units_of.distance }}</span>)</span><input type="number" name="target" min="0" step="any" required></label>
-    <fieldset class="wide">
-      <legend>Sports it counts</legend>
-      {{ sport_picker('sports', sport_choices, none, first=true) }}
-      <p class="hint">You can select more than one sport: for example, "3 activities a week" can be rides or runs. Rides includes every type of ride, and Runs includes every type of run. Every sport also includes each sport that you start later. For a distance goal, select sports with distances that you can add together: for example rides, or runs and walks, but not rides and runs.</p>
-    </fieldset>
+    {{ goal_fields(form) }}
     <div class="wide form-actions"><button class="btn btn-primary" type="submit">Add goal</button></div>
   </form>
 </details>

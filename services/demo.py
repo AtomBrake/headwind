@@ -56,7 +56,7 @@ ALLOWED_WRITES = {
     'notices.not_now',
     'route_builder.save_route', 'route_builder.delete_route', 'route_builder.from_activity',
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
-    'goals.add_goal', 'goals.delete_goal',
+    'goals.add_goal', 'goals.edit_goal', 'goals.delete_goal',
     'news.dismiss',
     # training: workouts made by hand, suggestions and thresholds (the AI's plans stay off)
     'training.new_workout', 'training.edit_workout', 'training.change_workout', 'training.suggestion', 'training.save_threshold', 'training.delete_threshold',
@@ -87,6 +87,7 @@ SAFE_READS = {
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
     'api_v1.crop_screen',                           # the ends to choose, as the web's Crop page; its POST is a write, so off
+    'api_v1.gallery_list',                          # the Gallery page, for the apps
     'api_v1.findings_list',                         # the To check list: the demo's own activities, as the filtered list shows them
     'challenges.index', 'challenges.race', 'challenges.new_race', 'challenges.edit', 'challenges.suggest',   # its POST is a write, so off like starting one
     'challenges.trail_track',       # the track of an activity on a trail challenge's map, as its own page and GPX show it

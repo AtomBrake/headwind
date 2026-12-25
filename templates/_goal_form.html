@@ -1,0 +1,15 @@
+{% from '_sport_picker.html' import sport_picker %}
+{# The fields of a goal, for adding one (goals.html) and changing one (goal_edit.html). form: routes/goals._form. goal: what's filled in
+   ({metric, period, target, keys}), none for a new one. The page loads js/goals.js. #}
+{% macro goal_fields(form, goal=none) %}
+<label>What<select name="metric" id="goalMetric" data-units='{{ form.units_of | tojson }}' data-change="goalUnit(this)">
+  {% for k, label in form.metrics.items() %}<option value="{{ k }}"{{ ' selected' if goal and k == goal.metric }}>{{ label }}</option>{% endfor %}
+</select></label>
+<label>How often<select name="period">{% for p, label in form.every.items() %}<option value="{{ p }}"{{ ' selected' if p == (goal.period if goal else 'week') }}>{{ label[:1] | upper }}{{ label[1:] }}</option>{% endfor %}</select></label>
+<label><span>Target (<span data-unit-for="goalMetric">{{ form.units_of[goal.metric if goal else 'distance'] }}</span>)</span><input type="number" name="target" min="0" step="any" value="{{ goal.target if goal }}" required></label>
+<fieldset class="wide">
+  <legend>Sports it counts</legend>
+  {{ sport_picker('sports', form.sports, goal['keys'] if goal else none, first=not goal) }}
+  <p class="hint">You can select more than one sport: for example, "3 activities a week" can be rides or runs. Rides includes every type of ride, and Runs includes every type of run. Every sport also includes each sport that you start later. For a distance goal, select sports with distances that you can add together: for example rides, or runs and walks, but not rides and runs.</p>
+</fieldset>
+{% endmacro %}

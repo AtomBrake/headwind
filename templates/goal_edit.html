@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{# Changing a goal (routes/goals.edit_goal): the form that adds one, filled in. #}
+{% from '_goal_form.html' import goal_fields %}
+{% block title %}Edit goal{% endblock %}
+{% block page_title %}Edit goal{% endblock %}
+{% block parent %}<a href="{{ url_for('goals.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Goals</a>{% endblock %}
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+<div class="card">
+  <div class="card-title">{{ goal.title }}</div>
+  <form method="POST" action="{{ url_for('goals.edit_goal', gid=goal.id) }}" class="form-grid">
+    <input type="hidden" name="rider" value="{{ rid }}">
+    {{ goal_fields(form, goal) }}
+    <div class="wide form-actions">
+      <button class="btn btn-primary" type="submit">Save</button>
+      <a class="btn btn-secondary" href="{{ url_for('goals.index', **({'rider': rid} if active_rider and not active_rider.isDefault else {})) }}">Cancel</a>
+      <span class="hint">Headwind also compares the earlier periods with the new target.</span>
+    </div>
+  </form>
+</div>
+<script src="{{ url_for('static', filename='js/goals.js') }}"></script>
+{% endblock %}

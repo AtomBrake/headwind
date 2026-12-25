@@ -369,7 +369,7 @@ You can mark any activity as a commute.
 ### Photos and videos
 You can add photos and videos to any activity. On its page, select **Add photos or videos**. You can give a photo a caption and drag the photos into a sequence. The first photo is the cover.
 
-**The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page.
+**The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page. In the iPhone and Android apps, **Gallery** is at the top of the **Activities** list.
 
 **On the map.** Headwind puts a photo on the map of the activity automatically, as a pin with its thumbnail. The pin opens the photo. Headwind finds the location in this sequence:
 
@@ -554,6 +554,7 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 A goal is for distance, climbing, time or number of activities, for each week, month or year. Goals show on the Goals page and on the dashboard.
 
 - **Sports.** Each goal counts the sports that you select: all sports, families such as Rides, Runs or Swims, or single sports such as Trail run. You can select as many as you want. A distance goal needs sports with distances that Headwind can add (rides, or runs and walks).
+- **Edit.** To change what a goal counts, its period, its target or its sports, click **Edit** on the Goals page. Headwind then compares the earlier periods with the new target.
 - **Home Assistant.** The weekly activity sensor of Home Assistant also counts your weekly goal for the number of activities.
 - **Pace.** With calendar weeks and months, Headwind compares a goal with an even pace. With the past 7 and 28 days, a goal shows what you did in those days (refer to **This week and this month** below).
 - **Notification.** When you reach a goal, you get a notification one time for each week, month or year. With the past 7 or 28 days, you get it when the goal changes from not reached to reached.
@@ -1111,6 +1112,7 @@ A token works until you revoke it. The same page shows when each token was last 
 - **On the Lock Screen and in the Dynamic Island**, a recording on the iPhone shows its time, distance, speed or pace and heart rate. It also shows if you share its live link.
 - **Start from the Action button, Siri or Shortcuts.** **Start Recording** opens the app on the iPhone and starts the sport that you select (**Settings → Action Button → Shortcut**, or "Start a run in Headwind"). It never replaces a current recording. You stop the recording in the app.
 - **A map on the Watch.** While you record with GPS, a third page after the figures shows your track and your location, in the direction in which you move. The distance and the time (or the pace, on foot) are above it. The Digital Crown zooms the map.
+- **A screen lock on the Watch.** While you record, swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing. Hold the Digital Crown to unlock the screen.
 - **The Watch alone.** If the phone is not near, the Watch uploads through Wi-Fi or cellular. It has its own token, which is listed below the phone in **Settings → Phones** and revoked with it. On Apple Watch Ultra, the Action button starts and pauses a workout.
 
 ### Follow a saved route

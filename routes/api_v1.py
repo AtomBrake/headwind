@@ -99,6 +99,13 @@
   GET  /api/v1/activities/<id>/friend-photo/<pid>   a photo on a friend's activity, full size, and .../<pid>/thumb its thumbnail, fetched from
                             their Headwind each time and kept nowhere (services/friend_photos.py). The detail's photos list a friend's with
                             friend true and these addresses, to look at only: 404 for one no longer shared, 502 with theirs off (api 23)
+  GET  /api/v1/gallery     every photo and video of the athlete's own activities, as the web's Gallery page (services/gallery.py), newest activity
+                            first: {items: [{photo, one of an activity's photos without its place on the map, activity: {id, name, sport,
+                            label, group, date}}], after: what to send as ?after= for the next page, null at the end}, ?limit= at most 100.
+                            The filters are the web's: ?sport= (a family or one sport), &year= and &show=photos|videos. The first page has
+                            photos and videos, how many match; sport, year and show, the filters that are on ("" for one that is not, or
+                            that is no longer offered); sport_choices [{group, choices: [{value, label}]}], years and show_choices
+                            [{value, label}], sport_choices [] when there are no photos at all (api 31)
   GET  /api/v1/routes      the rider's saved routes for the app's route picker, ?sport= keeping those for a sport; GET /api/v1/routes/<id>
                             one to follow: its line as a live link keeps it, with metres along and climbed, the athlete's pace and the
                             route's predicted time (api 7)
@@ -189,7 +196,8 @@ def ping():
     # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
     # 28: turns in /routes/<id>. 29: GET /training, POST /training/suggestion and /training/workouts/<id>/<what>, and workout_id with an upload.
     # 30: leaders and lead_line of a challenge, in /today and /goals, and place in its standings.
-    return jsonify({'ok': True, 'api': 30, 'ai': get_chat() is not None,
+    # 31: GET /gallery.
+    return jsonify({'ok': True, 'api': 31, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1470,15 +1478,21 @@ def zwift_map(slug):
     return Response(png, mimetype='image/png', headers={'Cache-Control': 'public, max-age=604800'})
 
 
+def _photo(p):
+    """One photo or video for the app: its caption and where to fetch it. A video has no thumbnail file."""
+    from services import photos
+    video = photos.is_video(p['filename'])
+    return {'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': video,
+            'thumb_url': None if video else f"/api/v1/photos/{photos.thumb_name(p['filename'])}"}
+
+
 def _photo_list(activity_id):
     """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
     pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place).
     With ?videos=1 on the request (api 21), its videos (from a Strava export) are among them, video true and thumb_url null, as they have no
     thumbnail file. An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
     from services import photos
-    return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': photos.is_video(p['filename']),
-             'thumb_url': None if photos.is_video(p['filename']) else f"/api/v1/photos/{photos.thumb_name(p['filename'])}",
-             'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
+    return [{**_photo(p), 'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
             for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]
 
 
@@ -1489,6 +1503,29 @@ def _friend_photo_list(rid):
     return [{'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/activities/{rid}/friend-photo/{p['id']}", 'video': False, 'friend': True,
              'thumb_url': f"/api/v1/activities/{rid}/friend-photo/{p['id']}/thumb", 'lat': p['lat'], 'lng': p['lng'], 'placed_by': None}
             for p in friend_photos.for_activity(get_db(), rid)]
+
+
+@bp.route('/gallery')
+def gallery_list():
+    """The Gallery page for the apps (services/gallery.py, api 31): a page of photos and videos, each with its activity. The first page also has
+    the counts and what the filters offer. 400 for a limit that is not a number; any other bad value is no filter, as on the web."""
+    from services import gallery, sports as sp
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    try:
+        limit = min(100, max(1, int(request.args.get('limit', gallery.PAGE))))
+    except ValueError:
+        return jsonify({'error': 'bad paging'}), 400
+    g = gallery.Gallery(get_db(), rider['id'], request.args)
+    rows, after = g.page(request.args.get('after'), limit)
+    out = {'items': [{'photo': _photo(r), 'activity': {'id': r['activityId'], 'name': r['name'], 'sport': r['sport'], 'label': sp.label(r['sport']),
+                                                       'group': sp.stat_group(r['sport']), 'date': r['start'][:19]}} for r in rows], 'after': after}
+    if not request.args.get('after'):
+        n_photos, n_videos = g.counts()
+        out.update(photos=n_photos, videos=n_videos, sport=g.sport, year=g.year, show=g.show, sport_choices=g.sport_choices(), years=g.years,
+                   show_choices=[{'value': v, 'label': label} for v, label in gallery.SHOW if v])
+    return jsonify(out)
 
 
 @bp.route('/activities/<rid>/friend-photo/<int:pid>', defaults={'size': 'full'})

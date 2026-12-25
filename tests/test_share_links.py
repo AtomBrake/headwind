@@ -107,6 +107,9 @@ def test_nothing_else_about_an_activity_is_in_the_page_its_data_or_the_gpx(app):
     page, file = anyone.get(path), anyone.get(path + '/route.gpx')
     for got in (page, file):
         everything = got.get_data(as_text=True) + str(got.headers)
+        # random on each run, so either could hold a short secret such as '171' by chance
+        for chance in (path.rsplit('/', 1)[1], got.headers['X-Request-Id']):
+            everything = everything.replace(chance, '')
         for secret in SECRETS + ('a1"', '/activities/', '<time', '<extensions', '<type', '<desc'):
             assert secret not in everything, (got.request.path, secret)
     assert 'Shared route' in page.get_data(as_text=True)

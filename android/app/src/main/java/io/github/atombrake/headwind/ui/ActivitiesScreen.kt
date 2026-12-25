@@ -123,7 +123,9 @@ fun ActivitiesScreen() {
 
     /** How many of your activities have something to check (ToCheckScreen); 0 from a server before GET /api/v1/findings. */
     var toCheck by remember { mutableIntStateOf(0) }
-    var showToCheck by remember { mutableStateOf(false) }
+    // Kept when the phone turns, or goes from light to dark
+    var showToCheck by rememberSaveable { mutableStateOf(false) }
+    var showGallery by rememberSaveable { mutableStateOf(false) }
 
     // Before the screens that open in place of the list, thus Back finds it at the same row
     val listState = rememberLazyListState()
@@ -132,6 +134,16 @@ fun ActivitiesScreen() {
 
     if (showToCheck) {
         ToCheckScreen(kind = null, onBack = { showToCheck = false })
+        return
+    }
+    if (showGallery) {
+        GalleryScreen(
+            onBack = { showGallery = false },
+            onDeleted = { id ->
+                if (items.any { it.id == id }) total = (total - 1).coerceAtLeast(0)
+                items = items.filterNot { it.id == id }
+            },
+        )
         return
     }
     selectedActivity?.let { selected ->
@@ -263,6 +275,10 @@ fun ActivitiesScreen() {
                     ToCheckRow(toCheck) { showToCheck = true }
                     HorizontalDivider()
                 }
+                if (session.info?.hasGallery == true && whose.isEmpty() && query.isEmpty()) item(key = "gallery") {
+                    GalleryRow { showGallery = true }
+                    HorizontalDivider()
+                }
                 // In the list, not behind it, where TalkBack can't reach them; and an empty list can still be pulled to refresh
                 if (shownError != null && items.isEmpty()) item {
                     Box(Modifier.fillParentMaxSize()) {
@@ -329,7 +345,7 @@ private fun SportMenu(group: String, onPick: (String) -> Unit) {
 
 /** The Gear or Done with menu: [none] for no filter, then the server's choices under their headings. */
 @Composable
-private fun ChoiceMenu(name: String, icon: ImageVector, none: String, groups: List<ListChoiceGroup>, chosen: String, onPick: (String) -> Unit) {
+internal fun ChoiceMenu(name: String, icon: ImageVector, none: String, groups: List<ListChoiceGroup>, chosen: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
