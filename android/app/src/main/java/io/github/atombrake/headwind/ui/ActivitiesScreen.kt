@@ -123,8 +123,9 @@ fun ActivitiesScreen() {
 
     /** How many of your activities have something to check (ToCheckScreen); 0 from a server before GET /api/v1/findings. */
     var toCheck by remember { mutableIntStateOf(0) }
-    var showToCheck by remember { mutableStateOf(false) }
-    var showGallery by remember { mutableStateOf(false) }
+    // Kept when the phone turns, or goes from light to dark
+    var showToCheck by rememberSaveable { mutableStateOf(false) }
+    var showGallery by rememberSaveable { mutableStateOf(false) }
 
     // Before the screens that open in place of the list, thus Back finds it at the same row
     val listState = rememberLazyListState()

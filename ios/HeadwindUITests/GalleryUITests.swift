@@ -44,6 +44,26 @@ final class GalleryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["gallery-count"].waitForExistence(timeout: 10))
     }
 
+    /// A tap near the edge of a tile opens that tile's photo, also next to a wide photo, whose cut-off sides reach over it. Needs
+    /// TEST_RUNNER_HW_GALLERY_CAPTIONS=1, and a server whose first six photos each have a caption of their own, some of them very wide.
+    func testATapAtTheEdgeOfATileOpensItsOwnPhoto() throws {
+        guard ProcessInfo.processInfo.environment["HW_GALLERY_CAPTIONS"] != nil else { throw XCTSkip("Set TEST_RUNNER_HW_GALLERY_CAPTIONS=1.") }
+        let app = try openGallery()
+        let photos = app.buttons.matching(identifier: "gallery-photo")
+        XCTAssertTrue(photos.element(boundBy: 5).waitForExistence(timeout: 10))
+        sleep(3)                                                                 // a picture takes taps only once it's there
+        for n in 0..<6 {
+            for edge in [0.05, 0.95] {
+                let tile = photos.element(boundBy: n), caption = tile.label
+                tile.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: 0.4)).tap()
+                XCTAssertTrue(app.navigationBars["Photo"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts[caption].waitForExistence(timeout: 2), "Tile \(n) opened another photo")
+                app.navigationBars["Photo"].buttons["Done"].tap()
+                XCTAssertTrue(app.navigationBars["Photo"].waitForNonExistence(timeout: 5))
+            }
+        }
+    }
+
     func testVideosOnlyAndOnePlays() throws {
         let app = try openGallery()
         app.navigationBars["Gallery"].buttons["Show"].tap()

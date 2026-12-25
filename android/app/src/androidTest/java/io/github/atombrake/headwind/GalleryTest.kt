@@ -41,6 +41,21 @@ class GalleryTest : LiveServerTest() {
         waitForTag("activities")
     }
 
+    @Test fun aLargePhotoAndTheFilterStayWhenThePhoneTurns() {
+        val photos = page("show" to "photos")
+        assumeTrue("The server needs a photo", photos.items.isNotEmpty())
+        openGallery()
+        waitFor(hasContentDescription("Show")).performClick()
+        waitForText("Photos only").performClick()
+        waitFor(hasText(GalleryPage.counted(photos.photos!!, 0)))
+        waitForTag("gallery-photo").performClick()
+        waitForTag("gallery-viewer")
+        compose.activityRule.scenario.recreate()                                    // what turning the phone does
+        waitForTag("gallery-viewer")
+        waitForText("Close").performClick()
+        waitFor(hasText(GalleryPage.counted(photos.photos!!, 0)))
+    }
+
     @Test fun aFilterShowsOnlyTheVideosAndAnotherAllAgain() {
         val videos = page("show" to "videos")
         assumeTrue("The server needs a video", videos.items.isNotEmpty())

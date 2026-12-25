@@ -10,6 +10,10 @@
 ### Changed
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 
+### Fixed
+- **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
+- **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
+
 ## [1.0.0-beta.4] - 2026-12-25
 
 **The main changes**

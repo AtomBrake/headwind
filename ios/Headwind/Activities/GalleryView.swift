@@ -86,6 +86,7 @@ struct GalleryView: View {
                     .lineLimit(1)
                 Text(ActivityDates.short(item.activity.date)).font(.caption2).foregroundStyle(.secondary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -125,11 +126,13 @@ struct GalleryView: View {
         if let first, let sports = first.sportChoices, !sports.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    // A picker for each group on the same choice, as the Gear menu of the Activities list has
-                    Picker("Sport", selection: $sport) { Text("All sports").tag("") }
+                    // Toggles, not pickers: a menu leaves out the heading of a section with only a picker in it
+                    sportChoice("All sports", "")
                     ForEach(sports) { g in
-                        Section(g.group) {
-                            Picker(g.group, selection: $sport) { ForEach(g.choices) { Text($0.label).tag($0.value) } }
+                        Section {
+                            ForEach(g.choices) { sportChoice($0.label, $0.value) }
+                        } header: {
+                            if !g.group.isEmpty { Text(g.group) }
                         }
                     }
                 } label: {
@@ -157,6 +160,10 @@ struct GalleryView: View {
                 }
             }
         }
+    }
+
+    private func sportChoice(_ label: String, _ value: String) -> some View {
+        Toggle(label, isOn: Binding(get: { sport == value }, set: { _ in sport = value }))
     }
 
     private var asked: [String] { [sport, year, show] }

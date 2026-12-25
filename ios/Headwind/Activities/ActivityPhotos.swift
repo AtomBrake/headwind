@@ -584,6 +584,7 @@ struct PhotoThumb: View {
         .frame(maxWidth: .infinity)
         .aspectRatio(1, contentMode: .fit)
         .clipped()
+        .contentShape(Rectangle())                      // what is cut off a wide photo takes no taps meant for the tile next to it
         .background(photo.isVideo || missing ? Color(.tertiarySystemFill) : .clear)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay {
@@ -628,8 +629,8 @@ struct PhotoViewer: View {
                         HStack {
                             Label(activity.title, systemImage: ActivitySport.systemImage(activity.sport)).lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(ActivityDates.short(activity.date)).foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                            Text(ActivityDates.short(activity.date)).foregroundStyle(Color.secondary)     // .secondary is a pale tint in a button
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
                         }
                         .contentShape(Rectangle())
                     }

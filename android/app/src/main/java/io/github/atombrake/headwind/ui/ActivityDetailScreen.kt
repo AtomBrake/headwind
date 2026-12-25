@@ -751,7 +751,7 @@ internal fun AuthenticatedVideo(path: String, session: io.github.atombrake.headw
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f, fill = false).height(360.dp), contentAlignment = Alignment.Center) {      // lower on a phone on its side
             AndroidView(
                 modifier = (shape?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).testTag("video-player"),
                 factory = { ctx ->

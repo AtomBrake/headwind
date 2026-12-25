@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +54,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.atombrake.headwind.core.ActivityDates
-import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.GalleryPage
 import io.github.atombrake.headwind.core.ListChoice
@@ -97,12 +97,14 @@ fun GalleryScreen(onBack: () -> Unit, onDeleted: (String) -> Unit = {}) {
     var refreshing by remember { mutableStateOf(false) }
     /** The filters that [items] came with. */
     var loadedFor by remember { mutableStateOf<List<String>?>(null) }
-    var viewing by remember { mutableStateOf<GalleryPage.Item?>(null) }
-    var opened by remember { mutableStateOf<ActivityItem?>(null) }
+    // By id, and with how many are shown, so that all of it is still there after the phone turns: the items themselves are loaded again
+    var viewingId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var shown by rememberSaveable { mutableIntStateOf(0) }
     val grid = rememberLazyGridState()
 
-    opened?.let { item ->
-        ActivityDetailScreen(item, onBack = { opened = null }, onDeleted = { id -> opened = null; onDeleted(id) })
+    items.firstOrNull { it.activity.id == openedId }?.activity?.let { item ->
+        ActivityDetailScreen(item, onBack = { openedId = null }, onDeleted = { id -> openedId = null; onDeleted(id) })
         return
     }
 
@@ -122,10 +124,11 @@ fun GalleryScreen(onBack: () -> Unit, onDeleted: (String) -> Unit = {}) {
                 val page = session.load<GalleryPage>("gallery", filters + mapOf("after" to from, "limit" to PAGE.toString()))
                 if (!current() || after != from) return                        // the filters changed, or it was loaded again
                 items = (items + page.items).distinctBy { it.photo.id }
+                shown = items.size
                 after = page.after
             } else {
                 // As many as are shown when the same is loaded again, so that the grid stays where it is
-                val want = if (loadedFor == asked) maxOf(PAGE, items.size) else PAGE
+                val want = if (loadedFor == null || loadedFor == asked) maxOf(PAGE, shown) else PAGE
                 val top = session.load<GalleryPage>("gallery", filters + ("limit" to want.coerceAtMost(MOST).toString()))
                 var all = top.items
                 var next = top.after
@@ -137,6 +140,7 @@ fun GalleryScreen(onBack: () -> Unit, onDeleted: (String) -> Unit = {}) {
                 if (!current()) return
                 if (loadedFor != null && loadedFor != asked) grid.requestScrollToItem(0)
                 items = all.distinctBy { it.photo.id }
+                shown = items.size
                 after = next
                 first = top
                 // One no longer offered is no filter: set back, so nothing is chosen in a menu that doesn't show it
@@ -191,7 +195,7 @@ fun GalleryScreen(onBack: () -> Unit, onDeleted: (String) -> Unit = {}) {
                         item(key = "month-${month.key}", span = { GridItemSpan(maxLineSpan) }, contentType = "month") {
                             Text(ActivityDates.month(month.key), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
                         }
-                        items(month.items, key = { it.photo.id }, contentType = { "tile" }) { item -> Tile(item, session) { viewing = item } }
+                        items(month.items, key = { it.photo.id }, contentType = { "tile" }) { item -> Tile(item, session) { viewingId = item.photo.id } }
                     }
                     if (failed != null) item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -221,20 +225,21 @@ fun GalleryScreen(onBack: () -> Unit, onDeleted: (String) -> Unit = {}) {
         }
     }
 
-    viewing?.let { item ->
+    items.firstOrNull { it.photo.id == viewingId }?.let { item ->
         AlertDialog(
-            onDismissRequest = { viewing = null },
+            onDismissRequest = { viewingId = null },
             title = { Text(item.photo.caption?.takeIf { it.isNotBlank() } ?: if (item.photo.isVideo) "Video" else "Photo") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("gallery-viewer")) {
-                    if (item.photo.isVideo) AuthenticatedVideo(item.photo.url, session)
-                    else AuthenticatedPhoto(item.photo.url, session, Modifier.fillMaxWidth().height(360.dp), ContentScale.Fit)
+                    // Lower on a phone on its side, so that the activity's name below it still shows
+                    if (item.photo.isVideo) Box(Modifier.weight(1f, fill = false)) { AuthenticatedVideo(item.photo.url, session) }
+                    else AuthenticatedPhoto(item.photo.url, session, Modifier.fillMaxWidth().weight(1f, fill = false).height(360.dp), ContentScale.Fit)
                     Text(listOf(item.activity.title, ActivityDates.short(item.activity.date)).filter { it.isNotEmpty() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium)
                 }
             },
-            confirmButton = { TextButton(onClick = { viewing = null }) { Text("Close") } },
-            dismissButton = { TextButton(onClick = { viewing = null; opened = item.activity }) { Text("Open the activity") } },
+            confirmButton = { TextButton(onClick = { viewingId = null }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = { viewingId = null; openedId = item.activity.id }) { Text("Open the activity") } },
         )
     }
 }
