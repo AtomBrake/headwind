@@ -29,6 +29,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="headwind" android:host="pair" />
             </intent-filter>
+            <!-- headwind://friend?c=hwfc_…, the link in the QR code of a friend's code -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="headwind" android:host="friend" />
+            </intent-filter>
         </activity>
 
         <!-- Lends the app chosen in the share sheet the one GPX file being sent (ui/ShareTrackScreen.kt) -->

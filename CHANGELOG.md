@@ -71,10 +71,16 @@
   - Headwind never sends a photo that was taken in one of your privacy zones: not its location and not the picture. It sends a photo without a location or time, such as one from a Strava export, because it cannot know where it was taken. It does not send videos.
   - The pictures stay on your Headwind. The Headwind of your friend gets each one when they look at it. If you delete a photo, clear **Photos** or stop sharing the activity, they cannot open it from that moment. While your Headwind is off, the tile shows **Not available now**.
   - The two of you need this version. A friend with an older one syncs as before, without photos.
+- **Scan the QR code of a friend in the browser.** **Friends → Add a Friend** has **Scan QR code**, which opens the camera and connects when it sees the code. Before, you could only paste the code on the web.
+  - It works in all current browsers, also Safari and Firefox. The picture of the camera stays in the browser.
+  - A browser permits the camera only on an https address. On a different address, or without a camera, Headwind tells you to paste the code.
+- **Friend codes in the Android app.** **Settings → Share with a friend** makes a code for a friend, as a QR code and as text to copy or send. You select what it shares and for which dates. **Out now** and **Photos** are off until you select them.
+  - The app shows when the code runs out. After that, the QR code goes away, and **New code** makes a new one that shares the same.
+  - **Settings → Add a friend** adds a friend from their code. Scan it, paste it, or open its link from the camera of the phone.
 - **Photos of friends and code times in the phone apps.** The activity of a friend in the iPhone and Android apps shows the photos that they share with you, with their captions, only to look at. The iPhone app also shows them as pins on the map.
   - Each photo comes from their Headwind when you look at it, and the phone does not keep it. Thus a photo that they delete or stop sharing goes away. While their Headwind is off, the tile shows **Not available now**.
   - **Share with a friend** in the iPhone app has a **Photos** switch, which is off until you set it to on. Its code now shows when it runs out, with a countdown. After that, the QR code goes away, and **New code** makes a new one that shares the same.
-  - The apps now use the current names of the pages in Settings: **Settings → Phones** and **Settings → Address and login**. The Android app cannot make friend codes yet. The phone API is at 23, with `GET /api/v1/activities/<id>/friend-photo/<photo>` and `POST /api/v1/friends/tokens/<id>/code`.
+  - The apps now use the current names of the pages in Settings: **Settings → Phones** and **Settings → Address and login**. The phone API is at 23, with `GET /api/v1/activities/<id>/friend-photo/<photo>` and `POST /api/v1/friends/tokens/<id>/code`.
 - **The elevation profile of a trail challenge.** Below the map on its page, you see the height along the full trail. A bar below it shows the parts that each athlete did, in their colour on the map. Thus you can easily see parts that more than one of you did.
   - Select one athlete in **Show** to also shade their parts on the profile. Point at the profile (or tap it) to see the distance, the height and who did that part, with a mark on the map.
   - Where the route has no heights, the line has a gap. A route without heights has no profile.

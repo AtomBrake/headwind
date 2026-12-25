@@ -18,21 +18,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.atombrake.headwind.BuildConfig
+import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.NoticeStore
 
-/** The iPhone's Settings (ios/Headwind/Settings/SettingsView.swift), so far its Server and About parts. */
+/** The iPhone's Settings (ios/Headwind/Settings/SettingsView.swift), so far its Server, Friends and About parts. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(notices: NoticeStore) {
     val session = LocalSession.current
     val context = LocalContext.current
     var confirmUnpair by remember { mutableStateOf(false) }
+    var friendPage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    if (session.isOn(Feature.Friends)) when (friendPage) {
+        "share" -> return ShareWithFriendScreen(onBack = { friendPage = null })
+        "add" -> return AddFriendScreen(onBack = { friendPage = null })
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Settings") })
@@ -47,6 +55,18 @@ fun SettingsScreen(notices: NoticeStore) {
                 }
             }
             notices.list?.update?.let { UpdateRow(it, notices) }
+            if (session.isOn(Feature.Friends)) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                SectionTitle("Friends")
+                TextButton(onClick = { friendPage = "share" }, Modifier.padding(horizontal = 8.dp)) { Text("Share with a friend") }
+                TextButton(onClick = { friendPage = "add" }, Modifier.padding(horizontal = 8.dp)) { Text("Add a friend") }
+                Text(
+                    "Friends who have their own Headwind can see the activities of each other. Make a code for each friend and select what they see. To follow a friend, scan their code.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             TextButton(onClick = { confirmUnpair = true }, Modifier.padding(horizontal = 8.dp)) {
                 Text("Unpair this phone", color = MaterialTheme.colorScheme.error)

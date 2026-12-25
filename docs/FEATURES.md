@@ -859,7 +859,7 @@ Each other sport also has its own sensors for totals.
 ## Social (peer-to-peer)
 
 ### Link with a friend
-To add the Headwind of a friend, use the code that they made for you. Paste it on the Friends page, or scan their QR code with the iPhone app. Their activities (rides, runs, walks, any sport), segments and shared foods sync directly into your database. There is no central server. Headwind works on a LAN, through a VPN or on the public internet (use HTTPS).
+To add the Headwind of a friend, use the code that they made for you. Paste it on the Friends page, or scan their QR code there or with the iPhone app. Their activities (rides, runs, walks, any sport), segments and shared foods sync directly into your database. There is no central server. Headwind works on a LAN, through a VPN or on the public internet (use HTTPS).
 
 **One code for each friend.** You make the code on the Friends page or in the iPhone app. For each code, you select:
 

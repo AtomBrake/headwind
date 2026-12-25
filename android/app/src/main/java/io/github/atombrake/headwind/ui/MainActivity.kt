@@ -50,9 +50,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.HeadwindApplication
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.NoticeStore
 import io.github.atombrake.headwind.core.PairLink
 import io.github.atombrake.headwind.core.Session
@@ -79,7 +82,7 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** A headwind://pair link opened from outside the app waits for the user to confirm its server, since any web page or message can open one. */
+    /** A headwind://pair or headwind://friend link opened from outside the app waits for the user, since any web page or message can open one. */
     private fun handle(intent: Intent?) {
         val data = intent?.data ?: return
         // Reopened from Recents, or recreated after the process was stopped, the activity gets the link it was first opened with again.
@@ -166,6 +169,7 @@ private fun MainTabs() {
         onPauseOrDispose { job.cancel() }
     }
 
+    OfferedFriend()
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -217,6 +221,21 @@ private fun MainTabs() {
                     Tab.Settings -> SettingsScreen(notices)
                 }
             }
+        }
+    }
+}
+
+/** A friend's code opened from the camera or a message, over whatever is on the screen. With Friends switched off on the server there's
+ * nothing to add them to, so it isn't shown. */
+@Composable
+private fun OfferedFriend() {
+    val session = LocalSession.current
+    val code = session.pendingFriendCode ?: return
+    if (!session.isOn(Feature.Friends)) return
+    val close = { session.pendingFriendCode = null }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            key(code) { AddFriendScreen(initialCode = code, onBack = close) }
         }
     }
 }

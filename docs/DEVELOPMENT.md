@@ -137,7 +137,7 @@ services/           Garmin, parsing, segments, best efforts, AI, MQTT, backup, c
                     worker.py + jobs.py: the background worker and its queue
 gunicorn.conf.py    starts the background worker beside Gunicorn; reads WEB_WORKERS and LOG_LEVEL
 docker_entrypoint.py  the Docker image's start: hands /data to the headwind user, drops root, migrates, then runs Gunicorn
-templates/ static/  UI; static/vendor holds Chart.js, Leaflet and the barcode scanner (scripts/vendor.py)
+templates/ static/  UI; static/vendor holds Chart.js, Leaflet and the barcode and QR scanner (scripts/vendor.py)
 scripts/            smoke tests, release, helpers
 tests/              unit tests
 docs/               Home Assistant builders, screenshots, notes
