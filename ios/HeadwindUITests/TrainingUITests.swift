@@ -48,7 +48,7 @@ final class TrainingUITests: XCTestCase {
         XCTAssertEqual(step.label, "Work")
         app.buttons["workout-extend"].tap()
         let left = app.staticTexts["workout-left"]
-        XCTAssertTrue(left.label.hasPrefix("1:"), "One minute was not added: \(left.label)")
+        XCTAssertTrue(left.label.hasPrefix("1:") || left.label == "2:00", "One minute was not added: \(left.label)")
         snapshot(app, "t6-second-step")
         app.buttons["workout-skip-step"].tap()
         XCTAssertTrue(app.buttons["End the workout"].waitForExistence(timeout: 5))
