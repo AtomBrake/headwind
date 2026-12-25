@@ -265,7 +265,7 @@ final class WorkoutManager: NSObject {
             // The session can fail or end while collection starts, and has then already been cleaned up or finished.
             guard self.session === session, state == .starting else { return }
             if sport.usesGPS { location.startUpdatingLocation() }
-            if sport.isSwim { WKInterfaceDevice.current().enableWaterLock() }
+            if sport.isSwim { lockScreen() }
             if !sport.usesGPS { startNotes() }
             state = .recording
             workouts.begin(recording: id, sport: sport)
@@ -310,6 +310,12 @@ final class WorkoutManager: NSObject {
 
     func togglePause() {
         state == .paused ? resume() : pause()
+    }
+
+    /// Turn the touch screen off, so rain, a sleeve or a stray tap does nothing. This is the system's Water Lock: only holding the Digital
+    /// Crown ends it (an app can't), and watchOS allows it only with the app on screen during a workout.
+    func lockScreen() {
+        WKInterfaceDevice.current().enableWaterLock()
     }
 
     func end() {
