@@ -148,6 +148,7 @@ Ask if the check only estimates, if more than one answer is reasonable, or if th
 | `file_climb` (from Strava, if the climb in the file is impossible) | **auto** | the climb in the file cannot be real; `before` keeps it |
 | `moving_time` (from the track) | **auto**, in the log only if it is more than half away from the time of the device (always if it replaces the time from Strava) | a log line for the normal selection in each import would have no use |
 | `zwift_sport` | **auto** | nobody rides on the sea |
+| `gpx_totals` | **auto**, one time for saved activities | noise in the GPS altitude is not distance or climb; `before` keeps the old figures |
 
 ### What re-runs what
 
@@ -177,6 +178,7 @@ In the model, each kind tells what it **reads**. Each answer or automatic fix te
 | `top_speed` | track, sport | figures |
 | `moving_time` | track | figures |
 | `file_climb` | heights | heights |
+| `gpx_totals` | track, heights | figures, heights |
 | `climb` | track, heights, sport | heights |
 | `uplift` | track, heights, figures, sport | figures, heights |
 | `looks_wrong` | figures, heights, start, body, sport | figures, heights, start |
@@ -399,6 +401,7 @@ After step 1, a kind that did not move yet keeps its old card and old filter unt
   - `checks.asked()` gives the kinds with `ASK` true. The To check choices, `counts` and `findings` read it. Thus these five never ask, never count, and are never in `findings` of the phone API.
   - `kinds()` runs them after `sport` and `merged_gear` and before the questions (`zwift_sport`, `distance`, `top_speed`, `moving_time`, `file_climb`). `SHOWN` puts them last (90 to 94).
   - They have no `rerun` and no `fill`. Headwind makes a fix where it makes the figures, and not in a second check.
+- **A sixth kind came later:** `services/checks/gpx_totals.py` (`SHOWN` 95). Only the start-up repair `gpx_totals.repair` makes this fix. The parser gives the correct figures for a new file.
 - **There is one row for each fix, and no `fine` rows.** A row exists only for a fix (`auto`) or an undone fix (`kept`, answer `keep`). There can be hundreds of thousands of activities without a fix. A `fine` row for each would have no use, and nothing would read it.
 - **Where Headwind makes each fix.** The parser makes four of them, so it tells what it did. A parsed activity has `act['autoFixes']`, `{kind: {before, after, streamKey?}}` (`parser._fixes`, from `parse_fit`, `parse_tcx` and `parse_activity_file`). The helpers are in `parser`, because a reader must not import `services.checks`.
   - `auto.saved` writes them when the activity has its id. This occurs in the import (`import_rides._insert`), the Garmin sync and workouts (`services/garmin.py`), the phone upload (through the import) and an accepted re-import. For the re-import, `reimport.resolve` passes the columns that it wrote, so Headwind does not record a fix to a column that it did not change.

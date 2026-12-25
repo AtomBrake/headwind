@@ -170,7 +170,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 # sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
-    'stravaMovingDone')
+    'stravaMovingDone', 'gpxTotalsDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1266,6 +1266,13 @@ def _every_start(db):
         n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600
         auto_why.append(f"{n} activit{'y' if n == 1 else 'ies'} from a Strava export had a moving time that counted every stop, and now "
                         f"{'takes' if n == 1 else 'take'} it from the track ({saved_h:,.1f} hours less in all, so average speeds go up).")
+    from services.gpx_totals import repair as _gpx_totals
+    res = _gpx_totals(db)
+    if res.get('fixed'):
+        n = len(res['fixed'])
+        km = sum(b['distance'] - a['distance'] for _, b, a in res['fixed'] if 'distance' in a) / 1000
+        auto_why.append(f"{n:,} GPX recording{'' if n == 1 else 's'} had noise from the GPS altitude in the distance or the climb, and now "
+                        f"{'has' if n == 1 else 'have'} the figures without it ({km:,.1f} km less in all).")
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
     _fix_sensor_top_speed(db)
     from services.max_stats import fix_average_top_speed as _fix_average_top_speed
@@ -2267,6 +2274,15 @@ def _step_66(db):
         db.execute('ALTER TABLE PlannedWorkout ADD COLUMN activityId TEXT')
 
 
+def _step_67(db):
+    """Settings.gpxTotalsDone: the flag of the once-only repair of the figures of GPX recordings (services/gpx_totals.repair). Set done where there
+    are no activities to repair. An older Headwind ignores it."""
+    if 'gpxTotalsDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN gpxTotalsDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET gpxTotalsDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2376,6 +2392,7 @@ STEPS = (
     (_step_64, False),
     (_step_65, False),
     (_step_66, False),
+    (_step_67, False),
 )
 LATEST = len(STEPS)
 

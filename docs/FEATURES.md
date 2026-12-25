@@ -306,6 +306,12 @@ These sessions in a FIT file keep their sport:
 
 Headwind keeps the export, thus you can **Import again** later without a new upload. Some updates have corrections that change the activities that are already here only after a new import. The Import page then tells you what they are, and asks you to import the export again. If Headwind did not keep the export, it asks you to upload it.
 
+**The figures of a GPX file** come from its track:
+
+- The distance is along the ground, and does not include the gap of a pause. The altitude has no effect on it.
+- The moving time includes each part of the track at 0.3 m/s (approximately 1 km/h) or faster. The iPhone, Watch and Android apps use the same limit for a recording.
+- The climb of a recording from the apps does not include small changes of altitude, because these are usually GPS noise.
+
 **Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again.
 
 ### Duplicates
@@ -598,6 +604,8 @@ If possible, the flag offers a correction:
 To correct many activities together, use **Select** on the card on the dashboard. Select rows, or all rows with the same reason. Then tell Headwind that they are correct, correct them, or delete them. Headwind flags only your activities. A friend corrects their activities on their Headwind.
 
 Headwind corrects a defective speed sensor without a question. This applies where the distance of the device increased faster than the GPS distance, at a speed that is impossible for that sport. Those parts then use the GPS distance. Thus the distance, average speed, top speed and best times show what you really did.
+
+An older Headwind included GPS altitude noise in the distance and climb of some GPX recordings. After the update, Headwind calculates these figures again one time. **Undo** is in the Changes card of each activity.
 
 ### Climbs against the map
 This check compares the heights of each activity with the heights of the ground along its track. It is off until you set **Settings → Maps and climbs → Check climbs against the map** to on.

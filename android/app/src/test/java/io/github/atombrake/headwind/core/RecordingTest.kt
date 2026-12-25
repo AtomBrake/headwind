@@ -39,6 +39,16 @@ class RecordingTest {
         assertTrue(t.distance < 1)
     }
 
+    /** The limit of the server is 0.3 m/s (tests/test_track_totals.py): a bike pushed up a hill moves, GPS drift at a stop does not. */
+    @Test fun slowIsMovingAndDriftIsNot() {
+        val slow = RideTracker()
+        val drift = RideTracker()
+        track(61, speed = 0.5).forEach(slow::add)
+        track(61, speed = 0.1).forEach(drift::add)
+        assertEquals(60.0, slow.movingS, 0.0)
+        assertEquals(0.0, drift.movingS, 0.0)
+    }
+
     @Test fun dropsVagueFixesAndJumps() {
         val t = RideTracker()
         val p = track(3)
