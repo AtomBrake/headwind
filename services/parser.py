@@ -356,6 +356,28 @@ def read_gpx(data: bytes):
     return gpxpy.parse(io.StringIO(text)), text
 
 
+APP_CREATORS = ('Headwind iOS', 'Headwind watchOS', 'Headwind Android')     # GPXWriter of the apps; "Headwind" alone is an export
+
+
+def _track_totals(track):
+    """(metres, seconds moving) of a GPX track, as the apps count them while they record (RideTracker): along the ground, so a noisy altitude
+    adds nothing, and not across the gap between two segments (a pause). Moving is MOVING_MPS or more between two points, as for the other files
+    (track_moving_time). A point with no time, or a repeated or backwards one, is left out, as in the streams."""
+    metres = moving = 0.0
+    for seg in track.segments:
+        prev = None
+        for p in seg.points:
+            if p.time is None or (prev is not None and p.time <= prev.time):
+                continue
+            if prev is not None:
+                d, dt = _haversine(prev.latitude, prev.longitude, p.latitude, p.longitude), (p.time - prev.time).total_seconds()
+                metres += d
+                if d / dt >= MOVING_MPS:
+                    moving += dt
+            prev = p
+    return metres, moving
+
+
 def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
     gpx, text = read_gpx(data)
 
@@ -388,12 +410,16 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
     if shift:                                            # the streams count from the start, so only the start moves
         start = start + shift
 
-    # stopped_speed: below this many m/s counts as standing still. gpxpy's default (1 m/s, 2.2 mph) is right for a bike but drops a stroll or a hill walk from the moving time
-    moving_data = (gpx.tracks[0].get_moving_data(stopped_speed_threshold=stopped_speed) if stopped_speed else gpx.tracks[0].get_moving_data()) if gpx.tracks else None
-    distance = moving_data.moving_distance if moving_data else 0
-    moving_time = moving_data.moving_time if moving_data else 0
+    # stopped_speed: below this many m/s counts as standing still on foot (judged over a window, below). A ride's limit is MOVING_MPS.
+    # gpxpy's own distance follows every rise and fall of the altitude, so its noise adds up to about 1%: it is only for the id, which is made
+    # from it and must never change. Its threshold is in km/h, and None is its default: what each caller has always passed.
+    id_distance = 0
+    if gpx.tracks:
+        old = gpx.tracks[0].get_moving_data(stopped_speed_threshold=stopped_speed)
+        id_distance = old.moving_distance if old else 0
+    distance, moving_time = _track_totals(gpx.tracks[0]) if gpx.tracks else (0, 0)
     uphill, _ = gpx.tracks[0].get_uphill_downhill() if gpx.tracks else (0, 0)
-    if smooth_gain:
+    if smooth_gain or gpx.creator in APP_CREATORS:       # a phone's or a watch's altitude is noisy: the apps show the climb without the noise too
         uphill = _gain_smoothed([p.elevation for p in points if p.elevation is not None])
 
     if stopped_speed:
@@ -435,7 +461,8 @@ def parse_gpx(data: bytes, stopped_speed=None, smooth_gain=False):
     elapsed_s = (timed[-1] - timed[0]).total_seconds() if len(timed) > 1 else moving_time   # wall-clock, not moving time
 
     return {
-        'id':                 _stable_id(file_start, distance),       # the file's own clock: the id it has always had
+        'id':                 _stable_id(file_start, id_distance),    # the file's own clock, and gpxpy's distance: the id it has always had
+        'idDistance':         round(id_distance, 1),
         'name':               name,
         'sportType':          sport_type,
         'startDateLocal':     _utc_iso(start),
@@ -479,6 +506,15 @@ def _fit_messages(data: bytes):
         raise
     except Exception as e:                               # damage it doesn't check for stops it with a bare AssertionError, KeyError or struct.error
         raise ValueError(f'damaged FIT file ({type(e).__name__}: {e})') from e
+
+
+FIT_NO_SPEED = (64.536, 4294966.296)     # -1 m/s, Core Location's "speed not known", written as an unsigned number of mm/s (16 and 32 bits)
+
+
+def _fit_speed(fields):
+    """A record's speed in m/s, or None. Strava's iPhone app writes FIT_NO_SPEED where the phone knew no speed: 232 km/h on the chart."""
+    v = fields.get('speed') if fields.get('speed') is not None else fields.get('enhanced_speed')
+    return None if isinstance(v, (int, float)) and round(v, 3) in FIT_NO_SPEED else v
 
 
 def parse_fit(data: bytes):
@@ -536,7 +572,7 @@ def parse_fit(data: bytes):
     for r in records:
         lat, lng = r.get('position_lat'), r.get('position_long')
         alt = r.get('altitude') if r.get('altitude') is not None else r.get('enhanced_altitude')   # newer devices write only enhanced_*
-        spd = r.get('speed') if r.get('speed') is not None else r.get('enhanced_speed')
+        spd = _fit_speed(r)
         num = lambda v: float(v) if isinstance(v, (int, float)) else None
         p = {'time': r.get('timestamp'),
              'latlng': [lat * 180 / 2 ** 31, lng * 180 / 2 ** 31] if lat is not None and lng is not None else None,

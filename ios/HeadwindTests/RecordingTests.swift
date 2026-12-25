@@ -32,6 +32,15 @@ struct RideTrackerTests {
         #expect(t.distance < 1)
     }
 
+    /// The server's limit is 0.3 m/s (tests/test_track_totals.py): a bike pushed up a hill moves, GPS drift at a stop doesn't.
+    @Test func slowIsMovingAndDriftIsNot() {
+        var slow = RideTracker(), drift = RideTracker()
+        for p in ride(seconds: 61, metresPerSecond: 0.5) { slow.add(p) }
+        for p in ride(seconds: 61, metresPerSecond: 0.1) { drift.add(p) }
+        #expect(slow.movingTime == 60)
+        #expect(drift.movingTime == 0)
+    }
+
     @Test func dropsInaccurateFixesAndGPSJumps() {
         var t = RideTracker()
         let points = ride(seconds: 3)

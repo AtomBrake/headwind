@@ -306,6 +306,12 @@ These sessions in a FIT file keep their sport:
 
 Headwind keeps the export, thus you can **Import again** later without a new upload. Some updates have corrections that change the activities that are already here only after a new import. The Import page then tells you what they are, and asks you to import the export again. If Headwind did not keep the export, it asks you to upload it.
 
+**The figures of a GPX file** come from its track:
+
+- The distance is along the ground, and does not include the gap of a pause. The altitude has no effect on it.
+- The moving time includes each part of the track at 0.3 m/s (approximately 1 km/h) or faster. The iPhone, Watch and Android apps use the same limit for a recording.
+- The climb of a recording from the apps does not include small changes of altitude, because these are usually GPS noise.
+
 **Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again.
 
 ### Duplicates

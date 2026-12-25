@@ -703,7 +703,7 @@ final class WorkoutManager: NSObject {
             // Best effort: the GPX for Headwind already has these points; only the Health map would miss them.
             Task { try? await routeBuilder.insertRouteData(kept) }
         }
-        if let moving = kept.last(where: { $0.course >= 0 && $0.speed >= RideTracker.movingSpeed }) {
+        if let moving = kept.last(where: { $0.course >= 0 && $0.speed >= RideTracker.headingSpeed }) {
             course = moving.course
         }
         if let last = kept.last {

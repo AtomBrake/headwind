@@ -122,8 +122,8 @@ class RideTracker() {
         /** Fixes less accurate than this are dropped (a phone in a pocket under trees can report ±100 m). */
         const val MAX_ACCURACY = 50.0
 
-        /** At or above this speed counts as moving: the limit that the server uses for rides. */
-        const val MOVING_SPEED = 1.0
+        /** At or above this speed counts as moving: the limit of the server (services/parser.py MOVING_MPS). */
+        const val MOVING_SPEED = 0.3
 
         /** Faster than this between two fixes is a GPS jump, not riding. */
         const val MAX_PLAUSIBLE_SPEED = 30.0
