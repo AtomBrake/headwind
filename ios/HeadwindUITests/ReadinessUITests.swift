@@ -19,10 +19,12 @@ final class ReadinessUITests: XCTestCase {
         let readiness = scrollTo(app.descendants(matching: .any)["readiness"].firstMatch, in: app)
         XCTAssertTrue(readiness.exists, "No readiness on the Recovery card")
         XCTAssertTrue(readiness.label.contains("of 100") && readiness.label.contains("From Headwind"), readiness.label)
-        app.swipeUp()
+        bringIntoView(readiness, in: app)
         snapshot(app, "readiness")
         if want == "vitals" {
-            XCTAssertTrue(scrollTo(app.staticTexts["Vitals in the night"], in: app).exists, "No vitals on the Recovery card")
+            let vitals = app.staticTexts["Vitals in the night"]
+            XCTAssertTrue(scrollTo(vitals, in: app).exists, "No vitals on the Recovery card")
+            bringIntoView(vitals, in: app)
             snapshot(app, "vitals")
         }
     }

@@ -1093,9 +1093,11 @@ The map shows the route below your track, with the distance that you did, the di
 - It uses the distance and the climbing that are left, at your moving pace until now, without the effect of the climbing that you did.
 - For the first minute, it uses your usual pace for the sport.
 
+The app also shows the next turn and how far it is, and gives an alert before each one. The Watch taps in a different way for left and right. Headwind finds the turns from the bends of the route. It does not know the junctions or the names of the roads, thus a sharp bend also gives an alert. You can set **Turn alerts** to off in the Settings of the app.
+
 If you are more than 30 m from the route for some seconds, the Watch taps and makes a sound, and the phone sends a notification. If the app is open, the phone vibrates. This occurs again when you are back on the route. You can set the distance to 20, 50 or 100 m in the Settings of the app. There is no alert while you go to the start of the route.
 
-A route that you select on the phone goes to the Watch with its sport. The phone and the Watch keep the routes that you followed, thus a route works without a signal. The live link also follows the route. The app does not keep the route for the next recording. Turn-by-turn directions are not available yet.
+A route that you select on the phone goes to the Watch with its sport. The phone and the Watch keep the routes that you followed, thus a route works without a signal. The live link also follows the route. The app does not keep the route for the next recording.
 
 ### See your data
 - **What waits and the news.** The Today tab has a count, and a card with the most urgent item. Behind it is the list of the web dashboard, where each line opens its page. For example, a goal that you reached opens the goals on Today. The list has **Not now**, **Dismiss** and the news of the last 90 days. A newer Headwind also shows in Settings. The Android app has the same.

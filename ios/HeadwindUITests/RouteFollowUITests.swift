@@ -63,6 +63,58 @@ final class RouteFollowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[route.name].exists, "The route stays chosen after the recording")
     }
 
+    /// The next turn shows with its distance, and the one after it when it is passed. Settings has the switch for the alerts.
+    func testTheNextTurnShows() throws {
+        let (server, token) = try liveServer()
+        let route = try firstRideRoute(server: server, token: token)
+        guard let turns = route.turns, let first = turns.first(where: { $0.at > 150 }), let second = turns.first(where: { $0.at > first.at + 60 }) else {
+            throw XCTSkip("The first ride route has no two turns.")
+        }
+        let device = XCUIDevice.shared
+        device.location = XCUILocation(location: fix(along: first.at - 120, of: route.line))
+        let app = launchPaired(server: server, token: token)
+        app.tabBars.buttons["Settings"].tap()
+        let turnSwitch = app.switches["settings-turn-alerts"]
+        for _ in 0..<8 where !turnSwitch.isHittable { app.swipeUp() }
+        XCTAssertEqual(turnSwitch.value as? String, "1", "Turn alerts are not on at first")
+        snapshot(app, "t1-settings")
+
+        app.tabBars.buttons["Record"].tap()
+        app.buttons["sport-picker"].tap()
+        app.buttons["Ride"].tap()
+        if app.buttons["route-clear"].exists { app.buttons["route-clear"].tap() }
+        app.buttons["route-picker"].tap()
+        let row = app.buttons["route-\(route.id)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "The route isn't in the picker")
+        row.tap()
+        allowNotifications()
+        app.buttons["start-ride"].tap()
+        XCTAssertTrue(app.buttons["finish-ride"].waitForExistence(timeout: 5))
+        allowNotifications()
+
+        let shown = app.descendants(matching: .any).matching(identifier: "route-turn").firstMatch
+        ride(from: first.at - 120, to: first.at - 40, on: route.line)
+        XCTAssertTrue(shown.waitForExistence(timeout: 5), "No next turn")
+        XCTAssertTrue(shown.label.hasPrefix(first.text), shown.label)
+        snapshot(app, "t2-next-turn")
+        ride(from: first.at - 40, to: first.at + 30, on: route.line)
+        let next = try XCTUnwrap(turns.first { $0.at > first.at + 30 })
+        XCTAssertTrue(shown.label.hasPrefix(next.text), "After the turn: \(shown.label)")
+        snapshot(app, "t3-turn-after")
+
+        app.buttons["finish-ride"].tap()
+        app.buttons["Discard ride"].tap()
+        XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 5))
+    }
+
+    /// A fix each second at 8 m/s.
+    private func ride(from: Double, to: Double, on line: [[Double]]) {
+        for along in stride(from: from, through: to, by: 8) {
+            XCUIDevice.shared.location = XCUILocation(location: fix(along: along, of: line))
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
     /// The system's notification prompt, when choosing a route asks for it the first time.
     private func allowNotifications() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -74,6 +126,12 @@ final class RouteFollowUITests: XCTestCase {
         var id: Int
         var name: String
         var line: [[Double]]
+        var turns: [Turn]?
+    }
+
+    private struct Turn: Decodable {
+        var at: Double
+        var text: String
     }
 
     private struct RouteList: Decodable {

@@ -599,12 +599,13 @@ private final class UploadReplies: NSObject, URLSessionDataDelegate, Sendable {
 }
 
 /// The route chosen on the phone, from its application context (WatchLink.routeKey): the route's id (0 for none), the sport to follow it on,
-/// and the off-route alert settings.
+/// and the alert settings.
 struct PhoneRouteChoice: Sendable, Equatable {
     var id: Int
     var sport: Sport?
     var alerts: Bool?
     var offMetres: Double?
+    var turnAlerts: Bool?
 
     init?(_ value: Any?) {
         guard let d = value as? [String: Any], let id = d["id"] as? Int else { return nil }
@@ -612,5 +613,6 @@ struct PhoneRouteChoice: Sendable, Equatable {
         sport = (d["sport"] as? String).flatMap(Sport.init(rawValue:))
         alerts = d["alerts"] as? Bool
         offMetres = d["off"] as? Double
+        turnAlerts = d["turns"] as? Bool
     }
 }
