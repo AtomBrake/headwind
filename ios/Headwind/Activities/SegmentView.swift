@@ -253,7 +253,7 @@ private struct EffortRows: View {
                 .frame(minWidth: 24, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    if e.ebike == true { Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.yellow) }
+                    if e.ebike == true { Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.caution) }
                     Text(showWho ? (e.rider ?? "Unknown") : (e.activityName ?? "Activity"))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)

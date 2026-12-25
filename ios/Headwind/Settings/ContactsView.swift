@@ -63,7 +63,7 @@ struct ContactsView: View {
                 Section {
                     Label(email.error ?? "Your server cannot send email yet.", systemImage: "exclamationmark.triangle")
                         .font(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.caution)
                     if let server = session.pairing?.server, let path = email.settingsUrl,
                        let url = URL(string: path, relativeTo: server)?.absoluteURL {
                         Link("Set up email on the web", destination: url)
@@ -124,7 +124,7 @@ struct ContactsView: View {
             }
             if let error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.caution)
                 }
             }
         }
@@ -227,7 +227,7 @@ private struct AddContactView: View {
                     Text("Headwind emails each live tracking link to them when it starts. You can set that to off in the list. You can also set Safety alerts to on there.")
                 }
                 if let problem {
-                    Text(problem).font(.caption).foregroundStyle(.orange)
+                    Text(problem).font(.caption).foregroundStyle(.caution)
                 }
             }
             .navigationTitle("Add a contact")

@@ -202,7 +202,7 @@ private struct WeightChart: View {
                 }
                 PointMark(x: .value("Day", w.day), y: .value("Weigh-in", w.value))
                     .symbolSize(showsTicks ? 24 : 6)
-                    .foregroundStyle(w.value > (w.trend ?? w.value) ? Color.orange : Color.green)
+                    .foregroundStyle(w.value > (w.trend ?? w.value) ? Color.caution : Color.good)
             }
             ForEach(trend) { p in
                 LineMark(x: .value("Day", p.day), y: .value("Trend", p.value))
@@ -217,7 +217,7 @@ private struct WeightChart: View {
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         Text(line.label)
                             .font(.caption2.weight(line.goal ? .semibold : .regular))
-                            .foregroundStyle(line.goal ? .green : .secondary)
+                            .foregroundStyle(line.goal ? .good : .secondary)
                             .padding(.horizontal, 3)
                             .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: Capsule())
                     }
@@ -325,7 +325,7 @@ private struct WeighInsCard: View {
                         if let change = w.changeKg {
                             Text(Units.weightChange(kg: change, unit: history.unit))
                                 .font(.caption)
-                                .foregroundStyle(change > 0 ? .orange : change < 0 ? .green : .secondary)
+                                .foregroundStyle(change > 0 ? .caution : change < 0 ? .good : .secondary)
                         }
                     }
                     .monospacedDigit()

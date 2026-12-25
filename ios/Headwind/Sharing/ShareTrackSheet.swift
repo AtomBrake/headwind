@@ -25,7 +25,7 @@ struct ShareTrackSheet: View {
             Loaded(value: info, error: error, retry: load) { info in
                 Form {
                     if let problem {
-                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.caution)
                             .accessibilityIdentifier("share-problem")
                     }
                     about(info)
