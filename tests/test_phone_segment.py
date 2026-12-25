@@ -47,6 +47,18 @@ def test_the_segment_with_its_line_numbers_and_everyones_efforts(phone):
     assert s['efforts'][0]['activity_name'] == 'e1' and s['efforts'][0]['date'] == DAY and s['efforts'][0]['avg_speed_mps'] == round(1200 / 90, 2)
 
 
+def test_the_paused_time_of_each_effort(phone):
+    setup(phone)
+    with phone.app_.app_context():
+        d = database.get_db()
+        d.execute("UPDATE SegmentEffort SET pausedSecs=20 WHERE activityId='s1' AND segmentId=1")
+        d.execute("UPDATE SegmentEffort SET pausedSecs=0 WHERE activityId='e1'")
+        d.commit()
+    got = {e['activity_id']: (e['elapsed_s'], e['paused_s']) for e in phone.get('/api/v1/segments/1', headers=phone.H).get_json()['efforts']}
+    assert got['s1'] == (125, 20) and got['e1'] == (90, 0) and got['r0'] == (140, None)      # the time keeps the stop; None: not known
+    assert phone.get('/api/v1/ping', headers=phone.H).get_json()['api'] >= 26
+
+
 def test_only_keeps_the_pedal_or_e_bike_efforts(phone):
     setup(phone)
     bike = phone.get('/api/v1/segments/1?only=bike', headers=phone.H).get_json()
