@@ -113,7 +113,7 @@ These arguments are not the id of an activity:
 | `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server. They also follow a route of the server, and add and remove a contact |
 | `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
-If other builds or test runs are in progress on the same computer, start Gradle through `python3 ../scripts/one_at_a_time.py`. The runs then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
+Start each `./gradlew` through `python3 ../scripts/one_at_a_time.py`. The builds and test runs on the same computer then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
 
 The ID of a debug build ends in `.debug`. Thus it installs adjacent to a release build, and does not replace it.
 
