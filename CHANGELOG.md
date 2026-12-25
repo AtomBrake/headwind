@@ -5,6 +5,11 @@
 ## [Unreleased]
 
 ### Added
+- **Add your own videos to an activity.** Before, videos came only from a Strava export. On the page of an activity, **Add photos or videos** now also takes MP4 and MOV files from a phone or a camera. The maximum is 200 MB for each video.
+  - Headwind puts a video on the map by its location or by the time when you recorded it, as with a photo.
+  - It removes the location from the file. It also removes the GPS track that an action camera, such as a GoPro, records in the file.
+  - If your browser cannot play a video, the viewer tells you and has a link to download it. This occurs with HEVC videos in some browsers.
+  - You cannot add a video in the iPhone and Android apps yet.
 - **A Training page, with your fitness, planned workouts and training plans.** It is in the sidebar. You can set it to off in **Settings → Features**. Database step 64 adds its tables.
   - **Training load.** Each activity gets a load, where one hour at your threshold is 100. The load comes from power, else from heart rate, else from pace. Without these, Headwind uses the time and your usual load for the sport. After the update, Headwind calculates the load of your activities one time in the background.
   - **Fitness and zones** shows your fitness, fatigue and form as a chart, your power curve, and your zones for power, heart rate and run pace. Headwind estimates your FTP and other thresholds from your best efforts. You can set your own figure from a date.
@@ -260,6 +265,8 @@
   - The page also has the steps to get the Ordnance Survey key. It tells you which API to add, and that you need the Project API Key, and not the Project API Secret.
 
 ### Fixed
+- **The caption of a video showed an error on the page of an activity,** although Headwind saved it.
+- **The large view of a photo or a video** opened in the top left corner of the page of an activity. It is now in the centre, on a dark background.
 - **Android: Today, Overview, the weight trend and the page of an activity work as designed.** They were written, but no person had tried them. These errors are corrected:
   - Back from the weight trend or an activity goes to the screen before it, at the same position in the list. It closed the app, or went to the top.
   - The bars for goals and macros show, and the charts have scales. The weight chart shows each weigh-in apart from the trend.

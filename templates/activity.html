@@ -650,8 +650,9 @@
     {% if not (demo_mode or friend) %}
     <form method="POST" action="{{ url_for('activities.add_photos', rid=activity.id) }}" enctype="multipart/form-data" style="margin:0 0 0 auto;">
       <label class="btn btn-secondary text-sm" style="padding:0.3rem 0.75rem; cursor:pointer; font-weight:500;">
-        Add photos
-        <input type="file" name="photos" accept="image/*" multiple hidden data-change="addPhotos(this)">
+        Add photos or videos
+        <input type="file" name="photos" accept="image/*,video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden data-change="addPhotos(this)"
+               data-max-files="{{ upload_limits.files }}" data-max-video="{{ upload_limits.video }}" data-max-all="{{ upload_limits.all }}">
       </label>
     </form>
     {% endif %}
@@ -681,7 +682,7 @@
       {% endif %}
       {% if edit_photos and coords %}
       <button type="button" class="photo-btn photo-pin{{ ' is-placed' if p.placedBy }}" data-click="startPlacing({{ p.id }})"
-              aria-label="{{ 'Move this photo on the map' if p.placedBy else 'Place this photo on the map' }}"
+              aria-label="{{ 'Move' if p.placedBy else 'Place' }} this {{ 'video' if is_video else 'photo' }} on the map"
               title="{{ 'On the map: move it' if p.placedBy else 'Place it on the map' }}">📍</button>
       {% endif %}
       {% if edit_photos and photos | length > 1 %}
@@ -698,7 +699,7 @@
   {% if edit_photos and photos | length > 1 %}<div class="hint mt-2">Drag the photos, or use ‹ ›, to change their sequence. The first one is the cover of the activity.</div>{% endif %}
   {% if edit_photos and coords %}<div class="hint mt-2">📍 puts a photo on the map, or moves it there. A photo with its own location, or from the time of the activity, goes on the map automatically.</div>{% endif %}
   {% else %}
-  <div class="hint">No photos yet. {% if coords %}A photo from this activity goes on the map, at its location or time. Headwind removes the location and camera details from the photo itself.{% else %}Headwind removes the location and camera details from the photos that you add.{% endif %}</div>
+  <div class="hint">No photos yet. {% if coords %}A photo or a video from this activity goes on the map, at its location or time. Headwind removes the location from the file itself.{% else %}Headwind removes the location from the photos and videos that you add.{% endif %}</div>
   {% endif %}
 </div>
 {% endif %}
@@ -710,6 +711,8 @@
   <div id="photoDialogCaption" class="text-md mt-2" style="color:var(--white); text-align:center;"></div>
 </dialog>
 <style>
+  #photoDialog { margin:auto; }
+  #photoDialog::backdrop { background:var(--overlay); }   /* its white caption is read against this */
   #photoGrid .photo-btn { border:none; border-radius:50%; width:24px; height:24px; line-height:24px; padding:0; background:var(--overlay); color:var(--white); cursor:pointer; }
   #photoGrid .photo-earlier, #photoGrid .photo-later { position:absolute; top:calc(50% - 12px); }
   #photoGrid .photo-missing { display:flex; align-items:center; justify-content:center; aspect-ratio:1; padding:0.5rem; border:1px dashed var(--border); border-radius:6px;

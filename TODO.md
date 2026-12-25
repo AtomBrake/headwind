@@ -104,6 +104,10 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
+- [ ] **Add videos in the iPhone and Android apps.** The web page of an activity takes MP4 and MOV files (`photos.save_video`, `services/videos.py`). The apps can only show and play videos.
+  - [ ] Let `POST /api/v1/activities/<id>/photos` take a video. Increase `limits.MAX_PHONE_REQUEST` (64 MB) for this endpoint only, and add a new API number.
+  - [ ] Let the photo picker of each app select videos. Upload them in the background, and make a large video smaller on the phone first.
+
 - [ ] **A gallery of all photos and videos** (asked 2026-12-25). Today, photos and videos show only on the page of their activity: in the **Photos** card, and as pins on the map. Each row of `ActivityPhoto` has its `activityId` (`services/photos.py`), thus this needs no database step.
   - [ ] Add a **Photos** page on the web. It shows a grid of all photos and videos of the athlete, with the newest first, in groups by month. It loads them in pages.
   - [ ] Show the name and the date of the activity on each one, with a link to that activity. A click on a photo or a video opens it large, with the same link.
