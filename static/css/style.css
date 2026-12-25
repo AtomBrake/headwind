@@ -397,6 +397,28 @@ body {
 .photo-place-bar[hidden] { display: none; }
 .photo-place-bar span { margin-right: auto; }
 .leaflet-container.placing-photo { cursor: crosshair; }
+
+/* The Gallery page (templates/gallery.html): square tiles with the activity below, and the dialog that shows one large */
+#gallery .page-section + .page-section { margin-top: 1.5rem; }
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem 0.5rem; }
+.gallery-tile { margin: 0; min-width: 0; }
+.gallery-open { position: relative; display: block; }
+.gallery-open img, .gallery-open video { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--inset-bg); }
+.gallery-play { position: absolute; left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; line-height: 36px; text-align: center;
+  border-radius: 50%; background: var(--overlay); color: var(--white); font-size: 0.875rem; pointer-events: none; }
+.gallery-tile figcaption { margin-top: 0.25rem; font-size: 0.75rem; line-height: 1.35; }
+.gallery-activity { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.gallery-activity:hover { text-decoration: underline; }
+.gallery-date { color: var(--text-muted); }
+.gallery-more { margin: 1.5rem 0 0; text-align: center; }
+.gallery-count { margin-left: auto; align-self: center; }
+.gallery-dialog { margin: auto; padding: 0; border: none; background: transparent; max-width: 95vw; max-height: 95vh; color: var(--white); text-align: center; }
+.gallery-dialog::backdrop { background: var(--overlay); }
+.gallery-dialog img, .gallery-dialog video { display: block; margin: 0 auto; max-width: 95vw; max-height: 82vh; border-radius: 6px; }
+.gallery-dialog > div { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; padding: 0.15rem 0.6rem; border-radius: 6px; background: var(--overlay); }
+.gallery-dialog > div:empty { display: none; }
+.gallery-dialog img[hidden], .gallery-dialog video[hidden] { display: none; }
+.gallery-dialog #galleryDialogActivity { color: var(--white); text-decoration: underline; }
 /* What's under a click on a map (the heatmap, a trail challenge's): the activities there in a popup, each linking to its page. A hand over
    a line, which can be clicked */
 .leaflet-container.map-hover { cursor: pointer; }
