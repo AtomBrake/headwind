@@ -25,6 +25,14 @@ final class WeightTrendUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["This period"].waitForExistence(timeout: 10), "The trend didn't load")
         snapshot(app, "2-weight-month")
 
+        // A server with a weigh-in in the last week also says what it means: TEST_RUNNER_HW_VERDICT=1
+        if ProcessInfo.processInfo.environment["HW_VERDICT"] != nil {
+            XCTAssertTrue(scrollTo(app.staticTexts["weigh-in-verdict"], in: app).exists, "No verdict on the last weigh-in")
+            snapshot(app, "2-weigh-in-verdict")
+            app.swipeDown()
+            app.swipeDown()
+        }
+
         for period in ["W", "3M", "Y", "All"] {
             app.buttons[period].tap()
             XCTAssertTrue(app.staticTexts["This period"].waitForExistence(timeout: 10))

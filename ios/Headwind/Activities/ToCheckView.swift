@@ -116,7 +116,7 @@ struct ToCheckRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Image(systemName: "questionmark.circle").font(.title3).foregroundStyle(.orange).frame(width: 30)
+                Image(systemName: "questionmark.circle").font(.title3).foregroundStyle(.caution).frame(width: 30)
                 Text("\(count.formatted()) \(count == 1 ? "activity" : "activities") to check").font(.subheadline.weight(.medium))
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)

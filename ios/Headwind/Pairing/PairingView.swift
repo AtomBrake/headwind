@@ -19,7 +19,7 @@ struct PairingView: View {
                     Section {
                         Label("The server does not accept the token of this phone now, thus the phone is not paired. To continue, create a new pairing.",
                               systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.caution)
                     }
                 }
 

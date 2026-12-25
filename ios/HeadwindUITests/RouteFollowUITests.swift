@@ -46,12 +46,13 @@ final class RouteFollowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(identifier: "route-off").firstMatch.exists)
         snapshot(app, "f3-following")
 
-        // Off it: 150 m to the side, for a while.
+        // Off it: 150 m away, for a while, in the direction that is farthest from all of the route. A fixed direction can stay on it.
         let here = fix(along: 400, of: route.line).coordinate
+        let (north, east) = try wayOff(from: here, line: route.line)
         for second in 1...12 {
-            let off = CLLocationCoordinate2D(latitude: here.latitude, longitude: here.longitude + (150 + Double(second)) / 69_000)
+            let off = move(here, north: north * (150 + Double(second)), east: east * (150 + Double(second)))
             device.location = XCUILocation(location: CLLocation(coordinate: off, altitude: 20, horizontalAccuracy: 5, verticalAccuracy: 5,
-                                                                course: 90, speed: 2, timestamp: Date()))
+                                                                course: -1, speed: 2, timestamp: Date()))
             Thread.sleep(forTimeInterval: 1)
         }
         XCTAssertTrue(app.staticTexts.matching(identifier: "route-off").firstMatch.waitForExistence(timeout: 5), "No off-route warning")
@@ -61,6 +62,58 @@ final class RouteFollowUITests: XCTestCase {
         app.buttons["Discard ride"].tap()
         XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts[route.name].exists, "The route stays chosen after the recording")
+    }
+
+    /// The next turn shows with its distance, and the one after it when it is passed. Settings has the switch for the alerts.
+    func testTheNextTurnShows() throws {
+        let (server, token) = try liveServer()
+        let route = try firstRideRoute(server: server, token: token)
+        guard let turns = route.turns, let first = turns.first(where: { $0.at > 150 }), let second = turns.first(where: { $0.at > first.at + 60 }) else {
+            throw XCTSkip("The first ride route has no two turns.")
+        }
+        let device = XCUIDevice.shared
+        device.location = XCUILocation(location: fix(along: first.at - 120, of: route.line))
+        let app = launchPaired(server: server, token: token)
+        app.tabBars.buttons["Settings"].tap()
+        let turnSwitch = app.switches["settings-turn-alerts"]
+        for _ in 0..<8 where !turnSwitch.isHittable { app.swipeUp() }
+        XCTAssertEqual(turnSwitch.value as? String, "1", "Turn alerts are not on at first")
+        snapshot(app, "t1-settings")
+
+        app.tabBars.buttons["Record"].tap()
+        app.buttons["sport-picker"].tap()
+        app.buttons["Ride"].tap()
+        if app.buttons["route-clear"].exists { app.buttons["route-clear"].tap() }
+        app.buttons["route-picker"].tap()
+        let row = app.buttons["route-\(route.id)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "The route isn't in the picker")
+        row.tap()
+        allowNotifications()
+        app.buttons["start-ride"].tap()
+        XCTAssertTrue(app.buttons["finish-ride"].waitForExistence(timeout: 5))
+        allowNotifications()
+
+        let shown = app.descendants(matching: .any).matching(identifier: "route-turn").firstMatch
+        ride(from: first.at - 120, to: first.at - 40, on: route.line)
+        XCTAssertTrue(shown.waitForExistence(timeout: 5), "No next turn")
+        XCTAssertTrue(shown.label.hasPrefix(first.text), shown.label)
+        snapshot(app, "t2-next-turn")
+        ride(from: first.at - 40, to: first.at + 30, on: route.line)
+        let next = try XCTUnwrap(turns.first { $0.at > first.at + 30 })
+        XCTAssertTrue(shown.label.hasPrefix(next.text), "After the turn: \(shown.label)")
+        snapshot(app, "t3-turn-after")
+
+        app.buttons["finish-ride"].tap()
+        app.buttons["Discard ride"].tap()
+        XCTAssertTrue(app.buttons["start-ride"].waitForExistence(timeout: 5))
+    }
+
+    /// A fix each second at 8 m/s.
+    private func ride(from: Double, to: Double, on line: [[Double]]) {
+        for along in stride(from: from, through: to, by: 8) {
+            XCUIDevice.shared.location = XCUILocation(location: fix(along: along, of: line))
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
 
     /// The system's notification prompt, when choosing a route asks for it the first time.
@@ -74,6 +127,12 @@ final class RouteFollowUITests: XCTestCase {
         var id: Int
         var name: String
         var line: [[Double]]
+        var turns: [Turn]?
+    }
+
+    private struct Turn: Decodable {
+        var at: Double
+        var text: String
     }
 
     private struct RouteList: Decodable {
@@ -98,6 +157,23 @@ final class RouteFollowUITests: XCTestCase {
         let list: RouteList = try get("routes?sport=Ride")
         guard let first = list.routes.first else { throw XCTSkip("The server has no ride route for the athlete.") }
         return try get("routes/\(first.id)?sport=Ride")
+    }
+
+    private func move(_ c: CLLocationCoordinate2D, north: Double, east: Double) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: c.latitude + north / 111_320, longitude: c.longitude + east / (111_320 * cos(c.latitude * .pi / 180)))
+    }
+
+    /// North, east, south or west (1 m of each): the one that is farthest from the route 150 m from here. It must be 100 m or more from it.
+    private func wayOff(from here: CLLocationCoordinate2D, line: [[Double]]) throws -> (north: Double, east: Double) {
+        func gap(_ way: (north: Double, east: Double)) -> Double {
+            let p = move(here, north: way.north * 150, east: way.east * 150)
+            let at = CLLocation(latitude: p.latitude, longitude: p.longitude)
+            return stride(from: 0, through: line.last?[2] ?? 0, by: 10).map { at.distance(from: fix(along: $0, of: line)) }.min() ?? 0
+        }
+        let ways: [(north: Double, east: Double)] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        let best = try XCTUnwrap(ways.max { gap($0) < gap($1) })
+        XCTAssertGreaterThan(gap(best), 100, "No direction leaves the route here")
+        return best
     }
 
     /// A fix `metres` along the route's line ([lat, lng, metres along, ...]).

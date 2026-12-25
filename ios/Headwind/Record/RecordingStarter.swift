@@ -20,12 +20,14 @@ final class RecordingStarter {
     private let session: Session
     /// Set by the app: brings the Record screen to the front.
     @ObservationIgnored var showRecord: () -> Void = {}
+    private let workouts: WorkoutGuide?
 
-    init(recorder: PhoneRideRecorder, store: RideStore, live: LiveShareController, session: Session) {
+    init(recorder: PhoneRideRecorder, store: RideStore, live: LiveShareController, session: Session, workouts: WorkoutGuide? = nil) {
         self.recorder = recorder
         self.store = store
         self.live = live
         self.session = session
+        self.workouts = workouts
     }
 
     /// Start the chosen sport, on the bike or in the kit its pickers show. An unsaved recovered recording is saved first, since starting one
@@ -37,7 +39,9 @@ final class RecordingStarter {
             Task { await store.uploadPending(using: session) }
         }
         recorder.start(bike: Bike.pick(recorder.chosenBike, from: session.bikes, for: recorder.sport),
-                       kit: Kit.pick(recorder.chosenKit, from: session.kit, for: recorder.sport))
+                       kit: Kit.pick(recorder.chosenKit, from: session.kit, for: recorder.sport),
+                       workout: workouts?.workout(for: recorder.sport)?.id)
+        if let id = recorder.recordingID { workouts?.begin(recording: id, sport: recorder.sport) }
         if live.wanted, session.isOn(.live), recorder.isRecording, recorder.sport.usesGPS {
             Task { await live.start(recorder: recorder, pairing: session.pairing) }
         }

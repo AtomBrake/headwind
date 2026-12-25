@@ -262,6 +262,7 @@ ENDPOINTS = {
     'api_v1.weight': 'weight',
     'api_v1.write_analysis': 'coach',
     'api_v1.segment_detail': 'segments',
+    'api_v1.training': 'training', 'api_v1.training_suggestion': 'training', 'api_v1.training_workout': 'training',
     'api_v1.route_list': 'routes', 'api_v1.route_detail': 'routes',
     # Settings: the contacts a live link is emailed to
     'settings.add_contact': 'live', 'settings.save_contact': 'live', 'settings.delete_contact': 'live',

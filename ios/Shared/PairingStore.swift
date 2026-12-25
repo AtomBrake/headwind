@@ -19,11 +19,13 @@ enum AppGroup {
 struct KeychainPairingStore: PairingStore {
     var service = "io.github.atombrake.headwind.pairing"
     var account = "default"
-    /// The access group it's kept in, for the widgets to read it too; nil for the app's own (the Watch's, and the iPhone's before widgets).
+    /// The access group it's kept in, for the widgets to read it too; nil for the app's own (from before there were widgets).
     var group: String?
 
     /// The iPhone's pairing, as the app and its widgets share it.
     static let shared = KeychainPairingStore(group: AppGroup.id)
+    /// The token of the Watch, as the Watch app and its complications share it. The Watch has its own Keychain and its own App Group folder.
+    static let watch = KeychainPairingStore(service: "io.github.atombrake.headwind.watch", account: "watch", group: AppGroup.id)
 
     enum Reading: Equatable {
         case paired(Pairing)

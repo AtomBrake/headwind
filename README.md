@@ -48,7 +48,7 @@ Headwind is one self-hosted web app that replaces the four or five services that
 - Use a fast food diary with a barcode scanner, recent foods for each meal, saved meals and hydration.
 - See your weight trend, and set calorie goals that include your training.
 - Log food for any day on the web or in the iPhone app. The app also works without a connection.
-- See the calories and water of the day on the Home Screen and Lock Screen widgets of the iPhone.
+- See the calories and water of the day on the Home Screen and Lock Screen widgets of the iPhone, and your calories on the face of the Apple Watch.
 - Log food from a photo of the plate, if you set up an AI provider.
 
 **Coaching and automation**
@@ -175,7 +175,7 @@ This page shows speed or pace over time, monthly distance, a comparison of years
 <img src="docs/promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
 ### Training
-The **Training** page has a calendar with your planned workouts adjacent to your activities. Make workouts by hand, or write your goals in your own words and let the AI write a plan. Headwind shows which workouts you did, and suggests a change after a bad night or a missed workout. You decide if it changes anything.
+The **Training** page has a calendar with your planned workouts adjacent to your activities. Make workouts by hand, or write your goals in your own words and let the AI write a plan. Headwind shows which workouts you did, and suggests a change after a bad night or a missed workout. You decide if it changes anything. In the iPhone and Apple Watch apps, you can start a planned workout, and the app takes you through its steps.
 
 It also shows your fitness, fatigue and form, your power curve, and your zones. The page of each activity shows its training load.
 

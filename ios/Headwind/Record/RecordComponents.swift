@@ -70,7 +70,7 @@ private struct IdleControls: View {
                     Label(recorder.gpsReady ? "GPS ready" : "Waiting for GPS…",
                           systemImage: recorder.gpsReady ? "location.fill" : "location")
                         .font(.caption)
-                        .foregroundStyle(recorder.gpsReady ? .green : .secondary)
+                        .foregroundStyle(recorder.gpsReady ? .good : .secondary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(.regularMaterial, in: Capsule())
@@ -229,7 +229,7 @@ struct SensorsChip: View {
             Button(action: open) {
                 Label(label, systemImage: sensors.connectedCount > 0 ? "sensor.fill" : "sensor")
                     .font(.caption)
-                    .foregroundStyle(sensors.connectedCount > 0 ? .green : .secondary)
+                    .foregroundStyle(sensors.connectedCount > 0 ? .good : .secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(.regularMaterial, in: Capsule())
@@ -370,7 +370,7 @@ struct UploadStatusLabel: View {
     var body: some View {
         if let host = otherServer {
             if ride.status == .uploaded {
-                Label("Uploaded to \(host)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Uploaded to \(host)", systemImage: "checkmark.circle.fill").foregroundStyle(.good)
             } else {
                 Label("Waiting for \(host), the server that it belongs to", systemImage: "clock").foregroundStyle(.secondary)
             }
@@ -393,10 +393,10 @@ struct UploadStatusLabel: View {
             HStack(spacing: 6) { ProgressView(); Text("Uploading to Headwind…") }.foregroundStyle(.secondary)
         case .uploaded:
             Label(ride.message ?? "Uploaded to Headwind", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(.good)
         case .failed:
             Label(ride.message ?? "Upload failed", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(.caution)
         case .rejected:
             Label("Headwind did not accept this recording: \(ride.message ?? "it could not read the file").", systemImage: "xmark.octagon.fill")
                 .foregroundStyle(.red)

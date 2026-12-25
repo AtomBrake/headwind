@@ -29,7 +29,7 @@ struct SameRouteCard: View {
                             Text(Self.gap(delta))
                                 .font(.title3.weight(.semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(delta < 0 ? .green : delta > 0 ? .red : .primary)
+                                .foregroundStyle(delta < 0 ? .good : delta > 0 ? .red : .primary)
                             Text("vs your last \(m.recentCount) (typical \(Units.clock(seconds: median)))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

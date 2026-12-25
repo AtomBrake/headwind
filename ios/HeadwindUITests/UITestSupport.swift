@@ -41,11 +41,35 @@ extension XCTestCase {
         return app
     }
 
+    /// The Overview: its own tab, or the switch at the top of the Training tab on a server with Training.
+    func openOverview(_ app: XCUIApplication) {
+        if app.tabBars.buttons["Training"].exists {
+            app.tabBars.buttons["Training"].tap()
+            let overview = app.segmentedControls["training-switch"].buttons["Overview"]
+            XCTAssertTrue(overview.waitForExistence(timeout: 5), "The Training tab has no switch to the Overview")
+            overview.tap()
+        } else {
+            app.tabBars.buttons["Overview"].tap()
+        }
+    }
+
     /// Swipes up until the element exists: a List only makes the rows on screen, so one further down isn't there to find.
     @discardableResult
     func scrollTo(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 6) -> XCUIElement {
         for _ in 0..<swipes where !element.waitForExistence(timeout: 1) { app.swipeUp() }
         return element
+    }
+
+    /// Scroll until the element is clear of the bars, for a picture of it: one that exists can still be far below the screen.
+    func bringIntoView(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 25) {
+        let height = app.frame.height
+        for _ in 0..<swipes {
+            let y = element.exists ? element.frame.midY : height
+            if y > height * 0.15 && y < height * 0.6 { return }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: y >= height * 0.6 ? 0.1 : 0.8)))
+        }
+        XCTFail("\(element) did not come into view")
     }
 
     /// Tap something on a scrolling screen once it's clear of the bars: a tap on what has only just come into view lands on the tab bar over it.

@@ -184,7 +184,9 @@ def ping():
     # 24: the rest of the food diary: ?date= on /today, its drinks and kcal_per_unit, and a client_id on POST /nutrition/api/copy-day,
     # /saved-meals and /my-foods.
     # 25: GET and POST /activities/<id>/crop, POST /activities/<id>/analysis, and can_crop and analysing in /activities/<id>.
-    return jsonify({'ok': True, 'api': 25, 'ai': get_chat() is not None,
+    # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
+    # 28: turns in /routes/<id>. 29: GET /training, POST /training/suggestion and /training/workouts/<id>/<what>, and workout_id with an upload.
+    return jsonify({'ok': True, 'api': 29, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -542,7 +544,7 @@ def perform():
 
 def _upload(rider):
     """One upload from the phone through services/uploads.receive, whatever its sport: multipart with file=GPX (and sport, name, client_id,
-    source, bike_id, kit_id, calories, steps), or JSON for a session with no track. Returns (result, None) or (None, an error reply)."""
+    source, bike_id, kit_id, workout_id, calories, steps), or JSON for a session with no track. Returns (result, None) or (None, an error reply)."""
     from services import uploads
     f = request.files.get('file')
     if f is not None:
@@ -561,6 +563,7 @@ def _upload(rider):
                     source=form.get('source'), calories=kcal, steps=int(steps) if steps and steps.isdigit() else None,
                     bike_id=_own_bike(rider['id'], form.get('bike_id')) if form.get('bike_id') else None)
         kit_id = _own_kit(rider['id'], form.get('kit_id')) if form.get('kit_id') else None
+        workout_id = form.get('workout_id')
     else:
         b = request.get_json(silent=True) or {}
         start = str(b['start']) if b.get('start') else f"{b.get('date')}T{str(b.get('time') or '12:00')[:5]}:00"
@@ -568,12 +571,17 @@ def _upload(rider):
                     bike_id=_own_bike(rider['id'], b.get('bike_id')) if b.get('bike_id') is not None else None,
                     session={'start': start, **{k: b.get(k) for k in ('duration_s', 'distance_m', 'elev_m', 'calories', 'avg_hr', 'notes')}})
         kit_id = _own_kit(rider['id'], b.get('kit_id')) if b.get('kit_id') is not None else None
+        workout_id = b.get('workout_id')
     try:
         res = uploads.receive(get_db(), rider['id'], **args)
     except uploads.Refused as e:
         return None, (jsonify({'error': str(e)}), e.status)
     if res['created'] and kit_id:
         _put_on_kit(res['id'], kit_id)
+    if workout_id and str(workout_id).isdigit() and res['id']:
+        from services import training_plan
+        training_plan.link(get_db(), rider['id'], int(workout_id), res['id'])
+        get_db().commit()
     if res['created']:
         _after_upload(res, rider)
     return res, None
@@ -1208,7 +1216,8 @@ def segment_detail(sid):
     """One segment for the app's segment screen, from what its web page reads (routes/segments.detail): name, family and how its speed reads,
     distance, climb, gradient and difficulty, its line (null when there's none to draw, as the web page says) and ends, whose it is (mine
     false for one only a friend sends, which the app shows and leaves unchanged), and every shown athlete's efforts, fastest first, each with
-    its activity, whether it's this athlete's (own), its lap and PR. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
+    its activity, whether it's this athlete's (own), its lap and PR, and paused_s (api 26): the seconds the athlete stood still in it, which
+    elapsed_s includes, 0 for no stop and null when Headwind does not know. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
     efforts, as the web's chips do, and classes counts each."""
     from routes import segments as seg_page
     from services import segment_sources, sports
@@ -1249,6 +1258,7 @@ def segment_detail(sid):
         'efforts': [{
             'id': e['id'], 'activity_id': str(e['activityId']), 'activity_name': e['ride_name'], 'sport': e['sportType'],
             'date': e['activityDate'], 'elapsed_s': e['elapsedSecs'], 'avg_speed_mps': e['avgSpeedMps'] and round(e['avgSpeedMps'], 2),
+            'paused_s': e['pausedSecs'],
             'pr': bool(e['isPR']), 'approx': bool(e['approx']), 'lap': laps.get(e['id']), 'ebike': e['cls'] == 'ebike',
             'rider': e['rider_name'], 'own': e['rider_id'] == rider['id'],
         } for e in efforts],
@@ -1290,13 +1300,15 @@ def route_list():
 
 @bp.route('/routes/<int:route_id>')
 def route_detail(route_id):
-    """One of the rider's routes to follow: {id, name, sport, distance_m, climb_m, created_at, line, pace, predicted_s}. line: what a live link
+    """One of the rider's routes to follow: {id, name, sport, distance_m, climb_m, created_at, line, turns, pace, predicted_s}. line: what a live link
     following it keeps (live_share.route_line), [[lat, lng, metres along, metres climbed so far], ...], the climb left out when the route has
-    no heights, simplified to at most 5,000 points, so the phone, the Watch and the live page agree on where along it the athlete is. pace:
+    no heights, simplified to at most 5,000 points, so the phone, the Watch and the live page agree on where along it the athlete is. turns:
+    [{at (metres along the line), lat, lng, way ('left', 'right', 'sharp_left', 'sharp_right' or 'around'), text ('Turn left')}], [] for none
+    (route_turns.turns). pace:
     the athlete's (_pace) for ?sport= (what they're recording), else the route's sport. predicted_s: the time the route's page predicts
     (route_time.predict), or for another sport than the route's, its distance and climb at that pace; None when there's none. 404 for a
     route that isn't the rider's."""
-    from services import live_share, route_time, sports
+    from services import live_share, route_time, route_turns, sports
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
@@ -1317,7 +1329,56 @@ def route_detail(route_id):
         pred = None
     return jsonify({'id': route_id, 'name': r['name'], 'sport': route_sport, 'distance_m': round(r['distance'] or line[-1][2]),
                     'climb_m': round(r['elevationGain']) if r['elevationGain'] is not None else None, 'created_at': r['createdAt'],
-                    'line': line, 'pace': pace, 'predicted_s': pred})
+                    'line': line, 'turns': route_turns.turns(line), 'pace': pace, 'predicted_s': pred})
+
+
+@bp.route('/training')
+def training():
+    """The Training tab (api 29): {pending, today, form {fitness, fatigue, form, words}, plan {id, name, days_left, due, done}, suggestions [{id,
+    title, reason, text, action ('move' or 'ease'), to}], weeks}, with this week and the next (phone_training.page, and .workout for each
+    workout). form and plan can be null."""
+    from services import phone_training
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    return jsonify(phone_training.page(get_db(), rider['id']))
+
+
+@bp.route('/training/suggestion', methods=['POST'])
+def training_suggestion():
+    """Make a change that a suggestion offers: JSON {id, action}, both from the suggestion. Replies as GET /training does, or 409 {error} when
+    the suggestion is no longer applicable."""
+    from services import phone_training, training_plan
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    db, b = get_db(), request.get_json(silent=True) or {}
+    _, th, form = phone_training.figures(db, rider['id'])
+    try:
+        training_plan.accept(db, rider['id'], b.get('id'), b.get('action'), form, th)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 409
+    db.commit()
+    return jsonify(phone_training.page(db, rider['id']))
+
+
+@bp.route('/training/workouts/<int:wid>/<any(skip, unskip, undo):what>', methods=['POST'])
+def training_workout(wid, what):
+    """Skip a workout, take that back, or undo an accepted suggestion. A retry changes nothing more. Replies as GET /training does; 404 for a
+    workout that isn't the rider's."""
+    from services import phone_training, training_plan
+    rider = whose.rider()
+    if not rider:
+        return jsonify({'error': 'no rider'}), 409
+    db = get_db()
+    if not training_plan.get(db, rider['id'], wid):
+        return jsonify({'error': 'No such workout'}), 404
+    if what == 'undo':
+        training_plan.undo(db, rider['id'], wid)
+    else:
+        db.execute('UPDATE PlannedWorkout SET skipped=? WHERE id=? AND riderId=?', [what == 'skip', wid, rider['id']])
+    db.commit()
+    return jsonify(phone_training.page(db, rider['id']))
 
 
 def _shares_json(db, kind, target_id):
@@ -1612,10 +1673,10 @@ def _profile(rid):
 def post_activity():
     """Every activity from the phone, the Watch or Apple Health (services/uploads.py), idempotent per client_id. With a track, multipart:
     file=GPX, sport (the file's own when none), name?, client_id, source (ios or android), bike_id? (a ride's), kit_id? (anything else's),
-    calories?, steps?. With none,
+    calories?, steps?, workout_id? (api 29: the planned workout it was recorded as). With none,
     JSON: {sport, date 'YYYY-MM-DD', time 'HH:MM' (the server's local time) or start (ISO 8601 with its offset, as the iPhone sends it),
     duration_s, distance_m (not for Strength, HIIT or Yoga), elev_m?, calories?, avg_hr?, name?, notes?, client_id?, source? (manual, ios or
-    android), bike_id?, kit_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default
+    android), bike_id?, kit_id?, workout_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default
     bike, and a kit_id that isn't one of theirs the default kit.
     A client_id stored before without a track, sent now with one, has the track added to it (services/late_track.py): 'exists', with
     track_added true.

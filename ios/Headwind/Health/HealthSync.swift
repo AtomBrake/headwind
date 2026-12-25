@@ -6,7 +6,7 @@ import Observation
 /// What Headwind can read from Apple Health, each turned on by itself or all at once: HealthKit asks for each permission only when it's
 /// turned on, and the user can refuse some and keep the rest. (HealthKit never says whether read access was granted; a refused type simply has no data.)
 enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
-    case steps, restingHeartRate, hrv, sleep, weight, bodyFat, activeEnergy, restingEnergy, workouts
+    case steps, restingHeartRate, hrv, sleep, vitals, weight, bodyFat, activeEnergy, restingEnergy, workouts
 
     var id: Self { self }
 
@@ -16,6 +16,7 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
         case .restingHeartRate: "Resting heart rate"
         case .hrv: "Heart rate variability"
         case .sleep: "Sleep"
+        case .vitals: "Vitals in the night"
         case .weight: "Weight"
         case .bodyFat: "Body fat"
         case .activeEnergy: "Active calories"
@@ -28,8 +29,9 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .steps: "The total for the day. iPhone and Watch count the same step only one time. Headwind uses only one source for the steps, which you can select on the Steps page on the web."
         case .restingHeartRate: "For the recovery card and the AI coach."
-        case .hrv: "Apple measures SDNN during the day, and Garmin measures at night. Thus Headwind keeps the two figures separate."
+        case .hrv: "The readings of your night, for your readiness, and the average of the day. Headwind also reads your sleep, to know when the night was. Apple measures SDNN, and Garmin measures RMSSD. Thus Headwind keeps the two figures separate."
         case .sleep: "The time asleep each night, with the date of the morning when it ends. If the Watch recorded them, also deep, core and REM sleep and the time awake."
+        case .vitals: "Breathing rate, blood oxygen, wrist temperature and breathing disturbances, if your Watch records them. Headwind also reads your sleep, to know when the night was."
         case .weight: "Weigh-ins from a smart scale. They never replace a manual or Garmin entry for the same day."
         case .bodyFat: "From a smart scale, on days with no other reading."
         case .activeEnergy: "With resting calories, this gives the calories burned on a day with no Garmin data."
@@ -42,8 +44,9 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .steps: [HKQuantityType(.stepCount)]
         case .restingHeartRate: [HKQuantityType(.restingHeartRate)]
-        case .hrv: [HKQuantityType(.heartRateVariabilitySDNN)]
+        case .hrv: [HKQuantityType(.heartRateVariabilitySDNN), HKCategoryType(.sleepAnalysis)]
         case .sleep: [HKCategoryType(.sleepAnalysis)]
+        case .vitals: Set(Self.vitalTypes).union([HKCategoryType(.sleepAnalysis)])
         case .weight: [HKQuantityType(.bodyMass)]
         case .bodyFat: [HKQuantityType(.bodyFatPercentage)]
         case .activeEnergy: [HKQuantityType(.activeEnergyBurned)]
@@ -59,7 +62,7 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
     var features: [Feature] {
         switch self {
         case .steps: [.steps]
-        case .restingHeartRate, .hrv, .sleep: [.recovery]
+        case .restingHeartRate, .hrv, .sleep, .vitals: [.recovery]
         case .weight, .bodyFat: [.weight, .nutrition]           // Nutrition's page logs weigh-ins too
         case .activeEnergy, .restingEnergy: [.nutrition]        // the day's burn, for the calorie goals
         case .workouts: []
@@ -76,6 +79,7 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
         case .restingHeartRate: HKQuantityType(.restingHeartRate)
         case .hrv: HKQuantityType(.heartRateVariabilitySDNN)
         case .sleep: HKCategoryType(.sleepAnalysis)
+        case .vitals: HKQuantityType(.respiratoryRate)
         case .weight: HKQuantityType(.bodyMass)
         case .bodyFat: HKQuantityType(.bodyFatPercentage)
         case .activeEnergy: HKQuantityType(.activeEnergyBurned)
@@ -85,7 +89,22 @@ enum HealthMetric: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     /// Everything observed for it. A workout's route is saved after the workout itself, sometimes long after, and can't be seen in the workout.
-    var observedTypes: [HKSampleType] { self == .workouts ? [sampleType, HKSeriesType.workoutRoute()] : [sampleType] }
+    /// The figures of the night also need its sleep, which the Watch can send after them.
+    var observedTypes: [HKSampleType] {
+        switch self {
+        case .workouts: [sampleType, HKSeriesType.workoutRoute()]
+        case .hrv: [sampleType, HKCategoryType(.sleepAnalysis)]
+        case .vitals: Self.vitalTypes + [HKCategoryType(.sleepAnalysis)]
+        default: [sampleType]
+        }
+    }
+
+    /// What the Watch measures during sleep. Breathing disturbances came with iOS 18.
+    static var vitalTypes: [HKSampleType] {
+        var out: [HKSampleType] = [HKQuantityType(.respiratoryRate), HKQuantityType(.oxygenSaturation), HKQuantityType(.appleSleepingWristTemperature)]
+        if #available(iOS 18.0, *) { out.append(HKQuantityType(.appleSleepingBreathingDisturbances)) }
+        return out
+    }
 }
 
 /// One day's figure for POST /api/v1/health/days (services/health.py METRICS).
@@ -155,7 +174,7 @@ struct SentWorkouts: Decodable, Equatable, Sendable {
 
 /// A sleep analysis sample as plain values, for `HealthSync.stages`: its HKCategoryValueSleepAnalysis, the source that wrote it, and whether
 /// that's an Apple Watch.
-struct SleepSample: Sendable {
+struct SleepSample: Equatable, Sendable {
     var start: Date
     var end: Date
     var value: Int
@@ -206,8 +225,12 @@ final class HealthSync {
     private enum Keys {
         static let enabled = "health-enabled", backfill = "health-backfill", through = "health-synced-through",
                    lastSync = "health-last-sync", anchor = "health-workout-anchor", sent = "health-workouts-sent",
-                   settled = "health-routes-settled"
+                   settled = "health-routes-settled", dayRules = "health-day-rules"
     }
+
+    /// Goes up when the app calculates the daily figures in a different way, so that it sends all of them again one time. 2: the figures of the
+    /// night, and sleep before midnight counts for the night that it is part of. Readiness compares a night with at least 14 of the same kind.
+    static let dayRules = 2
 
     /// Batches for POST /health/days, well under the server's 5,000.
     static let batchSize = 2000
@@ -224,6 +247,10 @@ final class HealthSync {
         enabled = Set((defaults.stringArray(forKey: Keys.enabled) ?? []).compactMap(HealthMetric.init(rawValue:)))
         backfillDays = (defaults.object(forKey: Keys.backfill) as? Int) ?? 90
         lastSync = defaults.object(forKey: Keys.lastSync) as? Date
+        if defaults.integer(forKey: Keys.dayRules) < Self.dayRules {
+            defaults.removeObject(forKey: Keys.through)
+            defaults.set(Self.dayRules, forKey: Keys.dayRules)
+        }
         workoutsSent = defaults.integer(forKey: Keys.sent)
     }
 
@@ -399,9 +426,12 @@ final class HealthSync {
                 $0.averageQuantity()?.doubleValue(for: perMinute)
             }
         case .hrv:
-            return try await daily(.heartRateVariabilitySDNN, .discreteAverage, from: start, to: end, metric: "hrv_sdnn") {
+            let days = try await daily(.heartRateVariabilitySDNN, .discreteAverage, from: start, to: end, metric: "hrv_sdnn") {
                 $0.averageQuantity()?.doubleValue(for: .secondUnit(with: .milli))
             }
+            let night = try await nightly(.heartRateVariabilitySDNN, .secondUnit(with: .milli), in: try await nightWindows(from: start, to: end),
+                                          metric: "hrv_sdnn_night")
+            return days + night
         case .weight:
             return try await daily(.bodyMass, .mostRecent, from: start, to: end, metric: "weight_kg") {
                 $0.mostRecentQuantity()?.doubleValue(for: .gramUnit(with: .kilo))
@@ -412,6 +442,8 @@ final class HealthSync {
             }
         case .sleep:
             return try await sleep(from: start, to: end)
+        case .vitals:
+            return try await vitals(from: start, to: end)
         case .workouts:
             return []
         }
@@ -435,26 +467,135 @@ final class HealthSync {
     /// Hours asleep per night: every asleep stage from every source (Watch, iPhone, a sleep app), overlaps counted once, dated to the day the
     /// night ends, as Garmin's are. Then the night's stages, from one source (see `stages`).
     private func sleep(from start: Date, to end: Date) async throws -> [HealthDay] {
+        let samples = try await sleepSamples(from: start, to: end)
+        return (Self.nights(Self.asleep(samples), calendar: calendar) + Self.stages(samples, calendar: calendar))
+            .filter { $0.date >= Self.day(start, calendar) }
+    }
+
+    private func sleepSamples(from start: Date, to end: Date) async throws -> [SleepSample] {
         // A night that ends on the first day began the evening before.
         let from = calendar.date(byAdding: .hour, value: -18, to: start) ?? start
         let query = HKSampleQueryDescriptor(
             predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: HKQuery.predicateForSamples(withStart: from, end: end))],
             sortDescriptors: [SortDescriptor(\.startDate)])
-        let samples = try await query.result(for: store)
-        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
-        let intervals = samples.filter { asleep.contains($0.value) }.map { ($0.startDate, $0.endDate) }
-        let stageSamples = samples.map {
+        return try await query.result(for: store).map {
             SleepSample(start: $0.startDate, end: $0.endDate, value: $0.value, source: $0.sourceRevision.source.bundleIdentifier,
                         watch: $0.sourceRevision.productType?.hasPrefix("Watch") ?? false)
         }
-        return (Self.nights(intervals, calendar: calendar) + Self.stages(stageSamples, calendar: calendar))
-            .filter { $0.date >= Self.day(start, calendar) }
     }
 
-    /// Asleep intervals merged where they overlap, totalled per day of their end. Exposed for the tests.
+    nonisolated private static func asleep(_ samples: [SleepSample]) -> [(Date, Date)] {
+        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
+        return samples.filter { asleep.contains($0.value) }.map { ($0.start, $0.end) }
+    }
+
+    /// A longer time without sleep than this starts a new block: a nap and the night after it are two.
+    nonisolated static let sleepGap: TimeInterval = 2 * 3600
+
+    /// Sleep in blocks, each with the day on which it ends. The Watch writes a sample for each stage, thus a night has many, and those before
+    /// midnight must get the date of the morning, as the others do.
+    nonisolated private static func blocks<T>(_ items: [T], span: (T) -> (start: Date, end: Date), calendar: Calendar) -> [(day: String, items: [T])] {
+        var out: [(end: Date, items: [T])] = []
+        for item in items.filter({ span($0).end > span($0).start }).sorted(by: { span($0).start < span($1).start }) {
+            let s = span(item)
+            if let last = out.last, s.start.timeIntervalSince(last.end) <= sleepGap {
+                out[out.count - 1] = (max(last.end, s.end), last.items + [item])
+            } else {
+                out.append((s.end, [item]))
+            }
+        }
+        return out.map { (day($0.end, calendar), $0.items) }
+    }
+
+    nonisolated private static func byDay<T>(_ items: [T], span: (T) -> (start: Date, end: Date), calendar: Calendar) -> [String: [T]] {
+        blocks(items, span: span, calendar: calendar).reduce(into: [:]) { $0[$1.day, default: []] += $1.items }
+    }
+
+    // MARK: - The figures of the night
+
+    /// A block of sleep shorter than this is a nap, and its readings are not those of a night.
+    nonisolated static let shortestNight: TimeInterval = 3 * 3600
+
+    /// From when to when each night was, by the date of its morning: the longest block of sleep that ends that day. Exposed for the tests.
+    nonisolated static func nightWindows(_ asleep: [(Date, Date)], calendar: Calendar) -> [String: DateInterval] {
+        var out: [String: (asleep: TimeInterval, window: DateInterval)] = [:]
+        for block in blocks(asleep, span: { (start: $0.0, end: $0.1) }, calendar: calendar) {
+            let time = merged(block.items)
+            guard time >= shortestNight, time > (out[block.day]?.asleep ?? 0),
+                  let start = block.items.map(\.0).min(), let end = block.items.map(\.1).max() else { continue }
+            out[block.day] = (time, DateInterval(start: start, end: end))
+        }
+        return out.mapValues(\.window)
+    }
+
+    /// The average of the readings in each night. Exposed for the tests.
+    nonisolated static func averages(_ readings: [(Date, Double)], in nights: [String: DateInterval], metric: String) -> [HealthDay] {
+        let sorted = readings.sorted { $0.0 < $1.0 }
+        var i = 0
+        return nights.sorted { $0.value.start < $1.value.start }.compactMap { date, window in
+            while i < sorted.count, sorted[i].0 < window.start { i += 1 }
+            var sum = 0.0, n = 0
+            while i < sorted.count, sorted[i].0 <= window.end { sum += sorted[i].1; n += 1; i += 1 }
+            return n > 0 ? HealthDay(date: date, metric: metric, value: (sum / Double(n) * 100).rounded() / 100) : nil
+        }
+    }
+
+    /// Apple gives the temperature of the wrist, and Headwind keeps the change from the usual one: the median of the 30 days before, if there
+    /// are at least five nights in them. Exposed for the tests.
+    nonisolated static func wristChanges(_ nights: [String: Double], calendar: Calendar) -> [HealthDay] {
+        nights.keys.sorted().compactMap { date in
+            let parts = date.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3, let morning = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)),
+                  let since = calendar.date(byAdding: .day, value: -30, to: morning) else { return nil }
+            let first = day(since, calendar)
+            let before = nights.filter { $0.key >= first && $0.key < date }.map(\.value).sorted()
+            guard before.count >= 5 else { return nil }
+            let mid = before.count / 2
+            let usual = before.count.isMultiple(of: 2) ? (before[mid - 1] + before[mid]) / 2 : before[mid]
+            return HealthDay(date: date, metric: "wrist_temp_delta", value: ((nights[date]! - usual) * 100).rounded() / 100)
+        }
+    }
+
+    private func nightWindows(from start: Date, to end: Date) async throws -> [String: DateInterval] {
+        let first = Self.day(start, calendar)
+        return Self.nightWindows(Self.asleep(try await sleepSamples(from: start, to: end)), calendar: calendar).filter { $0.key >= first }
+    }
+
+    private func samples(_ id: HKQuantityTypeIdentifier, from start: Date, to end: Date) async throws -> [HKQuantitySample] {
+        try await HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(id), predicate: HKQuery.predicateForSamples(withStart: start, end: end))],
+            sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store)
+    }
+
+    private func nightly(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, scale: Double = 1, in nights: [String: DateInterval],
+                         metric: String) async throws -> [HealthDay] {
+        guard let start = nights.values.map(\.start).min(), let end = nights.values.map(\.end).max() else { return [] }
+        let readings = try await samples(id, from: start, to: end).map { ($0.startDate, $0.quantity.doubleValue(for: unit) * scale) }
+        return Self.averages(readings, in: nights, metric: metric)
+    }
+
+    /// One figure that Apple gives for each night, by the date of its morning. The last one counts if there are more.
+    private func nightFigure(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, from start: Date, to end: Date) async throws -> [String: Double] {
+        try await samples(id, from: start, to: end).reduce(into: [:]) { $0[Self.day($1.endDate, calendar)] = $1.quantity.doubleValue(for: unit) }
+    }
+
+    private func vitals(from start: Date, to end: Date) async throws -> [HealthDay] {
+        let nights = try await nightWindows(from: start, to: end)
+        var out = try await nightly(.respiratoryRate, .count().unitDivided(by: .minute()), in: nights, metric: "respiratory_rate")
+        out += try await nightly(.oxygenSaturation, .percent(), scale: 100, in: nights, metric: "spo2_night")
+        let first = Self.day(start, calendar)
+        let before = calendar.date(byAdding: .day, value: -31, to: start) ?? start          // the usual temperature comes from the days before
+        out += Self.wristChanges(try await nightFigure(.appleSleepingWristTemperature, .degreeCelsius(), from: before, to: end), calendar: calendar)
+        if #available(iOS 18.0, *) {
+            out += try await nightFigure(.appleSleepingBreathingDisturbances, .count(), from: start, to: end)
+                .map { HealthDay(date: $0.key, metric: "breathing_disturbances", value: $0.value) }
+        }
+        return out.filter { $0.date >= first }
+    }
+
+    /// Asleep intervals merged where they overlap, totalled per day on which the sleep ends. Exposed for the tests.
     nonisolated static func nights(_ intervals: [(Date, Date)], calendar: Calendar) -> [HealthDay] {
-        var byDay: [String: [(Date, Date)]] = [:]
-        for (s, e) in intervals where e > s { byDay[day(e, calendar), default: []].append((s, e)) }
+        let byDay = byDay(intervals, span: { (start: $0.0, end: $0.1) }, calendar: calendar)
         return byDay.keys.sorted().compactMap { key in
             let hours = Self.hours(merged(byDay[key]!))
             return hours > 0 ? HealthDay(date: key, metric: "sleep_hours", value: hours) : nil
@@ -468,8 +609,7 @@ final class HealthSync {
     nonisolated static func stages(_ samples: [SleepSample], calendar: Calendar) -> [HealthDay] {
         let deep = HKCategoryValueSleepAnalysis.asleepDeep.rawValue, rem = HKCategoryValueSleepAnalysis.asleepREM.rawValue,
             core = HKCategoryValueSleepAnalysis.asleepCore.rawValue, awake = HKCategoryValueSleepAnalysis.awake.rawValue
-        var byDay: [String: [SleepSample]] = [:]
-        for s in samples where s.end > s.start { byDay[day(s.end, calendar), default: []].append(s) }
+        let byDay = byDay(samples, span: { (start: $0.start, end: $0.end) }, calendar: calendar)
         return byDay.keys.sorted().flatMap { key -> [HealthDay] in
             let night = byDay[key]!
             var staged: [String: TimeInterval] = [:]

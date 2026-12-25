@@ -57,7 +57,7 @@ While you make a segment, the charts of the activity show only the part between 
 These rules apply to an effort:
 
 - A steep climb counts at any speed, also if you push the bike, if you continue to climb.
-- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort.
+- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort, on the web and in the iPhone app.
 - A stop at the start before you go, or at the end after you finish, is not in the time.
 - An effort must follow the line of the segment. A different path between the same start and finish does not count. Examples are a road around a steep path, or the second of two trails down a hill.
 - Each lap counts. If an activity does a segment more than one time, there is one effort for each lap. The activity and the leaderboard show them as lap 1, lap 2, ...
@@ -1093,18 +1093,23 @@ The map shows the route below your track, with the distance that you did, the di
 - It uses the distance and the climbing that are left, at your moving pace until now, without the effect of the climbing that you did.
 - For the first minute, it uses your usual pace for the sport.
 
+The app also shows the next turn and how far it is, and gives an alert before each one. The Watch taps in a different way for left and right. Headwind finds the turns from the bends of the route. It does not know the junctions or the names of the roads, thus a sharp bend also gives an alert. You can set **Turn alerts** to off in the Settings of the app.
+
 If you are more than 30 m from the route for some seconds, the Watch taps and makes a sound, and the phone sends a notification. If the app is open, the phone vibrates. This occurs again when you are back on the route. You can set the distance to 20, 50 or 100 m in the Settings of the app. There is no alert while you go to the start of the route.
 
-A route that you select on the phone goes to the Watch with its sport. The phone and the Watch keep the routes that you followed, thus a route works without a signal. The live link also follows the route. The app does not keep the route for the next recording. Turn-by-turn directions are not available yet.
+A route that you select on the phone goes to the Watch with its sport. The phone and the Watch keep the routes that you followed, thus a route works without a signal. The live link also follows the route. The app does not keep the route for the next recording.
 
 ### See your data
 - **What waits and the news.** The Today tab has a count, and a card with the most urgent item. Behind it is the list of the web dashboard, where each line opens its page. For example, a goal that you reached opens the goals on Today. The list has **Not now**, **Dismiss** and the news of the last 90 days. A newer Headwind also shows in Settings. The Android app has the same.
 - **Today** has the food diary and calories, your goals, the current challenges and your weight.
 - **Activities** has each activity with its map, charts, segments and the other times on the same route. It shows who did it with you, with their tracks on the map, and Compare shows the two adjacent to each other. It also has a Commute switch and photos (add, caption, reorder, delete).
-- **Overview** has the totals for each sport.
-- **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. A list shows the weigh-ins.
+- **Overview** has the totals for each sport, and your recovery. If there is no Body Battery from Garmin, it shows your readiness from Headwind and what changed it. It also shows your vitals in the night (refer to **Readiness** and **Vitals in the night** on the Recovery page).
+- **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
 - **Widgets** for the Home Screen and Lock Screen of the iPhone show the calories and water of today, and the totals of the week by sport. Without a connection, they keep the last figures and show their time.
+- **Training.** The Training tab has your form, the suggestions and the planned workouts of two weeks. Start a workout there or on the Watch. During the recording, the app shows each step, its target and what is left. It tells you when the step changes, and when you are out of the target. Headwind then knows which workout the activity was.
+- **Complications** for the face of the Apple Watch open the app to record, and show the calories that are left today and your time this week. They work without the phone.
+- **Light or dark.** The iPhone app follows the phone, or you select **Light** or **Dark** in its Settings.
 
 ### Food diary in the app
 You can add a food to a meal from the Today tab. Use the foods that you log most for that meal, your Go-Tos, saved meals or My Foods, a search or a barcode, or type it in. Tap to add water. Tap an entry to change it, or hold it to delete it.
@@ -1120,14 +1125,15 @@ Without a connection, the entries wait on the phone. The app sends them later, a
 - **Share** is on each activity of yours with a GPS track, and on a saved route in **Follow a route**. It sends a link that any person can open, or the GPX file, through the share sheet. The app makes the link only when you tap **Make a link**. A list shows the links that work now. You can send each one again or switch it off (refer to [Routes](#routes)).
 
 ### Apple Health in the app
-The app can read steps, resting heart rate, HRV, sleep, weight, body fat, calories, and the workouts of other apps. You set each one to on individually.
+The app can read steps, resting heart rate, HRV, sleep, vitals in the night, weight, body fat, calories, and the workouts of other apps. You set each one to on individually.
 
 - The app does not read or send a workout that is already on the server, or that was deleted there.
 - Apps save a workout before its route. Thus a route can arrive in Apple Health after the app sent the workout. The app examines again the outdoor workouts of the last 30 days that it sent without a route. The server then adds the track to the activity that it has, and keeps your changes.
 - Some apps save a route that has only one old location. The app sends such a workout as a timed activity, with the time, distance, calories and heart rate of Apple Health. If an older app sends that route, the server refuses it, and does not save an empty activity.
 - On a day with Garmin data, the figure from Garmin is used. Steps follow the source that you selected on the **Steps** page.
 - A weigh-in never replaces a manual weigh-in or one from Garmin.
-- The HRV of Apple (SDNN through the day) stays apart from the HRV of Garmin (RMSSD during the night).
+- The HRV of Apple (SDNN) stays apart from the HRV of Garmin (RMSSD). The app sends the average of your night, which readiness uses, and the average of the day.
+- **Vitals in the night** are the breathing rate, blood oxygen, wrist temperature and breathing disturbances, if your Watch records them. For these and for HRV, the app also reads your sleep, to know when the night was.
 - **Remove Apple Health data from Headwind** deletes the data from the server.
 
 ### Friends in the app

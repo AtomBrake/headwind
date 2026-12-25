@@ -22,6 +22,8 @@ struct RideSummary: Codable, Equatable, Sendable {
     /// The Watch's: the server the phone was paired with when the recording was saved (WatchLink.serverKey), so it goes there and nowhere
     /// else (SavedRide.server) even if the phone moves to another before it arrives. Nil from the phone, and from a Watch that didn't know.
     var server: URL?
+    /// The planned workout that it was recorded as (PlannedWorkout.id), sent with the upload.
+    var workoutId: Int?
 
     init(start: Date, distance: Double, movingTime: TimeInterval, elapsedTime: TimeInterval, elevationGain: Double,
          averageHeartRate: Int? = nil, sport: Sport = .ride, bikeId: Int? = nil, calories: Double? = nil,
@@ -79,6 +81,7 @@ struct RideSummary: Codable, Equatable, Sendable {
                   averageCadence: try? c.decodeIfPresent(Int.self, forKey: .averageCadence),
                   kitId: try? c.decodeIfPresent(Int.self, forKey: .kitId),
                   server: try? c.decodeIfPresent(URL.self, forKey: .server))
+        workoutId = try? c.decodeIfPresent(Int.self, forKey: .workoutId)
     }
 
     // WatchConnectivity metadata must be property-list types, so round-trip through a plain dictionary.
@@ -92,6 +95,7 @@ struct RideSummary: Codable, Equatable, Sendable {
         if let averageCadence { d["averageCadence"] = averageCadence }
         if let kitId { d["kitId"] = kitId }
         if let server { d["server"] = server.absoluteString }
+        if let workoutId { d["workoutId"] = workoutId }
         return d
     }
 
@@ -103,6 +107,7 @@ struct RideSummary: Codable, Equatable, Sendable {
                   sport: Sport(stored: d["sport"] as? String), bikeId: d["bikeId"] as? Int, calories: d["calories"] as? Double,
                   averagePower: d["averagePower"] as? Int, averageCadence: d["averageCadence"] as? Int, kitId: d["kitId"] as? Int,
                   server: (d["server"] as? String).flatMap(URL.init(string:)))
+        workoutId = d["workoutId"] as? Int
     }
 
     /// Long enough for the server to keep a timed-only session (services/manual_activity: at least a minute).
@@ -144,5 +149,7 @@ enum WatchLink {
     /// iPhone → Watch application context: the route chosen on the phone and the sport to follow it on, with the off-route alert settings
     /// ({id (0 for none), sport, alerts, off}); the route itself goes as a file of `routeKind` (FollowRoute as JSON), with its id as `idKey`.
     static let routeKey = "route"
+    /// iPhone → Watch application context: the planned workouts of today and tomorrow, as JSON data ([PlannedWorkout]).
+    static let workoutsKey = "workouts"
     static let routeKind = "route"
 }
