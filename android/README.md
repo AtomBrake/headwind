@@ -25,8 +25,9 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Done together: who did an activity with you ("With Sam", and for how long), a link to theirs, and "with Sam" in the list | ✓ | ✓ |
 | Done together: their tracks on the map of the activity in their colours, and Compare: the two adjacent to each other (map, numbers, speed and heart rate charts) | ✓ | ✓ |
 | Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ |
-| Food diary: recent foods, Go-Tos, saved meals, search, barcode, by hand; water; change and delete entries; offline | ✓ | |
-| The remaining parts of the food diary: other days, Copy yd, Save as meal, drinks, the figures and photo of a food, and My Foods, Go-Tos and meals (make and delete) | ✓ | |
+| Food diary: recent foods, Go-Tos, saved meals, search, barcode, by hand; water; change and delete entries; offline | ✓ | ✓ |
+| The remaining parts of the food diary: other days, Copy yd, Save as meal, drinks, the figures and photo of a food, and My Foods, Go-Tos and meals (make and delete) | ✓ | ✓ |
+| A meal from photos or a description, estimated by the AI and checked before it is logged | ✓ | ✓ |
 | Notices: what waits and the news, with a count on the Today tab, Not now and Dismiss, and a newer Headwind in Settings | ✓ | ✓ |
 | Weight trend | ✓ | ✓ |
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
@@ -41,7 +42,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
 | Move to the new address of the server | ✓ | |
-| Export logs in Settings: what the app did and why something failed, as a text file | ✓ | |
+| Export logs in Settings: what the app did and why something failed, as a text file | ✓ | ✓ |
 | Watch (Apple Watch, Wear OS) | ✓ | |
 
 When you add a function to one of the apps, add it to the other in the same change, or add an entry for it in TODO. Then update this table.
@@ -80,7 +81,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### UI tests
 
-`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only.** The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end.
+`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only.** The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and leave them there.
 
 ```sh
 adb reverse tcp:5002 tcp:5002
@@ -98,6 +99,13 @@ Some tests need the id of an activity. Give each id as an argument in the same w
 | `hw_zwift` | a Zwift world |
 | `hw_together` | a friend who did it with you |
 | `hw_same_route` | other activities on the same route |
+
+These arguments are not the id of an activity:
+
+| Argument | Value |
+|---|---|
+| `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
+| `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
 If other builds or test runs are in progress on the same computer, start Gradle through `python3 ../scripts/one_at_a_time.py`. The runs then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
 
@@ -119,6 +127,15 @@ To open a pairing link as the camera does:
 adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%2F%2Flocalhost%3A5002&t=hw_…'"
 ```
 
+## Logs
+
+**Settings → Export logs** opens the share sheet with a text file. The file shows what the app did and why something failed. The version of the app, the version of Android and the model of the phone are at the top.
+
+Each line has the time, a category and what happened. A failure has the word `FAILED`. There is one category at this time: `sync`, for pairing, the settings of the server and the food diary. Each function that comes from the iPhone app adds its own category (refer to "Logs" in `ios/README.md`).
+
+- The lines also go to logcat, with the tag `Headwind`: `adb logcat -s Headwind`.
+- **Never logged:** tokens, links, friend codes, locations, health figures, names and the address of the server. `LogValue` (`core/AppLog.kt`) takes counts, seconds, ids, the words of an enum and errors. It does not take a string. `tests/test_app_logging.py` makes sure that the words of a line are plain text.
+
 ## How it's put together
 
 - `core/` has no Compose, apart from the state of the Session. It contains:
@@ -126,8 +143,10 @@ adb shell am start -a android.intent.action.VIEW -d "'headwind://pair?u=http%3A%
   - `Session`: pairing and `/ping`. A revoked token sends you back to pairing.
   - `PairLink`: the same checks and messages as `ios/Shared/Pairing.swift`.
   - `Units` and `Sport`.
+  - `FoodDiary`: the Today screen, and the changes to the food diary that wait on the phone until the server has them. `Food` and `MealEstimate` have the calculations for a serving, a drink and an estimate.
+  - `AppLog`: the log of the app (refer to **Logs**).
   - `Models`: the replies of the API, with the same names as in `ios/Headwind/Core/Models.swift`.
 - `PairingStore` encrypts the token with a key in the Android Keystore, which never leaves the phone. The iPhone keeps it in the Keychain for the same purpose. Backups do not include it.
 - `ui/` has one file for each screen. Each one is a port of its SwiftUI view, with the same text.
 - ZXing (`com.google.zxing:core`) draws the QR code of a friend code.
-- The QR scanner is the code scanner of Google (Play services). Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.
+- The QR scanner is the code scanner of Google (Play services). It also reads the barcode of a product. The camera app of the phone takes the photos. Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.

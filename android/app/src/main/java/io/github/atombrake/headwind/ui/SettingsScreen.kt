@@ -22,10 +22,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.atombrake.headwind.BuildConfig
+import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.AppLog
 import io.github.atombrake.headwind.core.Feature
+import io.github.atombrake.headwind.core.LogExport
 import io.github.atombrake.headwind.core.NoticeStore
 
 /** The iPhone's Settings (ios/Headwind/Settings/SettingsView.swift), so far its Server, Friends and About parts. */
@@ -78,6 +82,8 @@ fun SettingsScreen(notices: NoticeStore) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            LogsSection()
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             ListItem(
                 headlineContent = { Text("App version") },
                 supportingContent = { Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") },
@@ -97,6 +103,32 @@ fun SettingsScreen(notices: NoticeStore) {
             dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** Settings → Export logs: the app's log as a text file for the share sheet (core/AppLog.kt). */
+@Composable
+private fun LogsSection() {
+    val context = LocalContext.current
+    var problem by remember { mutableStateOf<String?>(null) }
+    SectionTitle("Logs")
+    TextButton(
+        onClick = {
+            problem = null
+            try {
+                AppLog.file?.let { sendDocument(context, LogExport.write(it, context.cacheDir.resolve("shared-logs")), "text/plain") }
+            } catch (e: AppError) {
+                problem = e.message
+            }
+        },
+        modifier = Modifier.padding(horizontal = 8.dp).testTag("settings-export-logs"),
+    ) { Text("Export logs") }
+    problem?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    Text(
+        "The log shows what the app did and the cause of each failure. Use it to find a problem. It contains no tokens, links, friend codes, positions, health figures or server address.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
 }
 
 @Composable

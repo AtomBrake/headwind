@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To send what waits in the food diary when the connection comes back -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".HeadwindApplication"
@@ -38,7 +40,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Lends the app chosen in the share sheet the one GPX file being sent (ui/ShareTrackScreen.kt) -->
+        <!-- Lends the app chosen in the share sheet the one file being sent: a GPX file (ui/ShareTrackScreen.kt) or the log -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

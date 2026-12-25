@@ -1,5 +1,6 @@
 package io.github.atombrake.headwind.ui
 
+import io.github.atombrake.headwind.core.FoodEntry
 import io.github.atombrake.headwind.core.Today
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +17,7 @@ class TodaySectionsTest {
             challenges = listOf(Today.ChallengeStanding(id = 2, name = "Club miles")),
             weight = Today.WeightSnapshot(raw = 80.0),
             workouts = listOf(Today.Workout(id = "3", sport = "Ride")),
-            entries = listOf(Today.FoodEntry(id = 4, foodName = "Toast")),
+            entries = listOf(FoodEntry(id = 4, foodName = "Toast")),
         )
 
         val hidden = todaySections(today, nutrition = false, steps = false, weight = false, goals = false, challenges = false)

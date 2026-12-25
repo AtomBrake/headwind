@@ -116,7 +116,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
     fun sendFile() = attempt {
         val gpx = session.call { it.data("$path/route.gpx", mapOf("name" to name)) }
         val file = withContext(Dispatchers.IO) { keep(context, gpx, ShareWords.filename(name)) }
-        sendGpx(context, file)
+        sendDocument(context, file, "application/gpx+xml")
     }
 
     fun web(page: String?) {
@@ -220,9 +220,9 @@ internal fun sendText(context: Context, text: String, subject: String) = chooser
     context, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject),
 )
 
-private fun sendGpx(context: Context, file: File) {
+internal fun sendDocument(context: Context, file: File, type: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    chooser(context, Intent(Intent.ACTION_SEND).setType("application/gpx+xml").putExtra(Intent.EXTRA_STREAM, uri)
+    chooser(context, Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(file.name, uri) })
 }
 

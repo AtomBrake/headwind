@@ -44,6 +44,23 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         return body
     }
 
+    /** A request of the food diary: JSON, or with photos a form. Its reply as it came, for the diary to keep a copy of. */
+    suspend fun send(call: FoodCall): ByteArray {
+        val fields = call.body
+        val photos = call.photos
+        val body = when {
+            photos != null -> MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+                fields?.forEach { (key, value) -> addFormDataPart(key, value.jsonPrimitive.content) }
+                photos.forEachIndexed { i, jpeg -> addFormDataPart("photo", "photo-${i + 1}.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())) }
+            }.build()
+            fields != null -> fields.toString().toRequestBody("application/json".toMediaType())
+            else -> null
+        }
+        val (status, reply) = perform(request(call.path, call.query).newBuilder().method(call.method, body).build(), call.timeoutS)
+        if (status !in 200..299) throw failure(status, reply)
+        return reply
+    }
+
     /** [timeoutS] is for a request that the server needs more than the usual 20 seconds to answer. */
     suspend inline fun <reified T> post(path: String, body: JsonObject, timeoutS: Long? = null): T = post(path, body, serializer<T>(), timeoutS)
 
@@ -88,8 +105,9 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         return reply(response, status, strategy)
     }
 
+    /** A [path] is below /api/v1/; one that begins with / is from the server's root, as the nutrition endpoints are. */
     fun request(path: String, query: Map<String, String> = emptyMap()): Request {
-        val url = "${pairing.server}/api/v1/$path".toHttpUrlOrNull()?.newBuilder()?.apply {
+        val url = "${pairing.server}${if (path.startsWith("/")) path else "/api/v1/$path"}".toHttpUrlOrNull()?.newBuilder()?.apply {
             query.forEach { (k, v) -> addQueryParameter(k, v) }
         }?.build() ?: throw AppError.missingServer
         return Request.Builder()

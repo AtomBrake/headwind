@@ -10,16 +10,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,11 +42,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.DiaryDay
+import io.github.atombrake.headwind.core.DiaryRow
 import io.github.atombrake.headwind.core.Feature
+import io.github.atombrake.headwind.core.Food
+import io.github.atombrake.headwind.core.FoodLogBody
+import io.github.atombrake.headwind.core.MealGuess
 import io.github.atombrake.headwind.core.NoticeStore
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Today
 import io.github.atombrake.headwind.core.Units
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class TodaySection { Nutrition, Water, Steps, Goals, Challenges, Weight, FoodDiary, Activities }
@@ -55,56 +67,123 @@ internal fun todaySections(today: Today, nutrition: Boolean, steps: Boolean, wei
         if (!today.workouts.isNullOrEmpty()) add(TodaySection.Activities)
     }
 
+private sealed interface Said {
+    /** An entry just deleted, while Undo is offered. */
+    data class Deleted(val row: DiaryRow, val day: String) : Said
+    data class Saved(val name: String) : Said
+}
+
+/** [meal] null: the whole day. */
+private data class Copying(val meal: Today.Meal?, val day: String)
+private data class SavingMeal(val label: String, val foods: List<FoodLogBody>)
+
+/** The day's figures, goals and food (ios/Headwind/Today/TodayView.swift), from the diary, which has this phone's own changes in it. */
 @Composable
-fun TodayScreen(notices: NoticeStore, onWeight: () -> Unit, onNotices: () -> Unit) {
+internal fun TodayScreen(notices: NoticeStore, food: FoodNav, onWeight: () -> Unit, onNotices: () -> Unit) {
     val session = LocalSession.current
+    val diary = LocalDiary.current
     val scope = rememberCoroutineScope()
-    var today by remember { mutableStateOf<Today?>(null) }
-    var error by remember { mutableStateOf<AppError?>(null) }
+    var said by remember { mutableStateOf<Said?>(null) }
+    var copying by remember { mutableStateOf<Copying?>(null) }
+    var saving by remember { mutableStateOf<SavingMeal?>(null) }
+    val canLog = session.info?.canLogFood == true
+    val wholeDiary = session.info?.hasWholeDiary == true
 
     suspend fun load() {
         scope.launch { notices.load() }
+        diary.refresh()
+    }
+    LaunchedEffect(Unit) { load() }
+
+    fun save(name: String, foods: List<FoodLogBody>) = scope.launch {
         try {
-            today = session.load("today")
-            error = null
+            diary.saveMeal(name, foods)
+            said = Said.Saved(name)
         } catch (e: AppError) {
-            error = e
+            diary.problem = "Headwind could not save “$name” as a meal: ${e.message}"
         }
     }
-    androidx.compose.runtime.LaunchedEffect(Unit) { load() }
 
+    val data = diary.shown
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(today?.let { ActivityDates.dayTitle(it.date) } ?: "Today") }, actions = {
+        TopAppBar(title = { Text(data?.let { ActivityDates.dayTitle(it.date) } ?: "Today") }, actions = {
             if (notices.list != null) IconButton(onClick = onNotices, Modifier.testTag("notices")) {
                 Icon(Icons.Filled.Notifications, contentDescription = "Notices")
             }
+            val meals = data?.meals.orEmpty()
+            val meal = meals.firstOrNull { it.key == MealGuess.key() } ?: meals.firstOrNull()
+            if (canLog && data != null && meal != null) IconButton(onClick = { food.open(FoodStep.Add(meal, data.date)) }, Modifier.testTag("add-food")) {
+                Icon(Icons.Filled.Add, contentDescription = "Add food")
+            }
         })
-        val data = today
-        if (data == null) NotLoaded(error, ::load)
+        if (data == null) NotLoaded(diary.error, ::load)
         else {
             val visible = todaySections(
                 data, session.isOn(Feature.Nutrition), session.isOn(Feature.Steps),
                 session.isOn(Feature.Weight), session.isOn(Feature.Goals), session.isOn(Feature.Challenges),
             )
-            CardPage({ session.refreshInfo(); load() }, Modifier.testTag("today-screen")) {
-                error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
-                notices.list?.let { NoticesCard(it, onNotices) }
-                if (visible.isEmpty()) EmptyPanel("Nothing today yet", "This page shows your new activities, goals and weight.")
-                if (TodaySection.Nutrition in visible) {
-                    CaloriesCard(data)
-                    MacrosCard(data)
+            Box(Modifier.weight(1f)) {
+                CardPage({ session.refreshInfo(); load() }, Modifier.testTag("today-screen")) {
+                    if (TodaySection.Nutrition in visible && wholeDiary) DiaryDayBar(data.meals.orEmpty(), canLog) { copying = Copying(it, data.date) }
+                    DiaryNotice()
+                    if (diary.isToday) notices.list?.let { NoticesCard(it, onNotices) }
+                    if (visible.isEmpty()) EmptyPanel("Nothing today yet", "This page shows your new activities, goals and weight.")
+                    if (TodaySection.Nutrition in visible && diary.isLoaded) {      // a day that hasn't been loaded isn't one with nothing eaten
+                        CaloriesCard(data)
+                        MacrosCard(data)
+                    }
+                    if (TodaySection.Water in visible) WaterCard(data, canLog)
+                    if (TodaySection.Steps in visible) CardContent("Steps") { GoalBar("", data.steps?.today, data.steps?.goal, tint = GOOD) }
+                    if (TodaySection.Goals in visible) GoalsCard(data.activityGoals.orEmpty())
+                    if (TodaySection.Challenges in visible) ChallengesCard(data.challenges.orEmpty())
+                    if (TodaySection.Weight in visible) WeightCard(data.weight!!, diary.isToday, session.info?.hasWeightTrend == true, onWeight)
+                    if (TodaySection.Activities in visible) WorkoutsCard(data.workouts.orEmpty(), session.units)
+                    if (TodaySection.FoodDiary in visible) DiaryCard(
+                        data.meals.orEmpty(), diary.rows, canLog,
+                        onAdd = { food.open(FoodStep.Add(it, data.date)) },
+                        onEdit = { row -> row.ref?.let { food.open(FoodStep.Card(Food.of(row.entry), row.entry.mealType ?: FoodLogBody.UNCATEGORISED, data.date, entry = it)) } },
+                        // Deleted straight away with an Undo, as on the web: a mis-tap shouldn't cost an entry
+                        onDelete = { row -> row.ref?.let { diary.delete(it, row.entry.foodName, data.date); said = Said.Deleted(row, data.date) } },
+                        onSave = if (wholeDiary) { { section -> saving = SavingMeal(section.meal.label, section.rows.map { FoodLogBody.again(it.entry, data.date) }) } } else null,
+                        onCopy = if (wholeDiary) { { copying = Copying(it, data.date) } } else null,
+                    )
                 }
-                if (TodaySection.Water in visible) CardContent("Water") {
-                    GoalBar("", data.waterMl, data.waterGoalMl ?: data.goals?.water, " ml", WATER)
+                said?.let { now ->
+                    LaunchedEffect(now) { delay(6000); said = null }
+                    Snackbar(
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                        action = { if (now is Said.Deleted) TextButton(onClick = { diary.log(FoodLogBody.again(now.row.entry, now.day)); said = null }, Modifier.testTag("undo-delete")) { Text("Undo") } },
+                    ) { Text(when (now) { is Said.Deleted -> "Deleted ${now.row.entry.foodName}"; is Said.Saved -> "Saved “${now.name}” in Recipes" }) }
                 }
-                if (TodaySection.Steps in visible) CardContent("Steps") { GoalBar("", data.steps?.today, data.steps?.goal, tint = GOOD) }
-                if (TodaySection.Goals in visible) GoalsCard(data.activityGoals.orEmpty())
-                if (TodaySection.Challenges in visible) ChallengesCard(data.challenges.orEmpty())
-                if (TodaySection.Weight in visible) WeightCard(data.weight!!, session.info?.hasWeightTrend == true, onWeight)
-                if (TodaySection.Activities in visible) WorkoutsCard(data.workouts.orEmpty(), session.units)
-                if (TodaySection.FoodDiary in visible) FoodDiaryCard(data.entries.orEmpty())
             }
         }
+    }
+    copying?.let { c ->
+        AlertDialog(
+            onDismissRequest = { copying = null },
+            title = { Text("Copy ${c.meal?.label ?: "whole day"} from ${diary.label(DiaryDay.move(c.day, -1))}?") },
+            confirmButton = { TextButton(onClick = { copying = null; diary.copyDayBefore(c.meal, c.day) }) { Text("Copy") } },
+            dismissButton = { TextButton(onClick = { copying = null }) { Text("Cancel") } },
+        )
+    }
+    saving?.let { s ->
+        val name = rememberTextFieldState()
+        AlertDialog(
+            onDismissRequest = { saving = null },
+            title = { Text("Save as meal") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${s.label}: you find it in Recipes when you add food.")
+                    WordRow("Meal name", name, "meal-name")
+                }
+            },
+            confirmButton = { TextButton(onClick = { saving = null; save(name.words, s.foods) }, enabled = name.words.isNotEmpty()) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { saving = null }) { Text("Cancel") } },
+        )
+    }
+    diary.problem?.let {
+        AlertDialog(onDismissRequest = { diary.problem = null }, title = { Text("Food diary") }, text = { Text(it) },
+            confirmButton = { TextButton(onClick = { diary.problem = null }) { Text("OK") } })
     }
 }
 
@@ -192,12 +271,12 @@ private fun ChallengesCard(challenges: List<Today.ChallengeStanding>) {
 }
 
 @Composable
-private fun WeightCard(weight: Today.WeightSnapshot, canOpenTrend: Boolean, onClick: () -> Unit) {
+private fun WeightCard(weight: Today.WeightSnapshot, isToday: Boolean, canOpenTrend: Boolean, onClick: () -> Unit) {
     val content: @Composable ColumnScope.() -> Unit = {
         Text("Weight", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Stat(weight.trend?.let { Units.weight(it, weight.unit) } ?: "–", "Trend", Modifier.weight(1f))
-            Stat(weight.raw?.let { Units.weight(it, weight.unit) } ?: "Not logged", "Today", Modifier.weight(1f))
+            Stat(weight.raw?.let { Units.weight(it, weight.unit) } ?: "Not logged", if (isToday) "Today" else "That day", Modifier.weight(1f))
             weight.bodyFat?.let { Stat("${Units.number(it, 1)}%", "Body fat", Modifier.weight(1f)) }
             if (canOpenTrend) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Weight trend", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -227,31 +306,10 @@ private fun WorkoutsCard(workouts: List<Today.Workout>, units: Units) {
 }
 
 @Composable
-private fun FoodDiaryCard(entries: List<Today.FoodEntry>) {
-    CardContent("Food diary") {
-        if (entries.isEmpty()) Text("Nothing logged yet today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val order = listOf("breakfast", "lunch", "dinner", "snacks")
-        val grouped = entries.groupBy { it.mealType ?: "Other" }.toSortedMap(compareBy<String> { order.indexOf(it.lowercase()).let { index -> if (index < 0) 99 else index } }.thenBy { it })
-        grouped.forEach { (meal, rows) ->
-            Row(Modifier.fillMaxWidth()) {
-                Text(meal.replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Text("${Units.whole(rows.sumOf { it.calories ?: 0.0 })} kcal", style = MaterialTheme.typography.bodySmall)
-            }
-            rows.forEach { entry ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(entry.foodName + (entry.brand?.let { " · $it" } ?: ""), Modifier.weight(1f))
-                    Text("${Units.whole(entry.calories)} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun CardContent(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }

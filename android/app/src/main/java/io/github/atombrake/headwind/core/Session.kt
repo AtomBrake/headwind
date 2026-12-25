@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.atombrake.headwind.core.LogValue.Companion.count
+import io.github.atombrake.headwind.core.LogValue.Companion.why
 import kotlinx.serialization.serializer
 
 /**
@@ -55,9 +57,21 @@ class Session(
     fun isOn(feature: Feature): Boolean = info?.isOn(feature) ?: true
 
     /** Checks the link, checks the server accepts the token, and only then stores it. */
-    suspend fun pair(link: String) = pair(PairLink.parse(link))
+    suspend fun pair(link: String) = logged { pairWith(PairLink.parse(link)) }
 
-    suspend fun pair(candidate: Pairing) {
+    suspend fun pair(candidate: Pairing) = logged { pairWith(candidate) }
+
+    private suspend fun logged(pair: suspend () -> Unit) {
+        try {
+            pair()
+        } catch (e: AppError) {
+            AppLog.sync.error("Pairing: {}", why(e))
+            throw e
+        }
+        AppLog.sync.info("Paired, server API {}", count(info?.api ?: 0))
+    }
+
+    private suspend fun pairWith(candidate: Pairing) {
         val ping = clientFor(candidate).get<PingInfo>("ping")
         if (tooOld(ping)) throw AppError.serverTooOld
         store.save(candidate)
@@ -72,6 +86,7 @@ class Session(
         prefs?.edit()?.remove(INFO_KEY)?.apply()
         pairing = null
         info = null
+        AppLog.sync.info("Unpaired")
     }
 
     /** Every screen loads through here, so a revoked token sends the user back to pairing wherever it's noticed. */
@@ -83,6 +98,7 @@ class Session(
         try {
             return request(clientFor(p))
         } catch (e: AppError.Unauthorised) {
+            AppLog.sync.error("The server refused this phone's token (HTTP 401)")
             unpair()
             wasRevoked = true
             throw e
@@ -90,7 +106,11 @@ class Session(
     }
 
     suspend fun refreshInfo() {
-        runCatching { load<PingInfo>("ping") }.getOrNull()?.let(::remember)
+        try {
+            remember(load<PingInfo>("ping"))
+        } catch (e: AppError) {
+            if (pairing != null) AppLog.sync.error("Asking the server for its settings: {}", why(e))
+        }
     }
 
     private fun remember(ping: PingInfo) {

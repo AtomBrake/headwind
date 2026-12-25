@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +54,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.atombrake.headwind.HeadwindApplication
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.AppLog
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.NoticeStore
 import io.github.atombrake.headwind.core.PairLink
@@ -70,11 +73,23 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             HeadwindTheme {
-                CompositionLocalProvider(LocalSession provides session) {
+                CompositionLocalProvider(LocalSession provides session, LocalDiary provides (application as HeadwindApplication).diary) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root() }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!turning) AppLog.sync.info("The app is in front")
+        turning = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        turning = isChangingConfigurations
+        if (!turning) AppLog.sync.info("The app is in the background")
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -89,6 +104,11 @@ class MainActivity : ComponentActivity() {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (data.scheme.equals("headwind", ignoreCase = true)) session.offer(data.toString())
     }
+
+    private companion object {
+        /** The screen turned, or another setting changed: Android makes the activity again, and the app never left the front. */
+        var turning = false
+    }
 }
 
 @Composable
@@ -97,6 +117,10 @@ private fun Root() {
     val scope = rememberCoroutineScope()
     var switching by remember { mutableStateOf(false) }
     var switchError by remember { mutableStateOf<AppError?>(null) }
+
+    // The diary of the paired server; what waits for another one stays until the phone is paired with it again
+    val diary = LocalDiary.current
+    LaunchedEffect(session.pairing?.server) { diary.use(session.pairing?.server) }
 
     if (session.pairing != null) MainTabs() else PairingScreen()
 
@@ -155,6 +179,7 @@ private fun MainTabs() {
     val session = LocalSession.current
     var tab by rememberSaveable { mutableStateOf(Tab.Activities) }
     val scope = rememberCoroutineScope()
+    val diary = LocalDiary.current
     val notices = remember { NoticeStore(session) }
     LaunchedEffect(session.pairing) {                       // and another server's notices aren't this one's
         notices.forget()
@@ -165,6 +190,7 @@ private fun MainTabs() {
         val job = scope.launch {
             launch { notices.load() }
             session.refreshInfo()
+            diary.refresh()                                 // after /ping, which says if food can be sent
         }
         onPauseOrDispose { job.cancel() }
     }
@@ -244,7 +270,10 @@ private fun OfferedFriend() {
 private fun TodayTab(notices: NoticeStore) {
     var showingWeight by rememberSaveable { mutableStateOf(false) }
     var showingNotices by rememberSaveable { mutableStateOf(false) }
+    val food = viewModel<FoodNav>()
+    val holder = rememberSaveableStateHolder()              // Back finds Today at the same place
     if (showingWeight) WeightTrendScreen(onBack = { showingWeight = false })
     else if (showingNotices) NoticesScreen(notices, onBack = { showingNotices = false })
-    else TodayScreen(notices, onWeight = { showingWeight = true }, onNotices = { showingNotices = true })
+    else if (food.steps.isNotEmpty()) FoodScreens(food)
+    else holder.SaveableStateProvider("today") { TodayScreen(notices, food, onWeight = { showingWeight = true }, onNotices = { showingNotices = true }) }
 }
