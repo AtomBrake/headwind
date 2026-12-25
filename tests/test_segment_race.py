@@ -12,7 +12,7 @@ from werkzeug.datastructures import MultiDict
 
 import database
 from routes import friends
-from services import challenges, feed_tokens, privacy_zones, segment_race, segments
+from services import challenges, feed_tokens, privacy_zones, ranking, segment_race, segments
 from services import streams as _streams
 
 LAT0, LNG0 = 51.5, -0.12
@@ -495,10 +495,23 @@ def test_points_ties_and_the_overall_order(pair):
     assert [(o['name'], o['points'], o['wins']) for o in b['overall']] == [('Tom', 26, 1), ('Alex', 24, 1), ('Sam', 10, 1)]
 
 
-def test_a_tie_on_points_goes_to_more_wins_then_less_time():
-    rows = [{'name': 'A', 'points': 18, 'wins': 1, 'secs': 300, 'done': 2}, {'name': 'B', 'points': 18, 'wins': 0, 'secs': 100, 'done': 3}]
-    key = lambda o: (-o['points'], -o['wins'], o['secs'] if o['done'] else float('inf'), o['name'])
-    assert [o['name'] for o in sorted(rows, key=key)] == ['A', 'B']
+def _rider(name, points, wins, done, secs, me=False):
+    return {'name': name, 'points': points, 'wins': wins, 'done': done, 'secs': secs, 'me': me}
+
+
+def test_equal_points_go_to_wins_then_segments_done_then_total_time_and_say_so():
+    def table(*rows):
+        t = ranking.give_places(list(rows), segment_race._order)
+        return [(o['name'], o['place']) for o in t], [d['text'] for d in segment_race._decided(t)]
+    assert table(_rider('A', 18, 0, 3, 100), _rider('B', 18, 1, 2, 300)) == (
+        [('B', 1), ('A', 2)], ['Equal on points: B is ahead of A on segments won, 1 against 0.'])
+    assert table(_rider('A', 34, 1, 4, 100), _rider('Tom', 34, 1, 5, 300, me=True)) == (       # fewer segments take less time: no lead
+        [('Tom', 1), ('A', 2)], ['Equal on points: you are ahead of A on segments done, 5 against 4.'])
+    assert table(_rider('A', 18, 1, 2, 200), _rider('B', 18, 1, 2, 195)) == (
+        [('B', 1), ('A', 2)], ['Equal on points: B is ahead of A on total time, 3:15 against 3:20.'])
+    assert table(_rider('Z', 18, 1, 2, 200), _rider('A', 18, 1, 2, 200), _rider('C', 10, 0, 2, 200)) == (      # never by name
+        [('Z', 1), ('A', 1), ('C', 3)], [])
+    assert table(_rider('A', 0, 0, 0, 0), _rider('B', 0, 0, 0, 0)) == ([('A', 1), ('B', 1)], [])
 
 
 def test_new_marks_since_the_rider_last_looked(pair):

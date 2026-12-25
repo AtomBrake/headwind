@@ -69,9 +69,10 @@ class ScreenRulesTest {
         val c = decode<Today>("""{"date": "2026-10-20", "challenges": [
             {"id": 1, "name": "a", "place": 2, "of": 3, "text": "45.2 mi", "leader": "Sam", "leader_text": "60.1 mi", "leader_is_me": false},
             {"id": 2, "name": "b", "place": 1, "of": 1, "leader": "Me", "leader_is_me": true},
-            {"id": 3, "name": "c", "invitation": true, "creator": "Sam", "leader": "Sam"}, {"id": 4, "name": "d"}]}""").challenges!!
-        assertEquals(listOf("2nd of 3 · 45.2 mi", "1st", "Invitation from Sam", null), c.map { it.standing })
-        assertEquals(listOf("Sam leads · 60.1 mi", "You lead", null, null), c.map { it.leaderLine })
+            {"id": 3, "name": "c", "invitation": true, "creator": "Sam", "leader": "Sam"}, {"id": 4, "name": "d"},
+            {"id": 5, "name": "e", "place": 1, "of": 2, "text": "18 pts", "leader": null, "lead_line": "You are tied with Sam for first place · 18 pts"}]}""").challenges!!
+        assertEquals(listOf("2nd of 3 · 45.2 mi", "1st", "Invitation from Sam", null, "1st of 2 · 18 pts"), c.map { it.standing })
+        assertEquals(listOf("Sam leads · 60.1 mi", "You lead", null, null, "You are tied with Sam for first place · 18 pts"), c.map { it.leaderLine })
     }
 
     @Test fun theWeightFiguresHaveTheGoalAndTheDietOnlyWhenTheServerSendsThem() {

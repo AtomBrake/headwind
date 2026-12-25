@@ -188,7 +188,8 @@ def ping():
     # 25: GET and POST /activities/<id>/crop, POST /activities/<id>/analysis, and can_crop and analysing in /activities/<id>.
     # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
     # 28: turns in /routes/<id>. 29: GET /training, POST /training/suggestion and /training/workouts/<id>/<what>, and workout_id with an upload.
-    return jsonify({'ok': True, 'api': 29, 'ai': get_chat() is not None,
+    # 30: leaders and lead_line of a challenge, in /today and /goals, and place in its standings.
+    return jsonify({'ok': True, 'api': 30, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -334,21 +335,21 @@ def _goal_json(g, history=False):
 
 def _challenge_json(c, standings=False):
     """A challenge for the apps (services/challenges.challenges): where the rider stands (place of `of`, their value and the leader's), and
-    with standings every rider on its board. A segment race's values are its points. start and end may be null (no limit that way)."""
+    with standings every rider on its board. Riders who are level share a place, and then leader is null and leaders has the names. lead_line is
+    who leads in words, for the apps to show as it is. A segment race's values are its points. start and end may be null (no limit that way)."""
     race = c.get('race')
-    rows = ([{'name': o['name'], 'value': o['points'], 'text': f"{o['points']} pt{'s' if o['points'] != 1 else ''}", 'me': o['me']}
+    rows = ([{'name': o['name'], 'value': o['points'], 'text': f"{o['points']} pt{'s' if o['points'] != 1 else ''}", 'me': o['me'],
+              'place': o['place']}
              for o in race['overall']] if race else
-            [{'name': s['name'], 'value': s['value'], 'text': s['fmt'], 'me': s['me'], 'done': s['done']} for s in c['standings']])
+            [{'name': s['name'], 'value': s['value'], 'text': s['fmt'], 'me': s['me'], 'place': s['place'], 'done': s['done']} for s in c['standings']])
     me = next((i for i, r in enumerate(rows) if r['me']), None)
-    place = None
-    if me is not None:
-        place = 1 + sum(1 for r in rows if r['value'] > rows[me]['value']) if c['metric'] in ('distance', 'climb', 'time', 'count') else me + 1
     lead = rows[0] if rows and c['leader'] else None
     out = {'id': c['id'], 'name': c['name'], 'title': c['title'], 'icon': c['icon'], 'metric': c['metric'], 'status': c['status'],
            'mine': c['mine'], 'joined': c['joined'], 'invitation': c['invitation'], 'creator': c['creator'], 'start': c['start'], 'end': c['end'],
-           'days_left': c['days_left'], 'target_text': c['target_fmt'], 'place': place, 'of': len(rows),
+           'days_left': c['days_left'], 'target_text': c['target_fmt'], 'place': rows[me]['place'] if me is not None else None, 'of': len(rows),
            'value': rows[me]['value'] if me is not None else None, 'text': rows[me]['text'] if me is not None else None,
            'leader': c['leader'], 'leader_text': lead['text'] if lead else None, 'leader_is_me': bool(lead and lead['me']),
+           'leaders': c['leaders'], 'lead_line': c['lead_line'],
            'url': external_url.get() + ('/challenges/%d' % c['id'] if race else '/challenges')}
     if standings:
         out['standings'] = rows
