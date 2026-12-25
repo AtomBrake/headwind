@@ -32,6 +32,9 @@ struct WeightView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
+                            if let verdict = history.verdict {
+                                VerdictCard(verdict: verdict)
+                            }
                             if !history.raw.isEmpty {
                                 WeighInsCard(history: history)
                             }
@@ -271,6 +274,25 @@ private struct ReadingLabel: View {
 
     /// Back from the chart's unit to kilograms, for Units.weight.
     private func kg(_ value: Double) -> Double { unit == "kg" ? value : value / 2.20462 }
+}
+
+/// What the last weigh-in means, in the words of the server, as the web Weight page shows it.
+private struct VerdictCard: View {
+    var verdict: WeightHistory.Verdict
+
+    var body: some View {
+        Card(title: "Last weigh-in" + (WeightHistory.day(verdict.date).map { " · " + $0.formatted(.dateTime.day().month(.abbreviated).year()) } ?? "")) {
+            Text(verdict.headline).font(.subheadline.weight(.medium))
+                .accessibilityIdentifier("weigh-in-verdict")
+            ForEach(verdict.reasons ?? [], id: \.self) { reason in
+                Label { Text(reason) } icon: { Image(systemName: "circle.fill").font(.system(size: 5)).foregroundStyle(.secondary) }
+                    .font(.subheadline)
+            }
+            if let trend = verdict.trend {
+                Text(trend).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
 }
 
 /// The period's weigh-ins, newest first, each with the change since the one before and where it came from.

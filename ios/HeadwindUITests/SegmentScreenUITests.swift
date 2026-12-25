@@ -7,6 +7,9 @@ import XCTest
 ///     TEST_RUNNER_HW_SERVER=http://localhost:5001 TEST_RUNNER_HW_TOKEN=hw_... TEST_RUNNER_HW_SEGMENT_ACTIVITY="Morning ride" \
 ///         xcodebuild test -only-testing:HeadwindUITests/SegmentScreenUITests ...
 ///
+/// The test of the paused time needs an activity whose name no other has, and a segment on it where the athlete stopped
+/// (TEST_RUNNER_HW_PAUSED_ACTIVITY, TEST_RUNNER_HW_PAUSED_SEGMENT).
+///
 /// Without them the test is skipped. Screenshots are kept in the .xcresult.
 @MainActor
 final class SegmentScreenUITests: XCTestCase {
@@ -63,5 +66,35 @@ final class SegmentScreenUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()             // Back to the activity
         XCTAssertTrue(scrollTo(app.buttons["segment-row"].firstMatch, in: app, swipes: 10).exists, "Back didn't return to the activity")
         snapshot(app, "7-back-on-the-activity")
+    }
+
+    func testAStopShowsBelowTheTime() throws {
+        let (server, token) = try liveServer()
+        let env = ProcessInfo.processInfo.environment
+        guard let activity = env["HW_PAUSED_ACTIVITY"], let name = env["HW_PAUSED_SEGMENT"] else {
+            throw XCTSkip("Set TEST_RUNNER_HW_PAUSED_ACTIVITY and TEST_RUNNER_HW_PAUSED_SEGMENT to an effort with a stop in it.")
+        }
+        let app = launchPaired(server: server, token: token)
+
+        app.tabBars.buttons["Activities"].tap()
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 3) { app.swipeDown() }
+        search.tap()
+        search.typeText(activity)
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", activity)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "No activity called \(activity)")
+        row.tap()
+
+        let segment = app.buttons.matching(identifier: "segment-row").containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(scrollTo(segment, in: app, swipes: 10).exists, "The activity has no segment called \(name)")
+        tapInTheOpen(segment, in: app)
+        XCTAssertTrue(app.staticTexts["Your PR"].waitForExistence(timeout: 10), "The segment screen didn't load")
+
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show all'")).firstMatch
+        if scrollTo(all, in: app, swipes: 5).exists { tapInTheOpen(all, in: app) }
+        let effort = app.buttons.matching(identifier: "effort-row").containing(NSPredicate(format: "label CONTAINS %@", activity)).firstMatch
+        XCTAssertTrue(scrollTo(effort, in: app, swipes: 10).exists, "The effort isn't in the list")
+        XCTAssertTrue(effort.label.contains(" paused"), "No paused time on the effort: \(effort.label)")
+        snapshot(app, "paused-effort")
     }
 }

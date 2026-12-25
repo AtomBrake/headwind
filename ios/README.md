@@ -10,7 +10,7 @@ Today shows:
 - What waits for you, and the news (`Notices/`). There is a count on the tab, and a card with the most urgent item. Behind the card and the bell is the list of the web dashboard, with **Not now** and **Dismiss**.
 - The Calories ring (eaten / goal / burned), macros, water and steps.
 - Your goals and the current challenges (place, total, the leader).
-- Your weight and its trend. Tap it for the weight trend: a chart from a week to all time, with your weigh-ins, the goal and the change in a week.
+- Your weight and its trend. Tap it for the weight trend: a chart from a week to all time, with your weigh-ins, the goal and the change in a week. It also tells you what the last weigh-in means.
 - The food diary by meal, for today or any other day. You can add, change and delete entries (recent foods, Go-Tos, saved meals, My Foods, search, barcode, a drink, by hand). It has **Copy yd** and **Save as meal**, and one tap adds water.
 - The other activities of today, with their own icons.
 
@@ -43,7 +43,7 @@ Each activity has:
 - Its map. A Zwift ride shows on its Zwift world.
 - Stats, the Commute switch and charts.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
-- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. Each effort opens its activity. A ride segment has All / Bike / E-bike.
+- Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its activity. A ride segment has All / Bike / E-bike.
 - Photos: add, delete, reorder, caption, and pins on the map that you can place by hand. The videos of a Strava export are with them, with the same functions, but you cannot add one.
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
@@ -321,7 +321,7 @@ A pause starts a new track segment in the GPX file. Thus the gap does not count 
 
 ## Apple Health
 
-Apple Health is in the Settings of the app on the phone. You set each kind of data to on individually, and HealthKit then asks for that one. **Allow all** sets them all to on, and asks for them in one Health sheet. The kinds are steps, resting heart rate, HRV, sleep, weight, body fat, active and resting calories, and workouts from other apps.
+Apple Health is in the Settings of the app on the phone. You set each kind of data to on individually, and HealthKit then asks for that one. **Allow all** sets them all to on, and asks for them in one Health sheet. The kinds are steps, resting heart rate, HRV, sleep, vitals in the night, weight, body fat, active and resting calories, and workouts from other apps.
 
 Headwind only reads the data, and sends it to your own server (`POST /api/v1/health/days`, one figure for each day and metric). It is safe to send the same data two times.
 
@@ -331,7 +331,11 @@ Headwind only reads the data, and sends it to your own server (`POST /api/v1/hea
 
 ### Daily figures
 - Steps, calories and HRV are the daily statistics of HealthKit. Thus the samples of the iPhone and the Watch count one time.
-- Sleep is each asleep stage from each source. Overlaps count one time. The date is the morning when the night ends.
+- Sleep is each asleep stage from each source. Overlaps count one time. The date is the morning when the night ends, also for the stages before midnight. Two hours or more without sleep start a new block, thus a nap is not part of the night.
+- The figures of the night use the readings between the start and the end of the longest block of sleep of that day, if it is three hours or longer. These are the HRV of the night, the breathing rate and the blood oxygen.
+- Apple gives one wrist temperature for each night. The app sends the change from the median of the 30 days before, if they have five nights or more. Breathing disturbances need iOS 18.
+- HRV and the vitals also ask for sleep, because the app must know when the night was.
+- `HealthSync.dayRules` goes up when the app calculates the figures in a different way. The app then sends the history again one time.
 - The deep, core and REM sleep, the time awake and the time in bed come from one source for each night. This is the Watch if it recorded the night, or else the source with the most sleep stages. A night with only "asleep" (only an iPhone, or an older Watch) has none.
 - If a day has a figure from Garmin, Headwind uses that figure. The HRV of Apple is SDNN through the day, and that of Garmin is RMSSD during the night. They stay apart, and the Overview tells you which one it shows. Apple has no sleep score or body battery.
 - A weigh-in never replaces a manual one or one from Garmin on the same day.
@@ -509,6 +513,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.
+- `ReadinessUITests` needs a server with readiness on its last day (`TEST_RUNNER_HW_READINESS`).
 - `ExportLogsUITests` opens the share sheet of the log.
 - `MealPhotoUITests` needs a test server with a fake AI, and `TEST_RUNNER_HW_MEAL`. Refer to its header.
 - `WidgetsUITests` puts the widgets on the Home Screen of the simulator, in the stages that its header lists.

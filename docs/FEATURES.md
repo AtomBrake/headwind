@@ -57,7 +57,7 @@ While you make a segment, the charts of the activity show only the part between 
 These rules apply to an effort:
 
 - A steep climb counts at any speed, also if you push the bike, if you continue to climb.
-- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort.
+- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort, on the web and in the iPhone app.
 - A stop at the start before you go, or at the end after you finish, is not in the time.
 - An effort must follow the line of the segment. A different path between the same start and finish does not count. Examples are a road around a steep path, or the second of two trails down a hill.
 - Each lap counts. If an activity does a segment more than one time, there is one effort for each lap. The activity and the leaderboard show them as lap 1, lap 2, ...
@@ -1101,8 +1101,8 @@ A route that you select on the phone goes to the Watch with its sport. The phone
 - **What waits and the news.** The Today tab has a count, and a card with the most urgent item. Behind it is the list of the web dashboard, where each line opens its page. For example, a goal that you reached opens the goals on Today. The list has **Not now**, **Dismiss** and the news of the last 90 days. A newer Headwind also shows in Settings. The Android app has the same.
 - **Today** has the food diary and calories, your goals, the current challenges and your weight.
 - **Activities** has each activity with its map, charts, segments and the other times on the same route. It shows who did it with you, with their tracks on the map, and Compare shows the two adjacent to each other. It also has a Commute switch and photos (add, caption, reorder, delete).
-- **Overview** has the totals for each sport.
-- **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. A list shows the weigh-ins.
+- **Overview** has the totals for each sport, and your recovery. If there is no Body Battery from Garmin, it shows your readiness from Headwind and what changed it. It also shows your vitals in the night (refer to **Readiness** and **Vitals in the night** on the Recovery page).
+- **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
 - **Widgets** for the Home Screen and Lock Screen of the iPhone show the calories and water of today, and the totals of the week by sport. Without a connection, they keep the last figures and show their time.
 
@@ -1120,14 +1120,15 @@ Without a connection, the entries wait on the phone. The app sends them later, a
 - **Share** is on each activity of yours with a GPS track, and on a saved route in **Follow a route**. It sends a link that any person can open, or the GPX file, through the share sheet. The app makes the link only when you tap **Make a link**. A list shows the links that work now. You can send each one again or switch it off (refer to [Routes](#routes)).
 
 ### Apple Health in the app
-The app can read steps, resting heart rate, HRV, sleep, weight, body fat, calories, and the workouts of other apps. You set each one to on individually.
+The app can read steps, resting heart rate, HRV, sleep, vitals in the night, weight, body fat, calories, and the workouts of other apps. You set each one to on individually.
 
 - The app does not read or send a workout that is already on the server, or that was deleted there.
 - Apps save a workout before its route. Thus a route can arrive in Apple Health after the app sent the workout. The app examines again the outdoor workouts of the last 30 days that it sent without a route. The server then adds the track to the activity that it has, and keeps your changes.
 - Some apps save a route that has only one old location. The app sends such a workout as a timed activity, with the time, distance, calories and heart rate of Apple Health. If an older app sends that route, the server refuses it, and does not save an empty activity.
 - On a day with Garmin data, the figure from Garmin is used. Steps follow the source that you selected on the **Steps** page.
 - A weigh-in never replaces a manual weigh-in or one from Garmin.
-- The HRV of Apple (SDNN through the day) stays apart from the HRV of Garmin (RMSSD during the night).
+- The HRV of Apple (SDNN) stays apart from the HRV of Garmin (RMSSD). The app sends the average of your night, which readiness uses, and the average of the day.
+- **Vitals in the night** are the breathing rate, blood oxygen, wrist temperature and breathing disturbances, if your Watch records them. For these and for HRV, the app also reads your sleep, to know when the night was.
 - **Remove Apple Health data from Headwind** deletes the data from the server.
 
 ### Friends in the app
