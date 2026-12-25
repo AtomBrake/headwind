@@ -49,6 +49,7 @@ requirements-dev.txt
 docs/
 .github/
 ios/
+android/
 README.md
 CHANGELOG.md
 TODO.md

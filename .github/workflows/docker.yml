@@ -12,6 +12,7 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'ios/**'
+      - 'android/**'
       - '*.md'
       - 'logo.png'
       - 'docker-compose*.yml'

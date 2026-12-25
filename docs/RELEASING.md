@@ -43,7 +43,7 @@ Before that, it runs the tests and a smoke test of the image. `scripts/image_tag
 | `:1`, `:1.0` | The newest stable release of that major or minor version. | The same. A fix to an older line moves only its own `:1.0`. |
 | `:beta` | The newest release, beta or stable. Thus its users also get a stable release when it comes out. | Any `v*` tag that is the newest of all. |
 | `:<version>` | That one release. | Its `v*` tag. |
-| `:dev` | The contents of the next release. It can fail. | Each push to `dev`, unless it changes only files that are not in the image, such as `docs/`, `ios/` and `CHANGELOG.md` (`paths-ignore` in `docker.yml`). |
+| `:dev` | The contents of the next release. It can fail. | Each push to `dev`, unless it changes only files that are not in the image, such as `docs/`, `ios/`, `android/` and `CHANGELOG.md` (`paths-ignore` in `docker.yml`). |
 | `:sha-<commit>` | One `dev` build. On `ghcr.io` only. | The same. |
 
 The labels of the image (`org.opencontainers.image.version`, `.revision`, `.source`) contain the version (or `dev`), the commit and this repository.
