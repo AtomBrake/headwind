@@ -252,14 +252,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
-  - [ ] **iPhone:** a Training tab with the workouts of today and of the week from a new `GET /api/v1/training`. It has the step list of each, and Start, which opens Record in that sport with the workout.
-    - During the workout, it shows the current step, its target, the time or distance that is left, and the next step. It gives a sound and a haptic at each change.
-    - With a smart trainer, ERG follows the steps (**Smart trainers on the iPhone**, its **Workouts later** item, which this replaces).
-    - The upload tells the server which planned workout it was, thus the server does not have to guess.
-  - [ ] **Watch:** the same on the Watch app, sent from the phone (`PhoneLink.swift`), thus it works without the phone after a sync.
-    - It shows the step, the target, a gauge of your value against it (heart rate, pace or power) and a countdown. It gives a haptic at each change of step and when you are out of the range. You can skip or extend a step with the Digital Crown or a tap.
-    - `WorkoutManager` keeps the clock of the steps, thus a pause stops it.
-    - Decide if we also offer the Workout app of Apple through WorkoutKit (`CustomWorkout`, `WorkoutScheduler`, iOS 17 / watchOS 10, which are our deployment targets). That app then records the session, which comes back through the Apple Health sync and not as a Headwind recording.
   - [ ] The Android and Wear OS apps, when they are available (**Android** below).
 
 - [ ] **Readiness and the vitals of the night on Android.** The iPhone has them on the Recovery card of Overview (`ReadinessView` and `VitalsView` in `ios/Headwind/Overview/OverviewView.swift`). They come in `recovery` of `GET /api/v1/overview`: `readiness`, `readiness_word` (api 27), `readiness_reasons` and `vitals`.
