@@ -69,6 +69,9 @@ dependencies {
     implementation(libs.play.services.code.scanner)
     implementation(libs.osmdroid.android)
     implementation(libs.androidx.exifinterface)           // where and when a photo was taken, and which way up it is
+    implementation(libs.androidx.glance.appwidget)        // the Home Screen widgets, and what loads their figures
+    implementation(libs.androidx.glance.material3)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.zxing.core)                       // draws the QR code of a friend's code
     debugImplementation(libs.compose.ui.tooling)
 

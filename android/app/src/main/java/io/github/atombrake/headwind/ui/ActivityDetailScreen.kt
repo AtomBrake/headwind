@@ -125,6 +125,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     var confirmDelete by remember { mutableStateOf(false) }
     var captionPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var selectedPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
+    var placingPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var deletingPhoto by remember { mutableStateOf<ActivityDetail.Photo?>(null) }
     var busy by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<GivenAnswer?>(null) }
@@ -350,6 +351,16 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             }
         }
     }
+    placingPhoto?.let { photo ->
+        PlacePhotoDialog(detail?.track.orEmpty(), photo, detail?.photos.orEmpty().filter { it.id != photo.id }, session, onClose = { placingPhoto = null }) { at ->
+            performAction {
+                val reply = session.call {
+                    it.patch<PhotosReply>("$path/photos/${photo.id}?videos=1", buildJsonObject { put("lat", at?.first); put("lng", at?.second) })
+                }
+                detail = detail?.copy(photos = reply.photos)
+            }
+        }
+    }
     selectedPhoto?.let { photo ->
         AlertDialog(
             onDismissRequest = { selectedPhoto = null },
@@ -359,6 +370,10 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                 else AuthenticatedPhoto(photo.url, session, Modifier.fillMaxWidth().height(360.dp), ContentScale.Fit, photo.friend == true)
             },
             confirmButton = { TextButton(onClick = { selectedPhoto = null }) { Text("Close") } },
+            // Only your own, on a track with real places
+            dismissButton = if (detail?.own == true && detail?.zwiftWorld == null && detail?.track.orEmpty().size > 1) ({
+                TextButton(onClick = { selectedPhoto = null; placingPhoto = photo }) { Text(if (photo.lat != null) "Move on the map" else "Place on the map") }
+            }) else null,
         )
     }
 }
@@ -394,6 +409,7 @@ private fun ActivityBody(
 ) {
     val own = detail.own ?: item.isOwn
     val photos = detail.photos.orEmpty()
+    val pins = rememberPins(photos, session, loads)
     val group = io.github.atombrake.headwind.core.ActivitySport.group(detail.sport)
     CardPage(onRefresh, Modifier.testTag("activity-page"), scroll) {
         error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
@@ -429,12 +445,12 @@ private fun ActivityBody(
             TextButton(onClick = { onPick(null) }, Modifier.testTag("picked-clear")) { Text("Showing ${place.label} · Clear") }
         }
         if (detail.zwiftWorld != null && detail.track.orEmpty().size > 1) {
-            ZwiftActivityMap(detail, session, picked?.line.orEmpty())
+            ZwiftActivityMap(detail, session, picked?.line.orEmpty()) { ZwiftPins(it, pins, onOpenPhoto) }
         } else if (detail.track.orEmpty().size > 1) {
             // A new map for a new track (a crop, or its undo): it's drawn once, when it's made
             androidx.compose.runtime.key(detail.track) {
                 ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
-                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty())
+                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty(), pins, onOpenPhoto)
             }
         }
         CardContent(detail.label ?: detail.sport ?: "Activity") {
@@ -550,9 +566,12 @@ private fun ActivityBody(
 @Composable
 internal fun ActivityMap(
     track: List<List<Double>>, colour: Color = Color(0xFF2373D2), others: List<Pair<List<List<Double>>, Color>> = emptyList(),
-    picked: List<List<Double>> = emptyList(),
+    picked: List<List<Double>> = emptyList(), pins: List<Pair<ActivityDetail.Photo, android.graphics.Bitmap?>> = emptyList(),
+    onOpenPhoto: (ActivityDetail.Photo) -> Unit = {},
 ) {
     val shown = remember { ShownPart() }
+    val onMap = remember { PhotoPins() }
+    val accent = MaterialTheme.colorScheme.primary
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).testTag("activity-map"),
         factory = { ctx ->
@@ -577,7 +596,7 @@ internal fun ActivityMap(
                 if (points.isNotEmpty()) fitTo(points)
             }
         },
-        update = { map -> shown.show(map, picked, track) },
+        update = { map -> shown.show(map, picked, track); onMap.show(map, pins, accent, onOpen = onOpenPhoto) },
         onRelease = { it.onDetach() },
     )
     MapCredit()

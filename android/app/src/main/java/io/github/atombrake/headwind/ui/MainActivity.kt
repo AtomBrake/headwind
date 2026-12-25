@@ -44,6 +44,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -99,15 +101,22 @@ class MainActivity : ComponentActivity() {
 
     /** A headwind://pair or headwind://friend link opened from outside the app waits for the user, since any web page or message can open one. */
     private fun handle(intent: Intent?) {
+        intent?.getStringExtra(TAB)?.let { tab -> openTab = Tab.entries.firstOrNull { it.name == tab } }
         val data = intent?.data ?: return
         // Reopened from Recents, or recreated after the process was stopped, the activity gets the link it was first opened with again.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (data.scheme.equals("headwind", ignoreCase = true)) session.offer(data.toString())
     }
 
-    private companion object {
+    companion object {
+        /** The extra of a widget's tap: the name of the tab to show. */
+        const val TAB = "tab"
+
+        /** The tab that a widget asked for, until MainTabs has it. */
+        internal var openTab by mutableStateOf<Tab?>(null)
+
         /** The screen turned, or another setting changed: Android makes the activity again, and the app never left the front. */
-        var turning = false
+        private var turning = false
     }
 }
 
@@ -117,10 +126,14 @@ private fun Root() {
     val scope = rememberCoroutineScope()
     var switching by remember { mutableStateOf(false) }
     var switchError by remember { mutableStateOf<AppError?>(null) }
+    var moveError by remember { mutableStateOf<AppError?>(null) }
+    /** An address that didn't answer: asked about again when the app is next opened. */
+    var moveFailed by rememberSaveable { mutableStateOf<String?>(null) }
 
     // The diary of the paired server; what waits for another one stays until the phone is paired with it again
     val diary = LocalDiary.current
     LaunchedEffect(session.pairing?.server) { diary.use(session.pairing?.server) }
+    ForWidgets()
 
     if (session.pairing != null) MainTabs() else PairingScreen()
 
@@ -129,13 +142,15 @@ private fun Root() {
     if (session.pairing != null && link != null) {
         val current = session.pairing?.host ?: "a server"
         val new = runCatching { PairLink.parse(link).host }.getOrNull()
+        val foods = session.pairing?.let { diary.waitingCount(it.server) } ?: 0
+        val stay = if (foods == 0) "" else " $foods food diary change${if (foods == 1) "" else "s"} not yet sent will wait for $current."
         AlertDialog(
             onDismissRequest = { session.pendingLink = null },
             title = { Text("Pair with a different server?") },
             text = {
                 Text(
-                    if (new == null) "This phone is paired with $current. If you open this code, it replaces that pairing."
-                    else "This phone is paired with $current. If you open this code, the phone changes to $new."
+                    if (new == null) "This phone is paired with $current. If you open this code, it replaces that pairing.$stay"
+                    else "This phone is paired with $current. If you open this code, the phone changes to $new.$stay"
                 )
             },
             confirmButton = {
@@ -159,6 +174,39 @@ private fun Root() {
             confirmButton = { TextButton(onClick = { switchError = null }) { Text("OK") } },
         )
     }
+    val moved = session.movedServer
+    if (moved != null && moved.server != moveFailed && link == null && !switching && moveError == null) AlertDialog(
+        onDismissRequest = {},                              // a tap beside it is no answer
+        title = { Text("Your Headwind has a new address") },
+        text = { Text("Your Headwind now uses the address ${moved.host}, but this phone uses ${session.pairing?.host}. If you move, this phone keeps its pairing and what waits to be sent.") },
+        confirmButton = {
+            TextButton(onClick = {
+                val old = session.pairing?.server
+                scope.launch {
+                    switching = true
+                    // The pairing moves only once the new address answers with this phone's token; what waits follows it there.
+                    try {
+                        session.pair(moved)
+                        if (old != null) diary.serverMoved(old, moved.server)
+                    } catch (e: AppError) {
+                        moveError = e
+                        moveFailed = moved.server
+                    } finally {
+                        switching = false
+                    }
+                }
+            }) { Text("Move") }
+        },
+        dismissButton = { TextButton(onClick = { session.declineMove() }) { Text("Not now") } },
+    )
+    moveError?.let { error ->
+        AlertDialog(
+            onDismissRequest = { moveError = null },
+            title = { Text("Could not connect to the new address") },
+            text = { Text("${error.message}\n\nThis phone still uses ${session.pairing?.host ?: "the old address"}. It asks you again when you next open the app.") },
+            confirmButton = { TextButton(onClick = { moveError = null }) { Text("OK") } },
+        )
+    }
     if (switching) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
@@ -171,13 +219,32 @@ private fun Root() {
     }
 }
 
-private enum class Tab(val label: String) { Today("Today"), Activities("Activities"), Overview("Overview"), Settings("Settings") }
+/** What the app loads goes to the Home Screen widgets too, with the food that still waits to be sent. */
+@Composable
+private fun ForWidgets() {
+    val session = LocalSession.current
+    val diary = LocalDiary.current
+    val context = LocalContext.current.applicationContext
+    val widgets = (context as HeadwindApplication).widgets
+    LaunchedEffect(session.pairing, session.info) {
+        if (session.pairing == null) widgets.clear()
+        WidgetWork.redraw(context)
+    }
+    LaunchedEffect(diary) {
+        snapshotFlow { Triple(diary.today, diary.todayAt, diary.waitingCount > 0) }.collect { (today, at, waiting) ->
+            if (widgets.fromDiary(today, at, waiting)) WidgetWork.redraw(context)
+        }
+    }
+}
+
+internal enum class Tab(val label: String) { Today("Today"), Activities("Activities"), Overview("Overview"), Settings("Settings") }
 
 /** The companion tabs; recording and sensor features remain outside this milestone. */
 @Composable
 private fun MainTabs() {
     val session = LocalSession.current
     var tab by rememberSaveable { mutableStateOf(Tab.Activities) }
+    MainActivity.openTab?.let { asked -> LaunchedEffect(asked) { tab = asked; MainActivity.openTab = null } }
     val scope = rememberCoroutineScope()
     val diary = LocalDiary.current
     val notices = remember { NoticeStore(session) }

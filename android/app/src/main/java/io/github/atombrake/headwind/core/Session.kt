@@ -22,6 +22,9 @@ class Session(
     var info by mutableStateOf<PingInfo?>(null)
         private set
 
+    /** The new address the user said "Not now" to: it isn't offered again, but another one is. */
+    private var declinedMove by mutableStateOf(prefs?.getString(DECLINED_KEY, null))
+
     /** Set when the server rejects the token, so the pairing screen can say why the user is back there. */
     var wasRevoked by mutableStateOf(false)
 
@@ -81,6 +84,21 @@ class Session(
         pendingLink = null
     }
 
+    /**
+     * The server's outside address ([PingInfo.serverUrl]) when it isn't the address this phone paired with: it moved, or the phone paired over the
+     * home network. null once the user has said no to that address, and for one the app couldn't pair with (not https).
+     */
+    val movedServer: Pairing? get() {
+        val now = pairing ?: return null
+        val text = info?.serverUrl?.takeIf { it != declinedMove } ?: return null
+        return runCatching { PairLink.make(text, now.token) }.getOrNull()?.takeIf { !it.isSameServer(now.server) }
+    }
+
+    fun declineMove() {
+        declinedMove = info?.serverUrl ?: return
+        prefs?.edit()?.putString(DECLINED_KEY, declinedMove)?.apply()
+    }
+
     fun unpair() {
         store.clear()
         prefs?.edit()?.remove(INFO_KEY)?.apply()
@@ -120,6 +138,7 @@ class Session(
 
     companion object {
         private const val INFO_KEY = "ping-info"
+        private const val DECLINED_KEY = "declined-move"
 
         fun tooOld(ping: PingInfo): Boolean = (ping.api ?: 0) < ApiClient.MINIMUM_API
     }
