@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Testing
+import UIKit
 @testable import Headwind
 
 /// A straight track north at a steady speed, one fix per second (~5 m apart).
@@ -26,11 +27,11 @@ private let start = Date(timeIntervalSince1970: 1_760_000_000)
 struct SportTests {
     @Test func gpxTypesAreWhatTheServerParserMaps() {
         // services/parser.py _SPORT_MAP: cycling → Ride, ebike → EBikeRide, running → Run, walking → Walk, hiking → Hike, swimming → Swim
-        let gps = Sport.allCases.filter(\.usesGPS)
+        let gps = Sport.phoneSports.filter(\.usesGPS) + [.openWaterSwim]
         #expect(gps.map(\.gpxType) == ["cycling", "ebike", "running", "walking", "hiking", "swimming"])
         #expect(gps.map(\.serverSport) == ["Ride", "EBikeRide", "Run", "Walk", "Hike", "Swim"])
-        // The timed-only ones are services/manual_activity.SPORTS
-        #expect(Sport.allCases.filter { !$0.usesGPS }.map(\.serverSport) == ["VirtualRide", "VirtualRun", "Swim", "Strength", "HIIT", "Yoga"])
+        // The rest go by the server's own name, which tests/test_watch_sports.py reads back with the server's parser.
+        #expect(Sport.kayak.gpxType == "Kayak" && Sport.kayak.serverSport == "Kayak" && Sport.kayak.usesGPS && !Sport.squash.usesGPS)
         #expect(!Sport.phoneSports.contains(.poolSwim) && !Sport.phoneSports.contains(.openWaterSwim))
         let gpx = String(decoding: GPXWriter.gpx(segments: [track(seconds: 2)],
                                                  summary: RideSummary(start: start, distance: 5, movingTime: 1, elapsedTime: 1, elevationGain: 0, sport: .ebike)),
@@ -49,8 +50,19 @@ struct SportTests {
 
     @Test func unknownSportsAreRides() {
         #expect(Sport(stored: nil) == .ride)
-        #expect(Sport(stored: "Kitesurf") == .ride)
+        #expect(Sport(stored: "Quidditch") == .ride)
+        #expect(Sport(stored: "Kitesurf") == .kitesurf)
         #expect(Sport(stored: "Hike") == .hike)
+    }
+
+    @Test func everySportHasASymbol() {
+        for sport in Sport.allCases { #expect(UIImage(systemName: sport.systemImage) != nil, "\(sport.rawValue): \(sport.systemImage)") }
+    }
+
+    @Test func aPlannedSportGoesOnThePhoneAsTheNearest() {
+        #expect(Sport.gravelRide.onPhone == .ride && Sport.eMountainBikeRide.onPhone == .ebike && Sport.trailRun.onPhone == .run)
+        #expect(Sport.yoga.onPhone == .yoga && Sport.poolSwim.onPhone == nil && Sport.kayak.onPhone == nil)
+        #expect(Sport.phoneSports.count == 10)
     }
 
     @Test func paceOnFoot() {
@@ -59,6 +71,35 @@ struct SportTests {
         #expect(Units(system: "metric").pace(metresPerSecond: 0) == "– /km")      // standing still
         #expect(Units(system: "metric").rate(metresPerSecond: 5, sport: .ride) == "18.0 km/h")
         #expect(Units.rateCaption(.walk, average: true) == "Avg pace")
+    }
+}
+
+struct SportFamilyTests {
+    @Test func thePingsListReachesTheWatchWithWhatItCanRecord() throws {
+        let json = #"{"ok":true,"sports":[{"key":"swim","label":"Swims","icon":"🏊","sports":[{"sport":"Swim","label":"Swim"},{"sport":"PoolSwim","label":"Pool swim"}]},"#
+            + #"{"key":"new","label":"New","icon":"🏅","sports":[{"sport":"Quidditch","label":"Quidditch"}]}]}"#
+        let sent = try #require(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)).sports)
+        let got = try JSONDecoder().decode([SportFamily].self, from: JSONEncoder().encode(sent))
+        #expect(got == sent && got.count == 2)
+        let shown = SportFamily.recordable(got)
+        #expect(shown.map(\.key) == ["swim"] && shown[0].sports.map(\.label) == ["Pool swim"])      // a plain Swim is neither pool nor open water
+        #expect(shown[0].sports[0].recordAs == .poolSwim)
+        #expect(try JSONDecoder.headwind.decode(PingInfo.self, from: Data(#"{"ok":true}"#.utf8)).sports == nil)   // an older server
+    }
+
+    @Test func theBuiltInListIsWhatEveryServerTakes() {
+        let sports = SportFamily.builtIn.flatMap(\.sports).compactMap(\.recordAs)
+        #expect(Set(sports) == Set(Sport.phoneSports + [.poolSwim, .openWaterSwim]) && sports.count == 12)
+    }
+
+    @Test func aSwimGoesUpAsTheServerListsIt() throws {
+        var s = RideSummary.session(start: start, elapsed: 1200, sport: .poolSwim, distance: 800)
+        #expect(Uploader.sessionBody(summary: s, id: UUID(), name: "Swim").sport == "Swim")            // an older server knows only this
+        s.listedSport = "PoolSwim"
+        #expect(RideSummary(dictionary: s.dictionary) == s)
+        #expect(try JSONDecoder().decode(RideSummary.self, from: JSONEncoder().encode(s)) == s)
+        #expect(Uploader.sessionBody(summary: s, id: UUID(), name: "Swim").sport == "PoolSwim")
+        #expect(Uploader.destination(summary: s, id: UUID(), name: "Swim").fields["sport"] == "PoolSwim")
     }
 }
 
@@ -106,6 +147,8 @@ struct KitTests {
         #expect(Kit.pick(nil, from: kit, for: .openWaterSwim) == nil)
         #expect(Kit.pick(3, from: kit, for: .openWaterSwim) == 3)
         #expect(Kit.pick(9, from: kit, for: .run) == 1)            // since retired
+        let swims = [Kit(id: 5, name: "Goggles", defaultFor: ["Swim", "PoolSwim"]), Kit(id: 6, name: "Wetsuit", defaultFor: ["OpenWaterSwim"])]
+        #expect(Kit.pick(nil, from: swims, for: .openWaterSwim) == 6 && Kit.pick(nil, from: swims, for: .poolSwim) == 5)
     }
 
     @Test func thePickerShowsWhereKitIsWorn() {

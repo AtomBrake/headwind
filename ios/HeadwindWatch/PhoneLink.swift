@@ -24,6 +24,11 @@ final class PhoneLink: NSObject {
     private(set) var phonePaired = true
     private(set) var bikes: [Bike] = []
     private(set) var kit: [Kit] = []
+    /// The server's list of sports, from the phone, kept for a start without it; nil from an older server or iPhone app.
+    private var listed: [SportFamily]? = PhoneLink.families(UserDefaults.standard.data(forKey: PhoneLink.sportsKey))
+    private static let sportsKey = "sport-families"
+    /// The sports to choose from, by family, in the web's order and words.
+    var sports: [SportFamily] { listed.map(SportFamily.recordable) ?? SportFamily.builtIn }
     /// The server the phone is paired with, stamped on each recording saved here; nil from an older iPhone app, or while it's unpaired.
     private(set) var server: URL?
     /// The phone's Settings default for the live tracking link, which the start screen's switch starts from.
@@ -145,10 +150,13 @@ final class PhoneLink: NSObject {
         scheduleDirect(file)
     }
 
-    /// The recording with the phone's server on it, unless it has one already.
+    /// The recording with the phone's server on it, unless it has one already, and the sport's name in that server's list.
     private func stamped(_ summary: RideSummary) -> RideSummary {
         var s = summary
-        if s.server == nil { s.server = server }
+        if s.server == nil {
+            s.server = server
+            s.listedSport = listed?.lazy.flatMap(\.sports).first { $0.recordAs == summary.sport }?.sport
+        }
         return s
     }
 
@@ -423,7 +431,11 @@ final class PhoneLink: NSObject {
     }
 
     private func apply(units system: String?, paired: Bool?, bikes: [Bike]?, shareLive: Bool?, liveOn: Bool?, kit: [Kit]? = nil,
-                       server: URL?? = nil) {
+                       server: URL?? = nil, sports: Data?? = nil) {
+        if let sports {
+            listed = Self.families(sports)
+            UserDefaults.standard.set(listed == nil ? nil : sports, forKey: Self.sportsKey)
+        }
         if let kit { self.kit = kit }
         if let server { self.server = server }
         if let shareLive { shareLiveDefault = shareLive }
@@ -443,6 +455,16 @@ final class PhoneLink: NSObject {
         (context[WatchLink.kitKey] as? [[String: Any]])?.compactMap(Kit.init(dictionary:))
     }
 
+    nonisolated private static func families(_ data: Data?) -> [SportFamily]? {
+        data.flatMap { try? JSONDecoder().decode([SportFamily].self, from: $0) }
+    }
+
+    /// The server's list of sports in an application context: .some(nil) from a server without one, nil when the phone has sent nothing yet.
+    nonisolated private static func sports(in context: [String: Any]) -> Data?? {
+        guard context[WatchLink.unitsKey] != nil else { return nil }
+        return .some(context[WatchLink.sportsKey] as? Data)
+    }
+
     /// The phone's server in an application context: .some(nil) while it's unpaired, nil from an older iPhone app that doesn't say.
     nonisolated private static func server(in context: [String: Any]) -> URL?? {
         guard context[WatchLink.kitKey] != nil else { return nil }       // sent with the kit, by an app that knows the key
@@ -460,12 +482,12 @@ extension PhoneLink: WCSessionDelegate {
         let context = session.receivedApplicationContext
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
-        let kit = Self.kit(in: context), server = Self.server(in: context)
+        let kit = Self.kit(in: context), server = Self.server(in: context), sports = Self.sports(in: context)
         let activated = state == .activated
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
         let workouts = context[WatchLink.workoutsKey] as? Data
         Task { @MainActor in
-            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
+            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server, sports: sports)
             if let route { self.onRouteChoice?(route) }
             if let workouts { self.workouts.take(data: workouts) }
             if activated { self.resendOutbox() }
@@ -476,11 +498,11 @@ extension PhoneLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         let units = context[WatchLink.unitsKey] as? String, paired = context[WatchLink.pairedKey] as? Bool
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
-        let kit = Self.kit(in: context), server = Self.server(in: context)
+        let kit = Self.kit(in: context), server = Self.server(in: context), sports = Self.sports(in: context)
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
         let workouts = context[WatchLink.workoutsKey] as? Data
         Task { @MainActor in
-            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
+            self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server, sports: sports)
             if let route { self.onRouteChoice?(route) }
             if let workouts { self.workouts.take(data: workouts) }
         }

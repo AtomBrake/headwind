@@ -23,6 +23,8 @@ struct PingInfo: Codable, Equatable {
     /// The favourite sports picked on the web (Settings → Display), in their order, as one-tap filters on the Activities tab; nil from an
     /// older server, empty when none are picked.
     var favouriteSports: [FavouriteSport]?
+    /// Every sport there is, by family, as the web's menus have them, for the Watch's list; nil from an older server.
+    var sports: [SportFamily]?
     /// Whether the server has an AI provider set up, for estimating a meal; nil from a server before api 22.
     var ai: Bool?
 

@@ -20,7 +20,8 @@ final class WatchBridge: NSObject {
     /// When the Watch's log last came (LogExport.keepWatchLog), for Settings.
     private(set) var watchLogDate = LogExport.watchLogDate()
     /// The latest units/paired/bikes/kit/server/live-share context for the Watch, kept until the session can take it.
-    @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool, kit: [Kit], server: URL?)?
+    @ObservationIgnored private var context: (units: String, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool, kit: [Kit], server: URL?,
+                                              sports: Data?)?
     /// Where arriving rides are held (GPX plus a summary .json) until the RideStore takes them. Once a transfer
     /// is received the Watch deletes its copy, so this is in Application Support, not a purgeable temp directory.
     nonisolated let inbox: URL
@@ -45,8 +46,10 @@ final class WatchBridge: NSObject {
     /// `shareLive`: Settings' default for the live tracking link, which the Watch's start screen switch starts from. `liveOn`: false with
     /// Live tracking switched off on the server, when the Watch hides that switch.
     /// `server` is the one the phone is paired with, which the Watch stamps on what it records (RideSummary.server).
-    func updateWatch(units: String?, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool = true, kit: [Kit] = [], server: URL? = nil) {
-        context = (units ?? "metric", paired, bikes, shareLive, liveOn, kit, server)
+    /// `sports` is the server's list of them, for the Watch's; nil from an older server.
+    func updateWatch(units: String?, paired: Bool, bikes: [Bike], shareLive: Bool, liveOn: Bool = true, kit: [Kit] = [], server: URL? = nil,
+                     sports: [SportFamily]? = nil) {
+        context = (units ?? "metric", paired, bikes, shareLive, liveOn, kit, server, sports.flatMap { try? JSONEncoder().encode($0) })
         sendContext()
     }
 
@@ -96,6 +99,7 @@ final class WatchBridge: NSObject {
                                       WatchLink.bikesKey: context.bikes.map(\.dictionary), WatchLink.kitKey: context.kit.map(\.dictionary),
                                       WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn]
         if let server = context.server { message[WatchLink.serverKey] = server.absoluteString }
+        if let sports = context.sports { message[WatchLink.sportsKey] = sports }
         if let routeChoice { message[WatchLink.routeKey] = routeChoice }
         if let workouts { message[WatchLink.workoutsKey] = workouts }
         do {

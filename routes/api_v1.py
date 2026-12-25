@@ -3,6 +3,8 @@
   GET  /api/v1/ping        who this instance is (the app calls it right after pairing), the rider's bikes and kit for the app's pickers, and
                             server_url, the https outside address set in Settings (null when there's none), and favourite_sports: the
                             rider's favourites ({label, icon, group} or {label, icon, sport}, for GET /api/v1/activities' group= or sport=),
+                            sports: the families of sports and the sports in each, as the web's menus have them ([{key, label, icon,
+                            sports: [{sport, label}]}]), for the Watch's list,
                             and features_off: what's turned off in Settings → Features and sports (services/features.py), e.g. ["nutrition"],
                             and ai: whether an AI provider is set up, for estimating a meal (api 22)
   GET  /api/v1/today       everything the app's home screen needs in ONE request (fast start), with activity_goals and challenges (the
@@ -166,7 +168,7 @@ def _today():
 @bp.route('/ping')
 def ping():
     r = whose.rider()
-    from services import favourites
+    from services import favourites, sports
     from services.ai import get_chat
     s = query_db('SELECT units, calorieAdjustPct, favouriteSports FROM Settings WHERE id=1', one=True)
     # 2: POST /activities takes every upload, and /activities/known is there. 3: GET /activities and /activities/<id>[/...], with no kind.
@@ -200,6 +202,10 @@ def ping():
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
                                          for d in map(favourites.describe, favourites.parse(s['favouriteSports'] if s else None))],
+                    # the sports to pick from, as every menu of the web has them (services/sports.tree). No key: an older server, which refuses
+                    # a session with no track of a sport the apps didn't have then
+                    'sports': [{'key': f['key'], 'label': f['label'], 'icon': f['icon'],
+                                'sports': [{'sport': s, 'label': lab} for s, lab in f['sports']]} for f in sports.tree()],
                     'server_time': tz.now().isoformat(timespec='seconds'), 'bikes': _bikes(r['id']) if r else [],
                     'kit': _kit(r['id']) if r else [],
                     'server_url': external_url.https() or None,         # the outside address: an app that paired on another can offer to move
@@ -1713,8 +1719,8 @@ def post_activity():
     file=GPX, sport (the file's own when none), name?, client_id, source (ios or android), bike_id? (a ride's), kit_id? (anything else's),
     calories?, steps?, workout_id? (api 29: the planned workout it was recorded as). With none,
     JSON: {sport, date 'YYYY-MM-DD', time 'HH:MM' (the server's local time) or start (ISO 8601 with its offset, as the iPhone sends it),
-    duration_s, distance_m (not for Strength, HIIT or Yoga), elev_m?, calories?, avg_hr?, name?, notes?, client_id?, source? (manual, ios or
-    android), bike_id?, kit_id?, workout_id?}; its sports are services/manual_activity.SPORTS. A bike_id that isn't one of the rider's gets the default
+    duration_s, distance_m (needed for a ride, a run, a walk, a hike or a swim), elev_m?, calories?, avg_hr?, name?, notes?, client_id?, source? (manual, ios or
+    android), bike_id?, kit_id?, workout_id?}; its sports are services/sports.SPORTS. A bike_id that isn't one of the rider's gets the default
     bike, and a kit_id that isn't one of theirs the default kit.
     A client_id stored before without a track, sent now with one, has the track added to it (services/late_track.py): 'exists', with
     track_added true.
