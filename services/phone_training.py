@@ -1,0 +1,66 @@
+"""The Training page for the phone and the Watch (GET /api/v1/training and its changes, routes/api_v1.py): this week and the next, as
+services/training_plan.py and training_load.py have them. The server works out the targets of each step for the day of the workout, so an app
+needs no threshold and no rule of its own."""
+from datetime import timedelta
+
+from services import periods, training_load, training_plan, tz
+
+WEEKS = 2
+STATUS = {'done': 'Done', 'partly': 'Partly done', 'missed': 'Missed', 'skipped': 'Skipped', 'today': 'Today', 'planned': 'Planned'}
+UNITS = {'power': 'W', 'hr': 'bpm', 'pace': 'm/s'}
+
+
+def figures(db, rid):
+    """(rows, thresholds, the latest day of form), or (None, None, None) while a job makes the training figures."""
+    if not training_load.ready(db, rid):
+        return None, None, None
+    rows, th = training_load.rated(db, rid)
+    days = training_load.form_series(rows)
+    return rows, th, days[-1] if days else None
+
+
+def page(db, rid):
+    """{pending, form, plan, suggestions, weeks}. pending is True while Headwind makes the load of past activities: then form is None, and the
+    targets are shares of a threshold. weeks: this one and the next, [{start, end, title, planned_load, done_load, workouts: [workout()]}]."""
+    rows, th, form = figures(db, rid)
+    today = tz.today()
+    first = today - timedelta(days=(today.weekday() - periods.for_request().week_start) % 7)
+    last = first + timedelta(days=7 * WEEKS - 1)
+    planned = training_plan.workouts(db, rid, first.isoformat(), last.isoformat(), th)
+    weeks = []
+    for n in range(WEEKS):
+        a, b = (first + timedelta(days=7 * n + k) for k in (0, 6))
+        a, b = a.isoformat(), b.isoformat()
+        mine = [w for w in planned if a <= w['day'] <= b]
+        weeks.append({'start': a, 'end': b, 'title': ('This week', 'Next week')[n], 'workouts': [workout(w, th) for w in mine],
+                      'planned_load': sum(w['load'] for w in mine if not w['skipped']),
+                      'done_load': round(sum(r['load'] for r in rows if a <= r['day'] <= b)) if rows is not None else None})
+    active = next(iter(training_plan.plans(db, rid, 'active')), None)
+    how = training_plan.progress(db, rid, active, th) if active else None
+    return {'pending': rows is None, 'today': today.isoformat(), 'weeks': weeks,
+            'form': {**{k: round(form[k]) for k in ('fitness', 'fatigue', 'form')}, 'words': training_load.form_words(form)} if form else None,
+            'plan': {'id': active['id'], 'name': active['name'], 'days_left': how['days_left'], 'due': how['due'], 'done': how['done']} if active else None,
+            'suggestions': training_plan.suggestions(db, rid, th, form)}
+
+
+def workout(w, th):
+    """One row of training_plan.workouts. outline is its steps to read, with a repeat as one line. steps is each step in the sequence to do
+    them, for the recording: {kind, label, text, secs, metres, reps, target}, where one of secs, metres and reps is not None. target is None,
+    or {metric ('power', 'hr', 'pace' or 'effort'), text, low, high, unit}: low and high in unit (W, bpm or m/s) on the day of the workout,
+    or None for an effort and for a threshold that Headwind does not know."""
+    a = w['activity']
+    return {'id': w['id'], 'day': w['day'], 'sport': w['sport'], 'sport_label': w['sport_label'], 'title': w['title'], 'why': w['why'],
+            'important': bool(w['important']), 'hard': w['hard'], 'secs': w['secs'], 'metres': w['metres'], 'load': w['load'],
+            'status': w['status'], 'status_text': STATUS[w['status']], 'skipped': bool(w['skipped']), 'changed': w['changed'],
+            'can_undo': w['was'] is not None, 'activity': {'id': str(a['id']), 'name': a['name'], 'secs': a['secs']} if a else None,
+            'outline': training_plan.describe(w['steps'], th, w['day']), 'steps': [_step(s, th, w['day']) for s in training_plan.flat(w['steps'])]}
+
+
+def _step(s, th, day):
+    [line] = training_plan.describe([s], th, day)
+    t = s.get('target')
+    r = training_plan.target_range(t, th, day) if t else None
+    places = 3 if t and t['metric'] == 'pace' else None
+    return {'kind': s['kind'], 'label': line['label'], 'text': line['text'], 'secs': s.get('secs'), 'metres': s.get('metres'), 'reps': s.get('reps'),
+            'target': {'metric': t['metric'], 'text': training_plan.target_text(t, th, day), 'unit': UNITS.get(t['metric']) if r else None,
+                       'low': round(r[0], places) if r else None, 'high': round(r[1], places) if r else None} if t else None}
