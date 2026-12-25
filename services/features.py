@@ -56,6 +56,7 @@ FEATURES = (
     Feature('heatmap',     'Heatmap',          'The map of every track.', None),
     Feature('goals',       'Goals',            'Your weekly, monthly and yearly goals, and their card on the dashboard.', None),
     Feature('challenges',  'Challenges',       "Races with friends between two dates, and their place on the Goals card of the dashboard.", None),
+    Feature('training',    'Training',         'Planned workouts and training plans, your fitness and form, and the training load of an activity.', None),
     Feature('coach',       'AI coach',         'The coaching notes on an activity. Headwind writes them when the activity arrives, or when you ask.', None),
     Feature('friends',     'Friends',          "The activities of friends, the feed that they read from your Headwind, and the automatic sync.", None),
     Feature('live',        'Live tracking',    'Live tracking links that you send while you record, and the contacts who get them.', None),
@@ -224,6 +225,7 @@ BLUEPRINTS = {
     'heatmap':       'heatmap',
     'goals':         'goals',
     'challenges':    'challenges',
+    'training':      'training',
     'ai_page':       'coach',
     'kudos':         'coach',
     'friends':       'friends',
@@ -258,6 +260,7 @@ ENDPOINTS = {
     'garmin.gear_switch': 'gear',
     'api_v1.goals_list': ('goals', 'challenges'),        # either half is null with its own switch off
     'api_v1.weight': 'weight',
+    'api_v1.write_analysis': 'coach',
     'api_v1.segment_detail': 'segments',
     'api_v1.route_list': 'routes', 'api_v1.route_detail': 'routes',
     # Settings: the contacts a live link is emailed to

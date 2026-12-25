@@ -9,7 +9,7 @@ for a day when it has one and Apple Health's otherwise:
   recovery_days(rid, ...)  the AI's recovery block, for a few days up to a ride
   device_burn(rid, day)    the day's total calories from a device: Garmin's total, else Apple's active + resting
 
-Apple's HRV is SDNN from spot readings through the day; Garmin's is overnight RMSSD. The numbers aren't comparable, so Apple's is kept as its own metric,
+Apple's HRV is SDNN, from the night where the app sends that and else from spot readings through the day; Garmin's is overnight RMSSD. The numbers aren't comparable, so Apple's is kept as its own metric,
 said to be Apple's ('hrv_kind': 'sdnn') and never compared with Garmin's baseline (GarminDaily.hrvBalanced). Apple has no sleep score or body battery:
 those stay empty. Sleep stages come from the same source as the night's hours, never Garmin's total with Apple's stages.
 
@@ -35,6 +35,12 @@ METRICS = {
     'sleep_core':   ('sleep_core_apple', 'h', 0, 24),
     'sleep_awake':  ('sleep_awake_apple', 'h', 0, 24),
     'sleep_in_bed': ('sleep_in_bed_apple', 'h', 0, 24),
+    # The night's own figures, dated the morning it ends, as sleep is (services/readiness.py). Apple's daily HRV above is the whole day's average.
+    'hrv_sdnn_night':         ('hrv_sdnn_night_apple', 'ms', 1, 500),
+    'respiratory_rate':       ('respiratory_rate_apple', 'breaths/min', 5, 40),
+    'wrist_temp_delta':       ('wrist_temp_apple', '°C', -5, 5),         # from the person's own baseline
+    'spo2_night':             ('spo2_night_apple', '%', 70, 100),
+    'breathing_disturbances': ('breathing_disturbances_apple', 'count/h', 0, 200),
     'active_kcal': ('active_kcal_apple', 'kcal', 0, 20_000),
     'basal_kcal':  ('basal_kcal_apple', 'kcal', 0, 10_000),
     'body_fat':    ('body_fat', '%', 1, 75),
@@ -44,7 +50,7 @@ SHARED = {'body_fat'}                  # metrics another source also writes: App
 
 
 _GARMIN = ('date, restingHR, hrv, hrvBalanced, sleepHours, sleepScore, bodyBattery, steps, stressScore, '
-           'sleepDeep, sleepRem, sleepLight, sleepAwake')
+           'sleepDeep, sleepRem, sleepLight, sleepAwake, sleepRespiration, sleepSpo2, sleepTempDelta')
 
 
 def _day(v):
@@ -110,7 +116,8 @@ def save_days(db, rider_id, items):
 
 def _apple(rid, since, until=None):
     """{date: {metric: value}} of Apple Health's recovery metrics between two dates (inclusive)."""
-    names = [METRICS[k][0] for k in ('resting_hr', 'hrv_sdnn', 'sleep_hours', 'steps', 'sleep_deep', 'sleep_rem', 'sleep_core', 'sleep_awake', 'sleep_in_bed')]
+    names = [METRICS[k][0] for k in ('resting_hr', 'hrv_sdnn', 'sleep_hours', 'steps', 'sleep_deep', 'sleep_rem', 'sleep_core', 'sleep_awake', 'sleep_in_bed',
+                                     'hrv_sdnn_night', 'respiratory_rate', 'wrist_temp_delta', 'spo2_night', 'breathing_disturbances')]
     q = f"SELECT logDate, metric, value FROM BodyMetric WHERE riderId=? AND source=? AND metric IN ({','.join('?' * len(names))}) AND logDate>=?"
     a = [rid, SOURCE, *names, since]
     if until:
@@ -139,7 +146,7 @@ def _merge(day, garmin, apple, steps_source='garmin'):
         return None
 
     rhr = pick('restingHR', 'resting_hr_apple', round)
-    hrv = pick('hrv', 'hrv_sdnn_apple', round)
+    hrv = pick('hrv', 'hrv_sdnn_night_apple' if a.get('hrv_sdnn_night_apple') else 'hrv_sdnn_apple', round)
     kind = None if hrv is None else ('rmssd' if g.get('hrv') else 'sdnn')
     sleep = pick('sleepHours', 'sleep_apple', lambda v: round(v, 2))
     stages = _stages(g, a)
@@ -175,9 +182,24 @@ def _stages(g, a):
             'sleepEfficiency': min(100, round(100 * staged / in_bed)) if staged and in_bed else None}
 
 
+def _with_readiness(rid, days):
+    """Add Headwind's own figures to merged days (services/readiness.py): readiness (0 to 100, or None), readiness_reasons and vitals."""
+    from services import readiness
+    if not days:
+        return days
+    first, last = min(d['date'] for d in days), max(d['date'] for d in days)
+    since = (date.fromisoformat(first) - timedelta(days=readiness.BASELINE_DAYS)).isoformat()
+    garmin = {r['date']: r for r in query_db(f'SELECT {_GARMIN} FROM GarminDaily WHERE date>=? AND date<=?', [since, last])}
+    readings = readiness.gather(garmin, _apple(rid, since, last), tz.today().isoformat())
+    for d in days:
+        r = readiness.score(readings, d['date'])
+        d.update(readiness=r['score'] if r else None, readiness_reasons=r['reasons'] if r else [], vitals=readiness.vitals(readings, d['date']))
+    return days
+
+
 def latest_recovery(rid):
     """The latest day with recovery data from Garmin or Apple Health, merged (see _merge), or None. The shape of GarminDaily's row as the phone API
-    always sent it, plus hrv_kind and source."""
+    always sent it, plus hrv_kind, source and Headwind's own figures (_with_readiness)."""
     g = query_db(f'SELECT {_GARMIN} FROM GarminDaily ORDER BY date DESC LIMIT 1', one=True)
     a = query_db("SELECT MAX(logDate) d FROM BodyMetric WHERE riderId=? AND source=? AND metric IN (?,?,?)",
                  [rid, SOURCE, 'resting_hr_apple', 'hrv_sdnn_apple', 'sleep_apple'], one=True)
@@ -188,7 +210,7 @@ def latest_recovery(rid):
     if g and g['date'] != day:
         g = query_db(f'SELECT {_GARMIN} FROM GarminDaily WHERE date=?', [day], one=True)
     from services import steps
-    return _merge(day, g, _apple(rid, day, day).get(day), steps.effective_source())
+    return _with_readiness(rid, [_merge(day, g, _apple(rid, day, day).get(day), steps.effective_source())])[0]
 
 
 def recovery_days(rid, until, days=3):
@@ -198,7 +220,7 @@ def recovery_days(rid, until, days=3):
     apple = _apple(rid, since, until)
     from services import steps
     src = steps.effective_source()
-    return [_merge(d, garmin.get(d), apple.get(d), src) for d in sorted(set(garmin) | set(apple), reverse=True)]
+    return _with_readiness(rid, [_merge(d, garmin.get(d), apple.get(d), src) for d in sorted(set(garmin) | set(apple), reverse=True)])
 
 
 def device_burn(rid, day):

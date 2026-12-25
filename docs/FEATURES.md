@@ -73,6 +73,9 @@ Analytics shows speed (or pace) over time, monthly distance, year-on-year data, 
 
 <img src="promo/performance-context.jpg" alt="The rest of the day counts too: recovery, sleep, weight and a food diary beside your training" width="900">
 
+### Training
+Training has a calendar for planned workouts, plans from the AI, your fitness and form, your power curve and your zones. See [Training in detail](#training-in-detail).
+
 ### Nutrition
 The food diary is made for speed. It has a barcode scanner, recent foods for each meal, saved meals, hydration, macro rings, and calorie goals that include the calories that you burn in training.
 
@@ -90,6 +93,8 @@ You can change the weight of any item in the diary. The calories, protein, carbs
 
 ### Weight trend
 This page shows your daily weigh-ins with a smooth trend line, the rate of change, and your progress to your goal. The chart is easy to read for a week and for years of daily data. It has a line at each stone (or 5 kg) that you lost. You can set these lines to off.
+
+**Your last weigh-in** tells you if the change is a normal swing for you or more than that. It also shows what can explain it, for example more salt than usual or a hard training day. It uses arithmetic only.
 
 To see the weigh-in, the trend, the change and the source of a day, point at the chart, or tap it on a phone.
 
@@ -366,7 +371,7 @@ The saved picture does not contain the location or the details of the camera. He
 **Videos** from a Strava export are with the photos, have a ▶ on their tile, and play in the same viewer. You can give them captions, change their sequence, put them on the map and delete them, as with a photo. You cannot add a video from the page. The iPhone and Android apps also show and play them.
 
 ### Crop
-**⋯ → Crop the start or end** on the page of an activity removes a drive home, or a start that was too early. It has two sliders above the map and the speed of the activity. Headwind calculates the figures, laps, best times and segments again from the part that stays. It keeps the full recording, and **Undo** below **Changes** puts it back. If an activity looks wrong because of the speed at its start or end, it offers the crop.
+**⋯ → Crop the start or end** on the page of an activity removes a drive home, or a start that was too early. It has two sliders above the map and the speed of the activity. Headwind calculates the figures, laps, best times and segments again from the part that stays. It keeps the full recording, and **Undo** below **Changes** puts it back. If an activity looks wrong because of the speed at its start or end, it offers the crop. The iPhone and Android apps have the same menu item. There, you drag the two ends on the map or on the chart.
 
 ### Export
 The **⋯** menu of an activity has these items:
@@ -494,6 +499,34 @@ There are badges for:
 
 Each badge has a link to the activity that got it. Indoor rides and runs count for the badges for activities or time. They do not count for distance, climbing, speed, weather or segments. With metric units, the limits are round figures (40 km in one ride, 150 m of climbing), and Headwind counts with those limits.
 
+### Training in detail
+**Training load.** Each activity has a load. One hour at your threshold is 100. Headwind uses the best data that the activity has:
+
+1. Power, for a ride with a power meter.
+2. Heart rate.
+3. Pace, for a run.
+4. The time and your usual load for the sport.
+
+**Fitness, fatigue and form.** Fitness is your average load for each day in approximately the last six weeks. Fatigue is the same for the last week. Form is your fitness less your fatigue at the start of the day.
+
+**Thresholds.** Headwind estimates your FTP, threshold heart rate, maximum heart rate and threshold run pace from your best efforts. If you know a better figure, set it on **Fitness and zones**, with the date from which it applies. Activities before that date keep the earlier figure.
+
+**Workouts.** A workout has steps: warm-up, work, recovery and cool-down, and repeats of these. Each step has a time, a distance or repetitions. A target is a percentage of your threshold or an effort from 1 to 10. Thus a workout stays correct when your FTP changes.
+
+**The calendar.** Drag a workout to move it. On a phone, open the workout and select **Edit**. Headwind compares a workout with an activity of the same type of sport on the same day. If you did 80% of the time or distance, the workout is done. Less is partly done. **Skip** tells Headwind that you will not do it.
+
+**Plans from the AI.** This needs an AI provider in **Settings → AI**.
+
+- Write your goals in your own words. Select the sports, the days, the hours each week and the number of weeks.
+- Headwind sends these, and a summary of your training, to your AI provider. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight.
+- The AI writes the first four weeks in detail, and an outline of the other weeks. **Write the next weeks** continues the plan, and uses the results of your last workouts.
+- The plan is a draft until you select **Use this plan**. You can ask for changes in words. You can have one active plan.
+- Headwind examines each plan. If a plan is not correct, Headwind asks the AI again one time. It never saves a defective plan.
+
+**Suggestions.** Headwind can suggest a change at the top of the calendar. It does this for a difficult workout of today, if your readiness is low or your fatigue is high. It also does this for an important workout that you missed. Each suggestion shows its reason. Nothing changes until you accept it, and the page of the workout has **Undo the change**. These suggestions use fixed rules, and send nothing to an AI.
+
+**On the page of an activity.** The Training card shows the load, normalised power, intensity and the time in each zone. If the activity was a planned workout, the card shows how much of each step was in its target. If there are three or more similar efforts and no laps of your own, Headwind lists them as intervals.
+
 ### Goals
 A goal is for distance, climbing, time or number of activities, for each week, month or year. Goals show on the Goals page and on the dashboard.
 
@@ -587,6 +620,10 @@ While the climb of an activity waits for an answer, click a part on its card to 
 
 ### Recovery
 Recovery shows resting HR, HRV, sleep, steps, stress and body battery, with charts of 30, 60 and 90 days. Sleep shows deep, light and REM sleep, the time awake, and the sleep efficiency.
+
+**Readiness** is a figure from Headwind, from 0 to 100. It compares the HRV, resting heart rate and sleep of the day with your own last 30 days. A usual day is 70, and the page shows what changed the figure. It starts after 14 days with data. Headwind compares readings from Garmin only with Garmin, and readings from Apple Health only with Apple Health. The dashboard shows readiness if there is no body battery.
+
+**Vitals in the night** are the breathing rate, blood oxygen and wrist temperature, if your watch measures them. Each chart shows your usual range, and marks a night that is out of it. These figures and readiness are not medical measurements.
 
 The data comes from Garmin. On days without Garmin data, it comes from Apple Health through the iPhone app. Apple Health has no body battery, sleep score or stress. A chart or a column of the Daily Log without data does not show.
 
@@ -942,7 +979,7 @@ The prompt includes:
 - Your other training in the 30 days before it, as load. This includes other types of ride or run.
 - Recovery.
 
-There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity.
+There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity. There, you can also write the notes, or write them again.
 
 ### Home Assistant / MQTT
 There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards.
@@ -1078,7 +1115,8 @@ Without a connection, the entries wait on the phone. The app sends them later, a
 - **To check.** A line at the top of the Activities list shows how many of your activities have a question. It opens them, for all types or for one type. An activity asks the same as its web page: what looks wrong, a climb against the map, the climbs of an uplift day, a sport that is not sure, or the date if the clock of the device was wrong.
 - **Show on the map** highlights the location on the map and the charts.
 - **Changes**, below the charts, lists the changes, with **Undo**.
-- To answer many questions together, or to crop an activity, use the web.
+- **⋯ → Crop the start or end** cuts off a drive home, or a start that was too early (refer to [Crop](#crop)).
+- To answer many questions together, use the web.
 - **Share** is on each activity of yours with a GPS track, and on a saved route in **Follow a route**. It sends a link that any person can open, or the GPX file, through the share sheet. The app makes the link only when you tap **Make a link**. A list shows the links that work now. You can send each one again or switch it off (refer to [Routes](#routes)).
 
 ### Apple Health in the app

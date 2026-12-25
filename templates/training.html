@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% from '_training.html' import training_nav, training_pending, workout_status, plan_job, plan_progress %}
+{% block title %}Training{% endblock %}
+{% block page_title %}Training{% endblock %}
+{% block topbar_actions %}
+<a class="btn btn-secondary" href="{{ url_for('training.build') }}">Make a plan</a>
+<a class="btn btn-primary" href="{{ url_for('training.new_workout') }}">Add workout</a>
+{% endblock %}
+{% block content %}
+{{ training_nav('training.index') }}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if pending %}{{ training_pending() }}{% endif %}
+{% if job %}{{ plan_job(job) }}{% endif %}
+{% if draft and not job %}
+<div class="flash flash-warning">The plan “{{ draft.name }}” is a draft. <a href="{{ url_for('training.plan', pid=draft.id) }}">Read it</a>, then use it or delete it.</div>
+{% endif %}
+
+{% for s in suggestions %}
+<form class="card suggestion mb-4" method="POST" action="{{ url_for('training.suggestion') }}">
+  <input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="action" value="{{ s.action }}">
+  <div><strong>{{ s.title }}</strong><p class="m-0 mt-1">{{ s.reason }} {{ s.text }}</p></div>
+  <button class="btn btn-secondary btn-sm" type="submit">{% if s.action == 'move' %}Move to {{ s.to | fmt_date }}{% else %}Make it easy{% endif %}</button>
+</form>
+{% endfor %}
+
+{% if plan or form %}
+<div class="section-grid mb-4">
+  {% if plan %}
+  <div class="card">
+    <div class="card-title">Plan</div>
+    <h3 class="m-0 mb-2 text-lg"><a href="{{ url_for('training.plan', pid=plan.id) }}">{{ plan.name }}</a></h3>
+    {{ plan_progress(plan, progress) }}
+  </div>
+  {% endif %}
+  {% if form %}
+  <a class="card form-card" href="{{ url_for('training.fitness') }}">
+    <div class="card-title">Form today</div>
+    <div class="form-figures"><span><b>{{ form.fitness | round | int }}</b> fitness</span><span><b>{{ form.fatigue | round | int }}</b> fatigue</span><span><b>{{ '%+d' | format(form.form | round | int) }}</b> form</span></div>
+    <p class="hint m-0 mt-2">{{ form_words }}.</p>
+  </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="cal-head">
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('training.index', month=before) }}" aria-label="Month before">‹</a>
+  <h2 class="m-0 text-lg">{{ first.strftime('%B %Y') }}</h2>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('training.index', month=after) }}" aria-label="Month after">›</a>
+  {% if first.strftime('%Y-%m') != today.strftime('%Y-%m') %}<a class="btn btn-secondary btn-sm" href="{{ url_for('training.index') }}">Today</a>{% endif %}
+</div>
+<div class="training-cal" id="trainingCal">
+  {% for n in day_names %}<div class="cal-name">{{ n[:3] }}</div>{% endfor %}<div class="cal-name">Load</div>
+  {% for week in weeks %}{% set total = totals[loop.index0] %}
+  {% for d in week %}{% set day = on.get(d.isoformat()) %}
+  <div class="cal-day{{ ' other-month' if d.month != first.month }}{{ ' is-today' if d == today }}{{ ' is-empty' if not day }}" data-day="{{ d.isoformat() }}">
+    <a class="cal-date" href="{{ url_for('training.new_workout', day=d.isoformat()) }}" title="Add a workout on {{ d.isoformat() | fmt_date }}"><span class="cal-weekday">{{ d.strftime('%a') }}</span> {{ d.day }}</a>
+    {% if day %}
+    {% for w in day.planned %}
+    <a class="cal-item is-{{ w.status }}" draggable="true" data-workout="{{ w.id }}" href="{{ url_for('training.workout', wid=w.id) }}">
+      <span class="cal-title">{{ w.icon }} {{ w.title }}{% if w.important %} <span title="Important">★</span>{% endif %}</span>
+      <span class="cal-sub">{{ w.secs | fmt_hours }}{% if w.status in ('done', 'partly', 'missed', 'skipped') %} · {{ {'done': 'done', 'partly': 'partly done', 'missed': 'missed', 'skipped': 'skipped'}[w.status] }}{% endif %}{% if w.was %} · changed{% endif %}</span>
+    </a>
+    {% endfor %}
+    {% for a in day.other %}
+    <a class="cal-item is-other" draggable="false" href="{{ url_for('activities.detail', rid=a.id) }}">
+      <span class="cal-title">{{ a.sportType | sport_icon }} {{ a.name or (a.sportType | sport_label) }}</span>
+      <span class="cal-sub">{{ a.secs | fmt_hours }}{% if loads.get(a.id) %} · load {{ loads[a.id] | round | int }}{% endif %}</span>
+    </a>
+    {% endfor %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  <div class="cal-total"><b>{{ total.done }}</b>{% if total.planned %}<span>of {{ total.planned }}</span>{% endif %}<span class="cal-weekday">load of this week</span></div>
+  {% endfor %}
+</div>
+<p class="hint mt-2">Drag a workout to a different day to move it. Select a date to add a workout. Headwind compares each workout with an activity of the same type of sport on the same day. The load is 100 for one hour at your threshold.</p>
+{% endblock %}
+{% block scripts %}
+{% if job %}<script src="{{ url_for('static', filename='js/training_plan.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/training.js') }}"></script>
+{% endblock %}

@@ -7,6 +7,7 @@ garminconnect>=0.3.20
 cryptography>=42.0   # encrypts the keys and passwords saved in the database (services/vault.py)
 fitdecode>=0.11.0
 Pillow>=10.0.0
+numpy>=2.0.0   # training load, power curve and intervals from the streams (services/training_load.py, intervals.py)
 gunicorn>=22.0.0
 gpxpy
 qrcode

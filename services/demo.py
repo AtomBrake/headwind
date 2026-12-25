@@ -58,6 +58,8 @@ ALLOWED_WRITES = {
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
     'goals.add_goal', 'goals.delete_goal',
     'news.dismiss',
+    # training: workouts made by hand, suggestions and thresholds (the AI's plans stay off)
+    'training.new_workout', 'training.edit_workout', 'training.change_workout', 'training.suggestion', 'training.save_threshold', 'training.delete_threshold',
 }
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
@@ -83,6 +85,7 @@ SAFE_READS = {
     'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
+    'api_v1.crop_screen',                           # the ends to choose, as the web's Crop page; its POST is a write, so off
     'api_v1.findings_list',                         # the To check list: the demo's own activities, as the filtered list shows them
     'challenges.index', 'challenges.race', 'challenges.new_race', 'challenges.edit', 'challenges.suggest',   # its POST is a write, so off like starting one
     'challenges.trail_track',       # the track of an activity on a trail challenge's map, as its own page and GPX show it
@@ -113,6 +116,7 @@ SAFE_READS = {
     'segments.detail', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index', 'settings.page',
+    'training.index', 'training.fitness', 'training.workout', 'training.new_workout', 'training.edit_workout', 'training.build', 'training.plan',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
 _STATIC = ('static', 'avatar_files', 'root_icon')
