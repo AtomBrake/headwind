@@ -1,6 +1,5 @@
 package io.github.atombrake.headwind.ui
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -8,7 +7,6 @@ import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -69,9 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import io.github.atombrake.headwind.core.ActivityChange
+import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.ActivityPath
@@ -81,6 +78,8 @@ import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.Finding
 import io.github.atombrake.headwind.core.FindingReply
 import io.github.atombrake.headwind.core.FindingWords
+import io.github.atombrake.headwind.core.SameRoute
+import io.github.atombrake.headwind.core.SameRouteReply
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Units
 import kotlinx.coroutines.Dispatchers
@@ -92,17 +91,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.XYTileSource
-import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Polyline
-import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.util.UUID
-import kotlin.math.ln
-import kotlin.math.tan
 
 @Serializable private data class PhotosReply(val photos: List<ActivityDetail.Photo> = emptyList())
 /** An answer pressed on a finding's card, with its input when it takes one. */
@@ -111,37 +103,23 @@ private data class GivenAnswer(val finding: Finding, val answer: Finding.Answer,
 /** What's picked out on the map and the charts, as the web's purple. */
 private val PICKED = Color(0xFF9C27B0)
 
+@Serializable private data class CommuteReply(val commute: Boolean? = null)
 @Serializable private data class DeletedReply(val deleted: Boolean? = null)
 
 @Composable
 fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (String) -> Unit) {
-    // Another athlete's activity done together with this one, opened from the With card: in place of this one until Back
-    var opened by remember(item.id) { mutableStateOf<ActivityItem?>(null) }
-    opened?.let { other ->
-        ActivityDetailScreen(other, onBack = { opened = null }, onDeleted = { opened = null })
-        return
-    }
-    // ...or the two side by side (api 11), from its Compare
-    var comparing by remember(item.id) { mutableStateOf<ActivityDetail.DoneWith?>(null) }
-    comparing?.let { other ->
-        TogetherScreen(item.id, other, onBack = { comparing = null })
-        return
-    }
+    // The screens that open in place of this one until Back. They are after all state of this page, thus Back finds it as it was.
+    var opened by remember(item.id) { mutableStateOf<ActivityItem?>(null) }              // done together, or another time on the same route
+    var comparing by remember(item.id) { mutableStateOf<ActivityDetail.DoneWith?>(null) }  // side by side with theirs (api 11)
     var sharing by remember(item.id) { mutableStateOf<String?>(null) }
-    sharing?.let { shared ->
-        ShareTrackScreen(shared, onBack = { sharing = null })
-        return
-    }
-    // The Crop screen (api 25); the activity loads again after it
-    var cropping by remember(item.id) { mutableStateOf<String?>(null) }
-    cropping?.let { cropped ->
-        CropScreen(cropped, item.sport, onDone = { cropping = null })
-        return
-    }
+    var cropping by remember(item.id) { mutableStateOf<String?>(null) }                  // the Crop screen (api 25)
+    var segment by remember(item.id) { mutableStateOf<ActivityDetail.SegmentEffort?>(null) }
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
     var detail by remember(item.id) { mutableStateOf<ActivityDetail?>(null) }
-    var loads by remember(item.id) { mutableStateOf(0) }           // each Refresh asks for a friend's photos again
+    var loads by remember(item.id) { mutableStateOf(0) }           // each refresh asks for a friend's photos again
+    var sameRoute by remember(item.id) { mutableStateOf<SameRoute?>(null) }
+    val scroll = androidx.compose.runtime.saveable.rememberSaveable(item.id, saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }
     var error by remember(item.id) { mutableStateOf<AppError?>(null) }
     var actionError by remember { mutableStateOf<AppError?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -158,6 +136,27 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     val context = LocalContext.current
     val path = ActivityPath.of(id)
 
+    opened?.let { other ->
+        ActivityDetailScreen(other, onBack = { opened = null }, onDeleted = { opened = null })
+        return
+    }
+    comparing?.let { other ->
+        TogetherScreen(id, other, onBack = { comparing = null })
+        return
+    }
+    sharing?.let { shared ->
+        ShareTrackScreen(shared, onBack = { sharing = null })
+        return
+    }
+    cropping?.let { cropped ->
+        CropScreen(cropped, item.sport, onDone = { cropping = null })
+        return
+    }
+    segment?.let { s ->
+        SegmentScreen(s.segmentId, s.name, onBack = { segment = null })
+        return
+    }
+
     suspend fun load() {
         try {
             detail = session.load(ActivityPath.of(id), mapOf("inputs" to "1", "videos" to "1"))     // this app can give a date to set (api 13) and play a video (api 21)
@@ -165,6 +164,25 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             error = null
         } catch (e: AppError) {
             error = e
+            return
+        }
+        // After the activity, as on the web: it can take a moment. No card when it fails.
+        if (session.info?.hasSameRoute == true) scope.launch {
+            sameRoute = try { session.load<SameRouteReply>("${ActivityPath.of(id)}/matched").matched } catch (_: AppError) { null }
+        }
+    }
+
+    /** Shown at once, and put back if the server refuses (POST .../commute). */
+    fun setCommute(on: Boolean) {
+        val before = detail?.commute
+        detail = detail?.copy(commute = on)
+        scope.launch {
+            try {
+                session.call { it.post<CommuteReply>("$path/commute", buildJsonObject { put("commute", on) }) }
+            } catch (e: AppError) {
+                detail = detail?.copy(commute = before)
+                actionError = e
+            }
         }
     }
 
@@ -177,7 +195,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) performAction {
-            val jpeg = withContext(Dispatchers.IO) { compressPhoto(context, uri) }
+            val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
             val reply = session.call { client ->
                 client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
             }
@@ -204,7 +222,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(detail?.name?.takeIf { it.isNotBlank() } ?: item.title) },
+            title = { Text(detail?.name?.takeIf { it.isNotBlank() } ?: item.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
             actions = {
                 if (detail?.own == true && detail?.canShare == true) IconButton(onClick = { sharing = id }, Modifier.testTag("share-track")) {
@@ -222,17 +240,13 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                 }
             },
         )
+        Text(listOfNotNull(ActivityDates.long(detail?.date ?: item.date).takeIf { it.isNotEmpty() }, detail?.city).joinToString(" · "),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp).testTag("activity-when"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         when {
-            detail == null && error == null -> CenterMessage { CircularProgressIndicator() }
-            detail == null && error != null -> CenterMessage {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Could not load the activity")
-                    Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { scope.launch { load() } }) { Text("Try again") }
-                }
-            }
-            detail != null -> ActivityBody(
-                item, detail!!, session.units, session, path, busy, loads,
+            detail == null -> NotLoaded(error, ::load)
+            else -> ActivityBody(
+                item, detail!!, session.units, session, path, busy, loads, scroll, sameRoute, error,
                 onAddPhoto = { photoPicker.launch("image/*") },
                 onEditCaption = { captionPhoto = it },
                 onOpenPhoto = { selectedPhoto = it },
@@ -249,7 +263,10 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                         }
                     }
                 },
-                onRefresh = { scope.launch { load() } },
+                onRefresh = ::load,
+                onCommute = ::setCommute,
+                onOpen = { opened = it },
+                onSegment = { segment = it },
                 onAnalysis = { detail = detail?.copy(kudos = it) },
                 onOpenWith = { w ->
                     opened = ActivityItem(id = w.activityId, sport = detail?.sport, date = detail?.date ?: item.date, rider = w.rider, own = w.own)
@@ -272,7 +289,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     actionError?.let { failure ->
         AlertDialog(
             onDismissRequest = { actionError = null },
-            title = { Text("Could not update the activity") },
+            title = { Text("There was an error") },
             text = { Text(failure.message) },
             confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
         )
@@ -355,12 +372,18 @@ private fun ActivityBody(
     path: String,
     busy: Boolean,
     loads: Int,
+    scroll: androidx.compose.foundation.ScrollState,
+    sameRoute: SameRoute?,
+    error: AppError?,
     onAddPhoto: () -> Unit,
     onEditCaption: (ActivityDetail.Photo) -> Unit,
     onOpenPhoto: (ActivityDetail.Photo) -> Unit,
     onDeletePhoto: (ActivityDetail.Photo) -> Unit,
     onMovePhoto: (Int, Int) -> Unit,
-    onRefresh: () -> Unit,
+    onRefresh: suspend () -> Unit,
+    onCommute: (Boolean) -> Unit,
+    onOpen: (ActivityItem) -> Unit,
+    onSegment: (ActivityDetail.SegmentEffort) -> Unit,
     onAnalysis: (String) -> Unit,
     onOpenWith: (ActivityDetail.DoneWith) -> Unit,
     onCompare: (ActivityDetail.DoneWith) -> Unit,
@@ -372,10 +395,11 @@ private fun ActivityBody(
     val own = detail.own ?: item.isOwn
     val photos = detail.photos.orEmpty()
     val group = io.github.atombrake.headwind.core.ActivitySport.group(detail.sport)
-    val scroll = androidx.compose.foundation.rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!own) CardContent("Friend activity") {
-            Text("${detail.rider ?: item.rider ?: "A friend"}'s activity · synced ${detail.synced.orEmpty()}")
+    CardPage(onRefresh, Modifier.testTag("activity-page"), scroll) {
+        error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
+        if (!own) CardContent("") {
+            val synced = ActivityDates.synced(detail.synced)
+            Text("${detail.rider ?: item.rider ?: "A friend"}'s ${if (group == "ride") "ride" else "activity"}, synced from their instance${if (synced.isEmpty()) "" else " on $synced"}.")
             Text("You see the activity as they recorded it. They make changes there, and the next sync brings them here.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -412,11 +436,8 @@ private fun ActivityBody(
                 ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
                     detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty())
             }
-        } else {
-            EmptyPanel("No map available", "This activity has no recorded route.")
         }
         CardContent(detail.label ?: detail.sport ?: "Activity") {
-            Text(listOfNotNull(detail.date, detail.city).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val sport = Sport.of(detail.sport)
             val stats = buildList {
                 detail.distanceM?.takeIf { it > 0 }?.let { add("Distance" to (sport?.let { s -> units.distance(it, s) } ?: units.distance(it))) }
@@ -438,14 +459,12 @@ private fun ActivityBody(
                 detail.calories?.takeIf { it > 0 }?.let { add("Calories" to Units.whole(it)) }
                 detail.steps?.takeIf { it > 0 }?.let { add("Steps" to Units.whole(it)) }
             }
-            stats.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    row.forEach { (label, value) ->
-                        Column(Modifier.weight(1f)) {
-                            Text(value, style = MaterialTheme.typography.titleSmall)
-                            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+            StatGrid(stats.map { (caption, value) -> Figure(value, caption) })
+            if (own) {
+                androidx.compose.material3.HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Commute", Modifier.weight(1f))
+                    androidx.compose.material3.Switch(detail.commute == true, onCommute, Modifier.testTag("commute"))
                 }
             }
         }
@@ -479,7 +498,8 @@ private fun ActivityBody(
                     "Power" -> " · W"
                     else -> ""
                 }
-                CardContent(title + suffix) { ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }, picked) }
+                val tint = when (title) { "Elevation" -> GOOD; "Speed" -> WATER; "Heart rate" -> BAD; else -> BEHIND }
+                CardContent(title + suffix) { ActivitySeriesChart(points.map { it.copy(v = it.v * factor) }, tint, units, picked) }
             }
         }
         val changes = detail.changes
@@ -487,25 +507,9 @@ private fun ActivityBody(
             detail.findings.orEmpty().filter { !it.waiting }.forEach { FindingCard(it, units, busy, picked, onPick, onAnswer) }
         } else if (changes.isNotEmpty()) ChangesCard(changes, busy, onUndo)
         detail.segments?.takeIf { it.isNotEmpty() }?.let { segments ->
-            CardContent("Segments") {
-                segments.forEach { segment ->
-                    Text(segment.name + (segment.lap?.let { " · lap $it" } ?: "") + if (segment.pr == true) " · PR" else "",
-                        style = MaterialTheme.typography.titleSmall)
-                    Text("${if (segment.approx == true) "≈ " else ""}${Units.clock(segment.elapsedS)}" +
-                        (segment.avgSpeedMps?.let {
-                            val rate = when (detail.segmentRate) {
-                                "pace" -> units.pace(it)
-                                "swim" -> units.swimPace(it)
-                                else -> units.speed(it)
-                            }
-                            " · $rate"
-                        } ?: "") +
-                        (segment.trend?.let { " · ${if (it.dir == "up") "↑" else if (it.dir == "down") "↓" else "—"} ${Units.clock(it.deltaS)}" } ?: ""),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    segment.rivals.orEmpty().forEach { rival -> Text("${rival.name} · ${Units.clock(rival.elapsedS)}", style = MaterialTheme.typography.bodySmall) }
-                }
-            }
+            CardContent("Segments") { SegmentRows(segments, detail.segmentRate, units, if (session.info?.hasSegmentScreen == true) onSegment else null) }
         }
+        sameRoute?.let { SameRouteCard(it, onOpen) }
         if (own || photos.isNotEmpty()) {
             CardContent(if (photos.any { it.isVideo }) "Photos and videos" else "Photos") {
                 if (busy) Text("Saving…", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -539,7 +543,6 @@ private fun ActivityBody(
         }
         listOfNotNull(detail.description, detail.notes).firstOrNull { it.isNotBlank() }?.let { CardContent("Notes") { Text(it) } }
         if (own && session.isOn(Feature.Coach)) AnalysisCard(path, detail, session, onAnalysis)
-        OutlinedButton(onClick = onRefresh, Modifier.fillMaxWidth()) { Text("Refresh activity") }
     }
 }
 
@@ -550,115 +553,101 @@ internal fun ActivityMap(
     picked: List<List<Double>> = emptyList(),
 ) {
     val shown = remember { ShownPart() }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        Configuration.getInstance().userAgentValue = "Headwind Android (https://github.com/AtomBrake/headwind)"
-        onDispose { }
-    }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).testTag("activity-map"),
         factory = { ctx ->
             val points = track.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null }
             MapView(ctx).apply {
-                setTileSource(XYTileSource(
-                    "Headwind CyclOSM", 0, 20, 256, ".png",
-                    arrayOf("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/"),
-                    "CyclOSM · © OpenStreetMap contributors",
-                ))
-                setMultiTouchControls(true)
+                useHeadwindTiles()
                 overlays.add(Polyline().apply {
                     setPoints(points)
                     outlinePaint.color = colour.toArgb()
-                    outlinePaint.strokeWidth = 7f
+                    outlinePaint.strokeWidth = 4 * ctx.resources.displayMetrics.density
                 })
                 others.forEach { (line, c) ->
                     overlays.add(Polyline().apply {
                         setPoints(line.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null })
                         outlinePaint.color = c.toArgb()
-                        outlinePaint.strokeWidth = 9f
+                        outlinePaint.strokeWidth = 5 * ctx.resources.displayMetrics.density
                         outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
                         outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-                        outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f, 20f), 0f)
+                        outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f, 9 * ctx.resources.displayMetrics.density), 0f)
                     })
                 }
-                if (points.size > 1) {
-                    val north = points.maxOf { it.latitude }
-                    val south = points.minOf { it.latitude }
-                    val east = points.maxOf { it.longitude }
-                    val west = points.minOf { it.longitude }
-                    // Once it has a size: osmdroid's zoomToBoundingBox never returns on a map that hasn't been laid out
-                    val box = BoundingBox(north, east, south, west)
-                    addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(box, false, 48) }
-                } else points.firstOrNull()?.let { controller.setCenter(it); controller.setZoom(13.0) }
+                if (points.isNotEmpty()) fitTo(points)
             }
         },
         update = { map -> shown.show(map, picked, track) },
+        onRelease = { it.onDetach() },
     )
-    Text("CyclOSM · © OpenStreetMap contributors · map tiles need a connection", style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    MapCredit()
 }
 
+/** One figure along the activity, with its scale and the distance below. The points are at even spaces, as the server sends them. */
 @Composable
-private fun ZwiftActivityMap(detail: ActivityDetail, session: io.github.atombrake.headwind.core.Session, picked: List<List<Double>> = emptyList()) {
-    val world = detail.zwiftWorld ?: return
-    val bitmap by produceState<Bitmap?>(null, world.url) {
-        value = runCatching {
-            val path = world.url.removePrefix("/api/v1/")
-            val bytes = session.call { it.data(path) }
-            withContext(Dispatchers.IO) { decodeAtMost(bytes, 2048) }    // the track is placed by the world's bounds, so any size does
-        }.getOrNull()
+private fun ActivitySeriesChart(points: List<ActivityDetail.Point>, tint: Color, units: Units, picked: Finding.Place? = null) {
+    val lo = points.minOf { it.v }
+    val hi = points.maxOf { it.v }.coerceAtLeast(lo + 1)
+    val pad = (hi - lo) * 0.05
+    val last = points.lastIndex.coerceAtLeast(1)
+    fun distance(i: Int) = if (points[i].d <= 0 && i > 0) "" else if (i == 0) "0" else units.distance(points[i].d)
+    val labels = listOf(0, points.lastIndex / 2, points.lastIndex).distinct().map { it.toDouble() / last to distance(it) }
+    Chart(lo - pad, hi + pad, ticks(lo - pad, hi + pad, 3), { Units.upTo(it, 1) }, labels, height = 150.dp) { plot ->
+        picked?.let { ChartSpan.of(it, points) }?.let { (from, to) ->
+            drawRect(PICKED.copy(alpha = 0.22f), Offset(plot.x(from.toDouble()), plot.ceiling),
+                androidx.compose.ui.geometry.Size((to - from) * plot.width, plot.floor - plot.ceiling))
+        }
+        val line = Path()
+        points.forEachIndexed { i, p -> plot.at(i.toDouble() / last, p.v).let { if (i == 0) line.moveTo(it.x, it.y) else line.lineTo(it.x, it.y) } }
+        val area = Path().apply { addPath(line); lineTo(plot.x(points.lastIndex.toDouble() / last), plot.floor); lineTo(plot.x(0.0), plot.floor); close() }
+        drawPath(area, tint.copy(alpha = 0.15f))
+        drawPath(line, tint, style = Stroke(2.dp.toPx()))
     }
-    CardContent("Map · ${world.name}") {
-        if (bitmap == null) Text("Map image unavailable.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp))) {
-            Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            Canvas(Modifier.fillMaxSize()) {
-                val bounds = world.bounds
-                if (bounds.size == 2 && bounds.all { it.size == 2 }) {
-                    val minX = bounds[0][1]
-                    val maxX = bounds[1][1]
-                    fun projectY(lat: Double): Double = -ln(tan(Math.PI / 4 + lat * Math.PI / 360)) * 180 / Math.PI
-                    val top = projectY(bounds[1][0])
-                    val bottom = projectY(bounds[0][0])
-                    fun onMap(line: List<List<Double>>) = line.mapNotNull { point ->
-                        if (point.size < 2) null else Offset(
-                            ((point[1] - minX) / (maxX - minX) * size.width).toFloat(),
-                            ((projectY(point[0]) - top) / (bottom - top) * size.height).toFloat(),
-                        )
-                    }
-                    val points = onMap(detail.track.orEmpty())
-                    if (points.size > 1) {
-                        val path = Path().apply { moveTo(points.first().x, points.first().y); points.drop(1).forEach { lineTo(it.x, it.y) } }
-                        drawPath(path, Color(0xFF1976D2), style = Stroke(width = 5.dp.toPx()))
-                    }
-                    val part = onMap(picked)
-                    part.firstOrNull()?.let { first ->
-                        val path = Path().apply { moveTo(first.x, first.y); part.drop(1).forEach { lineTo(it.x, it.y) } }
-                        drawPath(path, PICKED, style = Stroke(width = 6.dp.toPx()))
-                        drawCircle(PICKED, 6.dp.toPx(), first)
-                    }
+}
+
+/** The efforts in the sequence done, each with its lap, PR, speed or pace, and its change since the effort before. Below it are the fastest of the
+ * others that day: green when faster than this effort, red when slower. A row opens the segment. */
+@Composable
+private fun SegmentRows(efforts: List<ActivityDetail.SegmentEffort>, rate: String?, units: Units, onOpen: ((ActivityDetail.SegmentEffort) -> Unit)?) {
+    val faint = MaterialTheme.colorScheme.onSurfaceVariant
+    efforts.forEachIndexed { i, e ->
+        if (i > 0) androidx.compose.material3.HorizontalDivider()
+        Column(Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable { onOpen(e) } else Modifier).padding(vertical = 4.dp).testTag("segment-row"),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(e.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
+                e.lap?.let { Text("lap $it", style = MaterialTheme.typography.bodySmall, color = faint) }
+                if (e.pr == true) PrBadge()
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(0.01f))
+                Text((if (e.approx == true) "≈ " else "") + Units.clock(e.elapsedS), style = MaterialTheme.typography.titleSmall,
+                    color = if (e.pr == true) MaterialTheme.colorScheme.primary else Color.Unspecified)
+            }
+            Row {
+                Text(listOfNotNull(e.avgSpeedMps?.takeIf { it > 0 }?.let { units.rate(it, rate) }, e.distanceM?.takeIf { it > 0 }?.let { units.segmentDistance(it) }).joinToString(" · "),
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = faint)
+                TrendLabel(e.trend)
+            }
+            e.rivals.orEmpty().forEach { r ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(r.name, style = MaterialTheme.typography.bodySmall)
+                    if (r.pr == true) PrBadge()
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    Text(Units.clock(r.elapsedS), style = MaterialTheme.typography.labelMedium,
+                        color = if (r.elapsedS < e.elapsedS) GOOD else if (r.elapsedS > e.elapsedS) BAD else faint)
+                    TrendLabel(r.trend)
                 }
             }
         }
-        world.credit?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
     }
 }
 
+/** "↑ 0:10" in green when faster than the effort before, "↓ 0:10" in red when slower, or a dash. */
 @Composable
-private fun ActivitySeriesChart(points: List<ActivityDetail.Point>, picked: Finding.Place? = null) {
-    val min = points.minOfOrNull { it.v } ?: 0.0
-    val max = points.maxOfOrNull { it.v } ?: 1.0
-    val span = (max - min).coerceAtLeast(1.0)
-    Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-        picked?.let { ChartSpan.of(it, points) }?.let { (from, to) ->
-            drawRect(PICKED.copy(alpha = 0.22f), Offset(from * size.width, 0f), androidx.compose.ui.geometry.Size((to - from) * size.width, size.height))
-        }
-        val line = Path()
-        points.forEachIndexed { index, point ->
-            val x = if (points.size <= 1) size.width / 2 else size.width * index / (points.size - 1)
-            val y = size.height - ((point.v - min) / span * size.height).toFloat()
-            if (index == 0) line.moveTo(x, y) else line.lineTo(x, y)
-        }
-        drawPath(line, Color(0xFF1976D2), style = Stroke(3.dp.toPx()))
+private fun TrendLabel(trend: ActivityDetail.Trend?) {
+    when (trend?.dir) {
+        "up" -> Text("↑ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = GOOD)
+        "down" -> Text("↓ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = BAD)
+        else -> Text("—", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -764,40 +753,10 @@ private fun CaptionDialog(initial: String, onDismiss: () -> Unit, onSave: (Strin
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Caption") },
-        text = { OutlinedTextField(caption, { caption = it }, label = { Text("Caption") }, singleLine = false) },
+        text = { OutlinedTextField(caption, { caption = it }, modifier = Modifier.testTag("caption-field"), singleLine = false) },
         confirmButton = { TextButton(onClick = { onSave(caption) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-private suspend fun compressPhoto(context: Context, uri: android.net.Uri): ByteArray = withContext(Dispatchers.IO) {
-    try {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        val maxSide = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
-        val sample = Integer.highestOneBit((maxSide / 1800).coerceAtLeast(1))
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw AppError.Validation("The app could not read the selected photo.")
-        val resized = if (maxOf(bitmap.width, bitmap.height) > 1800) {
-            val scale = 1800f / maxOf(bitmap.width, bitmap.height)
-            bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt())
-        } else bitmap
-        try {
-            ByteArrayOutputStream().use { output ->
-                if (!resized.compress(Bitmap.CompressFormat.JPEG, 84, output)) {
-                    throw AppError.Validation("The app could not prepare the selected photo for upload.")
-                }
-                output.toByteArray()
-            }
-        } finally {
-            if (resized !== bitmap) resized.recycle()
-            bitmap.recycle()
-        }
-    } catch (e: IOException) {
-        throw AppError.Validation("The app could not read the selected photo: ${e.message ?: "file access failed"}")
-    }
 }
 
 /**
@@ -954,19 +913,12 @@ private class ShownPart {
             // One reading has no length: drawn as a dot by its round cap, from a point beside itself
             setPoints(if (part.size > 1) part else listOf(part[0], GeoPoint(part[0].latitude + 1e-6, part[0].longitude)))
             outlinePaint.color = PICKED.toArgb()
-            outlinePaint.strokeWidth = 16f
+            outlinePaint.strokeWidth = 7 * map.resources.displayMetrics.density
             outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
             outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
         })
         map.overlays.addAll(overlays)
-        val fit = part.ifEmpty { points(track) }
-        if (fit.isNotEmpty()) {
-            val box = BoundingBox(fit.maxOf { it.latitude } + 0.001, fit.maxOf { it.longitude } + 0.001,
-                fit.minOf { it.latitude } - 0.001, fit.minOf { it.longitude } - 0.001)
-            // A map scrolled away and back is a new one, with no size yet (see ActivityMap)
-            if (map.isLayoutOccurred) map.zoomToBoundingBox(box, true, 48)
-            else map.addOnFirstLayoutListener { _, _, _, _, _ -> map.zoomToBoundingBox(box, false, 48) }
-        }
+        part.ifEmpty { points(track) }.takeIf { it.isNotEmpty() }?.let { map.fitTo(it, animated = true) }
         map.invalidate()
     }
 }

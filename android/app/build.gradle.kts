@@ -20,6 +20,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -67,10 +68,18 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.play.services.code.scanner)
     implementation(libs.osmdroid.android)
+    implementation(libs.androidx.exifinterface)           // where and when a photo was taken, and which way up it is
     implementation(libs.zxing.core)                       // draws the QR code of a friend's code
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+
+    // The UI tests: on an emulator, against a Headwind server for tests (README.md, "UI tests")
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

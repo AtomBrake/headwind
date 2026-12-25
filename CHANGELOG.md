@@ -167,6 +167,9 @@
   - The time of the effort does not change: it includes the stop, as before. The ranks and PRs also stay the same.
   - Headwind counts stops of 5 seconds or more. Shorter ones are frequently GPS errors on a slow trail.
   - The efforts that you have get it too, also those of friends, from their GPS tracks. Database step 65 adds it.
+- **Commute, Same route and the page of a segment in the Android app.** These are as in the iPhone app.
+  - The page of your activity has a **Commute** switch, and **Same route** shows your other times on that route.
+  - Tap a segment to open its page. It has your efforts with a chart, the leaderboard, the climb and the map. If you were paused during an effort, the time that you were paused is below it.
 
 ### Changed
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
@@ -203,6 +206,12 @@
   - The page also has the steps to get the Ordnance Survey key. It tells you which API to add, and that you need the Project API Key, and not the Project API Secret.
 
 ### Fixed
+- **Android: Today, Overview, the weight trend and the page of an activity work as designed.** They were written, but no person had tried them. These errors are corrected:
+  - Back from the weight trend or an activity goes to the screen before it, at the same position in the list. It closed the app, or went to the top.
+  - The bars for goals and macros show, and the charts have scales. The weight chart shows each weigh-in apart from the trend.
+  - Dates have the format of the region of your phone.
+  - The track of a Zwift activity has a colour that you can see on the water, and you can zoom the map.
+  - A photo that you add is the right way up, and keeps the place and time where you took it.
 - **The heatmap zooms to the activities of the dates that you select.** Before, the map stayed where it was when you selected a different period or typed a date. Thus the activities could be out of view.
 - **iPhone and Watch: the app offers a recording again after a crash.** The app keeps a recording on the phone or the Watch while it records. Thus, if a crash or iOS stops the app, you can save the recording when you next open it. The app never wrote that file, and the recording was lost. Now it does: open **Record** (or the Watch app) and select **Save** or **Discard**.
 - **The Watch uploads a recording itself when the iPhone is not near.** It was designed to do this through Wi-Fi or its own cellular connection, if the iPhone did not take the recording in 45 seconds. But it never did, and each recording waited for the phone. If the two send the same recording, your Headwind keeps one copy.

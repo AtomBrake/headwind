@@ -2,7 +2,7 @@
 
 This is a native Android app for a Headwind server, in Kotlin with Jetpack Compose. It is the equivalent of the iPhone and Apple Watch app in [`ios/`](../ios/README.md). It uses the same phone API (`routes/api_v1.py`) and the same pairing (`routes/phones.py`). The goal is that it does all that the iPhone app does. A Wear OS app will come later, for the functions of the Apple Watch.
 
-**The app is at an early stage and is not released.** It pairs and lists your activities. The activity page, Today, the weight trend and the overview are written, but no person tried them on a device yet. The table below marks them as *untried*. There will be no APK until the app has its new name and thus its app ID (refer to `applicationId` in `app/build.gradle.kts`).
+**The app is at an early stage and is not released.** All its screens were tried on an emulator with real data, and it has UI tests. It was not tried on a real phone yet. There will be no APK until the app has its new name and thus its app ID (refer to `applicationId` in `app/build.gradle.kts`).
 
 ## Compared with the iPhone app
 
@@ -11,7 +11,9 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Pairing by QR code, by a `headwind://pair` link, or with a typed address and token | ✓ | ✓ |
 | Activities: all sports, in pages, with a search, and filters by sport and by owner | ✓ | ✓ |
 | Activities filtered by gear, and by the person who did them with you | ✓ | ✓ |
-| The page of an activity: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ *untried* |
+| The page of an activity: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ |
+| Commute on an activity, and Same route: your other times on the route | ✓ | ✓ |
+| The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
 | The videos of a Strava export with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
 | The photos of a friend on their activity, only to look at | ✓ | ✓ |
 | Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | |
@@ -20,14 +22,14 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | The analysis of the AI coach on your own activity, with a button to write it or write it again | ✓ | ✓ |
 | Crop the start or end of an activity: two ends to drag on the map and the chart | ✓ | ✓ |
 | The To check list: all activities with something to check, by kind | ✓ | ✓ |
-| Done together: who did an activity with you ("With Sam", and for how long), a link to theirs, and "with Sam" in the list | ✓ | ✓ *untried* |
-| Done together: their tracks on the map of the activity in their colours, and Compare: the two adjacent to each other (map, numbers, speed and heart rate charts) | ✓ | ✓ *untried* |
-| Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ *untried* |
+| Done together: who did an activity with you ("With Sam", and for how long), a link to theirs, and "with Sam" in the list | ✓ | ✓ |
+| Done together: their tracks on the map of the activity in their colours, and Compare: the two adjacent to each other (map, numbers, speed and heart rate charts) | ✓ | ✓ |
+| Today: calories, macros, water, steps, goals, challenges, weight, food diary and activities | ✓ | ✓ |
 | Food diary: recent foods, Go-Tos, saved meals, search, barcode, by hand; water; change and delete entries; offline | ✓ | |
 | The remaining parts of the food diary: other days, Copy yd, Save as meal, drinks, the figures and photo of a food, and My Foods, Go-Tos and meals (make and delete) | ✓ | |
 | Notices: what waits and the news, with a count on the Today tab, Not now and Dismiss, and a newer Headwind in Settings | ✓ | ✓ |
-| Weight trend | ✓ | ✓ *untried* |
-| Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ *untried* |
+| Weight trend | ✓ | ✓ |
+| Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | |
 | Record any sport with GPS, with an upload to `POST /api/v1/activities` | ✓ | |
@@ -75,6 +77,27 @@ From `android/`:
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+### UI tests
+
+`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only.** The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end.
+
+```sh
+adb reverse tcp:5002 tcp:5002
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.hw_server=http://localhost:5002 \
+  -Pandroid.testInstrumentationRunnerArguments.hw_token=hw_…
+```
+
+Some tests need the id of an activity. Give each id as an argument in the same way. Without its argument, a test is skipped:
+
+| Argument | An activity with |
+|---|---|
+| `hw_segments` | segments that you did more than one time |
+| `hw_photos` | a GPS track, where the test can add a photo |
+| `hw_zwift` | a Zwift world |
+| `hw_together` | a friend who did it with you |
+| `hw_same_route` | other activities on the same route |
 
 If other builds or test runs are in progress on the same computer, start Gradle through `python3 ../scripts/one_at_a_time.py`. The runs then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
 

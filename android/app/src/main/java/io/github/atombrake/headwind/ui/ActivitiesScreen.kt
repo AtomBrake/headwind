@@ -47,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,7 +96,8 @@ fun ActivitiesScreen() {
     val prefs = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 
-    val items = remember { mutableStateListOf<ActivityItem>() }
+    // Replaced whole, never changed in place: a list that gets shorter between two frames stops the app
+    var items by remember { mutableStateOf(emptyList<ActivityItem>()) }
     var selectedActivity by remember { mutableStateOf<ActivityItem?>(null) }
     var total by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<AppError?>(null) }
@@ -125,6 +125,11 @@ fun ActivitiesScreen() {
     var toCheck by remember { mutableIntStateOf(0) }
     var showToCheck by remember { mutableStateOf(false) }
 
+    // Before the screens that open in place of the list, thus Back finds it at the same row
+    val listState = rememberLazyListState()
+    /** The filters that [items] came with: coming back from an activity does not load the first page again. */
+    var loadedFor by remember { mutableStateOf<List<String>?>(null) }
+
     if (showToCheck) {
         ToCheckScreen(kind = null, onBack = { showToCheck = false })
         return
@@ -134,7 +139,7 @@ fun ActivitiesScreen() {
             item = selected,
             onBack = { selectedActivity = null },
             onDeleted = { id ->
-                items.removeAll { it.id == id }
+                items = items.filterNot { it.id == id }
                 total = (total - 1).coerceAtLeast(0)
                 selectedActivity = null
             },
@@ -183,13 +188,14 @@ fun ActivitiesScreen() {
                 // One no longer offered is no filter: set back, so nothing is chosen in a menu that doesn't show it
                 gear = gearChoices.flatMap { it.choices }.keeping(gear)
                 with = withChoices.keeping(with)
-                items.clear()
-                items.addAll(page.items)
+                items = page.items
+                if (loadedFor != null && loadedFor != asked) listState.requestScrollToItem(0)       // another filter's list starts at its top
             } else {
                 val have = items.map { it.id }.toSet()
-                items.addAll(page.items.filter { it.id !in have })
+                items = items + page.items.filter { it.id !in have }
             }
             total = page.total
+            loadedFor = asked
             error = null
         } catch (e: AppError) {
             if (current()) error = e
@@ -199,13 +205,13 @@ fun ActivitiesScreen() {
     }
 
     LaunchedEffect(whose, group, gear, with, query) {
+        if (loadedFor == listOf(whose, group, gear, with, query)) return@LaunchedEffect
         if (friends == null) loadFriends()
         if (query.isNotEmpty()) delay(350)                  // typing: wait for a pause before asking the server
         load(reset = true)
     }
 
     LaunchedEffect(Unit) { toCheck = toCheckCount(session) }        // and again on coming back from the list, or from an activity
-    val listState = rememberLazyListState()
     // The next page once the last row is in sight.
     val nearEnd by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 1 } }
     LaunchedEffect(listState) {
@@ -355,7 +361,7 @@ private fun MenuChoice(label: String, selected: Boolean, icon: ImageVector?, onC
 @Composable
 private fun ActivityRow(item: ActivityItem, units: Units, showWhose: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("activity-row"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

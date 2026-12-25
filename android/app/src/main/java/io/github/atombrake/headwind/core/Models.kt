@@ -32,6 +32,12 @@ data class PingInfo(
     /** GET /api/v1/weight is there (api 5) and Weight isn't switched off. */
     val hasWeightTrend: Boolean get() = (api ?: 0) >= 5 && isOn(Feature.Weight)
 
+    /** GET /api/v1/segments/<id> is there (api 6), for the segment screen; a segment of an older server opens on the web. */
+    val hasSegmentScreen: Boolean get() = (api ?: 0) >= 6 && isOn(Feature.Segments)
+
+    /** GET /api/v1/activities/<id>/matched is there (api 8), for the Same route card. */
+    val hasSameRoute: Boolean get() = (api ?: 0) >= 8
+
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
 
@@ -158,12 +164,37 @@ data class Today(
         val id: Int, val title: String, val icon: String? = null, val pct: Double? = null,
         val status: String? = null, val doneText: String? = null, val toGoText: String? = null,
         val daysLeft: Int? = null, val period: String? = null, val streak: Int? = null,
-    )
+    ) {
+        val reached: Boolean get() = status == "done"
+
+        /** "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left". */
+        val caption: String get() {
+            if (reached) {
+                val row = (streak ?: 0) + 1
+                return if (row > 1) "Reached · $row ${period ?: "period"}s in a row" else "Reached"
+            }
+            return listOfNotNull(toGoText?.let { "$it to go" }, daysLeft?.let { if (it == 1) "last day" else "$it days left" }).joinToString(" · ")
+        }
+    }
     @Serializable data class ChallengeStanding(
         val id: Int, val name: String, val icon: String? = null, val invitation: Boolean? = null,
         val creator: String? = null, val daysLeft: Int? = null, val place: Int? = null, val of: Int? = null,
         val text: String? = null, val leader: String? = null, val leaderText: String? = null, val leaderIsMe: Boolean? = null,
-    )
+    ) {
+        /** "2nd of 3 · 45.2 mi", or "Invitation from Sam"; null when you are not on its board. */
+        val standing: String? get() {
+            if (invitation == true) return creator?.let { "Invitation from $it" } ?: "Invitation"
+            val rank = place?.let { if ((of ?: 0) > 1) "${Units.ordinal(it)} of $of" else Units.ordinal(it) } ?: return null
+            return listOfNotNull(rank, text).joinToString(" · ")
+        }
+
+        /** "You lead", "Sam leads · 60.1 mi", or null when no person has a total yet. */
+        val leaderLine: String? get() = when {
+            invitation == true || leader == null -> null
+            leaderIsMe == true -> "You lead"
+            else -> listOfNotNull("$leader leads", leaderText).joinToString(" · ")
+        }
+    }
 }
 
 @Serializable
@@ -178,10 +209,35 @@ data class WeightHistory(
     val milestones: List<Milestone>? = null,
     val goalWeightKg: Double? = null,
 ) {
-    @Serializable data class WeighIn(val date: String, val kg: Double, val trendKg: Double? = null, val changeKg: Double? = null)
+    @Serializable data class WeighIn(val date: String, val kg: Double, val trendKg: Double? = null, val changeKg: Double? = null,
+        val source: String? = null, val scale: Boolean? = null) {
+        /** Where the weigh-in came from, in the words of the Weight page on the web. */
+        val from: String get() = when (source ?: "manual") {
+            "manual" -> "Entered by hand"
+            "settings" -> "Entered in Settings"
+            "backfill" -> "Backfill"
+            "homeassistant" -> "Scale (Home Assistant)"
+            "garmin" -> if (scale == true) "Scale (Garmin)" else "Entered in Garmin"
+            "apple_health" -> "Apple Health"
+            else -> source.orEmpty()
+        }
+    }
     @Serializable data class TrendDay(val date: String, val kg: Double)
-    @Serializable data class Summary(val changeKg: Double, val periodDays: Int, val weeklyRateKg: Double)
+    @Serializable data class Summary(
+        val changeKg: Double, val periodDays: Int, val weeklyRateKg: Double,
+        val changeSinceDietStartKg: Double? = null, val dietWeeklyRateKg: Double? = null,
+    )
     @Serializable data class Milestone(val kg: Double, val label: String)
+
+    /** The trend on the last day of the period. */
+    val latestTrendKg: Double? get() = trend.lastOrNull()?.kg
+
+    /** How far the trend is above the goal weight ("9.1 lb"); "Reached" when it is at the goal or below. */
+    val toGoal: String? get() {
+        val goal = goalWeightKg ?: return null
+        val now = latestTrendKg ?: return null
+        return if (now > goal) Units.weightChange(now - goal, unit).removePrefix("+") else "Reached"
+    }
 }
 
 @Serializable
@@ -192,7 +248,10 @@ data class Overview(
     val weeklyAll: List<WeekAll> = emptyList(),
     val periods: Map<String, PeriodInfo>? = null,
 ) {
-    @Serializable data class PeriodInfo(val label: String, val short: String, val dates: String)
+    @Serializable data class PeriodInfo(val label: String, val short: String, val dates: String) {
+        /** "Past 7 days · 17–23 Nov", or only "November 2026" when the two are the same. */
+        val caption: String get() = if (label == dates) label else "$label · $dates"
+    }
     @Serializable data class Recovery(
         val date: String? = null, val restingHR: Double? = null, val hrv: Double? = null,
         val sleepHours: Double? = null, val sleepScore: Double? = null, val bodyBattery: Double? = null,
@@ -223,6 +282,7 @@ data class ActivityDetail(
     val label: String? = null,
     val date: String? = null,
     val city: String? = null,
+    val commute: Boolean? = null,
     val distanceM: Double? = null,
     val movingS: Double? = null,
     val elapsedS: Double? = null,
@@ -292,7 +352,7 @@ data class ActivityDetail(
         val approx: Boolean? = null, val lap: Int? = null, val trend: Trend? = null, val rivals: List<Rival>? = null,
     )
     @Serializable data class Trend(val dir: String, val deltaS: Double)
-    @Serializable data class Rival(val name: String, val elapsedS: Double, val pr: Boolean? = null)
+    @Serializable data class Rival(val name: String, val elapsedS: Double, val pr: Boolean? = null, val trend: Trend? = null)
     @Serializable data class ZwiftWorld(val slug: String, val name: String, val bounds: List<List<Double>>, val url: String, val credit: String? = null)
 }
 
@@ -470,5 +530,111 @@ data class Together(
     fun clock(s: Double): String {
         val c = (((clockS + Math.round(s)).toLong() % 86400) + 86400) % 86400
         return "%02d:%02d".format(c / 3600, (c % 3600) / 60)
+    }
+}
+
+/** GET /api/v1/activities/<id>/matched (api 8): the other times on the same route, by moving time; matched is null when there are none. */
+@Serializable
+data class SameRouteReply(val matched: SameRoute? = null)
+
+@Serializable
+data class SameRoute(
+    /** How many times this way, with this one. */
+    val total: Int,
+    /** 1 for the quickest moving time. */
+    val rank: Int,
+    /** The date of the first time ("2026-10-01"). */
+    val first: String,
+    /** The middle moving time of the [recentCount] before this one, and this one against it (below 0 is quicker); null the first time. */
+    val medianS: Double? = null,
+    val deltaS: Double? = null,
+    val recentCount: Int = 0,
+    val best: Best,
+    /** Each time, oldest first, for the chart. */
+    val series: List<Point> = emptyList(),
+    /** The times before this one, newest first; for the first time, the ones since. */
+    val recent: List<Other> = emptyList(),
+) {
+    @Serializable data class Best(val id: String, val date: String, val movingS: Double)
+    @Serializable data class Point(val id: String, val date: String, val movingS: Double, val current: Boolean = false)
+    @Serializable data class Other(
+        val id: String, val name: String? = null, val sport: String? = null, val date: String, val movingS: Double, val wind: String? = null,
+    )
+}
+
+/** GET /api/v1/segments/<id> (api 6): one segment, its line, and the efforts of each athlete, fastest first. */
+@Serializable
+data class SegmentPage(
+    val id: Int,
+    val name: String,
+    val sport: String? = null,
+    val sportLabel: String? = null,
+    /** "speed", "pace" or "swim". */
+    val rate: String? = null,
+    val distanceM: Double? = null,
+    val elevGainM: Double? = null,
+    val gradientPct: Double? = null,
+    val difficulty: String? = null,
+    /** False for one that only a friend sends. */
+    val mine: Boolean? = null,
+    val heldLabel: String? = null,
+    val friends: List<String>? = null,
+    val private: Boolean? = null,
+    val challengeOnly: Boolean? = null,
+    val races: List<String>? = null,
+    /** Headwind now finds its efforts. */
+    val matching: Boolean? = null,
+    val start: List<Double>? = null,
+    val end: List<Double>? = null,
+    val line: List<List<Double>>? = null,
+    val only: String? = null,
+    /** How many "bike" and "ebike" efforts a ride segment has. */
+    val classes: Map<String, Int>? = null,
+    val stats: Stats? = null,
+    val efforts: List<Effort> = emptyList(),
+) {
+    @Serializable data class Stats(val total: Int? = null, val avgS: Double? = null, val avgSpeedMps: Double? = null)
+    @Serializable data class Effort(
+        val id: Int, val activityId: String, val activityName: String? = null, val sport: String? = null, val date: String? = null,
+        val elapsedS: Double, val avgSpeedMps: Double? = null, val pr: Boolean? = null, val approx: Boolean? = null, val lap: Int? = null,
+        val ebike: Boolean? = null, val rider: String? = null, val own: Boolean? = null,
+        /** The time stood still in the effort (api 26), which elapsedS includes: 0 for no stop, null when not known or from an older server. */
+        val pausedS: Double? = null,
+    ) {
+        /** "0:20 paused", below the time; null for no stop. */
+        val paused: String? get() = pausedS?.takeIf { it > 0 }?.let { "${Units.clock(it)} paused" }
+    }
+
+    val isMine: Boolean get() = mine ?: true
+
+    /** Your own efforts, fastest first. */
+    val own: List<Effort> get() = efforts.filter { it.own == true }
+
+    /** The fastest effort of each athlete. */
+    val leaderboard: List<Effort> get() = efforts.distinctBy { it.rider }
+
+    /** Whose it is, and what the web page says above it: private, in a race, or still being matched. */
+    val notes: List<String> get() = buildList {
+        val others = friends.orEmpty()
+        when {
+            challengeOnly == true -> add("Here only for the race ${names(races.orEmpty())}. It is a segment of a friend that came with the race.")
+            !isMine && heldLabel != null -> add("$heldLabel. You see it as they share it. They make changes on their Headwind.")
+            heldLabel != null && others.isNotEmpty() -> add("$heldLabel. ${names(others)} ${if (others.size == 1) "sends" else "send"} you this " +
+                "segment too. Thus it is one segment here, with one leaderboard and one PR for each person.")
+        }
+        if (private == true) add("Private. The Headwinds of your friends do not get it.")
+        if (challengeOnly != true && !races.isNullOrEmpty()) add("In the race ${names(races)}.")
+        if (matching == true) add("Headwind now finds the efforts of this segment on your activities. Pull down to update this page.")
+    }
+
+    val emptyText: String get() = when {
+        matching == true -> "No efforts found yet."
+        only != null -> "No ${if (only == "ebike") "e-bike" else "bike"} efforts on this segment yet."
+        else -> "No efforts yet."
+    }
+
+    companion object {
+        /** "Sam", "Sam and Alex", "Sam, Alex and Jo". */
+        fun names(xs: List<String>): String = if (xs.size <= 1) xs.firstOrNull().orEmpty() else xs.dropLast(1).joinToString(", ") + " and " + xs.last()
     }
 }
