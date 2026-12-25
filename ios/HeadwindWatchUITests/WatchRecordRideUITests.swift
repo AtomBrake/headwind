@@ -48,6 +48,18 @@ final class WatchRecordRideUITests: XCTestCase {
         endRecording(app)
     }
 
+    /// The server's list of sports, as the phone sends it: a family that the Watch's own short list doesn't have, and a sport of it recorded. The
+    /// list comes from the launch arguments, where UserDefaults also looks for what the phone sent (PhoneLink).
+    func testASportFromTheServersList() throws {
+        let json = #"[{"key":"ride","label":"Rides","icon":"🚴","sports":[{"sport":"Ride","label":"Road ride"},{"sport":"GravelRide","label":"Gravel ride"}]},"#
+            + #"{"key":"water","label":"Water sports","icon":"🏄","sports":[{"sport":"Surf","label":"Surf"},{"sport":"Kayak","label":"Kayak"},"#
+            + #"{"sport":"NotKnownYet","label":"Not known yet"}]}]"#
+        let app = launch(arguments: ["-sport-families", "<" + Data(json.utf8).map { String(format: "%02x", $0) }.joined() + ">"])
+        try startRecording(app, sport: "Kayak")
+        XCTAssertFalse(app.buttons["watch-sport-NotKnownYet"].exists)
+        endRecording(app)
+    }
+
     /// Lock on the controls page goes to the figures, as no swipe can once the screen is locked. Look at the picture for the lock itself:
     /// it is the system's, and only holding the crown ends it, so this test ends the app and drops the recording instead.
     func testLockTheScreen() throws {
@@ -173,8 +185,9 @@ final class WatchRecordRideUITests: XCTestCase {
 
     // MARK: - Steps
 
-    private func launch(_ environment: [String: String] = [:]) -> XCUIApplication {
+    private func launch(_ environment: [String: String] = [:], arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += arguments
         app.launchEnvironment = environment
         app.launch()
         // A ride left over from an earlier run would show its recovery prompt first.
@@ -193,27 +206,33 @@ final class WatchRecordRideUITests: XCTestCase {
         let picker = app.buttons["watch-sport-picker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         picker.tap()
-        // The picker is a sheet: let it finish opening, scroll to the sport, and tap until the sheet closes.
-        // The list loads its rows as they scroll into view, so one further down isn't there until scrolled to.
-        let choice = app.buttons[sport].firstMatch
-        _ = choice.waitForExistence(timeout: 3)
+        // The families, with the sports of one under it: open the sport's family unless it is open, then tap the sport.
+        let (family, name) = Self.rows[sport] ?? ("", "")
+        let choice = app.buttons["watch-sport-\(name)"], heading = app.buttons["watch-family-\(family)"]
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'watch-family-'")).firstMatch.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
-        // Down the list first; if it opened scrolled to an earlier choice further down, back up.
-        for i in 0..<18 where !(choice.exists && choice.isHittable) { i < 8 ? app.swipeUp() : app.swipeDown() }
-        XCTAssertTrue(choice.exists, "No \(sport) in the sport picker")
-        for _ in 0..<3 where choice.exists {
-            if choice.isHittable { choice.tap() }
-            Thread.sleep(forTimeInterval: 1.5)
+        if !choice.exists {
+            scroll(app, to: heading)
+            if (heading.value as? String) != "Open" { heading.tap() }
+            _ = choice.waitForExistence(timeout: 3)
         }
-        for label in ["Close", "Cancel", "Dismiss"] where choice.exists && app.buttons[label].exists {
-            app.buttons[label].firstMatch.tap()   // the sport was already chosen, and tapping it again left the sheet open
-            Thread.sleep(forTimeInterval: 1)
-        }
+        scroll(app, to: choice)
+        snapshot(app, "sports-\(family)")
+        choice.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         XCTAssertTrue(picker.label.hasSuffix(sport), "Picked \(picker.label), not \(sport)")
         snapshot(app, "w1-start-\(sport.lowercased())")
         start.tap()
         waitUntilItRuns(app, sport: sport, showing: clock(app))
+    }
+
+    /// Each sport these tests record: its family, and its name on the server.
+    private static let rows = ["Ride": ("ride", "Ride"), "Run": ("run", "Run"), "Strength": ("gym", "Strength"), "Kayak": ("water", "Kayak")]
+
+    /// The list loads its rows as they scroll into view, so one further down isn't there until scrolled to. Down first, then back up.
+    private func scroll(_ app: XCUIApplication, to row: XCUIElement) {
+        for i in 0..<24 where !(row.exists && row.isHittable) { i < 10 ? app.swipeUp() : app.swipeDown() }
+        XCTAssertTrue(row.exists && row.isHittable, "No \(row.identifier) in the sport list")
     }
 
     /// Accept any permission sheets until the recording shows `metrics`.

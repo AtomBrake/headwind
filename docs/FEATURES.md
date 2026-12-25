@@ -1104,7 +1104,8 @@ A token works until you revoke it. The same page shows when each token was last 
   - Rides, on the bike that you select. The app starts with the default for that type of ride.
   - Runs, walks and hikes, in the shoes or other kit that you select. The app starts with the default for the sport.
   - Swims, on the Watch.
-  - Timed sessions (indoor rides, treadmill runs, strength, HIIT, yoga).
+  - Timed sessions (indoor rides, indoor runs, strength, HIIT, yoga).
+  - On the Watch, all the sports of the web, in the same families and with the same names. Tap **Sport**, then a family, then the sport.
 - **Sensors.** The phone reads Bluetooth heart rate straps, power meters, speed and cadence sensors, and smart trainers. The Watch uses the sensors that are paired in its own settings.
 - **After the recording**, it goes through the usual import (best times, segments, weather). During the recording, the phone shares its location with Home Assistant.
 - **A live tracking link** to send when you start. You can stop it from the phone, the Watch or **Settings → Privacy and sharing** (refer to [A live tracking link](#a-live-tracking-link)).

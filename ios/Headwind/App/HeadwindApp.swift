@@ -193,7 +193,8 @@ struct HeadwindApp: App {
     private func syncWatch() {
         // With Live tracking switched off on the server, the Watch hides its switch and starts no link (WatchBridge.updateWatch).
         watch.updateWatch(units: session.info?.units, paired: session.pairing != nil, bikes: session.bikes,
-                          shareLive: liveShare.shareByDefault, liveOn: session.isOn(.live), kit: session.kit, server: session.pairing?.server)
+                          shareLive: liveShare.shareByDefault, liveOn: session.isOn(.live), kit: session.kit, server: session.pairing?.server,
+                          sports: session.info?.sports)
         Task { await watch.provisionWatch(using: session) }
     }
 }

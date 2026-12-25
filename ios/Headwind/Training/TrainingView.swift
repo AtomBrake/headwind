@@ -263,7 +263,7 @@ struct WorkoutPage: View {
 
     @ViewBuilder private func buttons(_ workout: PlannedWorkout) -> some View {
         if workout.isOpen {
-            if let sport = workout.recordAs, sport.phoneCanRecord {
+            if let sport = workout.recordAs?.onPhone {
                 Button {
                     recorder.choose(sport: sport)
                     workouts.choose(workout)

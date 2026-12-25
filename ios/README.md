@@ -97,12 +97,21 @@ The Watch app only records. You can start, pause and end any sport on the wrist,
 | Sport | Records | iPhone | Watch | Goes to |
 |---|---|---|---|---|
 | Ride, E-bike ride | GPS track | ✓ | ✓ | `/activities`, with its bike |
+| Gravel, mountain bike and e-mountain bike rides | GPS track | | ✓ | `/activities`, with its bike |
 | Run, Walk, Hike | GPS track | ✓ | ✓ | `/activities` |
-| Open water swim | GPS track | | ✓ (water lock) | `/activities` as a Swim |
+| Trail run, water sports, snow sports, Golf, skates | GPS track | | ✓ | `/activities` |
+| Open-water swim | GPS track | | ✓ (water lock) | `/activities` as OpenWaterSwim |
 | Indoor ride | Time. Watch: heart rate, calories, and the distance from a paired speed sensor. iPhone: heart rate, power and cadence from its Bluetooth sensors, and the distance from a trainer or wheel sensor | ✓ | ✓ | `/activities` as VirtualRide, with its bike |
-| Treadmill run | Time (Watch: distance from its steps) | ✓ | ✓ | `/activities` as VirtualRun |
-| Pool swim | Time, lengths (you select the pool length on the Watch) | | ✓ (water lock) | `/activities` as a Swim |
+| Indoor run | Time (Watch: distance from its steps) | ✓ | ✓ | `/activities` as VirtualRun |
+| Pool swim | Time, lengths (you select the pool length on the Watch) | | ✓ (water lock) | `/activities` as PoolSwim |
 | Strength, HIIT, Yoga | Time (Watch: heart rate, calories) | ✓ | ✓ | `/activities` |
+| Racket sports, the other gym sessions, Indoor row, Climb, Other | Time, heart rate, calories | | ✓ | `/activities` |
+
+**The list on the Watch is the list of the web.** The server sends its families of sports in `/ping` (`sports`, from `services/sports.TREE`), with the names of the web menus. The phone gives them to the Watch (`WatchLink.sportsKey`), and `HeadwindWatch/WatchSports.swift` shows them.
+
+- The Watch does not show the plain **Swim**, because it must know if you swim in a pool or in open water.
+- An older server sends no list. Then the Watch shows the 12 sports that each server accepts, and a swim uploads as Swim.
+- To add a sport, add it to `services/sports.TREE`, `Shared/Sport.swift` and `HeadwindWatch/WorkoutIntents.swift` (the Action button). `tests/test_watch_sports.py` fails if one of them does not have it.
 
 On the phone, a timed sport is a stopwatch. It does not use GPS, thus GPS does not use the battery. It also records the data of its Bluetooth sensors. The app keeps a session only if it is one minute or longer.
 
@@ -114,7 +123,7 @@ Select the sport before Start, on the phone or the Watch. For a ride, also selec
 The app starts with the item that you last selected for that sport on that device. If there is none, it uses the default of the server for the sport:
 
 - **Bike:** the bike with the sport in its `default_for` (for an e-bike ride or an indoor ride), or else the default bike.
-- **Kit:** the kit with the sport in its `default_for`. The server calculates the shared default of the family, thus a treadmill run gets the shoes of the runs.
+- **Kit:** the kit with the sport in its `default_for`. The server calculates the shared default of the family, thus an indoor run gets the shoes of the runs.
 
 You cannot change them during the recording. Each recording uploads to `/api/v1/activities` with its sport. A ride has its `bike_id`, and all others have their `kit_id`. On foot, the live stats show pace, and the Watch records the applicable Apple Health workout.
 
@@ -183,7 +192,7 @@ Swipe between these pages:
 2. The figures.
 3. For a sport with GPS, a map with the track until now (a `MapPolyline`) and your location (`UserAnnotation`). The distance and the time are above it (the distance and the pace on foot).
 
-A session with only a time (an indoor ride, a treadmill run, a pool swim, strength) has only the first two pages.
+A session with only a time (an indoor ride, an indoor run, a pool swim, strength) has only the first two pages.
 
 **Lock.** The button turns off the touch screen, so that rain, a sleeve or an accidental tap does nothing. The app then shows the figures, or the step of a planned workout. The recording continues. To unlock the screen, hold the Digital Crown. This is the Water Lock of watchOS (`WorkoutManager.lockScreen`), which an app can start but not stop. The two swims start with it on.
 

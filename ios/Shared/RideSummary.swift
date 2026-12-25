@@ -24,6 +24,9 @@ struct RideSummary: Codable, Equatable, Sendable {
     var server: URL?
     /// The planned workout that it was recorded as (PlannedWorkout.id), sent with the upload.
     var workoutId: Int?
+    /// The Watch's: the sport's name in the server's own list (SportFamily), for a server that tells a pool swim from an open-water one. Nil
+    /// goes up as Sport.serverSport.
+    var listedSport: String?
 
     init(start: Date, distance: Double, movingTime: TimeInterval, elapsedTime: TimeInterval, elevationGain: Double,
          averageHeartRate: Int? = nil, sport: Sport = .ride, bikeId: Int? = nil, calories: Double? = nil,
@@ -82,6 +85,7 @@ struct RideSummary: Codable, Equatable, Sendable {
                   kitId: try? c.decodeIfPresent(Int.self, forKey: .kitId),
                   server: try? c.decodeIfPresent(URL.self, forKey: .server))
         workoutId = try? c.decodeIfPresent(Int.self, forKey: .workoutId)
+        listedSport = try? c.decodeIfPresent(String.self, forKey: .listedSport)
     }
 
     // WatchConnectivity metadata must be property-list types, so round-trip through a plain dictionary.
@@ -96,6 +100,7 @@ struct RideSummary: Codable, Equatable, Sendable {
         if let kitId { d["kitId"] = kitId }
         if let server { d["server"] = server.absoluteString }
         if let workoutId { d["workoutId"] = workoutId }
+        if let listedSport { d["listedSport"] = listedSport }
         return d
     }
 
@@ -108,6 +113,7 @@ struct RideSummary: Codable, Equatable, Sendable {
                   averagePower: d["averagePower"] as? Int, averageCadence: d["averageCadence"] as? Int, kitId: d["kitId"] as? Int,
                   server: (d["server"] as? String).flatMap(URL.init(string:)))
         workoutId = d["workoutId"] as? Int
+        listedSport = d["listedSport"] as? String
     }
 
     /// Long enough for the server to keep a timed-only session (services/manual_activity: at least a minute).
@@ -124,6 +130,9 @@ enum WatchLink {
     static let bikesKey = "bikes"
     /// iPhone → Watch application context: the rider's kit (Kit.dictionary), for the Watch's kit picker.
     static let kitKey = "kit"
+    /// iPhone → Watch application context: the server's families of sports ([SportFamily] as JSON), for the Watch's list. Missing from a
+    /// server too old to send them.
+    static let sportsKey = "sports"
     /// iPhone → Watch application context: the server the phone is paired with now (absent while unpaired), which the Watch stamps on each
     /// recording it saves (RideSummary.server).
     static let serverKey = "server"

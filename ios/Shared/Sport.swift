@@ -1,9 +1,9 @@
 import Foundation
 
 /// What a recording is, chosen before Start and locked once recording. The raw value is what's stored on the device (journal, recordings, Watch
-/// metadata); `serverSport` is the server's name for it (services/sports.py: RIDES, ON_FOOT, VirtualRun, Swim, Strength, HIIT, Yoga).
+/// metadata); `serverSport` is the server's name for it (services/sports.TREE, which tests/test_watch_sports.py compares with these).
 ///
-/// Most sports record a GPS track and go up as GPX. The rest (an indoor ride, a treadmill, a pool swim, strength, HIIT, yoga) are timed only: they go
+/// Most sports record a GPS track and go up as GPX. The rest (an indoor ride, a treadmill, a pool swim, the gym, a court) are timed only: they go
 /// to POST /api/v1/activities with their time, distance (where the Watch measures one) and calories.
 enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
     case ride = "Ride"
@@ -18,6 +18,46 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
     case strength = "Strength"
     case hiit = "HIIT"
     case yoga = "Yoga"
+    // The rest of the web's list (services/sports.TREE), which the Watch records and the iPhone doesn't offer yet.
+    case gravelRide = "GravelRide"
+    case mountainBikeRide = "MountainBikeRide"
+    case eMountainBikeRide = "EMountainBikeRide"
+    case trailRun = "TrailRun"
+    case surf = "Surf"
+    case kitesurf = "Kitesurf"
+    case wingfoil = "Wingfoil"
+    case windsurf = "Windsurf"
+    case sail = "Sail"
+    case standUpPaddle = "StandUpPaddle"
+    case kayak = "Kayak"
+    case canoe = "Canoe"
+    case row = "Row"
+    case indoorRow = "VirtualRow"
+    case paddle = "Paddle"
+    case waterSport = "WaterSport"
+    case alpineSki = "AlpineSki"
+    case backcountrySki = "BackcountrySki"
+    case nordicSki = "NordicSki"
+    case snowboard = "Snowboard"
+    case snowshoe = "Snowshoe"
+    case ski = "Ski"
+    case pilates = "Pilates"
+    case elliptical = "Elliptical"
+    case stairStepper = "StairStepper"
+    case workout = "Workout"
+    case tennis = "Tennis"
+    case padel = "Padel"
+    case pickleball = "Pickleball"
+    case squash = "Squash"
+    case badminton = "Badminton"
+    case racquetball = "Racquetball"
+    case tableTennis = "TableTennis"
+    case climb = "Climb"
+    case golf = "Golf"
+    case iceSkate = "IceSkate"
+    case inlineSkate = "InlineSkate"
+    case skate = "Skate"
+    case other = "Other"
 
     var id: Self { self }
 
@@ -29,12 +69,51 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
         case .walk: "Walk"
         case .hike: "Hike"
         case .indoorRide: "Indoor ride"
-        case .treadmill: "Treadmill run"
+        case .treadmill: "Indoor run"
         case .poolSwim: "Pool swim"
-        case .openWaterSwim: "Open water swim"
+        case .openWaterSwim: "Open-water swim"
         case .strength: "Strength"
         case .hiit: "HIIT"
         case .yoga: "Yoga"
+        case .gravelRide: "Gravel ride"
+        case .mountainBikeRide: "Mountain bike ride"
+        case .eMountainBikeRide: "E-mountain bike ride"
+        case .trailRun: "Trail run"
+        case .surf: "Surf"
+        case .kitesurf: "Kitesurf"
+        case .wingfoil: "Wingfoil"
+        case .windsurf: "Windsurf"
+        case .sail: "Sail"
+        case .standUpPaddle: "Stand-up paddle"
+        case .kayak: "Kayak"
+        case .canoe: "Canoe"
+        case .row: "Row"
+        case .indoorRow: "Indoor row"
+        case .paddle: "Paddle"
+        case .waterSport: "Water sport"
+        case .alpineSki: "Alpine ski"
+        case .backcountrySki: "Backcountry ski"
+        case .nordicSki: "Nordic ski"
+        case .snowboard: "Snowboard"
+        case .snowshoe: "Snowshoe"
+        case .ski: "Ski"
+        case .pilates: "Pilates"
+        case .elliptical: "Elliptical"
+        case .stairStepper: "Stair stepper"
+        case .workout: "Workout"
+        case .tennis: "Tennis"
+        case .padel: "Padel"
+        case .pickleball: "Pickleball"
+        case .squash: "Squash"
+        case .badminton: "Badminton"
+        case .racquetball: "Racquetball"
+        case .tableTennis: "Table tennis"
+        case .climb: "Climb"
+        case .golf: "Golf"
+        case .iceSkate: "Ice skate"
+        case .inlineSkate: "Inline skate"
+        case .skate: "Skate"
+        case .other: "Other"
         }
     }
 
@@ -47,11 +126,13 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
         case .walk: "Walk"
         case .hike: "Hike"
         case .indoorRide: "Indoor Ride"
-        case .treadmill: "Treadmill Run"
+        case .treadmill: "Indoor Run"
         case .poolSwim, .openWaterSwim: "Swim"
         case .strength: "Strength Session"
         case .hiit: "HIIT"
         case .yoga: "Yoga"
+        case .other: "Activity"
+        default: title.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")     // "Trail Run", "Stand-up Paddle"
         }
     }
 
@@ -69,10 +150,50 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
         case .strength: "figure.strengthtraining.traditional"
         case .hiit: "figure.highintensity.intervaltraining"
         case .yoga: "figure.yoga"
+        case .gravelRide: "figure.outdoor.cycle"
+        case .mountainBikeRide: "mountain.2.fill"
+        case .eMountainBikeRide: "bolt.circle.fill"
+        case .trailRun: "figure.run"
+        case .surf: "figure.surfing"
+        case .kitesurf: "wind"
+        case .wingfoil: "wind"
+        case .windsurf: "wind"
+        case .sail: "figure.sailing"
+        case .standUpPaddle: "figure.rower"
+        case .kayak: "figure.rower"
+        case .canoe: "figure.rower"
+        case .row: "figure.rower"
+        case .indoorRow: "figure.rower"
+        case .paddle: "figure.rower"
+        case .waterSport: "figure.water.fitness"
+        case .alpineSki: "figure.skiing.downhill"
+        case .backcountrySki: "figure.skiing.crosscountry"
+        case .nordicSki: "figure.skiing.crosscountry"
+        case .snowboard: "figure.snowboarding"
+        case .snowshoe: "snowflake"
+        case .ski: "figure.skiing.downhill"
+        case .pilates: "figure.pilates"
+        case .elliptical: "figure.elliptical"
+        case .stairStepper: "figure.stair.stepper"
+        case .workout: "figure.mixed.cardio"
+        case .tennis: "figure.tennis"
+        case .padel: "figure.tennis"
+        case .pickleball: "figure.pickleball"
+        case .squash: "figure.squash"
+        case .badminton: "figure.badminton"
+        case .racquetball: "figure.racquetball"
+        case .tableTennis: "figure.table.tennis"
+        case .climb: "figure.climbing"
+        case .golf: "figure.golf"
+        case .iceSkate: "figure.skating"
+        case .inlineSkate: "figure.skating"
+        case .skate: "figure.skating"
+        case .other: "figure.mixed.cardio"
         }
     }
 
-    /// The server's sport name (services/sports.py). Both swims are a Swim there.
+    /// The server's sport name (services/sports.py). Both swims go up as a Swim, which every server takes, unless the server lists them
+    /// apart (RideSummary.listedSport).
     var serverSport: String {
         switch self {
         case .openWaterSwim: "Swim"
@@ -81,26 +202,41 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     /// Rides have a bike.
-    var isRide: Bool { self == .ride || self == .ebike || self == .indoorRide }
+    var isRide: Bool { [.ride, .ebike, .indoorRide, .gravelRide, .mountainBikeRide, .eMountainBikeRide].contains(self) }
 
     /// Records a GPS track, written as GPX. The others are timed only.
     var usesGPS: Bool {
         switch self {
-        case .ride, .ebike, .run, .walk, .hike, .openWaterSwim: true
-        case .indoorRide, .treadmill, .poolSwim, .strength, .hiit, .yoga: false
+        case .indoorRide, .treadmill, .poolSwim, .strength, .hiit, .yoga, .pilates, .elliptical, .stairStepper, .workout, .indoorRow,
+             .tennis, .padel, .pickleball, .squash, .badminton, .racquetball, .tableTennis, .climb, .other: false
+        default: true
         }
     }
 
-    /// Has a distance at all. Strength, HIIT and yoga don't; an indoor ride has one only from a sensor, a treadmill and a pool swim from the Watch.
-    var hasDistance: Bool { ![.strength, .hiit, .yoga].contains(self) }
+    /// Has a distance at all. Of the timed-only ones, an indoor ride has one only from a sensor, a treadmill and a pool swim from the Watch.
+    var hasDistance: Bool { usesGPS || [.indoorRide, .treadmill, .poolSwim].contains(self) }
 
     var isSwim: Bool { self == .poolSwim || self == .openWaterSwim }
 
     /// On foot: pace per km or mile.
-    var isOnFoot: Bool { [.run, .walk, .hike, .treadmill].contains(self) }
+    var isOnFoot: Bool { [.run, .trailRun, .walk, .hike, .treadmill].contains(self) }
 
-    /// What the iPhone can record: everything but swims (it stays on the side of the pool). A treadmill or indoor ride is a timer there.
-    var phoneCanRecord: Bool { !isSwim }
+    /// What the iPhone's Record screen offers. No swims: it stays on the side of the pool. A treadmill or indoor ride is a timer there.
+    var phoneCanRecord: Bool {
+        [.ride, .ebike, .run, .walk, .hike, .indoorRide, .treadmill, .strength, .hiit, .yoga].contains(self)
+    }
+
+    /// What the iPhone records it as: itself, else the nearest it offers (a gravel ride is a ride), or nil.
+    var onPhone: Sport? {
+        if phoneCanRecord { return self }
+        switch self {
+        case .eMountainBikeRide: return .ebike
+        case .gravelRide, .mountainBikeRide: return .ride
+        case .trailRun: return .run
+        case .workout: return .strength
+        default: return nil
+        }
+    }
 
     static var phoneSports: [Sport] { allCases.filter(\.phoneCanRecord) }
 
@@ -118,6 +254,7 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
         case .strength: "strength_training"
         case .hiit: "hiit"
         case .yoga: "yoga"
+        default: rawValue          // services/sports.from_type reads the server's own names back
         }
     }
 
@@ -125,6 +262,52 @@ enum Sport: String, Codable, CaseIterable, Identifiable, Sendable {
     init(stored raw: String?) {
         self = raw.flatMap(Sport.init(rawValue:)) ?? .ride
     }
+
+    /// The sport for a name in the server's list. Its plain "Swim" is none: the Watch must know whether it's in a pool or open water.
+    init?(listed name: String) {
+        guard name != "Swim", let sport = name == "PoolSwim" ? Sport.poolSwim : Sport(rawValue: name) else { return nil }
+        self = sport
+    }
+}
+
+/// A family of sports and the sports in it, from /ping (routes/api_v1.py ping, services/sports.TREE): the list every sport menu of the web
+/// shows. The phone passes it on to the Watch, whose list is this one, in its order and words.
+struct SportFamily: Codable, Equatable, Identifiable, Sendable {
+    struct Item: Codable, Equatable, Sendable {
+        /// The server's name ("AlpineSki"), and what a menu under the family calls it ("Alpine ski"; "Road ride" for a Ride).
+        var sport: String
+        var label: String
+        /// Nil for one this version can't record.
+        var recordAs: Sport? { Sport(listed: sport) }
+    }
+
+    var key: String
+    var label: String
+    var icon: String
+    var sports: [Item]
+
+    var id: String { key }
+
+    /// The families with only what can be recorded, those with nothing left out.
+    static func recordable(_ families: [SportFamily]) -> [SportFamily] {
+        families.compactMap { f in
+            var f = f
+            f.sports.removeAll { $0.recordAs == nil }
+            return f.sports.isEmpty ? nil : f
+        }
+    }
+
+    /// Before the phone has sent a list, and with a server too old to have one: only the sports that every server takes.
+    static let builtIn: [SportFamily] = [
+        SportFamily(key: "ride", label: "Rides", icon: "🚴", sports: [Item(sport: "Ride", label: "Road ride"), Item(sport: "EBikeRide", label: "E-bike ride"),
+                                                                      Item(sport: "VirtualRide", label: "Indoor ride")]),
+        SportFamily(key: "run", label: "Runs", icon: "🏃", sports: [Item(sport: "Run", label: "Run"), Item(sport: "VirtualRun", label: "Indoor run")]),
+        SportFamily(key: "walk", label: "Walks and hikes", icon: "🥾", sports: [Item(sport: "Walk", label: "Walk"), Item(sport: "Hike", label: "Hike")]),
+        SportFamily(key: "swim", label: "Swims", icon: "🏊", sports: [Item(sport: "PoolSwim", label: "Pool swim"),
+                                                                      Item(sport: "OpenWaterSwim", label: "Open-water swim")]),
+        SportFamily(key: "gym", label: "Gym sessions", icon: "🏋️", sports: [Item(sport: "Strength", label: "Strength"), Item(sport: "HIIT", label: "HIIT"),
+                                                                             Item(sport: "Yoga", label: "Yoga")]),
+    ]
 }
 
 /// Icons and groups for any sport the server sends (an activity from Garmin, Strava or Apple Health: a paddle, a ski day), the way
@@ -224,7 +407,9 @@ struct Kit: Codable, Equatable, Identifiable, Sendable {
     /// The item to record a sport in: the one last chosen for that sport if it's still in the list, else the server's for the sport, else none.
     static func pick(_ chosen: Int?, from kit: [Kit], for sport: Sport) -> Int? {
         if let chosen, kit.contains(where: { $0.id == chosen }) { return chosen }
-        return kit.first { ($0.defaultFor ?? []).contains(sport.gearKey) }?.id
+        // A server that tells the two swims apart can have a wetsuit for one of them; an older one has only a Swim's.
+        let own = sport == .poolSwim ? "PoolSwim" : sport.rawValue
+        return [own, sport.gearKey].lazy.compactMap { key in kit.first { ($0.defaultFor ?? []).contains(key) }?.id }.first
     }
 
     /// Whether the kit picker shows for a sport: never for a ride (it has a bike), always for one on foot or in the water, and for the rest
