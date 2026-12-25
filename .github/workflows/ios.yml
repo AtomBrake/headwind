@@ -1,0 +1,60 @@
+name: iPhone and Watch apps
+
+on:
+  # as tests.yml: every branch push, and pull requests from forks (the job skips one from a branch of this repository, which the push checked)
+  push:
+    branches: ['**']
+    paths: &paths
+      - 'ios/**'
+      - '!ios/**/*.md'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# macOS runners are few: a newer push to the same branch or pull request supersedes a run still in progress
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # No signing keys here: the device builds are unsigned, and the simulator needs no team.
+  ios:
+    name: Build and unit tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: xcode-27   # macos-latest has only Xcode 26, and HeadwindUITests needs the iOS 27 SDK (AppIntentsTesting) to compile
+    timeout-minutes: 60
+    env:
+      # An Xcode and a simulator that the image has together. When the image drops them, move both:
+      # https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=27.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # Release here, Debug in the tests below, so both configurations compile
+      - name: Build the Watch app
+        run: >
+          xcodebuild build -project ios/Headwind.xcodeproj -scheme HeadwindWatch -configuration Release
+          -destination 'generic/platform=watchOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet
+      # with the Watch app and the widgets in it
+      - name: Build the iPhone app
+        run: >
+          xcodebuild build -project ios/Headwind.xcodeproj -scheme Headwind -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet
+      # HeadwindTests also covers the code in ios/Shared that the Watch app uses. The UI tests need a live server, so they only compile.
+      - name: Unit tests
+        run: >
+          xcodebuild test -project ios/Headwind.xcodeproj -scheme Headwind -only-testing:HeadwindTests
+          -destination "$SIMULATOR" -derivedDataPath build/ios -resultBundlePath build/HeadwindTests.xcresult
+          -parallel-testing-enabled NO
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: HeadwindTests.xcresult
+          path: build/HeadwindTests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

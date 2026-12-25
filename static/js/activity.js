@@ -67,18 +67,7 @@ function openPhoto(a) {
   var d = document.getElementById('photoDialog'), video = document.getElementById('photoDialogVideo');
   if (!d || !video) return;
   d.addEventListener('close', function () { video.pause(); video.removeAttribute('src'); video.load(); });
-  // A phone's HEVC video, in a browser without HEVC: an error, or its sound with no picture
-  function unplayable() {
-    if (!video.getAttribute('src')) return;             // only emptied, as the dialog closed
-    var link = document.createElement('a');
-    link.href = video.getAttribute('src');
-    link.download = '';
-    link.textContent = 'Download the video';
-    link.style.color = 'inherit';
-    document.getElementById('photoDialogCaption').replaceChildren('This browser cannot play this video. ', link);
-  }
-  video.addEventListener('error', unplayable);
-  video.addEventListener('loadedmetadata', function () { if (!video.videoWidth) unplayable(); });
+  sayUnplayable(video, document.getElementById('photoDialogCaption'));
 })();
 // A pin on the map opens the photo as its thumbnail in the grid does
 function showPhoto(pid) {
