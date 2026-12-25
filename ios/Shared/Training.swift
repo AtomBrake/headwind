@@ -1,0 +1,424 @@
+import Foundation
+import Observation
+
+// The planned workouts of the server's Training page (GET /api/v1/training, api 29), and doing one during a recording, on the iPhone and the Watch
+// alike. The server works out the targets for the day and writes the repeats out, thus a recording only goes from one step to the next.
+
+/// One planned workout (services/phone_training.workout).
+struct PlannedWorkout: Codable, Sendable, Identifiable, Equatable, Hashable {
+    /// What to hold during a step. low and high are in unit (W, bpm or m/s); nil for an effort, and for a threshold the server does not know.
+    struct Target: Codable, Sendable, Equatable, Hashable {
+        var metric: String
+        var text: String
+        var low: Double?
+        var high: Double?
+        var unit: String?
+    }
+
+    /// One step in the sequence to do them. It has one of secs, metres and reps.
+    struct Step: Codable, Sendable, Equatable, Hashable {
+        var kind: String
+        var label: String
+        var text: String
+        var secs: Double?
+        var metres: Double?
+        var reps: Int?
+        var target: Target?
+    }
+
+    /// A line of the workout to read: a repeat is one line, and its steps are inside it.
+    struct Line: Codable, Sendable, Equatable, Hashable {
+        var kind: String
+        var label: String
+        var text: String
+        var inside: Bool
+    }
+
+    struct Done: Codable, Sendable, Equatable, Hashable {
+        var id: String
+        var name: String?
+        var secs: Double
+    }
+
+    var id: Int
+    /// yyyy-MM-dd.
+    var day: String
+    var sport: String
+    var sportLabel: String
+    var title: String
+    var why: String?
+    var important: Bool
+    var hard: Bool
+    var secs: Double
+    var metres: Double?
+    var load: Double
+    /// done, partly, missed, skipped, today or planned.
+    var status: String
+    var statusText: String
+    var skipped: Bool
+    var changed: String?
+    var canUndo: Bool
+    var activity: Done?
+    var outline: [Line]
+    var steps: [Step]
+
+    /// What to record it as; nil for a sport that the apps do not record.
+    var recordAs: Sport? { Sport(planned: sport) }
+    /// Still to do: it can be started.
+    var isOpen: Bool { activity == nil && !skipped && !steps.isEmpty }
+}
+
+extension Sport {
+    /// The sport to record for a planned one: the same, or the nearest that the apps have.
+    init?(planned sport: String) {
+        if let same = Sport(rawValue: sport) { self = same; return }
+        switch sport {
+        case "EMountainBikeRide": self = .ebike
+        case "WeightTraining", "Workout", "Crossfit": self = .strength
+        case _ where sport.hasSuffix("Ride"): self = .ride
+        case _ where sport.hasSuffix("Run"): self = .run
+        default: return nil
+        }
+    }
+
+    /// Near enough to a planned sport for its steps: a ride indoors for a ride outdoors, but not a run for a ride.
+    func suits(_ planned: Sport) -> Bool {
+        self == planned || (isRide && planned.isRide) || (isOnFoot && planned.isOnFoot) || (isSwim && planned.isSwim)
+    }
+}
+
+/// A workout during a recording: which step it is, and what is left of it. It counts the recording's active time, thus a pause stops it.
+struct WorkoutRun: Sendable, Equatable {
+    enum Event: Sendable, Equatable {
+        case step(PlannedWorkout.Step)
+        case finished
+    }
+
+    enum Left: Sendable, Equatable {
+        case time(TimeInterval)
+        case distance(Double)
+        /// Repetitions: the athlete says when the step is done.
+        case byHand
+    }
+
+    /// What "+1 min" adds.
+    static let extraTime: TimeInterval = 60
+
+    let workout: PlannedWorkout
+    private(set) var index = 0
+    private(set) var elapsed: TimeInterval = 0
+    private(set) var distance = 0.0
+    /// Where the step started, and the time added to it.
+    private(set) var startedAt: TimeInterval = 0
+    private(set) var startedMetres = 0.0
+    private(set) var extra: TimeInterval = 0
+
+    init(workout: PlannedWorkout) {
+        self.workout = workout
+    }
+
+    var step: PlannedWorkout.Step? { workout.steps.indices.contains(index) ? workout.steps[index] : nil }
+    var next: PlannedWorkout.Step? { workout.steps.indices.contains(index + 1) ? workout.steps[index + 1] : nil }
+    var isFinished: Bool { step == nil }
+    /// Seconds into the step.
+    var into: TimeInterval { max(0, elapsed - startedAt) }
+
+    var left: Left? {
+        guard let step else { return nil }
+        if let secs = step.secs { return .time(max(0, startedAt + secs + extra - elapsed)) }
+        if let metres = step.metres { return .distance(max(0, startedMetres + metres - distance)) }
+        return .byHand
+    }
+
+    /// The recording is at `elapsed` active seconds and `distance` metres. Returns the change, if a step ended. After a time asleep it goes past
+    /// each step that ended in it, from the moment that step ended, and returns only the last change.
+    mutating func update(elapsed: TimeInterval, distance: Double) -> Event? {
+        self.elapsed = elapsed
+        self.distance = distance
+        var event: Event?
+        while let step {
+            if let secs = step.secs {
+                let end = startedAt + secs + extra
+                guard elapsed >= end else { break }
+                event = advance(at: end, metres: distance)
+            } else if let metres = step.metres {
+                guard distance >= startedMetres + metres else { break }
+                event = advance(at: elapsed, metres: startedMetres + metres)
+            } else {
+                break
+            }
+        }
+        return event
+    }
+
+    /// Go to the next step now.
+    mutating func skip() -> Event? {
+        guard !isFinished else { return nil }
+        return advance(at: elapsed, metres: distance)
+    }
+
+    /// More time in this step; only for a step with a time.
+    mutating func extend() {
+        if step?.secs != nil { extra += Self.extraTime }
+    }
+
+    private mutating func advance(at time: TimeInterval, metres: Double) -> Event {
+        index += 1
+        startedAt = time
+        startedMetres = metres
+        extra = 0
+        return step.map(Event.step) ?? .finished
+    }
+
+    /// The changes to come and how long until each, as far as they depend on time only: for the notifications of an app that sleeps.
+    func upcoming(limit: Int = 40) -> [(after: TimeInterval, event: Event)] {
+        var out: [(after: TimeInterval, event: Event)] = []
+        var end = startedAt + extra
+        for i in index..<max(index, workout.steps.count) {
+            guard out.count < limit, let secs = workout.steps[i].secs else { break }
+            end += secs
+            out.append((end - elapsed, i + 1 < workout.steps.count ? .step(workout.steps[i + 1]) : .finished))
+        }
+        return out
+    }
+}
+
+/// Whether the athlete holds the target of a step, and the warning when they do not.
+struct TargetCheck: Sendable, Equatable {
+    enum Side: Sendable, Equatable { case low, inside, high }
+
+    /// Out of the range for this long before a warning, and no second warning before this.
+    static let patience: TimeInterval = 10, again: TimeInterval = 30
+    /// No warning so soon in a step. Heart rate follows the effort slowly.
+    static let settle: TimeInterval = 15, settleHeart: TimeInterval = 60
+
+    private(set) var side: Side?
+    private var outSince: TimeInterval?
+    private var told: TimeInterval?
+
+    /// Where a value is, with the room that the server's page also gives (training_plan._in_range).
+    static func side(of value: Double?, in target: PlannedWorkout.Target?) -> Side? {
+        guard let value, let target, let low = target.low, let high = target.high else { return nil }
+        let room = target.metric == "hr" ? 0.02 : 0.03
+        return value < low * (1 - room) ? .low : value > high * (1 + room) ? .high : .inside
+    }
+
+    /// Where a value is on a gauge from 0 to 1, with the target from a third to two thirds of it.
+    static func position(of value: Double, in target: PlannedWorkout.Target) -> Double? {
+        guard let low = target.low, let high = target.high, high > 0 else { return nil }
+        let width = max(high - low, high * 0.06), middle = (low + high) / 2
+        return min(1, max(0, 0.5 + (value - middle) / (3 * width)))
+    }
+
+    /// `into` seconds in a step with this value. Returns the side to warn about, if a warning is due.
+    mutating func update(value: Double?, target: PlannedWorkout.Target?, into: TimeInterval) -> Side? {
+        side = Self.side(of: value, in: target)
+        guard let side, side != .inside, let target else {
+            outSince = nil
+            return nil
+        }
+        let since = outSince ?? into
+        outSince = since
+        guard into >= (target.metric == "hr" ? Self.settleHeart : Self.settle), into - since >= Self.patience,
+              told.map({ into - $0 >= Self.again }) ?? true else { return nil }
+        told = into
+        return side
+    }
+}
+
+/// The chosen workout, and doing it through a recording. The recorder's figures come in each second (`read`), and the platform gives the
+/// sounds and the haptics (`onEvent`, `onWarning`).
+@MainActor
+@Observable
+final class WorkoutGuide {
+    struct Reading: Sendable, Equatable {
+        var elapsed: TimeInterval
+        var distance: Double
+        var running: Bool
+        var heartRate: Int?
+        var power: Int?
+        /// m/s.
+        var speed: Double?
+
+        /// The figure that a target is about.
+        func value(for metric: String?) -> Double? {
+            switch metric {
+            case "power": power.map(Double.init)
+            case "hr": heartRate.map(Double.init)
+            case "pace": speed
+            default: nil
+            }
+        }
+    }
+
+    private struct Kept: Codable {
+        var workout: PlannedWorkout
+        var chosenAt: Date
+    }
+
+    private(set) var run: WorkoutRun?
+    private(set) var recording: UUID?
+    private(set) var reading: Reading?
+    private(set) var check = TargetCheck()
+    private var kept: Kept?
+
+    @ObservationIgnored var read: (() -> Reading?)?
+    @ObservationIgnored var onEvent: ((WorkoutRun.Event) -> Void)?
+    @ObservationIgnored var onWarning: ((TargetCheck.Side, PlannedWorkout.Target) -> Void)?
+    /// The times of the steps to come changed, or the recording paused or ended (run nil, or not running).
+    @ObservationIgnored var onPlan: ((WorkoutRun?) -> Void)?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let key = "workout-chosen"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        kept = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+    }
+
+    /// The workout for the next recording. It is for the day that it was chosen only: next week's ride is not last week's workout.
+    var chosen: PlannedWorkout? { kept.flatMap { Calendar.current.isDateInToday($0.chosenAt) ? $0.workout : nil } }
+
+    func choose(_ workout: PlannedWorkout?, at now: Date = .now) {
+        kept = workout.map { Kept(workout: $0, chosenAt: now) }
+        defaults.set(kept.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key)
+    }
+
+    /// The workout that a recording of this sport does.
+    func workout(for sport: Sport) -> PlannedWorkout? {
+        chosen.flatMap { w in w.recordAs.map(sport.suits) == true ? w : nil }
+    }
+
+    /// A recording started.
+    func begin(recording id: UUID, sport: Sport) {
+        recording = id
+        check = TargetCheck()
+        reading = nil
+        run = workout(for: sport).map(WorkoutRun.init(workout:))
+        guard run != nil else { return }
+        onPlan?(run)
+        ticker?.cancel()
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.tick()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    func tick() {
+        guard let now = read?() else { return }
+        take(now)
+    }
+
+    func take(_ now: Reading) {
+        guard var r = run else { return }
+        let was = reading?.running ?? true
+        reading = now
+        let event = r.update(elapsed: now.elapsed, distance: now.distance)
+        run = r
+        if now.running != was { onPlan?(now.running ? r : nil) }
+        if let event { changed(event) }
+        guard now.running, let target = r.step?.target else { return }
+        if let side = check.update(value: now.value(for: target.metric), target: target, into: r.into) { onWarning?(side, target) }
+    }
+
+    func skip() {
+        guard var r = run, let event = r.skip() else { return }
+        run = r
+        changed(event)
+        if reading?.running ?? true { onPlan?(r) }
+    }
+
+    func extend() {
+        run?.extend()
+        if reading?.running ?? true { onPlan?(run) }
+    }
+
+    private func changed(_ event: WorkoutRun.Event) {
+        check = TargetCheck()
+        onEvent?(event)
+    }
+
+    /// The recording ended, saved or not: the workout is not chosen for the next one.
+    func end(recording id: UUID) {
+        guard recording == id else { return }
+        ticker?.cancel()
+        ticker = nil
+        let did = run != nil
+        recording = nil
+        run = nil
+        reading = nil
+        onPlan?(nil)
+        if did { choose(nil) }
+    }
+}
+
+/// GET /api/v1/training (services/phone_training.page), as each change to it also replies.
+struct TrainingPage: Codable, Sendable, Equatable {
+    struct Form: Codable, Sendable, Equatable {
+        var fitness: Double
+        var fatigue: Double
+        var form: Double
+        var words: String
+    }
+
+    struct Plan: Codable, Sendable, Equatable {
+        var id: Int
+        var name: String
+        var daysLeft: Int
+        var due: Int
+        var done: Int
+    }
+
+    struct Suggestion: Codable, Sendable, Equatable, Identifiable {
+        var id: Int
+        var title: String
+        var reason: String
+        var text: String
+        /// move or ease.
+        var action: String
+        var to: String?
+    }
+
+    struct Week: Codable, Sendable, Equatable, Identifiable {
+        var start: String
+        var end: String
+        var title: String
+        var plannedLoad: Double
+        var doneLoad: Double?
+        var workouts: [PlannedWorkout]
+        var id: String { start }
+    }
+
+    var pending: Bool
+    var today: String
+    var form: Form?
+    var plan: Plan?
+    var suggestions: [Suggestion]
+    var weeks: [Week]
+
+    var workouts: [PlannedWorkout] { weeks.flatMap(\.workouts) }
+
+    func workout(_ id: Int) -> PlannedWorkout? { workouts.first { $0.id == id } }
+
+    /// The workouts still to do on a day.
+    static func open(_ workouts: [PlannedWorkout], on day: Date = .now) -> [PlannedWorkout] {
+        workouts.filter { $0.day == key(of: day) && $0.isOpen }
+    }
+
+    static func key(of day: Date) -> String { day.formatted(.iso8601.year().month().day().timeSeparator(.omitted).dateSeparator(.dash)) }
+}
+
+extension WorkoutRun {
+    /// What is left of the step: "4:32", "350 m" or "8 repetitions".
+    @MainActor
+    func leftText(_ units: Units) -> String {
+        switch left {
+        case .time(let s): Units.clock(seconds: s.rounded(.up))
+        case .distance(let m): units.nearby(metres: m)
+        case .byHand: step?.text ?? ""
+        case nil: ""
+        }
+    }
+}

@@ -37,6 +37,8 @@ final class PhoneRideRecorder {
     private(set) var bikeId: Int?
     /// The shoes or other kit the recording in progress is in.
     private(set) var kitId: Int?
+    /// The planned workout that the recording in progress is.
+    private(set) var workoutId: Int?
     /// A timed session's sensor samples (empty without sensors).
     private(set) var session = SessionTrack()
     /// The recording's id, given at Start: the client_id its upload sends, and the `recording` of its live posts and link. Nil when idle.
@@ -153,20 +155,21 @@ final class PhoneRideRecorder {
 
     /// Refuses while a recovered ride is waiting: the new ride's journal would replace the one it lives in.
     /// `bike` is the one to ride on (Bike.pick of the picker's choice), ignored on foot; `kit` the shoes or other kit (Kit.pick), ignored on a ride.
-    func start(bike: Int? = nil, kit: Int? = nil) {
+    func start(bike: Int? = nil, kit: Int? = nil, workout: Int? = nil) {
         guard state == .idle, recovered == nil else { return }
         tracker = RideTracker()
         session = SessionTrack()
         sensorDistance = DistanceFollower()
         bikeId = sport.isRide ? bike : nil
         kitId = sport.isRide ? nil : kit
+        workoutId = workout
         let id = UUID()
         recordingID = id
         let now = Date()
         clock.start(at: now)
         lastSample = .distantPast
         lastNote = now
-        journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id)
+        journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id, workoutId: workoutId)
         state = .recording
         gps = QuietSpell()
         leftOut = 0
@@ -255,13 +258,15 @@ final class PhoneRideRecorder {
         guard sport.usesGPS else {
             let elapsed = clock.elapsed()
             guard elapsed >= RideSummary.minimumSession else { throw .sessionTooShort }
-            let kept = try keep(nil, .session(start: start, elapsed: elapsed, sport: sport, track: session, bikeId: bikeId,
-                                                 kitId: kitId), id)
+            var summary = RideSummary.session(start: start, elapsed: elapsed, sport: sport, track: session, bikeId: bikeId, kitId: kitId)
+            summary.workoutId = workoutId
+            let kept = try keep(nil, summary, id)
             endRecording()
             return kept
         }
         guard tracker.pointCount >= 2 else { throw .rideTooShort }
-        let summary = RideSummary(start: start, tracker: tracker, elapsed: clock.elapsed(), sport: sport, bikeId: bikeId, kitId: kitId)
+        var summary = RideSummary(start: start, tracker: tracker, elapsed: clock.elapsed(), sport: sport, bikeId: bikeId, kitId: kitId)
+        summary.workoutId = workoutId
         let kept = try keep(GPXWriter.gpx(segments: tracker.segments, summary: summary), summary, id)
         endRecording()
         return kept
@@ -341,6 +346,14 @@ final class PhoneRideRecorder {
 
     /// How long between live posts now: more often while a link is shared.
     var liveInterval: TimeInterval { LiveCadence.phone(sharing: sharingEvery != nil, sendEvery: sharingEvery) }
+
+    /// What a workout needs each second (WorkoutGuide); nil when idle.
+    var workoutReading: WorkoutGuide.Reading? {
+        guard state != .idle else { return nil }
+        let r = liveSensors()
+        return .init(elapsed: clock.elapsed(), distance: sport.usesGPS ? tracker.distance : session.distance, running: state == .recording,
+                     heartRate: r?.heartRate, power: r?.power, speed: sport.usesGPS ? tracker.currentSpeed : r?.speed)
+    }
 
     private static var battery: Int? {
         UIDevice.current.isBatteryMonitoringEnabled = true

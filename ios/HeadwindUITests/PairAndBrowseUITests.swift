@@ -21,7 +21,7 @@ final class PairAndBrowseUITests: XCTestCase {
         app.swipeUp()
         snapshot(app, "3-today-scrolled")
 
-        app.tabBars.buttons["Overview"].tap()
+        openOverview(app)
         // A card per sport group ("Rides", "On foot") once the server has activities, or "Riding" on an empty one: both show a distance.
         XCTAssertTrue(app.staticTexts["Distance"].firstMatch.waitForExistence(timeout: 10), "Overview didn't load")
         snapshot(app, "4-overview")

@@ -48,6 +48,58 @@ final class WatchRecordRideUITests: XCTestCase {
         endRecording(app)
     }
 
+    /// A planned workout: chosen on the start screen, its steps change at their time, by hand and with a minute added. The workout comes from
+    /// the launch arguments, where UserDefaults also looks for what the phone sent (WatchWorkouts).
+    func testAPlannedWorkoutOnTheWatch() throws {
+        let day = Date.now.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        func step(_ kind: String, _ label: String, _ secs: Int, target: String = "") -> String {
+            #"{"kind":"\#(kind)","label":"\#(label)","text":"\#(secs) s","secs":\#(secs)\#(target)}"#
+        }
+        let hold = #","target":{"metric":"hr","text":"140–150 bpm","low":140,"high":150,"unit":"bpm"}"#
+        let steps = [step("warmup", "Warm-up", 45), step("work", "Work", 60, target: hold), step("cooldown", "Cool-down", 60)].joined(separator: ",")
+        let json = #"[{"id":9001,"day":"\#(day)","sport":"VirtualRide","sportLabel":"Indoor ride","title":"Short test","important":false,"hard":false,"#
+            + #""secs":165,"load":3,"status":"today","statusText":"Today","skipped":false,"canUndo":false,"outline":[],"steps":[\#(steps)]}]"#
+        let app = XCUIApplication()
+        app.launchArguments += ["-planned-workouts", "<" + Data(json.utf8).map { String(format: "%02x", $0) }.joined() + ">"]
+        app.launch()
+
+        let picker = app.buttons["watch-workout-picker"]
+        for _ in 0..<6 where !(picker.exists && picker.isHittable) { app.swipeUp() }
+        XCTAssertTrue(picker.exists, "No planned workout on the start screen")
+        picker.tap()
+        let row = app.buttons["watch-workout-9001"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "The workout is not in the list")
+        snapshot(app, "workout-list")
+        row.tap()
+        let start = app.buttons["watch-start-ride"]
+        for _ in 0..<6 where !(start.exists && start.isHittable) { app.swipeDown() }
+        start.tap()
+        let step = app.staticTexts["watch-step"]
+        waitUntilItRuns(app, sport: "Indoor ride", showing: step)
+        XCTAssertEqual(step.label, "Warm-up")
+        snapshot(app, "workout-first-step")
+        let second = app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Work'")).firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 70), "The second step did not start by itself")
+        snapshot(app, "workout-second-step")
+        press("watch-step-extend", in: app)
+        app.swipeDown()
+        let left = app.staticTexts["watch-step-left"]
+        XCTAssertTrue(left.label.hasPrefix("1:"), "One minute was not added: \(left.label)")
+        press("watch-step-skip", in: app)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier == 'watch-step' AND label == 'Cool-down'")).firstMatch.waitForExistence(timeout: 5))
+        press("watch-step-skip", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["watch-workout-done"].firstMatch.waitForExistence(timeout: 5), "The workout did not end")
+        snapshot(app, "workout-done")
+        app.swipeRight()
+        endRecording(app)
+    }
+
+    private func press(_ id: String, in app: XCUIApplication) {
+        let button = app.buttons[id]
+        for _ in 0..<4 where !(button.exists && button.isHittable) { app.swipeUp() }
+        button.tap()
+    }
+
     /// The start screen's Send log to iPhone hands the log to the system's queue, and says so.
     func testSendTheLogToTheIPhone() throws {
         let app = launch()
@@ -144,11 +196,14 @@ final class WatchRecordRideUITests: XCTestCase {
         XCTAssertTrue(picker.label.hasSuffix(sport), "Picked \(picker.label), not \(sport)")
         snapshot(app, "w1-start-\(sport.lowercased())")
         start.tap()
+        waitUntilItRuns(app, sport: sport, showing: clock(app))
+    }
 
+    /// Accept any permission sheets until the recording shows `metrics`.
+    private func waitUntilItRuns(_ app: XCUIApplication, sport: String, showing metrics: XCUIElement) {
         // First run: Health and location permission sheets. Accept whatever appears until the ride is running.
         let deadline = Date().addingTimeInterval(180)   // the Health sheet has several pages
         let carousel = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
-        let metrics = clock(app)
         // Start is disabled while a ride is starting, then goes. One query for both: reading isEnabled fails the test if it goes in between.
         let ready = app.buttons.matching(NSPredicate(format: "identifier == 'watch-start-ride' AND enabled == true")).firstMatch
         var round = 0

@@ -47,7 +47,7 @@ def workout(w, th):
     """One row of training_plan.workouts. outline is its steps to read, with a repeat as one line. steps is each step in the sequence to do
     them, for the recording: {kind, label, text, secs, metres, reps, target}, where one of secs, metres and reps is not None. target is None,
     or {metric ('power', 'hr', 'pace' or 'effort'), text, low, high, unit}: low and high in unit (W, bpm or m/s) on the day of the workout,
-    or None for an effort and for a threshold that Headwind does not know."""
+    or all three None for an effort and for a threshold that Headwind does not know. It has the two limits or none."""
     a = w['activity']
     return {'id': w['id'], 'day': w['day'], 'sport': w['sport'], 'sport_label': w['sport_label'], 'title': w['title'], 'why': w['why'],
             'important': bool(w['important']), 'hard': w['hard'], 'secs': w['secs'], 'metres': w['metres'], 'load': w['load'],

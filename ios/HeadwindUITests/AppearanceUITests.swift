@@ -16,7 +16,7 @@ final class AppearanceUITests: XCTestCase {
             XCTAssertEqual(isLight(app), style == "Light", "The app did not change to \(style)")
             snapshot(app, "\(style)-settings")
             for tab in ["Today", "Record", "Activities", "Overview"] {
-                app.tabBars.buttons[tab].tap()
+                if tab == "Overview" { openOverview(app) } else { app.tabBars.buttons[tab].tap() }
                 sleep(2)
                 snapshot(app, "\(style)-\(tab)")
                 if tab == "Today" || tab == "Overview" {

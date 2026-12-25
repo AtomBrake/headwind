@@ -113,6 +113,8 @@ struct StartView: View {
                     .accessibilityIdentifier("watch-kit-picker")
                 }
 
+                WatchWorkoutLink()
+
                 if workout.sport.usesGPS {
                     NavigationLink {
                         WatchRoutePicker()
@@ -171,12 +173,14 @@ struct RecordingView: View {
         TabView(selection: $page) {
             ControlsPage().tag(0)
             MetricsPage().tag(1)
+            if workout.workouts.run != nil { WorkoutStepPage().tag(3) }
             // The sport is fixed once recording, so the page count doesn't change mid-recording.
             if workout.sport.usesGPS {
                 MapPage(showing: page == 2).tag(2)
             }
         }
         .tabViewStyle(.page)
+        .onAppear { if workout.workouts.run != nil { page = 3 } }
     }
 }
 

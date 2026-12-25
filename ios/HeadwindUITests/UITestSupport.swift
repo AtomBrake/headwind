@@ -41,6 +41,18 @@ extension XCTestCase {
         return app
     }
 
+    /// The Overview: its own tab, or the switch at the top of the Training tab on a server with Training.
+    func openOverview(_ app: XCUIApplication) {
+        if app.tabBars.buttons["Training"].exists {
+            app.tabBars.buttons["Training"].tap()
+            let overview = app.segmentedControls["training-switch"].buttons["Overview"]
+            XCTAssertTrue(overview.waitForExistence(timeout: 5), "The Training tab has no switch to the Overview")
+            overview.tap()
+        } else {
+            app.tabBars.buttons["Overview"].tap()
+        }
+    }
+
     /// Swipes up until the element exists: a List only makes the rows on screen, so one further down isn't there to find.
     @discardableResult
     func scrollTo(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 6) -> XCUIElement {

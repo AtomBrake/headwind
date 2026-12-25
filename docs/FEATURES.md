@@ -1107,6 +1107,7 @@ A route that you select on the phone goes to the Watch with its sport. The phone
 - **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
 - **Widgets** for the Home Screen and Lock Screen of the iPhone show the calories and water of today, and the totals of the week by sport. Without a connection, they keep the last figures and show their time.
+- **Training.** The Training tab has your form, the suggestions and the planned workouts of two weeks. Start a workout there or on the Watch. During the recording, the app shows each step, its target and what is left. It tells you when the step changes, and when you are out of the target. Headwind then knows which workout the activity was.
 - **Complications** for the face of the Apple Watch open the app to record, and show the calories that are left today and your time this week. They work without the phone.
 - **Light or dark.** The iPhone app follows the phone, or you select **Light** or **Dark** in its Settings.
 

@@ -20,7 +20,7 @@ final class ServerSwitchUITests: XCTestCase {
             throw XCTSkip("Set TEST_RUNNER_HW_SERVER2 and TEST_RUNNER_HW_TOKEN2: the server to switch to.")
         }
         let app = launchPaired(server: server, token: token)
-        app.tabBars.buttons["Overview"].tap()
+        openOverview(app)
         XCTAssertTrue(app.navigationBars["Overview"].waitForExistence(timeout: 5))
         sleep(2)
         let overview = texts(app)
@@ -46,7 +46,7 @@ final class ServerSwitchUITests: XCTestCase {
             app.buttons["Me"].tap()
         }
         // And with Overview open: a tab opened after the switch loads again anyway
-        app.tabBars.buttons["Overview"].tap()
+        openOverview(app)
         sleep(2)
         let second = texts(app)
         XCTAssertNotEqual(second, overview, "Overview still shows the first server's")
