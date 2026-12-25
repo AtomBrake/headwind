@@ -87,7 +87,7 @@
   - The pictures stay on your Headwind. The Headwind of your friend gets each one when they look at it. If you delete a photo, clear **Photos** or stop sharing the activity, they cannot open it from that moment. While your Headwind is off, the tile shows **Not available now**.
   - The two of you need this version. A friend with an older one syncs as before, without photos.
 - **Scan the QR code of a friend in the browser.** **Friends → Add a Friend** has **Scan QR code**, which opens the camera and connects when it sees the code. Before, you could only paste the code on the web.
-  - It works in all current browsers, also Safari and Firefox. The picture of the camera stays in the browser.
+  - For a browser that cannot read QR codes itself, such as Safari or Firefox, Headwind has its own reader. The picture of the camera stays in the browser.
   - A browser permits the camera only on an https address. On a different address, or without a camera, Headwind tells you to paste the code.
 - **Friend codes in the Android app.** **Settings → Share with a friend** makes a code for a friend, as a QR code and as text to copy or send. You select what it shares and for which dates. **Out now** and **Photos** are off until you select them.
   - The app shows when the code runs out. After that, the QR code goes away, and **New code** makes a new one that shares the same.
