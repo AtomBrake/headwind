@@ -177,20 +177,50 @@ def total(db, rider_id, metric, sport, first, last):
 
 # ── Goals ──
 
-def add_goal(db, rider_id, metric, period, sport, target_text):
-    """sport: the keys it counts (a list), a group ('ride') or None / 'all' for every sport. Returns an error text, or None once it's saved.
-    Commits."""
+def _read(metric, period, sport, target_text, row=None):
+    """What the goal form gave, as Goal's columns: (metric, period, sport, sports, target), or an error text. row: the goal being changed, whose
+    target stays exactly as it was when the form gives it back as it showed it (rounded, in the units of whoever saves it)."""
     from services import favourites
     err = check(metric, sport, period)
     if err:
         return err
     try:
         target = to_stored(metric, target_text)
+        if row is not None and row['metric'] == metric and float(str(target_text).replace(',', '')) == to_typed(metric, row['target']):
+            target = row['target']
     except (TypeError, ValueError):
         return f'Enter the target as a number of {unit_label(metric)}.'
     keys = keys_of(sport)
+    return metric, period, _old_group(keys), favourites.dump_set(keys), target
+
+
+def add_goal(db, rider_id, metric, period, sport, target_text):
+    """sport: the keys it counts (a list), a group ('ride') or None / 'all' for every sport. Returns an error text, or None once it's saved.
+    Commits."""
+    f = _read(metric, period, sport, target_text)
+    if isinstance(f, str):
+        return f
     db.execute('INSERT INTO Goal (riderId, metric, period, sport, sports, target) VALUES (?,?,?,?,?,?)',
-               [rider_id, metric, period, _old_group(keys), favourites.dump_set(keys), target])
+               [rider_id, *f])
+    db.commit()
+    return None
+
+
+def get_goal(db, rider_id, goal_id):
+    """The rider's Goal row, or None."""
+    return db.execute('SELECT * FROM Goal WHERE id=? AND riderId=?', [goal_id, rider_id]).fetchone()
+
+
+def edit_goal(db, rider_id, goal_id, metric, period, sport, target_text):
+    """Change a goal: add_goal's fields. The id stays, so its Home Assistant entity does too, and its history is measured against the goal as it
+    is now. Returns an error text, or None once it's saved. Commits."""
+    row = get_goal(db, rider_id, goal_id)
+    if row is None:
+        return 'That goal is no longer here.'
+    f = _read(metric, period, sport, target_text, row)
+    if isinstance(f, str):
+        return f
+    db.execute('UPDATE Goal SET metric=?, period=?, sport=?, sports=?, target=? WHERE id=? AND riderId=?', [*f, goal_id, rider_id])
     db.commit()
     return None
 

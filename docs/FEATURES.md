@@ -554,6 +554,7 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 A goal is for distance, climbing, time or number of activities, for each week, month or year. Goals show on the Goals page and on the dashboard.
 
 - **Sports.** Each goal counts the sports that you select: all sports, families such as Rides, Runs or Swims, or single sports such as Trail run. You can select as many as you want. A distance goal needs sports with distances that Headwind can add (rides, or runs and walks).
+- **Edit.** To change what a goal counts, its period, its target or its sports, click **Edit** on the Goals page. Headwind then compares the earlier periods with the new target.
 - **Home Assistant.** The weekly activity sensor of Home Assistant also counts your weekly goal for the number of activities.
 - **Pace.** With calendar weeks and months, Headwind compares a goal with an even pace. With the past 7 and 28 days, a goal shows what you did in those days (refer to **This week and this month** below).
 - **Notification.** When you reach a goal, you get a notification one time for each week, month or year. With the past 7 or 28 days, you get it when the goal changes from not reached to reached.

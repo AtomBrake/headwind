@@ -91,6 +91,17 @@ def test_a_deleted_goal_leaves_no_note(pair):
     assert on(tom, lambda d: goal_news.notes(d, 'goal')) == {}
 
 
+def test_a_goal_made_easier_is_no_news_until_it_is_reached_again(client, monkeypatch):
+    """An edit that puts the target under what's done already is noted, as a new goal is, and not sent."""
+    sent = []
+    monkeypatch.setattr(notify, 'send_notification', lambda title, body, url=None: sent.append(title))
+    client.post('/goals/add', data={'metric': 'distance', 'period': 'year', 'target': '100', 'sports': ['group:ride']})
+    client.post('/goals/1/edit', data={'metric': 'distance', 'period': 'year', 'target': '10', 'sports': ['group:ride']})        # 12 km done
+    with client.application.app_context():
+        d = database.get_db()
+        assert goal_news.notes(d, 'goal')['1']['hit'] and goal_news.check_goals(d) == [] and sent == []
+
+
 def test_a_goal_switched_off_is_noted_but_not_sent(pair, monkeypatch):
     from services import features
     tom, _ = pair
