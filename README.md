@@ -99,7 +99,7 @@ The two projects no longer share code, and each has its own maintenance. Report 
 
 ## Beta status — read this first
 
-Headwind is a real application, and its maintainer uses it each day. The first public release (0.1.0-beta) had a security and reliability review. The review included restore safety, login security, injection faults, Garmin sync reliability and resource limits. The [CHANGELOG](CHANGELOG.md) lists each release since then, and the database migrations that it does at the first start. But Headwind is still a beta:
+Headwind is a real application, and its maintainer uses it each day. Since the first public release, the project has had more security and code reviews, and releases have corrected the faults that they found. [Security notes](docs/PRIVACY-AND-SECURITY.md#security-notes) describes how Headwind protects your data now. Each push also examines the Python libraries for known vulnerabilities. The [CHANGELOG](CHANGELOG.md) lists the changes in each release, and the database migrations that Headwind does at the first start. But Headwind is still a beta:
 
 - **You can find faults.** If you find one, [open an issue](../../issues).
 - **There is one login, for one person.** The instance holds the activities of one person. It is not a multi-user system. A second person needs a second container, with a different port and data folder. See [A Headwind for a second person](docs/INSTALL.md#a-headwind-for-a-second-person). You can then link the two as friends. Do not give your login to a person if you do not trust that person with your data.
