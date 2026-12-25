@@ -4,7 +4,7 @@ import json
 import re
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_from_directory, session, url_for
 from database import query_db, get_db
-from services import features, segment_race, sports, trail, whose
+from services import features, intervals, segment_race, sports, trail, whose
 from routes.riders import _compute_badges
 from services.ai import PERSONALITIES
 from services import streams as _streams
@@ -395,7 +395,13 @@ def detail(rid):
     else:
         photo_pins = _photo_pins(_photos.for_activity(get_db(), activity['id']))
     can_crop = not friend and _can_crop(activity, streams)
-    return render_template('activity.html', can_crop=can_crop, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_pins, photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
+    load = planned = None
+    if features.on('training') and not friend:
+        from services import training_load, training_plan
+        load = training_load.for_activity(get_db(), activity)
+        planned = training_plan.for_activity(get_db(), activity, streams)
+    efforts_by, efforts = (None, []) if friend or intervals.by_hand(detail['laps']) else intervals.find(streams, activity['sportType'])   # laps say it better
+    return render_template('activity.html', can_crop=can_crop, load=load, planned=planned, efforts=efforts, efforts_by=efforts_by, has_time=bool((streams.get('time') or {}).get('data')), original=None if friend else _original_menu(activity), friend=friend, kit_items=kit_items, detail=detail, view=view, avg_mps=avg_mps, has_climbing=sports.has_climbing(activity['sportType']), source_links=source_links, photos=photo_pins, photo_caption_max=_photos.MAX_CAPTION, phone_sensors=phone_sensors, activity=activity, coords=coords, zwift_world=zwift_world, dups=dups, dups_hidden=dups_hidden, dups_hide_pref=dups_hide_pref, gear_bikes=gear_bikes, gear_error=request.args.get('error'), sports=list(sports.SPORTS), sport_tree=sports.tree(),
                            file_climb=file_climb, file_moving=file_moving, garmin_change=garmin_changes.for_ride(get_db(), activity['id']),
                            charts=charts, chart_axes=chart_axes, chart_pauses=chart_pauses, has_history=has_history, coach_noun=coach.noun, coach_nouns=coach.kind_nouns, ai_pending=_auto_analyse.is_pending(activity['id']),
                            seg_efforts=seg_efforts, alt_raw=alt_raw, coords_from_stream=coords_from_stream, dist_raw=dist_raw, time_raw=time_raw,

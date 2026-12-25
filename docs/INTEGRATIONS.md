@@ -9,7 +9,7 @@
 **What syncs.** Two types of data sync:
 
 - **Activities.** Headwind downloads them as FIT files, and uses the Garmin activity id and the start time to prevent duplicates.
-- **Daily health**: resting HR, HRV, sleep and its stages, body battery, steps and weigh-ins.
+- **Daily health**: resting HR, HRV, sleep and its stages, body battery, steps and weigh-ins. If your watch measures them, also the breathing rate, blood oxygen and skin temperature of the night.
 
 **Activity types.** All activity types come in:
 

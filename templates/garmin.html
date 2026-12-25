@@ -59,6 +59,26 @@
 </div>
 {% endif %}
 
+{% if latest %}
+<div class="card" id="readinessCard" style="margin-bottom:1rem;">
+  <div class="card-title">Readiness</div>
+  <p style="margin:0;"><strong style="font-size:1.75rem;">{{ latest.readiness }}</strong> of 100 · {{ latest_words }} <span class="hint">{{ latest.date | fmt_date }}</span></p>
+  {% if latest.readiness_reasons %}<ul style="margin:0.4rem 0 0; padding-left:1.2rem;">{% for r in latest.readiness_reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  <div style="height:180px; position:relative; margin-top:0.75rem;"><canvas id="readinessChart"></canvas></div>
+  <p class="hint" style="margin:0.6rem 0 0;">Headwind calculates this figure itself. It compares your night with your own last 30 days: heart rate variability, resting heart rate and sleep. A usual day is 70. It is not a medical measurement.</p>
+</div>
+{% endif %}
+
+{% if vitals %}
+<div class="card" id="vitalsCard" style="margin-bottom:1rem;">
+  <div class="card-title">Vitals in the night</div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:1rem;">
+    {% for v in vitals %}<div><strong>{{ v.label }}</strong>{% if v.unit %} <span class="hint">{{ v.unit }}</span>{% endif %}<div style="height:150px; position:relative;"><canvas id="vital-{{ v.key }}"></canvas></div></div>{% endfor %}
+  </div>
+  <p class="hint" style="margin:0.6rem 0 0;">The band is your usual range from the 30 days before. A red point is out of this range. One unusual night has many possible causes. These figures are not a diagnosis.</p>
+</div>
+{% endif %}
+
 {% set has_battery = battery | select | list %}
 {% set has_stress = stress | select | list %}
 <div style="display:flex; justify-content:space-between; margin-bottom:0.4rem; font-size:0.75rem; color:var(--text-muted);">
@@ -115,7 +135,7 @@
 
 {# A column with nothing in it for the whole range is left out, as the charts are: Apple Health has no sleep score, Body Battery or stress #}
 {% set has = {} %}
-{% for k in ['restingHR', 'hrv', 'sleepHours', 'sleepDeep', 'sleepEfficiency', 'sleepScore', 'bodyBattery', 'steps', 'stressScore'] %}{% set _ = has.update({k: table_rows | selectattr(k) | first is defined}) %}{% endfor %}
+{% for k in ['readiness', 'restingHR', 'hrv', 'sleepHours', 'sleepDeep', 'sleepEfficiency', 'sleepScore', 'bodyBattery', 'steps', 'stressScore'] %}{% set _ = has.update({k: table_rows | selectattr(k) | first is defined}) %}{% endfor %}
 <div class="card">
   <div class="card-title">Daily Log</div>
   <div style="overflow-x:auto;">
@@ -123,6 +143,7 @@
       <thead>
         <tr>
           <th>Date</th>
+          {% if has.readiness %}<th class="num">Readiness</th>{% endif %}
           {% if has.restingHR %}<th class="num">Resting HR</th>{% endif %}
           {% if has.hrv %}<th class="num">HRV</th>{% endif %}
           {% if has.sleepHours %}<th class="num">Sleep</th>{% endif %}
@@ -138,6 +159,7 @@
         {% for r in table_rows %}
         <tr>
           <td style="color:var(--text);">{{ r.date | fmt_date }}</td>
+          {% if has.readiness %}<td class="num" style="color:var(--text);" title="{{ r.readiness_reasons | join('. ') }}">{{ r.readiness if r.readiness is not none else '—' }}</td>{% endif %}
           {% if has.restingHR %}
           <td class="num" style="color:var(--text);">
             {% if r.restingHR %}
@@ -212,6 +234,8 @@
   'labels': labels,
   'rhr': rhr,
   'battery': battery,
+  'readiness': readiness,
+  'vitals': vitals,
   'sleep': sleep,
   'stages': stages,
   'steps': steps,

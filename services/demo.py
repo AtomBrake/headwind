@@ -58,6 +58,8 @@ ALLOWED_WRITES = {
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
     'goals.add_goal', 'goals.delete_goal',
     'news.dismiss',
+    # training: workouts made by hand, suggestions and thresholds (the AI's plans stay off)
+    'training.new_workout', 'training.edit_workout', 'training.change_workout', 'training.suggestion', 'training.save_threshold', 'training.delete_threshold',
 }
 # refused even for GET: third-party proxies, whole-database download, public peer/token endpoints, bulk or outbound work
 DENIED_ENDPOINTS = {
@@ -113,6 +115,7 @@ SAFE_READS = {
     'segments.detail', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index', 'settings.page',
+    'training.index', 'training.fitness', 'training.workout', 'training.new_workout', 'training.edit_workout', 'training.build', 'training.plan',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
 _STATIC = ('static', 'avatar_files', 'root_icon')

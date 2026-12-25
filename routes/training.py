@@ -1,0 +1,341 @@
+"""The Training pages: the calendar of planned workouts, one workout, the plan builder (services/training_plan.py), and fitness, zones and power
+curve (services/training_load.py). Always the request's own athlete: nobody plans for a friend."""
+import calendar
+import json
+from datetime import date, datetime, timedelta, timezone
+
+from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
+
+from database import get_db
+from services import jobs, periods, sports, training_load, training_plan, tz, units, whose
+from services import streams as activity_streams
+
+bp = Blueprint('training', __name__, url_prefix='/training')
+
+BUSY = 'The AI writes a different plan now. Try again in some minutes.'
+SPANS = (90, 180, 365, 0)            # days of the fitness chart; 0 is everything
+
+
+def _me():
+    rid = whose.rider_id()
+    if rid is None:
+        abort(404)
+    return rid
+
+
+def _figures(db, rid):
+    """(rows, Thresholds, days of form) or (None, None, []) while a job makes the training figures."""
+    if not training_load.ready(db, rid):
+        return None, None, []
+    rows, th = training_load.rated(db, rid)
+    return rows, th, training_load.form_series(rows)
+
+
+def _writing(db, rid):
+    """(job id, None) while the AI writes a plan for this athlete, (None, error) after a try that failed and nothing since, else (None, None)."""
+    row = db.execute('SELECT id FROM Job WHERE kind=? ORDER BY id DESC LIMIT 1', [training_plan.JOB]).fetchone()
+    job = jobs.get(db, row['id']) if row else None
+    if not job or job['args'].get('riderId') != rid:
+        return None, None
+    if job['state'] in ('queued', 'running'):
+        return job['id'], None
+    if (job['finishedAt'] or '') < (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec='seconds'):
+        return None, None                                   # yesterday's failure is no news
+    return None, (job['progress'] or {}).get('error') or (job['error'] and 'Headwind could not make the plan. The log has the cause.')
+
+
+def _back(error=None, **args):
+    return redirect(url_for('training.index', error=error, **args))
+
+
+def _month(text):
+    try:
+        return date.fromisoformat(f'{text}-01')
+    except ValueError:
+        return tz.today().replace(day=1)
+
+
+# ── The calendar ────────────────────────────────────────────────────────────
+
+@bp.route('')
+def index():
+    db, rid, today = get_db(), _me(), tz.today()
+    first = _month(request.args.get('month', ''))
+    week_start = periods.for_request().week_start
+    weeks = calendar.Calendar(week_start).monthdatescalendar(first.year, first.month)
+    since, until = weeks[0][0].isoformat(), weeks[-1][-1].isoformat()
+    rows, th, days = _figures(db, rid)
+    planned = training_plan.workouts(db, rid, since, until, th)
+    used = {w['activity']['id'] for w in planned if w['activity']}
+    loads = {r['id']: r['load'] for r in rows or []}
+    on = {}
+    for w in planned:
+        on.setdefault(w['day'], {'planned': [], 'other': []})['planned'].append(w)
+    for a in db.execute('SELECT id, name, sportType, date(startDateLocal) AS day, COALESCE(NULLIF(movingTime, 0), elapsedTime, 0) AS secs FROM Activity '
+                        'WHERE riderId=? AND date(startDateLocal) BETWEEN ? AND ? ORDER BY startDateLocal', [rid, since, until]):
+        if a['id'] not in used:
+            on.setdefault(a['day'], {'planned': [], 'other': []})['other'].append(a)
+    totals = []
+    for week in weeks:
+        ds = {d.isoformat() for d in week}
+        totals.append({'planned': sum(w['load'] for w in planned if w['day'] in ds and not w['skipped']),
+                       'done': round(sum(r['load'] for r in rows or [] if r['day'] in ds))})
+    active = next(iter(training_plan.plans(db, rid, 'active')), None)
+    job, _ = _writing(db, rid)
+    return render_template('training.html', weeks=weeks, totals=totals, on=on, first=first, today=today, loads=loads,
+                           before=(first - timedelta(days=1)).strftime('%Y-%m'), after=(first + timedelta(days=31)).strftime('%Y-%m'),
+                           day_names=[periods.DAY_NAMES[(week_start + n) % 7] for n in range(7)], pending=rows is None,
+                           suggestions=training_plan.suggestions(db, rid, th, days[-1] if days else None), form=days[-1] if days else None,
+                           form_words=training_load.form_words(days[-1]) if days else None, plan=active,
+                           progress=training_plan.progress(db, rid, active, th) if active else None,
+                           draft=next(iter(training_plan.plans(db, rid, 'draft')), None), job=job, error=request.args.get('error'))
+
+
+@bp.route('/suggestion', methods=['POST'])
+def suggestion():
+    """Make a change that a suggestion offers."""
+    db, rid = get_db(), _me()
+    _, th, days = _figures(db, rid)
+    try:
+        training_plan.accept(db, rid, request.form.get('id', 0, type=int), request.form.get('action'), days[-1] if days else None, th)
+    except ValueError as e:
+        return _back(str(e))
+    db.commit()
+    return _back()
+
+
+# ── One workout ─────────────────────────────────────────────────────────────
+
+def _workout(db, rid, wid, th=None):
+    row = training_plan.get(db, rid, wid)
+    if row is None:
+        abort(404)
+    p = training_plan.plan(db, rid, row['planId']) if row['planId'] else None
+    w = next(w for w in training_plan.workouts(db, rid, row['day'], row['day'], th, row['planId'] if p and p['state'] != 'active' else None) if w['id'] == wid)
+    return w, p
+
+
+@bp.route('/workout/<int:wid>')
+def workout(wid):
+    db, rid = get_db(), _me()
+    _, th, _ = _figures(db, rid)
+    w, p = _workout(db, rid, wid, th)
+    checked = []
+    if w['activity']:
+        a = db.execute(f"SELECT {activity_streams.sql()} FROM Activity WHERE id=?", [w['activity']['id']]).fetchone()
+        checked = training_plan.compliance(w['steps'], json.loads(a['streams']) if a and a['streams'] else {}, th, w['day'])
+    return render_template('training_workout.html', w=w, plan=p, steps=training_plan.describe(w['steps'], th, w['day']), checked=checked)
+
+
+def _form(w, wid=None, error=None):
+    db, rid = get_db(), _me()
+    _, th, _ = _figures(db, rid)
+    known = {m: training_plan.target_text({'metric': m, 'low': 100, 'high': 100}, th, w['day']) for m, kind in training_plan.METRICS.items()
+             if th and th.on(kind, w['day'] or tz.today().isoformat())[0]}
+    page = render_template('training_edit.html', w=w, wid=wid, error=error, sport_tree=sports.tree(), kinds=training_plan.KINDS, known=known)
+    return page, 400 if error else 200
+
+
+def _posted():
+    try:
+        steps = json.loads(request.form.get('steps') or '[]')
+    except ValueError:
+        steps = []
+    return {k: request.form.get(k) for k in ('day', 'sport', 'title', 'why')} | {'important': bool(request.form.get('important')), 'steps': steps}
+
+
+@bp.route('/workout/new', methods=['GET', 'POST'])
+def new_workout():
+    db, rid = get_db(), _me()
+    if request.method == 'GET':
+        last = db.execute('SELECT sportType FROM Activity WHERE riderId=? ORDER BY startDateLocal DESC LIMIT 1', [rid]).fetchone()
+        sport = last['sportType'] if last and last['sportType'] in sports.SPORTS else 'Ride'
+        return _form({'day': request.args.get('day') or tz.today().isoformat(), 'sport': sport, 'title': '', 'why': '', 'important': 0,
+                      'steps': [{'kind': 'work', 'secs': 3600}]})
+    w = _posted()
+    try:
+        wid = training_plan.add(db, rid, training_plan.clean_workout(w))
+    except ValueError as e:
+        return _form(w, error=str(e))
+    db.commit()
+    return redirect(url_for('training.workout', wid=wid))
+
+
+@bp.route('/workout/<int:wid>/edit', methods=['GET', 'POST'])
+def edit_workout(wid):
+    db, rid = get_db(), _me()
+    w, _ = _workout(db, rid, wid)
+    if request.method == 'GET':
+        return _form(w, wid)
+    w = _posted()
+    try:
+        training_plan.edit(db, rid, wid, training_plan.clean_workout(w))
+    except ValueError as e:
+        return _form(w, wid, str(e))
+    db.commit()
+    return redirect(url_for('training.workout', wid=wid))
+
+
+@bp.route('/workout/<int:wid>/<any(move, skip, undo, delete):what>', methods=['POST'])
+def change_workout(wid, what):
+    db, rid = get_db(), _me()
+    w, p = _workout(db, rid, wid)
+    if what == 'move':                                      # the calendar's drag, which asks for JSON
+        try:
+            training_plan.move(db, rid, wid, request.form.get('day'))
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        db.commit()
+        return jsonify(ok=True)
+    if what == 'skip':
+        db.execute('UPDATE PlannedWorkout SET skipped = 1 - skipped WHERE id=? AND riderId=?', [wid, rid])
+    elif what == 'undo':
+        training_plan.undo(db, rid, wid)
+    else:
+        db.execute('DELETE FROM PlannedWorkout WHERE id=? AND riderId=?', [wid, rid])
+    db.commit()
+    if what == 'delete':
+        return redirect(url_for('training.plan', pid=p['id'])) if p and p['state'] == 'draft' else _back(month=w['day'][:7])
+    return redirect(url_for('training.workout', wid=wid))
+
+
+# ── The plan builder ────────────────────────────────────────────────────────
+
+@bp.route('/plan', methods=['GET', 'POST'])
+def build():
+    from services.ai import get_chat, missing_key_message
+    db, rid = get_db(), _me()
+    job, error = _writing(db, rid)
+    goal = ' '.join((request.form.get('goal') or '').split())
+    if request.method == 'POST' and not job:
+        try:
+            if not 10 <= len(goal) <= training_plan.MAX_GOAL_TEXT:
+                raise ValueError(f'Write your goal in 10 to {training_plan.MAX_GOAL_TEXT:,} characters.')
+            options = training_plan.clean_options(request.form)
+            if get_chat() is None:
+                raise ValueError(missing_key_message('to get a training plan'))
+            if training_plan.queue(db, rid, what='draft', goal=goal, options=options) is None:
+                raise ValueError(BUSY)
+            db.commit()
+            return redirect(url_for('training.build'))
+        except ValueError as e:
+            error = str(e)
+    since = (tz.today() - timedelta(days=90)).isoformat()
+    mine = {r[0] for r in db.execute('SELECT DISTINCT sportType FROM Activity WHERE riderId=? AND date(startDateLocal)>=?', [rid, since])}
+    page = render_template('training_build.html', job=job, error=error, goal=goal, sport_tree=sports.tree(), day_names=periods.DAY_NAMES,
+                           chosen=set(request.form.getlist('sports')) or mine, days=set(request.form.getlist('days')) or set('0123456'),
+                           hours=request.form.get('hours', '6'), weeks_n=request.form.get('weeks', '12'), max_weeks=training_plan.MAX_WEEKS,
+                           no_ai=missing_key_message('to get a training plan') if get_chat() is None else None, block=training_plan.BLOCK_WEEKS)
+    return page, 400 if error and request.method == 'POST' else 200
+
+
+def _plan(db, rid, pid):
+    return training_plan.plan(db, rid, pid) or abort(404)
+
+
+@bp.route('/plan/<int:pid>')
+def plan(pid):
+    db, rid = get_db(), _me()
+    p = _plan(db, rid, pid)
+    _, th, _ = _figures(db, rid)
+    rows = training_plan.workouts(db, rid, p['startDate'], p['endDate'], th, plan_id=pid)
+    first, blocks = date.fromisoformat(p['startDate']), {}
+    for w in rows:
+        w['lines'], w['weekday'] = training_plan.describe(w['steps'], th, w['day']), f"{date.fromisoformat(w['day']):%a}"
+        blocks.setdefault((date.fromisoformat(w['day']) - first).days // 7, []).append(w)
+    count = (date.fromisoformat(p['endDate']) - first).days // 7 + 1
+    outline = {(date.fromisoformat(w['start']) - first).days // 7: w for w in p['weeks']}
+    weeks = [{'start': (first + timedelta(days=7 * n)).isoformat(), 'outline': outline.get(n), 'workouts': blocks.get(n, [])} for n in range(count)]
+    job, error = _writing(db, rid)
+    planned_to = max((w['day'] for w in rows), default=p['startDate'])
+    return render_template('training_plan.html', plan=p, weeks=weeks, job=job, error=request.args.get('error') or error,
+                           progress=training_plan.progress(db, rid, p, th) if p['state'] != 'draft' else None,
+                           active=next(iter(training_plan.plans(db, rid, 'active')), None),
+                           more=p['state'] == 'active' and date.fromisoformat(planned_to) + timedelta(days=7) < date.fromisoformat(p['endDate']))
+
+
+@bp.route('/plan/<int:pid>/<any(use, end, delete, revise, extend):what>', methods=['POST'])
+def change_plan(pid, what):
+    db, rid = get_db(), _me()
+    p = _plan(db, rid, pid)
+    if what in ('revise', 'extend'):
+        words = ' '.join((request.form.get('words') or '').split())[:training_plan.MAX_GOAL_TEXT]
+        if what == 'revise' and not words:
+            return redirect(url_for('training.plan', pid=pid, error='Write the change that you want.'))
+        if not _writing(db, rid)[0]:
+            if training_plan.queue(db, rid, what=what, plan=pid, **({'words': words} if what == 'revise' else {})) is None:
+                return redirect(url_for('training.plan', pid=pid, error=BUSY))
+            db.commit()
+        return redirect(url_for('training.plan', pid=pid))
+    if what == 'use' and p['state'] == 'draft':
+        training_plan.use(db, rid, pid)
+    elif what == 'end':
+        training_plan.end(db, rid, pid)
+    elif what == 'delete':
+        training_plan.delete(db, rid, pid)
+    db.commit()
+    return _back()
+
+
+# ── Fitness ─────────────────────────────────────────────────────────────────
+
+@bp.route('/fitness')
+def fitness():
+    db, rid, today = get_db(), _me(), tz.today()
+    span = request.args.get('days', 180, type=int)
+    span = span if span in SPANS else 180
+    rows, th, days = _figures(db, rid)
+    if rows is None:
+        return render_template('training_fitness.html', pending=True, span=span, spans=SPANS)
+    now, limits = today.isoformat(), []
+    for kind, (name, unit, lo, hi) in training_load.THRESHOLDS.items():
+        value, how = th.on(kind, now)
+        pace = kind == 'run_pace'
+        limits.append({'kind': kind, 'name': name, 'unit': units.spec()['pace'] if pace else unit, 'how': how, 'lo': lo, 'hi': hi, 'pace': pace,
+                       'value': value, 'text': None if value is None else units.fmt_pace(value) if pace else f'{value:.0f} {unit}'})
+    zones = []
+    for metric, kind, title in (('power', 'ftp', 'Power'), ('hr', 'lthr', 'Heart rate'), ('pace', 'run_pace', 'Run pace')):
+        value = th.on(kind, now)[0]
+        if value:
+            say = units.fmt_pace if metric == 'pace' else (lambda v, u=training_load.THRESHOLDS[kind][1]: f'{v:.0f} {u}')
+            zones.append({'title': title, 'rows': [{'name': n, 'text': f'Less than {say(b)}' if not a else f'{say(a)} to {say(b)}' if b else f'{say(a)} or more'}
+                                                   for n, a, b in training_load.zone_ranges(metric, value)]})
+    history = [dict(r, name=training_load.THRESHOLDS[r['kind']][0], text=units.fmt_pace(r['value']) if r['kind'] == 'run_pace'
+                    else f"{r['value']:.0f} {training_load.THRESHOLDS[r['kind']][1]}")
+               for r in db.execute('SELECT id, kind, fromDate, value FROM TrainingThreshold WHERE riderId=? ORDER BY fromDate DESC, kind', [rid])]
+    recent = training_load.power_curve(rows, (today - timedelta(days=90)).isoformat())
+    best = training_load.power_curve(rows)
+    return render_template('training_fitness.html', pending=False, span=span, spans=SPANS, days=days[-span:] if span else days, now=days[-1] if days else None,
+                           words=training_load.form_words(days[-1]) if days else None, limits=limits, zones=zones, history=history, recent=recent, best=best,
+                           recent_by={c['secs']: c for c in recent}, today=now, error=request.args.get('error'))
+
+
+def _mps(text):
+    """A pace typed as minutes:seconds in the athlete's unit, in m/s."""
+    try:
+        m, s = (text or '').strip().split(':')
+        secs = int(m) * 60 + int(s)
+        if not (0 <= int(s) < 60 and secs > 0):
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"Write the pace as minutes and seconds, for example 5:30 {units.spec()['pace']}.") from None
+    return units.spec()['distM'] / secs
+
+
+@bp.route('/threshold', methods=['POST'])
+def save_threshold():
+    db, kind, value = get_db(), request.form.get('kind'), request.form.get('value')
+    try:
+        training_load.set_threshold(db, _me(), kind, _mps(value) if kind == 'run_pace' else value, request.form.get('from') or tz.today().isoformat())
+    except ValueError as e:
+        return redirect(url_for('training.fitness', error=str(e)) + '#thresholds')
+    db.commit()
+    return redirect(url_for('training.fitness') + '#thresholds')
+
+
+@bp.route('/threshold/<int:tid>/delete', methods=['POST'])
+def delete_threshold(tid):
+    db = get_db()
+    training_load.delete_threshold(db, _me(), tid)
+    db.commit()
+    return redirect(url_for('training.fitness') + '#thresholds')

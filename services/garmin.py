@@ -252,6 +252,22 @@ def _parse_sleep(sleep_data):
         return (None, None, {})
 
 
+def _parse_night_vitals(sleep_data):
+    """{column: value} of the vitals in the same answer as the night's sleep: breathing rate, blood oxygen and the skin temperature's difference
+    from the usual one. Which of them there are depends on the watch and its settings."""
+    data = sleep_data if isinstance(sleep_data, dict) else {}
+    dto = data.get('dailySleepDTO') or {}
+    out = {}
+    for col, value, lo, hi in (('sleepRespiration', dto.get('averageRespirationValue'), 5, 40), ('sleepSpo2', dto.get('averageSpO2Value'), 70, 100),
+                               ('sleepTempDelta', data.get('avgSkinTempDeviationC'), -5, 5)):
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and lo <= value <= hi:
+            out[col] = round(float(value), 2)
+    return out
+
+
+NIGHT_VITALS = ('sleepRespiration', 'sleepSpo2', 'sleepTempDelta')
+
+
 def _parse_body_battery(bb_data):
     try:
         if not bb_data:
@@ -439,7 +455,9 @@ def _fetch_day(call, api, d):
     stats = call(api.get_stats, d)
     total_cal, active_cal = _parse_calories(stats)
     hrv, balanced = _parse_hrv(call(api.get_hrv_data, d))
-    sleep_hrs, sleep_score, stages = _parse_sleep(call(api.get_sleep_data, d))
+    sleep_data = call(api.get_sleep_data, d)
+    sleep_hrs, sleep_score, stages = _parse_sleep(sleep_data)
+    vitals = _parse_night_vitals(sleep_data)
 
     bb_data = call(api.get_body_battery, d, d)
     bb_stream = []
@@ -462,6 +480,7 @@ def _fetch_day(call, api, d):
         'restingHR': _parse_rhr(stats), 'hrv': hrv, 'hrvBalanced': balanced,
         'sleepHours': sleep_hrs, 'sleepScore': sleep_score,
         **{col: stages.get(col) for col in SLEEP_STAGES},
+        **{col: vitals.get(col) for col in NIGHT_VITALS},
         'bodyBattery': _parse_body_battery(bb_data),
         'steps': _parse_steps(call(api.get_steps_data, d)),
         'stressScore': _parse_stress(call(api.get_stress_data, d)),
@@ -483,8 +502,8 @@ def _save_day(db, d, m):
     active_adj = int(round(_kcal_apply(active_cal))) if active_cal is not None else None
     db.execute('''
         INSERT INTO GarminDaily (date, restingHR, hrv, hrvBalanced, sleepHours, sleepScore, bodyBattery, steps, stressScore, hrStream, bodyBatteryStream, totalCalories, activeCalories, totalCaloriesRaw, activeCaloriesRaw,
-                                 sleepDeep, sleepRem, sleepLight, sleepAwake)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                 sleepDeep, sleepRem, sleepLight, sleepAwake, sleepRespiration, sleepSpo2, sleepTempDelta)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(date) DO UPDATE SET
             restingHR           = COALESCE(excluded.restingHR,          restingHR),
             hrv                 = COALESCE(excluded.hrv,                hrv),
@@ -503,10 +522,13 @@ def _save_day(db, d, m):
             sleepDeep           = COALESCE(excluded.sleepDeep,          sleepDeep),
             sleepRem            = COALESCE(excluded.sleepRem,           sleepRem),
             sleepLight          = COALESCE(excluded.sleepLight,         sleepLight),
-            sleepAwake          = COALESCE(excluded.sleepAwake,         sleepAwake)
+            sleepAwake          = COALESCE(excluded.sleepAwake,         sleepAwake),
+            sleepRespiration    = COALESCE(excluded.sleepRespiration,   sleepRespiration),
+            sleepSpo2           = COALESCE(excluded.sleepSpo2,          sleepSpo2),
+            sleepTempDelta      = COALESCE(excluded.sleepTempDelta,     sleepTempDelta)
     ''', [d, m['restingHR'], m['hrv'], m['hrvBalanced'], m['sleepHours'], m['sleepScore'], m['bodyBattery'], m['steps'], m['stressScore'],
           m['hrStream'], m['bodyBatteryStream'], total_adj, active_adj, total_cal, active_cal,
-          *(m.get(col) for col in SLEEP_STAGES)])
+          *(m.get(col) for col in (*SLEEP_STAGES, *NIGHT_VITALS))])
 
 
 def _push_weights():
