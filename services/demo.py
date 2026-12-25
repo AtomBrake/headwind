@@ -56,7 +56,7 @@ ALLOWED_WRITES = {
     'notices.not_now',
     'route_builder.save_route', 'route_builder.delete_route', 'route_builder.from_activity',
     # goals (starting, joining and leaving challenges stay off: they go out on the friends feed)
-    'goals.add_goal', 'goals.delete_goal',
+    'goals.add_goal', 'goals.edit_goal', 'goals.delete_goal',
     'news.dismiss',
     # training: workouts made by hand, suggestions and thresholds (the AI's plans stay off)
     'training.new_workout', 'training.edit_workout', 'training.change_workout', 'training.suggestion', 'training.save_threshold', 'training.delete_threshold',
