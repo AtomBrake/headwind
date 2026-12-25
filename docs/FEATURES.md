@@ -57,7 +57,7 @@ While you make a segment, the charts of the activity show only the part between 
 These rules apply to an effort:
 
 - A steep climb counts at any speed, also if you push the bike, if you continue to climb.
-- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava.
+- If you stop during the segment, the effort counts. The time of the stop is part of the effort, as on Strava. The leaderboard shows the paused time below the time of the effort.
 - A stop at the start before you go, or at the end after you finish, is not in the time.
 - An effort must follow the line of the segment. A different path between the same start and finish does not count. Examples are a road around a steep path, or the second of two trails down a hill.
 - Each lap counts. If an activity does a segment more than one time, there is one effort for each lap. The activity and the leaderboard show them as lap 1, lap 2, ...

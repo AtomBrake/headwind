@@ -2236,6 +2236,15 @@ def _step_63(db):
     gear_due.ensure_table(db)
 
 
+def _step_64(db):
+    """SegmentEffort.pausedSecs, how long an effort stood still part way along (services/segments.paused_secs), worked out for the efforts there
+    are from their tracks. NULL where it isn't known. An older Headwind ignores it, and efforts it adds have none."""
+    from services import segments
+    if 'pausedSecs' not in {r[1] for r in db.execute('PRAGMA table_info(SegmentEffort)').fetchall()}:
+        db.execute('ALTER TABLE SegmentEffort ADD COLUMN pausedSecs INTEGER')
+    segments.fill_paused(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2342,6 +2351,7 @@ STEPS = (
     (_step_61, False),
     (_step_62, False),
     (_step_63, False),
+    (_step_64, False),
 )
 LATEST = len(STEPS)
 
