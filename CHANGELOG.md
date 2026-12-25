@@ -267,6 +267,7 @@
 ### Fixed
 - **The caption of a video showed an error on the page of an activity,** although Headwind saved it.
 - **The large view of a photo or a video** opened in the top left corner of the page of an activity. It is now in the centre, on a dark background.
+- **The get Headwind link in the banner of the demo stays white after you open it.** Before, a visited link became orange on the orange banner, and you could not read it.
 - **Android: Today, Overview, the weight trend and the page of an activity work as designed.** They were written, but no person had tried them. These errors are corrected:
   - Back from the weight trend or an activity goes to the screen before it, at the same position in the list. It closed the app, or went to the top.
   - The bars for goals and macros show, and the charts have scales. The weight chart shows each weigh-in apart from the trend.
