@@ -103,6 +103,7 @@ function render(data) {
 
   renderLog(raw);
   renderTarget(data.target);
+  renderVerdict(data.verdict);
 
   if (!raw.length && !trend.length) {
     svg.innerHTML = '';
@@ -177,6 +178,16 @@ function renderLog(raw) {
       <td><span class="wg-src ${p.scale ? 'scale' : ''}">${esc(sourceLabel(p))}</span></td>
     </tr>`;
   }).join('');
+}
+
+// ── What the last weigh-in means (services/weighin.py) ────────────────────────────
+function renderVerdict(v) {
+  document.getElementById('wgVerdict').hidden = !v;
+  if (!v) return;
+  document.getElementById('wgVerdictHead').textContent = `${fmtDate(v.date)}: ${v.headline}`;
+  document.getElementById('wgVerdictWhy').replaceChildren(...v.reasons.map(r => { const li = document.createElement('li'); li.textContent = r; return li; }));
+  document.getElementById('wgVerdictWhy').hidden = !v.reasons.length;
+  document.getElementById('wgVerdictTrend').textContent = v.trend || '';
 }
 
 // ── The dated target: its card under the chart (drawChart draws its line) ─────────

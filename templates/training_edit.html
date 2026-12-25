@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit workout' if wid else 'Add workout' }}{% endblock %}
+{% block page_title %}{{ 'Edit workout' if wid else 'Add workout' }}{% endblock %}
+{% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+<form class="card mb-4" method="POST" id="workoutForm" data-submit="keepSteps()">
+  <div class="form-grid">
+    <label>Name<input type="text" name="title" maxlength="80" value="{{ w.title or '' }}" required></label>
+    <label>Date<input type="date" name="day" value="{{ w.day or '' }}" required></label>
+    <label>Sport<select name="sport">{% for f in sport_tree %}<optgroup label="{{ f.label }}">{% for s, lab in f.sports %}<option value="{{ s }}"{{ ' selected' if s == w.sport }}>{{ lab }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+    <label class="wide">Purpose (optional)<input type="text" name="why" maxlength="300" value="{{ w.why or '' }}"></label>
+    <label class="check"><input type="checkbox" name="important" value="1"{{ ' checked' if w.important }}> Important</label>
+  </div>
+  <div class="card-title">Steps</div>
+  <div id="stepList"></div>
+  <div class="mt-3" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <button class="btn btn-secondary btn-sm" type="button" data-click="addStep()">Add step</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-click="addRepeat()">Add repeat</button>
+  </div>
+  <p class="hint mt-3">Write a time as minutes, or as minutes and seconds (1:30). A target is a percentage of your threshold, thus the workout stays correct when your threshold changes.{% if known %} Your thresholds: {% for m, text in known.items() %}{{ {'power': 'power', 'hr': 'heart rate', 'pace': 'pace'}[m] }} {{ text }}{{ '.' if loop.last else ', ' }}{% endfor %}{% endif %} An effort is from 1 (very easy) to 10 (maximum).</p>
+  <input type="hidden" name="steps" id="stepsField">
+  <p class="hint" id="stepError" role="alert" style="color:var(--danger-text);" hidden></p>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">{{ 'Save' if wid else 'Add workout' }}</button>
+    <a class="btn btn-secondary" href="{{ url_for('training.workout', wid=wid) if wid else url_for('training.index') }}">Cancel</a></div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script type="application/json" id="workoutData">{{ {'steps': w.steps, 'kinds': kinds} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/training_edit.js') }}"></script>
+{% endblock %}

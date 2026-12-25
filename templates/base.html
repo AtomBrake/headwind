@@ -56,6 +56,12 @@
         {% include 'icons/_target.svg' %} Goals
       </a>
       {% endif %}
+      {% if feature('training') %}
+      <a href="{{ url_for('training.index') }}"
+         class="nav-item {% if request.blueprint == 'training' %}active{% endif %}">
+        {% include 'icons/_pulse.svg' %} Training
+      </a>
+      {% endif %}
       {% if feature('challenges') %}
       <a href="{{ url_for('challenges.index') }}"
          class="nav-item {% if request.blueprint == 'challenges' %}active{% endif %}">

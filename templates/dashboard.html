@@ -229,7 +229,7 @@
     {% endif %}
   </div>
 
-  {% if feature('recovery') and recovery and (recovery.bodyBattery or recovery.sleepHours or recovery.hrv or recovery.restingHR) %}
+  {% if feature('recovery') and recovery and (recovery.bodyBattery or recovery.readiness is not none or recovery.sleepHours or recovery.hrv or recovery.restingHR) %}
   <div class="card">
     <div class="recovery-panel-head">
       <div class="card-title">Recovery Today</div>
@@ -241,6 +241,11 @@
       <span class="gauge-value">{{ recovery.bodyBattery }}%</span>
     </div>
     <div style="text-align:center; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Body Battery &middot; {{ recovery.date | fmt_date }}</div>
+    {% elif recovery.readiness is not none %}
+    <div class="gauge-ring" style="--pct:{{ recovery.readiness }}; --gauge-color:{{ 'var(--danger)' if recovery.readiness < 40 else ('var(--warning)' if recovery.readiness < 60 else 'var(--success)') }};">
+      <span class="gauge-value">{{ recovery.readiness }}</span>
+    </div>
+    <div style="text-align:center; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;" title="{{ recovery.readiness_reasons | join('. ') }}">Readiness, from Headwind &middot; {{ recovery.date | fmt_date }}</div>
     {% endif %}
     <div class="recovery-stats-row">
       {% if recovery.restingHR %}

@@ -103,6 +103,7 @@ SENSORS = [
 GARMIN_SENSORS = [
     # (uid, friendly_name, icon, unit_of_measurement)
     ("garmin_body_battery", "Recovery Body Battery", "mdi:battery-heart-variant", "%"),
+    ("garmin_readiness",    "Recovery Headwind Readiness", "mdi:gauge",            None),
     ("garmin_resting_hr",   "Recovery Resting HR",   "mdi:heart-pulse",           "bpm"),
     ("garmin_hrv",          "Recovery HRV",           "mdi:heart-flash",           "ms"),
     ("garmin_sleep_hours",  "Recovery Sleep",         "mdi:sleep",                 "h"),
@@ -206,7 +207,7 @@ NUTRITION_SENSORS = [
 # Chart data: the state is a content hash, the series are in the attributes
 HISTORY_UIDS = {"nutrition_weight_history", "nutrition_diary_history", "nutrition_recovery_history", "nutrition_reality_check", "nutrition_goal_projection", "nutrition_plan", "nutrition_activity_weekly", "nutrition_ride_months", "nutrition_ride_years", "nutrition_ride_route", "nutrition_ride_segments", "nutrition_run_stats", "nutrition_run_route", "nutrition_run_segments", "nutrition_training_weekly"}
 # A number with nothing to measure it in still gets a line graph and long-term statistics in Home Assistant (state_class below)
-UNITLESS_NUMBERS = {"everests_climbed", "garmin_sleep_score", "garmin_stress"}
+UNITLESS_NUMBERS = {"everests_climbed", "garmin_readiness", "garmin_sleep_score", "garmin_stress"}
 # What a numeric sensor publishes when it has no reading: Home Assistant's MQTT sensor takes "None" as no value and shows it as unknown,
 # where the text "unknown" on a sensor with a unit is an error in its log
 NO_VALUE = "None"
@@ -333,7 +334,13 @@ def _gather_garmin():
         'FROM GarminDaily ORDER BY date DESC LIMIT 1',
         one=True,
     )
-    return dict(row) if row else {}
+    out = dict(row) if row else {}
+    from services import health, tz
+    from services.whose import owner_rider_id
+    now = health.latest_recovery(owner_rider_id())
+    if now and now['date'] == tz.today().isoformat():        # an old one says nothing about today
+        out['readiness'] = now['readiness']
+    return out
 
 
 def _garmin_state_values(g):
@@ -341,6 +348,7 @@ def _garmin_state_values(g):
         return str(val) if val is not None else NO_VALUE
     return {
         "garmin_body_battery": v(g.get('bodyBattery')),
+        "garmin_readiness":    v(g.get('readiness')),
         "garmin_resting_hr":   v(g.get('restingHR')),
         "garmin_hrv":          v(g.get('hrv')),
         "garmin_sleep_hours":  v(g.get('sleepHours')),
