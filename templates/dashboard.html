@@ -168,7 +168,7 @@
   </div>
   {% for g in rider_goals[:4] %}{{ goal_progress(g, compact=true) }}{% endfor %}
   {% for c in live_challenges[:3] %}
-  {% set me = c.standings | selectattr('me') | first %}
+  {% set me = c.my %}
   <div class="goal">
     <div class="goal-head">
       <span class="goal-title"><a class="dash-link" href="{{ url_for('challenges.index', rider=None if active_rider.isDefault else active_rider.id) }}">🏆 {{ c.name }}</a></span>
@@ -176,7 +176,7 @@
     </div>
     {% if c.trail and me %}<div class="goal-bar"><div class="goal-fill ahead" style="width:{{ me.pct }}%;"></div></div>{% endif %}
     <div class="hint">
-      {% if me and c.standings | length > 1 %}You are {{ (c.standings.index(me) + 1) }} of {{ c.standings | length }} with {{ me.fmt }}{% if c.leader and not c.standings[0].me %}; {{ c.leader }} leads with {{ c.standings[0].fmt }}{% endif %}.
+      {% if me and c.of > 1 %}You are {{ me.place }} of {{ c.of }} with {{ me.fmt }}{% if c.tied_with %}, tied with {{ c.tied_with | join(' and ') if c.tied_with | length < 3 else c.tied_with | join(', ') }}{% endif %}{% if c.lead_line and (me.place > 1 or c.lead_by) %}. {{ c.lead_line }}{% endif %}.
       {% elif me %}{{ me.fmt }} so far. No other athlete has joined yet.{% endif %}
     </div>
   </div>

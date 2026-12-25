@@ -2,6 +2,15 @@
 
 <!-- Write new entries in Simplified Technical English (docs/WRITING.md). Do not change the entries of released versions. -->
 
+## [Unreleased]
+
+### Fixed
+- **A tie in a challenge shows as a tie.** Before, Headwind always showed one of the athletes as the winner. In a challenge on distance, climbing, time or activities, each athlete saw themselves in first place on their own Headwind.
+  - Athletes with equal results now share the place, with **Tied** on the card. The dashboard, the finished challenges, Home Assistant and the phone apps also show the tie. An athlete's name never decides a place.
+  - In a segment race with equal points, the card and the page of the race now tell you what decided: segments won, segments done or the total time, with the two figures. Segments done is a new rule. Before, an athlete with fewer segments could go ahead, because their total time was lower.
+  - In a trail challenge, athletes who finish on the same day share the place.
+  - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
+
 ## [1.0.0-beta.4] - 2026-12-25
 
 **The main changes**
