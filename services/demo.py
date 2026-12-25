@@ -83,6 +83,7 @@ SAFE_READS = {
     'api_v1.goals_list', 'api_v1.notices_list', 'api_v1.photo_file', 'api_v1.ping', 'api_v1.segment_detail', 'api_v1.today', 'api_v1.weight', 'api_v1.zwift_map',
     'api_v1.route_list', 'api_v1.route_detail',     # the demo's own saved routes, as its Routes page shows them
     'api_v1.activity_matched',                      # an activity's Same route card, as its web page has it
+    'api_v1.crop_screen',                           # the ends to choose, as the web's Crop page; its POST is a write, so off
     'api_v1.findings_list',                         # the To check list: the demo's own activities, as the filtered list shows them
     'challenges.index', 'challenges.race', 'challenges.new_race', 'challenges.edit', 'challenges.suggest',   # its POST is a write, so off like starting one
     'challenges.trail_track',       # the track of an activity on a trail challenge's map, as its own page and GPX show it
