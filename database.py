@@ -964,6 +964,8 @@ def _every_start(db):
     rebuilt = {t: heavy_last(db, t, cols) for t, cols in HEAVY_COLUMNS.items()}
     from services.tracks import ensure_schema as _tracks_schema
     _tracks_schema(db)
+    from services.training_load import ensure_schema as _training_load_schema
+    _training_load_schema(db)                           # the training figures: their triggers on Activity and ActivityStream
     from services.trail import ensure_schema as _trail_schema
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.together import ensure_schema as _together_schema
@@ -2236,6 +2238,27 @@ def _step_63(db):
     gear_due.ensure_table(db)
 
 
+def _step_64(db):
+    """Training: each activity's training figures and the athlete's thresholds (services/training_load.py), their plans and planned workouts
+    (services/training_plan.py), and the vitals of the night in GarminDaily: breathing rate, blood oxygen and skin temperature
+    (services/readiness.py). An older Headwind ignores them."""
+    from services import training_plan
+    training_plan.ensure_schema(db)                     # training_load's need the streams' triggers in place: made at every start (_every_start)
+    have = {r[1] for r in db.execute('PRAGMA table_info(GarminDaily)').fetchall()}
+    for col in ('sleepRespiration', 'sleepSpo2', 'sleepTempDelta'):
+        if col not in have:
+            db.execute(f'ALTER TABLE GarminDaily ADD COLUMN {col} REAL')
+
+
+def _step_65(db):
+    """SegmentEffort.pausedSecs, how long an effort stood still part way along (services/segments.paused_secs), worked out for the efforts there
+    are from their tracks. NULL where it isn't known. An older Headwind ignores it, and efforts it adds have none."""
+    from services import segments
+    if 'pausedSecs' not in {r[1] for r in db.execute('PRAGMA table_info(SegmentEffort)').fetchall()}:
+        db.execute('ALTER TABLE SegmentEffort ADD COLUMN pausedSecs INTEGER')
+    segments.fill_paused(db)
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2342,6 +2365,8 @@ STEPS = (
     (_step_61, False),
     (_step_62, False),
     (_step_63, False),
+    (_step_64, False),
+    (_step_65, False),
 )
 LATEST = len(STEPS)
 

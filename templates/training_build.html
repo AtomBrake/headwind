@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from '_training.html' import plan_job %}
+{% block title %}Make a plan{% endblock %}
+{% block page_title %}Make a plan{% endblock %}
+{% block parent %}<a href="{{ url_for('training.index') }}">Training</a>{% endblock %}
+{% block content %}
+{% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+{% if no_ai %}<div class="flash flash-warning">{{ no_ai }} You can always <a href="{{ url_for('training.new_workout') }}">add workouts</a> by hand.</div>{% endif %}
+{% if job %}{{ plan_job(job) }}{% else %}
+<form class="card mb-4" method="POST" data-busy="Sending…">
+  <div class="form-group">
+    <label for="planGoal">What do you want to achieve?</label>
+    <textarea id="planGoal" name="goal" rows="4" maxlength="2000" required placeholder="For example: finish a 100 mile ride on 14 June, and run 5 km in less than 25 minutes.">{{ goal }}</textarea>
+    <p class="hint m-0 mt-1">Use your own words. You can write more than one goal, for different sports. Include the dates, and tell the AI about injuries.</p>
+  </div>
+  <div class="form-grid">
+    <label>Hours each week<input type="number" name="hours" min="0.5" max="40" step="0.5" value="{{ hours }}" required></label>
+    <label>Weeks<input type="number" name="weeks" min="1" max="{{ max_weeks }}" step="1" value="{{ weeks_n }}" required></label>
+    <fieldset class="wide"><legend>Days on which you can train</legend>
+      <div class="checks">{% for n in day_names %}<label class="check"><input type="checkbox" name="days" value="{{ loop.index0 }}"{{ ' checked' if loop.index0 | string in days }}> {{ n }}</label>{% endfor %}</div>
+    </fieldset>
+    <fieldset class="wide"><legend>Sports</legend>
+      {% for f in sport_tree %}{% if f.sports %}
+      <div class="sport-pick-row"><span class="sport-pick-group">{{ f.icon }} {{ f.label }}</span>
+        <div class="checks">{% for s, lab in f.sports %}<label class="check"><input type="checkbox" name="sports" value="{{ s }}"{{ ' checked' if s in chosen }}> {{ lab }}</label>{% endfor %}</div></div>
+      {% endif %}{% endfor %}
+    </fieldset>
+  </div>
+  <p class="hint">Headwind sends your goal, these options and a summary of your training to the AI provider that you use in Settings. The summary has your hours and load of the last six weeks, your thresholds, your best run times and your body weight. It does not have names, places or maps.</p>
+  <p class="hint">The AI writes the first {{ block }} weeks in detail and an outline of the other weeks. The plan is a draft until you use it. A plan is not medical advice.</p>
+  <div class="form-actions"><button class="btn btn-primary" type="submit"{{ ' disabled' if no_ai }}>Create plan</button></div>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if job %}<script src="{{ url_for('static', filename='js/training_plan.js') }}"></script>{% endif %}
+{% endblock %}

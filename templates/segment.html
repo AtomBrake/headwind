@@ -303,6 +303,7 @@
         <td class="num" data-sort="{{ e.elapsedSecs }}" style="font-weight:600;
                    color:{% if e.isPR %}var(--accent){% else %}var(--text){% endif %};">
           {% if e.approx %}<span title="Close match: you rode this, but not exactly through the start and end markers. Thus the time is an estimate" style="color:var(--text-muted); font-weight:400;">≈</span> {% endif %}{{ e.elapsedSecs | fmt_duration }}
+          {% if e.pausedSecs %}<div class="effort-paused" title="The athlete stopped during the segment. The time includes the stop" style="color:var(--text-muted); font-size:0.75rem; font-weight:400; white-space:nowrap;">{{ e.pausedSecs | fmt_duration }} paused</div>{% endif %}
         </td>
         <td class="num" data-sort="{% if e.avgSpeedMps %}{{ e.avgSpeedMps if rate == 'speed' else (1 / e.avgSpeedMps) }}{% endif %}" style="color:var(--text-muted);">
           {% if e.avgSpeedMps %}{{ e.avgSpeedMps | fmt_rate_style(rate) }}{% else %}—{% endif %}
