@@ -19,6 +19,7 @@ on:
       - '.env.example'
       - '.github/workflows/tests.yml'
       - '.github/workflows/ios.yml'
+      - '.github/workflows/ios-retry.yml'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
