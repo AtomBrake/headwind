@@ -106,7 +106,7 @@ Headwind is a real application, and its maintainer uses it each day. Since the f
 - **Make a backup before you upgrade**, and before you import years of history.
 - **The iPhone and Apple Watch app is not on the App Store.** You must build it with Xcode (see [ios/README.md](ios/README.md)). We did not test it on all the devices that it supports.
 - **The Android app is at an early stage, and there is no APK to download.** You must build it (see [android/README.md](android/README.md)). We tested it only on an emulator, and not on a real phone. Do not depend on it for a recording that you cannot lose.
-- **The arm64 (Raspberry Pi) image is new**, and Docker Desktop on Windows has had only a small quantity of tests.
+- **Headwind has had only a small quantity of tests on a Raspberry Pi.** The Pi uses the arm64 image, the same as a Mac with Apple silicon. But a Pi has less memory and slower storage. The image also works in Docker Desktop on Windows, but it has had fewer tests there than on Linux.
 - **Do not connect Headwind to the internet without HTTPS.** See [Putting it on the internet safely](docs/REMOTE-ACCESS.md).
 
 ---
@@ -293,7 +293,7 @@ To get the logs, use **Download diagnostics** on **Settings → Status and logs*
 
 **Known limitations**
 - There is one login, for one person. There are no accounts or roles. A second person needs a [different Headwind](docs/INSTALL.md#a-headwind-for-a-second-person), and you link the two as friends.
-- The arm64 image and Docker Desktop on Windows have had only a small quantity of tests.
+- Headwind has had only a small quantity of tests on a Raspberry Pi. Docker Desktop on Windows has had fewer tests than Linux.
 - Strava does not let new apps use its live API. Thus Headwind can only import a Strava export zip.
 - Large imports, changes to many activities and large sets of AI analyses run in the background worker. They can be slow on small hardware.
 
