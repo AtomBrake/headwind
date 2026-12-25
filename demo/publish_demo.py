@@ -6,9 +6,9 @@
     python3 demo/publish_demo.py --push-only     # copy what was built last (after an audit that passed)
 
 1. demo/extract_patterns.py: the real database -> patterns.json (numbers only).
-2. demo/generate_demo_db.py: patterns.json -> pristine.db and bikeimg/, from generated tracks. Needs the routing engine (demo/brouter.sh start).
+2. demo/generate_demo_db.py: patterns.json -> pristine.db, bikeimg/ and rideimg/, from generated tracks. Needs the routing engine (demo/brouter.sh start).
 3. demo/audit_demo_db.py: stops here if any name, id, setting, token or place of the real database got through.
-4. The copy: pristine.db (one file, no WAL) and bikeimg/ into the demo's out/ folder, which its container mounts read-only at /demo, swapped in
+4. The copy: pristine.db (one file, no WAL), bikeimg/ and rideimg/ into the demo's out/ folder, which its container mounts read-only at /demo, swapped in
    whole so the demo never reads half a file.
 5. reset.flag in the demo's data volume: its worker resets from the new copy within 30 s, with no restart.
 
@@ -36,6 +36,7 @@ import tempfile
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+IMAGES = ('bikeimg', 'rideimg')                     # the bikes' pictures and the activities' photos
 
 
 def settings():
@@ -100,6 +101,16 @@ def single_file(db):
         raise SystemExit(f'{db} is in WAL mode or has a -wal or -shm file beside it: build it again (demo/generate_demo_db.py leaves one file).')
 
 
+def swap_in(dest, tarball):
+    """The shell command that puts the copy in place on the demo's machine: every picture folder unpacked beside its old one, then swapped whole,
+    then the database. A folder that isn't in the tarball stays as it is. Stops at the first thing that fails, with the old database in place."""
+    q = shlex.quote
+    swap = ' && '.join(f'if [ -d images.new/{d} ]; then rm -rf {d}.old && {{ [ ! -d {d} ] || mv {d} {d}.old; }} && mv images.new/{d} {d} && rm -rf {d}.old; fi'
+                       for d in IMAGES)
+    return (f'cd {q(dest)} && chmod 644 pristine.db.new && rm -rf images.new && mkdir images.new && tar -xzf {q(tarball)} -C images.new --no-same-owner'
+            f' && rm -f {q(tarball)} && {swap} && rm -rf images.new && mv pristine.db.new pristine.db')
+
+
 def push(conf, out):
     host = conf.get('DEMO_PUSH_HOST')
     if not host:
@@ -117,28 +128,27 @@ def push(conf, out):
     # reset.flag made as the app's user, by the image's Python: the image has no shell or touch
     touch = f'docker exec -u headwind {q(box)} python -c ' + q('open("/data/reset.flag", "a").close()')
     with tempfile.TemporaryDirectory() as tmp:
-        tarball = os.path.join(tmp, 'bikeimg.tar.gz')
+        tarball = os.path.join(tmp, 'images.tar.gz')
         with tarfile.open(tarball, 'w:gz') as tf:
-            if os.path.isdir(os.path.join(out, 'bikeimg')):
-                tf.add(os.path.join(out, 'bikeimg'), arcname='bikeimg')
+            for d in IMAGES:
+                if os.path.isdir(os.path.join(out, d)):
+                    tf.add(os.path.join(out, d), arcname=d)
         step('4. the copy')
         if conf['DEMO_PUSH_VIA'] == 'pct':
             if not ct:
                 raise SystemExit('DEMO_PUSH_VIA=pct needs DEMO_PUSH_CT, the container id.')
             run(['scp', '-q', db, f'{host}:/tmp/headwind-demo-pristine.db'])
-            run(['scp', '-q', tarball, f'{host}:/tmp/headwind-demo-bikeimg.tar.gz'])
+            run(['scp', '-q', tarball, f'{host}:/tmp/headwind-demo-images.tar.gz'])
             inner = (f'pct push {q(ct)} /tmp/headwind-demo-pristine.db {q(dest + "/pristine.db.new")} --perms 644'
-                     f' && pct push {q(ct)} /tmp/headwind-demo-bikeimg.tar.gz /tmp/headwind-demo-bikeimg.tar.gz'
-                     f' && pct exec {q(ct)} -- sh -c {q(f"cd {q(dest)} && rm -rf bikeimg.new && mkdir bikeimg.new && tar -xzf /tmp/headwind-demo-bikeimg.tar.gz -C bikeimg.new --strip-components=1 --no-same-owner; rm -f /tmp/headwind-demo-bikeimg.tar.gz; rm -rf bikeimg.old; [ -d bikeimg ] && mv bikeimg bikeimg.old; mv bikeimg.new bikeimg && rm -rf bikeimg.old && mv pristine.db.new pristine.db")}'
-                     f'; rm -f /tmp/headwind-demo-pristine.db /tmp/headwind-demo-bikeimg.tar.gz')
+                     f' && pct push {q(ct)} /tmp/headwind-demo-images.tar.gz /tmp/headwind-demo-images.tar.gz'
+                     f' && pct exec {q(ct)} -- sh -c {q(swap_in(dest, "/tmp/headwind-demo-images.tar.gz"))}'
+                     f'; rm -f /tmp/headwind-demo-pristine.db /tmp/headwind-demo-images.tar.gz')
             run(['ssh', host, inner])
             reset = f'pct exec {q(ct)} -- {touch}'
         else:
             run(['scp', '-q', db, f'{host}:{dest}/pristine.db.new'])
-            run(['scp', '-q', tarball, f'{host}:/tmp/headwind-demo-bikeimg.tar.gz'])
-            inner = (f'cd {q(dest)} && chmod 644 pristine.db.new && rm -rf bikeimg.new && mkdir bikeimg.new && tar -xzf /tmp/headwind-demo-bikeimg.tar.gz -C bikeimg.new --strip-components=1 --no-same-owner'
-                     f' && rm -f /tmp/headwind-demo-bikeimg.tar.gz && rm -rf bikeimg.old && {{ [ ! -d bikeimg ] || mv bikeimg bikeimg.old; }} && mv bikeimg.new bikeimg'
-                     f' && rm -rf bikeimg.old && mv pristine.db.new pristine.db')
+            run(['scp', '-q', tarball, f'{host}:/tmp/headwind-demo-images.tar.gz'])
+            inner = swap_in(dest, '/tmp/headwind-demo-images.tar.gz')
             run(['ssh', host, inner])
             reset = touch
         step('5. the reset')

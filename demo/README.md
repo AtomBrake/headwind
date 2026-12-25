@@ -32,7 +32,8 @@ weeks in each park at a time. A friend, Sam, rides and runs with Alex on some da
 - a food diary, water, weigh-ins, steps, sleep and recovery
 - goals, two challenges and a segment race
 - a trail challenge. This is a walking route through the walking start points of the area where Alex walks most. The routing engine made it, it has no dates, and the parts that Alex already walked are complete.
-- planned routes and the notes of the AI coach.
+- planned routes and the notes of the AI coach
+- photos on some activities, pinned on the map at the place that they show.
 
 **The demo contains no real track.** A routing engine ([BRouter](https://github.com/abrensch/brouter), on OpenStreetMap) draws each route between
 public places in `demo_areas.py` (stations, visitor centres, village car parks, summits). Lake routes go across the outline of the lake from OpenStreetMap.
@@ -41,10 +42,14 @@ heart rate, cadence and power change with the gradient. The build then saves eac
 (from the Open-Meteo archive, for its place and day), best efforts, segment efforts and records. The segments are on the largest climbs of the
 favourite routes.
 
+The photos are real, but they are not from a real activity. They are from Wikimedia Commons and have the CC0 licence, thus any person can use them without a credit.
+`demo_photos.py` lists them with their photographers. The build puts each photo on the latest activity that passes the place in daylight and in the correct season.
+It does not use a photo if its licence or its file on Commons changed. If you add a photo, examine it first: it must be CC0, and it must not show a person that others can recognise.
+
 | File | What it does |
 |---|---|
 | `extract_patterns.py` | Reads the real database (read-only) and writes `patterns.json`. This has only numbers, and the script checks them before it saves them. |
-| `generate_demo_db.py` | Reads `patterns.json` and writes `out/pristine.db` and `out/bikeimg/`, with `demo_areas.py` and `build_fiction.py`. |
+| `generate_demo_db.py` | Reads `patterns.json` and writes `out/pristine.db`, `out/bikeimg/` and `out/rideimg/`, with `demo_areas.py`, `build_fiction.py` and `demo_photos.py`. |
 | `audit_demo_db.py` | Fails if a name, id, setting, token or place of the real database is in the demo. It prints how far away a place is, and never where. |
 | `publish_demo.py` | Does the three steps above, then copies the result to the machine of the demo and resets it. |
 | `brouter.sh` | Runs the routing engine in Docker on 127.0.0.1, only during the build. |
@@ -53,8 +58,8 @@ The audit makes sure that each generated point is a minimum of 3 km from the pla
 is too near, remove it from `demo_areas.py`. If you use a public place yourself (a trail centre), you can permit it with `--allow-near <its name>` (in
 `DEMO_AUDIT_ALLOW_NEAR`, below).
 
-Never commit `out/`. The routes, lake outlines and the build stay in `~/headwind-demo-build` (`DEMO_BUILD_DIR`), outside the repo. Thus a
-second build does not ask the routing engine or OpenStreetMap for the same data again.
+Never commit `out/`. The routes, lake outlines, photos and the build stay in `~/headwind-demo-build` (`DEMO_BUILD_DIR`), outside the repo. Thus a
+second build does not ask the routing engine, OpenStreetMap or Wikimedia Commons for the same data again.
 
 ## Build it and publish it
 Do this on the machine with the real data, and never on the machine of the demo. That machine gets only the output that passed the audit.
@@ -113,7 +118,8 @@ Run `docker compose -f demo/docker-compose.demo.yml -f stub.yml --env-file <your
 
 ## Update
 - **New Headwind version:** `docker compose -f demo/docker-compose.demo.yml --env-file demo/.env pull && ... up -d`. The demo migrates the database at the start.
-- **New data:** `python3 demo/publish_demo.py` (see above). To do it by hand, replace `out/pristine.db`, then `touch` `reset.flag` in the data volume (the
+- **New data:** `python3 demo/publish_demo.py` (see above). Update the image first: a Headwind from before the photos does not copy `out/rideimg/`, and the photos
+  do not show. To do it by hand, replace `out/pristine.db`, `out/bikeimg/` and `out/rideimg/` together, then `touch` `reset.flag` in the data volume (the
   worker resets in 30 s). As an alternative, remove the `demo-data` volume and start again. The visitor counter is in that volume, so this starts
   the count again.
 - **A change to the compose file:** run `up -d` immediately. An updater such as Watchtower recreates a container with the settings of the current

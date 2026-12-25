@@ -12,8 +12,11 @@ Every activity is stored the way an upload is (services/uploads.receive), so its
 efforts, segment efforts and records are worked out by Headwind itself. The routes and lake outlines are kept in --cache, so a second build
 asks the routing engine and OpenStreetMap nothing new.
 
-Network while building: the routing engine on 127.0.0.1, OpenStreetMap's Overpass API for the lakes (once) and Open-Meteo for the weather.
-The output is out/pristine.db and out/bikeimg/. demo/audit_demo_db.py checks it against the real database before it's published.
+Some activities get photos of the places they pass: CC0 pictures from Wikimedia Commons (demo/demo_photos.py).
+
+Network while building: the routing engine on 127.0.0.1, OpenStreetMap's Overpass API for the lakes (once), Wikimedia Commons for the photos
+(once) and Open-Meteo for the weather.
+The output is out/pristine.db, out/bikeimg/ and out/rideimg/ (the photos). demo/audit_demo_db.py checks it against the real database before it's published.
 """
 import argparse
 import bisect
@@ -659,6 +662,7 @@ def time_name(kind, hour):
 
 # ------------------------------------------------------------------ the rest of the made-up life
 from build_fiction import make_gear, make_nutrition, make_extras  # noqa: E402
+import demo_photos  # noqa: E402
 
 
 def main():
@@ -694,7 +698,8 @@ def main():
     for f in (out_db, out_db + '-wal', out_db + '-shm'):
         if os.path.exists(f):
             os.remove(f)
-    shutil.rmtree(os.path.join(args.out, 'bikeimg'), ignore_errors=True)
+    for d in ('bikeimg', 'rideimg'):
+        shutil.rmtree(os.path.join(args.out, d), ignore_errors=True)
 
     if args.no_weather:
         import services.weather as _w
@@ -771,6 +776,8 @@ def main():
             from services.weather import backfill_missing
             got, missed = backfill_missing(db, pause=0.1)
             print(f'weather for the rest: {got} fetched, {missed} without')
+        n_photos, n_with = demo_photos.attach(db, out_db, rider, demo_photos.fetch(args.cache, UA))
+        print(f'photos: {n_photos} on {n_with} activities')
         make_nutrition(db, rider, yesterday, rng)
         make_extras(db, rider, lib, yesterday, rng, out_db, friend_id, router)
         from services import gear as gear_svc

@@ -18,8 +18,9 @@ def fill(data='/data', clean='/demo'):
     os.makedirs(os.path.join(data, 'avatars'), exist_ok=True)
     if not os.path.isfile(os.path.join(data, 'bike.db')):
         shutil.copy(os.path.join(clean, 'pristine.db'), os.path.join(data, 'bike.db'))
-        if os.path.isdir(os.path.join(clean, 'bikeimg')):
-            shutil.copytree(os.path.join(clean, 'bikeimg'), os.path.join(data, 'bikeimg'), copy_function=shutil.copy, dirs_exist_ok=True)
+        for d in ('bikeimg', 'rideimg'):                              # the bikes' pictures and the activities' photos
+            if os.path.isdir(os.path.join(clean, d)):
+                shutil.copytree(os.path.join(clean, d), os.path.join(data, d), copy_function=shutil.copy, dirs_exist_ok=True)
 
 
 if __name__ == '__main__':

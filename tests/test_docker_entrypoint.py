@@ -239,10 +239,13 @@ def test_the_demo_fills_an_empty_data_folder_only(tmp_path):
     (clean / 'bikeimg').mkdir(parents=True)
     (clean / 'pristine.db').write_text('clean', encoding='utf-8')
     (clean / 'bikeimg' / '1.jpg').write_text('img', encoding='utf-8')
+    (clean / 'rideimg').mkdir()
+    (clean / 'rideimg' / 'act_1.jpg').write_text('photo', encoding='utf-8')
     data.mkdir()
     demo.fill(str(data), str(clean))
     assert (data / 'bike.db').read_text(encoding='utf-8') == 'clean'
     assert (data / 'bikeimg' / '1.jpg').read_text(encoding='utf-8') == 'img'
+    assert (data / 'rideimg' / 'act_1.jpg').read_text(encoding='utf-8') == 'photo'
     assert (data / 'avatars').is_dir()
     (data / 'bike.db').write_text('visited', encoding='utf-8')
     demo.fill(str(data), str(clean))

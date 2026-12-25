@@ -212,9 +212,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - A friend, bikes, shoes, food, sleep, goals, challenges, planned routes and coach notes come with it (`demo/build_fiction.py`).
     - `demo/audit_demo_db.py` refuses any name, id, setting, token or place of the source. The limit is 3 km from its frequent starts and privacy zones. `--allow-near` is for a public place that the owner decided to keep.
     - This was tried on a local instance in demo mode, at the widths of a computer and a phone. Each page opens without script errors. Settings, Phones and Home Assistant name no server or token.
-
-    What is left:
-    - [ ] Add some photos that are free to use to some activities. The photo strip of the activity page is empty in the demo.
+    - Some activities have CC0 photos from Wikimedia Commons (`demo/demo_photos.py`). What is left: publish a new build. Do this only after the demo runs a release that has this change, because an older one does not copy the photos.
   - [ ] **Keep it current:** `demo/publish_demo.py` is the only command (patterns, generation, audit, the copy, `reset.flag`). It first ran against the computer of the demo on 2026-11-28 (`--push-only` after an audit that passed), and the reset used the new data immediately. The image follows releases automatically (watchtower on the computer of the demo).
 
 ### Housekeeping
