@@ -52,9 +52,9 @@ Each activity has:
 - A crop of its start or end: two ends to drag on the map and the chart, with buttons for an exact second. Undo is in its changes.
 - Share (a link to its track that any person can open, or the GPX file) and delete.
 
-There is also a list of all activities with something to check, by kind. The activity of a friend is read-only.
+There is also a list of all activities with something to check, by kind, and a gallery of all your photos and videos, by month, with filters for the sport, the year, and photos or videos only (`GalleryView`). It needs `api` 31 on the server. The activity of a friend is read-only.
 
-Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/segments/<id>`, `/shares/activity/<id>`
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/shares/activity/<id>`
 
 ### Overview
 Overview shows:
@@ -544,6 +544,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `FavouriteSportsUITests` needs a server with Rides and Run in its favourite sports, and `TEST_RUNNER_HW_FAVOURITES=1`. It taps the buttons, and makes sure that the list and the sport filter menu follow.
 - `ShareTrackUITests` makes, opens and switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`). It also has one test for a server without an outside address, and one for a server from before api 20.
 - `ToCheckUITests` and `ClimbCheckUITests` need real activities with something to check. The comment at the top of each file names them.
+- `GalleryUITests` needs a server with photos and at least one video. It changes nothing. The test for taps at the edge of a tile needs `TEST_RUNNER_HW_GALLERY_CAPTIONS=1` (refer to its header).
 - `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.

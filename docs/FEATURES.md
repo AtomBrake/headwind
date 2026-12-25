@@ -369,7 +369,7 @@ You can mark any activity as a commute.
 ### Photos and videos
 You can add photos and videos to any activity. On its page, select **Add photos or videos**. You can give a photo a caption and drag the photos into a sequence. The first photo is the cover.
 
-**The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page.
+**The Gallery page.** **Gallery** in the sidebar shows all your photos and videos together. The newest activity is first, in groups by month, and more load when you scroll. Each one has the name and the date of its activity, with a link to it. Click a photo or a video to see it large. The filters are the sport, the year, and photos or videos only. The photos of your friends are not on this page. In the iPhone and Android apps, **Gallery** is at the top of the **Activities** list.
 
 **On the map.** Headwind puts a photo on the map of the activity automatically, as a pin with its thumbnail. The pin opens the photo. Headwind finds the location in this sequence:
 
@@ -554,6 +554,7 @@ Each badge has a link to the activity that got it. Indoor rides and runs count f
 A goal is for distance, climbing, time or number of activities, for each week, month or year. Goals show on the Goals page and on the dashboard.
 
 - **Sports.** Each goal counts the sports that you select: all sports, families such as Rides, Runs or Swims, or single sports such as Trail run. You can select as many as you want. A distance goal needs sports with distances that Headwind can add (rides, or runs and walks).
+- **Edit.** To change what a goal counts, its period, its target or its sports, click **Edit** on the Goals page. Headwind then compares the earlier periods with the new target.
 - **Home Assistant.** The weekly activity sensor of Home Assistant also counts your weekly goal for the number of activities.
 - **Pace.** With calendar weeks and months, Headwind compares a goal with an even pace. With the past 7 and 28 days, a goal shows what you did in those days (refer to **This week and this month** below).
 - **Notification.** When you reach a goal, you get a notification one time for each week, month or year. With the past 7 or 28 days, you get it when the goal changes from not reached to reached.
