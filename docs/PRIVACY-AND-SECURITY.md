@@ -9,22 +9,39 @@
 | Service | Purpose | What Headwind sends |
 |---|---|---|
 | Garmin Connect | Activity and health sync | Your login (to Garmin), and requests for your own data |
-| Open-Meteo | Weather, heights for routes, and climb checks against the map | Weather: the start point and time of an activity. Routes: the points of a drawn route, when you export it as GPX or send it to Garmin. Climbs: one point approximately each 90 m along each track, and none inside your privacy zones. Headwind sends these only when **Settings → Maps and climbs → Check climbs against the map** is on. |
+| Open-Meteo | Weather, heights for routes, and climb checks against the map | Weather: the start point and date of an activity, also when it starts in a privacy zone. Routes: the points of a drawn route, when you export it as GPX or send it to Garmin. Climbs: one point approximately each 90 m along each track, and none inside your privacy zones. Headwind sends these only when **Settings → Maps and climbs → Check climbs against the map** is on. |
+| Amazon Web Services (`copernicus-dem-30m.s3.amazonaws.com`) | The terrain data of Copernicus, if you select **On this server** as the source for the climb checks | Requests for squares of 1° that contain your activities. Amazon sees the approximate areas, but no tracks or points. |
 | Met Office (`weather.metoffice.gov.uk`) | The list of named storms, one time each week (**Settings → Status and logs → Named storms**) | A request for its UK Storm Centre page |
 | Open Food Facts | Food search and barcodes | The barcode or the search text |
 | The CDN of Zwift (`cdn.zwift.com`) | The map of a Zwift world. The server downloads it the first time that Headwind draws it. | A request for the map image |
 | Map tile hosts: Esri, OpenTopoMap, CyclOSM (OpenStreetMap France), Waymarked Trails, and Thunderforest or Ordnance Survey if you save a key | Map tiles in your browser, for the map type that you select. For the HD export of the heatmap, the server downloads the tiles of the screen (but the Thunderforest tiles come directly from your browser). When you save under **Settings → Maps and climbs → Extra map types**, the server downloads one tile of London for each key, as a test. | Normal tile requests, which show the IP address of your browser, or of the server for an export. Requests to Thunderforest or OS also contain your key. |
 | GitHub (`api.github.com`) | The update check, one time each day and when you press **Check for update** (**Settings → Updates**). **Check every day** turns the daily check off. | A request for the published releases of this project. On the Dev channel, a request for the last `:dev` image build and a comparison with your commit. The requests contain nothing about you or your data, but GitHub sees the IP address of the server. |
-| Your AI provider (if configured) | Coaching and photo estimates | Activity summaries, or the image that you submit |
+| Your AI provider (if configured) | Coaching, training plans, and food from photos and text | See [What the AI provider gets](#what-the-ai-provider-gets). With Ollama, this goes only to the Ollama server that you set. |
 | Your MQTT broker / Home Assistant (if configured) | Automation | Sensor values and notifications |
 | Nominatim: the server of OpenStreetMap, your own server, or none (**Settings → Maps and climbs → Place search**) | The search for a place name that you type in a "near" box, such as the box in the race picker | The text that you typed. The request comes from the server. |
 | Your ntfy topic (if configured) | Notifications | The title and text of each notification, and a link to the page on your outside address |
 | Your mail server (if configured) | Live tracking links and safety alerts, by email to your contacts | The email, with the link and the address of the contact. An alert also tells the contact how long you did not move, since when, and the battery level of the phone. |
+| Apple Maps | The maps in the iPhone and Watch apps | The app asks Apple for the map of the area on the screen. Apple sees the IP address of the phone or watch. |
+| CyclOSM (OpenStreetMap France) | The maps in the Android app | Normal tile requests, which show the IP address of the phone |
 | Linked friends (if configured) | P2P sync | The data in [What linked friends get](#what-linked-friends-get) |
 
 **Headwind sends no other data.** It sends no usage data, installation messages or analytics to its developers or to other people.
 
 **Climb checks against the map** are off until you turn them on. **Check** under **To review** then sends Open-Meteo one point approximately each 90 m along each activity with a GPS track. It does not send points inside your privacy zones. The limit is 500 requests each day, with a maximum of 100 points in each. Headwind changes an activity only when you select the heights of the ground for it. It keeps the recorded data, so you can go back to it.
+
+### What the AI provider gets
+
+Headwind sends data to an AI provider only if you set one in **Settings → AI**.
+
+- **Coaching** sends text about the activity and your training before it:
+  - your name, and the goals that you wrote for the coach
+  - the name, date, figures, description, notes and weather of the activity
+  - the names, dates and figures of your other recent activities, and the names and times of the segments
+  - your sleep, resting heart rate, HRV, steps and other recovery data of the days before it, while **Recovery** is on.
+- **A training plan** sends your goal, the options, and a summary: your hours and load of the last six weeks, your thresholds, your best run times and your body weight.
+- **Food** sends the photos, screenshots and text that you submit.
+
+Headwind does not send tracks, maps or coordinates to the provider. But the name of an activity or a segment, your notes and a photo can show a place or a person.
 
 ### What linked friends get
 
@@ -98,34 +115,40 @@ You must trust the friend who makes the introduction. The Headwind of Sam sends 
 
 ## Security notes
 
-The first public release, 0.1.0-beta, had a special security review. These were the results:
+This section describes how Headwind protects your data now. The [CHANGELOG](../CHANGELOG.md) tells you when each part changed. To report a vulnerability, follow the [security policy](../SECURITY.md).
+
+**Sign-in and requests**
 
 - **There are no default credentials.** Headwind refuses placeholder logins. Each installation generates a random key and password.
 - **Sign-in has limits.** It locks after 8 failures from one address, or 30 from all addresses together, in 5 minutes.
-- **A new password ends the other sessions.**
-- **Headwind blocks cross-site requests**, and we corrected an open redirect.
+- **A sign-in ends after 30 days without use.** A new username or password ends all the other sessions.
+- **Scripts of a page cannot read the login cookie.** With `SESSION_COOKIE_SECURE=true`, the browser sends the cookie only through HTTPS. The initial value is `false`, so set it when you use HTTPS ([Configuration](CONFIGURATION.md)).
+- **Headwind refuses changes that come from a different site**, and a sign-in sends you only to a page of your own Headwind.
+- **Headwind accepts `X-Forwarded-*` headers only from a trusted proxy.** If you do not set `TRUSTED_PROXIES`, it trusts all private addresses ([Trusted proxies](CONFIGURATION.md#trusted-proxies)).
+
+**Files and data from other people**
+
 - **Restore is safe.** An upload cannot select its path. Archives have a list of permitted contents and size limits. Headwind checks the integrity of the data, and replaces the database in one atomic step.
 - **Headwind escapes or validates stored content**: the names of rides, friends and segments, and the route shapes from friends. It refuses an avatar that is not an image that it can decode.
-- **Imports, archives and the feeds of friends have resource limits.** Headwind follows a redirect from a friend only to the same host.
-
-Later releases added these:
+- **Imports, archives, requests and the feeds of friends have size limits.** A request to a page without a login, such as the sign-in page or the feed for friends, can have a maximum of 1 MB. Headwind follows a redirect from a friend only to the same host.
+- **Headwind refuses pictures larger than 50 megapixels** before it decodes them (activity, gear, avatar and food photos). Thus one upload cannot use half a gigabyte of memory.
 
 **Passwords and secrets**
 
-- **Headwind encrypts the saved secrets** in the database: the AI keys, the Home Assistant token, the MQTT password, the feed tokens of friends and the Garmin sign-in. The key (`.secrets_key`) is adjacent to the database. Headwind never sends the secrets back to the Settings pages.
+- **Headwind encrypts the saved secrets** in the database: the AI and map keys, the Home Assistant and ntfy tokens, the passwords of the MQTT broker and the mail server, the feed tokens of friends and the Garmin sign-in. The key (`.secrets_key`) is adjacent to the database. Thus a copy of the database alone does not show the secrets, but a copy of the full data folder does. Headwind does not encrypt the other data in the database. The Settings pages never show a saved secret again.
 - **Headwind does not keep the Garmin password.** It keeps only the sign-in tokens from Garmin.
 - **Headwind keeps the login password as a hash** (scrypt, in `.admin_login`) and never writes it to `.env`. A new password must have a minimum of 10 characters. If an older version saved a password as plain text, Headwind changes it to a hash at the next start. Browsers that were signed in at that time stay signed in.
 
 **Friends**
 
-- **Each friend has a different feed token.** A token shares only your data, and only the items that you selected for it. Headwind sends it only in a header, and compares it in constant time. Headwind accepts `X-Forwarded-*` headers only from a trusted proxy.
+- **Each friend has a different feed token.** A token shares only your data, and only the items that you selected for it. Headwind sends it only in a header.
 - **A token for a link request gives no access** until the person accepts the request. The Headwind of a friend sends a request on only between people in a challenge that it started. The limit is 10 requests at a time from one friend. It shows the name that it has for the person who asks.
 - **The code of a friend works one time, for 15 minutes.**
   - The code and its QR code contain an invite, and not the feed token. Your Headwind keeps only the hash of the invite.
   - The Headwind of your friend exchanges the invite for the token (`POST /api/friend-code`). After the code is used or expires, a photo or screenshot of it gives no access.
   - Until then, any person who has the code can use it, so send it privately.
   - If the answer is lost, only the Headwind that used the code can ask again, for one day, with its own secret.
-  - An incorrect, used, expired or revoked code always gets the same answer. One address can try 20 times each minute.
+  - An incorrect, used, expired or revoked code always gets the same answer. One address can try 20 times each minute in each web process (there are two, if you do not change `WEB_WORKERS`).
   - Headwind shows a feed token only if you press **Make a token instead**, for a friend whose Headwind is too old for codes.
   - Older codes, and codes from an older Headwind, contain the token and work until you revoke it. The codes that challenges send between Headwinds do the same. No person sees those codes, and they give no access until a person agrees.
 - **A friend can suggest a change to a challenge that you started** (`POST /api/challenge-suggestion`, or on their feed). The change has no effect until you accept it.
@@ -159,11 +182,12 @@ Later releases added these:
 
 **Links, phones and the server**
 
-- **Headwind finds shared links by a hash**, and encrypts the link itself, as it does for live tracking links. One address can open them a maximum of 60 times each minute.
+- **Headwind finds shared links by a hash**, and encrypts the link itself, as it does for live tracking links. One address can open them a maximum of 60 times each minute in each web process. A search engine must not list them, and a browser must not keep a copy.
+- **Each phone has its own token**, which you can revoke. Headwind keeps only the hash. If you revoke a phone, the token of its Watch also stops.
 - **Settings → Phones marks phone tokens that were not used for 90 days**, with a button to revoke them.
 - **MQTT can use TLS**, with your own CA certificate for a self-signed broker.
-- **Headwind refuses pictures larger than 50 megapixels** before it decodes them (activity, gear, avatar and food photos). Thus one upload cannot use half a gigabyte of memory.
-- **The Docker image has no shell and no package manager.** It has only Python, the app and the libraries that they load, on a distroless Debian 13 base. Thus an intruder has no tools, and a scanner finds much less to report. The entrypoint stops being root before the app starts.
+- **The Docker image has no shell and no package manager.** It has only Python, the app and the libraries that they load, on a distroless Debian 13 base. Thus an intruder has no tools, and a scanner finds much less to report. The entrypoint stops being root before the app starts. If it cannot give the data folder to its own user, the app runs as root, and the log tells you this.
+- **The image installs exact versions of its libraries**, with their hashes. Each push examines them for known vulnerabilities.
 - **Only the script files of Headwind can run.** The Content-Security-Policy permits scripts from the files of the server, and no inline scripts. If text gets into a page without an escape, it still cannot run as a script. Other sites cannot put the pages in a frame (`frame-ancestors 'none'`).
 
-**Known limits:** there is one login, for one person, without accounts or roles. See [Known limitations](../README.md#known-limitations-and-roadmap). To report a vulnerability, [open a private security advisory](https://github.com/AtomBrake/headwind/security/advisories/new) on GitHub. Do not use a public issue.
+**Known limits:** there is one login, for one person, without accounts or roles. See [Known limitations](../README.md#known-limitations-and-roadmap). To report a vulnerability, follow the [security policy](../SECURITY.md). Do not use a public issue.

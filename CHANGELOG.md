@@ -221,6 +221,9 @@
   - Tap a segment to open its page. It has your efforts with a chart, the leaderboard, the climb and the map. If you were paused during an effort, the time that you were paused is below it.
 
 ### Changed
+- **The privacy and security page describes what Headwind does now.** We compared it with the code.
+  - It now lists what an AI provider gets, the terrain data from Amazon, and the maps of the phone apps. It also tells you that the weather request contains the start point of an activity, also in a privacy zone. Headwind itself did not change.
+  - [SECURITY.md](SECURITY.md) tells you how to report a vulnerability in private, and [CONTRIBUTING.md](CONTRIBUTING.md) how to make a pull request.
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
   - If you move the start or the end out of view, the map moves to show it, at the same zoom.
 - **Simpler text on all the web pages, in the setup steps, in the messages from the server and in the iPhone, Watch and Android apps.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages and cards did not change. A small number of buttons and labels have a clearer name, for example **Select the lifts yourself** (before, **Pick the lifts yourself**).
