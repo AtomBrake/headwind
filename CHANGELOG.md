@@ -139,6 +139,8 @@
   - The card shows only on your own activities, and only while **AI coach** is on in Settings. To write an analysis or write it again, use the web page.
 
 ### Changed
+- **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
+  - If you move the start or the end out of view, the map moves to show it, at the same zoom.
 - **Simpler text on all the web pages, in the setup steps, in the messages from the server and in the iPhone, Watch and Android apps.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages and cards did not change. A small number of buttons and labels have a clearer name, for example **Select the lifts yourself** (before, **Pick the lifts yourself**).
 - **When you remove a friend, Headwind tells you that their code continues to work.** They can still read what the code shares until you revoke it in **Who Can Read Your Feed**. Before, the message did not say this.
 - **When you delete a "Replaced" entry from the service log of a bike, Headwind tells you that this does not bring back the old part.** The old part stays retired, and the new part stays on the bike, as before.

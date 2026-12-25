@@ -218,3 +218,24 @@ def test_any_sport_with_a_track_downloads_as_gpx_named_by_its_sport(client):
     assert 'Download GPX' in client.get('/activities/trail').get_data(as_text=True)
     r = client.get('/activities/trail/gpx')
     assert r.status_code == 200 and '<name>Trail Run</name>' in r.get_data(as_text=True)
+
+
+def test_a_new_segments_charts_have_every_point_of_the_streams(client):
+    """GET /activities/<id>/charts: the page's own series have about 300 points for the whole activity, too few for a short segment."""
+    import database
+    n = 2000
+    with client.application.app_context():
+        db = database.get_db()
+        db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime) "
+                   "VALUES ('long', 'Long', 'Ride', 1, '2026-10-06T08:00:00Z', '2026-10-06T09:00:00', 10000, 2000, 2000)")
+        stream_store.save(db, 'long', {'latlng': {'data': [[51.5 + i / 1e5, -0.1] for i in range(n)]}, 'time': {'data': list(range(n))},
+                                       'distance': {'data': [5.0 * i for i in range(n)]}, 'altitude': {'data': [100 + i / 100 for i in range(n)]},
+                                       'velocity_smooth': {'data': [5.0] * n}})
+        db.commit()
+    d = client.get('/activities/long/charts').get_json()
+    assert set(d['charts']) == {'elevation', 'speed'}
+    assert len(d['dist']) == len(d['secs']) == n and all(len(v) == n for v in d['charts'].values())
+    assert d['secs'][1234] == 1234 and None not in d['charts']['elevation']
+    assert client.get('/activities/nothing/charts').status_code == 404
+    pace = client.get('/activities/run/charts').get_json()['charts']
+    assert 'speed' not in pace

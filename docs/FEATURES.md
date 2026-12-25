@@ -52,6 +52,8 @@ The heatmap shows all the places where you did an activity. You can filter it by
 ### Segments and leaderboards
 Draw a segment on any ride. Headwind then examines your full history, ranks each effort, shows your trend on a chart, gives the difficulty and records your PRs.
 
+While you make a segment, the charts of the activity show only the part between the start and end markers. They change when you move a marker. If a marker goes out of view, the map moves to show it.
+
 These rules apply to an effort:
 
 - A steep climb counts at any speed, also if you push the bike, if you continue to climb.

@@ -82,16 +82,68 @@ def _sample(data, n=_SAMPLE):
     return data[::step]
 
 
-def _stream_series(streams, key, transform=None):
+def _stream_series(streams, key, transform=None, points=_SAMPLE):
     """{'values', 'idx': each point's place in the streams (for the map), and where each is along the activity: 'dist', 'secs', 'labels'
-    (activity_detail.axes)} for a chart of one stream, at most _SAMPLE points. None without the stream."""
+    (activity_detail.axes)} for a chart of one stream, about `points` points. None without the stream."""
     from services import activity_detail
     raw = (streams.get(key) or {}).get('data') or []
     if not raw:
         return None
-    idx = list(range(0, len(raw), max(1, len(raw) // _SAMPLE)))
+    idx = list(range(0, len(raw), max(1, len(raw) // points)))
     values = [round(transform(raw[i]) if transform else raw[i], 2) for i in idx]
     return dict(activity_detail.axes(streams, idx), values=values, idx=idx)
+
+
+def _charts(activity, streams, view, pace, points=_SAMPLE, elev_places=None):
+    """The activity page's charts, each a series (_stream_series) or None: about `points` points each. `pace` is the pace series, for a sport
+    that has one in place of speed."""
+    from services import units, activity_detail
+    sport = activity['sportType']
+    by_pace = view in ('foot', 'swim')                            # pace (faster at the top), not speed
+    charts = {
+        'elevation': _stream_series(streams, 'altitude', lambda v: round(units.elev(v), elev_places), points) if sports.has_climbing(sport) else None,
+        'heartrate': _stream_series(streams, 'heartrate', points=points),
+        'power':     _stream_series(streams, 'watts', points=points),
+        'speed':     None if by_pace else _stream_series(streams, 'velocity_smooth', lambda v: round(units.speed(v), 1), points),
+        'pace':      pace if by_pace else None,
+        'cadence':   _stream_series(streams, 'cadence', (lambda v: v * 2) if view == 'foot' else None, points),   # a watch counts one foot: steps a minute are twice it
+    }
+    if not by_pace and not charts['speed']:
+        charts['speed'] = activity_detail.speed_series(streams, points=points)     # no speed stream (a GPX): from the distance and time
+    return charts
+
+
+@bp.route('/<rid>/charts')
+def chart_detail(rid):
+    """The activity's charts at every point of its streams, for the part a new segment covers (static/js/activity.js, loadFineCharts): the page's
+    own have about _SAMPLE points for the whole activity, too few for a short part. {'dist', 'secs', 'charts': {name: values}}, each list by
+    place in the streams, null where there's nothing. The ground's heights are always here: the page knows if it draws them."""
+    from flask import jsonify
+    activity = query_db(f"SELECT a.*, {_streams.sql('a')} FROM Activity a WHERE a.id=?", [rid], one=True)
+    if not activity:
+        abort(404)
+    try:
+        streams = json.loads(activity['streams']) if activity['streams'] else {}
+    except ValueError:
+        streams = {}
+    from services import units, activity_detail
+    from services.checks import distance as _distance_check     # the same streams as the page's
+    streams = _distance_check.shown_streams(get_db(), activity['id'], streams, activity['sportType'])
+    n = max((len((s or {}).get('data') or []) for s in streams.values() if isinstance(s, dict)), default=0)
+    if not n:
+        return jsonify(dist=None, secs=None, charts={})
+    view = activity_detail.view(activity['sportType'])
+    pace = activity_detail.pace_series(streams, view, points=n) if view in ('foot', 'swim') else None
+    charts = _charts(activity, streams, view, pace, points=n, elev_places=1)
+    charts['ground'] = _stream_series(streams, 'altitudeGround', lambda v: round(units.elev(v), 1), n)
+    out = {}
+    for name, series in charts.items():
+        if series:
+            out[name] = [None] * n
+            for i, v in zip(series['idx'], series['values']):
+                out[name][i] = v
+    axes = activity_detail.axes(streams, range(n), places=3)
+    return jsonify(dist=axes['dist'], secs=axes['secs'], charts=out)
 
 
 def segment_table(activity):
@@ -220,17 +272,7 @@ def detail(rid):
     detail = activity_detail.for_activity(activity, streams)      # splits, pool lengths, ski runs, laps: what fits the sport
     detail['laps'] = sensor_distance.checked_laps(detail['laps'], recorded, streams)
     view = detail['view']
-    by_pace = view in ('foot', 'swim')                            # pace (faster at the top), not speed
-    charts = {
-        'elevation': _stream_series(streams, 'altitude', transform=lambda v: round(units.elev(v))) if sports.has_climbing(activity['sportType']) else None,
-        'heartrate': _stream_series(streams, 'heartrate'),
-        'power':     _stream_series(streams, 'watts'),
-        'speed':     None if by_pace else _stream_series(streams, 'velocity_smooth', transform=lambda v: round(units.speed(v), 1)),
-        'pace':      detail['pace'] if by_pace else None,
-        'cadence':   _stream_series(streams, 'cadence', transform=(lambda v: v * 2) if view == 'foot' else None),   # a watch counts one foot: steps a minute are twice it
-    }
-    if not by_pace and not charts['speed']:
-        charts['speed'] = activity_detail.speed_series(streams)     # no speed stream (a GPX): from the distance and time
+    charts = _charts(activity, streams, view, detail['pace'])
     chart_axes = activity_detail.chart_axes(streams)                # distance and/or time: a choice above the charts when there are both
     chart_pauses = activity_detail.pauses(streams) if 'time' in chart_axes else []
 
