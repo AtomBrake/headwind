@@ -93,6 +93,7 @@ SAFE_READS = {
     'dashboard.activities_page', 'dashboard.dashboard', 'dashboard.history', 'dashboard.index', 'dashboard.workouts_page',
     'data.day', 'data.index',      # data.day: one day of the heatmap, the activities the page's own calendar counts
     'friends.index', 'friends.sync_status', 'sync.sync_friends_status',
+    'gallery.index',                # the photos the demo's own activity pages show
     'garmin.history_status', 'garmin.sports_page',
     'garmin_page.index',
     'gear.api_calendar', 'gear.api_day_rides', 'gear.assign_page', 'gear.bike', 'gear.bike_form', 'gear.index', 'gear.kit_form', 'gear.kit_page',

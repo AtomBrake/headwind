@@ -1,0 +1,26 @@
+{# A page of the gallery (routes/gallery.py): its months, and the link to the next page. gallery.js adds the next ones below, and joins a month
+   that goes on from one page to the next. A video has no thumbnail (services/photos.py): gallery.js loads it when it comes into view. #}
+{% for key, label, tiles in months %}
+<section class="page-section" data-month="{{ key }}">
+  <h2 class="section-head">{{ label }}</h2>
+  <div class="gallery-grid">
+    {% for t in tiles %}
+    <figure class="gallery-tile">
+      <a class="gallery-open" href="{{ t.url }}" data-click="openGallery(this)" data-caption="{{ t.caption }}"{{ ' data-video' if t.video }}>
+        {% if t.video %}
+        <video data-src="{{ t.url }}#t=0.5" preload="none" muted playsinline aria-label="{{ t.caption or 'Video from ' ~ t.name }}"></video>
+        <span class="gallery-play" aria-hidden="true">▶</span>
+        {% else %}
+        <img src="{{ t.thumb }}" alt="{{ t.caption or 'Photo from ' ~ t.name }}" loading="lazy">
+        {% endif %}
+      </a>
+      <figcaption>
+        <a class="gallery-activity" href="{{ t.activity_url }}" title="{{ t.name }}">{{ t.sport | sport_icon }} {{ t.name }}</a>
+        <span class="gallery-date">{{ t.start | fmt_date }}</span>
+      </figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% if more %}<p class="gallery-more"><a class="btn btn-secondary" href="{{ more }}" data-click="moreGallery(this)">Show more</a></p>{% endif %}

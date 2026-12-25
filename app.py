@@ -868,6 +868,8 @@ def create_app():
     app.register_blueprint(challenges_bp)
     from routes.matched import bp as matched_bp
     app.register_blueprint(matched_bp)
+    from routes.gallery import bp as gallery_bp
+    app.register_blueprint(gallery_bp)
     from routes.live_share import bp as live_share_bp
     app.register_blueprint(live_share_bp)
     from routes.share_links import bp as share_links_bp
