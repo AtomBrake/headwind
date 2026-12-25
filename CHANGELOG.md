@@ -20,6 +20,7 @@
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 
 ### Fixed
+- **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
 - **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
 - **A tie in a challenge shows as a tie.** Before, Headwind always showed one of the athletes as the winner. In a challenge on distance, climbing, time or activities, each athlete saw themselves in first place on their own Headwind.
