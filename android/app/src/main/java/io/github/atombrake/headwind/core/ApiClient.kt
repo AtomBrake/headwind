@@ -82,6 +82,15 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         return reply(bytes, status, strategy)
     }
 
+    /** A request with a JSON body, whatever its method. */
+    fun json(method: String, path: String, body: JsonObject): Request =
+        request(path).newBuilder().method(method, body.toString().toRequestBody("application/json".toMediaType())).build()
+
+    suspend inline fun <reified T> sendJson(method: String, path: String, body: JsonObject): T {
+        val (status, bytes) = perform(json(method, path, body))
+        return reply(bytes, status, serializer<T>())
+    }
+
     suspend inline fun <reified T> delete(path: String): T = delete(path, serializer<T>())
 
     suspend fun <T> delete(path: String, strategy: DeserializationStrategy<T>): T {

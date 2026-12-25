@@ -28,13 +28,13 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 
-/** The Android side of RecordRideUITests, with positions from the test in place of the GPS. It makes activities on the server, and deletes them. */
-class RecordTest : LiveServerTest() {
-    private val app get() = compose.activity.application as HeadwindApplication
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+/** A Record screen with positions from the test in place of the GPS. */
+abstract class RecordTestBase : LiveServerTest() {
+    protected val instrumentation = InstrumentationRegistry.getInstrumentation()
+    protected val context = instrumentation.targetContext
+    protected val app get() = context.applicationContext as HeadwindApplication
     private val gps = context.getSystemService(LocationManager::class.java)
-    private val made = mutableListOf<String>()
+    protected val made = mutableListOf<String>()
     private var step = 0
 
     private fun shell(command: String): String =
@@ -53,17 +53,19 @@ class RecordTest : LiveServerTest() {
 
     @After fun nothingStays() {
         if (argument("hw_record") == null) return
-        compose.runOnUiThread { app.recorder.discard(); app.recorder.choose(Sport.Ride) }
+        instrumentation.runOnMainSync { app.recorder.discard(); app.recorder.choose(Sport.Ride) }
         runCatching { gps.removeTestProvider(LocationManager.GPS_PROVIDER) }
         runBlocking { made.forEach { api.delete<JsonElement>("activities/$it") } }
-        compose.runOnUiThread { app.rides.rides.forEach(app.rides::delete) }
+        instrumentation.runOnMainSync { app.rides.rides.forEach(app.rides::delete) }
     }
 
     /** North at 5 m/s, a fix each second. */
-    private fun move(seconds: Int) = repeat(seconds) {
+    protected fun move(seconds: Int) = repeat(seconds) { fix(51.5 + step++ * 5 / 111_195.0, -0.1) }
+
+    protected fun fix(lat: Double, lng: Double) {
         gps.setTestProviderLocation(LocationManager.GPS_PROVIDER, Location(LocationManager.GPS_PROVIDER).apply {
-            latitude = 51.5 + step++ * 5 / 111_195.0
-            longitude = -0.1
+            latitude = lat
+            longitude = lng
             altitude = 30.0
             accuracy = 4f
             speed = 5f
@@ -74,23 +76,26 @@ class RecordTest : LiveServerTest() {
     }
 
     /** "Ride | 0.1 km · 18.0 km/h | Pause", or null without one. */
-    private fun notification(): String? = context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull()?.notification?.let { n ->
+    protected fun notification(): String? = context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.id == 1 }?.notification?.let { n ->
         listOf(n.extras.getCharSequence("android.title"), n.extras.getCharSequence("android.text"), n.actions?.joinToString { it.title }).joinToString(" | ")
     }
 
-    private fun uploaded(): SavedRide {
+    protected fun uploaded(): SavedRide {
         compose.waitUntil(30_000) { app.rides.rides.firstOrNull()?.status == SavedRide.Status.Uploaded }
         return app.rides.rides.first().also { made += it.serverId!! }
     }
 
-    private fun pick(sport: Sport) {
+    protected fun pick(sport: Sport) {
         waitForTag("sport-picker").performClick()
         waitFor(hasText(Sport.Treadmill.title))                         // only in the menu
         val named = compose.onAllNodes(hasText(sport.title))
         named[named.fetchSemanticsNodes().lastIndex].performClick()
         compose.waitUntil(5000) { app.recorder.sport == sport }
     }
+}
 
+/** The Android side of RecordRideUITests. It makes activities on the server, and deletes them. */
+class RecordTest : RecordTestBase() {
     @Test fun aRideWithAPauseAndAnotherAppInFront() {
         pick(Sport.Ride)
         move(2)

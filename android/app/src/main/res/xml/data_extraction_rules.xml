@@ -5,10 +5,13 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="pairing.xml" />
         <exclude domain="sharedpref" path="session.xml" />
+        <exclude domain="sharedpref" path="live.xml" />
         <exclude domain="file" path="recordings" />
+        <exclude domain="file" path="routes" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="pairing.xml" />
         <exclude domain="sharedpref" path="session.xml" />
+        <exclude domain="sharedpref" path="live.xml" />
     </device-transfer>
 </data-extraction-rules>

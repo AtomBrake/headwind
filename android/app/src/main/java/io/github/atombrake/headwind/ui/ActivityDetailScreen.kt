@@ -146,7 +146,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         return
     }
     sharing?.let { shared ->
-        ShareTrackScreen(shared, onBack = { sharing = null })
+        ShareTrackScreen("activity", shared, onBack = { sharing = null })
         return
     }
     cropping?.let { cropped ->

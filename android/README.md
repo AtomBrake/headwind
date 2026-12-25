@@ -32,12 +32,13 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Weight trend | ✓ | ✓ |
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
-| Share on a saved route | ✓ | |
+| Share on a saved route | ✓ | ✓ |
+| Follow a route: the next turn, the distance to go, the finish time, and alerts for a turn and off the route | ✓ | ✓ |
 | Record any sport with GPS, or timed, with the screen off; an upload to `POST /api/v1/activities`; the recordings with their upload, photos and GPX file | ✓ | ✓ |
 | Bluetooth sensors: heart rate, power, cadence, speed, trainers | ✓ | |
 | Widgets: the calories and water of today, the totals of the week | ✓ | ✓ |
-| Start a recording from the Action button, Siri or Shortcuts | ✓ | |
-| Live tracking link, and the contacts who get it by email | ✓ | |
+| Start a recording from outside the app (Action button, Siri and Shortcuts; on Android a shortcut of the icon and a Quick Settings tile) | ✓ | ✓ |
+| Live tracking link, and the contacts who get it or a safety alert by email | ✓ | ✓ |
 | Friends: make a code (QR code or text, when it runs out, a new one), add a friend from a code | ✓ | ✓ |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
@@ -105,7 +106,7 @@ These arguments are not the id of an activity:
 | Argument | Value |
 |---|---|
 | `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
-| `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server |
+| `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server. They also follow a route of the server, and add and remove a contact |
 | `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
 If other builds or test runs are in progress on the same computer, start Gradle through `python3 ../scripts/one_at_a_time.py`. The runs then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
@@ -137,7 +138,7 @@ Each line has the time, a category and what happened. A failure has the word `FA
 - `sync`: pairing, the settings of the server and the food diary
 - `recording`
 - `upload`
-- `live`: the readings during a recording.
+- `live`: the readings during a recording, and the live link.
 
 Each function that comes from the iPhone app adds its own category (refer to "Logs" in `ios/README.md`).
 
@@ -155,11 +156,15 @@ Each function that comes from the iPhone app adds its own category (refer to "Lo
   - `WidgetFigures`: what the Home Screen widgets show (`ui/FiguresWidgets.kt`, with Jetpack Glance). WorkManager asks the server each 30 minutes while a widget is on the Home Screen, and the app gives them its newer figures.
   - `RideRecorder`: the recording that runs, which belongs to the app and not to a screen. `Recording` has the rules of the iPhone app for the track, the time, the climb and the GPX file. Each point goes to a journal (`RideJournal`) at once, thus a stop of the app loses no more than the last second.
   - `RideStore`: the finished recordings and their uploads, each with a `client_id`, thus a second try makes no second activity. Each one belongs to the server that the phone was paired with.
+  - `RouteFollow` and `Routes`: where you are along a route, the alerts, and the routes that the phone keeps.
+  - `LiveShare`: the live link of a recording. A problem with it never stops the recording.
+  - `RecordingStarter`: the one way to start a recording, for the button, a shortcut and the tile. It never replaces a recording that runs.
   - `AppLog`: the log of the app (refer to **Logs**).
   - `Models`: the replies of the API, with the same names as in `ios/Headwind/Core/Models.swift`.
 - `PairingStore` encrypts the token with a key in the Android Keystore, which never leaves the phone. The iPhone keeps it in the Keychain for the same purpose. Backups do not include it.
 - `ui/` has one file for each screen. Each one is a port of its SwiftUI view, with the same text.
 - `ui/RecordService.kt` is a foreground service. It keeps the app running during a recording and shows the notification. The position comes from the GPS of the phone itself (`LocationManager`), and not from the location service of Google. Android 12 and later start this service only from the open app.
+- `ui/StartFromOutside.kt` has the shortcuts and the Quick Settings tile. Their activity is not exported, thus no other app and no web page can start a recording.
 - A track shows where you live. Thus the recordings are not in the cloud backup, but they go to a new phone in a direct transfer.
 - ZXing (`com.google.zxing:core`) draws the QR code of a friend code.
 - The QR scanner is the code scanner of Google (Play services). It also reads the barcode of a product. The camera app of the phone takes the photos. Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.

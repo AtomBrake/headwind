@@ -1,0 +1,17 @@
+<!-- The icon of a shortcut that starts a recording: a white dot in a ring, on the accent colour -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFC4C02"
+        android:pathData="M24,2a22,22 0,1 0,0 44a22,22 0,1 0,0 -44" />
+    <path
+        android:pathData="M24,13a11,11 0,1 0,0 22a11,11 0,1 0,0 -22"
+        android:strokeWidth="2.5"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M24,18a6,6 0,1 0,0 12a6,6 0,1 0,0 -12" />
+</vector>

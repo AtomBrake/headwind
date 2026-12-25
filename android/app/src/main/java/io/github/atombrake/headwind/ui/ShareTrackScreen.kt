@@ -57,17 +57,17 @@ import java.io.IOException
 @Serializable private class SwitchedOff
 
 /**
- * Share, for one of your own activities, as the web's dialog and the iPhone's sheet: make a link anyone can open to the way it went, send or
+ * Share, for one of your own activities (kind "activity") or saved routes ("route"), as the web's dialog and the iPhone's sheet: make a link anyone can open to the way it went, send or
  * switch off the ones there are, or send the GPX file itself. Opening it makes nothing: a link is only made by Make a link, below the words
  * that say who can open it and what they'll see.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
+fun ShareTrackScreen(kind: String, activityId: String, onBack: () -> Unit) {
     val session = LocalSession.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val path = ShareWords.path(activityId)
+    val path = ShareWords.path(kind, activityId)
     var info by remember(activityId) { mutableStateOf<ShareInfo?>(null) }
     var error by remember(activityId) { mutableStateOf<AppError?>(null) }
     var name by rememberSaveable(activityId) { mutableStateOf("") }
@@ -78,7 +78,8 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
 
     suspend fun load() {
         try {
-            info = session.load(path)
+            val first = info == null
+            info = session.load<ShareInfo>(path).also { if (first && name.isEmpty()) name = it.name.orEmpty() }
             error = null
         } catch (e: AppError) {
             error = e
@@ -132,7 +133,7 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Share the way this went") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
+        TopAppBar(title = { Text(if (kind == "route") "Share this route" else "Share the way this went") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
         val i = info
         val failure = error
         if (i == null) {
@@ -153,8 +154,8 @@ fun ShareTrackScreen(activityId: String, onBack: () -> Unit) {
                 Text("All of it is in your privacy zones, thus there is nothing to share.", Modifier.testTag("share-hidden"))
             } else {
                 Text("Each person with the link can open it.", Modifier.testTag("share-anyone"), style = MaterialTheme.typography.titleMedium)
-                Text("They see the line on a map, the distance, climb and heights, and can download it as GPX. They do not need Headwind. " +
-                    "The link shares nothing more about the activity: no date, times, heart rate or photos, and not your name.")
+                Text("They see the line on a map, the distance, climb and heights, and can download it as GPX. They do not need Headwind." +
+                    if (kind == "activity") " The link shares nothing more about the activity: no date, times, heart rate or photos, and not your name." else "")
                 if (i.cut) {
                     Text("The link and the GPX file do not include the parts in your privacy zones.")
                 } else {

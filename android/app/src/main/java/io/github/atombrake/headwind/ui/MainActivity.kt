@@ -65,7 +65,9 @@ import io.github.atombrake.headwind.core.AppLog
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.NoticeStore
 import io.github.atombrake.headwind.core.PairLink
+import io.github.atombrake.headwind.core.RecordingStarter
 import io.github.atombrake.headwind.core.Session
+import io.github.atombrake.headwind.core.Sport
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -75,6 +77,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
+        StartRecordingActivity.offer(this, (application as HeadwindApplication).recorder.sport)
         setContent {
             HeadwindTheme {
                 CompositionLocalProvider(LocalSession provides session, LocalDiary provides (application as HeadwindApplication).diary) {
@@ -86,12 +89,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        inFront = true
         if (!turning) AppLog.sync.info("The app is in front")
         turning = false
     }
 
     override fun onStop() {
         super.onStop()
+        inFront = false
         turning = isChangingConfigurations
         if (!turning) AppLog.sync.info("The app is in the background")
     }
@@ -117,6 +122,16 @@ class MainActivity : ComponentActivity() {
         /** The tab that a widget asked for, until MainTabs has it. */
         internal var openTab by mutableStateOf<Tab?>(null)
 
+        /** The sport that a shortcut or the Quick Settings tile asked for, until the app is on the screen. */
+        internal var startSport by mutableStateOf<Sport?>(null)
+
+        /** That start needs the location: the Record screen asks for it. */
+        internal var askToStart by mutableStateOf(false)
+
+        /** Route alerts vibrate then, and are notifications if not. */
+        internal var inFront = false
+            private set
+
         /** The screen turned, or another setting changed: Android makes the activity again, and the app never left the front. */
         private var turning = false
     }
@@ -132,13 +147,14 @@ private fun Root() {
     /** An address that didn't answer: asked about again when the app is next opened. */
     var moveFailed by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val app = LocalContext.current.applicationContext as HeadwindApplication
     // The diary of the paired server; what waits for another one stays until the phone is paired with it again
     val diary = LocalDiary.current
-    LaunchedEffect(session.pairing?.server) { diary.use(session.pairing?.server) }
+    LaunchedEffect(session.pairing?.server) { diary.use(session.pairing?.server); app.routes.use(session.pairing?.server) }
     ForWidgets()
 
+    StartedFromOutside()
     // Unpaired during a recording (the token was revoked): Pause and Finish stay within reach, and the recording waits on the phone
-    val app = LocalContext.current.applicationContext as HeadwindApplication
     if (session.pairing != null) MainTabs() else if (app.recorder.isRecording) RecordTab() else PairingScreen()
 
     // Paired already: a pairing link would replace the server, so ask. Unpaired, PairingScreen asks instead.
@@ -195,6 +211,7 @@ private fun Root() {
                         if (old != null) {
                             diary.serverMoved(old, moved.server)
                             app.rides.serverMoved(old, moved.server)
+                            app.routes.moved(moved.server)
                         }
                     } catch (e: AppError) {
                         moveError = e
@@ -224,6 +241,20 @@ private fun Root() {
                 }
             }
         }
+    }
+}
+
+/** A shortcut or the Quick Settings tile: once the app is on the screen, because Android gives the position to a recording only then. */
+@Composable
+private fun StartedFromOutside() {
+    val app = LocalContext.current.applicationContext as HeadwindApplication
+    val sport = MainActivity.startSport ?: return
+    LifecycleResumeEffect(sport) {
+        MainActivity.startSport = null
+        val outcome = app.starter.start(sport)
+        MainActivity.askToStart = outcome == RecordingStarter.Outcome.NeedsLocation
+        if (outcome != RecordingStarter.Outcome.NotPaired) MainActivity.openTab = Tab.Record
+        onPauseOrDispose {}
     }
 }
 

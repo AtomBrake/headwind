@@ -17,6 +17,13 @@ class Units(system: String?) {
         return number(value, if (value >= 100) 0 else 1) + if (metric) " km" else " mi"
     }
 
+    /** The distance to a thing near you, as a turn: "80 m" or "90 yd" to the nearest ten, then km or miles. */
+    fun nearby(metres: Double): String {
+        val value = if (metric) metres else metres / 0.9144
+        if (value >= if (metric) 1000 else 440) return distance(metres)
+        return number((value / 10).roundToInt() * 10.0, 0) + if (metric) " m" else " yd"
+    }
+
     /** A swim's distance reads in metres or yards ("1,500 m"), everything else in km or miles. */
     fun distance(metres: Double, sport: Sport): String {
         if (!sport.isSwim) return distance(metres)

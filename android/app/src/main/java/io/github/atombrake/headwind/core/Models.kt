@@ -46,6 +46,12 @@ data class PingInfo(
     /** GET /api/v1/segments/<id> is there (api 6), for the segment screen; a segment of an older server opens on the web. */
     val hasSegmentScreen: Boolean get() = (api ?: 0) >= 6 && isOn(Feature.Segments)
 
+    /** GET /api/v1/routes is there (api 7), for Follow a route. */
+    val canFollowRoutes: Boolean get() = (api ?: 0) >= 7 && isOn(Feature.Routes)
+
+    /** Share, on a route in the list. */
+    val canShareRoutes: Boolean get() = (api ?: 0) >= 20 && isOn(Feature.Routes)
+
     /** GET /api/v1/activities/<id>/matched is there (api 8), for the Same route card. */
     val hasSameRoute: Boolean get() = (api ?: 0) >= 8
 
@@ -59,7 +65,7 @@ data class PingInfo(
 enum class Feature(val key: String) {
     Health("health"), Nutrition("nutrition"), Steps("steps"), Weight("weight"), Recovery("recovery"), Gear("gear"),
     Segments("segments"), Goals("goals"), Challenges("challenges"), Friends("friends"), Live("live"),
-    Coach("coach"),
+    Coach("coach"), Routes("routes"),
 }
 
 @Serializable

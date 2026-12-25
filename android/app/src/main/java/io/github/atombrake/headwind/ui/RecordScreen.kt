@@ -93,6 +93,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.HeadwindApplication
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.Bike
+import io.github.atombrake.headwind.core.FollowRoute
 import io.github.atombrake.headwind.core.Kit
 import io.github.atombrake.headwind.core.RidePoint
 import io.github.atombrake.headwind.core.RideRecorder
@@ -101,6 +102,7 @@ import io.github.atombrake.headwind.core.SavedRide
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Units
 import kotlinx.coroutines.delay
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.Projection
@@ -123,10 +125,19 @@ internal fun recordedAt(ms: Long): String =
 @Composable
 fun RecordTab() {
     var recordings by rememberSaveable { mutableStateOf(false) }
-    if (recordings) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var sharing by rememberSaveable { mutableStateOf<Int?>(null) }
+    val app = headwindApp()
+    // A start from outside the app shows the recording, whatever page was open here
+    LaunchedEffect(app.recorder.isRecording) { if (app.recorder.isRecording) picking = false }
+    val shared = sharing
+    if (shared != null) ShareTrackScreen("route", "$shared", onBack = { sharing = null })
+    else if (picking) RoutePickerScreen(app.recorder, onShare = { sharing = it }, onBack = { picking = false })
+    else if (recordings) {
         BackHandler { recordings = false }
         RecordingsScreen(onBack = { recordings = false })
-    } else RecordScreen(onRecordings = { recordings = true })
+    } else RecordScreen(onRecordings = { recordings = true }, onRoutes = { picking = true })
+    LiveShareDialogs()
 }
 
 /** What the app must ask Android for before the first recording, and what the answer was. */
@@ -156,7 +167,7 @@ private class Permissions(context: Context) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RecordScreen(onRecordings: () -> Unit) {
+private fun RecordScreen(onRecordings: () -> Unit, onRoutes: () -> Unit) {
     val session = LocalSession.current
     val context = LocalContext.current
     val app = headwindApp()
@@ -179,13 +190,11 @@ private fun RecordScreen(onRecordings: () -> Unit) {
     }
 
     fun start() {
-        val unfinished = recorder.recovered != null
         try {
-            recorder.startAfterSaving(session.info?.bikes.orEmpty(), session.info?.kit.orEmpty(), app.rides::add)
+            app.starter.start()
         } catch (e: AppError) {
             error = e
         }
-        if (unfinished && recorder.recovered == null) app.upload()
     }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer ->
@@ -197,6 +206,13 @@ private fun RecordScreen(onRecordings: () -> Unit) {
         }
         if (refused == null) start()
     }
+
+    fun press() {
+        val needed = permissions.toAsk(context, recorder.sport)
+        if (needed.isEmpty()) start() else ask.launch(needed)
+    }
+    // From a shortcut or the tile, without the location: the same question as Start
+    if (MainActivity.askToStart) LaunchedEffect(Unit) { MainActivity.askToStart = false; press() }
 
     LifecycleResumeEffect(recorder) {
         if (PhoneGps.hasPermission(context)) refused = null             // allowed in Settings meanwhile
@@ -211,11 +227,14 @@ private fun RecordScreen(onRecordings: () -> Unit) {
         if (session.pairing == null) Notice(Icons.Filled.LinkOff, "Not paired with a server. This ride stays on the phone until you pair again.")
         if (recorder.isRecording) {
             StatsPanel(recorder, session.units)
+            app.guide.progress?.let { RouteProgress(it, session.units) }
+            LiveShare(recorder)
             if (recorder.sport.usesGps && PhoneGps.isOff) LocationIsOff()
             RunningControls(recorder, onFinish = { confirmFinish = true })
-        } else IdleControls(recorder, session.info?.bikes.orEmpty(), session.info?.kit.orEmpty(), refused) {
-            val needed = permissions.toAsk(context, recorder.sport)
-            if (needed.isEmpty()) start() else ask.launch(needed)
+        } else {
+            RoutePickerRow(recorder, onRoutes)
+            LiveShare(recorder)
+            IdleControls(recorder, session.info?.bikes.orEmpty(), session.info?.kit.orEmpty(), refused, ::press)
         }
     }
 
@@ -263,6 +282,12 @@ private fun RecordScreen(onRecordings: () -> Unit) {
             confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
         )
     }
+    app.starter.problem?.let {
+        AlertDialog(
+            onDismissRequest = { app.starter.problem = null }, title = { Text("The recording did not start") }, text = { Text(it.message) },
+            confirmButton = { TextButton(onClick = { app.starter.problem = null }) { Text("OK") } },
+        )
+    }
     justSaved?.let { id -> app.rides.find(UUID.fromString(id)) }?.let { ride -> SavedDialog(ride, session.units, onRetry = app::upload) { justSaved = null } }
 }
 
@@ -287,7 +312,14 @@ private fun Backdrop(recorder: RideRecorder, modifier: Modifier, covered: Int = 
 private fun RideMap(recorder: RideRecorder, modifier: Modifier, covered: Int) {
     val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary.toArgb()
-    var follow by rememberSaveable { mutableStateOf(true) }
+    val app = headwindApp()
+    val route = if (recorder.isRecording) app.guide.route else app.routes.chosen
+    var follow by rememberSaveable { mutableStateOf(route == null || recorder.isRecording) }
+    var wasRecording by rememberSaveable { mutableStateOf(recorder.isRecording) }
+    LaunchedEffect(recorder.isRecording, route?.id) {
+        if (recorder.isRecording && !wasRecording || route == null) follow = true
+        wasRecording = recorder.isRecording
+    }
     val drawn = remember { RideOverlays() }
     val here = recorder.lastFix
     Box(modifier) {
@@ -306,7 +338,7 @@ private fun RideMap(recorder: RideRecorder, modifier: Modifier, covered: Int) {
             },
             update = { map ->
                 map.setMapCenterOffset(0, -minOf(covered, map.height * 7 / 10) / 2)
-                drawn.show(map, recorder.track(), here, follow)
+                drawn.show(map, recorder.track(), here, follow, route, whole = !recorder.isRecording && !follow)
             },
             onRelease = { it.onDetach() },
         )
@@ -332,6 +364,8 @@ private class RideOverlays {
     private var colour = 0
     private var seen: RidePoint? = null
     private var zoomed = false
+    private var way: Polyline? = null
+    private var wayId: Int? = null
 
     fun addTo(map: MapView, accent: Int) {
         colour = accent
@@ -339,10 +373,29 @@ private class RideOverlays {
         lines.clear()
         zoomed = false
         seen = null
+        way = null
+        wayId = null
         map.overlays.add(dot)
     }
 
-    fun show(map: MapView, track: List<List<RidePoint>>, here: RidePoint?, follow: Boolean) {
+    fun show(map: MapView, track: List<List<RidePoint>>, here: RidePoint?, follow: Boolean, route: FollowRoute?, whole: Boolean) {
+        if (route?.id != wayId) {
+            way?.let(map.overlays::remove)
+            wayId = route?.id
+            way = route?.let { r ->
+                Polyline().apply {
+                    outlinePaint.color = ROUTE.copy(alpha = 0.65f).toArgb()
+                    outlinePaint.strokeWidth = 7 * map.resources.displayMetrics.density
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = Paint.Join.ROUND
+                    setOnClickListener { _, _, _ -> false }
+                    setPoints(r.line.map { GeoPoint(it[0], it[1]) })
+                }
+            }
+            way?.let { map.overlays.add(0, it) }
+            // Chosen before Start: all of it
+            if (route != null && whole) fit(map, route)
+        }
         while (lines.size > track.size) map.overlays.remove(lines.removeAt(lines.lastIndex))
         while (lines.size < track.size) lines += Polyline().apply {
             outlinePaint.color = colour
@@ -350,7 +403,7 @@ private class RideOverlays {
             outlinePaint.strokeCap = Paint.Cap.ROUND
             outlinePaint.strokeJoin = Paint.Join.ROUND
             setOnClickListener { _, _, _ -> false }                 // a tap would open osmdroid's bubble
-            map.overlays.add(0, this)
+            map.overlays.add(if (way == null) 0 else 1, this)       // over the route
         }
         track.forEachIndexed { i, s -> lines[i].setPoints(s.map { GeoPoint(it.lat, it.lon) }) }
         dot.at = here
@@ -363,6 +416,14 @@ private class RideOverlays {
         seen = if (follow) here else null
         if (!follow) zoomed = false                                 // and near again
         map.invalidate()
+    }
+
+    private fun fit(map: MapView, route: FollowRoute) {
+        val box = BoundingBox.fromGeoPoints(route.line.map { GeoPoint(it[0], it[1]) })
+        // The controls are over the lower half of a tall screen, thus the route gets half the height
+        val more = box.latitudeSpan / 2
+        fun zoom() = map.zoomToBoundingBox(if (map.height > map.width) BoundingBox(box.latNorth + more, box.lonEast, box.latSouth - more, box.lonWest) else box, false, 60)
+        if (map.width > 0) zoom() else map.addOnFirstLayoutListener { _, _, _, _, _ -> zoom() }
     }
 
     /** A dot with a white edge, in a faint circle as large as the fix is uncertain. */
@@ -455,7 +516,7 @@ private fun Choice(tag: String, what: String, shown: String, icon: ImageVector?,
 
 /** [read] again each second, for what changes with the time and not with the state. */
 @Composable
-private fun <T> everySecond(read: () -> T): T {
+internal fun <T> everySecond(read: () -> T): T {
     var tick by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(Unit) {
         while (true) {

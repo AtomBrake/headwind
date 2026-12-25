@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A turn of the route, or off the route, with the app open -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
@@ -50,6 +52,25 @@
                 <data android:scheme="headwind" android:host="friend" />
             </intent-filter>
         </activity>
+
+        <!-- Start from a shortcut or from Quick Settings: not for other apps -->
+        <activity
+            android:name=".ui.StartRecordingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <service
+            android:name=".ui.RecordTile"
+            android:exported="true"
+            android:icon="@drawable/ic_recording"
+            android:label="@string/tile_record"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".ui.RecordService"
