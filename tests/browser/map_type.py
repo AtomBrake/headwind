@@ -13,6 +13,7 @@ BASE = 'http://headwind.test'
 PAGES = {                                                        # path -> the maps on it
     '/activity': [{'page': 'activity', 'base': 'satlabel'}],
     '/heatmap': [{'page': 'heatmap', 'base': 'scheme'}],
+    '/late': [{'page': 'activity', 'base': 'satlabel', 'late': True}],       # its view comes after attach(), as on the real pages
     '/zwift': [{'page': 'activity', 'base': 'satlabel', 'types': False}],
     '/review': [{'page': 'segment-choice', 'base': 'satlabel'}, {'page': 'segment-choice', 'base': 'satlabel'}],
 }
@@ -21,9 +22,10 @@ PAGES = {                                                        # path -> the m
 def html(maps):
     return ('<!DOCTYPE html><html data-scheme="dark"><head><link rel="stylesheet" href="/static/vendor/leaflet-1.9.4/leaflet.css">'
             '<script src="/static/vendor/leaflet-1.9.4/leaflet.js"></script><script type="application/json" id="mapKeys">{}</script>'
-            '<script src="/static/js/maps.js"></script></head><body><script>var types = ' + repr(maps).replace('False', 'false')
+            '<script src="/static/js/maps.js"></script></head><body><script>var types = ' + repr(maps).replace('False', 'false').replace('True', 'true')
             + '.map(function (o) { var d = document.createElement("div"); d.style.height = "300px"; document.body.appendChild(d);'
-              ' return HWMap.attach(L.map(d).setView([51, -1], 10), o); });</script></body></html>')
+              ' var m = L.map(d); if (!o.late) m.setView([51, -1], 10); var t = HWMap.attach(m, o); if (o.late) m.setView([51, -1], 10); return t; });'
+              '</script></body></html>')
 
 
 def serve(route):
@@ -72,6 +74,8 @@ def main():
         page.on('pageerror', lambda e: errors.append(str(e)))
 
         check('each page starts on its own type', [types(page, '/activity'), types(page, '/heatmap')], [['satlabel'], ['dark']])
+        check('a map that gets its view late', types(page, '/late'), ['satlabel'])
+        check('is not a pick for other maps', types(page, '/heatmap'), ['dark'])
         scheme(page, 'light')
         check('the grey follows the scheme', types(page), ['light'])
         check('which is not a pick for other maps', types(page, '/activity'), ['satlabel'])

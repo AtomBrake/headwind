@@ -100,7 +100,8 @@ var HWMap = (function () {
       L.control.layers(keys.length > 1 ? baseNames : {}, overlayNames, { position: opts.position || 'topright' }).addTo(map);
     }
     map.on('baselayerchange', function (e) {
-      if (!e.layer._hwKey || switching) return;
+      // The type shown already: a map given its view after attach() adds its first type only then, and that is no pick either
+      if (!e.layer._hwKey || switching || e.layer._hwKey === current) return;
       current = st.type = e.layer._hwKey;
       remember(); setSessionType(current);
       dispatchEvent(new Event('maptypechange'));

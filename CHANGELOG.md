@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+**The main changes**
+- **Training:** a new page with your fitness, planned workouts and plans from the AI, and a readiness figure from Headwind.
+- **Gallery:** all your photos and videos on one page. You can also add your own videos to an activity.
+- **One bar for what waits for you,** on every page, and a page with your news.
+- **Share a route or an activity** with a link that any person can open, or as a GPX file.
+- **Friends and challenges:** friends sync in seconds, see your photos if you permit it, invite others and suggest changes.
+- **iPhone and Apple Watch:** the full food diary, planned workouts, turn-by-turn directions, widgets and complications.
+- **Android:** the app can now record, follow a route and keep the full food diary.
+- **Settings and Activities have a new design:** short pages with a search box, and one table of all activities.
+
+**Before you update**
+- **Make a backup first.** This version changes the database (steps 51 to 66), and an older Headwind cannot open it after that. If you update from 1.0.0-beta.3, Headwind does not make its own copy of the database. Thus you need your backup to go back.
+- **The pages open after the database changes.** In our test, a history of 5,200 activities needed less than 20 seconds on a fast computer. A small server needs more time.
+- **Some top speeds and moving times can change.** The **Changes** card of each activity shows the correction, with **Undo**.
+- **Friend codes work one time, for 15 minutes.** A friend with an older Headwind cannot use a new code. Friends who are already linked stay linked.
+- **To make a friend code in the iPhone app, you need version 0.3.0 (14) or later of the app.**
+
 ### Added
 - **Add your own videos to an activity.** Before, videos came only from a Strava export. On the page of an activity, **Add photos or videos** now also takes MP4 and MOV files from a phone or a camera. The maximum is 200 MB for each video.
   - Headwind puts a video on the map by its location or by the time when you recorded it, as with a photo.
