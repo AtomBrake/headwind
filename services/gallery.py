@@ -52,6 +52,14 @@ class Gallery:
         """The filters that are on, for links."""
         return {k: v for k, v in (('sport', self.sport), ('year', self.year), ('show', self.show)) if v}
 
+    def sport_choices(self):
+        """The sport filter's choices for the apps: [{group, choices: [{value, label}]}]. A family with one sport is a choice without a heading, and
+        those come first, so that none looks like part of the family above it."""
+        alone = [{'value': f['key'], 'label': f['label']} for f in self.tree if len(f['sports']) == 1]
+        return ([{'group': '', 'choices': alone}] if alone else []) + [
+            {'group': f['label'], 'choices': [{'value': f['key'], 'label': f"All {f['label'].lower()}"}] + [{'value': s, 'label': label} for s, label in f['sports']]}
+            for f in self.tree if len(f['sports']) > 1]
+
     def _where(self):
         sql, params = '', []
         if self.sport:

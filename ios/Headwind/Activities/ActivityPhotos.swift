@@ -229,27 +229,9 @@ struct PhotosCard: View {
 
     @ViewBuilder
     private func tile(_ photo: ActivityDetail.Photo) -> some View {
-        let thumb = Group {
-            if let path = photo.thumbUrl {
-                AuthedImage(path: path, friend: photo.isFriends) { shown in
-                    if shown || !photo.isFriends { missing.remove(photo.id) } else { missing.insert(photo.id) }
-                }
-            } else { VideoFrame(path: photo.url) }
+        let thumb = PhotoThumb(photo: photo, missing: missing.contains(photo.id)) { shown in
+            if shown || !photo.isFriends { missing.remove(photo.id) } else { missing.insert(photo.id) }
         }
-            .frame(minWidth: 90, minHeight: 90)
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
-            .clipped()
-            .background(photo.isVideo || missing.contains(photo.id) ? Color(.tertiarySystemFill) : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay {
-                if photo.isVideo {
-                    Image(systemName: "play.circle.fill")
-                        .font(.title)
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.5))
-                }
-            }
         if selecting {
             let on = selected.contains(photo.id)
             Button {
@@ -587,9 +569,41 @@ private struct ReorderDrop: DropDelegate {
     }
 }
 
+/// A photo's or video's square tile, on an activity's page and in the gallery: its thumbnail, or a frame of a video with a ▶ over it.
+struct PhotoThumb: View {
+    var photo: ActivityDetail.Photo
+    /// It couldn't be had, so the words that say so get a background.
+    var missing = false
+    var onLoad: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        Group {
+            if let path = photo.thumbUrl { AuthedImage(path: path, friend: photo.isFriends, onLoad: onLoad) } else { VideoFrame(path: photo.url) }
+        }
+        .frame(minWidth: 90, minHeight: 90)
+        .frame(maxWidth: .infinity)
+        .aspectRatio(1, contentMode: .fit)
+        .clipped()
+        .contentShape(Rectangle())                      // what is cut off a wide photo takes no taps meant for the tile next to it
+        .background(photo.isVideo || missing ? Color(.tertiarySystemFill) : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            if photo.isVideo {
+                Image(systemName: "play.circle.fill")
+                    .font(.title)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .black.opacity(0.5))
+            }
+        }
+    }
+}
+
 /// The full-size photo, or the video playing, with its caption under it, and Caption, Place on the map and Delete in the toolbar.
 struct PhotoViewer: View {
     var photo: ActivityDetail.Photo
+    /// In the gallery: the activity it's from, named below it with its date, and what opens that.
+    var activity: ActivityItem?
+    var openActivity: (() -> Void)?
     /// nil for a photo that's only looked at (a friend's activity, or opened from its pin on the map): no caption or Delete buttons.
     var caption: ((ActivityDetail.Photo) -> Void)?
     var delete: ((ActivityDetail.Photo) -> Void)?
@@ -609,6 +623,20 @@ struct PhotoViewer: View {
                     Text(text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
+                }
+                if let activity, let openActivity {
+                    Button(action: openActivity) {
+                        HStack {
+                            Label(activity.title, systemImage: ActivitySport.systemImage(activity.sport)).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(ActivityDates.short(activity.date)).foregroundStyle(Color.secondary)     // .secondary is a pale tint in a button
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .padding(.horizontal, 16)
+                    .accessibilityHint("Opens the activity")
+                    .accessibilityIdentifier("open-activity")
                 }
             }
             .padding(.bottom, 12)

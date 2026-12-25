@@ -3,6 +3,7 @@ package io.github.atombrake.headwind.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.util.LruCache
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -670,10 +671,21 @@ private fun TrendLabel(trend: ActivityDetail.Trend?) {
     }
 }
 
+/** The photos and the frames of videos shown last, by their address, so that scrolling back does not get them again. In memory only, and never a
+ * friend's: their Headwind decides each time. */
+internal object PictureCache {
+    private val kept = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    operator fun get(path: String): Bitmap? = kept.get(path)
+    operator fun set(path: String, picture: Bitmap) { kept.put(path, picture) }
+}
+
 /** A photo, fetched with the token. A [friend]'s comes from their Headwind each time, which can take a while or not answer: it says so, as the
  * web and the iPhone do. [loads]: fetch it again when this changes. */
 @Composable
-private fun AuthenticatedPhoto(
+internal fun AuthenticatedPhoto(
     path: String,
     session: io.github.atombrake.headwind.core.Session,
     modifier: Modifier = Modifier,
@@ -682,17 +694,17 @@ private fun AuthenticatedPhoto(
     loads: Int = 0,
 ) {
     var loading by remember(path) { mutableStateOf(true) }
-    val bitmap by produceState<Bitmap?>(null, path, if (friend) loads else 0) {
-        value = runCatching {
+    val bitmap by produceState<Bitmap?>(if (friend) null else PictureCache[path], path, if (friend) loads else 0) {
+        if (value == null || friend) value = runCatching {
             val apiPath = path.removePrefix("/api/v1/")
             val bytes = session.call { it.data(apiPath) }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        }.getOrNull()
+            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }.getOrNull()?.also { if (!friend) PictureCache[path] = it }
         loading = false
     }
     if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Activity photo", modifier, contentScale = contentScale)
     else Box(modifier, contentAlignment = Alignment.Center) {
-        if (friend && loading) CircularProgressIndicator(Modifier.size(24.dp))
+        if (loading) CircularProgressIndicator(Modifier.size(24.dp))
         else Text(if (friend) "Not available now" else "Photo\nunavailable", textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -703,9 +715,9 @@ private fun videoSource(path: String, session: io.github.atombrake.headwind.core
 
 /** A video's tile: a frame half a second in, as on the web and the iPhone (the server keeps no thumbnail of one), with a ▶ over it. */
 @Composable
-private fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
-    val frame by produceState<Bitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) {
+internal fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
+    val frame by produceState(PictureCache[path], path) {
+        if (value == null) value = withContext(Dispatchers.IO) {
             runCatching {
                 val (url, headers) = videoSource(path, session) ?: return@runCatching null
                 val reader = MediaMetadataRetriever()
@@ -716,7 +728,7 @@ private fun VideoTile(path: String, session: io.github.atombrake.headwind.core.S
                     reader.release()
                 }
             }.getOrNull()
-        }
+        }?.also { PictureCache[path] = it }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         frame?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -727,7 +739,7 @@ private fun VideoTile(path: String, session: io.github.atombrake.headwind.core.S
 
 /** A video playing, from when it opens to when it closes, with a button to pause it or play it again. */
 @Composable
-private fun AuthenticatedVideo(path: String, session: io.github.atombrake.headwind.core.Session) {
+internal fun AuthenticatedVideo(path: String, session: io.github.atombrake.headwind.core.Session) {
     val source = remember(path) { videoSource(path, session) } ?: return
     var view by remember { mutableStateOf<VideoView?>(null) }
     var playing by remember { mutableStateOf(true) }
@@ -739,7 +751,7 @@ private fun AuthenticatedVideo(path: String, session: io.github.atombrake.headwi
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f, fill = false).height(360.dp), contentAlignment = Alignment.Center) {      // lower on a phone on its side
             AndroidView(
                 modifier = (shape?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).testTag("video-player"),
                 factory = { ctx ->

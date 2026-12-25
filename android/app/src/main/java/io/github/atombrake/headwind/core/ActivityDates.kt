@@ -44,6 +44,10 @@ object ActivityDates {
         return if (d.year == today.year) format(d, "EEEdMMM", "EEE d MMM", locale) else format(d, "EEEdMMMyyyy", "EEE d MMM yyyy", locale)
     }
 
+    /** "October 2026" for "2026-10", a month of the gallery. */
+    fun month(key: String, locale: Locale = Locale.getDefault()): String =
+        day("$key-01")?.let { format(it, "MMMMyyyy", "MMMM yyyy", locale) } ?: "No date"
+
     /** "20 Oct 2026". */
     fun medium(d: LocalDate, locale: Locale = Locale.getDefault()): String = format(d, "dMMMyyyy", "d MMM yyyy", locale)
 
