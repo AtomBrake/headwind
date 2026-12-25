@@ -98,6 +98,14 @@ struct ActivityDetailView: View {
                         if let notes = [d.description, d.notes].compactMap({ $0?.isEmpty == false ? $0 : nil }).first {
                             Card(title: "Notes") { Text(notes) }
                         }
+                        if let analysis = d.analysis(coachOn: session.isOn(.coach)) {
+                            Card(title: "AI Coaching Analysis") {
+                                Text(verbatim: analysis)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("ai-analysis")
+                            }
+                        }
                     }
                 }
                 .padding(16)

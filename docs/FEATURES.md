@@ -940,7 +940,7 @@ The prompt includes:
 - Your other training in the 30 days before it, as load. This includes other types of ride or run.
 - Recovery.
 
-There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives.
+There are ten personalities, and one of them is very rude. You can also set your own coaching goals. **Analyse New Activities** writes the notes for each new activity of your selected sports when it arrives. The iPhone and Android apps show the notes on the page of the activity.
 
 ### Home Assistant / MQTT
 There are sensors for rides, all sports, recovery, nutrition, hydration and weight, and one for each goal and challenge. Home Assistant finds them automatically. There are also notifications and dashboards.

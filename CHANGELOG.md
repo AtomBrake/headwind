@@ -135,6 +135,8 @@
 - **Export logs from the iPhone app.** **Settings → Export logs** shares a text file of what the app did and why something failed. Examples are a recording that did not upload, a sensor that disconnected, or a live link that did not start.
   - To include the log of the Apple Watch, first tap **Send log to iPhone** at the bottom of the start screen of the Watch app.
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
+- **The AI analysis of an activity in the iPhone and Android apps.** If the AI coach analysed an activity, its page in the app shows the text in the **AI Coaching Analysis** card, as on the web.
+  - The card shows only on your own activities, and only while **AI coach** is on in Settings. To write an analysis or write it again, use the web page.
 
 ### Changed
 - **Simpler text on all the web pages, in the setup steps, in the messages from the server and in the iPhone, Watch and Android apps.** The hints, messages, notices and emails now use short sentences and common words (Simplified Technical English). The names of pages and cards did not change. A small number of buttons and labels have a clearer name, for example **Select the lifts yourself** (before, **Pick the lifts yourself**).

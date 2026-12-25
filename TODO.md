@@ -108,11 +108,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 - [ ] **Crop the start or end of an activity in the apps.** The iPhone and Android apps offer the crop that To check suggests (**Crop off the last …**). They can also undo any crop, in **Changes**. You can select where to crop only on the web page (`services/crop.py`, `templates/crop.html`). This needs `/api/v1` endpoints. It also needs a screen in the menu of the activity, with the two ends to drag on the map and the charts.
 
-- [ ] **Show the AI analysis of an activity in the apps** (asked 2026-12-24). The web page shows it in the **AI Coaching Analysis** card (`templates/activity.html`). The iPhone and Android apps do not show it. `GET /api/v1/activities/<id>` already sends the text as `kudos` (`routes/api_v1.py`), but the apps do not read it.
-  - [ ] **iPhone:** read `kudos` in `ios/Headwind/Core/Models.swift`, and show it in a card on the page of the activity (`ios/Headwind/Activities/ActivityDetailView.swift`). Keep the paragraphs of the text.
-  - [ ] **Android:** the same in `core/Models.kt` and `ui/ActivityDetailScreen.kt`. Add a line to the table in `android/README.md`.
-  - [ ] Show the card only if there is a text, the activity is your own, and the AI coach is on in Settings (`coach`), as on the web.
-  - [ ] Optional: a button to write the analysis or write it again. The web uses `POST /activities/<id>/kudos` (`routes/kudos.py`). The apps need an `/api/v1` endpoint for this.
+- [ ] **Write the AI analysis of an activity from the apps.** The iPhone and Android apps show the analysis (CHANGELOG, Unreleased), but only the web page can write it or write it again (`POST /activities/<id>/kudos`, `routes/kudos.py`). The apps need an `/api/v1` endpoint for this, and a button in the **AI Coaching Analysis** card.
 
 ### Nutrition
 

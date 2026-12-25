@@ -48,6 +48,7 @@ Each activity has:
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
 - Its changes, with Undo.
+- The analysis of the AI coach, on your own activities, while the AI coach is on in Settings.
 - Share (a link to its track that any person can open, or the GPX file) and delete.
 
 There is also a list of all activities with something to check, by kind. The activity of a friend is read-only.
