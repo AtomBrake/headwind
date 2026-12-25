@@ -37,6 +37,8 @@ final class PhoneLink: NSObject {
     /// The Watch's own pairing, from the phone; nil until the phone has made one (or on an older server).
     private(set) var pairing: Pairing?
     /// Set by WorkoutManager: the route chosen on the phone (or none), and a route the phone sent, now kept in RouteStore's folder.
+    /// The planned workouts of today and tomorrow, from the phone or from the server.
+    let workouts = WatchWorkouts()
     @ObservationIgnored var onRouteChoice: ((PhoneRouteChoice) -> Void)?
     @ObservationIgnored var onRouteFile: ((Int) -> Void)?
     /// Where the log last sent to the phone has got to (WatchLogButton), and which one that is.
@@ -372,6 +374,7 @@ final class PhoneLink: NSObject {
         keychain.clear()
         pairing = nil
         WidgetStore.shared.clear()
+        workouts.forget()
         WidgetCenter.shared.reloadAllTimelines()
         cancelDirect()
     }
@@ -460,9 +463,11 @@ extension PhoneLink: WCSessionDelegate {
         let kit = Self.kit(in: context), server = Self.server(in: context)
         let activated = state == .activated
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
+        let workouts = context[WatchLink.workoutsKey] as? Data
         Task { @MainActor in
             self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
             if let route { self.onRouteChoice?(route) }
+            if let workouts { self.workouts.take(data: workouts) }
             if activated { self.resendOutbox() }
             self.refreshCount()
         }
@@ -473,9 +478,11 @@ extension PhoneLink: WCSessionDelegate {
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
         let kit = Self.kit(in: context), server = Self.server(in: context)
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
+        let workouts = context[WatchLink.workoutsKey] as? Data
         Task { @MainActor in
             self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
             if let route { self.onRouteChoice?(route) }
+            if let workouts { self.workouts.take(data: workouts) }
         }
     }
 

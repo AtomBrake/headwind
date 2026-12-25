@@ -128,6 +128,12 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] Make sure that the alert comes in time, and that you can feel the difference between left and right.
   - [ ] Count the alerts for bends that are not turns. If there are too many, change the limits in `services/route_turns.py`. The router of the planner could remove them, because it knows the junctions.
 
+- [ ] **Try a planned workout on a real iPhone and Watch** (built 2026-12-25, CHANGELOG, Unreleased).
+  - [ ] Do intervals on the Watch without the phone. Make sure that you can feel each change of step, and the difference between below and above the target.
+  - [ ] Do an indoor ride on the phone with the screen locked. The notifications of the steps must come at the correct time (`WorkoutAlerts.plan`).
+  - [ ] See if the warnings come too often. The limits are in `TargetCheck` (`ios/Shared/Training.swift`).
+  - [ ] Later: let a workout control a smart trainer (refer to the entry on smart trainers), and use WorkoutKit of Apple.
+
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
 
 - [ ] **Test on devices.** Try each new screen on an iPhone, an iPhone Duo, a Watch and an Ultra (the Action button). Then try real Bluetooth sensors, which no simulator has:
@@ -409,6 +415,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
 - [ ] **Paused time on the segment screen of the Android app.** The web and the iPhone show it (`pausedText` in `ios/Headwind/Core/Models.swift`, `EffortRows` in `ios/Headwind/Activities/SegmentView.swift`). Read `paused_s` of each effort in `GET /api/v1/segments/<id>` (api 26). Show it below the time, as "0:20 paused", only if it is more than 0. It is 0 for no stop, and null if the server does not know. An older server does not send it.
+- [ ] **Training in the Android app.** Use `GET /api/v1/training` (api 29, `services/phone_training.py`). The screens are in `ios/Headwind/Training/`, and the rules of a recording are in `ios/Shared/Training.swift`. `TrainingTests.swift` has the cases as numbers, with `training.json` and `training_pending.json` in the fixtures. The app must show the text that the server sends for a kind, a status or a metric that it does not know. The part for the recording comes after Record.
 - [ ] **Turn alerts in the Android app**, with its **Follow a route**. Use `turns` in `GET /api/v1/routes/<id>` (api 28). `TurnAlarm` in `ios/Shared/RouteFollow.swift` has the rules, and `RouteFollowTests.swift` has the cases as numbers.
 - [ ] **Complications and tiles for Wear OS.** The Watch has **Record**, **Calories** and **Week's time** (`ios/HeadwindWatchWidgets/WatchWidgets.swift`, figures from `ios/Shared/WidgetFigures.swift`). They use `GET /api/v1/today` and `/overview` with the token of the watch, thus the server needs nothing new.
 - [ ] **Light, dark or automatic in the Android app.** The iPhone app has the selection in its Settings (`ios/Headwind/Core/Appearance.swift`), and keeps it on the phone. Text in a status colour needs a contrast of 4.5 to 1 or more in the two modes (`AppearanceTests`).

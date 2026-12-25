@@ -97,11 +97,34 @@ final class WatchBridge: NSObject {
                                       WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn]
         if let server = context.server { message[WatchLink.serverKey] = server.absoluteString }
         if let routeChoice { message[WatchLink.routeKey] = routeChoice }
+        if let workouts { message[WatchLink.workoutsKey] = workouts }
         do {
             try WCSession.default.updateApplicationContext(message)
         } catch {
             AppLog.watch.error("Sending the Watch its settings: \(why: error)")
         }
+    }
+
+    // MARK: - Planned workouts
+
+    @ObservationIgnored private var workouts: Data?
+    /// The system refuses a context that is too large, and the Watch would then get nothing at all.
+    static let workoutsLimit = 30_000
+
+    /// The workouts of today and tomorrow that are still to do, for the Watch to start without the phone and without a signal.
+    func sendWorkouts(_ all: [PlannedWorkout], at now: Date = .now) {
+        workouts = Self.workoutsData(all, at: now)
+        sendContext()
+    }
+
+    static func workoutsData(_ all: [PlannedWorkout], at now: Date = .now) -> Data? {
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        var near = TrainingPage.open(all, on: now) + TrainingPage.open(all, on: tomorrow)
+        while !near.isEmpty {
+            if let data = try? JSONEncoder().encode(near), data.count <= workoutsLimit { return data }
+            near.removeLast()
+        }
+        return try? JSONEncoder().encode(near)
     }
 
     // MARK: - The route to follow

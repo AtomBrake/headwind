@@ -15,7 +15,7 @@ final class ReadinessUITests: XCTestCase {
             throw XCTSkip("Set TEST_RUNNER_HW_READINESS for a server that has readiness.")
         }
         let app = launchPaired(server: server, token: token)
-        app.tabBars.buttons["Overview"].tap()
+        openOverview(app)
         let readiness = scrollTo(app.descendants(matching: .any)["readiness"].firstMatch, in: app)
         XCTAssertTrue(readiness.exists, "No readiness on the Recovery card")
         XCTAssertTrue(readiness.label.contains("of 100") && readiness.label.contains("From Headwind"), readiness.label)

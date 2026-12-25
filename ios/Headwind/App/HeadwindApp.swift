@@ -20,6 +20,9 @@ struct HeadwindApp: App {
     /// The routes kept on the phone, and following the chosen one through a recording.
     @State private var routes: RouteStore
     @State private var guide: RouteGuide
+    /// The Training page's workouts, and the one that the next recording does.
+    @State private var training: TrainingStore
+    @State private var workouts: WorkoutGuide
     @State private var recordRouter: Router
     @State private var tabs: TabChoice
     /// Starts recordings, for the Record screen and for StartRecordingIntent. Made at launch: iOS may launch the app to run the intent.
@@ -59,20 +62,30 @@ struct HeadwindApp: App {
         guide.onTurn = { event in RouteAlerts.turn(event, units: session.units) }
         guide.onAlarm = { event, route in RouteAlerts.alert(event, route: route, units: session.units, offBy: guide.follower?.offBy) }
         liveShare.followedRoute = { recorder.isRecording ? guide.route?.id ?? routes.chosen?.id : routes.chosen?.id }
+        let training = TrainingStore(), workouts = WorkoutGuide()
+        workouts.read = { recorder.workoutReading }
+        workouts.onEvent = { WorkoutAlerts.changed($0, gps: recorder.sport.usesGPS) }
+        workouts.onWarning = { side, target in WorkoutAlerts.warn(side, target: target) }
+        workouts.onPlan = { WorkoutAlerts.plan(recorder.sport.usesGPS ? nil : $0) }
+        training.onChange = { watch.sendWorkouts($0) }
         recorder.onRecordingEnded = { id in
             liveShare.recordingEnded(id)
             guide.end(recording: id)
+            workouts.end(recording: id)
         }
         let lockScreen = RecordingActivityController()
         lockScreen.read = { (recorder, session.units, liveShare.isSharing(recorder.recordingID)) }
         let recordRouter = Router(), tabs = TabChoice()
-        let starter = RecordingStarter(recorder: recorder, store: store, live: liveShare, session: session)
+        let starter = RecordingStarter(recorder: recorder, store: store, live: liveShare, session: session, workouts: workouts)
         starter.showRecord = {
             tabs.tab = .record
             recordRouter.path = []
         }
         AppDependencyManager.shared.add(dependency: starter)
-        store.onUploaded = { WidgetFeed.reloadWeek() }
+        store.onUploaded = {
+            WidgetFeed.reloadWeek()
+            Task { await training.load(using: session) }        // the workout that it was is done now
+        }
         _recordRouter = State(initialValue: recordRouter)
         _tabs = State(initialValue: tabs)
         _starter = State(initialValue: starter)
@@ -86,6 +99,8 @@ struct HeadwindApp: App {
         _liveShare = State(initialValue: liveShare)
         _routes = State(initialValue: routes)
         _guide = State(initialValue: guide)
+        _training = State(initialValue: training)
+        _workouts = State(initialValue: workouts)
         _lockScreen = State(initialValue: lockScreen)
     }
 
@@ -102,19 +117,26 @@ struct HeadwindApp: App {
                 .environment(liveShare)
                 .environment(routes)
                 .environment(guide)
+                .environment(training)
+                .environment(workouts)
                 .environment(recordRouter)
                 .environment(notices)
                 .environment(tabs)
                 .environment(starter)
                 .followsAppearance()
                 .onOpenURL { url in
-                    if let tab = AppTab(link: url) { tabs.tab = tab } else { session.handle(url: url) }
+                    if let tab = AppTab(link: url) {
+                        tabs.tab = tab
+                        if tab == .overview { tabs.section = .overview }
+                    } else { session.handle(url: url) }
                 }
                 .onChange(of: session.info, initial: true) { syncWatch() }
                 .onChange(of: session.pairing) {
                     if session.pairing == nil { tabs.tab = .today }     // where the app opens once it's paired again
                     syncWatch()
                     notices.forget()
+                    training.forget()
+                    workouts.choose(nil)
                     if session.pairing != nil { Task { await notices.load(using: session) } }
                 }
                 .onChange(of: session.pairing?.server) { food.use(session.pairing?.server) }
@@ -140,6 +162,7 @@ struct HeadwindApp: App {
                 Task {
                     await session.refreshInfo()             // what's switched on in the server's Settings → Features may have changed
                     await food.refresh()
+                    await training.load(using: session)
                 }
                 Task { await store.uploadPending(using: session) }
                 Task { await health.syncAskingFirst(using: session) }
@@ -320,7 +343,7 @@ struct MainTabs: View {
                         .badge(notices.count)
                     Tab("Record", systemImage: "record.circle", value: AppTab.record) { RecordView() }
                     Tab("Activities", systemImage: "list.bullet.rectangle", value: AppTab.activities) { ActivitiesView().id(session.pairing) }
-                    Tab("Overview", systemImage: "chart.bar", value: AppTab.overview) { OverviewView().id(session.pairing) }
+                    Tab(trainingTitle, systemImage: trainingIcon, value: AppTab.overview) { TrainingTab().id(session.pairing) }
                     Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsView().id(session.pairing) }
                 }
                 .tabViewStyle(.sidebarAdaptable)
@@ -336,8 +359,8 @@ struct MainTabs: View {
                     ActivitiesView().id(session.pairing)
                         .tabItem { Label("Activities", systemImage: "list.bullet.rectangle") }
                         .tag(AppTab.activities)
-                    OverviewView().id(session.pairing)
-                        .tabItem { Label("Overview", systemImage: "chart.bar") }
+                    TrainingTab().id(session.pairing)
+                        .tabItem { Label(trainingTitle, systemImage: trainingIcon) }
                         .tag(AppTab.overview)
                     SettingsView().id(session.pairing)
                         .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -367,6 +390,10 @@ struct MainTabs: View {
 
     /// The Today screen is mostly the food diary; with Nutrition switched off on the server it's the day's activities, goals and weight.
     private var todayIcon: String { session.isOn(.nutrition) ? "fork.knife" : "sun.max" }
+
+    /// The Overview is in the Training tab; without Training, the tab is only the Overview, as before.
+    private var trainingTitle: String { session.info?.hasTraining == true ? "Training" : "Overview" }
+    private var trainingIcon: String { session.info?.hasTraining == true ? "calendar" : "chart.bar" }
 }
 
 /// A friend's code waiting to be added, as a sheet's item.

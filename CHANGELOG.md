@@ -173,6 +173,14 @@
   - **Record** opens the Watch app to start a recording.
   - **Calories** shows what is left of your goal for today. **Week's time** shows your time and activities this week.
   - The Watch asks your server itself, thus the phone does not have to be near. Without a connection, the complications keep the last figures and show their time.
+- **Training in the iPhone and Apple Watch apps.** The **Training** tab has your form, the suggestions, and the planned workouts of this week and the next. The **Overview** is in the same tab, with a switch at the top. If Training is off on the server, the tab is the Overview, as before.
+  - Open a workout to see its steps, with the targets in watts, beats per minute or pace. You can skip it, accept a suggestion and undo the change.
+  - **Start** opens the Record screen with the workout. During the recording, you see the step, what is left of it, its target and the next step. A sound and a vibration tell you when the step changes. With the screen locked, you get a notification.
+  - A gauge shows if you are in the target. If you are out of it for 10 seconds, you get a warning.
+  - **+1 min** makes a step longer, and **Next step** ends it. Use **Next step** also after repetitions, because the app cannot count them.
+  - **On the Watch**, select **Workout** on the start screen. It has the workouts of today, and also works without the phone. It taps when the step changes, and in a different way below and above the target.
+  - Headwind knows which workout a recording was, also if you did it on a different day. For other activities, it finds the workout by the day and the sport, as before.
+  - The phone API is at 29, with `GET /api/v1/training`, its changes, and `workout_id` on an upload. Database step 66 adds `PlannedWorkout.activityId`.
 - **Turn-by-turn directions on the iPhone and the Apple Watch.** While you follow a route, the app shows the next turn and how far it is. It gives an alert approximately 10 seconds before each turn.
   - The Watch taps in a different way for left and right. The phone sends a notification, or vibrates if the app is open. Two turns near each other are one alert.
   - Headwind finds the turns from the bends of the route. It does not know the junctions or the names of the roads, thus a sharp bend also gives an alert.

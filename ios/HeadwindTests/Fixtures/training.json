@@ -1,0 +1,422 @@
+{
+ "form": {
+  "fatigue": 4,
+  "fitness": 1,
+  "form": -3,
+  "words": "Not sufficient training to show your form yet"
+ },
+ "pending": false,
+ "plan": null,
+ "suggestions": [
+  {
+   "action": "move",
+   "id": 2,
+   "reason": "Your readiness is 25 of 100. HRV is 30% below your usual.",
+   "text": "Move this workout to a day with more time to recover.",
+   "title": "Threshold intervals",
+   "to": "2026-12-24"
+  }
+ ],
+ "today": "2026-12-23",
+ "weeks": [
+  {
+   "done_load": 30,
+   "end": "2026-12-27",
+   "planned_load": 72,
+   "start": "2026-12-21",
+   "title": "This week",
+   "workouts": [
+    {
+     "activity": {
+      "id": "a1",
+      "name": "Morning Run",
+      "secs": 1800
+     },
+     "can_undo": false,
+     "changed": null,
+     "day": "2026-12-22",
+     "hard": false,
+     "id": 1,
+     "important": false,
+     "load": 20,
+     "metres": null,
+     "outline": [
+      {
+       "inside": false,
+       "kind": "work",
+       "label": "Work",
+       "text": "30 min, effort 2–4 of 10"
+      }
+     ],
+     "secs": 1800,
+     "skipped": false,
+     "sport": "Run",
+     "sport_label": "Run",
+     "status": "done",
+     "status_text": "Done",
+     "steps": [
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": null,
+       "reps": null,
+       "secs": 1800,
+       "target": {
+        "high": null,
+        "low": null,
+        "metric": "effort",
+        "text": "effort 2–4 of 10",
+        "unit": null
+       },
+       "text": "30 min, effort 2–4 of 10"
+      }
+     ],
+     "title": "Easy run",
+     "why": null
+    },
+    {
+     "activity": null,
+     "can_undo": false,
+     "changed": null,
+     "day": "2026-12-23",
+     "hard": true,
+     "id": 2,
+     "important": true,
+     "load": 45,
+     "metres": null,
+     "outline": [
+      {
+       "inside": false,
+       "kind": "warmup",
+       "label": "Warm-up",
+       "text": "10 min"
+      },
+      {
+       "inside": false,
+       "kind": "repeat",
+       "label": "4 times",
+       "text": ""
+      },
+      {
+       "inside": true,
+       "kind": "work",
+       "label": "Work",
+       "text": "5 min, 190–210 W"
+      },
+      {
+       "inside": true,
+       "kind": "recovery",
+       "label": "Recovery",
+       "text": "2 min"
+      },
+      {
+       "inside": false,
+       "kind": "cooldown",
+       "label": "Cool-down",
+       "text": "5 min"
+      }
+     ],
+     "secs": 2580,
+     "skipped": false,
+     "sport": "Ride",
+     "sport_label": "Ride",
+     "status": "today",
+     "status_text": "Today",
+     "steps": [
+      {
+       "kind": "warmup",
+       "label": "Warm-up",
+       "metres": null,
+       "reps": null,
+       "secs": 600,
+       "target": null,
+       "text": "10 min"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": null,
+       "reps": null,
+       "secs": 300,
+       "target": {
+        "high": 210,
+        "low": 190,
+        "metric": "power",
+        "text": "190–210 W",
+        "unit": "W"
+       },
+       "text": "5 min, 190–210 W"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 120,
+       "target": null,
+       "text": "2 min"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": null,
+       "reps": null,
+       "secs": 300,
+       "target": {
+        "high": 210,
+        "low": 190,
+        "metric": "power",
+        "text": "190–210 W",
+        "unit": "W"
+       },
+       "text": "5 min, 190–210 W"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 120,
+       "target": null,
+       "text": "2 min"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": null,
+       "reps": null,
+       "secs": 300,
+       "target": {
+        "high": 210,
+        "low": 190,
+        "metric": "power",
+        "text": "190–210 W",
+        "unit": "W"
+       },
+       "text": "5 min, 190–210 W"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 120,
+       "target": null,
+       "text": "2 min"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": null,
+       "reps": null,
+       "secs": 300,
+       "target": {
+        "high": 210,
+        "low": 190,
+        "metric": "power",
+        "text": "190–210 W",
+        "unit": "W"
+       },
+       "text": "5 min, 190–210 W"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 120,
+       "target": null,
+       "text": "2 min"
+      },
+      {
+       "kind": "cooldown",
+       "label": "Cool-down",
+       "metres": null,
+       "reps": null,
+       "secs": 300,
+       "target": null,
+       "text": "5 min"
+      }
+     ],
+     "title": "Threshold intervals",
+     "why": "To increase your threshold."
+    },
+    {
+     "activity": null,
+     "can_undo": false,
+     "changed": null,
+     "day": "2026-12-26",
+     "hard": false,
+     "id": 3,
+     "important": false,
+     "load": 7,
+     "metres": null,
+     "outline": [
+      {
+       "inside": false,
+       "kind": "work",
+       "label": "Squats",
+       "text": "3 × 8 at 60 kg, rest 90 s"
+      }
+     ],
+     "secs": 366,
+     "skipped": false,
+     "sport": "Strength",
+     "sport_label": "Strength",
+     "status": "planned",
+     "status_text": "Planned",
+     "steps": [
+      {
+       "kind": "work",
+       "label": "Squats",
+       "metres": null,
+       "reps": 8,
+       "secs": null,
+       "target": null,
+       "text": "3 × 8 at 60 kg, rest 90 s"
+      }
+     ],
+     "title": "Legs",
+     "why": null
+    }
+   ]
+  },
+  {
+   "done_load": 0,
+   "end": "2027-01-03",
+   "planned_load": 35,
+   "start": "2026-12-28",
+   "title": "Next week",
+   "workouts": [
+    {
+     "activity": null,
+     "can_undo": false,
+     "changed": null,
+     "day": "2026-12-29",
+     "hard": true,
+     "id": 4,
+     "important": false,
+     "load": 35,
+     "metres": null,
+     "outline": [
+      {
+       "inside": false,
+       "kind": "warmup",
+       "label": "Warm-up",
+       "text": "10 min"
+      },
+      {
+       "inside": false,
+       "kind": "repeat",
+       "label": "3 times",
+       "text": ""
+      },
+      {
+       "inside": true,
+       "kind": "work",
+       "label": "Work",
+       "text": "0.6 mi, 95–100% of threshold heart rate"
+      },
+      {
+       "inside": true,
+       "kind": "recovery",
+       "label": "Recovery",
+       "text": "1 min 30 s"
+      }
+     ],
+     "secs": 1896,
+     "skipped": false,
+     "sport": "Run",
+     "sport_label": "Run",
+     "status": "planned",
+     "status_text": "Planned",
+     "steps": [
+      {
+       "kind": "warmup",
+       "label": "Warm-up",
+       "metres": null,
+       "reps": null,
+       "secs": 600,
+       "target": null,
+       "text": "10 min"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": 1000,
+       "reps": null,
+       "secs": null,
+       "target": {
+        "high": null,
+        "low": null,
+        "metric": "hr",
+        "text": "95–100% of threshold heart rate",
+        "unit": null
+       },
+       "text": "0.6 mi, 95–100% of threshold heart rate"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 90,
+       "target": null,
+       "text": "1 min 30 s"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": 1000,
+       "reps": null,
+       "secs": null,
+       "target": {
+        "high": null,
+        "low": null,
+        "metric": "hr",
+        "text": "95–100% of threshold heart rate",
+        "unit": null
+       },
+       "text": "0.6 mi, 95–100% of threshold heart rate"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 90,
+       "target": null,
+       "text": "1 min 30 s"
+      },
+      {
+       "kind": "work",
+       "label": "Work",
+       "metres": 1000,
+       "reps": null,
+       "secs": null,
+       "target": {
+        "high": null,
+        "low": null,
+        "metric": "hr",
+        "text": "95–100% of threshold heart rate",
+        "unit": null
+       },
+       "text": "0.6 mi, 95–100% of threshold heart rate"
+      },
+      {
+       "kind": "recovery",
+       "label": "Recovery",
+       "metres": null,
+       "reps": null,
+       "secs": 90,
+       "target": null,
+       "text": "1 min 30 s"
+      }
+     ],
+     "title": "Kilometre repeats",
+     "why": null
+    }
+   ]
+  }
+ ]
+}

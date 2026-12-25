@@ -45,6 +45,7 @@ struct OverviewView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Overview")
+            .trainingSwitch()
         }
         .task { await load() }
     }

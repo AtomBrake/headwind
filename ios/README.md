@@ -65,6 +65,17 @@ Overview shows:
 
 Endpoint: `GET /api/v1/overview`
 
+### Training
+On a server with Training, the tab of the Overview is **Training**. A switch at the top changes between the two (`TabChoice.section`). Training shows:
+
+- The form and the plan, in the words of the server.
+- The suggestions, with **Accept**.
+- The planned workouts of this week and the next. The page of a workout has its steps, **Start**, **Skip this workout** and **Undo the change**.
+
+The phone keeps the last copy (`TrainingStore`), thus a workout can start without a signal.
+
+Endpoints: `GET /api/v1/training`, `POST /api/v1/training/suggestion`, `/training/workouts/<id>/skip`, `/unskip`, `/undo`
+
 ### Settings
 Settings shows:
 
@@ -252,6 +263,18 @@ The app keeps the route on the phone (`RouteStore`, Application Support/Routes),
 The selected route ends with the recording that followed it.
 
 Files: `Headwind/Record/RouteViews.swift`, `HeadwindWatch/WatchRoutes.swift`.
+
+### Do a planned workout
+The server sends each step in sequence, with the repeats written out and the targets for that day. `Shared/Training.swift` does the remaining part, for the phone and the Watch:
+
+- `WorkoutRun` knows the step and what is left of it. It counts the active time of the recording, thus a pause also stops the workout. If the app slept, it goes to the correct step when it wakes.
+- `TargetCheck` compares the power, the heart rate or the pace with the target. The warning comes after 10 s out of the target, but not in the first 15 s of a step (60 s for heart rate). It comes again after 30 s.
+- `WorkoutGuide` keeps the selected workout, only for the day on which you selected it. It reads the figures of the recorder each second.
+- The id of the workout is in the journal and in the summary of the recording. The upload sends it as `workout_id`.
+
+**On the phone**, a recording with GPS also runs with the screen locked, and gives each change as a notification. A timed session can sleep then. Thus `WorkoutAlerts.plan` makes the notifications of its next steps before that.
+
+**On the Watch**, `WatchWorkouts` keeps the workouts. The phone sends those of today and tomorrow in the application context. The Watch also asks the server, with its own token.
 
 ### Share a track
 Share is on an activity with `can_share` in its detail (your own, with an outdoor GPS track). It is also on each route in the **Follow a route** picker, if the `api` of the server is 20 or more.
@@ -523,6 +546,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.
 - `AppearanceUITests` opens each tab in light and in dark mode, and keeps a picture of each. Look at the pictures.
+- `TrainingUITests` does a planned workout with an indoor ride. It needs two workouts for today (`TEST_RUNNER_HW_TRAINING`). Refer to its header.
 - `ReadinessUITests` needs a server with readiness on its last day (`TEST_RUNNER_HW_READINESS`).
 - `ExportLogsUITests` opens the share sheet of the log.
 - `MealPhotoUITests` needs a test server with a fake AI, and `TEST_RUNNER_HW_MEAL`. Refer to its header.
@@ -581,6 +605,7 @@ ios/
     App/                   entry point, root view, tabs
     Core/                  API client, models, Keychain, session, shared views
     Pairing/  Today/  Overview/
+    Training/              the Training tab, the page of a planned workout, and its card on the Record screen
     Settings/              the Settings tab, contacts, Export logs
     Food/                  logging food from Today: the diary, its days and its queue, the add screen, a food's card, drinks, My Foods and meals, the barcode scanner
     Friends/               share codes: make one for a friend as a QR code, add a friend from theirs
