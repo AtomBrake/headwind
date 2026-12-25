@@ -112,10 +112,9 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - **Add food → Photo** or **Describe** on the Nutrition page (`static/js/nutrition.js`, `openPhotoMeal`) sends a maximum of 4 photos (`food_vision.MAX_MEAL_PHOTOS`) and a note, or only a note. They go to `POST /nutrition/api/estimate-meal` (`routes/nutrition.estimate_meal_photo`).
   - The AI provider gives items with portions, kind (food, alcohol, water, other drink), volume and strength, calories and macros (`services/food_vision.estimate_meal`, `MEAL_PROMPT` and `DESCRIBED_PROMPT`). The server calculates the units and the ml of the drinks.
   - In the review, the user can rename items, change their weight and remove them. The review logs one row, or one for each item, through `/log-batch` (`source` `photo_ai` or `text_ai`, `water_ml` for the drinks that count as water). It can save the result as a Go-To, a My Food or a saved meal (`tests/test_meal_estimate.py`).
-  - The iPhone app also has it (`ios/Headwind/Food/MealPhotoView.swift`).
+  - The two apps also have it (`ios/Headwind/Food/MealPhotoView.swift`, `ui/MealPhotoScreen.kt` in `android/`).
 
   What is left:
-  - [ ] **On Android,** after it can log food: refer to **Food logging** and **A meal from photos or a description** below the Android app.
   - [ ] **Try it on the real Claude API.** The image and JSON code was tested only with a fake client (`tests/test_ai_providers.py`, `tests/test_meal_estimate.py`).
     - Use real meal photos (more than one together, with a label or a menu), and descriptions without a photo.
     - Use drinks. Make sure that the strengths, the volumes and the kinds come back.
@@ -429,24 +428,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **A release signing key, made one time, with a backup outside the repo** (`*.jks` and `keystore.properties` are in `android/.gitignore`). Each APK must have the same key, or updates do not install on top of the old one. Google Play can continue to use it (Play App Signing with your own key), thus APK users can change to the Play version without a new installation. Also decide:
     - How APK users learn about updates. The app could check the releases of this repo, as the update check of the server does, or they could use Obtainium.
     - A workflow that builds the APK and attaches it to each release.
-  - [ ] **Food logging**, as in the iPhone app (`ios/Headwind/Food/`), only while Nutrition is on and the `api` of `/ping` is 19 or more (`PingInfo.canLogFood`):
-    - From Today, add a food to a meal (`meals` in `/today`) from Recent, Go-Tos, Recipes and My Foods (`GET /nutrition/api/recent?meal_type=`, `/favourites`, `/saved-meals`, `/my-foods`). You can also use a search (`/search`), a barcode (`/lookup/<barcode>`, with the code scanner of Google), or type it in.
-    - The serving and the quantity: `Serving` in `Food.swift` has the calculations, and `FoodTests` has the cases.
-    - Water with a tap and Undo (`/water`, `last_water` in `/today`).
-    - Change an entry (`POST /log` with its `id`, each field) or delete it, with Undo.
-    - Each change goes through a queue on the phone (`FoodDiary.swift`), with a `client_id` that is the same at each try. Thus a change that was made offline, or with a lost reply, is logged one time. Only the `{"error"}` of Headwind removes one. `FoodDiaryTests` has the cases to port.
-  - [ ] **The rest of the food diary,** after food logging, as in the iPhone app, only while Nutrition is on and the `api` of `/ping` is 24 or more (`PingInfo.hasWholeDiary`):
-    - **Other days:** `GET /api/v1/today?date=YYYY-MM-DD` gives the diary of a different day, to tomorrow at the latest (`DiaryDay.swift`). Its steps, workouts, goals and challenges are null. Each change in the queue keeps its day, and goes to that day also if it is sent late.
-    - **Copy yd** (`POST /nutrition/api/copy-day` with `from_date`, `to_date`, `meal_type` and `client_id`), through the queue. The `count` of the reply is 0 when there was nothing to copy. Also **Save as meal** (`POST /saved-meals`).
-    - **Drink:** the presets (`drinks`) and `kcal_per_unit` come in `/today`. `DrinkEntry` has the calculations, and `FoodCardTests` has the cases.
-    - **Edit nutrition** (`POST /food-nutrition`) and **Update photo** (`GET /image-search`, `POST /food-image`) on the card of a food (`FoodShelf.swift`, `FoodPhotoSheet.swift`).
-    - **My Foods:** make, edit and delete them (`/my-foods`, `/my-foods/<id>`). Delete Go-Tos and saved meals. Build a meal from ingredients (`BuildMealView.swift`). `POST /my-foods` and `/saved-meals` take a `client_id`: keep it until there is a reply, thus a second try does not make two.
-  - [ ] **A meal from photos or a description,** after food logging, as in the iPhone app (`ios/Headwind/Food/MealPhotoView.swift`), while the `api` of `/ping` is 22 or more (`PingInfo.canEstimateMeal`):
-    - Send a maximum of 4 photos from the camera or the library, or none, with a typed or dictated note, to `POST /nutrition/api/estimate-meal`. The form fields are `photo`, repeated, and `hint`. Permit 5 minutes.
-    - Then show the review of the web. `MealReview` in `MealEstimate.swift` has the calculations, and `MealEstimateTests` has the cases, which come from the code of the web page.
-    - Log it through the queue as one change to `POST /nutrition/api/log-batch` with its `client_id`.
-    - If the `ai` of `/ping` is false, tell the user that no AI provider is set up.
-    - The photos and the note stay on the phone (`MealDraft.swift`) until the user logs or clears them.
   - [ ] **Record** (`ios/Headwind/Record/`, `ios/Shared/RideTracker.swift`, `RideJournal.swift`, `Uploader.swift`):
     - Any sport that the phone records (`Sport.kt` is ported), with GPS in a foreground service while the screen is off.
     - A journal that stays if the system stops the app, and the bike picker.
@@ -463,14 +444,9 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **The live tracking link and Contacts** (`POST`/`DELETE /api/v1/live/share`, `ios/Headwind/Record/LiveShareController.swift`). The contacts use `/api/v1/contacts`, with the `safety_alerts` of each contact, and `PUT /api/v1/contacts/safety` for the time of the alert (`ios/Headwind/Settings/ContactsView.swift`). In place of the Live Activity of the iPhone, show a constant notification during the recording.
   - [ ] **Share on a saved route.** An activity has it (`ui/ShareTrackScreen.kt`), but the app shows no routes yet. When Record brings the route picker (`GET /api/v1/routes`, `ios/Headwind/Record/RouteViews.swift`), give each route **Share** there too. The screen needs a kind adjacent to the id (`shares/route/<id>`), a title for a route, and the name of the route as the first name (`name` in the reply).
   - [ ] **Health Connect** for the function that Apple Health has on the iPhone (`ios/Headwind/Health/HealthSync.swift`): steps, resting heart rate, HRV, sleep, weight and the workouts of other apps. It uses the same health endpoints, and Settings has what to send and how far back.
-  - [ ] **A log, and Export logs in Settings,** as in the iPhone app (`ios/Shared/AppLog.swift`, `ios/Headwind/Settings/LogsSection.swift`; "Logs" in `ios/README.md`).
-    - It has a category for each of sync, recording, sensors, upload, live sharing and the watch link.
-    - It writes to logcat and to a file with a size limit in the private storage of the app, because an app cannot depend on logcat for its earlier runs. The user shares it as one text file with the versions of the app and Android.
-    - Port its rule too. A line takes only counts, seconds, the start of an id, the words of the app, and the kind and code of an error. It never takes a string. Thus no token, link, friend code, location, health figure or server address gets in (`AppLogTests`, `tests/test_app_logging.py`).
-    - Wear OS sends its log to the phone, as the Watch does.
   - [ ] **Moving to the server's new address** (`PingInfo.serverUrl`, `Session.movedServer` and the prompt in `ios/Headwind/App/HeadwindApp.swift`).
-  - [ ] **Wear OS, to match the Watch app** (`ios/HeadwindWatch/`): start and record a sport on the watch with its own heart rate, and sync recordings through the phone or upload them itself. It has the controls page and the figures page, and starts a live link from the watch. Use Health Services for the workout, and the Data Layer API for the phone link.
-  - [ ] **A try on a real phone:** the code scanner, the camera that opens a pairing link, a photo from the camera, and the Keystore after a restart. All the screens were tried on an emulator, and `app/src/androidTest` has their UI tests.
+  - [ ] **Wear OS, to match the Watch app** (`ios/HeadwindWatch/`): start and record a sport on the watch with its own heart rate, and sync recordings through the phone or upload them itself. It has the controls page and the figures page, and starts a live link from the watch. It sends its log to the phone for **Export logs**, as the Watch does (`core/AppLog.kt`). Use Health Services for the workout, and the Data Layer API for the phone link.
+  - [ ] **A try on a real phone:** the code scanner (a friend code, a pairing code and the barcode of a product), a meal from the camera, the camera that opens a pairing link, a photo from the camera, and the Keystore after a restart. All the screens were tried on an emulator, and `app/src/androidTest` has their UI tests.
   - [ ] **The list and the page of an activity adjacent to each other** on a tablet or an unfolded phone, as with `NavigationSplitView` on the iPhone (`ui/ActivitiesScreen.kt`).
   - [ ] **Photos and videos on the map.** The iPhone shows the photos and videos of an activity as pins on its map, and can place one by hand. A pin is a thumbnail, or a ▶ for a video, and opens it. The code is `PhotoPin` and `PlacePhotoSheet` in `ios/Headwind/Activities/ActivityPhotos.swift`, and `PATCH /api/v1/activities/<id>/photos/<pid>` with `lat` and `lng`. Android lists them (`ActivityDetailScreen.kt`) without pins, and cannot place one.
   - [ ] **Keep it at parity.** Each iPhone or Watch function gets its Android or Wear OS equivalent in the same change, or a TODO entry. Each **iPhone and Watch** entry here also tells you what Android needs. Keep the table in `android/README.md` up to date.

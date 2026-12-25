@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the app hands to another through the share sheet: only the GPX file being sent (ui/ShareTrackScreen.kt) -->
+<!-- What the app hands to another through the share sheet: only the GPX file being sent (ui/ShareTrackScreen.kt), and the
+     exported log (core/AppLog.kt) -->
 <paths>
     <cache-path name="gpx" path="shared-gpx/" />
+    <cache-path name="logs" path="shared-logs/" />
+    <!-- Where the camera app puts the photo that it takes for us (ui/FoodParts.kt) -->
+    <cache-path name="camera" path="camera/" />
 </paths>

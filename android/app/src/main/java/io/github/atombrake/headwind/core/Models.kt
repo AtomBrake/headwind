@@ -32,6 +32,15 @@ data class PingInfo(
     /** GET /api/v1/weight is there (api 5) and Weight isn't switched off. */
     val hasWeightTrend: Boolean get() = (api ?: 0) >= 5 && isOn(Feature.Weight)
 
+    /** Food can be logged and changed (api 19), and Nutrition isn't switched off. */
+    val canLogFood: Boolean get() = (api ?: 0) >= 19 && isOn(Feature.Nutrition)
+
+    /** The rest of the food diary (api 24): other days, Copy yd, saved meals, drinks, and a food's own figures and photo. */
+    val hasWholeDiary: Boolean get() = (api ?: 0) >= 24 && isOn(Feature.Nutrition)
+
+    /** A meal from photos or a description (api 22: what it logs, a retry can't log twice). Without an AI provider the screen says so. */
+    val canEstimateMeal: Boolean get() = (api ?: 0) >= 22 && canLogFood
+
     /** GET /api/v1/segments/<id> is there (api 6), for the segment screen; a segment of an older server opens on the web. */
     val hasSegmentScreen: Boolean get() = (api ?: 0) >= 6 && isOn(Feature.Segments)
 
@@ -134,6 +143,15 @@ data class Today(
     val steps: Steps? = null,
     val weight: WeightSnapshot? = null,
     val entries: List<FoodEntry>? = null,
+    /** The meals of the day, in the server's order (api 19). */
+    val meals: List<Meal>? = null,
+    val lastWater: WaterEntry? = null,
+    /** Drink's presets, and the calories of a unit of alcohol (api 24). */
+    val drinks: List<Drink>? = null,
+    val kcalPerUnit: Double? = null,
+    /** Foods logged most and latest, whatever the meal, and the Go-Tos: what the add screen has to show before it has loaded its own lists. */
+    val recent: List<Food>? = null,
+    val favourites: List<Food>? = null,
     val workouts: List<Workout>? = null,
     val activityGoals: List<ActivityGoal>? = null,
     val challenges: List<ChallengeStanding>? = null,
@@ -150,11 +168,9 @@ data class Today(
     @Serializable data class Remaining(val calories: Double? = null, val protein: Double? = null)
     @Serializable data class Steps(val today: Double? = null, val goal: Double? = null)
     @Serializable data class WeightSnapshot(val raw: Double? = null, val trend: Double? = null, val unit: String? = null, val bodyFat: Double? = null)
-    @Serializable data class FoodEntry(
-        val id: Int, val foodName: String, val brand: String? = null, val calories: Double? = null,
-        val protein: Double? = null, val carbs: Double? = null, val fat: Double? = null,
-        val fibre: Double? = null, val mealType: String? = null,
-    )
+    @Serializable data class Meal(val key: String, val label: String)
+    @Serializable data class Drink(val name: String, val ml: Double, val abv: Double)
+    @Serializable data class WaterEntry(val id: Int, val ml: Double)
     @Serializable data class Workout(
         val id: String, val sport: String? = null, val name: String? = null, val label: String? = null,
         val group: String? = null, val distance: Double? = null, val movingTime: Double? = null,

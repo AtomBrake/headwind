@@ -118,6 +118,11 @@
   - One tap adds water, with **Undo**. Tap an entry to change it, or hold it to delete it, also with **Undo**.
   - All of this also works without a connection, apart from the search and a new barcode. Entries show in the diary immediately, with a clock. The app sends them when it can next connect to your Headwind, and never two times. The tab now also opens without a connection, and shows the day as it was last loaded.
   - It shows only while Nutrition is on in **Settings → Features and sports**, and needs this version of Headwind on the server.
+- **The full food diary in the Android app.** It is as in the iPhone app.
+  - Add food from the **Today** tab: recent foods, Go-Tos, saved meals, My Foods, a search, the barcode of a product, a drink, or by hand. Tap an entry to change it, and hold it to delete it, with **Undo**. Water has buttons, and also **Undo**.
+  - You can open other days, and use **Copy yd** and **Save as meal**. You can also build a meal, correct the figures of a food and select its photo.
+  - **Photo or description** asks the AI of your Headwind for an estimate, which you check before the app logs it. The app keeps your photos and note until then.
+  - Without a connection, the app keeps your changes and shows the last diary. It sends the changes one time each when the connection is back.
 - **Log a meal in the iPhone app from photos or a description.** **Photo or description** is there when you add food on the Today tab. It takes a maximum of 4 photos (from the camera or your library), a note, or only a description. You can type it, or dictate it with the microphone of the keyboard.
   - You examine the estimate of the AI as on the web. Rename an item, change its weight or remove it, and change the portion or any total. Log the meal as one entry or each item as its own entry. The drinks can count for the water of the day. You can save the meal as a Go-To, in My Foods or as a saved meal.
   - The estimate needs a connection to your Headwind and an AI provider there. Without one of these, the app tells you. It keeps your photos and your note until you log the meal or clear them, also after you close the app.
@@ -153,6 +158,7 @@
   - A notice about activities to check opens this list in the app.
   - The phone API is at 17: `GET /api/v1/findings`, the `changes` of an activity (undo with `POST /api/v1/activities/<id>/changes/<change>/undo`), and the `show` of each finding. With an older server, the app keeps its cards from before.
   - In the Android app, an activity with a map no longer stops the app when you open it.
+- **Export logs from the Android app.** **Settings → Export logs** shares a text file of what the app did and why something failed, as in the iPhone app. It contains no tokens, links, locations, health figures or server address.
 - **Export logs from the iPhone app.** **Settings → Export logs** shares a text file of what the app did and why something failed. Examples are a recording that did not upload, a sensor that disconnected, or a live link that did not start.
   - To include the log of the Apple Watch, first tap **Send log to iPhone** at the bottom of the start screen of the Watch app.
   - The file has the versions of the app and iOS. It has no tokens, links, friend codes, locations, health figures or server address. It stays on the phone until you share it.
