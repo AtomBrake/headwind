@@ -184,7 +184,8 @@ def ping():
     # 24: the rest of the food diary: ?date= on /today, its drinks and kcal_per_unit, and a client_id on POST /nutrition/api/copy-day,
     # /saved-meals and /my-foods.
     # 25: GET and POST /activities/<id>/crop, POST /activities/<id>/analysis, and can_crop and analysing in /activities/<id>.
-    return jsonify({'ok': True, 'api': 25, 'ai': get_chat() is not None,
+    # 26: paused_s in the efforts of /segments/<id>.
+    return jsonify({'ok': True, 'api': 26, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -1208,7 +1209,8 @@ def segment_detail(sid):
     """One segment for the app's segment screen, from what its web page reads (routes/segments.detail): name, family and how its speed reads,
     distance, climb, gradient and difficulty, its line (null when there's none to draw, as the web page says) and ends, whose it is (mine
     false for one only a friend sends, which the app shows and leaves unchanged), and every shown athlete's efforts, fastest first, each with
-    its activity, whether it's this athlete's (own), its lap and PR. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
+    its activity, whether it's this athlete's (own), its lap and PR, and paused_s (api 26): the seconds the athlete stood still in it, which
+    elapsed_s includes, 0 for no stop and null when Headwind does not know. On a ride segment ?only=bike or ebike keeps the pedal or e-bike
     efforts, as the web's chips do, and classes counts each."""
     from routes import segments as seg_page
     from services import segment_sources, sports
@@ -1249,6 +1251,7 @@ def segment_detail(sid):
         'efforts': [{
             'id': e['id'], 'activity_id': str(e['activityId']), 'activity_name': e['ride_name'], 'sport': e['sportType'],
             'date': e['activityDate'], 'elapsed_s': e['elapsedSecs'], 'avg_speed_mps': e['avgSpeedMps'] and round(e['avgSpeedMps'], 2),
+            'paused_s': e['pausedSecs'],
             'pr': bool(e['isPR']), 'approx': bool(e['approx']), 'lap': laps.get(e['id']), 'ebike': e['cls'] == 'ebike',
             'rider': e['rider_name'], 'own': e['rider_id'] == rider['id'],
         } for e in efforts],

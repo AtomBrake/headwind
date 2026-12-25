@@ -167,6 +167,7 @@
   - The time of the effort does not change: it includes the stop, as before. The ranks and PRs also stay the same.
   - Headwind counts stops of 5 seconds or more. Shorter ones are frequently GPS errors on a slow trail.
   - The efforts that you have get it too, also those of friends, from their GPS tracks. Database step 65 adds it.
+  - The phone API is at 26: each effort in `GET /api/v1/segments/<id>` has `paused_s`.
 
 ### Changed
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
