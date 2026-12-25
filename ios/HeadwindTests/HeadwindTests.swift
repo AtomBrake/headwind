@@ -336,7 +336,7 @@ struct FriendLinkTests {
 
     @Test func aCodeRunsOut() throws {
         let asked = Date(timeIntervalSince1970: 1_800_000_000)
-        let made = MadeCode(name: "Sam", share: try share(#", "token": "", "expires": "14:32", "expires_in": 900"#), asked: asked)
+        let made = MadeCode(name: "Sam", share: try share(#", "expires": "14:32", "expires_in": 900"#), asked: asked)
         #expect(made.ends == asked.addingTimeInterval(900))
         #expect(made.left(at: asked) == "15 min left" && made.left(at: asked.addingTimeInterval(1)) == "15 min left")
         #expect(made.left(at: asked.addingTimeInterval(840)) == "1 min left" && made.left(at: asked.addingTimeInterval(860)) == "40 s left")

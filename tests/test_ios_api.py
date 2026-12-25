@@ -547,7 +547,7 @@ def test_the_app_makes_a_friend_code_for_its_own_address(phone):
     made = r.get_json()
     assert made['link'] == 'headwind://friend?c=' + made['code']
     assert feed_tokens.read_code(made['code'])[:2] == ('https://h.example', None)
-    assert made['token'] == '' and made['expires_in'] == 900        # the key an app from before one-time codes can't do without
+    assert 'token' not in made and made['expires_in'] == 900
     made = spend(phone, made)
     with phone.app_.app_context():
         row = feed_tokens.lookup(made['token'])

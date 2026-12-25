@@ -189,7 +189,8 @@
 - **The code of a friend works one time, for 15 minutes.** The code and the QR code for a friend contained the key to your feed. Thus a screenshot of one worked until you revoked it. Now it contains an invite, which their Headwind exchanges for the key. It has no use after it is used or runs out.
   - The Friends page shows when a code runs out, and **New code** makes a new one that shares the same. If the reply is lost, your friend can try the same code again from their Headwind, and no other person can.
   - Linked friends, and codes that you already sent, continue to work as before.
-  - **A friend with an older Headwind cannot use a one-time code:** theirs shows "That isn't a friend code from Headwind". They should update. You can also select **Make a token instead** below the code, to send your address and a token. The iPhone app needs no update.
+  - **A friend with an older Headwind cannot use a one-time code:** theirs shows "That isn't a friend code from Headwind". They should update. You can also select **Make a token instead** below the code, to send your address and a token.
+  - **To make a code in the iPhone app, you need version 0.3.0 (14) or later of the app.** The reply of `POST /api/v1/friends/tokens` no longer has the key `token`, which older versions need. The Android app needs no update.
 - **Docker Hub lists only versions, `beta` and `dev`.** The image of each single `dev` commit (`:sha-<commit>`) is now published only to `ghcr.io`.
 - **An update from 1.0.0-beta.2 or earlier keeps the pages closed for much less time.** The first start read the recording of each activity three times before a page opened. This needed 11 minutes or more on a small server with 6,000 activities (which includes those of friends).
   - Two of these steps looked for the same thing. They are now one step, which needs much less work.
