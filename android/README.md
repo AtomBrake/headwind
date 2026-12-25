@@ -17,6 +17,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | |
 | To check on an activity: what looks wrong, a climb against the map, the lifts of an uplift day to select, a date to set, a sport that is not sure, and the location on the map and the charts | ✓ | ✓ |
 | The changes of an activity, with Undo | ✓ | ✓ |
+| The analysis of the AI coach on your own activity | ✓ | ✓ *untried* |
 | The To check list: all activities with something to check, by kind | ✓ | ✓ |
 | Done together: who did an activity with you ("With Sam", and for how long), a link to theirs, and "with Sam" in the list | ✓ | ✓ *untried* |
 | Done together: their tracks on the map of the activity in their colours, and Compare: the two adjacent to each other (map, numbers, speed and heart rate charts) | ✓ | ✓ *untried* |

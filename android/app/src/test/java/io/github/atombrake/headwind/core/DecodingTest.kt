@@ -34,6 +34,16 @@ class DecodingTest {
         assertTrue(decode<PingInfo>("""{"api": 4}""").isOn(Feature.Nutrition))
     }
 
+    @Test fun theAnalysisShowsOnYourOwnActivityWithTheCoachOn() {
+        val mine = decode<ActivityDetail>("""{"id": "a", "own": true, "kudos": "Good climb.\n\nRest tomorrow.\n"}""")
+        assertEquals("Good climb.\n\nRest tomorrow.", mine.analysis(coachOn = true))
+        assertNull(mine.analysis(coachOn = false))
+        assertNull(decode<ActivityDetail>("""{"id": "a", "own": false, "kudos": "Good climb."}""").analysis(coachOn = true))
+        assertNull(decode<ActivityDetail>("""{"id": "a", "own": true, "kudos": null}""").analysis(coachOn = true))
+        assertNull(decode<ActivityDetail>("""{"id": "a", "own": true, "kudos": " "}""").analysis(coachOn = true))
+        assertFalse(decode<PingInfo>("""{"api": 24, "features_off": ["coach"]}""").isOn(Feature.Coach))
+    }
+
     @Test fun theWeightTrendNeedsApi5AndWeightOn() {
         assertTrue(decode<PingInfo>("""{"api": 5, "features_off": []}""").hasWeightTrend)
         assertFalse(decode<PingInfo>("""{"api": 5, "features_off": ["weight"]}""").hasWeightTrend)

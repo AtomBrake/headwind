@@ -85,7 +85,7 @@ enum ActivityFilter {
 /// The switches in the server's Settings → Features (services/features.py) that the app has screens for. A screen whose feature is off isn't
 /// shown, as on the web; its data stays on the server, so it comes back when the switch is turned on again.
 enum Feature: String, Sendable {
-    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live, routes
+    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live, routes, coach
 }
 
 /// GET /api/v1/today: the home screen in one request.
@@ -569,6 +569,8 @@ struct ActivityDetail: Decodable {
     var weather: Weather?
     var description: String?
     var notes: String?
+    /// The AI coach's analysis, as plain text with blank lines between its paragraphs; nil when Headwind has not analysed it.
+    var kudos: String?
     var track: [[Double]]?
     /// The Zwift world a virtual ride's track is in (services/zwift), to draw it over that world's map; nil for a real ride.
     var zwiftWorld: ZwiftWorld?
@@ -588,6 +590,12 @@ struct ActivityDetail: Decodable {
     var with: [Companion]?
     /// The colour of its athlete's line (api 11, PersonColour): "accent" for the owner's; nil from an older server.
     var trackColour: String?
+
+    /// The analysis to show, as on the web: only on your own activity, with the AI coach on in Settings, and when there is a text.
+    func analysis(coachOn: Bool) -> String? {
+        guard coachOn, own != false, let text = kudos?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
 
     /// Another athlete's activity done together with this one.
     struct Companion: Decodable, Identifiable {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -74,6 +75,7 @@ import io.github.atombrake.headwind.core.ActivityItem
 import io.github.atombrake.headwind.core.ActivityPath
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.ChartSpan
+import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.Finding
 import io.github.atombrake.headwind.core.FindingReply
 import io.github.atombrake.headwind.core.FindingWords
@@ -519,6 +521,9 @@ private fun ActivityBody(
             }
         }
         listOfNotNull(detail.description, detail.notes).firstOrNull { it.isNotBlank() }?.let { CardContent("Notes") { Text(it) } }
+        detail.analysis(session.isOn(Feature.Coach))?.let {
+            CardContent("AI Coaching Analysis") { SelectionContainer { Text(it, Modifier.testTag("ai-analysis")) } }
+        }
         OutlinedButton(onClick = onRefresh, Modifier.fillMaxWidth()) { Text("Refresh activity") }
     }
 }

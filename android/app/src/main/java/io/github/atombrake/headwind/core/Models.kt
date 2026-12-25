@@ -31,6 +31,7 @@ data class PingInfo(
 enum class Feature(val key: String) {
     Health("health"), Nutrition("nutrition"), Steps("steps"), Weight("weight"), Recovery("recovery"), Gear("gear"),
     Segments("segments"), Goals("goals"), Challenges("challenges"), Friends("friends"), Live("live"),
+    Coach("coach"),
 }
 
 @Serializable
@@ -227,6 +228,8 @@ data class ActivityDetail(
     val weather: Weather? = null,
     val description: String? = null,
     val notes: String? = null,
+    /** The AI coach's analysis, as plain text with blank lines between its paragraphs; null when Headwind has not analysed it. */
+    val kudos: String? = null,
     val track: List<List<Double>>? = null,
     val zwiftWorld: ZwiftWorld? = null,
     val series: Series? = null,
@@ -242,6 +245,9 @@ data class ActivityDetail(
     /** The colour of its athlete's line (api 11, PersonColour): "accent" for the owner's; null from an older server. */
     val trackColour: String? = null,
 ) {
+    /** The analysis to show, as on the web: only on your own activity, with the AI coach on in Settings, and when there is a text. */
+    fun analysis(coachOn: Boolean): String? = kudos?.trim()?.takeIf { coachOn && own != false && it.isNotEmpty() }
+
     /** Another athlete's activity done together with this one: text is "Together for 1 h 10 of 2 h 05" when only part of it was; colour and
      * track (api 11) draw theirs over this one's on the map. */
     @Serializable data class DoneWith(
