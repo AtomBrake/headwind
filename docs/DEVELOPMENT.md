@@ -27,7 +27,7 @@ All documents and new CHANGELOG entries use Simplified Technical English. [How t
 
 If a push changes `ios/` or `android/`, CI also builds that app without signing and runs its unit tests:
 
-- `.github/workflows/ios.yml` builds the Watch app and the iPhone app, and runs `HeadwindTests` on a simulator. It uses a macOS runner.
+- `.github/workflows/ios.yml` builds the Watch app and the iPhone app, and runs `HeadwindTests` on a simulator. It uses a macOS runner. If GitHub has no macOS runner free in 15 minutes, `.github/workflows/ios-retry.yml` runs the check again, a maximum of three times. If a check starts and then fails, CI does not run it again.
 - `.github/workflows/android.yml` builds the debug and release versions, and runs `:app:testDebugUnitTest`. It also runs if `ios/HeadwindTests/Fixtures/` changes, because the Android tests read these files.
 
 CI does not run the UI tests of the apps, because they need a live server. Run them yourself, as below.
