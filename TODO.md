@@ -93,6 +93,20 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - If it is not safe to move a release, refuse it at the start with a clear message (as `SchemaTooNew` does). Do not migrate only a part of it.
   - [ ] **Then write it in the docs.** In **Moving from the original Headwind** (`docs/MOVING.md`), list the tested upstream releases and the newest one. Include what a rider must do by hand (a new import, settings that do not move). **Where Headwind came from** has a link to that section, and must agree with it. Name only the versions of upstream, and not those of this repo, which would become old. Add a CHANGELOG line for each round that changed the code or the README.
 
+### Challenges
+
+- [ ] **Show a tie in a challenge as a tie** (asked 2026-12-25). When two athletes are equal, the card, the dashboard, the apps and Home Assistant show one of them as the winner. They do not say why. `services/challenges.challenges` always gives `leader` as the first name in the standings, if its value is more than 0.
+  - **A segment race, equal on points.** `segment_race.boards` sorts by points, then segments won, then the total time, then the name. In a race of two segments and two athletes who each win one, the two have 18 points and one win. Thus the total time decides. Only the page of the race tells you this rule. The card shows "18 pts · 1 won" for the two, and "won by" for the first.
+  - **A total (distance, climbing, time or number of activities), equal on the value.** `challenges._measure` sorts only by the value, and `challenges.people` puts the athlete of this server first. Thus the two athletes each see themselves as the leader, each on their own server.
+  - **The place does not agree with the leader.** `_challenge_json` (`routes/api_v1.py`) and `_challenge_sensors` (`services/mqtt.py`) give the same place to equal totals, but `leader` has one name. `standings` in `templates/_goals.html` and the dashboard count the rows, thus they show 1 and 2.
+  - **The total time is not fair when the athletes did a different number of segments.** The athlete with fewer segments has less time, and goes ahead.
+
+  To do:
+  - [ ] Calculate the place and the leaders one time, in `services/challenges.py`. The web pages, `/api/v1` and Home Assistant then use the same result. Athletes who are equal on all rules share the place, and no one of them is the only leader.
+  - [ ] Show "Tied" and the names on the card, the dashboard and the finished list. The apps make "You lead" from `leader_is_me` (`ios/Headwind/Core/Models.swift`, `Models.kt` for Android), thus the API must also send the tie.
+  - [ ] Keep the rules of the segment race, but show on the card what decided it ("ahead on total time"). Compare the number of segments done before the total time. Change the text on the page of the race and in `docs/FEATURES.md` to agree.
+  - [ ] Add tests for an equal total on two linked servers, and for a race that is equal on points, on wins and on time.
+
 ## P2, soon
 
 ### Activities and stats
