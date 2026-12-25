@@ -4,12 +4,15 @@ on:
   # every branch push; a tag push runs them in docker.yml, before its image is built
   push:
     branches: ['**']
+  # a fork's push runs in the fork, so its pull request has to run them here. The jobs skip a pull request from a branch of this repository,
+  # which the push already tested. Never pull_request_target: it would run the fork's code with this repository's token and secrets.
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# a newer push to the same branch supersedes a run still in progress
+# a newer push to the same branch or pull request supersedes a run still in progress
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -18,6 +21,7 @@ jobs:
   # Linux only: it's what the Docker image runs, Docker Desktop on a Mac or Windows included. PYTHONWARNDEFAULTENCODING
   # catches here the usual fault of running from source on Windows, a file opened without encoding=.
   pytest:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -35,6 +39,7 @@ jobs:
 
   # known vulnerabilities in the exact versions the Docker image installs; a new advisory fails this on the next push
   pip-audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

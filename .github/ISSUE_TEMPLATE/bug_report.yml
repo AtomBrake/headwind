@@ -19,6 +19,19 @@ body:
       required: true
 
   - type: dropdown
+    id: channel
+    attributes:
+      label: Release channel
+      description: "Find it in **Settings → Updates**, below **Release channel**."
+      options:
+        - Stable
+        - Beta
+        - Dev
+        - I do not know
+    validations:
+      required: true
+
+  - type: dropdown
     id: install
     attributes:
       label: How do you run Headwind?
