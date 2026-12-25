@@ -44,13 +44,14 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
         return body
     }
 
-    suspend inline fun <reified T> post(path: String, body: JsonObject): T = post(path, body, serializer<T>())
+    /** [timeoutS] is for a request that the server needs more than the usual 20 seconds to answer. */
+    suspend inline fun <reified T> post(path: String, body: JsonObject, timeoutS: Long? = null): T = post(path, body, serializer<T>(), timeoutS)
 
-    suspend fun <T> post(path: String, body: JsonObject, strategy: DeserializationStrategy<T>): T {
+    suspend fun <T> post(path: String, body: JsonObject, strategy: DeserializationStrategy<T>, timeoutS: Long? = null): T {
         val request = request(path).newBuilder()
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        val (status, bytes) = perform(request)
+        val (status, bytes) = perform(request, timeoutS)
         return reply(bytes, status, strategy)
     }
 
@@ -99,9 +100,9 @@ class ApiClient(val pairing: Pairing, private val http: OkHttpClient = shared) {
     }
 
     /** Sends a request and hands back the status and body whatever the status. */
-    suspend fun perform(request: Request): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
+    suspend fun perform(request: Request, timeoutS: Long? = null): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
         try {
-            http.newCall(request).await().use { it.code to (it.body.bytes()) }
+            (if (timeoutS == null) http else http.newBuilder().readTimeout(timeoutS, TimeUnit.SECONDS).build()).newCall(request).await().use { it.code to (it.body.bytes()) }
         } catch (e: IOException) {
             throw AppError.Network(e)
         }

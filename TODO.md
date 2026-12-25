@@ -106,10 +106,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **Crop the start or end of an activity in the apps.** The iPhone and Android apps offer the crop that To check suggests (**Crop off the last …**). They can also undo any crop, in **Changes**. You can select where to crop only on the web page (`services/crop.py`, `templates/crop.html`). This needs `/api/v1` endpoints. It also needs a screen in the menu of the activity, with the two ends to drag on the map and the charts.
-
-- [ ] **Write the AI analysis of an activity from the apps.** The iPhone and Android apps show the analysis (CHANGELOG, Unreleased), but only the web page can write it or write it again (`POST /activities/<id>/kudos`, `routes/kudos.py`). The apps need an `/api/v1` endpoint for this, and a button in the **AI Coaching Analysis** card.
-
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):
