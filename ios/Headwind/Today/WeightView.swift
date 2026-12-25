@@ -32,6 +32,9 @@ struct WeightView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
+                            if let verdict = history.verdict {
+                                VerdictCard(verdict: verdict)
+                            }
                             if !history.raw.isEmpty {
                                 WeighInsCard(history: history)
                             }
@@ -199,7 +202,7 @@ private struct WeightChart: View {
                 }
                 PointMark(x: .value("Day", w.day), y: .value("Weigh-in", w.value))
                     .symbolSize(showsTicks ? 24 : 6)
-                    .foregroundStyle(w.value > (w.trend ?? w.value) ? Color.orange : Color.green)
+                    .foregroundStyle(w.value > (w.trend ?? w.value) ? Color.caution : Color.good)
             }
             ForEach(trend) { p in
                 LineMark(x: .value("Day", p.day), y: .value("Trend", p.value))
@@ -214,7 +217,7 @@ private struct WeightChart: View {
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         Text(line.label)
                             .font(.caption2.weight(line.goal ? .semibold : .regular))
-                            .foregroundStyle(line.goal ? .green : .secondary)
+                            .foregroundStyle(line.goal ? .good : .secondary)
                             .padding(.horizontal, 3)
                             .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: Capsule())
                     }
@@ -273,6 +276,25 @@ private struct ReadingLabel: View {
     private func kg(_ value: Double) -> Double { unit == "kg" ? value : value / 2.20462 }
 }
 
+/// What the last weigh-in means, in the words of the server, as the web Weight page shows it.
+private struct VerdictCard: View {
+    var verdict: WeightHistory.Verdict
+
+    var body: some View {
+        Card(title: "Last weigh-in" + (WeightHistory.day(verdict.date).map { " · " + $0.formatted(.dateTime.day().month(.abbreviated).year()) } ?? "")) {
+            Text(verdict.headline).font(.subheadline.weight(.medium))
+                .accessibilityIdentifier("weigh-in-verdict")
+            ForEach(verdict.reasons ?? [], id: \.self) { reason in
+                Label { Text(reason) } icon: { Image(systemName: "circle.fill").font(.system(size: 5)).foregroundStyle(.secondary) }
+                    .font(.subheadline)
+            }
+            if let trend = verdict.trend {
+                Text(trend).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 /// The period's weigh-ins, newest first, each with the change since the one before and where it came from.
 private struct WeighInsCard: View {
     var history: WeightHistory
@@ -303,7 +325,7 @@ private struct WeighInsCard: View {
                         if let change = w.changeKg {
                             Text(Units.weightChange(kg: change, unit: history.unit))
                                 .font(.caption)
-                                .foregroundStyle(change > 0 ? .orange : change < 0 ? .green : .secondary)
+                                .foregroundStyle(change > 0 ? .caution : change < 0 ? .good : .secondary)
                         }
                     }
                     .monospacedDigit()

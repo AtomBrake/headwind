@@ -45,6 +45,7 @@ struct OverviewView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Overview")
+            .trainingSwitch()
         }
         .task { await load() }
     }
@@ -187,6 +188,9 @@ private struct RecoveryCard: View {
 
     var body: some View {
         Card(title: recoveryTitle) {
+            if let readiness = recovery.shownReadiness {
+                ReadinessView(score: readiness, word: recovery.readinessWord, reasons: recovery.readinessReasons ?? [])
+            }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
                 ForEach(Array(stride(from: 0, to: stats.count, by: 3)), id: \.self) { start in
                     GridRow {
@@ -195,6 +199,10 @@ private struct RecoveryCard: View {
                         }
                     }
                 }
+            }
+            if let vitals = recovery.vitals, !vitals.isEmpty {
+                Divider()
+                VitalsView(vitals: vitals)
             }
             if let source = sourceLine {
                 Text(source).font(.caption).foregroundStyle(.secondary)
@@ -228,5 +236,62 @@ private struct RecoveryCard: View {
         guard let s = recovery.date else { return "Recovery" }
         let title = TodayView.title(for: s)
         return title == "Today" ? "Recovery · today" : "Recovery · \(title)"
+    }
+}
+
+/// Headwind's own readiness figure: a ring with the colours of the web dashboard, and what moved it. The name tells whose figure it is, because
+/// it is not Garmin's Body Battery.
+private struct ReadinessView: View {
+    var score: Double
+    var word: String?
+    var reasons: [String]
+
+    private var tint: Color { score < 40 ? .red : score < 60 ? .orange : .green }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Gauge(value: min(max(score, 0), 100), in: 0...100) { EmptyView() } currentValueLabel: {
+                Text(Units.whole(score)).monospacedDigit()
+            }
+            .gaugeStyle(.accessoryCircularCapacity)
+            .tint(tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(word.map { "Readiness: \($0)" } ?? "Readiness").font(.subheadline.weight(.semibold))
+                ForEach(reasons, id: \.self) { Text($0).font(.caption) }
+                Text("From Headwind. A usual day is 70. This is not a medical measurement.").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel((["Readiness \(Units.whole(score)) of 100", word].compactMap { $0 } + reasons + ["From Headwind"]).joined(separator: ". "))
+        .accessibilityIdentifier("readiness")
+    }
+}
+
+/// The vitals of the night, each with a note when it is out of the athlete's usual range.
+private struct VitalsView: View {
+    var vitals: [Overview.Recovery.Vital]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Vitals in the night").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(vitals) { v in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(v.label)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(v.text).monospacedDigit()
+                        if let unusual = v.unusual {
+                            Text(unusual == "high" ? "Above your usual range" : "Below your usual range").font(.caption).foregroundStyle(.caution)
+                        }
+                    }
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .combine)
+            }
+            if vitals.contains(where: { $0.unusual != nil }) {
+                Text("One unusual night has many possible causes. These figures are not a diagnosis.").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
     }
 }

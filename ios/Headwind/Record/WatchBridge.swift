@@ -97,6 +97,7 @@ final class WatchBridge: NSObject {
                                       WatchLink.shareLiveKey: context.shareLive, WatchLink.liveOnKey: context.liveOn]
         if let server = context.server { message[WatchLink.serverKey] = server.absoluteString }
         if let routeChoice { message[WatchLink.routeKey] = routeChoice }
+        if let workouts { message[WatchLink.workoutsKey] = workouts }
         do {
             try WCSession.default.updateApplicationContext(message)
         } catch {
@@ -104,18 +105,40 @@ final class WatchBridge: NSObject {
         }
     }
 
+    // MARK: - Planned workouts
+
+    @ObservationIgnored private var workouts: Data?
+    /// The system refuses a context that is too large, and the Watch would then get nothing at all.
+    static let workoutsLimit = 30_000
+
+    /// The workouts of today and tomorrow that are still to do, for the Watch to start without the phone and without a signal.
+    func sendWorkouts(_ all: [PlannedWorkout], at now: Date = .now) {
+        workouts = Self.workoutsData(all, at: now)
+        sendContext()
+    }
+
+    static func workoutsData(_ all: [PlannedWorkout], at now: Date = .now) -> Data? {
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        var near = TrainingPage.open(all, on: now) + TrainingPage.open(all, on: tomorrow)
+        while !near.isEmpty {
+            if let data = try? JSONEncoder().encode(near), data.count <= workoutsLimit { return data }
+            near.removeLast()
+        }
+        return try? JSONEncoder().encode(near)
+    }
+
     // MARK: - The route to follow
 
-    /// The route chosen on the phone, with the sport, for the Watch: {id (0: none), sport, alerts, off}.
+    /// The route chosen on the phone, with the sport, for the Watch: {id (0: none), sport, alerts, off, turns}.
     @ObservationIgnored private var routeChoice: [String: Any]?
     /// The route the Watch was last sent, and the copy (when it was fetched), so a sport changed doesn't send it again.
     @ObservationIgnored private var routeSent: (id: Int, fetched: Date?)?
 
     /// The route chosen on the phone goes to the Watch, which picks it with the sport for its next recording; none clears the Watch's choice
-    /// of one the phone sent. The route itself goes as a file, queued and delivered whenever the Watch is next in reach. The off-route
-    /// alert settings go with it.
-    func sendRoute(_ route: FollowRoute?, sport: Sport, alerts: Bool, offMetres: Double) {
-        routeChoice = ["id": route?.id ?? 0, "sport": sport.rawValue, "alerts": alerts, "off": offMetres]
+    /// of one the phone sent. The route itself goes as a file, queued and delivered whenever the Watch is next in reach. The alert
+    /// settings go with it.
+    func sendRoute(_ route: FollowRoute?, sport: Sport, alerts: Bool, offMetres: Double, turnAlerts: Bool) {
+        routeChoice = ["id": route?.id ?? 0, "sport": sport.rawValue, "alerts": alerts, "off": offMetres, "turns": turnAlerts]
         sendContext()
         guard let route, routeSent.map({ $0.id != route.id || $0.fetched != route.fetchedAt }) ?? true,
               WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired,

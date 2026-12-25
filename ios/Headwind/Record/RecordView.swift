@@ -132,6 +132,7 @@ private struct RecordScreen: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
             if recorder.isRecording {
+                WorkoutCard(units: session.units)
                 RideStatsPanel(recorder: recorder, units: session.units)
                 if guide.follower != nil {
                     RouteProgressView(units: session.units)
@@ -139,6 +140,7 @@ private struct RecordScreen: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             } else {
+                ChosenWorkoutRow(sport: recorder.sport)
                 RoutePickerRow(recorder: recorder)
             }
             liveShare

@@ -2259,6 +2259,14 @@ def _step_65(db):
     segments.fill_paused(db)
 
 
+
+def _step_66(db):
+    """PlannedWorkout.activityId (services/training_plan.link): the activity that the phone or the Watch recorded as a planned workout. NULL: it
+    is found by its day and sport, as before. An older Headwind ignores it."""
+    if 'activityId' not in {r[1] for r in db.execute('PRAGMA table_info(PlannedWorkout)').fetchall()}:
+        db.execute('ALTER TABLE PlannedWorkout ADD COLUMN activityId TEXT')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2367,6 +2375,7 @@ STEPS = (
     (_step_63, False),
     (_step_64, False),
     (_step_65, False),
+    (_step_66, False),
 )
 LATEST = len(STEPS)
 

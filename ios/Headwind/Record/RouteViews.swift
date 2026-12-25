@@ -89,7 +89,7 @@ struct RoutePickerSheet: View {
         NavigationStack {
             List {
                 if let problem {
-                    Label(problem, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.orange)
+                    Label(problem, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.caution)
                 }
                 Button {
                     routes.choose(nil)
@@ -230,6 +230,11 @@ struct RouteProgressView: View {
                     Text(join.isFinite ? "The route is \(units.distance(metres: join)) away" : "Waiting for GPS…")
                         .font(.callout).foregroundStyle(.secondary)
                 } else if let done = f.done, let left = f.left {
+                    if let next = guide.nextTurn {
+                        Label("\(next.turn.text) in \(units.nearby(metres: next.metres))", systemImage: next.turn.symbol)
+                            .font(.callout.weight(.semibold))
+                            .accessibilityIdentifier("route-turn")
+                    }
                     HStack {
                         Stat(value: units.distance(metres: left), caption: "To go")
                         Stat(value: units.distance(metres: done), caption: "Done")
@@ -296,12 +301,25 @@ struct RouteOutline: Shape {
     }
 }
 
-/// Off the route and back on it, on the phone: a haptic with the app open, else a notification (the phone in a pocket), which the next one
+/// Off the route, back on it, and before a turn, on the phone: a haptic with the app open, else a notification (the phone in a pocket), which the next one
 /// replaces.
 @MainActor
 enum RouteAlerts {
     static func askPermission() {
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+    }
+
+    /// A turn is near: it replaces the notification of the turn before.
+    static func turn(_ event: TurnAlarm.Event, units: Units) {
+        if UIApplication.shared.applicationState == .active {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = event.words
+        content.body = "In \(units.nearby(metres: event.metres))."
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "route-turn", content: content, trigger: nil))
     }
 
     static func alert(_ event: OffRouteAlarm.Event, route: FollowRoute, units: Units, offBy: Double?) {

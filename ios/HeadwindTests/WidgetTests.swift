@@ -231,3 +231,16 @@ struct SharedKeychainTests {
         return (result as? [Any])?.count ?? 0
     }
 }
+
+struct ComplicationTests {
+    @Test func theTimeOfTheWeekIsShort() {
+        let week = { (s: Double) in WeekFigures(title: "This week", groups: [.init(key: "ride", label: "Cycling", hasDistance: true, count: 1, distanceM: 0, movingS: s)]) }
+        #expect(week(16_200).hours == "4:30" && week(59).hours == "0:00" && week(40_140).hours == "11:09")
+        #expect(WeekFigures(title: "This week", groups: []).hours == "0:00")
+    }
+
+    /// The Watch app was updated: its token moves to where the complications can read it, and the Watch keeps it.
+    @Test func theWatchHasATokenStoreOfItsOwn() {
+        #expect(KeychainPairingStore.watch.service != KeychainPairingStore.shared.service && KeychainPairingStore.watch.group == AppGroup.id)
+    }
+}

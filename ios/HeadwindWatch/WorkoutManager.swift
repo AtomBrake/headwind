@@ -67,6 +67,8 @@ final class WorkoutManager: NSObject {
     var showRoute = false
     /// The routes kept on the Watch, and following the chosen one through a recording (Shared/Routes.swift).
     let routes = RouteGuide(store: RouteStore())
+    /// The planned workout chosen for the next recording, and doing it.
+    let workouts = WorkoutGuide()
     /// The live link was asked to follow a route the server didn't take (no longer the rider's, or deleted).
     private(set) var liveRouteMissing = false
     /// The route the phone last chose, so the same choice in its context isn't applied again over one picked here; and one it chose that
@@ -123,8 +125,29 @@ final class WorkoutManager: NSObject {
         if let recovered { AppLog.recording.info("\(word: recovered.sport) \(id: recovered.id) wasn't finished: offered to save") }
         // Off the route and back on it: a tap and a sound, as the Watch's own directions give.
         routes.onAlarm = { event, _ in WKInterfaceDevice.current().play(event == .off ? .failure : .success) }
+        // Before a turn: the taps of the Watch's own directions, different for left and right.
+        routes.onTurn = { event in
+            WKInterfaceDevice.current().play(event.turn.isLeft ? .navigationLeftTurn : event.turn.isRight ? .navigationRightTurn : .navigationGenericManeuver)
+        }
+        workouts.read = { [weak self] in self?.workoutReading }
+        workouts.onEvent = { WKInterfaceDevice.current().play($0 == .finished ? .success : .notification) }
+        workouts.onWarning = { side, _ in WKInterfaceDevice.current().play(side == .low ? .directionUp : .directionDown) }
         phone.onRouteChoice = { [weak self] in self?.phoneChose($0) }
         phone.onRouteFile = { [weak self] in self?.phoneSentRoute($0) }
+    }
+
+    private var workoutReading: WorkoutGuide.Reading? {
+        guard state == .recording || state == .paused else { return nil }
+        let elapsed = clock.elapsed()
+        return .init(elapsed: elapsed, distance: sport.usesGPS ? tracker.distance : healthDistance, running: state == .recording,
+                     heartRate: heartRate, power: livePower(at: .now), speed: sport.usesGPS ? tracker.currentSpeed : nil)
+    }
+
+    /// Do this planned workout next (nil: none), and record its sport.
+    func choose(workout: PlannedWorkout?) {
+        guard !isActive, state != .saving else { return }
+        if let sport = workout?.recordAs { choose(sport: sport) }
+        workouts.choose(workout)
     }
 
     var isActive: Bool { [.starting, .recording, .paused].contains(state) }
@@ -236,7 +259,7 @@ final class WorkoutManager: NSObject {
             lastPowerAt = nil
             activeEnergy = 0
             healthDistance = 0
-            journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id)
+            journal.begin(start: now, sport: sport, bikeId: bikeId, kitId: kitId, id: id, workoutId: workouts.workout(for: sport)?.id)
             session.startActivity(with: now)
             try await builder.beginCollection(at: now)
             // The session can fail or end while collection starts, and has then already been cleaned up or finished.
@@ -245,6 +268,7 @@ final class WorkoutManager: NSObject {
             if sport.isSwim { WKInterfaceDevice.current().enableWaterLock() }
             if !sport.usesGPS { startNotes() }
             state = .recording
+            workouts.begin(recording: id, sport: sport)
             AppLog.recording.info("\(word: sport) \(id: id) started on the Watch\(fixed: sport.usesGPS ? ", with GPS" : ", timed")\(fixed: postingLive ? ", sharing live" : "")")
             await ActionButton.donateNextAction()
         } catch {
@@ -346,6 +370,7 @@ final class WorkoutManager: NSObject {
     /// the Watch since stays unless the phone clears its own. One not yet here is fetched, or picked when the phone's file arrives.
     private func phoneChose(_ choice: PhoneRouteChoice) {
         if let alerts = choice.alerts { routes.store.alerts = alerts }
+        if let turns = choice.turnAlerts { routes.store.turnAlerts = turns }
         if let off = choice.offMetres, off > 0 { routes.store.offMetres = off }
         guard choice.id != phoneRoute, !isActive, state != .saving else { return }
         let was = phoneRoute
@@ -397,10 +422,11 @@ final class WorkoutManager: NSObject {
         location.stopUpdatingLocation()
         let elapsed = clock.elapsed(at: end)
         let kcal = activeEnergy > 0 ? activeEnergy : nil
-        let summary = sport.usesGPS
+        var summary = sport.usesGPS
             ? RideSummary(start: start, tracker: tracker, elapsed: elapsed, sport: sport, bikeId: bikeId, calories: kcal, kitId: kitId)
             : .session(start: start, elapsed: elapsed, sport: sport, distance: healthDistance, averageHeartRate: averageHeartRate,
                        calories: kcal, bikeId: bikeId, kitId: kitId)
+        summary.workoutId = workouts.run?.workout.id
         do {
             try await builder.endCollection(at: end)
             if let workout = try await builder.finishWorkout(), tracker.pointCount >= 2 {
@@ -438,7 +464,10 @@ final class WorkoutManager: NSObject {
         lastSummary = summary
         session = nil
         self.routeBuilder = nil
-        if let recordingID { routes.end(recording: recordingID) }
+        if let recordingID {
+            routes.end(recording: recordingID)
+            workouts.end(recording: recordingID)
+        }
         recordingID = nil
         shareLive = nil
         showRoute = false

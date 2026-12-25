@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import os
 import WatchConnectivity
+import WidgetKit
 
 /// Watch end of the iPhone link. Finished rides go to the phone with transferFile, which the system queues and
 /// delivers whenever the phone is reachable, even hours later, so riding without the phone is fine.
@@ -36,6 +37,8 @@ final class PhoneLink: NSObject {
     /// The Watch's own pairing, from the phone; nil until the phone has made one (or on an older server).
     private(set) var pairing: Pairing?
     /// Set by WorkoutManager: the route chosen on the phone (or none), and a route the phone sent, now kept in RouteStore's folder.
+    /// The planned workouts of today and tomorrow, from the phone or from the server.
+    let workouts = WatchWorkouts()
     @ObservationIgnored var onRouteChoice: ((PhoneRouteChoice) -> Void)?
     @ObservationIgnored var onRouteFile: ((Int) -> Void)?
     /// Where the log last sent to the phone has got to (WatchLogButton), and which one that is.
@@ -54,7 +57,7 @@ final class PhoneLink: NSObject {
     /// Waiting in `uploadEventsHandled` for the upload session's replies; `eventsHandled` is set if they came before anyone waited.
     @ObservationIgnored private var eventWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var eventsHandled = false
-    @ObservationIgnored private let keychain = KeychainPairingStore(service: "io.github.atombrake.headwind.watch", account: "watch")
+    @ObservationIgnored private let keychain = KeychainPairingStore.watch
 
     /// How long the phone has to take a ride before the Watch sends it itself: long enough for a phone in the jersey pocket, short enough
     /// that a ride from a run without the phone is on the server before the Watch is back on its charger.
@@ -88,7 +91,8 @@ final class PhoneLink: NSObject {
 
     override init() {
         super.init()
-        pairing = keychain.load()
+        pairing = keychain.load()         // moves one from before the complications to where they can read it
+        if pairing != nil { WidgetStore.shared.markOpened() }
         AppLog.watch.info("\(fixed: pairing == nil ? "No token of its own: recordings go through the phone" : "The Watch has a token of its own"), \(count: outboxRides().count) recordings waiting")
         let replies = UploadReplies(
             finished: { [weak self] task, authorization, result in
@@ -298,6 +302,7 @@ final class PhoneLink: NSObject {
                 transfer.cancel()
             }
             lastDirect = .now
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.week)
             delivered(file)
             refreshCount()
         case .failure(.unauthorised):
@@ -355,6 +360,8 @@ final class PhoneLink: NSObject {
         AppLog.watch.info("The Watch has a token of its own from the phone")
         keychain.save(made)
         pairing = made
+        WidgetStore.shared.markOpened()
+        WidgetCenter.shared.reloadAllTimelines()
         // Uploads queued with an earlier pairing carry its token: queue them again with this one, those made for this server only.
         Task {
             for task in await uploads.allTasks { task.cancel() }
@@ -366,6 +373,9 @@ final class PhoneLink: NSObject {
         AppLog.watch.info("The Watch forgot its own token: recordings go through the phone")
         keychain.clear()
         pairing = nil
+        WidgetStore.shared.clear()
+        workouts.forget()
+        WidgetCenter.shared.reloadAllTimelines()
         cancelDirect()
     }
 
@@ -453,9 +463,11 @@ extension PhoneLink: WCSessionDelegate {
         let kit = Self.kit(in: context), server = Self.server(in: context)
         let activated = state == .activated
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
+        let workouts = context[WatchLink.workoutsKey] as? Data
         Task { @MainActor in
             self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
             if let route { self.onRouteChoice?(route) }
+            if let workouts { self.workouts.take(data: workouts) }
             if activated { self.resendOutbox() }
             self.refreshCount()
         }
@@ -466,9 +478,11 @@ extension PhoneLink: WCSessionDelegate {
         let bikes = Self.bikes(in: context), share = context[WatchLink.shareLiveKey] as? Bool, liveOn = context[WatchLink.liveOnKey] as? Bool
         let kit = Self.kit(in: context), server = Self.server(in: context)
         let route = PhoneRouteChoice(context[WatchLink.routeKey])
+        let workouts = context[WatchLink.workoutsKey] as? Data
         Task { @MainActor in
             self.apply(units: units, paired: paired, bikes: bikes, shareLive: share, liveOn: liveOn, kit: kit, server: server)
             if let route { self.onRouteChoice?(route) }
+            if let workouts { self.workouts.take(data: workouts) }
         }
     }
 
@@ -592,12 +606,13 @@ private final class UploadReplies: NSObject, URLSessionDataDelegate, Sendable {
 }
 
 /// The route chosen on the phone, from its application context (WatchLink.routeKey): the route's id (0 for none), the sport to follow it on,
-/// and the off-route alert settings.
+/// and the alert settings.
 struct PhoneRouteChoice: Sendable, Equatable {
     var id: Int
     var sport: Sport?
     var alerts: Bool?
     var offMetres: Double?
+    var turnAlerts: Bool?
 
     init?(_ value: Any?) {
         guard let d = value as? [String: Any], let id = d["id"] as? Int else { return nil }
@@ -605,5 +620,6 @@ struct PhoneRouteChoice: Sendable, Equatable {
         sport = (d["sport"] as? String).flatMap(Sport.init(rawValue:))
         alerts = d["alerts"] as? Bool
         offMetres = d["off"] as? Double
+        turnAlerts = d["turns"] as? Bool
     }
 }

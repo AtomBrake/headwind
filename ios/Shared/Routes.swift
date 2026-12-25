@@ -35,9 +35,14 @@ final class RouteStore {
         didSet { defaults.set(offMetres, forKey: Self.offKey) }
     }
 
+    /// The alerts before each turn.
+    var turnAlerts: Bool {
+        didSet { defaults.set(turnAlerts, forKey: Self.turnsKey) }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored let directory: URL
-    private static let chosenKey = "route-chosen", alertsKey = "route-alerts", offKey = "route-off-metres", listsFile = "lists.json"
+    private static let chosenKey = "route-chosen", alertsKey = "route-alerts", offKey = "route-off-metres", turnsKey = "route-turn-alerts", listsFile = "lists.json"
     /// Routes kept on the device besides the chosen one, newest first: older ones go.
     static let keep = 30
 
@@ -52,6 +57,7 @@ final class RouteStore {
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         alerts = defaults.object(forKey: Self.alertsKey) as? Bool ?? true
+        turnAlerts = defaults.object(forKey: Self.turnsKey) as? Bool ?? true
         let off = defaults.double(forKey: Self.offKey)
         offMetres = off > 0 ? off : OffRouteAlarm.standard
         let id = defaults.integer(forKey: Self.chosenKey)
@@ -117,8 +123,14 @@ final class RouteGuide {
     private(set) var drawn: [MapTrack.Coordinate] = []
     /// Off the route, or back on it, with alerts on: for the haptic, the sound or the notification.
     @ObservationIgnored var onAlarm: ((OffRouteAlarm.Event, FollowRoute) -> Void)?
+    /// A turn is near, with turn alerts on.
+    @ObservationIgnored var onTurn: ((TurnAlarm.Event) -> Void)?
     @ObservationIgnored private var moving = MovingSoFar()
     @ObservationIgnored private var alarm = OffRouteAlarm()
+    @ObservationIgnored private var turnAlarm = TurnAlarm()
+    /// The last fix on the route, and the speed along it, for the time to the next turn.
+    @ObservationIgnored private var lastDone: (metres: Double, time: Date)?
+    @ObservationIgnored private var speed = 0.0
 
     init(store: RouteStore) {
         self.store = store
@@ -127,12 +139,20 @@ final class RouteGuide {
     var route: FollowRoute? { follower?.route }
     /// Before the route is joined: how far away it is.
     var toJoin: Double? { follower.flatMap { $0.at == nil ? $0.offBy : nil } }
+    /// The next turn and the metres to it; none before the route is joined, off it, or after the last turn.
+    var nextTurn: (turn: RouteTurn, metres: Double)? {
+        guard !isOff, let f = follower, let done = f.done, let turn = TurnAlarm.next(in: f.route.turns ?? [], after: done) else { return nil }
+        return (turn, turn.at - done)
+    }
 
     /// A new recording: it follows the chosen route, if it has GPS.
     func begin(recording id: UUID, sport: Sport) {
         recording = id
         moving = MovingSoFar()
         alarm = OffRouteAlarm(metres: store.offMetres)
+        turnAlarm = TurnAlarm()
+        lastDone = nil
+        speed = 0
         isOff = false
         finishAt = nil
         follower = sport.usesGPS ? store.chosen.map(RouteFollower.init(route:)) : nil
@@ -143,7 +163,7 @@ final class RouteGuide {
     func fix(lat: Double, lon: Double, at time: Date, recording id: UUID, sport: Sport) {
         if recording != id { begin(recording: id, sport: sport) }
         guard var f = follower else { return }
-        f.update(lat: lat, lon: lon)
+        let matched = f.update(lat: lat, lon: lon)
         moving.add(lat: lat, lon: lon, time: time)
         follower = f
         finishAt = f.secondsLeft(moving: moving.moving).map { time.addingTimeInterval($0) }
@@ -151,6 +171,18 @@ final class RouteGuide {
             isOff = event == .off
             if store.alerts { onAlarm?(event, f.route) }
         }
+        if matched, !isOff, let done = f.done { turn(done: done, at: time, on: f.route) }
+    }
+
+    private func turn(done: Double, at time: Date, on route: FollowRoute) {
+        if let last = lastDone {
+            let seconds = time.timeIntervalSince(last.time)
+            // Half the new speed and half the old, because one fix can jump. A gap of a minute (a pause) starts again.
+            if seconds > 60 { speed = 0 } else if seconds > 0 { speed = (speed + max(0, done - last.metres) / seconds) / 2 }
+        }
+        lastDone = (done, time)
+        guard let event = turnAlarm.update(turns: route.turns ?? [], done: done, speed: speed) else { return }
+        if store.turnAlerts { onTurn?(event) }
     }
 
     /// The recording has ended: a route it followed isn't chosen for the next one, which would otherwise start off it. A recording that

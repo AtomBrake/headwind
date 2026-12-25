@@ -15,6 +15,13 @@ struct Units {
         return value.formatted(.number.precision(.fractionLength(digits))) + (metric ? " km" : " mi")
     }
 
+    /// The distance to a thing near you, such as a turn: "80 m" or "90 yd" to the nearest ten, then km or miles.
+    func nearby(metres m: Double) -> String {
+        let value = metric ? m : m / 0.9144
+        guard value < (metric ? 1000 : 440) else { return distance(metres: m) }
+        return ((value / 10).rounded() * 10).formatted(.number.precision(.fractionLength(0))) + (metric ? " m" : " yd")
+    }
+
     /// A swim's distance reads in metres or yards ("1,500 m"), everything else in km or miles.
     func distance(metres m: Double, sport: Sport) -> String {
         guard sport.isSwim else { return distance(metres: m) }

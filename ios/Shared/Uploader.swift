@@ -28,6 +28,7 @@ enum Uploader {
         let gear = s.sport.isRide ? s.bikeId.map { ["bike_id": String($0)] } ?? [:] : s.kitId.map { ["kit_id": String($0)] } ?? [:]
         var fields = ["sport": s.sport.serverSport, "name": name, "client_id": clientID ?? id.uuidString, "source": "ios"]
         if let kcal = s.calories, kcal > 0 { fields["calories"] = String(Int(kcal.rounded())) }
+        if let workout = s.workoutId { fields["workout_id"] = String(workout) }
         return ("activities", fields.merging(gear) { $1 })
     }
 
@@ -44,6 +45,7 @@ enum Uploader {
         var source = "ios"
         var bike_id: Int?
         var kit_id: Int?
+        var workout_id: Int?
     }
 
     static func sessionBody(summary s: RideSummary, id: UUID, name: String, clientID: String? = nil) -> SessionBody {
@@ -53,7 +55,7 @@ enum Uploader {
         return SessionBody(sport: s.sport.serverSport, start: iso.string(from: s.start), duration_s: Int(s.movingTime.rounded()),
                            distance_m: s.sport.hasDistance ? s.distance : nil, calories: s.calories.map { Int($0.rounded()) },
                            avg_hr: s.averageHeartRate, name: name, client_id: clientID ?? id.uuidString, bike_id: s.bikeId,
-                           kit_id: s.kitId)
+                           kit_id: s.kitId, workout_id: s.workoutId)
     }
 
     /// Send one recording: its GPX when it has a track, its summary alone otherwise (a timed-only session, or a workout from another app

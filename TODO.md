@@ -123,7 +123,15 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 
 ### iPhone and Watch
 
-- [ ] **Turn-by-turn directions while following a route.** This is the remaining part of **Follow a route on the iPhone and Watch** (asked 2026-11-22). The route picker, map, finish time, off-route alerts and the live link that follows the route are done. The app must calculate the turns from the bends of the route, or from the router of the planner after it works. It must give an alert before each turn on the Watch and the phone. The apps follow the line of `live_share.route_line`, from `GET /api/v1/routes/<id>`.
+- [ ] **Try the turn alerts on a real ride** (built 2026-12-25, CHANGELOG, Unreleased). Do this on roads and on a trail, with the Watch and with the phone in a pocket.
+  - [ ] Make sure that the alert comes in time, and that you can feel the difference between left and right.
+  - [ ] Count the alerts for bends that are not turns. If there are too many, change the limits in `services/route_turns.py`. The router of the planner could remove them, because it knows the junctions.
+
+- [ ] **Try a planned workout on a real iPhone and Watch** (built 2026-12-25, CHANGELOG, Unreleased).
+  - [ ] Do intervals on the Watch without the phone. Make sure that you can feel each change of step, and the difference between below and above the target.
+  - [ ] Do an indoor ride on the phone with the screen locked. The notifications of the steps must come at the correct time (`WorkoutAlerts.plan`).
+  - [ ] See if the warnings come too often. The limits are in `TargetCheck` (`ios/Shared/Training.swift`).
+  - [ ] Later: let a workout control a smart trainer (refer to the entry on smart trainers), and use WorkoutKit of Apple.
 
 - [ ] **Send log to iPhone, on a real Watch.** On the simulators, the Watch showed that the phone had the file, but the phone app never got it. The same occurred with a recording. Thus no person saw the log arrive in **Settings → Export logs** yet.
 
@@ -231,7 +239,7 @@ The sequence is: the dev branch and the channels, the new name, then the first s
 The web part of this section is complete: training load, fitness and zones, planned workouts, plans from the AI, readiness, the vitals of the night, intervals, and the verdict on a weigh-in (`services/training_load.py`, `training_plan.py`, `readiness.py`, `intervals.py`, `weighin.py`). These items are left:
 
 - [ ] **What upstream's rewrite (lordmaa/headwind 0.8 onwards) has that this one does not** (found with a 0.9.1 database, 2026-11-24). A database from there keeps these rows in the tables of upstream, which nothing here reads (`services/upstream_extras.py`, `UPSTREAM_TABLES`). Thus a later feature can use them. These are useful, approximately in this sequence:
-  - [ ] **The verdict on a weigh-in, the other parts:** the Weight card of the iPhone (`GET /api/v1/weight` already sends it as `verdict`), and an optional text from the AI that must not disagree with the result.
+  - [ ] **The verdict on a weigh-in, the other parts:** an optional text from the AI that must not disagree with the result. Also the Weight screen of the Android app: `verdict` of `GET /api/v1/weight` (`date`, `headline`, `reasons`, `trend`, or null), as `VerdictCard` in `ios/Headwind/Today/WeightView.swift` shows it.
   - [ ] **The usual portion of each food** (`FoodDefaultWeight`, upstream `/api/v1/food-defaults`): the grams that were last used for a food, as the default for the next time. The Android app of upstream uses it. It is useful when the iPhone app logs food.
   - [ ] **A list of faults** (`RideFault`, `/gear/faults` of upstream: by category and season, lost minutes, still to repair, reminders). The move writes each fault as a line in the notes of its activity, which is sufficient now.
   - [ ] Possibly: **a summary of a day's food** (`DiarySummary`, `Settings.diarySummary`, upstream `services/diary_summary.py`). This is a short verdict on what the person ate, with the exercise around it. It uses rules first, and the text from the AI is optional. A part of it is the same as the AI coach.
@@ -243,24 +251,13 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **More about progress:** the card on the dashboard, a predicted finish time for an event (`SportEffort`), the FTP against its target, and a calorie goal that agrees with a weight target (`services/goal_model.py`).
   - [ ] **A log for strength:** nothing saves sets, reps or weights of an activity. Add exercises to an activity on the web, the iPhone and the Watch. Then a lift goal follows the best set, and the AI plans the progression from the lifted weights.
   - [ ] A week view of the calendar, and the export of a workout as a FIT workout file or `.zwo` for Garmin and Zwift.
-  - [ ] **iPhone:** a Training tab with the workouts of today and of the week from a new `GET /api/v1/training`. It has the step list of each, and Start, which opens Record in that sport with the workout.
-    - During the workout, it shows the current step, its target, the time or distance that is left, and the next step. It gives a sound and a haptic at each change.
-    - With a smart trainer, ERG follows the steps (**Smart trainers on the iPhone**, its **Workouts later** item, which this replaces).
-    - The upload tells the server which planned workout it was, thus the server does not have to guess.
-  - [ ] **Watch:** the same on the Watch app, sent from the phone (`PhoneLink.swift`), thus it works without the phone after a sync.
-    - It shows the step, the target, a gauge of your value against it (heart rate, pace or power) and a countdown. It gives a haptic at each change of step and when you are out of the range. You can skip or extend a step with the Digital Crown or a tap.
-    - `WorkoutManager` keeps the clock of the steps, thus a pause stops it.
-    - Decide if we also offer the Workout app of Apple through WorkoutKit (`CustomWorkout`, `WorkoutScheduler`, iOS 17 / watchOS 10, which are our deployment targets). That app then records the session, which comes back through the Apple Health sync and not as a Headwind recording.
   - [ ] The Android and Wear OS apps, when they are available (**Android** below).
 
-- [ ] **Readiness on the iPhone.** `latest_recovery` already sends `readiness` and `readiness_reasons` to the app. Show them on the Overview (`RecoveryCard` in `ios/Headwind/Overview/OverviewView.swift`) if there is no Body Battery, with the name of Headwind.
-  - [ ] **Send the HRV of the night.** The app sends the average of the full day (`daily(.heartRateVariabilitySDNN, .discreteAverage, ...)` in `ios/Headwind/Health/HealthSync.swift`). Thus readiness does not use the HRV of today from Apple. Send the readings from the night, with the date of the morning, as `hrv_sdnn_night_apple`. The server already accepts and prefers it.
-
-- [ ] **Overnight vitals from Apple Health** (raised 2026-10-31). The server accepts and shows them (`METRICS` in `services/health.py`). The iPhone app does not read them yet. Each needs a new permission, as a new `HealthMetric` case or in the `objectTypes` of `.sleep`:
-  - [ ] The breathing rate during sleep (`respiratoryRate`) as `respiratory_rate_apple`.
-  - [ ] The change of wrist temperature (`appleSleepingWristTemperature`, Series 8 / Ultra and later) as `wrist_temp_apple`.
-  - [ ] The blood oxygen (`oxygenSaturation`, which not each Watch records) as `spo2_night_apple`.
-  - [ ] Breathing disturbances (`appleSleepingBreathingDisturbances`, only iOS 18, thus behind `#available`) as `breathing_disturbances_apple`.
+- [ ] **Readiness and the vitals of the night on Android.** The iPhone has them on the Recovery card of Overview (`ReadinessView` and `VitalsView` in `ios/Headwind/Overview/OverviewView.swift`). They come in `recovery` of `GET /api/v1/overview`: `readiness`, `readiness_word` (api 27), `readiness_reasons` and `vitals`.
+  - Show readiness only if there is no `bodyBattery`, with the name of Headwind.
+- [ ] **The figures of the night on a real iPhone and Watch.** The app sends the HRV of the night and the vitals (`HealthSync.vitals`, `nightWindows`). Only unit tests examined them, because a simulator has no sleep data. On the iPhone:
+  - Set **Vitals in the night** to on, and accept the Health sheet. Compare a night with the Health app: breathing rate, blood oxygen, wrist temperature, breathing disturbances, HRV and the hours of sleep.
+  - After the update, make sure that readiness uses the HRV of the night, and that the hours of sleep of the last weeks agree with the Health app.
 - [ ] **Examine the vitals of Garmin with real data.** `services/garmin.py` reads them from the sleep answer of Garmin (`averageRespirationValue`, `averageSpO2Value`, `avgSkinTempDeviationC`). Nobody has seen the last two names in a real answer. If a name is incorrect, its chart does not show.
 
 - [ ] **Laps and intervals:** Nordic and backcountry skiing get the simple page. Ski touring could show climbs and descents.
@@ -396,7 +393,10 @@ The web part of this section is complete: training load, fitness and zones, plan
 - [ ] **Food logging in the iPhone app: what is left** (`ios/Headwind/Food/`; built 2026-12-24, CHANGELOG, Unreleased).
   - [ ] **Scan a real barcode on a real phone.** The simulator has no camera, thus only a typed barcode was tried. Try an EAN-13, an EAN-8, and a US one (UPC-A). iOS reads a UPC-A as an EAN-13 with a 0 at the front. Thus it does not find a correction that was saved from the web with the 12 digits. Also refuse the permission for the camera.
 
-- [ ] **A Watch complication** that opens the Watch app to start a recording, and possibly shows the calories of the day or the time of the week. The iPhone has its widgets (`ios/HeadwindWidgets/FiguresWidgets.swift`). `ios/Shared/WidgetFigures.swift` calculates what they show, and is also compiled into the Watch app. The Watch needs its own widget extension. It also needs an App Group in its entitlements to share the token of the Watch (`KeychainPairingStore` of `PhoneLink`, `group: nil` today), as the iPhone does.
+- [ ] **Try the complications on a real Watch** (`ios/HeadwindWatchWidgets/`; built 2026-12-25, CHANGELOG, Unreleased). A test cannot put a complication on a face.
+  - [ ] Put each one on a face in each shape (circle, corner, rectangle, line). Look at them on a face with one colour too.
+  - [ ] Make sure that the Watch stays paired after the update, because its token moves to the App Group (`KeychainPairingStore.watch`).
+  - [ ] See how frequently watchOS lets them ask the server on a usual day.
 
 - [ ] **Suggest the ride's own photos in the app.** Offer the photos that were taken between the start and the end of the activity. This needs read access to the photo library (PhotosPicker needs none). Thus ask only when the user sets this function to on.
 
@@ -405,13 +405,10 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
-- [ ] **Paused time on the segment screen of the iPhone app.** Phone API 26 gives it as `paused_s` in each effort of `GET /api/v1/segments/<id>`. Show it below the time, as the web and the Android app do.
-- [ ] **Light mode in the iPhone app.** The web follows the device (Settings → Display → Appearance).
-  - [ ] iOS: the app already uses system colours (`Color(.systemGroupedBackground)`, `.secondarySystemGroupedBackground`, `.regularMaterial`) and never sets a scheme. Thus it should already follow the light/dark setting of the iPhone.
-    - Look at each screen in light mode (Today, Overview, Record, Pairing).
-    - If the orange is too strong on black, give `AccentColor.colorset` a variant for dark mode.
-    - Add an Auto / Light / Dark selection in the app (`.preferredColorScheme`, `nil` for Auto). It could come from the Appearance setting of the server.
-  - [ ] watchOS has no light mode, thus the Watch app (`ios/HeadwindWatch`) stays dark. Only make sure that the accent and status colours (`.accentColor`, `.yellow`, `.green` in `HeadwindWatchApp.swift`) are easy to read on black and in always-on (dim) mode.
+- [ ] **Training in the Android app.** Use `GET /api/v1/training` (api 29, `services/phone_training.py`). The screens are in `ios/Headwind/Training/`, and the rules of a recording are in `ios/Shared/Training.swift`. `TrainingTests.swift` has the cases as numbers, with `training.json` and `training_pending.json` in the fixtures. The app must show the text that the server sends for a kind, a status or a metric that it does not know. The part for the recording comes after Record.
+- [ ] **Turn alerts in the Android app**, with its **Follow a route**. Use `turns` in `GET /api/v1/routes/<id>` (api 28). `TurnAlarm` in `ios/Shared/RouteFollow.swift` has the rules, and `RouteFollowTests.swift` has the cases as numbers.
+- [ ] **Complications and tiles for Wear OS.** The Watch has **Record**, **Calories** and **Week's time** (`ios/HeadwindWatchWidgets/WatchWidgets.swift`, figures from `ios/Shared/WidgetFigures.swift`). They use `GET /api/v1/today` and `/overview` with the token of the watch, thus the server needs nothing new.
+- [ ] **Light, dark or automatic in the Android app.** The iPhone app has the selection in its Settings (`ios/Headwind/Core/Appearance.swift`), and keeps it on the phone. Text in a status colour needs a contrast of 4.5 to 1 or more in the two modes (`AppearanceTests`).
 
 ### Android
 

@@ -512,6 +512,89 @@ struct HealthSleepTests {
     }
 }
 
+/// The figures of the night (HealthMetric.vitals, and the HRV of the night).
+struct HealthNightTests {
+    private let cal: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/London")!
+        return c
+    }()
+
+    private func d(_ day: Int, _ h: Int, _ m: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: 10, day: day, hour: h, minute: m))!
+    }
+
+    @Test func aStageThatEndsBeforeMidnightCountsForTheMorning() {
+        // As the Watch writes it: a sample for each stage. Two nights, both from 22:00 to 06:00, and a nap.
+        let night = { (day: Int) in [(self.d(day - 1, 22), self.d(day - 1, 23, 30)), (self.d(day - 1, 23, 30), self.d(day, 2)), (self.d(day, 2, 20), self.d(day, 6))] }
+        let days = HealthSync.nights(night(20) + night(21) + [(d(20, 14), d(20, 14, 30))], calendar: cal)
+        #expect(days == [HealthDay(date: "2026-10-20", metric: "sleep_hours", value: 8.17), HealthDay(date: "2026-10-21", metric: "sleep_hours", value: 7.67)])
+
+        let core = HKCategoryValueSleepAnalysis.asleepCore.rawValue, deep = HKCategoryValueSleepAnalysis.asleepDeep.rawValue
+        let stages = HealthSync.stages([SleepSample(start: d(19, 22), end: d(19, 23), value: deep, source: "watch", watch: true),
+                                        SleepSample(start: d(19, 23), end: d(20, 6), value: core, source: "watch", watch: true)], calendar: cal)
+        #expect(Set(stages.map(\.date)) == ["2026-10-20"])
+        #expect(stages.first { $0.metric == "sleep_deep" }?.value == 1 && stages.first { $0.metric == "sleep_in_bed" }?.value == 8)
+    }
+
+    @Test func theNightIsTheLongestBlockAndNoNap() {
+        let windows = HealthSync.nightWindows([(d(19, 22, 30), d(20, 1)), (d(20, 1, 30), d(20, 6)), (d(20, 13), d(20, 14)), (d(21, 13), d(21, 14))], calendar: cal)
+        #expect(windows == ["2026-10-20": DateInterval(start: d(19, 22, 30), end: d(20, 6))])
+    }
+
+    @Test func onlyReadingsInTheNightCount() {
+        let nights = ["2026-10-20": DateInterval(start: d(19, 23), end: d(20, 6)), "2026-10-21": DateInterval(start: d(20, 23), end: d(21, 6)),
+                      "2026-10-22": DateInterval(start: d(21, 23), end: d(22, 6))]
+        let readings = [(d(20, 3), 60.0), (d(19, 23, 30), 41.0), (d(20, 12), 20.0), (d(21, 1), 50.0), (d(21, 9), 10.0)]
+        #expect(HealthSync.averages(readings, in: nights, metric: "hrv_sdnn_night")
+            == [HealthDay(date: "2026-10-20", metric: "hrv_sdnn_night", value: 50.5), HealthDay(date: "2026-10-21", metric: "hrv_sdnn_night", value: 50)])
+    }
+
+    @Test func theWristTemperatureIsTheChangeFromTheUsual() {
+        var nights = ["2026-09-01": 30.0]                                   // more than 30 days before: not in the usual
+        for (i, t) in [34.0, 34.2, 34.1, 34.3, 34.2].enumerated() { nights["2026-10-1\(i)"] = t }
+        nights["2026-10-15"] = 34.7
+        #expect(HealthSync.wristChanges(nights, calendar: cal) == [HealthDay(date: "2026-10-15", metric: "wrist_temp_delta", value: 0.5)])
+    }
+
+    @Test func eachFigureAsksForWhatItReads() {
+        #expect(HealthMetric.hrv.objectTypes.contains(HKCategoryType(.sleepAnalysis)))
+        for type in HealthMetric.vitals.observedTypes { #expect(HealthMetric.vitals.objectTypes.contains(type)) }
+        #expect(HealthMetric.vitals.features == [.recovery])
+    }
+
+    @MainActor @Test func anUpdateSendsTheHistoryAgainOneTime() {
+        let defaults = tempDefaults()
+        defaults.set(Date(), forKey: "health-synced-through")
+        _ = HealthSync(defaults: defaults)
+        #expect(defaults.object(forKey: "health-synced-through") == nil)
+        defaults.set(Date(), forKey: "health-synced-through")
+        _ = HealthSync(defaults: defaults)
+        #expect(defaults.object(forKey: "health-synced-through") != nil)
+    }
+}
+
+struct RecoveryTests {
+    private func recovery(_ json: String) throws -> Overview.Recovery {
+        try JSONDecoder.headwind.decode(Overview.Recovery.self, from: Data(json.utf8))
+    }
+
+    @Test func readinessShowsWithoutABodyBattery() throws {
+        let r = try recovery(#"{"date": "2026-12-22", "readiness": 63, "readiness_word": "Usual", "readiness_reasons": ["You slept 5 h 32, and your usual is 6 h 48"], "body_battery": null, "vitals": [{"key": "respiration", "label": "Breathing rate", "unit": "breaths/min", "value": 17.1, "text": "17.1 breaths/min", "low": 12.1, "high": 16.2, "unusual": "high"}]}"#)
+        #expect(r.shownReadiness == 63 && r.readinessWord == "Usual" && r.readinessReasons?.count == 1)
+        #expect(r.vitals?.first?.text == "17.1 breaths/min" && r.vitals?.first?.unusual == "high")
+        #expect(try recovery(#"{"readiness": 63, "bodyBattery": 80}"#).shownReadiness == nil)
+        #expect(try recovery(#"{"restingHR": 50}"#).shownReadiness == nil)              // an older server
+    }
+
+    @Test func theVerdictOnAWeighIn() throws {
+        let page = #"{"raw": [], "trend": [], "verdict": {"date": "2026-12-22", "headline": "Down 0.6 kg: a normal swing, and not a trend yet.", "reasons": [], "trend": null}}"#
+        let h = try JSONDecoder.headwind.decode(WeightHistory.self, from: Data(page.utf8))
+        #expect(h.verdict?.headline.hasPrefix("Down 0.6 kg") == true && h.verdict?.reasons == [])
+        #expect(try JSONDecoder.headwind.decode(WeightHistory.self, from: Data(#"{"raw": [], "trend": [], "verdict": null}"#.utf8)).verdict == nil)
+    }
+}
+
 struct HealthRouteTests {
     @Test func aRouteThatGoesSomewhereIsSent() {
         #expect(HealthSync.isRoute(track(seconds: 120)))

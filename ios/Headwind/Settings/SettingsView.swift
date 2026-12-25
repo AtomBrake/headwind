@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var confirmRemoveHealth = false
     @State private var healthError: AppError?
     @State private var addingFriend = false
+    @AppStorage(Appearance.key) private var appearance: Appearance = .auto
 
     var body: some View {
         NavigationStack {
@@ -23,6 +24,18 @@ struct SettingsView: View {
                         Link("Open Headwind in Safari", destination: server)
                     }
                     if let update = notices.list?.update { UpdateRow(notice: update) }
+                }
+
+                Section {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings-appearance")
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("Auto uses the light or dark setting of your iPhone.")
                 }
 
                 Section {
@@ -58,6 +71,8 @@ struct SettingsView: View {
 
                 if session.canFollowRoutes {
                     Section {
+                        Toggle("Turn alerts", isOn: Binding(get: { routes.turnAlerts }, set: { routes.turnAlerts = $0 }))
+                            .accessibilityIdentifier("settings-turn-alerts")
                         Toggle("Off-route alerts", isOn: Binding(get: { routes.alerts }, set: { routes.alerts = $0 }))
                             .accessibilityIdentifier("settings-route-alerts")
                         Picker("Off route at", selection: Binding(get: { routes.offMetres }, set: { routes.offMetres = $0 })) {
@@ -70,7 +85,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Following a route")
                     } footer: {
-                        Text("On the Record screen, select one of the routes saved on your server. The map then shows the route, the distance to go and the estimated finish time. If you are farther than this distance from the route for some seconds, you get an alert. The Watch taps and makes a sound, and the phone sends a notification (or vibrates if the app is open). You get a second alert when you are back on the route. Your Apple Watch uses the same settings.")
+                        Text("On the Record screen, select one of the routes saved on your server. The map then shows the route, the next turn, the distance to go and the estimated finish time. You get an alert before each turn. Headwind finds the turns from the bends of the route, thus it does not know the names of the roads. If you are farther than this distance from the route for some seconds, you get an alert. The Watch taps and makes a sound, and the phone sends a notification (or vibrates if the app is open). You get a second alert when you are back on the route. Your Apple Watch uses the same settings.")
                     }
                 }
 
@@ -189,12 +204,12 @@ struct SettingsView: View {
                     if let check = health.workoutCheck {
                         LabeledContent("Last workouts found", value: check.summary)
                         if let warning = check.warning(backfillDays: health.backfillDays) {
-                            Label(warning, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                            Label(warning, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.caution)
                         }
                     }
                 }
                 if let error = health.lastError {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.caution)
                 }
             }
             Button("Remove Apple Health data from Headwind", role: .destructive) { confirmRemoveHealth = true }

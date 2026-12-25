@@ -19,6 +19,13 @@ enum AppTab: Hashable {
 @Observable
 final class TabChoice {
     var tab = AppTab.today
+    /// The Training tab also has the Overview: which of the two shows.
+    var section = TrainingSection.training
+}
+
+enum TrainingSection: String, CaseIterable, Identifiable {
+    case training = "Training", overview = "Overview"
+    var id: Self { self }
 }
 
 /// Screens that can be pushed onto a tab's NavigationStack.
