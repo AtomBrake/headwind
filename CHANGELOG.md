@@ -221,8 +221,9 @@
   - Tap a segment to open its page. It has your efforts with a chart, the leaderboard, the climb and the map. If you were paused during an effort, the time that you were paused is below it.
 
 ### Changed
+- **The weather request no longer contains your exact start point.** Headwind now rounds the point to approximately 1 km before it asks Open-Meteo. The weather is almost always the same: in our test, the temperature usually changed by approximately 0.1 °C. The weather that your activities already have does not change.
 - **The privacy and security page describes what Headwind does now.** We compared it with the code.
-  - It now lists what an AI provider gets, the terrain data from Amazon, and the maps of the phone apps. It also tells you that the weather request contains the start point of an activity, also in a privacy zone. Headwind itself did not change.
+  - It now lists what an AI provider gets, the terrain data from Amazon, and the maps of the phone apps. It also tells you that Headwind asks for the weather when an activity starts in a privacy zone.
   - [SECURITY.md](SECURITY.md) tells you how to report a vulnerability in private, and [CONTRIBUTING.md](CONTRIBUTING.md) how to make a pull request.
 - **The charts follow the segment that you make.** With **+ Create Segment**, the charts of elevation, speed, heart rate, power and cadence show only the part between the start and end markers, in full detail. They change while you move a marker. When you cancel, they show the full activity again.
   - If you move the start or the end out of view, the map moves to show it, at the same zoom.

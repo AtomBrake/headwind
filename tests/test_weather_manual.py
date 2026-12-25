@@ -1,5 +1,6 @@
 """Hand-picked weather conditions, the shared analytics buckets, and a backfill that can reach rides which only kept a GPS track. Throwaway DB, no network."""
 import json
+from datetime import datetime, timedelta
 
 import pytest
 from flask import Flask
@@ -182,3 +183,31 @@ def test_the_storm_table_is_sane():
     from services import storms
     assert len(storms.NAMED_STORMS) > 70 and all(a <= b for _n, a, b in storms.NAMED_STORMS)
     assert storms.storm_on('2020-02-08') == ['Ciara'] and storms.storm_on('2021-06-01') == []
+
+
+@pytest.mark.parametrize('days_ago, host', [(400, 'archive-api.open-meteo.com'), (1, 'api.open-meteo.com')])
+def test_the_weather_service_gets_the_start_rounded_to_about_a_km(monkeypatch, days_ago, host):
+    when = (datetime.now() - timedelta(days=days_ago)).replace(hour=10, minute=0, second=0, microsecond=0)
+    asked = []
+
+    class Answer:
+        ok = True
+
+        def json(self):
+            return {'hourly': {'time': [when.strftime('%Y-%m-%dT10:00')], 'temperature_2m': [9.0], 'weathercode': [3]}}
+
+    monkeypatch.setattr(weather.requests, 'get', lambda url, params=None, **k: asked.append((url, params)) or Answer())
+    got = weather.fetch_weather(51.507351, -0.127758, when.isoformat())
+    assert got['weatherTempC'] == 9.0
+    (url, params), = asked
+    assert url.split('/')[2] == host
+    assert (params['latitude'], params['longitude']) == (51.51, -0.13)
+    assert '51.507' not in str(asked) and '0.1277' not in str(asked)
+
+
+def test_a_start_next_to_the_greenwich_meridian_still_gets_weather(monkeypatch):
+    """Rounded, its longitude is 0, which must not read as no place at all."""
+    asked = []
+    monkeypatch.setattr(weather.requests, 'get', lambda url, params=None, **k: asked.append(params) or (_ for _ in ()).throw(OSError()))
+    weather.fetch_weather(51.478, 0.0012, '2020-01-05T10:00:00')
+    assert [p['longitude'] for p in asked] == [0.0]

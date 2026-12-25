@@ -9,7 +9,7 @@
 | Service | Purpose | What Headwind sends |
 |---|---|---|
 | Garmin Connect | Activity and health sync | Your login (to Garmin), and requests for your own data |
-| Open-Meteo | Weather, heights for routes, and climb checks against the map | Weather: the start point and date of an activity, also when it starts in a privacy zone. Routes: the points of a drawn route, when you export it as GPX or send it to Garmin. Climbs: one point approximately each 90 m along each track, and none inside your privacy zones. Headwind sends these only when **Settings → Maps and climbs → Check climbs against the map** is on. |
+| Open-Meteo | Weather, heights for routes, and climb checks against the map | Weather: the date of an activity, and its start point rounded to approximately 1 km. Headwind also sends this when the activity starts in a privacy zone. Routes: the points of a drawn route, when you export it as GPX or send it to Garmin. Climbs: one point approximately each 90 m along each track, and none inside your privacy zones. Headwind sends these only when **Settings → Maps and climbs → Check climbs against the map** is on. |
 | Amazon Web Services (`copernicus-dem-30m.s3.amazonaws.com`) | The terrain data of Copernicus, if you select **On this server** as the source for the climb checks | Requests for squares of 1° that contain your activities. Amazon sees the approximate areas, but no tracks or points. |
 | Met Office (`weather.metoffice.gov.uk`) | The list of named storms, one time each week (**Settings → Status and logs → Named storms**) | A request for its UK Storm Centre page |
 | Open Food Facts | Food search and barcodes | The barcode or the search text |
