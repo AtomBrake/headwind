@@ -24,8 +24,9 @@
   - **Distance:** noise in the altitude made the distance too long, by approximately 1% on a hilly ride. Headwind now measures along the ground, as the chart of the activity and the apps do.
   - **Moving time:** the apps did not count movement slower than 1 m/s (3.6 km/h), but the server did. All of them now count movement at 0.3 m/s (approximately 1 km/h) or faster. Thus the apps show more moving time than before on slow parts.
   - **Climb:** a ride that you record with the apps no longer includes the noise in the altitude. Before, this applied only to other sports. The climb of other GPX files does not change.
-  - Activities that you already have do not change. If you import the same file again, Headwind finds the same activity, and can offer the new figures.
-- **No false speed of 232 km/h from Strava files.** The iPhone app of Strava writes this speed in a FIT file when it does not know the speed. The speed chart showed it as spikes. Headwind now ignores it. The top speed was already correct.
+  - **Your saved activities:** Headwind corrects them one time, when it starts after the update (database step 67). The **Changes** card of each activity shows the old and new figures, with **Undo**. Calories do not change.
+  - Headwind corrects an activity only if its saved figures are those of the old calculation. Thus figures from Strava or Garmin do not change.
+- **No false speed of 232 km/h from Strava files.** The iPhone app of Strava writes this speed in a FIT file when it does not know the speed. The speed chart showed it as spikes. Headwind now ignores it, and removes it from your saved activities. The top speed was already correct.
 - **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
 - **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.

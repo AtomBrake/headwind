@@ -605,6 +605,8 @@ To correct many activities together, use **Select** on the card on the dashboard
 
 Headwind corrects a defective speed sensor without a question. This applies where the distance of the device increased faster than the GPS distance, at a speed that is impossible for that sport. Those parts then use the GPS distance. Thus the distance, average speed, top speed and best times show what you really did.
 
+An older Headwind included GPS altitude noise in the distance and climb of some GPX recordings. After the update, Headwind calculates these figures again one time. **Undo** is in the Changes card of each activity.
+
 ### Climbs against the map
 This check compares the heights of each activity with the heights of the ground along its track. It is off until you set **Settings → Maps and climbs → Check climbs against the map** to on.
 
