@@ -467,7 +467,7 @@ Headwind finds the Zwift world of a ride or run, and shows the activity on the m
 - Indoor rides and runs have no segments.
 
 ### Weather
-Each activity has the weather at its start, from Open-Meteo (free, without a key). Headwind also gets the weather for older activities: each sync does a small number of them. **Fetch now** in **Weather for older activities** on **Settings → Status and logs** does all the others together.
+Each activity has the weather at its start, from Open-Meteo (free, without a key). Headwind also gets the weather for older activities: each sync does a small number of them. **Fetch now** in **Weather for older activities** on **Settings → Status and logs** does all the others together. Open-Meteo gets the start point rounded to approximately 1 km, and not the exact point.
 
 The wind is in mph or km/h, the same as your speeds. The temperature is in °C or °F, which you set in **Settings → Display**. Zwift rides and runs get no weather, because you were not at the location of the Zwift world.
 

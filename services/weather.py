@@ -117,11 +117,18 @@ def _wind_relative(exposure, wind_kph):
     return 'mixed' if is_loop else 'crosswind'
 
 
+def _coarse(deg):
+    """A latitude or longitude to 2 decimals, the only form Open-Meteo gets: up to about 0.8 km from the real start point, which is often a home.
+    Its weather models use squares of 2 km or more, so the answer is nearly always the same, with about 0.1 °C for the height of the ground."""
+    return round(float(deg), 2)
+
+
 def fetch_weather(lat, lng, start_dt_local, streams_json=None, sport=None):
     """
     Fetch hourly weather from Open-Meteo for the hour of a ride.
     Returns a dict of weather fields, or None on failure, and None for a virtual ride (sports.is_virtual), whose track is in a Zwift world:
     Watopia's weather is the open sea's near the Solomon Islands, not the rider's.
+    The service gets the point rounded to about 1 km (_coarse), never the exact start.
     Free API, no key required.
     """
     if not lat or not lng:
@@ -148,8 +155,8 @@ def fetch_weather(lat, lng, start_dt_local, streams_json=None, sport=None):
             resp = requests.get(
                 'https://archive-api.open-meteo.com/v1/archive',
                 params={
-                    'latitude':        lat,
-                    'longitude':       lng,
+                    'latitude':        _coarse(lat),
+                    'longitude':       _coarse(lng),
                     'start_date':      date_str,
                     'end_date':        date_str,
                     'hourly':          hourly_fields,
@@ -163,8 +170,8 @@ def fetch_weather(lat, lng, start_dt_local, streams_json=None, sport=None):
             resp = requests.get(
                 'https://api.open-meteo.com/v1/forecast',
                 params={
-                    'latitude':        lat,
-                    'longitude':       lng,
+                    'latitude':        _coarse(lat),
+                    'longitude':       _coarse(lng),
                     'hourly':          hourly_fields,
                     'timezone':        'auto',
                     'wind_speed_unit': 'kmh',
