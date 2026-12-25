@@ -17,7 +17,7 @@ before the race drops the line (its services/goals.check refuses the metric), so
 import json
 from datetime import date
 
-from services import sports
+from services import ranking, sports
 from services.segments import TOLERANCE_M, _path_length_m, _window, clean_polyline, same_segment, seg_sport, sent_family, valid_coord
 
 MAX_SEGMENTS = 50      # not a rule of the race but the feed's: each segment's shape goes in the race's one 'challenge' line, up to ~60 KB for
@@ -420,7 +420,8 @@ def _riders_sql(n):
 def boards(db, c, people, today=None):
     """The race's segments with each rider's best time, and the overall standing. c: the Challenge row; people: [(riderId, name, avatar, me)].
     {segments: [{position, id (the local segment), name, distanceM, elevationGainM, shape, board: [{rider_id, name, avatar, me, secs, date,
-    activity_id, activity_name, place, points}], leader}], overall: [{rider_id, name, avatar, me, points, wins, secs, done, place}]}.
+    activity_id, activity_name, place, points}], leader}], overall: [{rider_id, name, avatar, me, points, wins, secs, done, place}],
+    decided: _decided()}. Athletes level on points, wins, segments done and total time share a place.
     A rider with no riderId yet (their first sync hasn't finished) isn't on it."""
     today = today or date.today()
     last = min(c['endDate'], today.isoformat())
@@ -460,10 +461,30 @@ def boards(db, c, people, today=None):
             o['wins'] += row['place'] == 1
             o['secs'] += row['secs']
             o['done'] += 1
-    table = sorted(overall.values(), key=lambda o: (-o['points'], -o['wins'], o['secs'] if o['done'] else float('inf'), o['name'] or ''))
-    for i, o in enumerate(table, 1):
-        o['place'] = i
-    return {'segments': segs, 'overall': table}
+    table = ranking.give_places(sorted(overall.values(), key=lambda o: (o['name'] or '').casefold()), _order)
+    return {'segments': segs, 'overall': table, 'decided': _decided(table)}
+
+
+def _order(o):
+    """The rules of the overall table, in turn: points, segments won, segments done (a total time over fewer segments is no quicker), total time."""
+    return -o['points'], -o['wins'], -o['done'], o['secs']
+
+
+def _decided(table):
+    """What put one athlete ahead of the next where their points are equal: [{place (of the one ahead), behind (the place after it), by ('segments
+    won', 'segments done' or 'total time'), text ('Equal on points: Tom is ahead of Alex on total time, 3:15 against 3:20.')}]."""
+    out = []
+    levels = ranking.groups(table)
+    for a, b in zip(levels, levels[1:]):
+        x, y = a[0], b[0]
+        if x['points'] != y['points'] or not x['points']:
+            continue
+        by, key, show = next(r for r in (('segments won', 'wins', str), ('segments done', 'done', str), ('total time', 'secs', fmt_secs))
+                             if x[r[1]] != y[r[1]])
+        verb = 'are' if len(a) > 1 or x['me'] else 'is'
+        out.append({'place': x['place'], 'behind': y['place'], 'by': by,
+                    'text': f"Equal on points: {ranking.names(a)} {verb} ahead of {ranking.names(b)} on {by}, {show(x[key])} against {show(y[key])}."})
+    return out
 
 
 # ── What's new since the rider last looked ──

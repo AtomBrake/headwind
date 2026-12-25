@@ -285,6 +285,8 @@ struct ChallengeStanding: Decodable, Identifiable {
     var leader: String?
     var leaderText: String?
     var leaderIsMe: Bool?
+    /// Who leads in the server's words, a tie too: "You are tied with Sam for first place · 18 pts" (api 30).
+    var leadLine: String?
 
     /// "1st", "2nd", "3rd", "11th", "22nd".
     nonisolated static func ordinal(_ n: Int) -> String {
@@ -303,7 +305,9 @@ struct ChallengeStanding: Decodable, Identifiable {
 
     /// "You lead", "Sam leads · 60.1 mi", or nil when nobody has anything yet.
     var leaderLine: String? {
-        guard invitation != true, let leader else { return nil }
+        guard invitation != true else { return nil }
+        if let leadLine { return leadLine }
+        guard let leader else { return nil }
         if leaderIsMe == true { return "You lead" }
         return [leader + " leads", leaderText].compactMap { $0 }.joined(separator: " · ")
     }

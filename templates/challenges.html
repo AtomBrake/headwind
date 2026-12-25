@@ -113,7 +113,7 @@
   <div style="padding:0.5rem 0;{% if not loop.first %} border-top:1px solid var(--divider);{% endif %}">
     <div class="goal-head">
       <span class="goal-title">{{ c.icon }} {{ c.name }}</span>
-      <span class="hint">{{ challenge_dates(c) }}{% if c.leader %} · won by {{ c.leader }}{% endif %}</span>
+      <span class="hint">{{ challenge_dates(c) }}{% if c.won_line %} · {{ c.won_line }}{% endif %}</span>
     </div>
     {% set note = (c.trail.riders | selectattr('me') | map(attribute='note') | select | first) if c.trail else none %}
     {% if note %}<p>🎉 {{ note }}</p>{% endif %}

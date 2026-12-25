@@ -232,6 +232,8 @@ data class Today(
         val id: Int, val name: String, val icon: String? = null, val invitation: Boolean? = null,
         val creator: String? = null, val daysLeft: Int? = null, val place: Int? = null, val of: Int? = null,
         val text: String? = null, val leader: String? = null, val leaderText: String? = null, val leaderIsMe: Boolean? = null,
+        /** Who leads in the server's words, a tie too: "You are tied with Sam for first place · 18 pts" (api 30). */
+        val leadLine: String? = null,
     ) {
         /** "2nd of 3 · 45.2 mi", or "Invitation from Sam"; null when you are not on its board. */
         val standing: String? get() {
@@ -242,7 +244,9 @@ data class Today(
 
         /** "You lead", "Sam leads · 60.1 mi", or null when no person has a total yet. */
         val leaderLine: String? get() = when {
-            invitation == true || leader == null -> null
+            invitation == true -> null
+            leadLine != null -> leadLine
+            leader == null -> null
             leaderIsMe == true -> "You lead"
             else -> listOfNotNull("$leader leads", leaderText).joinToString(" · ")
         }
