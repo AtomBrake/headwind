@@ -1,26 +1,22 @@
 package io.github.atombrake.headwind.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -31,8 +27,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.NoticeStore
@@ -40,7 +42,6 @@ import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Today
 import io.github.atombrake.headwind.core.Units
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 internal enum class TodaySection { Nutrition, Water, Steps, Goals, Challenges, Weight, FoodDiary, Activities }
 
@@ -60,159 +61,132 @@ fun TodayScreen(notices: NoticeStore, onWeight: () -> Unit, onNotices: () -> Uni
     val scope = rememberCoroutineScope()
     var today by remember { mutableStateOf<Today?>(null) }
     var error by remember { mutableStateOf<AppError?>(null) }
-    var loading by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        loading = true
         scope.launch { notices.load() }
         try {
             today = session.load("today")
             error = null
         } catch (e: AppError) {
             error = e
-        } finally {
-            loading = false
         }
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { load() }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(today?.let { todayTitle(it.date) } ?: "Today") }, actions = {
+        TopAppBar(title = { Text(today?.let { ActivityDates.dayTitle(it.date) } ?: "Today") }, actions = {
             if (notices.list != null) IconButton(onClick = onNotices, Modifier.testTag("notices")) {
                 Icon(Icons.Filled.Notifications, contentDescription = "Notices")
             }
         })
-        when {
-            today == null && loading -> CenterMessage { CircularProgressIndicator() }
-            today == null && error != null -> CenterMessage {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Could not load Today")
-                    Text(error?.message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { scope.launch { load() } }) { Text("Try again") }
+        val data = today
+        if (data == null) NotLoaded(error, ::load)
+        else {
+            val visible = todaySections(
+                data, session.isOn(Feature.Nutrition), session.isOn(Feature.Steps),
+                session.isOn(Feature.Weight), session.isOn(Feature.Goals), session.isOn(Feature.Challenges),
+            )
+            CardPage({ session.refreshInfo(); load() }, Modifier.testTag("today-screen")) {
+                error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
+                notices.list?.let { NoticesCard(it, onNotices) }
+                if (visible.isEmpty()) EmptyPanel("Nothing today yet", "This page shows your new activities, goals and weight.")
+                if (TodaySection.Nutrition in visible) {
+                    CaloriesCard(data)
+                    MacrosCard(data)
                 }
-            }
-            today != null -> {
-                val data = today!!
-                val visible = todaySections(
-                    data, session.isOn(Feature.Nutrition), session.isOn(Feature.Steps),
-                    session.isOn(Feature.Weight), session.isOn(Feature.Goals), session.isOn(Feature.Challenges),
-                )
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    error?.let { Text("Could not refresh: ${it.message}", color = MaterialTheme.colorScheme.error) }
-                    notices.list?.let { NoticesCard(it, onNotices) }
-                    if (visible.isEmpty()) EmptyPanel("Nothing today yet", "This page shows your new activities, goals and weight.")
-                    if (TodaySection.Nutrition in visible) NutritionCards(data)
-                    if (TodaySection.Water in visible) {
-                        ProgressCard("Water", data.waterMl ?: 0.0, data.waterGoalMl ?: data.goals?.water, "ml", MaterialTheme.colorScheme.primary)
-                    }
-                    if (TodaySection.Steps in visible) {
-                        val steps = data.steps!!
-                        ProgressCard("Steps", steps.today ?: 0.0, steps.goal, "steps", MaterialTheme.colorScheme.tertiary)
-                    }
-                    if (TodaySection.Goals in visible) GoalsCard(data.activityGoals.orEmpty())
-                    if (TodaySection.Challenges in visible) ChallengesCard(data.challenges.orEmpty())
-                    if (TodaySection.Weight in visible) WeightCard(data.weight!!, session.info?.hasWeightTrend == true, onWeight)
-                    if (TodaySection.Activities in visible) WorkoutsCard(data.workouts.orEmpty(), session.units)
-                    if (TodaySection.FoodDiary in visible) FoodDiaryCard(data.entries.orEmpty())
-                    OutlinedButton(onClick = { scope.launch { load() } }, Modifier.fillMaxWidth().testTag("today-refresh")) {
-                        Text(if (loading) "Refreshing…" else "Refresh")
-                    }
+                if (TodaySection.Water in visible) CardContent("Water") {
+                    GoalBar("", data.waterMl, data.waterGoalMl ?: data.goals?.water, " ml", WATER)
                 }
+                if (TodaySection.Steps in visible) CardContent("Steps") { GoalBar("", data.steps?.today, data.steps?.goal, tint = GOOD) }
+                if (TodaySection.Goals in visible) GoalsCard(data.activityGoals.orEmpty())
+                if (TodaySection.Challenges in visible) ChallengesCard(data.challenges.orEmpty())
+                if (TodaySection.Weight in visible) WeightCard(data.weight!!, session.info?.hasWeightTrend == true, onWeight)
+                if (TodaySection.Activities in visible) WorkoutsCard(data.workouts.orEmpty(), session.units)
+                if (TodaySection.FoodDiary in visible) FoodDiaryCard(data.entries.orEmpty())
             }
         }
     }
 }
 
+internal val WATER = Color(0xFF1C7ED6)
+
+/** The ring of what is left of the calorie goal (orange when over), with what was eaten, the goal and what was burned. */
 @Composable
-private fun NutritionCards(today: Today) {
-    val eaten = today.eaten
+internal fun CaloriesCard(today: Today) {
+    val eaten = today.eaten?.calories ?: 0.0
     val goal = today.goals?.cal
-    val calories = eaten?.calories ?: 0.0
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CardContent("Calories") {
-            Text("${Units.whole(calories)} kcal eaten", style = MaterialTheme.typography.titleMedium)
-            if (goal != null) {
-                LinearProgressIndicator(progress = { (calories / goal.coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat() }, Modifier.fillMaxWidth())
-                val remaining = today.remaining?.calories ?: (goal - calories)
-                Text(if (remaining < 0) "${Units.whole(kotlin.math.abs(remaining))} kcal over · goal ${Units.whole(goal)}"
-                    else "${Units.whole(remaining)} kcal left · goal ${Units.whole(goal)}")
+    val left = today.remaining?.calories ?: goal?.let { it - eaten }
+    CardContent("Calories") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            val tint = if (eaten > (goal ?: Double.MAX_VALUE)) BEHIND else MaterialTheme.colorScheme.primary
+            val part = (eaten / (goal ?: eaten).coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat()
+            Box(Modifier.size(112.dp).semantics(mergeDescendants = true) {}.testTag("calories-ring"), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+                    drawArc(tint.copy(alpha = 0.18f), 0f, 360f, false, style = Stroke(12.dp.toPx()))
+                    drawArc(tint, -90f, 360f * part, false, style = Stroke(12.dp.toPx(), cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(Units.whole(left?.let { kotlin.math.abs(it) }), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if ((left ?: 0.0) < 0) "over" else "left", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            today.burned?.let { Text("${Units.whole(it)} kcal burned${today.burnSource?.let { source -> " · $source" } ?: ""}") }
-        }
-        CardContent("Macros") {
-            MacroLine("Protein", eaten?.protein, today.goals?.protein)
-            MacroLine("Carbs", eaten?.carbs, today.goals?.carbs)
-            MacroLine("Fat", eaten?.fat, today.goals?.fat)
-            MacroLine("Fibre", eaten?.fibre, today.goals?.fibre)
-            if (today.goals?.salt != null) {
-                MacroLine("Saturated fat", eaten?.satFat, today.goals.satFat)
-                MacroLine("Salt", eaten?.salt, today.goals.salt)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Stat(Units.whole(eaten), "Eaten")
+                Stat(Units.whole(goal), "Goal")
+                Stat(Units.whole(today.burned), today.burnSource?.let { "Burned · $it" } ?: "Burned")
             }
         }
     }
 }
 
 @Composable
-private fun MacroLine(label: String, value: Double?, goal: Double?) {
-    val amount = value ?: 0.0
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.weight(1f))
-        Text("${Units.whole(amount)} / ${Units.whole(goal)} g", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (goal != null && goal > 0) LinearProgressIndicator(progress = { (amount / goal).coerceIn(0.0, 1.0).toFloat() }, Modifier.fillMaxWidth())
-}
-
-@Composable
-private fun ProgressCard(title: String, value: Double, goal: Double?, unit: String, tint: androidx.compose.ui.graphics.Color) {
-    CardContent(title) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${Units.whole(value)} $unit")
-            Text(goal?.let { "Goal ${Units.whole(it)} $unit" } ?: "No goal set", color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun MacrosCard(today: Today) {
+    val eaten = today.eaten
+    val goals = today.goals
+    CardContent("Macros") {
+        GoalBar("Protein", eaten?.protein, goals?.protein, " g", Color(0xFFE64980))
+        GoalBar("Carbs", eaten?.carbs, goals?.carbs, " g", Color(0xFFD9B400))
+        GoalBar("Fat", eaten?.fat, goals?.fat, " g", Color(0xFF9C4DCC))
+        GoalBar("Fibre", eaten?.fibre, goals?.fibre, " g", GOOD)
+        if (goals?.salt != null) {                               // a server that knows saturated fat and salt
+            GoalBar("Saturated fat", eaten?.satFat, goals.satFat, " g", Color(0xFFA0703C))
+            GoalBar("Salt", eaten?.salt, goals.salt, " g", Color(0xFF0C8599), places = 1)
         }
-        if (goal != null && goal > 0) LinearProgressIndicator(
-            progress = { (value / goal).coerceIn(0.0, 1.0).toFloat() },
-            modifier = Modifier.fillMaxWidth(),
-            color = tint,
-        )
     }
 }
 
+/** Your goals: the bar is green when you reached one, and orange when you are behind an even pace. */
 @Composable
 private fun GoalsCard(goals: List<Today.ActivityGoal>) {
     CardContent("Goals") {
-        goals.forEachIndexed { index, goal ->
-            if (index > 0) HorizontalDivider()
-            Text("${goal.icon.orEmpty()} ${goal.title}", style = MaterialTheme.typography.titleSmall)
-            goal.doneText?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            LinearProgressIndicator(
-                progress = { ((goal.pct ?: 0.0) / 100).coerceIn(0.0, 1.0).toFloat() },
-                Modifier.fillMaxWidth(),
-                color = if (goal.status == "done") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-            )
-            Text(if (goal.status == "done") "Reached" else listOfNotNull(goal.toGoText?.let { "$it to go" }, goal.daysLeft?.let { "$it days left" }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        goals.forEach { goal ->
+            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(listOfNotNull(goal.icon?.takeIf { it.isNotEmpty() }, goal.title).joinToString(" "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(goal.doneText.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Bar((goal.pct ?: 0.0) / 100, if (goal.reached) GOOD else if (goal.status == "behind") BEHIND else MaterialTheme.colorScheme.primary)
+                Text(goal.caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
+/** The challenges that you are in, and invitations: your place, your total and who leads. */
 @Composable
 private fun ChallengesCard(challenges: List<Today.ChallengeStanding>) {
     CardContent("Challenges") {
-        challenges.forEachIndexed { index, challenge ->
-            if (index > 0) HorizontalDivider()
-            Text("${challenge.icon ?: "🏅"} ${challenge.name}", style = MaterialTheme.typography.titleSmall)
-            val standing = when {
-                challenge.invitation == true -> "Invitation${challenge.creator?.let { " from $it" } ?: ""}"
-                challenge.place != null -> "${challenge.place} of ${challenge.of ?: challenge.place}${challenge.text?.let { " · $it" } ?: ""}"
-                else -> challenge.text
+        challenges.forEach { c ->
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("${c.icon ?: "🏅"} ${c.name}", style = MaterialTheme.typography.titleSmall)
+                    c.standing?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    c.leaderLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                if (c.invitation != true) c.daysLeft?.let {
+                    Text(if (it == 1) "Last day" else "$it days left", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            standing?.let { Text(it) }
-            challenge.leader?.let { Text(if (challenge.leaderIsMe == true) "You lead" else "$it leads${challenge.leaderText?.let { text -> " · $text" } ?: ""}",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            challenge.daysLeft?.let { Text(if (it == 1) "Last day" else "$it days left", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -221,33 +195,33 @@ private fun ChallengesCard(challenges: List<Today.ChallengeStanding>) {
 private fun WeightCard(weight: Today.WeightSnapshot, canOpenTrend: Boolean, onClick: () -> Unit) {
     val content: @Composable ColumnScope.() -> Unit = {
         Text("Weight", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("Trend\n${weight.trend?.let { Units.weight(it, weight.unit) } ?: "–"}")
-            Text("Today\n${weight.raw?.let { Units.weight(it, weight.unit) } ?: "Not logged"}")
-            weight.bodyFat?.let { Text("Body fat\n${Units.number(it, 1)}%") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Stat(weight.trend?.let { Units.weight(it, weight.unit) } ?: "–", "Trend", Modifier.weight(1f))
+            Stat(weight.raw?.let { Units.weight(it, weight.unit) } ?: "Not logged", "Today", Modifier.weight(1f))
+            weight.bodyFat?.let { Stat("${Units.number(it, 1)}%", "Body fat", Modifier.weight(1f)) }
+            if (canOpenTrend) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Weight trend", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (canOpenTrend) Text("View trend", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
-    if (canOpenTrend) Card(onClick = onClick, colors = CardDefaults.cardColors()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
-        }
-    } else Card {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-    }
+    val inside = Modifier.fillMaxWidth().padding(16.dp)
+    if (canOpenTrend) Card(onClick = onClick, Modifier.testTag("weight-card")) { Column(inside, verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
+    else Card { Column(inside, verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
 }
 
+/** The other activities of the day, each with its icon: distance where the sport has one, then time. */
 @Composable
 private fun WorkoutsCard(workouts: List<Today.Workout>, units: Units) {
     CardContent("Activities") {
-        workouts.forEachIndexed { index, item ->
-            if (index > 0) HorizontalDivider()
-            Text(item.name ?: item.label ?: item.sport ?: "Activity", style = MaterialTheme.typography.titleSmall)
-            val distance = item.distance?.takeIf { it > 0 }?.let { d ->
-                Sport.of(item.sport)?.let { units.distance(d, it) } ?: units.distance(d)
+        workouts.forEach { w ->
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(sportIcon(w.sport), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(w.name ?: w.label ?: w.sport ?: "Activity", style = MaterialTheme.typography.bodyMedium)
+                    if (w.name != null) (w.label ?: w.sport)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                val distance = w.distance?.takeIf { it > 0 }?.let { d -> Sport.of(w.sport)?.let { units.distance(d, it) } ?: units.distance(d) }
+                Text(listOfNotNull(distance, w.movingTime?.let { Units.duration(it) }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(listOfNotNull(item.label, distance, item.movingTime?.let { Units.duration(it) }).distinct().joinToString(" · "),
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -257,16 +231,18 @@ private fun FoodDiaryCard(entries: List<Today.FoodEntry>) {
     CardContent("Food diary") {
         if (entries.isEmpty()) Text("Nothing logged yet today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val order = listOf("breakfast", "lunch", "dinner", "snacks")
-        val grouped = entries.groupBy { it.mealType ?: "Other" }.toSortedMap(compareBy { order.indexOf(it.lowercase()).let { index -> if (index < 0) 99 else index } })
+        val grouped = entries.groupBy { it.mealType ?: "Other" }.toSortedMap(compareBy<String> { order.indexOf(it.lowercase()).let { index -> if (index < 0) 99 else index } }.thenBy { it })
         grouped.forEach { (meal, rows) ->
-            Text(meal.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth()) {
+                Text(meal.replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text("${Units.whole(rows.sumOf { it.calories ?: 0.0 })} kcal", style = MaterialTheme.typography.bodySmall)
+            }
             rows.forEach { entry ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(entry.foodName + (entry.brand?.let { " · $it" } ?: ""), Modifier.weight(1f))
                     Text("${Units.whole(entry.calories)} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text("${Units.whole(rows.sumOf { it.calories ?: 0.0 })} kcal", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -297,8 +273,3 @@ internal fun CenterMessage(content: @Composable () -> Unit) {
         content()
     }
 }
-
-private fun todayTitle(date: String): String = runCatching {
-    val day = LocalDate.parse(date.take(10))
-    if (day == LocalDate.now()) "Today" else day.toString()
-}.getOrDefault("Today")

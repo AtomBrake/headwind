@@ -48,9 +48,6 @@ import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.Together
 import io.github.atombrake.headwind.core.Units
 import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.XYTileSource
-import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Polyline
@@ -186,38 +183,29 @@ internal fun rate(mps: Double?, style: String?, metric: Boolean): Double? = when
 /** Both tracks, each faint all the way and bold where they were together; the second as beads over the first. */
 @Composable
 private fun TogetherMap(t: Together, colours: List<Color>) {
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        Configuration.getInstance().userAgentValue = "Headwind Android (https://github.com/AtomBrake/headwind)"
-        onDispose { }
-    }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).testTag("together-map"),
         factory = { ctx ->
             MapView(ctx).apply {
-                setTileSource(XYTileSource(
-                    "Headwind CyclOSM", 0, 20, 256, ".png",
-                    arrayOf("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/"),
-                    "CyclOSM · © OpenStreetMap contributors",
-                ))
-                setMultiTouchControls(true)
+                useHeadwindTiles()
                 val inside = mutableListOf<GeoPoint>()
                 t.people.forEachIndexed { i, p ->
                     val c = colours[i].toArgb()
                     overlays.add(Polyline().apply {
                         setPoints(p.track.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null })
                         outlinePaint.color = android.graphics.Color.argb(90, android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
-                        outlinePaint.strokeWidth = 6f
+                        outlinePaint.strokeWidth = 3 * ctx.resources.displayMetrics.density
                     })
                     var run = mutableListOf<GeoPoint>()
                     fun flush() {
                         if (run.size > 1) overlays.add(Polyline().apply {
                             setPoints(run)
                             outlinePaint.color = c
-                            outlinePaint.strokeWidth = if (i == 0) 8f else 10f
+                            outlinePaint.strokeWidth = (if (i == 0) 4 else 5) * ctx.resources.displayMetrics.density
                             if (i > 0) {
                                 outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
                                 outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-                                outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f, 22f), 0f)
+                                outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f, 9 * ctx.resources.displayMetrics.density), 0f)
                             }
                         })
                         run = mutableListOf()
@@ -230,17 +218,12 @@ private fun TogetherMap(t: Together, colours: List<Color>) {
                     flush()
                 }
                 val fit = inside.ifEmpty { t.people.flatMap { p -> p.track.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null } } }
-                if (fit.size > 1) {
-                    // Once it has a size: osmdroid's zoomToBoundingBox never returns on a map that hasn't been laid out
-                    val box = BoundingBox(fit.maxOf { it.latitude }, fit.maxOf { it.longitude }, fit.minOf { it.latitude }, fit.minOf { it.longitude })
-                    addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(box, false, 48) }
-                }
+                if (fit.isNotEmpty()) fitTo(fit)
             }
         },
-        update = {},
+        onRelease = { it.onDetach() },
     )
-    Text("CyclOSM · © OpenStreetMap contributors · map tiles need a connection", style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    MapCredit()
 }
 
 /** One value of both along the way against the time of day, a line each in their colour, broken where they weren't recording, the times

@@ -1,0 +1,157 @@
+package io.github.atombrake.headwind
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import io.github.atombrake.headwind.core.ActivityDetail
+import io.github.atombrake.headwind.core.ActivityPage
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+
+/** The page of an activity. Each test puts back what it changed on the server. */
+class ActivityPageTest : LiveServerTest() {
+    private fun detail(id: String) = runBlocking { api.get<ActivityDetail>("activities/$id") }
+    private fun until(what: String, seconds: Int = 15, test: () -> Boolean) = compose.waitUntil(what, seconds * 1000L) { test() }
+
+    /** hw_segments: an outdoor ride with segments. */
+    @Test fun theMapAndTheFiguresShowAndASegmentOpensItsScreen() {
+        val id = activityFrom("hw_segments")
+        open(id)
+        waitForTag("activity-map").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("stat-Distance").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithTag("segment-row").onFirst().performScrollTo().performClick()
+        waitForTag("segment-screen")
+        waitForTag("stat-Your PR")
+        waitForTag("effort-row").performScrollTo().performClick()                   // its activity, on top of the segment
+        waitForTag("activity-page")
+        back()
+        waitForTag("segment-screen")
+        back()
+        waitForTag("activity-page")
+        compose.onAllNodesWithTag("segment-row").onFirst().assertExists()
+        back()
+        waitForTag("activities")
+    }
+
+    @Test fun commuteGoesToTheServer() {
+        val id = activityFrom("hw_segments")
+        assumeTrue("The test needs one that is not a commute", detail(id).commute != true)
+        open(id)
+        val switch = waitForTag("commute")
+        switch.performScrollTo().assertIsOff().performClick()
+        try {
+            switch.assertIsOn()
+            until("the server has the commute") { detail(id).commute == true }
+        } finally {
+            runBlocking { api.post<JsonElement>("activities/$id/commute", buildJsonObject { put("commute", false) }) }
+        }
+    }
+
+    /** hw_photos: your own activity, to which the test adds two photos and deletes them again. */
+    @Test fun aPhotoGetsACaptionMovesAndIsDeleted() {
+        val id = activityFrom("hw_photos")
+        val before = detail(id).photos.orEmpty().map { it.id }
+        runBlocking { listOf(Color.RED, Color.BLUE).forEach { api.upload<JsonElement>("activities/$id/photos", picture(it), "photo.jpg") } }
+        val added = detail(id).photos.orEmpty().map { it.id } - before.toSet()
+        try {
+            assertEquals(2, added.size)
+            open(id)
+            val captions = compose.onAllNodesWithText("Caption")
+            waitForText("Caption")
+            captions.onLast().performScrollTo().performClick()
+            compose.onAllNodesWithTag("caption-field").onLast().apply { performTextClearance(); performTextInput("From the test") }
+            compose.onAllNodesWithText("Save").onLast().performClick()
+            until("the caption is saved") { detail(id).photos?.last()?.caption == "From the test" }
+            waitForText("From the test")
+
+            compose.onAllNodesWithContentDescription("Move photo up").onLast().performScrollTo().performClick()
+            until("the photo moved") { detail(id).photos?.map { it.id }?.let { it[it.lastIndex - 1] == added[1] } == true }
+
+            repeat(2) { n ->
+                until("the page is not busy") { !shows("Saving…") }
+                compose.onAllNodesWithContentDescription("Delete photo").onLast().performScrollTo().performClick()
+                waitForText("Delete photo?")
+                compose.onAllNodesWithText("Delete").onLast().performClick()
+                until("the photo is deleted") { detail(id).photos.orEmpty().size == before.size + 1 - n }
+            }
+            assertEquals(before, detail(id).photos.orEmpty().map { it.id })
+        } finally {
+            val left = detail(id).photos.orEmpty().map { it.id } - before.toSet()
+            runBlocking { left.forEach { api.delete<JsonElement>("activities/$id/photos/$it") } }
+        }
+    }
+
+    private fun picture(colour: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    /** hw_zwift: a ride in a Zwift world. */
+    @Test fun aVirtualRideIsOnItsWorldAndHasNoCompass() {
+        open(activityFrom("hw_zwift"))
+        waitForTag("zwift-map").performScrollTo().assertIsDisplayed()
+        assertTrue(!has("activity-map"))
+        waitForText("Power · W").performScrollTo()
+    }
+
+    /** hw_together: an activity done with a friend. */
+    @Test fun compareShowsTheTwoSideBySide() {
+        open(activityFrom("hw_together"))
+        waitForTag("with-compare").performScrollTo().performClick()
+        waitForText("Side by side", seconds = 30)
+        compose.onNodeWithTag("together-map").performScrollTo()
+        back()
+        waitForTag("activity-page")
+    }
+
+    /** hw_same_route: one of a number of times on the same route. */
+    @Test fun theSameRouteListsTheOtherTimes() {
+        open(activityFrom("hw_same_route"))
+        waitForTag("same-route", seconds = 30).performScrollTo()
+        compose.onNodeWithTag("same-route-times").performScrollTo().performClick()
+        waitForTag("same-route-row").performScrollTo().performClick()
+        waitForTag("activity-page")
+        back()
+        waitForTag("same-route", seconds = 30)
+    }
+
+    @Test fun backFindsTheListAtTheSameRow() {
+        val page = runBlocking { api.get<ActivityPage>("activities", mapOf("offset" to "0", "limit" to "30")) }
+        assumeTrue("The test needs a long list", page.total > 40)
+        tab("Activities")
+        val list = waitForTag("activities")
+        until("the first page is there") { has("activity-row") }
+        list.performScrollToIndex(25)
+        until("the next page is there") { runCatching { list.performScrollToIndex(33) }.isSuccess }
+        val row = compose.onAllNodesWithTag("activity-row").onFirst()
+        val shown = row.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
+        val top = row.fetchSemanticsNode().boundsInRoot.top
+        compose.onAllNodesWithTag("activity-row").onLast().performClick()
+        waitForTag("activity-page")
+        back()
+        waitForTag("activities")
+        val after = compose.onAllNodesWithTag("activity-row").onFirst().fetchSemanticsNode()
+        assertEquals(shown, after.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text)
+        assertEquals(top, after.boundsInRoot.top, 2f)
+    }
+}

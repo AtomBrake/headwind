@@ -406,7 +406,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
   - [ ] Then put back the sidebar link, and "road roughness" in the README line on map types.
 
-- [ ] **Paused time on the segment screen of the iPhone and Android apps.** The leaderboard of a segment on the web shows it (`SegmentEffort.pausedSecs`). Add it to each effort in `GET /api/v1/segments/<id>` (`routes/api_v1.segment_detail`), and show it below the time.
+- [ ] **Paused time on the segment screen of the iPhone app.** Phone API 26 gives it as `paused_s` in each effort of `GET /api/v1/segments/<id>`. Show it below the time, as the web and the Android app do.
 - [ ] **Light mode in the iPhone app.** The web follows the device (Settings → Display → Appearance).
   - [ ] iOS: the app already uses system colours (`Color(.systemGroupedBackground)`, `.secondarySystemGroupedBackground`, `.regularMaterial`) and never sets a scheme. Thus it should already follow the light/dark setting of the iPhone.
     - Look at each screen in light mode (Today, Overview, Record, Pairing).
@@ -419,6 +419,7 @@ The web part of this section is complete: training load, fitness and zones, plan
 - [ ] **An Android and Wear OS app of this project's own, kept at feature parity with the iPhone and Watch apps** (asked 2026-11-23; parity and Wear OS asked 2026-11-24). It was started on 2026-12-17 in `android/`. Refer to `android/README.md`, which has the table of functions against the iPhone app. It is a Kotlin and Jetpack Compose app on the same phone API, thus the server needs nothing new. It does this now:
   - It pairs by QR code (the code scanner of Google), by a `headwind://pair` link, or with typed details. It keeps the token encrypted with an Android Keystore key (`core/PairingStore.kt`). A revoked token sends it back to pairing.
   - It lists all activities, in pages, with a search, and filters by sport and owner (`ui/ActivitiesScreen.kt`).
+  - It has the page of an activity, Today, the weight trend, Overview, the page of a segment, notices and friend codes.
   - Settings has the server, athlete, units and Unpair.
   - Its unit tests read the fixtures of the iPhone app (`ios/HeadwindTests/Fixtures`).
   - The phone sensor sidecars of the server (`POST /api/v1/sensors`, `services/sensors.py`, the Roughness map) are left from the app of upstream, for this app to use.
@@ -428,8 +429,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **A release signing key, made one time, with a backup outside the repo** (`*.jks` and `keystore.properties` are in `android/.gitignore`). Each APK must have the same key, or updates do not install on top of the old one. Google Play can continue to use it (Play App Signing with your own key), thus APK users can change to the Play version without a new installation. Also decide:
     - How APK users learn about updates. The app could check the releases of this repo, as the update check of the server does, or they could use Obtainium.
     - A workflow that builds the APK and attaches it to each release.
-  - [ ] **An activity's page**, from `GET /api/v1/activities/<id>` (`ios/Headwind/Activities/ActivityDetailView.swift`). It has the map (for a Zwift ride, on its Zwift world, `/zwift/<slug>.png`), stats, charts, segments, photos (add, delete, reorder, caption, `ActivityPhotos.swift`) and delete. That of a friend is read-only. First select a map library (osmdroid or MapLibre, with the same tiles as the web). A tap on a row in the list opens it. On a tablet or an unfolded phone, the list and the page are adjacent, as with `NavigationSplitView` on the iPhone. Written 2026-12-19 (22df38c). It stays open until it was tried on a device (**Tests on a device** below).
-  - [ ] **Today** (`GET /api/v1/today`, `ios/Headwind/Today/TodayView.swift`): the calories ring, macros, water, steps, goals and challenges. It also has weight and the weight trend (`GET /api/v1/weight`), the food diary, and the other activities of the day. It hides what is off in Settings → Features and sports, as the iPhone does (`Session.isOn` is already ported). Written 2026-12-19 (22df38c). It stays open until it was tried on a device (**Tests on a device** below).
   - [ ] **Food logging**, as in the iPhone app (`ios/Headwind/Food/`), only while Nutrition is on and the `api` of `/ping` is 19 or more (`PingInfo.canLogFood`):
     - From Today, add a food to a meal (`meals` in `/today`) from Recent, Go-Tos, Recipes and My Foods (`GET /nutrition/api/recent?meal_type=`, `/favourites`, `/saved-meals`, `/my-foods`). You can also use a search (`/search`), a barcode (`/lookup/<barcode>`, with the code scanner of Google), or type it in.
     - The serving and the quantity: `Serving` in `Food.swift` has the calculations, and `FoodTests` has the cases.
@@ -448,7 +447,6 @@ The web part of this section is complete: training load, fitness and zones, plan
     - Log it through the queue as one change to `POST /nutrition/api/log-batch` with its `client_id`.
     - If the `ai` of `/ping` is false, tell the user that no AI provider is set up.
     - The photos and the note stay on the phone (`MealDraft.swift`) until the user logs or clears them.
-  - [ ] **Overview** (`GET /api/v1/overview`, `ios/Headwind/Overview/OverviewView.swift`): a card for each sport group for week, month, year and all time, the 12-week chart, and the latest recovery. Written 2026-12-19 (22df38c). It stays open until it was tried on a device (**Tests on a device** below).
   - [ ] **Record** (`ios/Headwind/Record/`, `ios/Shared/RideTracker.swift`, `RideJournal.swift`, `Uploader.swift`):
     - Any sport that the phone records (`Sport.kt` is ported), with GPS in a foreground service while the screen is off.
     - A journal that stays if the system stops the app, and the bike picker.
@@ -464,7 +462,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] **Bluetooth sensors** (`ios/Shared/GATT.swift`, `SensorReadings.swift`): heart rate, power, cadence, speed and trainers. Pair them from Settings, with battery and wheel size.
   - [ ] **The live tracking link and Contacts** (`POST`/`DELETE /api/v1/live/share`, `ios/Headwind/Record/LiveShareController.swift`). The contacts use `/api/v1/contacts`, with the `safety_alerts` of each contact, and `PUT /api/v1/contacts/safety` for the time of the alert (`ios/Headwind/Settings/ContactsView.swift`). In place of the Live Activity of the iPhone, show a constant notification during the recording.
   - [ ] **Share on a saved route.** An activity has it (`ui/ShareTrackScreen.kt`), but the app shows no routes yet. When Record brings the route picker (`GET /api/v1/routes`, `ios/Headwind/Record/RouteViews.swift`), give each route **Share** there too. The screen needs a kind adjacent to the id (`shares/route/<id>`), a title for a route, and the name of the route as the first name (`name` in the reply).
-  - [ ] **Friends**: make a code for a friend, and add one from a code or a `headwind://friend` link (`POST /api/v1/friends/tokens`, `/friends/probe`, `/friends`). The Whose picker in Activities is built.
   - [ ] **Health Connect** for the function that Apple Health has on the iPhone (`ios/Headwind/Health/HealthSync.swift`): steps, resting heart rate, HRV, sleep, weight and the workouts of other apps. It uses the same health endpoints, and Settings has what to send and how far back.
   - [ ] **A log, and Export logs in Settings,** as in the iPhone app (`ios/Shared/AppLog.swift`, `ios/Headwind/Settings/LogsSection.swift`; "Logs" in `ios/README.md`).
     - It has a category for each of sync, recording, sensors, upload, live sharing and the watch link.
@@ -473,10 +470,8 @@ The web part of this section is complete: training load, fitness and zones, plan
     - Wear OS sends its log to the phone, as the Watch does.
   - [ ] **Moving to the server's new address** (`PingInfo.serverUrl`, `Session.movedServer` and the prompt in `ios/Headwind/App/HeadwindApp.swift`).
   - [ ] **Wear OS, to match the Watch app** (`ios/HeadwindWatch/`): start and record a sport on the watch with its own heart rate, and sync recordings through the phone or upload them itself. It has the controls page and the figures page, and starts a live link from the watch. Use Health Services for the workout, and the Data Layer API for the phone link.
-  - [ ] **Tests on a device:**
-    - Compose UI tests (pair, list, search) as the `HeadwindUITests` of the iPhone, which run on the emulator against a test server.
-    - A try on a real phone: the code scanner, the camera that opens a pairing link, and the Keystore after a restart.
-    - Then the screens that were written but never ran, with real data: the page of an activity (the osmdroid map, a Zwift world, and photo add, reorder, caption and delete), Today, the weight trend and Overview. Then mark their entries above as done, and remove *untried* from the table in `android/README.md`.
+  - [ ] **A try on a real phone:** the code scanner, the camera that opens a pairing link, a photo from the camera, and the Keystore after a restart. All the screens were tried on an emulator, and `app/src/androidTest` has their UI tests.
+  - [ ] **The list and the page of an activity adjacent to each other** on a tablet or an unfolded phone, as with `NavigationSplitView` on the iPhone (`ui/ActivitiesScreen.kt`).
   - [ ] **Photos and videos on the map.** The iPhone shows the photos and videos of an activity as pins on its map, and can place one by hand. A pin is a thumbnail, or a ▶ for a video, and opens it. The code is `PhotoPin` and `PlacePhotoSheet` in `ios/Headwind/Activities/ActivityPhotos.swift`, and `PATCH /api/v1/activities/<id>/photos/<pid>` with `lat` and `lng`. Android lists them (`ActivityDetailScreen.kt`) without pins, and cannot place one.
   - [ ] **Keep it at parity.** Each iPhone or Watch function gets its Android or Wear OS equivalent in the same change, or a TODO entry. Each **iPhone and Watch** entry here also tells you what Android needs. Keep the table in `android/README.md` up to date.
   - [ ] When it is released, add it to the README.
