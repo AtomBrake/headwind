@@ -117,10 +117,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
   - [ ] Let `POST /api/v1/activities/<id>/photos` take a video. Increase `limits.MAX_PHONE_REQUEST` (64 MB) for this endpoint only, and add a new API number.
   - [ ] Let the photo picker of each app select videos. Upload them in the background, and make a large video smaller on the phone first.
 
-- [ ] **The gallery of all photos and videos, in the apps** (asked 2026-12-25). The **Gallery** page on the web is built (CHANGELOG, Unreleased; `services/gallery.py`, `routes/gallery.py`).
-  - [ ] Add the gallery to the iPhone and Android apps, with a new endpoint in `/api/v1`. `services/gallery.Gallery` has the order, the filters and the pages.
-  - Photos of friends are not in the first version, because they come from the servers of the friends (`services/friend_photos.py`).
-
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):

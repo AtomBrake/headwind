@@ -27,6 +27,7 @@ struct ActivitiesView: View {
     /// How many of your activities have something to check (ToCheckView); 0 from a server before GET /api/v1/findings.
     @State private var toCheck = 0
     @State private var showToCheck = false
+    @State private var showGallery = false
 
     private static let pageSize = 30
 
@@ -115,6 +116,7 @@ struct ActivitiesView: View {
         }
         .searchable(text: $query, prompt: "Name or place")
         .sheet(isPresented: $showToCheck, onDismiss: { Task { await load(reset: true) } }) { ToCheckSheet() }
+        .sheet(isPresented: $showGallery, onDismiss: { Task { await load(reset: true) } }) { GallerySheet() }
         .onChange(of: favourites) {
             // A favourite unpicked on the web since: back to every sport rather than a filter nothing shows as chosen
             if !filter.isEmpty, !Self.menuFilters.contains(filter), !favourites.contains(where: { Self.tag($0) == filter }) { filter = "" }
@@ -174,6 +176,7 @@ struct ActivitiesView: View {
         List(selection: $selection) {
             if !favourites.isEmpty { favouritesRow }
             if toCheck > 0, whose.isEmpty, query.isEmpty { ToCheckRow(count: toCheck) { showToCheck = true } }
+            if session.info?.hasGallery == true, whose.isEmpty, query.isEmpty { GalleryRow { showGallery = true } }
             if let error, items.isEmpty {
                 ContentUnavailableView {
                     Label("Could not connect to Headwind", systemImage: "wifi.exclamationmark")
@@ -306,6 +309,12 @@ enum ActivityDates {
     static func short(_ s: String) -> String {
         guard let d = parse(s) else { return String(s.prefix(10)) }
         return d.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits))
+    }
+
+    /// "October 2026" for "2026-10", a month of the gallery.
+    static func month(_ key: String) -> String {
+        guard let d = parse("\(key)-01T00:00:00") else { return "No date" }
+        return d.formatted(.dateTime.month(.wide).year())
     }
 
     /// A time the server stamped itself (SQLite datetime('now'): "2026-10-20 08:00:00", UTC), here: "20 Oct 2026 at 09:00".
