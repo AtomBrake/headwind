@@ -2,6 +2,7 @@ package io.github.atombrake.headwind.core
 
 import io.github.atombrake.headwind.ui.PhotoPrep
 import io.github.atombrake.headwind.ui.ZwiftWorldBox
+import io.github.atombrake.headwind.ui.chartColours
 import io.github.atombrake.headwind.ui.chartValue
 import io.github.atombrake.headwind.ui.groupFigures
 import io.github.atombrake.headwind.ui.segmentFigures
@@ -22,6 +23,14 @@ import java.util.Locale
 class ScreenRulesTest {
     private inline fun <reified T> decode(json: String): T = ApiClient.reply(json.encodeToByteArray(), 200, serializer<T>())
     private val uk = Locale.UK
+
+    @Test fun onlyTheSportsOfTheseWeeksGetAColour() {
+        val weeks = listOf(
+            Overview.WeekAll("1–7 Dec", false, mapOf("ride" to Overview.GroupWeek(movingS = 3600.0))),
+            Overview.WeekAll("8–14 Dec", true, mapOf("Yoga" to Overview.GroupWeek(movingS = 1800.0), "Kayak" to Overview.GroupWeek())),
+        )
+        assertEquals(mapOf("ride" to 0, "Yoga" to 1), chartColours(weeks, listOf("ride", "foot", "Kayak", "Yoga")))
+    }
 
     @Test fun datesAreInWordsAndNeverMoveToADifferentDay() {
         val today = LocalDate.of(2026, 10, 20)

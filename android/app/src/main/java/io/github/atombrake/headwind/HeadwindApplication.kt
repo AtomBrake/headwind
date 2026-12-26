@@ -14,6 +14,7 @@ import io.github.atombrake.headwind.core.FoodDiary
 import io.github.atombrake.headwind.core.KeystorePairingStore
 import io.github.atombrake.headwind.core.LivePostLog
 import io.github.atombrake.headwind.core.LiveShareController
+import io.github.atombrake.headwind.core.PhotoSuggestions
 import io.github.atombrake.headwind.core.RecordChoices
 import io.github.atombrake.headwind.core.RecordingStarter
 import io.github.atombrake.headwind.core.RideJournal
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.atombrake.headwind.ui.PhoneGps
+import io.github.atombrake.headwind.ui.PhotoLibrary
 import io.github.atombrake.headwind.ui.RecordService
 import io.github.atombrake.headwind.ui.RouteAlerts
 import io.github.atombrake.headwind.ui.StartRecordingActivity
@@ -53,6 +55,8 @@ class HeadwindApplication : Application() {
     lateinit var rides: RideStore
         private set
     lateinit var videos: VideoUploads
+        private set
+    lateinit var suggestions: PhotoSuggestions
         private set
     lateinit var recorder: RideRecorder
         private set
@@ -96,6 +100,7 @@ class HeadwindApplication : Application() {
             filesDir.resolve("food"), scope, canSend = { session.info?.canLogFood == true }, canPickDay = { session.info?.hasWholeDiary == true },
         ) { call -> session.call { it.send(call) } }
         videos = VideoUploads(filesDir.resolve("videos"), session, onWaiting = { VideoWork.start(this) }) { from, to -> VideoPrep.prepare(this, from, to) }
+        suggestions = PhotoSuggestions(getSharedPreferences("photo-suggestions", Context.MODE_PRIVATE)) { PhotoLibrary.access(this) }
         rides = RideStore(
             filesDir.resolve("recordings"), session, serverForNew = { session.pairing?.server ?: session.lastServer },
             onWaiting = { UploadWork.wait(this) }, onUploaded = {

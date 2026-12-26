@@ -217,8 +217,9 @@ private fun WeeksCard(weeks: List<Overview.WeekAll>, groups: List<Overview.Sport
     }
     val shown = if (chosen != null) listOf(chosen) else groups
     val values = weeks.map { w -> shown.map { g -> chartValue(w.by[g.key] ?: Overview.GroupWeek(), g.key, byDistance, units) } }
-    // With all sports, only those with a time in these weeks are in the key
+    // With all sports, only those with a time in these weeks are in the key. The colours go to the sports of these weeks in turn
     val inKey = if (chosen == null) groups.filterIndexed { i, _ -> values.any { it[i] > 0 } } else emptyList()
+    val colours = chartColours(weeks, groups.map { it.key })
     Card(Modifier.testTag("overview-weeks")) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,17 +244,17 @@ private fun WeeksCard(weeks: List<Overview.WeekAll>, groups: List<Overview.Sport
                 weeks.forEachIndexed { i, w ->
                     var base = 0.0
                     values[i].forEachIndexed { k, v ->
-                        val colour = chartColors[(if (chosen != null) groups.indexOf(chosen) else k) % chartColors.size]
+                        val colour = chartColors[(colours[shown[k].key] ?: 0) % chartColors.size]
                         if (v > 0) drawRect(colour.copy(alpha = if (w.current) 1f else 0.6f),
                             Offset(plot.x((i + 0.5) / weeks.size) - bar / 2, plot.y(base + v)), Size(bar, plot.y(base) - plot.y(base + v)))
                         base += v
                     }
                 }
             }
-            if (inKey.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (groups.size > 1 && inKey.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 inKey.forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(8.dp).background(chartColors[groups.indexOf(g) % chartColors.size], CircleShape))
+                        Box(Modifier.size(8.dp).background(chartColors[(colours[g.key] ?: 0) % chartColors.size], CircleShape))
                         Text(g.label, style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -261,6 +262,10 @@ private fun WeeksCard(weeks: List<Overview.WeekAll>, groups: List<Overview.Sport
         }
     }
 }
+
+/** Each sport group with something in these weeks, and the place of its colour. The others get none, so colours do not repeat because of them. */
+internal fun chartColours(weeks: List<Overview.WeekAll>, keys: List<String>): Map<String, Int> =
+    keys.filter { key -> weeks.any { w -> w.by[key]?.let { it.movingS > 0 || it.distanceM > 0 } == true } }.withIndex().associate { (i, key) -> key to i }
 
 internal fun chartValue(week: Overview.GroupWeek, key: String, byDistance: Boolean, units: Units): Double = when {
     !byDistance -> week.movingS / 3600

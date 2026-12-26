@@ -89,6 +89,8 @@ struct SettingsView: View {
                     }
                 }
 
+                if session.info?.canSuggestPhotos == true { PhotoSuggestionsSection() }
+
                 if session.isOn(.friends) {
                     Section {
                         NavigationLink {

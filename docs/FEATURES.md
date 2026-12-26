@@ -12,7 +12,7 @@
 The dashboard shows:
 
 - Your lifetime totals.
-- A 12-week performance chart. You can set it to distance, elevation, speed or calories.
+- A 12-week performance chart. You can set it to distance, elevation, speed or calories. Its key lists only the sports that are in the chart.
 - Your goals.
 - Your recent activities, with a sport filter.
 
@@ -423,6 +423,13 @@ Headwind makes a thumbnail of each video from a frame of it, for its tile and it
 - The maximum is 10 minutes for a video that the app must make smaller. A long video has a lower quality.
 - The upload continues in the background when you close the page or use a different app. If there is no connection, the app tries again later.
 - This needs a server with API 33 or later. With an older server, you can only add photos.
+
+**The apps can suggest photos.** In the Settings of the app, set **Suggest photos from activities** to on. The app then asks for access to the photos on your phone. This is off until you select it. It works for all sports, also indoors.
+
+- The page of an activity shows the photos and videos on your phone from the time of the activity, and from 5 minutes before and after it.
+- Select the ones that you want, and tap **Add**. The others stay on your phone. **Dismiss** hides the suggestions of that activity.
+- The app does not suggest screenshots, or photos that the activity already has.
+- This needs a server with API 34 or later.
 
 Some phones record in HEVC ("High Efficiency"), and not all browsers can play it. If your browser cannot, the viewer tells you, and has a link to download the video. To prevent this on an iPhone, select **Settings → Camera → Formats → Most Compatible** before you record, or add the video in the app.
 
@@ -1177,7 +1184,7 @@ A route that you select on the phone goes to the Watch with its sport. The phone
 ### See your data
 - **What waits and the news.** The Today tab has a count, and a card with the most urgent item. Behind it is the list of the web dashboard, where each line opens its page. For example, a goal that you reached opens the goals on Today. The list has **Not now**, **Dismiss** and the news of the last 90 days. A newer Headwind also shows in Settings. The Android app has the same.
 - **Today** has the food diary and calories, your goals, the current challenges and your weight.
-- **Activities** has each activity with its map, charts, segments and the other times on the same route. It shows who did it with you, with their tracks on the map, and Compare shows the two adjacent to each other. It also has a Commute switch and photos (add, caption, reorder, delete).
+- **Activities** has each activity with its map, charts, segments and the other times on the same route. It shows who did it with you, with their tracks on the map, and Compare shows the two adjacent to each other. It also has a Commute switch and photos (add, caption, reorder, delete). The app can [suggest the photos](#photos-and-videos) that you took during the activity.
 - **Overview** has the totals for each sport, and your recovery. If there is no Body Battery from Garmin, it shows your readiness from Headwind and what changed it. It also shows your vitals in the night (refer to **Readiness** and **Vitals in the night** on the Recovery page).
 - **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
@@ -1241,6 +1248,7 @@ These functions are the same as in the iPhone app, unless this list tells you a 
 - **Light or dark.** **Settings → Appearance** has **Auto**, **Light** and **Dark**.
 - **The food diary**, also without a connection, and meals from photos or a description.
 - **Check, crop and share activities.**
+- **Suggest photos** that you took during an activity. The Android app suggests only the photos and videos of the camera.
 - **Friends:** make a code, or add a friend from their code.
 - **Widgets** for the Home Screen: the calories and water of today, and the totals of the week by sport.
 - **Export logs** in Settings.

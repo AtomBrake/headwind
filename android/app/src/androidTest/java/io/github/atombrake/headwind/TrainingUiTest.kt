@@ -76,4 +76,13 @@ class AppearanceUiTest : LiveServerTest() {
             compose.runOnUiThread { app.appearance.choose(Appearance.Auto) }
         }
     }
+
+    /** The phone turns, or changes to dark in the evening: Android makes the activity of the app again. */
+    @Test fun anActivityStaysOpen() {
+        tab("Activities")
+        waitForTag("activity-row").performClick()
+        waitForTag("activity-page")
+        compose.activityRule.scenario.recreate()
+        waitForTag("activity-page")
+    }
 }

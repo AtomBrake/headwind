@@ -10,6 +10,10 @@
   - The upload continues in the background when you close the page or use a different app.
   - Headwind puts the video on the map by its location or time, as on the web. The saved file does not contain the location.
   - Update the server first: `POST /api/v1/activities/<id>/photos` now accepts a video (API 33). With an older server, the apps only add photos.
+- **The iPhone and Android apps can suggest the photos that you took during an activity.** In the Settings of the app, set **Suggest photos from activities** to on. The page of an activity then shows the photos and videos on your phone from that time. Select the ones that you want, and tap **Add**. It works for all sports.
+  - This is off until you select it, because it needs access to the photos on your phone. No photo leaves the phone before you add it.
+  - The app does not suggest screenshots, or photos that the activity already has. **Dismiss** hides the suggestions of an activity.
+  - Update the server first: `GET /api/v1/activities/<id>` now has `photo_span`, and `taken_ms` for each photo (API 34).
 - **Thumbnails of videos.** The tile of a video and its pin on the map now show a frame of the video, on the web and in the apps. The Gallery and the pages of your activities load faster, because they do not load a part of each video. After the update, Headwind makes thumbnails for the videos that you already have, in the background.
   - The Docker image is larger, by approximately 30 MB to download and 100 MB on the disk, because it now contains the libraries of FFmpeg to read videos (PyAV).
   - In the phone API, `thumb_url` of a video is now this picture (API 33).
@@ -74,7 +78,7 @@
 - **No false speed of 232 km/h from Strava files.** The iPhone app of Strava writes this speed in a FIT file when it does not know the speed. The speed chart showed it as spikes. Headwind now ignores it, and removes it from your saved activities. The top speed was already correct.
 - **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
-- **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
+- **Android:** an activity and **To check** stay open when you turn the phone, or when it changes between light and dark.
 - **In a challenge with a target, the first athlete to reach the target wins.** Before, the standings used only the totals. Thus an athlete who reached the target later, and then did more, went ahead of the winner. This applies to distance, climbing, time and activities, for all sports.
   - The card shows the day on which each athlete reached the target. Athletes who reach it on the same day share the place. The others come after them, in the order of their totals.
   - The challenge continues until its last day, as before. Current and finished challenges with a target show the correct order after the update.
@@ -87,6 +91,11 @@
   - In a trail challenge, athletes who finish on the same day share the place.
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 - **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
+- **The key of a chart lists only what the chart shows.** Before, the 12-week chart on the dashboard listed all the sports that you ever did.
+  - The key now follows the tab. For example, a sport without climbing is not in the key of **Elevation**. The same rule applies to the keys of all other charts on the web, and to the 12-week chart in the iPhone and Android apps.
+  - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
+  - The key shows the name of the sport, such as **Alpine ski**, and not its code. This also applies to the totals on the dashboard and in the apps, and to Home Assistant.
+  - **iPhone:** a week without activities keeps its place in the 12-week chart.
 
 ## [1.0.0-beta.4] - 2026-12-25
 
