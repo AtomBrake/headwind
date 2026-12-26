@@ -21,6 +21,7 @@ import io.github.atombrake.headwind.core.RideStore
 import io.github.atombrake.headwind.core.RouteGuide
 import io.github.atombrake.headwind.core.RouteStore
 import io.github.atombrake.headwind.core.Session
+import io.github.atombrake.headwind.core.VideoUploads
 import io.github.atombrake.headwind.core.WidgetFigures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,8 @@ import io.github.atombrake.headwind.ui.RecordService
 import io.github.atombrake.headwind.ui.RouteAlerts
 import io.github.atombrake.headwind.ui.StartRecordingActivity
 import io.github.atombrake.headwind.ui.UploadWork
+import io.github.atombrake.headwind.ui.VideoPrep
+import io.github.atombrake.headwind.ui.VideoWork
 import io.github.atombrake.headwind.ui.WidgetWork
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -42,6 +45,8 @@ class HeadwindApplication : Application() {
     lateinit var widgets: WidgetFigures
         private set
     lateinit var rides: RideStore
+        private set
+    lateinit var videos: VideoUploads
         private set
     lateinit var recorder: RideRecorder
         private set
@@ -79,9 +84,11 @@ class HeadwindApplication : Application() {
         diary = FoodDiary(
             filesDir.resolve("food"), scope, canSend = { session.info?.canLogFood == true }, canPickDay = { session.info?.hasWholeDiary == true },
         ) { call -> session.call { it.send(call) } }
+        videos = VideoUploads(filesDir.resolve("videos"), session, onWaiting = { VideoWork.start(this) }) { from, to -> VideoPrep.prepare(this, from, to) }
         rides = RideStore(
             filesDir.resolve("recordings"), session, serverForNew = { session.pairing?.server ?: session.lastServer },
             onWaiting = { UploadWork.wait(this) }, onUploaded = { scope.launch { widgets.refresh(listOf(WidgetFigures.week)); WidgetWork.redraw(this@HeadwindApplication) } },
+            takeVideo = videos::adopt,
         )
         routes = RouteStore(filesDir.resolve("routes"), getSharedPreferences("routes", Context.MODE_PRIVATE))
         guide = RouteGuide(routes, onAlarm = { event, route, offBy -> RouteAlerts.alarm(this, event, route, session.units, offBy) }, onTurn = { RouteAlerts.turn(this, it, session.units) })
@@ -119,7 +126,7 @@ class HeadwindApplication : Application() {
             shareLive = { if (live.wanted && session.isOn(Feature.Live)) run { live.start(recorder) } })
         // What was logged without a connection goes when there is one again
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { scope.launch { diary.connected(); rides.uploadPending() } }
+            override fun onAvailable(network: Network) { scope.launch { diary.connected(); rides.uploadPending(); VideoWork.start(this@HeadwindApplication) } }
         })
     }
 }

@@ -1,5 +1,5 @@
 """Videos from a Strava export (services/photos.save_video): rows in ActivityPhoto beside the photos, act_<hex>.mp4 kept as Strava made them but
-for where they were taken, with no thumbnail; imported only when asked for. Throwaway DB."""
+for where they were taken; imported only when asked for. Throwaway DB."""
 import io
 import os
 import zipfile
@@ -183,7 +183,7 @@ def test_a_video_is_streamed_with_the_token(phone):     # noqa: F811
 
 def test_video_file_names_are_served_and_backed_up():
     assert photos.valid_name('act_0123456789ab.mp4') and not photos.valid_name('act_0123456789ab_t.mp4')
-    assert photos.files_of('act_0123456789ab.mp4') == ['act_0123456789ab.mp4']
+    assert photos.files_of('act_0123456789ab.mp4') == ['act_0123456789ab.mp4', 'act_0123456789ab_t.jpg']
     assert photos.files_of('act_0123456789ab.jpg') == ['act_0123456789ab.jpg', 'act_0123456789ab_t.jpg']
     assert backup._RIDEIMG_RE.match('rideimg/act_0123456789ab.mp4') and not backup._RIDEIMG_RE.match('rideimg/act_0123456789ab.mov')
 

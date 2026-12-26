@@ -51,6 +51,7 @@ android {
 
     // The iPhone app's server replies, so both apps are tested against the same JSON.
     sourceSets["test"].resources.directories.add("../../ios/HeadwindTests/Fixtures")
+    sourceSets["androidTest"].assets.directories.add("../../ios/HeadwindTests/Fixtures")          // its video
 }
 
 dependencies {
@@ -72,6 +73,8 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)        // the Home Screen widgets, and what loads their figures
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.media3.transformer)      // makes a video smaller before its upload
+    implementation(libs.androidx.media3.effect)
     implementation(libs.zxing.core)                       // draws the QR code of a friend's code
     debugImplementation(libs.compose.ui.tooling)
 

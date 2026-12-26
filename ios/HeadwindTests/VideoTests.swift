@@ -22,6 +22,11 @@ struct VideoTests {
         #expect(ActivityDetail.Photo.nouns([these[0]]) == "photos" && ActivityDetail.Photo.nouns([these[1]]) == "videos")
     }
 
+    @Test func aVideosThumbnailIsAFrameOfIt() throws {
+        let these = try photos(#"{"photos": [{"id": 2, "url": "/api/v1/photos/act_2.mp4", "thumb_url": "/api/v1/photos/act_2_t.jpg", "video": true}]}"#)
+        #expect(these[0].isVideo && these[0].thumbUrl == "/api/v1/photos/act_2_t.jpg")
+    }
+
     @Test func anOlderServersPhotosStillRead() throws {
         let these = try photos(#"{"photos": [{"id": 1, "url": "/api/v1/photos/a.jpg", "thumb_url": "/api/v1/photos/a_t.jpg"}]}"#)
         #expect(these[0].isVideo == false && these[0].thumbUrl == "/api/v1/photos/a_t.jpg")
