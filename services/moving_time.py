@@ -14,7 +14,7 @@ Strava's."""
 import json
 import logging
 
-from services.parser import PAUSED_SLACK, STRAVA_WHOLE, strava_counted_stops, track_moving_time
+from services.parser import PAUSED_SLACK, STRAVA_WHOLE, strava_counted_stops, track_moving_time, within_elapsed
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -166,6 +166,42 @@ def repair_paused(db):
     db.commit()
     if fixed:
         log.info('Moving times without the stops, from the track: %d activities', len(fixed))
+    return {'ran': True, 'fixed': fixed}
+
+
+def repair_over_elapsed(db):
+    """Run once (Settings.movingTimeOverDone): every activity whose moving time is more than its elapsed time gets the elapsed time, as an import
+    now gives it (parser.within_elapsed). The average speed stays. The difference is seconds, or a few minutes at most, so it isn't in the
+    history (services/checks/moving_time.logged). Not one that is Strava's or kept as recorded, an uplift day, or a friend's: their own Headwind
+    makes this repair and sends them again. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}."""
+    from services.checks import auto
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    s = db.execute('SELECT movingTimeOverDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['movingTimeOverDone']:
+        return {'ran': False}
+    fixed = []
+    kept = auto.kept_ids(db, 'moving_time')
+    ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE elapsedTime > 0 AND movingTime > elapsedTime AND COALESCE(uplift, 0) != 1
+                                          AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})""") if r[0] not in kept]
+    for i in range(0, len(ids), _BATCH):
+        chunk = ids[i:i + _BATCH]
+        for r in db.execute(f"SELECT id, name, movingTime, elapsedTime, {_streams.sql()}, rawData FROM Activity WHERE id IN ({','.join('?' * len(chunk))})",
+                            chunk).fetchall():
+            if stravas(r):
+                continue
+            try:
+                secs = within_elapsed(r['movingTime'], r['elapsedTime'], track_moving_time(json.loads(r['streams'] or '{}')))
+            except (TypeError, ValueError):
+                continue
+            if secs != r['movingTime']:
+                db.execute('UPDATE Activity SET movingTime=? WHERE id=?', [secs, r['id']])
+                _note(db, r, secs)
+                fixed.append((r['id'], r['name'], r['movingTime'], secs))
+        db.commit()
+    db.execute('UPDATE Settings SET movingTimeOverDone=1 WHERE id=1')
+    db.commit()
+    if fixed:
+        log.warning('Moving times longer than the elapsed time put right: %d activities', len(fixed))
     return {'ran': True, 'fixed': fixed}
 
 

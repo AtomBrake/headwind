@@ -855,9 +855,11 @@ def _local_where(utc_iso, lat, lng, sport=None):
 
 def _from_summary(a):
     """An activity from what Garmin's activity list says about it, in parse_fit's shape: one typed into Garmin Connect has no file. No track."""
+    from services.parser import within_elapsed
     dur = a.get('duration') or 0
     return {
-        'distance': a.get('distance') or 0, 'movingTime': int(a.get('movingDuration') or dur), 'elapsedTime': int(a.get('elapsedDuration') or dur),
+        'distance': a.get('distance') or 0, 'movingTime': within_elapsed(a.get('movingDuration') or dur, a.get('elapsedDuration')),
+        'elapsedTime': int(a.get('elapsedDuration') or dur),
         'totalElevationGain': a.get('elevationGain') or 0, 'averageSpeed': a.get('averageSpeed') or 0, 'maxSpeed': a.get('maxSpeed') or 0,
         'averageHeartrate': a.get('averageHR'), 'averageWatts': a.get('avgPower'), 'averageCadence': None, 'calories': a.get('calories'),
         'startLat': a.get('startLatitude'), 'startLng': a.get('startLongitude'), 'streams': None, 'name': a.get('activityName'),

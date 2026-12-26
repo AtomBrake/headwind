@@ -625,9 +625,11 @@ def parse_fit(data: bytes):
     if distance != file_distance:
         avg_speed = None                                 # the device's was its own (made-up) distance over the time
     device_moving = moving_time                        # the timer counts every stop when auto-pause is off: then the track's, as Strava does
-    moving_time = pick_moving_time(moving_time, track_moving_time(streams), elapsed, sport_type)
+    on_track = track_moving_time(streams)
+    moving_time = pick_moving_time(moving_time, on_track, elapsed, sport_type)
     if moving_time != device_moving:
         avg_speed = None                                 # the device's was distance over its own (wrong) time
+    moving_time = within_elapsed(moving_time, elapsed, on_track)
 
     if avg_hr is None and hr_s:
         avg_hr = sum(hr_s) / len(hr_s)
@@ -989,6 +991,14 @@ def pick_moving_time(device, on_track, elapsed=0, sport=None):
     return device or int(elapsed or 0)
 
 
+def within_elapsed(moving, elapsed, on_track=0):
+    """The moving time, never more than the elapsed time: some Garmins write a timer a few seconds to a few minutes longer than the whole activity,
+    whose track agrees with the elapsed time (373 of 381 real ones). Not when the track itself moves for longer than `elapsed`, which is then the
+    wrong one. The average speed is the device's own and stays: it isn't its distance over that timer."""
+    moving, elapsed = int(moving or 0), int(elapsed or 0)
+    return elapsed if elapsed and int(on_track or 0) <= elapsed < moving else moving
+
+
 def _time_and_distance(streams):
     """(times, metres along), one of each per point: the distance measured along latlng when there's no distance stream. ([], []) when
     neither is in step with the time."""
@@ -1287,7 +1297,7 @@ def parse_tcx(data: bytes):
     on_track = track_moving_time(streams)
     # A Garmin whose battery went flat (or that restarted) can write a lap timer of a few seconds for a whole ride: 9 s for 11 km, so 2,766 mph;
     # one with auto-pause off counts every stop. Strava works moving time out from the track; so do we when the device's is far off it.
-    moving_time = pick_moving_time(lap_time, on_track, elapsed_s, sport_type)
+    moving_time = within_elapsed(pick_moving_time(lap_time, on_track, elapsed_s, sport_type), elapsed_s, on_track)
     alts = (streams.get('altitude') or {}).get('data') or []
     raw = lambda key, keep=lambda v: True: [p[key] for p in timed if p.get(key) is not None and keep(p[key])]
     hr, watts, cad = raw('heartrate'), raw('watts'), raw('cadence', lambda v: v > 0)     # Garmin's average cadence leaves out coasting
