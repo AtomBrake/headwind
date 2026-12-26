@@ -50,6 +50,12 @@
 - **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
 - **Android:** **To check** stays open when you turn the phone, or when it changes between light and dark.
+- **In a challenge with a target, the first athlete to reach the target wins.** Before, the standings used only the totals. Thus an athlete who reached the target later, and then did more, went ahead of the winner. This applies to distance, climbing, time and activities, for all sports.
+  - The card shows the day on which each athlete reached the target. Athletes who reach it on the same day share the place. The others come after them, in the order of their totals.
+  - The challenge continues until its last day, as before. Current and finished challenges with a target show the correct order after the update.
+  - The dashboard, Home Assistant and the phone apps show who reached the target first. No friend can overtake you after you reach the target, unless they reached it on an earlier day. Headwind then tells you that they reached the target before you.
+  - Each Headwind calculates the places itself. Your friends must also update, or they continue to see the old order.
+  - The API is now version 32, with `done_on` for each athlete in the standings of a challenge: the day on which they reached the target or finished the trail.
 - **A tie in a challenge shows as a tie.** Before, Headwind always showed one of the athletes as the winner. In a challenge on distance, climbing, time or activities, each athlete saw themselves in first place on their own Headwind.
   - Athletes with equal results now share the place, with **Tied** on the card. The dashboard, the finished challenges, Home Assistant and the phone apps also show the tie. An athlete's name never decides a place.
   - In a segment race with equal points, the card and the page of the race now tell you what decided: segments won, segments done or the total time, with the two figures. Segments done is a new rule. Before, an athlete with fewer segments could go ahead, because their total time was lower.

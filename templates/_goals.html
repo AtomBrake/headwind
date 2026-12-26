@@ -51,7 +51,7 @@
     <span class="standing-pos">{{ s.place }}</span>
     {% if s.avatar %}<img src="{{ url_for('static', filename='avatars/' + s.avatar) }}" class="rider-avatar" alt="">{% else %}<span class="rider-initial">{{ s.name[0] | upper }}</span>{% endif %}
     <div class="standing-main">
-      <div class="standing-name">{{ s.name }}{% if s.me %} <span class="hint">(you)</span>{% endif %}{% if s.done %} <span class="chip ok">{{ 'Finished' if s.finished else 'Reached it' }}</span>{% endif %}{% if s.tied %} <span class="chip">Tied</span>{% endif %}</div>
+      <div class="standing-name">{{ s.name }}{% if s.me %} <span class="hint">(you)</span>{% endif %}{% if s.done %} <span class="chip ok">{% if s.reached %}Reached it on {{ s.reached | fmt_date }}{% else %}Finished{% endif %}</span>{% endif %}{% if s.tied %} <span class="chip">Tied</span>{% endif %}</div>
       <div class="goal-bar"><div class="goal-fill{{ ' ahead' if s.place == 1 and s.value > 0 else '' }}" style="width:{{ s.pct }}%;"></div></div>
     </div>
     <span class="standing-value">{{ s.fmt }}</span>

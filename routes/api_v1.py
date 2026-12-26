@@ -196,8 +196,8 @@ def ping():
     # 26: paused_s in the efforts of /segments/<id>. 27: readiness_word in /overview's recovery.
     # 28: turns in /routes/<id>. 29: GET /training, POST /training/suggestion and /training/workouts/<id>/<what>, and workout_id with an upload.
     # 30: leaders and lead_line of a challenge, in /today and /goals, and place in its standings.
-    # 31: GET /gallery.
-    return jsonify({'ok': True, 'api': 31, 'ai': get_chat() is not None,
+    # 31: GET /gallery. 32: done_on in a challenge's standings.
+    return jsonify({'ok': True, 'api': 32, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -344,12 +344,13 @@ def _goal_json(g, history=False):
 def _challenge_json(c, standings=False):
     """A challenge for the apps (services/challenges.challenges): where the rider stands (place of `of`, their value and the leader's), and
     with standings every rider on its board. Riders who are level share a place, and then leader is null and leaders has the names. lead_line is
-    who leads in words, for the apps to show as it is. A segment race's values are its points. start and end may be null (no limit that way)."""
+    who leads in words, for the apps to show as it is. done_on: the day a rider reached the target or finished the trail (YYYY-MM-DD), or null. A segment race's values are its points. start and end may be null (no limit that way)."""
     race = c.get('race')
     rows = ([{'name': o['name'], 'value': o['points'], 'text': f"{o['points']} pt{'s' if o['points'] != 1 else ''}", 'me': o['me'],
               'place': o['place']}
              for o in race['overall']] if race else
-            [{'name': s['name'], 'value': s['value'], 'text': s['fmt'], 'me': s['me'], 'place': s['place'], 'done': s['done']} for s in c['standings']])
+            [{'name': s['name'], 'value': s['value'], 'text': s['fmt'], 'me': s['me'], 'place': s['place'], 'done': s['done'],
+              'done_on': s.get('reached') or s.get('finished')} for s in c['standings']])
     me = next((i for i, r in enumerate(rows) if r['me']), None)
     lead = rows[0] if rows and c['leader'] else None
     out = {'id': c['id'], 'name': c['name'], 'title': c['title'], 'icon': c['icon'], 'metric': c['metric'], 'status': c['status'],
