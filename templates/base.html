@@ -88,6 +88,12 @@
         {% include 'icons/_route.svg' %} Routes
       </a>
       {% endif %}
+      {% if feature('zwift') %}
+      <a href="{{ url_for('zwift.index') }}"
+         class="nav-item {% if request.blueprint == 'zwift' %}active{% endif %}">
+        {% include 'icons/_screen.svg' %} Zwift
+      </a>
+      {% endif %}
       {% if feature('planner') and not demo_mode %}{# the demo has no BRouter to find a route with #}
       <a href="{{ url_for('route_builder.index') }}"
          class="nav-item {% if request.blueprint == 'route_builder' %}active{% endif %}">

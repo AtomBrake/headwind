@@ -533,6 +533,13 @@ private fun ActivityBody(
                 detail.steps?.takeIf { it > 0 }?.let { add("Steps" to Units.whole(it)) }
             }
             StatGrid(stats.map { (caption, value) -> Figure(value, caption) })
+            detail.zwiftRoute?.let {
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth().testTag("zwift-route"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Zwift route")
+                    Text(it.text, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (own) {
                 androidx.compose.material3.HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {

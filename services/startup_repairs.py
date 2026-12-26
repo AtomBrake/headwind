@@ -525,11 +525,12 @@ def _notice(db, why):
 
 
 def _then(db, why):
-    """What goes through activities in jobs of their own, after these: every best time again, once, and the rides whose power says e-bike,
-    among those not looked at yet."""
-    from services import best_times_redo, ebike_guess
+    """What goes through activities in jobs of their own, after these: every best time again, once, the rides whose power says e-bike, and
+    the laps of Zwift's routes, among those not looked at yet."""
+    from services import best_times_redo, ebike_guess, zwift_routes
     best_times_redo.queue(db)
     ebike_guess.queue(db)
+    zwift_routes.queue(db)
 
 
 def _sport_efforts(db, why):

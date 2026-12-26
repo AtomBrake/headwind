@@ -125,6 +125,8 @@ data class ActivityPage(
     /** What ?gear= and ?with= can be: on the first page only, empty when there's nothing to offer, null from an older server. */
     val gearChoices: List<ListChoiceGroup>? = null,
     val withChoices: List<ListChoice>? = null,
+    /** What ?world= can be: the Zwift worlds of these activities (api 35). */
+    val worldChoices: List<ListChoice>? = null,
 )
 
 /** One choice of the Activities list's Gear or Done with menu: the value goes back as it is, "bike-3", "kit-none", "any" or a rider id. */
@@ -398,6 +400,8 @@ data class ActivityDetail(
     val canCrop: Boolean? = null,
     val track: List<List<Double>>? = null,
     val zwiftWorld: ZwiftWorld? = null,
+    /** The route of Zwift it was on (api 35); null when the server can't tell. */
+    val zwiftRoute: ZwiftRoute? = null,
     val series: Series? = null,
     val photos: List<Photo>? = null,
     /** When a photo on the phone was taken during it (api 34); null for a friend's, one with no length, and from an older server. */
@@ -450,6 +454,9 @@ data class ActivityDetail(
     )
     @Serializable data class Trend(val dir: String, val deltaS: Double)
     @Serializable data class Rival(val name: String, val elapsedS: Double, val pr: Boolean? = null, val trend: Trend? = null)
+    /** A route of Zwift, in the server's words: "Volcano Flat · 3 laps". */
+    @Serializable data class ZwiftRoute(val text: String)
+
     @Serializable data class ZwiftWorld(val slug: String, val name: String, val bounds: List<List<Double>>, val url: String, val credit: String? = null)
 }
 

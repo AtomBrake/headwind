@@ -37,7 +37,7 @@ def run_now(job):
     """Wake a waiting job instead of letting it sleep out its interval or its retry delay."""
     from services import garmin, startup_repairs
     db = get_db()
-    if job in ('garmin', 'garmin-retry', 'history', 'weights', 'storms') and startup_repairs.active(db):       # their loops wait (startup_repairs.wait)
+    if job in ('garmin', 'garmin-retry', 'history', 'weights', 'storms', 'zwift') and startup_repairs.active(db):       # their loops wait (startup_repairs.wait)
         flash('Headwind corrects your saved activities after the update. Try again when this is complete.', 'warning')
     elif job == 'garmin':
         garmin.SYNC_WAKE.set()
@@ -57,6 +57,10 @@ def run_now(job):
         from services import storms
         storms.WAKE.set()
         flash("The check of the Met Office list of named storms started. Load this page again in one minute to see the result.", 'success')
+    elif job == 'zwift':
+        from services import zwift_update
+        zwift_update.WAKE.set()
+        flash('The check for new Zwift routes started. Load this page again in one minute to see the result.', 'success')
     elif job == 'update':
         from services import update_check
         update_check.WAKE.set()

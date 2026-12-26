@@ -1,0 +1,77 @@
+name: New Zwift routes
+
+# Each week, gets the newest zwift-data package (scripts/zwift_routes.py). When its routes differ from the ones in the repository, it opens a pull
+# request to dev, or updates the one that is open. The package is read as data by Node in a throwaway folder, after its checksum is checked.
+on:
+  schedule:
+    - cron: '20 6 * * 1'   # Monday, 06:20 UTC; a schedule always runs the copy of this file on dev, the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zwift-routes
+
+jobs:
+  # Runs the package's code, so it has a token that can only read
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.look.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Get the newest routes
+        id: look
+        run: |
+          python scripts/zwift_routes.py --if-changed
+          git diff --binary -- services/zwift_data CHANGELOG.md > routes.patch
+          if [ -s routes.patch ]; then echo changed=true >> "$GITHUB_OUTPUT"; fi
+      - name: Test them
+        if: steps.look.outputs.changed == 'true'
+        run: python -m pytest tests/test_zwift_routes.py -q
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: steps.look.outputs.changed == 'true'
+        with:
+          name: routes
+          path: routes.patch
+
+  propose:
+    needs: look
+    if: needs.look.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # to push the branch zwift-routes
+      pull-requests: write   # to open the pull request
+      actions: write         # to start the tests: a push with this token starts none
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: dev
+      - run: gh run download "$GITHUB_RUN_ID" --name routes --dir "$RUNNER_TEMP"
+      - name: Push the branch and open the pull request
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c zwift-routes
+          git apply --index "$RUNNER_TEMP/routes.patch"
+          git commit -m 'Newer Zwift routes'
+          git push --force origin zwift-routes      # only this workflow writes to this branch
+          gh workflow run tests.yml --ref zwift-routes
+          if [ -n "$(gh pr list --head zwift-routes --base dev --state open --json number --jq '.[].number')" ]; then
+            echo 'The open pull request has the new routes.'; exit 0
+          fi
+          gh pr create --base dev --head zwift-routes --title 'Newer Zwift routes' --body "The newest zwift-data has routes that Headwind does not have, or newer data for some. Changelog: the line that this adds. \`tests/test_zwift_routes.py\` passed, and the full tests run on the branch." \
+            || { echo '::error::Could not open the pull request. The branch zwift-routes is pushed. Turn on "Allow GitHub Actions to create and approve pull requests" in Settings, Actions, General.'; exit 1; }

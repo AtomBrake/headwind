@@ -1,0 +1,5 @@
+{# While the worker still looks at the activities (services/zwift_routes.catch_up), on the two Zwift pages #}
+{% if waiting %}
+<p class="hint mt-0 mb-4">Headwind still compares {{ '{:,}'.format(waiting) }} of your activities with the routes, in the background. Thus some times are not here yet.
+  <a href="{{ url_for('tasks.index') }}">Status and logs</a> shows the progress.</p>
+{% endif %}

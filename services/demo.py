@@ -119,6 +119,7 @@ SAFE_READS = {
     'segments.detail', 'segments.index', 'segments.lines',
     'segments.file_page', 'segments.export_file',    # the demo's own segments (importing a file is a write, so off)
     'settings.index', 'settings.page',
+    'zwift.index', 'zwift.route',
     'training.index', 'training.fitness', 'training.workout', 'training.new_workout', 'training.edit_workout', 'training.build', 'training.plan',
 }
 WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
@@ -424,7 +425,7 @@ def fill_tracks(db_path):
     must go on without them (the heatmap then makes them itself)."""
     from flask import Flask
     import database
-    from services import tracks
+    from services import tracks, zwift_routes
     t0 = time.monotonic()
     try:
         app = Flask(__name__)
@@ -434,6 +435,7 @@ def fill_tracks(db_path):
                 db = database.get_db()                              # registers streams_json, which tracks.fill reads the streams with
                 tracks.ensure_schema(db)                            # migrate() made it already; this keeps fill_tracks safe on its own
                 n = tracks.fill(db)
+                zwift_routes.fill(db)                               # and its Zwift laps, which the Zwift page leaves to a worker
             finally:
                 database.close_db()
     except Exception as e:

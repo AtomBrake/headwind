@@ -12,17 +12,25 @@ struct ListFilterTests {
         let p = try page("""
         , "gear_choices": [{"group": "", "choices": [{"value": "none", "label": "No gear (every sport)"}]},
                            {"group": "Bikes", "choices": [{"value": "bike-none", "label": "Rides with no bike"}, {"value": "bike-3", "label": "Old one (retired)"}]}],
-          "with_choices": [{"value": "any", "label": "Anyone"}, {"value": "none", "label": "No one"}, {"value": "2", "label": "Sam"}]
+          "with_choices": [{"value": "any", "label": "Anyone"}, {"value": "none", "label": "No one"}, {"value": "2", "label": "Sam"}],
+          "world_choices": [{"value": "makuri-islands", "label": "Makuri Islands"}, {"value": "watopia", "label": "Watopia"}]
         """)
         #expect(p.gearChoices?.map(\.group) == ["", "Bikes"])
         #expect(p.gearChoices?.last?.choices.map(\.value) == ["bike-none", "bike-3"])
         #expect(p.gearChoices?.last?.choices.last?.label == "Old one (retired)")
         #expect(p.withChoices?.map(\.value) == ["any", "none", "2"])
+        #expect(p.worldChoices?.map(\.value) == ["makuri-islands", "watopia"])
     }
 
     @Test func anOlderServerSendsNeither() throws {
         let p = try page("")
-        #expect(p.gearChoices == nil && p.withChoices == nil)
+        #expect(p.gearChoices == nil && p.withChoices == nil && p.worldChoices == nil)
+    }
+
+    @Test func aZwiftActivityHasItsRoute() throws {
+        let d = try JSONDecoder.headwind.decode(ActivityDetail.ZwiftRoute.self, from: Data(
+            #"{"slug": "volcano-flat", "name": "Volcano Flat", "laps": 3, "text": "Volcano Flat · 3 laps"}"#.utf8))
+        #expect(d.text == "Volcano Flat · 3 laps")
     }
 
     @Test func aChoiceNoLongerOfferedIsNoFilter() {
