@@ -34,8 +34,8 @@ def _streams(at):
 
 
 def _add(db, aid, rider, sport, day, km, watts, at):
-    db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, averageWatts, rawData) "
-               "VALUES (?, ?, ?, ?, ?, ?, 3600, ?, '{}')", [aid, aid, rider, sport, f'{day}T08:00:00', km * 1000, watts])
+    db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, averageWatts, rawData, startLat, startLng) "
+               "VALUES (?, ?, ?, ?, ?, ?, 3600, ?, '{}', ?, ?)", [aid, aid, rider, sport, f'{day}T08:00:00', km * 1000, watts, *(at or (None, None))])
     stream_store.save(db, aid, _streams(at))
 
 

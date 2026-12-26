@@ -105,6 +105,15 @@ def world_sql(slug):
             f"AND {world_case()} = '{zwift.BY_SLUG[slug]['slug']}'))")
 
 
+def in_zwift_sql(rider):
+    """SQL that is 1 when the rider (SQL for their id) has a virtual activity in one of Zwift's worlds, else 0, by where it starts or by its track. Its
+    start counts straight away; the track's summary (services/tracks.py) comes a little later."""
+    starts = ' OR '.join(f"(a.startLat BETWEEN {s - zwift.SLACK!r} AND {n + zwift.SLACK!r} AND a.startLng BETWEEN {west - zwift.SLACK!r} AND "
+                         f"{east + zwift.SLACK!r})" for s, n, west, east in (w['box'] for w in zwift.WORLDS))
+    return (f"EXISTS (SELECT 1 FROM Activity a WHERE a.riderId = {rider} AND {sports.virtual_sql('a.sportType')} AND ({starts} OR EXISTS "
+            f"(SELECT 1 FROM ActivityTrack t WHERE t.activityId = a.id AND {world_case()} IS NOT NULL)))")
+
+
 def worlds_been_in(db, where='1', params=()):
     """[(slug, name)] of the worlds the virtual activities matching where (SQL on Activity a) were in, by name: the world= choices. Virtual
     activities that have arrived since the tracks were last summarised are summarised first, so a new one counts straight away."""
