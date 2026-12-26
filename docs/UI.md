@@ -13,6 +13,7 @@ Each page uses the same small set of parts from `static/css/style.css`. Use thes
   - **Status:** `--accent`, `--success`, `--warning`, `--due`, `--danger` and `--info`. Each has a `-soft` background and a `-line` border. The four main ones also have a `-text` colour that you can read on the soft background.
   - **Data:** `--c-red` … `--c-grey` give one colour for each series, sport or nutrient. `--heat-0` … `--heat-4` are for the calendar heatmap.
 - A colour from Python (sport groups, segment difficulty) is the name of a variable, such as `'--accent'` or `'var(--info)'`, and never a value.
+- The key of a chart lists only what the chart shows. `static/js/recolour.js` does this for each Chart.js chart, so a page does not have to. It leaves out bars that are all 0, and lines and points without values.
 
 ## Buttons
 
