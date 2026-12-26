@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 
 private const val PIN_DP = 34
 
-/** Those with a place, each with its thumbnail once that's here: null for a video, which has none. A friend's photo that isn't available now is
+/** Those with a place, each with its thumbnail once that's here: null for a video until then, or if it has none. A friend's photo that isn't available now is
  * left out until a refresh ([loads]) finds it. */
 @Composable
 internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, loads: Int = 0): List<Pair<ActivityDetail.Photo, Bitmap?>> {
@@ -74,7 +74,7 @@ internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, 
     val thumbs = remember { mutableMapOf<String, Bitmap>() }
     LaunchedEffect(photos, loads) {
         val placed = photos.filter { it.lat != null && it.lng != null }
-        fun known() = placed.mapNotNull { p -> if (p.isVideo || p.thumbUrl == null) p to null else thumbs[p.thumbUrl]?.let { p to it } }
+        fun known() = withThumbs(placed, thumbs)
         pins = known()
         for (photo in placed) {
             val url = photo.thumbUrl?.takeIf { it !in thumbs } ?: continue
@@ -86,8 +86,12 @@ internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, 
     return pins
 }
 
-/** The thumbnail in a white ring, as on the web; a video's is a ▶. */
-private fun pinPicture(thumb: Bitmap?, accent: Int, resources: Resources, dp: Int = PIN_DP): BitmapDrawable {
+/** Those that a map can show now: a photo waits for its thumbnail, and a video is a ▶ until then. */
+internal fun <T> withThumbs(placed: List<ActivityDetail.Photo>, thumbs: Map<String, T>): List<Pair<ActivityDetail.Photo, T?>> =
+    placed.mapNotNull { p -> thumbs[p.thumbUrl.orEmpty()].let { if (it != null || p.isVideo || p.thumbUrl == null) p to it else null } }
+
+/** The thumbnail in a white ring, as on the web, with a ▶ over a video's; the ▶ alone for one without. */
+private fun pinPicture(thumb: Bitmap?, video: Boolean, accent: Int, resources: Resources, dp: Int = PIN_DP): BitmapDrawable {
     val side = (dp * resources.displayMetrics.density).roundToInt()
     val ring = side / 17f
     val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
@@ -97,15 +101,19 @@ private fun pinPicture(thumb: Bitmap?, accent: Int, resources: Resources, dp: In
         drawCircle(middle, middle, middle, paint.apply { color = android.graphics.Color.WHITE })
         if (thumb == null) {
             drawCircle(middle, middle, middle - ring, paint.apply { color = accent })
-            val r = side * 0.2f
-            drawPath(Path().apply { moveTo(middle - r * 0.7f, middle - r); lineTo(middle + r, middle); lineTo(middle - r * 0.7f, middle + r); close() },
-                paint.apply { color = android.graphics.Color.WHITE })
         } else {
             val scale = side / minOf(thumb.width, thumb.height).toFloat()
             paint.shader = BitmapShader(thumb, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(Matrix().apply { setScale(scale, scale); postTranslate((side - thumb.width * scale) / 2, (side - thumb.height * scale) / 2) })
             }
             drawCircle(middle, middle, middle - ring, paint)
+            paint.shader = null
+            if (video) drawCircle(middle, middle, side * 0.32f, paint.apply { color = 0x80000000.toInt() })
+        }
+        if (video) {
+            val r = side * 0.2f
+            drawPath(Path().apply { moveTo(middle - r * 0.7f, middle - r); lineTo(middle + r, middle); lineTo(middle - r * 0.7f, middle + r); close() },
+                paint.apply { color = android.graphics.Color.WHITE })
         }
     }
     return BitmapDrawable(resources, out)
@@ -126,7 +134,7 @@ internal class PhotoPins {
             Marker(map).apply {
                 position = GeoPoint(photo.lat!!, photo.lng!!)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = pinPicture(thumb, accent.toArgb(), map.resources, dp)
+                icon = pinPicture(thumb, photo.isVideo, accent.toArgb(), map.resources, dp)
                 title = photo.spoken
                 this.alpha = alpha
                 setOnMarkerClickListener { _, _ -> onOpen(photo); true }
@@ -146,8 +154,10 @@ internal fun BoxScope.ZwiftPins(view: ZwiftView, pins: List<Pair<ActivityDetail.
         val pin = Modifier.offset { IntOffset((at.x - half).roundToInt(), (at.y - half).roundToInt()) }.size(PIN_DP.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary).border(2.dp, Color.White, CircleShape).clickable { onOpen(photo) }
             .semantics { contentDescription = photo.spoken }.testTag("photo-pin")
-        if (thumb != null) Image(thumb.asImageBitmap(), contentDescription = null, pin, contentScale = ContentScale.Crop)
-        else Box(pin, androidx.compose.ui.Alignment.Center) { Text("▶", color = Color.White) }
+        Box(pin, androidx.compose.ui.Alignment.Center) {
+            if (thumb != null) Image(thumb.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (photo.isVideo) Text("▶", if (thumb == null) Modifier else Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 4.dp), color = Color.White)
+        }
     }
 }
 

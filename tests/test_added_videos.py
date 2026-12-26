@@ -1,7 +1,8 @@
-"""Videos added on the activity page (routes/activities.add_photos, services/photos.save_video, services/videos.py): MP4 and MOV files from a
-phone or a camera, pinned on the map as photos are, and kept without where they were taken. Throwaway DB, no network."""
+"""Videos added on the activity page (routes/activities.add_photos) or in the phone apps (routes/api_v1.add_photo), through
+services/photos.save_video and services/videos.py: MP4 and MOV files from a phone or a camera, pinned on the map as photos are, and kept without where they were taken. Throwaway DB, no network."""
 import io
 import os
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 import database
 from services import photos, videos
 from tests.test_activity_photos_web import _jpeg, app, client      # noqa: F401  (fixtures)
+from tests.test_ios_api import phone      # noqa: F401  (a fixture)
 from tests.test_photo_places import _PATH, _row, db      # noqa: F401  (db is a fixture)
 from tests.test_strava_videos import box
 
@@ -82,6 +84,15 @@ def test_a_gopros_time_is_the_local_clock(db):          # noqa: F811
     assert GPS not in kept(name)
 
 
+def test_what_the_app_read_from_the_original_wins(db):   # noqa: F811
+    """The copy that a phone made smaller has the time when it made it, and possibly no position."""
+    data = movie(utc=datetime(2026, 10, 3, 12, tzinfo=timezone.utc))
+    save = lambda **kw: photos.save_video(db, 'r1', data, _PATH[0], on_map=True, **kw)      # noqa: E731
+    assert tuple(_row(db, save(lat='51.52', lng='-0.1003', taken='2026-10-01T08:30:00+01:00'))) == (51.52, -0.1003, 'exif', '2026-10-01T08:30:00+01:00')
+    assert tuple(_row(db, save(taken='2026-10-01T07:30:00Z')))[:3] == (51.53, -0.1, 'time')
+    assert _row(db, save(lat='north', lng='', taken='yesterday'))['placedBy'] is None
+
+
 def test_one_from_another_day_or_with_no_time_is_not_on_the_map(db):      # noqa: F811
     for data in (movie(), movie(utc=datetime(2026, 9, 1, 7, 30, tzinfo=timezone.utc))):
         assert _row(db, add(db, data))['placedBy'] is None
@@ -140,3 +151,136 @@ def test_the_page_takes_photos_and_videos_together(client, app):   # noqa: F811
 def test_the_picker_offers_videos(client):              # noqa: F811
     page = client.get('/activities/r2').get_data(as_text=True)
     assert 'Add photos or videos' in page and 'video/quicktime' in page and f'data-max-video="{photos.MAX_VIDEO_BYTES}"' in page
+
+
+@pytest.fixture(scope='module')
+def clip():
+    """A real video of one second and a half, in portrait: filmed 320 x 180 (red for 0.4 s, then green, with blue at the right), and turned."""
+    import av
+    import numpy as np
+    out = io.BytesIO()
+    with av.open(out, 'w', format='mp4') as f:
+        s = f.add_stream('mpeg4', rate=10, width=320, height=180, pix_fmt='yuv420p')
+        for n in range(15):
+            picture = np.zeros((180, 320, 3), 'uint8')
+            picture[:, :, 0 if n < 4 else 1] = 220
+            picture[:, 240:] = (0, 0, 220)
+            f.mux(s.encode(av.VideoFrame.from_ndarray(picture, format='rgb24')))
+        f.mux(s.encode())
+    data = bytearray(out.getvalue())
+    at = data.index(b'tkhd') + 4 + 40                   # the track's matrix, in version 0 of the box: a quarter turn clockwise
+    data[at:at + 36] = u32(0, 1 << 16, 0) + (0xFFFF0000).to_bytes(4, 'big') + u32(0, 0, 180 << 16, 0, 1 << 30)
+    return bytes(data)
+
+
+def _thumb(name):
+    from PIL import Image
+    with Image.open(os.path.join(photos.photo_dir(_PATH[0]), photos.thumb_name(name))) as img:
+        return img.convert('RGB')
+
+
+def test_a_video_gets_an_upright_thumbnail_half_a_second_in(db, clip):      # noqa: F811
+    name = add(db, clip)
+    assert photos.thumb_of(name, _PATH[0]) == photos.thumb_name(name)
+    img = _thumb(name)
+    assert img.size == (180, 320)
+    top, bottom = img.getpixel((90, 20)), img.getpixel((90, 300))
+    assert top[1] > 120 > top[0], 'green: the red ones come before half a second'
+    assert bottom[2] > 120 > bottom[1], 'the right side is at the bottom after a quarter turn clockwise'
+
+
+def test_a_video_that_cannot_be_decoded_is_kept_without_one(db):       # noqa: F811
+    name = add(db, movie())
+    assert photos.thumb_of(name, _PATH[0]) is None and photos.thumb_of('act_000000000001.jpg', _PATH[0])
+    assert not [f for f in os.listdir(photos.photo_dir(_PATH[0])) if f.startswith(photos.thumb_name(name))]
+
+
+def test_a_decoder_that_never_ends_is_stopped(db, clip, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(photos, 'THUMB_TIMEOUT_S', 0.01)
+    name = add(db, clip)
+    assert kept(name) and photos.thumb_of(name, _PATH[0]) is None
+
+
+def test_the_thumbnail_goes_with_its_video(db, clip):  # noqa: F811
+    name = add(db, clip)
+    pid = db.execute('SELECT id FROM ActivityPhoto WHERE filename=?', [name]).fetchone()[0]
+    photos.delete(db, pid, 'r1', _PATH[0])
+    assert not [f for f in os.listdir(photos.photo_dir(_PATH[0])) if f.startswith(name[:-4])]
+
+
+def test_videos_from_before_get_theirs_one_time(db, clip):     # noqa: F811
+    old, unreadable = add(db, clip), add(db, movie())
+    thumb = os.path.join(photos.photo_dir(_PATH[0]), photos.thumb_name(old))
+    os.remove(thumb)
+    db.execute('UPDATE Settings SET videoThumbsDone=0 WHERE id=1')
+    assert photos.thumbs_for_videos(db, _PATH[0]) == 1 and os.path.exists(thumb)
+    os.remove(thumb)
+    assert photos.thumbs_for_videos(db, _PATH[0]) == 0 and not os.path.exists(thumb), 'only the first time'
+    assert photos.thumb_of(unreadable, _PATH[0]) is None
+
+
+def test_the_apps_get_the_thumbnail(mine, clip):
+    (video,) = _send(mine, clip).get_json()['photos']
+    assert video['video'] and video['thumb_url'] == video['url'][:-4] + '_t.jpg'
+    r = mine.get(video['thumb_url'], headers=mine.H)
+    assert r.status_code == 200 and r.data[:2] == b'\xff\xd8'
+
+
+def test_the_pages_show_the_thumbnail_and_not_the_video(client, clip):      # noqa: F811
+    client.post('/activities/r2/photos', data={'photos': [(io.BytesIO(clip), 'clip.mp4', 'video/mp4')]})
+    page = client.get('/activities/r2').get_data(as_text=True)
+    added = page[:page.rindex('</figure>')].rsplit('<figure', 1)[1]       # the last one
+    assert '_t.jpg' in added and '<video' not in added and 'photo-play' in added
+    name = re.search(r'act_[0-9a-f]{12}', added)[0]
+    tiles = client.get('/gallery?part=1').get_data(as_text=True).split('<figure')
+    (tile,) = [t for t in tiles if name in t]
+    assert f'{name}_t.jpg' in tile and '<video' not in tile and 'gallery-play' in tile
+
+
+def _send(phone, data, name='video.mp4', kind='video/mp4', activity='r1', **fields):       # noqa: F811
+    return phone.post(f'/api/v1/activities/{activity}/photos?videos=1', headers=phone.H, data={'file': (io.BytesIO(data), name, kind), **fields})
+
+
+@pytest.fixture
+def mine(phone):                                        # noqa: F811
+    """The phone, with an activity of its athlete (r1) and one of a friend (sams)."""
+    from tests.test_ios_api import add as activity
+    activity(phone, 'r1', 'Run', '2026-10-01', dist=5000)
+    activity(phone, 'sams', 'Run', '2026-10-01', dist=5000, rider=2)
+    return phone
+
+
+def test_the_app_adds_a_video_one_time(mine):
+    first = _send(mine, movie(), client_id='abc', caption='The drop')
+    again = _send(mine, movie(), client_id='abc')       # the reply was lost
+    assert first.status_code == again.status_code == 201
+    (video,) = again.get_json()['photos']
+    assert video['video'] and video['caption'] == 'The drop' and video['thumb_url'] is None
+    assert mine.get(video['url'], headers=mine.H).data[4:8] == b'ftyp'
+    assert _send(mine, movie(brand=b'isom'), name='v', kind='video/quicktime').get_json()['photos'][1]['video']
+    assert _send(mine, _jpeg(), name='photo.jpg', kind='image/jpeg').get_json()['photos'][2]['video'] is False
+
+
+def test_a_second_try_during_the_first_leaves_one_video(mine, monkeypatch):
+    """Both pass the check for the client_id; the database then refuses the second."""
+    folder = photos.photo_dir(mine.app_.config['DATABASE'])
+    _send(mine, movie(), client_id='abc')
+    monkeypatch.setattr(photos, 'have', lambda db, key: False)
+    again = _send(mine, movie(), client_id='abc')
+    assert again.status_code == 201 and len(again.get_json()['photos']) == 1
+    assert len([n for n in os.listdir(folder) if n.endswith('.mp4')]) == 1
+
+
+def test_the_app_is_told_why_a_video_is_refused(mine, monkeypatch):
+    r = _send(mine, b'nope' * 10)
+    assert r.status_code == 422 and 'not an MP4 or MOV' in r.get_json()['error']
+    monkeypatch.setattr(photos, 'MAX_VIDEO_BYTES', 100)
+    r = _send(mine, movie())
+    assert r.status_code == 422 and 'too large' in r.get_json()['error']
+    assert _send(mine, movie(), activity='sams').status_code == 404
+    assert mine.get('/api/v1/ping', headers=mine.H).get_json()['api'] >= 33
+
+
+def test_the_largest_video_fits_in_a_request_of_the_app():
+    from services import limits
+    assert limits.MAX_PHONE_REQUEST < photos.MAX_VIDEO_BYTES < limits.MAX_PHONE_VIDEO < limits.MAX_PAGE_REQUEST
