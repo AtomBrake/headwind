@@ -95,6 +95,10 @@
   - Headwind now calculates the climb from the track. For an activity from a Strava export, it uses the climb from Strava.
   - **Your saved activities:** Headwind corrects them one time, when it starts after the update (database step 68). The **Changes** card of each activity shows the correction, with **Undo**.
   - The climb stays 0 if the track climbs less than 10 m. It also stays 0 without GPS, on the water, and for downhill skiing and snowboarding.
+- **The laps of a Zwift ride show their climb.** Zwift writes a climb of 0 for each lap, thus the **Laps** table showed 0 on a hilly ride. Headwind now calculates the climb of each lap from the altitude of the track.
+  - This applies to all sports with a GPS track, if the file has no climb for the laps. Examples are TCX files, and GPX files with laps. It does not apply to downhill snow sports and water sports.
+  - It applies immediately to the activities that you already have. You do not have to import them again.
+  - If the device wrote a climb for the laps, that climb does not change.
 - **The moving time is never more than the elapsed time.** The timer of some Garmin devices is some seconds, or some minutes, longer than the activity. The moving time is then the elapsed time. The average speed stays the same. This applies to all sports. Headwind corrects your saved activities one time, when it starts after the update (database step 69). **Settings → Status and logs** shows the number.
 - **The activities of friends are up to date.** If a friend changed an activity before version 0.7.6, their change did not come to your Headwind. An old name, distance or start time could stay. Your Headwind now gets each activity of each friend again, one time, at the first sync after the update (database step 70). This sync takes longer than usual.
 - **The top heart rate shows for more activities.** Headwind saved only the average heart rate for activities from the Garmin sync, and for recordings on foot from the phone or the Watch. It now also saves the top heart rate, for all sports, and the top power of rides from Garmin.

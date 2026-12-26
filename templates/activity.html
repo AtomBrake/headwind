@@ -898,7 +898,7 @@
 
 {% if detail.laps %}
 <div class="card mt-4" style="overflow-x:auto;" id="lapsCard">
-  <div class="card-title">Laps <span class="text-xs" style="font-weight:400; color:var(--text-muted);">as the device recorded them</span></div>
+  <div class="card-title">Laps <span class="text-xs" style="font-weight:400; color:var(--text-muted);">as the device recorded them{% if detail.lap_climb and has_climbing and view != 'swim' %}, with the climb from the track{% endif %}</span></div>
   {% set any_hr = detail.laps | selectattr('hr') | list %}{% set any_watts = detail.laps | selectattr('watts') | list %}{% set any_cad = detail.laps | selectattr('cad') | list %}
   {% set lap_pace = view in ('foot', 'swim') %}
   <table class="table table-compact sortable" data-sort-name="laps">
