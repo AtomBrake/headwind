@@ -12,11 +12,17 @@ import logging
 import sqlite3
 from datetime import datetime, timezone
 from services import tz
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 
 _SKIP = ('garmin_%', 'man_%', 'conv_%', 'demo_%')
+
+
+def _edited(db, r):
+    """Whether the start in row r isn't the activity's any more: a page can save another between two batches, and that one stays."""
+    now = db.execute('SELECT startDate, startDateLocal FROM Activity WHERE id=?', [r['id']]).fetchone()
+    return now is None or tuple(now) != (r['startDate'], r['startDateLocal'])
 
 
 def fix_utc_starts(db):
@@ -28,11 +34,14 @@ def fix_utc_starts(db):
     if not s or s['utcStartFixDone']:
         return {'moved': 0, 'duplicates': 0, 'ran': False}
     skip_sql = ' AND '.join('a.id NOT LIKE ?' for _ in _SKIP)
-    rows = db.execute(f'''SELECT a.id, a.startDateLocal, a.startLat, a.startLng, a.sportType FROM Activity a
+    rows = db.execute(f'''SELECT a.id, a.startDate, a.startDateLocal, a.startLat, a.startLng, a.sportType FROM Activity a
                           WHERE {skip_sql} AND a.riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)
                             AND (a.startDate IS NULL OR substr(a.startDate, 1, 19) = substr(a.startDateLocal, 1, 19))''', list(_SKIP)).fetchall()
     moved = []
-    for r in rows:
+    # Stopped in the middle, the check of those already moved is left to fix_local_zones, which is due then too and checks them all
+    for r in batches.each(db, rows):
+        if _edited(db, r):
+            continue
         try:
             utc = datetime.fromisoformat(str(r['startDateLocal'])[:19]).replace(tzinfo=timezone.utc)
         except ValueError:
@@ -42,7 +51,7 @@ def fix_utc_starts(db):
         if local != str(r['startDateLocal'])[:19]:
             moved.append(r['id'])
     found = 0
-    for act_id in moved:
+    for act_id in batches.each(db, moved):
         if db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():      # may have been set aside already as another's twin
             if duplicates.resolve(db, act_id):
                 found += 1
@@ -67,7 +76,7 @@ def recheck_away_starts(db):
                          WHERE startDate IS NOT NULL AND riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)''').fetchall()
     away = [r['id'] for r in rows if duplicates.start_instant(r) != duplicates.instant(r['startDateLocal'])]
     found = 0
-    for act_id in away:
+    for act_id in batches.each(db, away):
         if db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():      # may have been set aside already as another's twin
             if duplicates.resolve(db, act_id):
                 found += 1
@@ -168,13 +177,15 @@ def fill_zones(db):
     or kept in Strava's old API form ('(GMT+01:00) Europe/Paris', in rows moved from upstream). It is the zone that turns the activity's UTC
     start into its saved local start (tz.zone_for: the named one, where it started, else the home zone). One that no zone gives (a time moved
     by hand, a device's own clock) is left as it is, its zone '' (none known), so it isn't looked at again. A friend's are filled the same way.
-    Does not commit. Returns {'filled', 'unknown'}."""
+    Commits as it goes, but not at the end. Returns {'filled', 'unknown'}."""
     from services import duplicates
     from services.weather import origin
     rows = db.execute("SELECT id, startDate, startDateLocal, timezone, startLat, startLng, sportType FROM Activity "
                       "WHERE timezone IS NULL OR timezone LIKE '(%'").fetchall()
     filled = unknown = 0
-    for r in rows:
+    for r in batches.each(db, rows):
+        if _edited(db, r):
+            continue
         lat, lng = r['startLat'], r['startLng']
         if lat is None or lng is None:                  # older imports kept only the track
             try:
@@ -212,7 +223,9 @@ def fix_local_zones(db):
     rows = db.execute(f'SELECT id, startDate, startDateLocal, startLat, startLng, sportType FROM Activity WHERE startDateLocal IS NOT NULL AND {_OWN_SQL}',
                       list(_OWN_SKIP)).fetchall()
     moved = []                                          # (id, old local, new local)
-    for r in rows:
+    for r in batches.each(db, rows):
+        if _edited(db, r):
+            continue
         at = duplicates.start_instant(r)
         if not at:
             continue
@@ -231,7 +244,7 @@ def fix_local_zones(db):
     # ever ran as an activity arrived, and pairs that came in before it (or by a path that missed it) were never compared, like a 2017 Garmin
     # upload and its Strava copy with the same start and distance
     rest = [r[0] for r in db.execute(f'SELECT id FROM Activity WHERE {_OWN_SQL} ORDER BY startDate', list(_OWN_SKIP)).fetchall()]
-    for act_id in [m[0] for m in moved] + rest:
+    for act_id in batches.each(db, [m[0] for m in moved] + rest):
         if db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():      # may have been set aside already as another's twin
             duplicates.resolve(db, act_id)
     repointed = _flatten_parked(db)

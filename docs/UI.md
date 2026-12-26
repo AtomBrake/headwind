@@ -199,13 +199,14 @@ An item that waits for the athlete is a notice (`services/notices.py`). It is ne
   - `text`: one short sentence. It is all that the closed bar shows, cut to one line.
   - `hint`: the other text, when the bar is open.
   - One action: a link such as **Check them**. A shortcut goes only on the dashboard.
+  - `progress`: a percentage, for a progress bar. Only the corrections after an update have it (`updating`). `static/js/app.js` reads `/tasks/update` to move the bar, and offers **Load again** at the end.
 - **To add one**, write a function under `@source(key, level, …)` in `services/notices.py`. Its docstring has an example. The level sets the position and the colour: `broken` (red), `person` and `todo` (amber), `news` and `info` (accent). The notice does not show on the page that its action opens, or on the endpoints in `pages`.
 - **It must add no cost to a page.** A source reads one value with a `SELECT` in its `sql`. This joins the one statement of the frame (`services/page_facts.py`; `tests/test_request_cost.py`). It never calls `checks.refresh`. Calculate slow values in a different place and keep the result.
 - **Not now** hides the notice until more items wait than at the time of the click. For a `broken` notice, it hides it for one day. If a source has a different rule (the update, by version), it gives its own form as `put_away`.
 - **A page with a height from `100vh`** must also subtract `var(--notices-h)`: `height: calc(100vh - 130px - var(--notices-h))`. The value is `0px` when there is no bar.
 - **The phone apps** draw the same list from `GET /api/v1/notices` (`notices.for_phone`). A new source thus shows there without work in the apps, and its action opens the web page. To open a screen of the app, add the key to `NoticeDestination` in the two apps (`NoticeStore.swift`, `Notices.kt`). A source with its own `put_away` also needs a line in `notices.PUT_AWAY`.
 - **Messages after an action** ("Saved") stay `.flash-auto` and fade. If the user must read the answer (for example, if a map key works), use `card:success`, `card:error` or `card:warning`. The card then shows the message, and the message stays (`templates/settings/maps.html`).
-- **Work in progress** stays in the pills of the title bar.
+- **Work in progress** stays in the pills of the title bar. The corrections after an update are the exception, because they can change the figures on all pages.
 
 ## What a check found
 

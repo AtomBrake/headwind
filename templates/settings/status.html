@@ -46,7 +46,7 @@
 
 <div class="card" id="startup">
   <div class="card-title">Start-up repairs</div>
-  <p class="hint m-0 mb-2">These are single corrections to saved data. An update does them when Headwind starts, and they finish before a page opens.</p>
+  <p class="hint m-0 mb-2">These are single corrections to saved data. Headwind does them in the background after an update.</p>
   {% for r in startup %}
   <div class="text-md" style="padding:0.5rem 0; border-top:1px solid var(--border);">
     <span style="color:{{ badge[r.status][1] }};">●</span> <strong>{{ r.label }}</strong> · <span data-when="{{ r.finishedAt }}">{{ r.finishedAt }}</span>

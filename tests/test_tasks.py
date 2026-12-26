@@ -6,7 +6,7 @@ from flask import Flask
 import app as app_module
 import config
 import database
-from services import credentials, garmin, tasks
+from services import credentials, garmin, startup_repairs, tasks
 
 
 class _NoThread:
@@ -33,8 +33,9 @@ def client(tmp_path, monkeypatch):
         db.commit()
     monkeypatch.setattr(config.Config, 'DATABASE', path)
     monkeypatch.setattr(app_module.threading, 'Thread', _NoThread)
-    app = app_module.create_app()                       # start-up: the repair runs and is logged
+    app = app_module.create_app()
     with app.app_context():
+        startup_repairs.run(database.get_db())          # the worker's: the repair runs and is logged
         av = credentials.auth_version()
     c = app.test_client()
     with c.session_transaction() as s:

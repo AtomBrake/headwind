@@ -110,7 +110,9 @@ The container then changes no owners.
 - `docker run --rm -it --entrypoint python atombrake/headwind:beta`, for a new container. Add your `-v` folders to see your data.
 - `docker debug headwind`, if your Docker Desktop has it. It opens a shell with the usual tools adjacent to the container, and does not change the image.
 
-**Health check.** The image checks `/login` each 30 seconds. `docker ps` shows `healthy` when the page answers. At the first start of a new version, Headwind updates the database before the web server starts. This can take some minutes for a large database. The container can show `starting` for a maximum of 30 minutes before a failed check counts. Do not restart it during this time. A restart does not damage the data, but some of the work starts again.
+**Health check.** The image checks `/login` each 30 seconds. `docker ps` shows `healthy` when the page answers. At the first start of a new version, Headwind updates the tables of the database before the web server starts. This usually takes some seconds. Then the pages open, and Headwind corrects your saved activities in the background. A bar at the top of each page shows the progress.
+
+After a move from the original Headwind or from a version before 1.0, the first part can take some minutes for a large database. All pages then show **Headwind updates your data**, with a progress bar. When this part is complete, the page that you asked for opens automatically. The container can show `starting` for a maximum of 30 minutes before a failed check counts. Do not restart it during this time. A restart does not damage the data, but some of the work starts again.
 
 If a newer Headwind opened the database before, an older Headwind does not open or change it. The reason is in `docker logs`.
 

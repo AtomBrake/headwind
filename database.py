@@ -122,6 +122,7 @@ def heavy_last(db, table, heavy):
     for name, _ in triggers:
         db.execute(f'DROP TRIGGER "{name}"')
     db.commit()
+    from services import wait_page
     log = logging.getLogger(__name__)
     moved, total = 0, db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
     while True:
@@ -133,6 +134,7 @@ def heavy_last(db, table, heavy):
         db.execute(f'DELETE FROM {table} WHERE rowid IN ({marks})', ids)
         db.commit()
         moved += len(ids)
+        wait_page.tell('Activities', moved, total)
         if moved % (_HEAVY_BATCH * 20) < _HEAVY_BATCH:
             log.warning('%s: large columns moved to the end of the row, %d of %d rows', table, moved, total)
     others = db.execute("SELECT type, name, sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name=? AND sql IS NOT NULL",
@@ -159,7 +161,7 @@ def heavy_last(db, table, heavy):
     return moved
 
 
-# Settings flags of the once-only start-up repairs in migrate_db, all set on a new database. Not garminHistoryDone or garminWeightsDone: those
+# Settings flags of the once-only repairs (services/startup_repairs), all set on a new database. Not garminHistoryDone or garminWeightsDone: those
 # are downloads still to do. Step 1 sets those it made (_STEP_1_FLAGS, as they were then); a later one's step adds its column, and sets it done
 # where there are no activities to repair.
 _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDone', 'localZoneFixDone', 'workoutDupCheckDone', 'dupNameFixDone',
@@ -171,7 +173,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
     'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone', 'topsFilledDone', 'leadInDone',
-    'dupTracksDone', 'fileFiguresDone')
+    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -954,8 +956,8 @@ def _views_and_triggers(db):
 
 def _every_start(db):
     """After the steps, at every start: the services' tables, the views and triggers, the large columns put last, the secrets nothing reads
-    dropped, then the repairs, each once-only one guarded by its flag in Settings. Pages don't open until this is done, so a repair that
-    reads every activity's streams and that nothing here depends on goes to the worker (services/best_times_redo.py). (What a stopped
+    dropped. Pages don't open until this is done, so nothing here goes through the activities: the repairs of what's saved are
+    services/startup_repairs.py's, which the worker runs once pages are open (migrate_db). (What a stopped
     process left running is closed by the worker as it starts, services/worker.py: a web server starting again mustn't fail the jobs the worker
     is running.) Commits."""
     _ensure_service_tables(db)
@@ -987,423 +989,11 @@ def _every_start(db):
     _drop_dead_secrets(db)
     db.commit()
 
-    # Start-up repairs below record what they did for Settings → Status and logs (services/tasks.py); what they put right without asking is in each
-    # activity's history, and one notice for all of it (services/checks/auto.notice, after the last of them) links to check=auto
-    from services import tasks as _tasks
-    from services.checks import auto as _auto
-    auto_since, auto_why = _auto.last_change_id(db), []
     if rebuilt.get('Activity'):
-        _tasks.record(db, 'startup:heavy_last', 'Activities stored for faster pages',
-                      f"{rebuilt['Activity']:,} activit{'y' if rebuilt['Activity'] == 1 else 'ies'} rewritten with their GPS data at the end of the row, "
-                      "so lists and totals no longer read it")
-        db.commit()
-
-    # ── Backfill corrupted distance data (mm vs m) ──────────────────
-    settings = db.execute("SELECT distanceBackfillDone FROM Settings WHERE id=1").fetchone()
-    if not settings or not settings[0]:
-        n_mm = db.execute("""
-            UPDATE Activity SET distance = distance / 1000
-            WHERE distance > 500000
-              AND (lower(sportType) LIKE '%walk%'
-                OR lower(sportType) LIKE '%hike%'
-                OR lower(sportType) LIKE '%run%')
-        """).rowcount
-        db.execute("UPDATE Settings SET distanceBackfillDone=1 WHERE id=1")
-        if settings and n_mm:
-            _tasks.record(db, 'startup:mm_distances', 'Walk, run and hike distances stored in mm', f'{n_mm} divided by 1,000')
-        db.commit()
-    from services import mm_distances as _mm_distances
-    res = _mm_distances.fix(db)                 # before the duplicate checks below, which compare distances
-    if res:
-        from services import units as _units
-        _tasks.record(db, 'startup:mm_distances_all', 'Distances stored in millimetres',
-                      f"{len(res)} activit{'y' if len(res) == 1 else 'ies'} imported from a Strava export without a track had {'its' if len(res) == 1 else 'their'} "
-                      "distance stored 1,000 times too long, and now have the real one: "
-                      + '; '.join(f"{f[1] or f[0]} ({_units.fmt_dist(f[2], places=0)} → {_units.fmt_dist(f[3])})" for f in res[:5])
-                      + ('…' if len(res) > 5 else '') + '.')
-        db.commit()
-    from services.max_stats import fix_sensor_distance as _fix_sensor_distance
-    _fix_sensor_distance(db, _auto.faults_found(db))        # before the duplicate checks too; in the notice for what was fixed without asking
-    from services import strava_manual as _strava_manual
-    res = _strava_manual.fix(db)                # also before the duplicate checks: a manual entry is never a recording, nor a whole with pieces
-    if res and (res['marked'] or res['restored']):
-        n, back = res['marked'], res['restored']
-        _tasks.record(db, 'startup:strava_manual', 'Manual entries from Strava',
-                      f"{n} activit{'y' if n == 1 else 'ies'} typed in on Strava (no track, and one duration for moving and elapsed time) "
-                      f"now count as manual entries, which the duplicate check never takes for a recording of a ride"
-                      + (f"; {len(back)} set aside as a copy of a ride {'is' if len(back) == 1 else 'are'} back as {'its' if len(back) == 1 else 'their'} own: "
-                         + '; '.join(b[1] or b[0] for b in back[:5]) + ('…' if len(back) > 5 else '') if back else '') + '.')
-        db.commit()
-    from services import upstream_extras as _upstream_extras
-    res = _upstream_extras.fix(db, db.execute('PRAGMA database_list').fetchone()[2])     # before the duplicate checks, which take photos along
-    if res and (res['photos'] or res['faults'] or res['missing'] or res['gone']):
-        _tasks.record(db, 'startup:upstream_extras', 'Photos and faults from the original Headwind', _upstream_extras.summary(res))
-        db.commit()
-
-    # ── Strava's "Virtual Ride", "E-Bike Ride", "Weight Training", ... saved as Headwind's VirtualRide, EBikeRide, Strength, ...: one sport, not two ──
-    from services import sport_fix as _sport_fix
-    res = _sport_fix.fix_spellings(db)
-    if res:
-        from services.sports import label as _sport_label, canonical as _canonical
-        n = sum(res.values())
-        _tasks.record(db, 'startup:strava_spellings', "Strava's names for sports",
-                      f"{n:,} activit{'y' if n == 1 else 'ies'} saved under Strava's name for a sport now {'has' if n == 1 else 'have'} Headwind's, "
-                      "so each sport is listed and counted as one: "
-                      + '; '.join(f"{c:,} {s} → {_canonical(s)} ({_sport_label(_canonical(s))})" for s, c in res.items()) + '.')
-        db.commit()
-
-    # ── Rides and runs in Zwift's made-up worlds saved as outdoor ones: indoor ones now; indoor activities' segment efforts gone ──
-    res = _sport_fix.fix_misfiled(db)
-    if res['moved']:
-        auto_why.append("Rides and runs in Zwift's made-up worlds count as indoor ones: their best times are the indoor ones', their start "
-                        "time is on your clock, and they have no weather or segments.")
-    if res['efforts']:
-        _tasks.record(db, 'startup:zwift_misfiled', 'Segment efforts on indoor activities',
-                      f"{res['efforts']} segment effort{'s' if res['efforts'] != 1 else ''} on indoor rides and runs removed: Zwift's roads "
-                      "aren't the segments' roads.")
-    db.commit()
-
-    # ── Weather on virtual rides: looked up at the Zwift world's spot (Watopia is open sea near the Solomon Islands), never where the rider was ──
-    from services.sports import virtual_sql as _virtual_sql
-    n_wx = db.execute(f"""UPDATE Activity SET weatherTempC=NULL, weatherWindKph=NULL, weatherGustKph=NULL, weatherWindDir=NULL, weatherHumidity=NULL,
-                                  weatherRainMm=NULL, weatherCode=NULL, weatherSummary=NULL, weatherWindRel=NULL, weatherSource=NULL
-                          WHERE {_virtual_sql()} AND (weatherSummary IS NOT NULL OR weatherTempC IS NOT NULL)""").rowcount
-    if n_wx:
-        _tasks.record(db, 'startup:virtual_weather', 'Weather taken off Zwift activities',
-                      f"{n_wx} indoor ride{'s' if n_wx != 1 else ''} or run{'s' if n_wx != 1 else ''} had the weather of the Zwift world's spot on the "
-                      "globe (Watopia is out at sea near the Solomon Islands), not yours; it's gone, and indoor activities stay out of the weather analytics")
-        db.commit()
-
-    # ── Top speeds that are one GPS spike (old Garmin syncs): recomputed from the ride's streams, then re-checked ──
-    from services.max_stats import fix_spiky_max_speed
-    fix_spiky_max_speed(db)                             # in the notice for what was fixed without asking
-    db.commit()
-    from services.start_times import fix_utc_starts
-    res = fix_utc_starts(db)
-    if res.get('ran') and (res['moved'] or db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone()):     # a new, empty install has nothing to report
-        one = res['moved'] == 1
-        _tasks.record(db, 'startup:utc_starts', 'Start times of imported activities',
-                      f"{res['moved']} activit{'y' if one else 'ies'} moved from UTC to the local time where {'it' if one else 'each'} began; "
-                      f"{res['duplicates']} turned out to be an activity already here (the weaker copy was set aside)" if res['moved']
-                      else 'Nothing needed moving')
-        db.commit()
-    from services.duplicates import recheck_workouts
-    res = recheck_workouts(db)
-    if res.get('ran') and res['checked']:
-        _tasks.record(db, 'startup:workout_duplicates', 'Duplicates of walks, runs and other workouts',
-                      f"{res['checked']} checked; {res['duplicates']} turned out to be an activity already here (the weaker copy was set aside)")
-        db.commit()
-    from services.start_times import recheck_away_starts
-    res = recheck_away_starts(db)
-    if res.get('ran') and res['checked']:
-        _tasks.record(db, 'startup:away_starts', 'Duplicates of activities recorded in another time zone',
-                      f"{res['checked']} checked again on their real start time; "
-                      f"{res['duplicates']} turned out to be a ride already here (the weaker copy was set aside)")
-        db.commit()
-    from services.start_times import fix_local_zones
-    res = fix_local_zones(db)
-    if res.get('ran') and (res['moved'] or res['fragments'] or res['repointed']):
-        n = res['moved']
-        _tasks.record(db, 'startup:local_zones', 'Start times where each activity happened',
-                      f"{n:,} activit{'y' if n == 1 else 'ies'} moved to the local time where {'it' if n == 1 else 'they'} started (a Garmin activity with no "
-                      "time zone of its own had been read as home time, and every import used the home zone); their weather will be looked up again for "
-                      f"the right hour. Every activity was then checked for duplicates again: {res['duplicates']} turned out to be an activity already here, and {res['fragments']} "
-                      f"{'was a piece' if res['fragments'] == 1 else 'were pieces'} of a ride (a phone app with a speed sensor), so the weaker copy was "
-                      f"set aside. {res['bikes']} ride{'s' if res['bikes'] != 1 else ''} put on {'their' if res['bikes'] != 1 else 'its'} Strava bike and "
-                      f"{res['kit']} activit{'y' if res['kit'] == 1 else 'ies'} on {'their' if res['kit'] != 1 else 'its'} shoes"
-                      + (f"; {res['repointed']} cop{'y' if res['repointed'] == 1 else 'ies'} set aside moved to the activity kept in the end" if res['repointed'] else '')
-                      + '.')
-        db.commit()
-    from services.start_times import fill_zones
-    fill_zones(db)                                      # the zone of each activity saved before it was kept, once each
-    from services.sanity import flag_early
-    early = flag_early(db)                              # a clock that was wrong: dated before services/dates.EARLIEST_ACTIVITY
-    if early:
-        _tasks.record(db, 'startup:early_starts', 'Activities dated too early',
-                      f"{len(early)} activit{'y' if len(early) == 1 else 'ies'} dated before 2000 flagged: the device's clock was wrong. Give "
-                      f"{'its' if len(early) == 1 else 'each one its'} real date from {'its' if len(early) == 1 else 'their'} page.")
-    db.commit()
-    from services.duplicates import recover_names
-    res = recover_names(db)
-    if res.get('ran') and res['checked']:
-        _tasks.record(db, 'startup:dup_names', 'Names of merged activities',
-                      f"{res['checked']} copies set aside checked; {res['renamed']} activit{'y' if res['renamed'] == 1 else 'ies'} "
-                      "took back the name chosen on the copy" if res['renamed'] else f"{res['checked']} copies set aside checked; no names needed changing")
-        db.commit()
-    from services.duplicates import repair_live_parked
-    res = repair_live_parked(db)
-    if res['ran'] and (res['decided'] or res['apart'] or res['orphans'] or res['discarded']):
-        n = len(res['decided'])
-        names = {r[0]: r[1] for r in db.execute(f"SELECT id, name FROM Activity WHERE id IN ({','.join('?' * n)})", [k for k, _, _ in res['decided']])} if n else {}
-        msg = ((f"{n} activit{'y was' if n == 1 else 'ies were'} saved twice: once as {'its' if n == 1 else 'their'} own and once set aside as a copy "
-                "of another recording (a Strava export imported before 0.7.11), so the session counted twice in every total. Each pair was "
-                "decided again as an import would, and the other recording set aside with its photos, commute and gear moved to the one kept: "
-                + '; '.join(names.get(k) or k for k, _, _ in res['decided'][:5]) + ('…' if n > 5 else '') + '. ' if n else '')
-               + (f"{len(res['apart'])} no longer match the recording they were set aside behind, and both are kept. " if res['apart'] else '')
-               + (f"{res['orphans']} had been set aside behind an activity since deleted, and stay as their own. " if res['orphans'] else '')
-               + (f"{res['discarded']} recording{'s' if res['discarded'] != 1 else ''} thrown away and imported again since "
-                  f"{'are' if res['discarded'] != 1 else 'is'} no longer remembered as thrown away." if res['discarded'] else ''))
-        _tasks.record(db, 'startup:live_parked', 'Activities counted twice', msg.strip())
-        db.commit()
-    from services.duplicates import repair_stranded_parked
-    res = repair_stranded_parked(db)
-    if res['ran'] and (res['moved'] or res['unmatched']):
-        n, left = len(res['moved']), res['unmatched']
-        msg = ((f"{n} recording{'s' if n != 1 else ''} set aside as a copy of an activity since deleted (most by deleting what was deleted in "
-                f"Garmin) {'were' if n != 1 else 'was'} out of sight; each now sits behind the activity of the same session that's still here, "
-                "where you can swap it in. " if n else '')
-               + (f"{len(left)} match{'' if len(left) != 1 else 'es'} nothing still here and {'are' if len(left) != 1 else 'is'} left as "
-                  f"{'they are' if len(left) != 1 else 'it is'}: " + '; '.join(f"{u[1] or u[0]}" for u in left[:5]) + ('…' if len(left) > 5 else '') + '.'
-                  if left else ''))
-        _tasks.record(db, 'startup:stranded_parked', 'Copies left behind deleted activities', msg.strip())
-        db.commit()
-    from services.duplicates import recheck_matching
-    res = recheck_matching(db)
-    if res['ran'] and (res['back'] or res['merged'] or res['empty']):
-        nb, nm, ne = len(res['back']), len(res['merged']), res['empty']
-        msg = ((f"{nb} recording{'s' if nb != 1 else ''} set aside as a copy of an activity {'they were' if nb != 1 else 'it was'} not the same as "
-                f"(a Zwift race behind its warm-up, say) {'are' if nb != 1 else 'is'} back as {'their' if nb != 1 else 'its'} own: "
-                + '; '.join(name or i for i, name in res['back'][:5]) + ('…' if nb > 5 else '') + '. ' if nb else '')
-               + (f"{nm} more duplicate{'s' if nm != 1 else ''} found and the weaker copy set aside: recordings with nothing in them beside a real one, "
-                  "two that started the same second, a start out by a time zone, or a long piece of a longer recording. " if nm else '')
-               + (f"{ne} recording{'s' if ne != 1 else ''} with nothing in {'them' if ne != 1 else 'it'} and nothing beside {'them' if ne != 1 else 'it'} "
-                  f"{'are' if ne != 1 else 'is'} listed under Activities that look wrong on the dashboard, to delete." if ne else ''))
-        _tasks.record(db, 'startup:dup_matching', 'Duplicates checked again', msg.strip())
-        db.commit()
-    from services.duplicates import repair_app_routes
-    res = repair_app_routes(db)
-    if res['ran'] and res['swapped']:
-        n = len(res['swapped'])
-        names = {r[0]: r[1] for r in db.execute(f"SELECT id, name FROM Activity WHERE id IN ({','.join('?' * n)})", [k for k, _ in res['swapped']])}
-        _tasks.record(db, 'startup:app_routes', 'Zwift rides kept with their route',
-                      f"{n} Zwift ride{'s' if n != 1 else ''} (or other app's) merged before 0.7.11 kept the watch's copy, with no map, in place of "
-                      f"the app's recording with its route. The app's {'are' if n != 1 else 'is'} kept now, and the watch's set aside, where you can "
-                      "swap it back: " + '; '.join(names.get(k) or k for k, _ in res['swapped'][:5]) + ('…' if n > 5 else '') + '.')
-        db.commit()
-    from services.segments import regroup as _regroup_segments
-    res = _regroup_segments(db)
-    if res.get('ran') and db.execute('SELECT 1 FROM Segment LIMIT 1').fetchone():
-        _tasks.record(db, 'startup:segment_families', 'Segments split into ride and on foot',
-                      f"{res['removed']} effort{'s' if res['removed'] != 1 else ''} by walks, hikes and indoor rides left the ride segments; "
-                      f"{res['foot']} new effort{'s' if res['foot'] != 1 else ''} on foot segments from {res['scanned']} walks, runs and hikes; "
-                      f"{res['prs_moved']} segment PR{'s' if res['prs_moved'] != 1 else ''} changed")
-        db.commit()
-    from services.segments import merge_bikes as _merge_bikes
-    res = _merge_bikes(db)
-    if res.get('ran') and db.execute('SELECT 1 FROM Segment LIMIT 1').fetchone():
-        _tasks.record(db, 'startup:segment_bikes', 'Bike and e-bike rides share segments',
-                      f"{res['merged']} e-bike segment{'s' if res['merged'] != 1 else ''} became ride segment{'s' if res['merged'] != 1 else ''}; "
-                      f"{res['found']} new effort{'s' if res['found'] != 1 else ''} from {res['scanned']} ride{'s' if res['scanned'] != 1 else ''}; "
-                      f"{res['prs_moved']} segment PR{'s' if res['prs_moved'] != 1 else ''} changed (pedal and e-bike PRs are kept apart)")
-        db.commit()
-    from services import moving_time as _moving_time
-    _moving_time.repair(db)                             # in the notice for what was fixed without asking
-    from services.segments import repair_matching as _repair_matching
-    res = _repair_matching(db)
-    if res.get('ran') and db.execute('SELECT 1 FROM Segment LIMIT 1').fetchone():
-        _tasks.record(db, 'startup:segment_matching', 'Segment times checked again',
-                      f"Every segment was matched again with the impossible-time fixes: {res['before']:,} efforts before, {res['after']:,} now; "
-                      f"{res['prs_moved']} segment PR{'s' if res['prs_moved'] != 1 else ''} changed. "
-                      f"{res['loops']} loop segment{'s' if res['loops'] != 1 else ''} cut again from the ride{'s' if res['loops'] != 1 else ''} "
-                      f"{'they were' if res['loops'] != 1 else 'it was'} made on. {res['realigned']} track{'s' if res['realigned'] != 1 else ''} "
-                      "whose GPS and times were out of step put right"
-                      + (f"; {res['misaligned']} more can't be put right here, and their segment times are left out until they're imported "
-                         "again from their files (the same Strava export or file: they're repaired as they come in)" if res['misaligned'] else '') + '.')
-        db.commit()
-    from services.segments import rematch_climbs as _rematch_climbs
-    res = _rematch_climbs(db)
-    if res.get('found'):
-        _tasks.record(db, 'startup:segment_climbs', 'Slow climbs matched',
-                      f"{res['found']:,} new effort{'s' if res['found'] != 1 else ''} on {res['segments']} steep segment{'s' if res['segments'] != 1 else ''}: "
-                      "a climb ridden or pushed up slowly now counts as long as it keeps climbing, where before a bike slower than a brisk walk "
-                      "was turned away.")
-        db.commit()
-    from services.segments import rematch_routes as _rematch_routes
-    res = _rematch_routes(db)
-    if res.get('found') or res.get('removed') or res.get('shorter') or res.get('laps'):
-        s_ = lambda n, one, many: f"{n:,} {one if n == 1 else many}"
-        _tasks.record(db, 'startup:segment_routes', 'Segments follow their own line',
-                      f"Every segment was matched again: {s_(res['removed'], 'effort', 'efforts')} that took another way between the same start and "
-                      f"finish (a road round instead of the path, the other of two lines down a hill) {'was' if res['removed'] == 1 else 'were'} removed, "
-                      f"{s_(res['found'], 'new effort', 'new efforts')} found, {s_(res['shorter'], 'time', 'times')} shorter, "
-                      f"{s_(res['prs_moved'], 'segment PR', 'segment PRs')} changed. An effort now has to follow the segment's own line, not only "
-                      "pass near its start, finish and a few points along it."
-                      + (" A stop part way along a segment no longer turns the effort away, and counts in its time; a wait at the top before "
-                         "setting off, or at the bottom after finishing, doesn't." if res['stops'] else '')
-                      + (f" Every lap counts now, not only an activity's fastest: {s_(res['laps'], 'more lap', 'more laps')} found."
-                         if res['laps'] else ''))
-        db.commit()
-    from services.segments import rematch_laps as _rematch_laps
-    res = _rematch_laps(db)
-    if res.get('laps') or res.get('found'):
-        _tasks.record(db, 'startup:segment_laps', 'Every lap of a segment',
-                      f"Every segment was matched again: {res['laps']:,} more lap{'s' if res['laps'] != 1 else ''} found, "
-                      f"{res['found']:,} new effort{'s' if res['found'] != 1 else ''}, {res['prs_moved']} segment PR{'s' if res['prs_moved'] != 1 else ''} "
-                      "changed. An activity that rides a segment more than once (laps of a trail centre's loop, a climb ridden twice) now has an "
-                      "effort for each time round, as on Strava, where only the fastest was kept.")
-        db.commit()
-    from services.segments import rematch_stops as _rematch_stops
-    res = _rematch_stops(db)
-    if res.get('found') or res.get('shorter'):
-        _tasks.record(db, 'startup:segment_stops', 'Segments with a stop on them',
-                      f"Every segment was matched again: {res['found']:,} new effort{'s' if res['found'] != 1 else ''}, "
-                      f"{res['shorter']:,} shorter time{'s' if res['shorter'] != 1 else ''}, {res['prs_moved']} segment PR{'s' if res['prs_moved'] != 1 else ''} changed. "
-                      "A stop part way along a segment (waiting for a mate half way down a trail) no longer turns the effort away, even on the ride "
-                      "the segment was made on; the stop still counts in its time. A wait at the top before setting off, or at the bottom after "
-                      "finishing, no longer counts in it.")
-        db.commit()
-    from services.trail import rework as _trail_rework
-    _trail_rework(db)                                   # trail challenges worked out by an older matcher: again, in the worker
-    db.commit()
-    res = _moving_time.repair_paused(db)
-    if res.get('fixed'):
-        from services.checks.moving_time import logged as _logged
-        n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600
-        small = sum(not _logged(f[2], f[3]) for f in res['fixed'])
-        auto_why.append(f"{n} activit{'y' if n == 1 else 'ies'} recorded with auto-pause off counted every stop as moving, and now take the "
-                        f"moving time from the track, as Strava does ({saved_h:,.0f} hours in all, so average speeds go up)"
-                        + (f"; {small} of them {'was' if small == 1 else 'were'} close enough to the device's not to be kept in "
-                           f"{'its' if small == 1 else 'their'} history" if small else '') + '.')
-    res = _moving_time.repair_stravas(db)
-    if res.get('fixed'):
-        n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600
-        auto_why.append(f"{n} activit{'y' if n == 1 else 'ies'} from a Strava export had a moving time that counted every stop, and now "
-                        f"{'takes' if n == 1 else 'take'} it from the track ({saved_h:,.1f} hours less in all, so average speeds go up).")
-    res = _moving_time.repair_over_elapsed(db)
-    if res.get('fixed'):
-        n = len(res['fixed'])
-        _tasks.record(db, 'startup:moving_time_over', 'Moving times longer than the elapsed time',
-                      f"{n:,} activit{'y' if n == 1 else 'ies'} had a moving time longer than the elapsed time, because of the timer of the device. "
-                      f"The moving time of {'this activity' if n == 1 else 'these activities'} is now the elapsed time. The average speed did not change.")
-        db.commit()
-    res = _moving_time.repair_lead_in(db)
-    if res.get('fixed'):
-        n = len(res['fixed'])
-        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had an average speed that was too high, because the GPS track starts late. The "
-                        "moving time now includes the time before the track.")
-    from services.gpx_totals import repair as _gpx_totals
-    res = _gpx_totals(db)
-    if res.get('fixed'):
-        n = len(res['fixed'])
-        km = sum(b['distance'] - a['distance'] for _, b, a in res['fixed'] if 'distance' in a) / 1000
-        auto_why.append(f"{n:,} GPX recording{'' if n == 1 else 's'} had noise from the GPS altitude in the distance or the climb, and now "
-                        f"{'has' if n == 1 else 'have'} the figures without it ({km:,.1f} km less in all).")
-    from services.file_figures import repair as _file_figures
-    res = _file_figures(db)
-    for col, one, many in (('calories', 'activity had only the work at the pedals as its calories, and now has the calories burned',
-                            'activities had only the work at the pedals as their calories, and now have the calories burned'),
-                           ('distance', 'activity had a distance of 0, and now has the distance of its track',
-                            'activities had a distance of 0, and now have the distance of their track'),
-                           ('movingTime', 'activity had stops in its moving time, and now has the moving time of the track',
-                            'activities had stops in their moving time, and now have the moving time of the track')):
-        n = sum(col in new for _, _, new in res.get('fixed', ()))
-        if n:
-            auto_why.append(f'{n:,} {one if n == 1 else many}.')
-    from services.track_climb import repair as _track_climb
-    res = _track_climb(db)                              # after the false heights are out, with which it can't tell a climb
-    if res.get('fixed'):
-        n = len(res['fixed'])
-        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had a climb of 0, because the device did not write one in the file, and now "
-                        f"{'has' if n == 1 else 'have'} the climb of the track, or the climb from Strava.")
-    from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
-    _fix_sensor_top_speed(db)
-    from services.max_stats import fix_average_top_speed as _fix_average_top_speed
-    res = _fix_average_top_speed(db)                    # after the moving times above, which the average speed follows
-    if res:
-        n, none = len(res), sum(not f[2] for f in res)
-        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} from an old import had no top speed, or the average speed as the top speed"
-                        f"{f' ({none:,} had none)' if none else ''}, and now {'has' if n == 1 else 'have'} the one the recording shows.")
-    from services.duplicates import recheck_tracks as _recheck_tracks
-    res = _recheck_tracks(db)                           # after the figures above, which decide the copy to keep
-    if res['merged']:
-        n = len(res['merged'])
-        names = {r[0]: r[1] for r in db.execute(f"SELECT id, name FROM Activity WHERE id IN ({','.join('?' * n)})", [k for k, _ in res['merged']])}
-        _tasks.record(db, 'startup:dup_tracks', 'Activities counted twice',
-                      f"{n} activit{'y was' if n == 1 else 'ies were'} saved two times, from two recordings of the same session. Headwind now keeps the "
-                      f"better recording and puts the other one aside. You can get it back on the page of the activity: "
-                      + '; '.join(names.get(k) or k for k, _ in res['merged'][:5]) + ('…' if n > 5 else '.'))
-        db.commit()
-    from services.max_stats import fill_tops as _fill_tops
-    res = _fill_tops(db)
-    if res and any(res.values()):
-        n, w = res['maxHeartrate'], res['maxWatts']
-        _tasks.record(db, 'startup:tops_filled', 'Top heart rate and top power',
-                      f"Headwind added the top heart rate to {n:,} activit{'y' if n == 1 else 'ies'}, and the top power to {w:,}. "
-                      "They had only the average. The top figures come from the recordings.")
-        db.commit()
-    _auto.notice(db, auto_since, auto_why)              # the last of the fixes made without asking: one notice for them, linked to check=auto
-    db.commit()
-    from services import best_times_redo as _best_times_redo
-    _best_times_redo.queue(db)                                 # every best time worked out again, once: in the worker, as pages needn't wait for it
-    from services import ebike_guess as _ebike_guess
-    _ebike_guess.queue(db)                                     # rides whose power says e-bike, among those not looked at yet, likewise
-    from services import sport_records as _sport_records
-    done = db.execute('SELECT sportEffortsDone FROM Settings WHERE id=1').fetchone()
-    n_efforts = _sport_records.ensure(db)              # every start: anything that came in without its best times; the first time, every run and swim
-    if done is not None and not done[0]:
-        db.execute('UPDATE Settings SET sportEffortsDone=1 WHERE id=1')
-        if n_efforts:
-            _tasks.record(db, 'startup:sport_efforts', 'Best times for runs and swims',
-                          f"Worked out for {n_efforts} run{'s' if n_efforts != 1 else ''} and swim{'s' if n_efforts != 1 else ''}: "
-                          "1 km to the marathon on foot, 100 m to 3.8 km in the water. They're on the Data page and your profile.")
-        db.commit()
-    from services import sanity as _sanity              # after the repairs above: a flag set before one put the ride right is out of date
-    future = [r for r in db.execute(f'SELECT id, name, startDateLocal, riderId IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL) AS friend '
-                                    f'FROM Activity WHERE {_sanity.FUTURE_SQL} AND flagReason IS NULL AND COALESCE(flagDismissed, 0) = 0').fetchall()
-              if _sanity.flag(db, r[0])]
-    if future:                                          # saved before the check existed: every start, so one from any path is caught
-        mine = [r for r in future if not r['friend']]
-        n, nf = len(future), len(future) - len(mine)
-        _tasks.record(db, 'startup:future_starts', 'Activities dated in the future',
-                      f"{n} activit{'y starts' if n == 1 else 'ies start'} after today, from a device whose clock was wrong, and "
-                      f"{'is' if n == 1 else 'are'} left out of the speed and weather analytics. "
-                      + (f"Give {'it' if len(mine) == 1 else 'them'} the real date from the dashboard's list of activities that look wrong. " if mine else '')
-                      + (f"{'It is' if nf == 1 else f'{nf} are'} a friend's, which only they can put right. " if nf else '')
-                      + '; '.join(f"{r['name'] or '(no name)'} ({_sanity._day(str(r['startDateLocal'])[:10])})" for r in future[:5])
-                      + ('…' if n > 5 else '.'))
-    cleared = [r[1] for r in db.execute('SELECT id, name FROM Activity WHERE flagReason IS NOT NULL AND COALESCE(flagDismissed, 0) = 0').fetchall()
-               if _sanity.flag(db, r[0]) is None]
-    from services.checks import looks_wrong as _looks_wrong
-    flagged = _looks_wrong.fill(db)                     # any activity not checked yet (one swapped in for its copy by a repair above, say), or
-    if flagged:                                         # checked at another version of the limits
-        n = len(flagged)
-        _tasks.record(db, 'startup:sanity_all_sports', 'Activities that look wrong',
-                      f"Checked against the limits for what can't be real: {n} activit{'y' if n == 1 else 'ies'} flagged, left out of the speed "
-                      "charts until you look at them in To check on the dashboard: " + '; '.join(f"{f[1] or f[0]} ({f[3]})" for f in flagged[:5])
-                      + ('…' if n > 5 else '') + '.')
-    if cleared:
-        _tasks.record(db, 'startup:stale_flags', 'Rides that no longer look wrong',
-                      f"{len(cleared)} ride{'s' if len(cleared) != 1 else ''} flagged before a repair put {'them' if len(cleared) != 1 else 'it'} right "
-                      f"{'are' if len(cleared) != 1 else 'is'} off the list: " + '; '.join(n or '(no name)' for n in cleared[:5]) + ('…' if len(cleared) > 5 else '') + '.')
-    db.commit()
-    from services.origin import backfill as _origin_backfill
-    _origin_backfill(db)
-    db.commit()
-
-    # ── Rides on an e-bike are e-bike rides (once for those already here), then Garmin activities saved with another sport than Garmin's type ──
-    from services.gear import ebike_rides as _ebike_rides
-    res = _ebike_rides(db)
-    if res['changed']:
-        from services.sports import label as _sport_label
-        ch = res['changed']
-        _tasks.record(db, 'startup:ebike_sport', 'Rides on an e-bike',
-                      f"{len(ch):,} ride{'s' if len(ch) != 1 else ''} on a bike of kind E-bike {'is' if len(ch) == 1 else 'are'} now "
-                      f"{'an e-bike ride' if len(ch) == 1 else 'e-bike rides'}, so {'it shows' if len(ch) == 1 else 'they show'} and count{'s' if len(ch) == 1 else ''} "
-                      f"as {'one' if len(ch) == 1 else 'such'} in the lists, the sport filter and the totals ({'its' if len(ch) == 1 else 'their'} segment times counted as e-bike ones already). "
-                      "Put on a bike that isn't an e-bike, a ride goes back to what it was: "
-                      + '; '.join(f"{c[1] or c[0]} on {str(c[3])[:10]} ({_sport_label(c[2])})" for c in ch[:5]) + ('…' if len(ch) > 5 else '') + '.')
-        db.commit()
-    from services.sport_fix import from_seen as _sport_from_seen
-    res = _sport_from_seen(db)                          # Garmin's evidence for the sport check, which it brings up to date first
-    from services.checks import merged_gear as _merged_gear
-    _merged_gear.fill(db)                               # ... and the gear of activities recorded twice
-    db.commit()
-    if res:
-        n = sum(res.values())
-        _tasks.record(db, 'startup:garmin_sports', 'Garmin activities with another sport',
-                      f"{n:,} Garmin activit{'y is' if n == 1 else 'ies are'} saved with another sport than the type Garmin lists for "
-                      f"{'it' if n == 1 else 'them'} (e-bike or mountain bike rides saved as plain rides, say, before Headwind knew those types). "
-                      "Nothing has changed: each is asked in To check, on the dashboard and on its page.")
+        from services import tasks
+        tasks.record(db, 'startup:heavy_last', 'Activities stored for faster pages',
+                     f"{rebuilt['Activity']:,} activit{'y' if rebuilt['Activity'] == 1 else 'ies'} rewritten with their GPS data at the end of the row, "
+                     "so lists and totals no longer read it")
         db.commit()
 
 
@@ -1412,6 +1002,7 @@ def _step_2(db):
     commit, so a start stopped halfway carries on from there. Then the column goes and, when the disk has room, the file is compacted."""
     log = logging.getLogger(__name__)
     import zlib
+    from services import wait_page
     db.execute('''CREATE TABLE IF NOT EXISTS ActivityStream (
         activityId TEXT PRIMARY KEY,
         format     INTEGER NOT NULL DEFAULT 1,
@@ -1438,6 +1029,7 @@ def _step_2(db):
         db.execute(f"UPDATE Activity SET streams=NULL WHERE rowid IN ({','.join('?' * len(rows))})", [r[0] for r in rows])
         db.commit()
         moved += len(rows)
+        wait_page.tell('Recordings', moved, total)
         if moved % (_HEAVY_BATCH * 20) < _HEAVY_BATCH:
             log.warning('Streams moved to their own table: %d of %d activities', moved, total)
     try:
@@ -1503,7 +1095,7 @@ def _step_5(db):
     out of their JSON into a streams column of their own, compressed (services/streams.apart): 460 MB of proposals from one Strava export
     imported again. In SQL, _HEAVY_BATCH rows to a commit, so a start stopped halfway carries on from there. Then the file is compacted."""
     log = logging.getLogger(__name__)
-    from services import streams
+    from services import streams, wait_page
     streams.register(db)
     moved = 0
     for table, col in (('ActivityDuplicate', 'rowJson'), ('ImportChange', 'act')):
@@ -1526,6 +1118,7 @@ def _step_5(db):
                                       AND json_type({col}, '$.streams') IS NOT NULL""", ids).rowcount
             db.commit()
             done += len(ids)
+            wait_page.tell('Recordings of copies', done, total)
             if done % (_HEAVY_BATCH * 20) < _HEAVY_BATCH:
                 log.warning('%s: streams compressed, %d of %d rows', table, done, total)
     if moved:
@@ -2311,12 +1904,15 @@ def _step_64(db):
 
 def _step_65(db):
     """SegmentEffort.pausedSecs, how long an effort stood still part way along (services/segments.paused_secs), worked out for the efforts there
-    are from their tracks. NULL where it isn't known. An older Headwind ignores it, and efforts it adds have none."""
-    from services import segments
+    are from their tracks (segments.fill_paused). NULL where it isn't known. An older Headwind ignores it, and efforts it adds have none."""
     if 'pausedSecs' not in {r[1] for r in db.execute('PRAGMA table_info(SegmentEffort)').fetchall()}:
         db.execute('ALTER TABLE SegmentEffort ADD COLUMN pausedSecs INTEGER')
-    segments.fill_paused(db)
-
+    # Until step 75 this step filled them in itself, which kept every page waiting. Now it leaves the work to the worker, with the flag that
+    # step 75 gives, already set, to the databases that had it done here.
+    if 'segmentPausedDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN segmentPausedDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM SegmentEffort LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET segmentPausedDone=1')
 
 
 def _step_66(db):
@@ -2398,10 +1994,20 @@ def _step_74(db):
         db.execute('UPDATE Settings SET fileFiguresDone=1')
 
 
+def _step_75(db):
+    """Settings.segmentPausedDone: the flag of the once-only repair that works out SegmentEffort.pausedSecs for the efforts from before it was
+    kept (services/segments.fill_paused). Set done on a database that had it in step 65, which did that work itself then. An older Headwind
+    ignores it."""
+    if 'segmentPausedDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN segmentPausedDone INTEGER DEFAULT 0')
+        db.execute('UPDATE Settings SET segmentPausedDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
     import shutil
+    from services import wait_page
     log = logging.getLogger(__name__)
     path = db.execute('PRAGMA database_list').fetchone()[2]
     if not path:
@@ -2415,6 +2021,7 @@ def _compact(db):
         return
     before = os.path.getsize(path)
     db.commit()
+    wait_page.tell('Unused space in the database')
     tmp = os.environ.get('SQLITE_TMPDIR')
     os.environ['SQLITE_TMPDIR'] = os.path.dirname(os.path.abspath(path))     # beside the database, not a container's /tmp or memory
     try:
@@ -2515,6 +2122,7 @@ STEPS = (
     (_step_72, False),
     (_step_73, False),
     (_step_74, False),
+    (_step_75, False),
 )
 LATEST = len(STEPS)
 
@@ -2531,6 +2139,7 @@ def _keep_copy(db, n):
     """<database>.pre-<version>, a copy of the whole database before step n, unless there is one already (a second try keeps the first) or the
     disk hasn't room for it, which is logged. Returns its path or None."""
     import shutil
+    from services import wait_page
     from version import __version__
     log = logging.getLogger(__name__)
     path = db.execute('PRAGMA database_list').fetchone()[2]
@@ -2549,7 +2158,7 @@ def _keep_copy(db, n):
     part = f'{path}.copying-{__version__}'              # not .pre-*, so an unfinished copy is never taken for one (services/vault.seal_copies)
     out = sqlite3.connect(part)
     try:
-        db.backup(out)
+        db.backup(out, pages=2000, sleep=0, progress=lambda _, left, pages: wait_page.tell('A copy of the database from before the update', pages - left, pages))
     finally:
         out.close()
     os.replace(part, copy)
@@ -2557,12 +2166,16 @@ def _keep_copy(db, n):
     return copy
 
 
-def migrate_db():
-    """Bring the database up to this version: the steps it hasn't had, then _every_start. Raises SchemaTooNew when a newer Headwind has opened it,
+def migrate_db(later=False):
+    """Bring the database up to this version: the steps it hasn't had, then _every_start, then the repairs of saved activities
+    (services/startup_repairs.py). later: leave those to the worker, so pages open first, as a server does (main, create_app). Raises SchemaTooNew when a newer Headwind has opened it,
     rather than guess at what that one changed. One process at a time (_one_at_a_time)."""
+    from services import startup_repairs
     db = get_db()
     with _one_at_a_time(db):
         _migrate(db)
+        if not later:
+            startup_repairs.run(db)
 
 
 def _one_at_a_time(db):
@@ -2599,6 +2212,7 @@ def _first_sentence(step):
 def _migrate(db):
     log = logging.getLogger(__name__)
     db.execute('PRAGMA journal_mode = WAL')     # kept in the database file, so once here (and on a restored backup) rather than per connection
+    from services import wait_page
     have = schema_version(db)
     if have > LATEST:
         from version import __version__
@@ -2610,6 +2224,7 @@ def _migrate(db):
     for n in range(have + 1, LATEST + 1):
         step, _ = STEPS[n - 1]
         log.info('Database: step %d of %d, %s', n, LATEST, _first_sentence(step))
+        wait_page.tell(f'Step {n} of {LATEST}')
         db.commit()
         db.execute('BEGIN IMMEDIATE')
         step(db)
@@ -2625,21 +2240,23 @@ def _mmss(secs):
     return f'{h}:{m:02d}:{sec:02d}' if h else f'{m}:{sec:02d}'
 
 
+def connect(path, factory=sqlite3.Connection):
+    """A connection to the database, as get_db keeps one for each request and job."""
+    from services import streams, vault
+    db = sqlite3.connect(path, detect_types=sqlite3.PARSE_DECLTYPES, timeout=60, factory=factory)
+    streams.register(db)                                # streams_json(), for services/streams.sql()
+    db.row_factory = vault.row_factory(path)            # sqlite3.Row, with the saved keys and passwords decrypted
+    # The database is in WAL mode (set once, in migrate_db). With WAL, NORMAL can't corrupt the database: a power cut can only lose the last
+    # commits, and it saves an fsync per commit (slow on an SD card). The sorts behind the badges and leaderboards use temporary tables, kept in memory; 8 MB of page cache per connection.
+    db.execute('PRAGMA synchronous = NORMAL')
+    db.execute('PRAGMA temp_store = MEMORY')
+    db.execute('PRAGMA cache_size = -8000')
+    return db
+
+
 def get_db():
     if 'db' not in g:
-        g.db = sqlite3.connect(
-            current_app.config['DATABASE'],
-            detect_types=sqlite3.PARSE_DECLTYPES,
-            timeout=60,
-        )
-        from services import streams, vault
-        streams.register(g.db)                                                 # streams_json(), for services/streams.sql()
-        g.db.row_factory = vault.row_factory(current_app.config['DATABASE'])   # sqlite3.Row, with the saved keys and passwords decrypted
-        # The database is in WAL mode (set once, in migrate_db). With WAL, NORMAL can't corrupt the database: a power cut can only lose the last
-        # commits, and it saves an fsync per commit (slow on an SD card). The sorts behind the badges and leaderboards use temporary tables, kept in memory; 8 MB of page cache per connection.
-        g.db.execute('PRAGMA synchronous = NORMAL')
-        g.db.execute('PRAGMA temp_store = MEMORY')
-        g.db.execute('PRAGMA cache_size = -8000')
+        g.db = connect(current_app.config['DATABASE'])
     return g.db
 
 
@@ -2657,22 +2274,24 @@ def query_db(query, args=(), one=False):
 
 def main(argv):
     """`python -m database migrate`: run the steps and the start-up work against the configured database (DATABASE_URL), and generate the
-    first-login password if one is needed, then exit. Docker runs it before Gunicorn starts (docker_entrypoint.py). Exits 1, saying why, when
+    first-login password if one is needed, then exit. Docker runs it before Gunicorn starts (docker_entrypoint.py), with Gunicorn's address after
+    `migrate`: a page with the progress answers there meanwhile (services/wait_page.py). Exits 1, saying why, when
     the database is newer than this version."""
     import sys
     from flask import Flask
     from config import Config
-    from services import logs
-    if argv != ['migrate']:
-        print('usage: python -m database migrate', file=sys.stderr)
+    from services import logs, startup_repairs, wait_page
+    if argv[:1] != ['migrate'] or len(argv) > 2:
+        print('usage: python -m database migrate [address:port]', file=sys.stderr)
         return 2
     app = Flask(__name__)
     app.config.from_object(Config)
     app.teardown_appcontext(close_db)
     logs.setup(app.config['DATABASE'])
     try:
-        with app.app_context():
-            migrate_db()
+        with wait_page.WaitPage(argv[1] if len(argv) > 1 else None), app.app_context():
+            migrate_db(later=True)
+            startup_repairs.queue(get_db())
     except SchemaTooNew as e:
         logging.getLogger(__name__).error('%s', e)
         return 1

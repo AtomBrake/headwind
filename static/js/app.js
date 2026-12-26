@@ -261,6 +261,36 @@ function fmtMonth(ym) {
   return _MONTHS[parseInt(p[1])-1] + ' ' + p[0];
 }
 
+// The corrections after an update (the 'updating' notice, services/startup_repairs.py): its words and bar follow the work, and at the end it
+// offers the page again, as the figures on it can be the old ones
+(function () {
+  var bar = document.querySelector('[data-update-progress]');
+  if (!bar) return;
+  var line = bar.closest('.notice'), text = line.querySelector('.notice-text');
+  function next() { setTimeout(poll, 2000); }
+  function poll() {
+    fetch(bar.dataset.updateProgress).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+      if (d.running) {
+        text.firstChild.textContent = d.text + ' ';
+        bar.setAttribute('aria-valuenow', d.pct);
+        bar.firstElementChild.style.width = d.pct + '%';
+        next();
+        return;
+      }
+      text.textContent = d.text;
+      bar.remove();
+      line.querySelectorAll('a.btn, form').forEach(function (el) { el.remove(); });
+      var again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'btn btn-secondary btn-sm';
+      again.textContent = 'Load again';
+      again.addEventListener('click', function () { location.reload(); });
+      line.append(again);
+    }).catch(next);                                     // Headwind starting again, say
+  }
+  next();
+})();
+
 // What runs in the background, from every page (/tasks/background): an import started on the Import page, a backup or other file being
 // made to download, with a link to it when it's ready, and a long job such as a segment scan while it runs. The Import page shows its own
 // import, so not here.

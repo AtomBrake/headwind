@@ -92,7 +92,22 @@ python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUn
 ## Rules for the code
 
 - **Schema changes are numbered steps.** Add a new function at the end of `database.STEPS`, and never edit an earlier one. A database never runs the same step again (`tests/test_migrations.py` checks this). The tables of a service stay in its `ensure_schema`, which runs at each start. Docker runs the steps before Gunicorn (`python -m database migrate`).
-- **No page opens until the steps and the start-up repairs are complete** (`database._every_start`). Thus a repair of saved activities must select only the activities that it needs with a query, and commit in batches. It must not read the streams of all activities. If a repair must read them all, and nothing at start-up needs it, start-up puts it in the queue as a job for the worker. Use `services/best_times_redo.py` as the pattern. It shows what to do when the job stops, or when an activity changes during the job.
+- **No page opens until the steps are complete.** Thus a step only changes tables and columns. It must not read or correct the saved activities one by one.
+- **Corrections of saved activities run in the worker, while the pages are open** (`services/startup_repairs.py`). Select the place for new work from this table:
+
+  | Work | Place |
+  |---|---|
+  | A new table, column or index | A step in `database.STEPS` |
+  | A correction that each saved activity needs one time | `startup_repairs.REPAIRS`, with a flag in `Settings` that a step adds |
+  | Work that nothing else waits for, for example a new calculation of best times | A job in the queue. Use `services/best_times_redo.py` as the pattern. It shows what to do when the job stops, or when an activity changes during the job. |
+
+  - Each page shows the progress. Imports, syncs and other changes to many activities start after the corrections.
+  - The sequence of `REPAIRS` is important. For example, false altitudes go before the climb.
+  - Select only the activities that need the correction. Go through them with `batches.of(ids)`, and call `db.commit()` after each batch. If the work is complete after each activity, `batches.each(db, ids)` does the commits. A page can save its data only at a commit, so do not make one long transaction. `batches.of` also moves the progress bar.
+  - A correction can stop after each batch, and starts again at the next start. Thus it must give the same result if it sees an activity again. Set its flag in the last commit.
+  - Pages show old figures until the correction gets to an activity. Thus a page must open with the old values, and with a new column that is still empty.
+  - This applies to each version that a database can come from, also version 0.7 and the original Headwind.
+- **Some steps move much data, and no page can open before them** (steps 2 and 5, and `heavy_last`). `services/wait_page.py` then shows a page with the progress, at the address of Gunicorn. If you must add such a step, commit in batches and call `wait_page.tell(what, done, total)`.
 - **Dates have the UK format** in all places ("15 May 2026", from `services/dates.py`). Never use `strftime('%-d')`, because Windows refuses it.
 - **The UI uses CSS custom properties**, and no fixed colours.
 - **Dependencies:** `requirements.txt` lists what the app needs, with minimum versions (`>=`). The Docker image installs the exact versions and hashes in `requirements.lock`, so each build gets the same packages. pip-tools makes the lock file in the base image (Linux). The result is the same for amd64 and arm64, and the hashes include the wheels of all platforms. After you change `requirements.txt`, or to get newer versions, make the lock file again:
@@ -138,10 +153,12 @@ docker buildx build --platform linux/amd64,linux/arm64 -t yourname/headwind:mybu
 ```
 app.py              application factory, auth guard, the timed background loops
 config.py           environment + settings loading
-database.py         schema: numbered steps (STEPS, PRAGMA user_version), then the start-up checks and repairs
+database.py         schema: numbered steps (STEPS, PRAGMA user_version), then the checks at each start
 routes/             one blueprint per area (activities, segments, nutrition, friends, settings, setup, api_v1 …)
 services/           Garmin, parsing, segments, best efforts, AI, MQTT, backup, credentials, limits …;
-                    worker.py + jobs.py: the background worker and its queue
+                    worker.py + jobs.py: the background worker and its queue;
+                    startup_repairs.py: the corrections of saved activities after an update;
+                    wait_page.py: the page while the tables change
 gunicorn.conf.py    starts the background worker beside Gunicorn; reads WEB_WORKERS and LOG_LEVEL
 docker_entrypoint.py  the Docker image's start: hands /data to the headwind user, drops root, migrates, then runs Gunicorn
 templates/ static/  UI; static/vendor holds Chart.js, Leaflet and the barcode and QR scanner (scripts/vendor.py)
@@ -164,4 +181,4 @@ docs/               Home Assistant builders, screenshots, notes
 | Imports | `StravaExport` + `StravaBike`/`StravaKit` (Strava imports), `ImportChange`/`ImportProblem` (the lists of To review, with compressed streams from an import) |
 | Other | `TaskLog`, `Settings`, `Rider` |
 
-Headwind does the schema steps (`database.STEPS`) before the server starts. If you restore an older backup, Headwind migrates it first.
+Headwind does the schema steps (`database.STEPS`) before the server starts, and the corrections of saved activities after that, in the worker. If you restore an older backup, Headwind migrates it first.

@@ -7,7 +7,7 @@ something can't be handed over (a read-only data folder, NFS that maps root to n
 an app that can't read its own files.
 
 Before Gunicorn, the database is brought up to this version (python -m database migrate, database.STEPS), so a long change on a big database
-isn't cut short by Gunicorn's worker timeout. If the database is from a newer Headwind, it stops there, saying so.
+isn't cut short by Gunicorn's worker timeout. It gets Gunicorn's address, for a page with the progress. If the database is from a newer Headwind, it stops there, saying so.
 
 Only the standard library: this runs before anything else, and imports nothing of the app's."""
 import ctypes
@@ -104,6 +104,17 @@ def drop_root(user, uid, gid, home):
     os.environ['HOME'] = home
 
 
+def bind_address(argv):
+    """[the address Gunicorn is told to listen on], or [] when the command has none: the page with the progress answers there while the
+    database is updated (services/wait_page.py)."""
+    for i, a in enumerate(argv):
+        if a in ('--bind', '-b') and i + 1 < len(argv):
+            return [argv[i + 1]]
+        if a.startswith('--bind='):
+            return [a[len('--bind='):]]
+    return []
+
+
 def main(argv):
     make_folders([AVATARS, TOKENS])
     copy_old_garmin_tokens(OLD_TOKENS, TOKENS)
@@ -118,7 +129,7 @@ def main(argv):
     if not argv:
         return 0
     if 'gunicorn' in ' '.join(argv):
-        status = subprocess.call([sys.executable, '-m', 'database', 'migrate'])
+        status = subprocess.call([sys.executable, '-m', 'database', 'migrate', *bind_address(argv)])
         if status != 0:
             return status
 

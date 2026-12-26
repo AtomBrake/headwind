@@ -28,7 +28,8 @@ def n_text(n):
     return f"{n:,} activit{'y' if n == 1 else 'ies'}"
 
 
-WAITS_FOR = {'import': 'the import', 'import_folder': 'the import folder', 'bin_restore': 'the restore', KIND: 'a change to many activities'}
+WAITS_FOR = {'import': 'the import', 'import_folder': 'the import folder', 'bin_restore': 'the restore', KIND: 'a change to many activities',
+             'update_repairs': 'the corrections after the update'}
 
 
 def waits_for(db, job_id=None):

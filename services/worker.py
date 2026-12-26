@@ -1,7 +1,8 @@
 """The worker: Headwind's background work in a process of its own, beside the web server, so it runs once however many processes serve pages,
 and its parsing and matching don't hold up a page behind Python's one lock per process.
 
-It runs the timed loops (app.start_loops: the Garmin and Home Assistant heartbeats, a live ride's idle check, the Garmin history, MQTT
+After an update it first runs the repairs of saved activities (services/startup_repairs.py), and until they're done only those and the quick jobs
+a page waits for. It runs the timed loops (app.start_loops: the Garmin and Home Assistant heartbeats, a live ride's idle check, the Garmin history, MQTT
 commands, the friends' automatic sync, the track summaries) and the jobs pages queue (services/jobs.py), each in a thread, up to MAX_AT_ONCE
 jobs at a time (and beyond that the quick ones a page waits for) and one of each kind.
 
@@ -21,7 +22,7 @@ BEAT = 30               # seconds between heartbeats (jobs.beat): Settings → S
 def serve(app, stop=None):
     """Run the loops, then jobs as they're queued, until stop (a threading.Event) is set; for ever without one."""
     from database import get_db
-    from services import best_times_redo, downloads, ebike_guess, jobs, tasks
+    from services import best_times_redo, downloads, ebike_guess, jobs, startup_repairs, tasks
     import app as app_module
     jobs.bind(app)
     with app.app_context():
@@ -29,6 +30,7 @@ def serve(app, stop=None):
         tasks.close_orphans(db)
         jobs.fail_orphans(db)
         db.commit()
+        startup_repairs.queue(db)                       # carries on from one the last worker was stopped in
         best_times_redo.queue(db)                       # again, when the last worker was stopped in the middle of it
         ebike_guess.queue(db)                           # likewise
         downloads.clear(db, app.config['DATABASE'])     # files made for download that no finished job offers
@@ -46,7 +48,11 @@ def serve(app, stop=None):
                     jobs.beat(get_db())
                 beat = time.monotonic()
             with app.app_context():                     # when full, only what a page is waiting for (jobs.QUICK)
-                job = jobs.claim(get_db(), skip_kinds=running, only=None if len(running) < MAX_AT_ONCE else jobs.QUICK)
+                db = get_db()
+                only = None if len(running) < MAX_AT_ONCE else jobs.QUICK
+                if startup_repairs.active(db):          # and until the repairs are done, only them and that
+                    only = {startup_repairs.JOB, *jobs.QUICK}
+                job = jobs.claim(db, skip_kinds=running, only=only)
             if job:
                 t = threading.Thread(target=jobs.run, args=(app, job), daemon=True, name=f"job-{job['kind']}")
                 t.start()

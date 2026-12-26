@@ -25,6 +25,8 @@ import json
 import logging
 import sqlite3
 
+from services import batches
+
 log = logging.getLogger(__name__)
 
 KIND = 'looks_wrong'
@@ -117,7 +119,7 @@ def fill(db):
     """Every start, cheap when there's nothing to do: an activity with no row yet is checked (note), and one checked at another VERSION is
     checked again (a version bump: new limits; database step 49 marks every row so where the once-only check of every sport,
     Settings.sanityAllSportsDone, hadn't run). Saving one checks it, but a recording put back in place of another (a duplicate swapped, a
-    start-up repair) or one saved by a path that doesn't comes without. Kept ones stay kept, as note keeps them. Does not commit. Returns
+    start-up repair) or one saved by a path that doesn't comes without. Kept ones stay kept, as note keeps them. Commits. Returns
     [(id, name, sport, reason)] for the athletes' own (not friends') that a version bump flagged and weren't flagged before, newest first,
     for Settings → Status and logs."""
     from services.friend_rides import FRIEND_RIDERS_SQL
@@ -130,9 +132,11 @@ def fill(db):
     if not rows:
         return []
     was = {r[0] for r in db.execute('SELECT id FROM Activity WHERE flagReason IS NOT NULL')}
-    for r in rows:
-        note(db, r['id'])
-        db.execute(f"UPDATE ActivityCheck SET version=? WHERE activityId=? AND kind='{KIND}'", [VERSION, r['id']])
+    for chunk in batches.of(rows):
+        for r in chunk:
+            note(db, r['id'])
+            db.execute(f"UPDATE ActivityCheck SET version=? WHERE activityId=? AND kind='{KIND}'", [VERSION, r['id']])
+        db.commit()
     bumped = {r['id'] for r in rows if r['had'] and not r['friend']}
     return [tuple(r) for r in db.execute('''SELECT id, name, sportType, flagReason FROM Activity WHERE flagReason IS NOT NULL
                                            AND COALESCE(flagDismissed, 0) = 0 ORDER BY startDateLocal DESC''') if r[0] in bumped and r[0] not in was]

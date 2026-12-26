@@ -808,6 +808,10 @@ a.metric-tile:hover, a.metric-tile-sub:hover { border-color: var(--accent); }
 .notice-text { flex: 1 1 20rem; min-width: 0; }
 .notice-text .hint { color: var(--text-soft); font-size: inherit; line-height: inherit; margin: 0; }
 .notice-text a { color: var(--accent); }
+.notice .progress-bar-wrap { flex: 0 1 10rem; min-width: 4rem; margin: 0; }
+@media (max-width: 700px) {                            /* no room beside the words: along the bottom of the bar */
+  .notices-bar:not(:has(details[open])) > .notice .progress-bar-wrap { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 0; }
+}
 .notice form { margin: 0; }
 .notice .btn { white-space: nowrap; }
 .notice-away { color: var(--text-muted); font-size: 0.8125rem; }
@@ -1632,3 +1636,8 @@ path.crop-off-case { stroke: var(--black); }
 .zone-row .bar > span { display: block; height: 100%; background: var(--c-blue); }
 .zone-row .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .page-section > details.gcard { margin: 0; }
+
+/* The page while the tables of the database change (services/wait_page.py) */
+.wait-page { max-width: 34rem; margin: 15vh auto 0; padding: 0 1rem; }
+.wait-page h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
+.wait-page p { margin: 0 0 1rem; }

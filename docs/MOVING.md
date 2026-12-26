@@ -15,7 +15,7 @@ Use this procedure if you run the original Headwind with Docker. Its image is `l
 docker compose pull && docker compose up -d
 ```
 
-At its first start, Headwind updates the database. This can take some minutes for a large database (see the health check under [After the first start](INSTALL.md#after-the-first-start)). Then **Settings → Status and logs** lists the data that it moved and corrected.
+At its first start, Headwind updates the database. All pages show the progress until they can open. This can take some minutes for a large database (see the health check under [After the first start](INSTALL.md#after-the-first-start)). Then **Settings → Status and logs** lists the data that it moved and corrected.
 
 **Tested:** we moved from version 0.5.3-beta of the original, and from 0.9.1-beta, its newest release. Its versions from 0.8 are a different, rewritten app. We did not test 0.8.0 and 0.9.0 separately, and we did not test a release newer than 0.9.1. Thus, keep the backup. If the move fails, [open an issue](https://github.com/AtomBrake/headwind/issues).
 

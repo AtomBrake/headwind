@@ -229,7 +229,7 @@ def prepare(staged_db):
     rejected before anything live is touched. Run after validate(), before apply()."""
     from flask import Flask
     from database import close_db, get_db, migrate_db
-    from services import best_times_redo, ebike_guess
+    from services import best_times_redo, ebike_guess, startup_repairs
     app = Flask(__name__)
     app.config['DATABASE'] = staged_db
     app.teardown_appcontext(close_db)
@@ -237,6 +237,7 @@ def prepare(staged_db):
         with app.app_context():
             migrate_db()
             db = get_db()
+            startup_repairs.settled(db)         # just done above: not again for one made in the middle of them
             for q in SMOKE_QUERIES:
                 db.execute(q).fetchone()
             downloads.forget_unfinished(db)     # one made before build() left its own unfinished job out

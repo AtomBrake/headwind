@@ -8,7 +8,7 @@ import logging
 import sqlite3
 
 from services.parser import _MAX_PLAUSIBLE, _windowed_max_speed, extremes_from_streams
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ def fix_spiky_max_speed(db):
                           [_MAX_PLAUSIBLE['speed']]).fetchall()
     except sqlite3.OperationalError:                    # a bare database with no ActivityCheck table yet
         rows = db.execute(f'SELECT id, maxSpeed, {_streams.sql("Ride")} FROM Ride WHERE maxSpeed > ?', [_MAX_PLAUSIBLE['speed']]).fetchall()
-    for r in rows:
+    for r in batches.each(db, rows):
         try:
             ex = extremes_from_streams(json.loads(r['streams'] or '{}'))
         except (ValueError, TypeError):
@@ -94,8 +94,7 @@ def fix_sensor_top_speed(db):
     kept = auto.kept_ids(db, 'top_speed')
     ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}")
            if r[0] not in kept]
-    for i in range(0, len(ids), 50):
-        chunk = ids[i:i + 50]
+    for chunk in batches.of(ids):
         for r in db.execute(f"SELECT id, name, sportType, maxSpeed, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             try:
                 cut, streams = made_up_in(r['streams'] or '{}', r['sportType'])
@@ -108,6 +107,7 @@ def fix_sensor_top_speed(db):
                 db.execute('UPDATE Activity SET maxSpeed=? WHERE id=?', [new, r['id']])
                 auto.note(db, r['id'], 'top_speed', {'maxSpeed': r['maxSpeed']}, {'maxSpeed': new})
                 fixed.append((r['id'], r['name'], r['maxSpeed'], new))
+        db.commit()
     db.execute('UPDATE Settings SET sensorTopSpeedDone=1 WHERE id=1')
     db.commit()
     return fixed
@@ -130,8 +130,7 @@ def fix_sensor_distance(db, faults=None):
     kept = auto.kept_ids(db, 'distance')
     ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}")
            if r[0] not in kept and (faults is None or r[0] in faults)]
-    for i in range(0, len(ids), 50):
-        chunk = ids[i:i + 50]
+    for chunk in batches.of(ids):
         for r in db.execute(f"SELECT id, name, sportType, distance, movingTime, {_streams.sql()} FROM Activity "
                             f"WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             try:
@@ -151,6 +150,7 @@ def fix_sensor_distance(db, faults=None):
             auto.note(db, r['id'], 'distance', {'distance': r['distance']}, {'distance': new}, stream_key='distance')
             sanity.flag(db, r['id'])
             fixed.append((r['id'], r['name'], r['distance'], new))
+        db.commit()
     db.execute('UPDATE Settings SET sensorDistanceDone=1 WHERE id=1')
     db.commit()
     if fixed:
@@ -207,8 +207,7 @@ def fix_average_top_speed(db):
             todo[r['id']] = (r['name'], r['sportType'], r['uplift'] == 1, rec.get('maxSpeed'), rec.get('averageSpeed'))
     fixed = []
     ids = list(todo)
-    for i in range(0, len(ids), 50):
-        chunk = ids[i:i + 50]
+    for chunk in batches.of(ids):
         for r in db.execute(f"SELECT id, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             name, sport, day, old, avg = todo[r['id']]
             try:
@@ -254,8 +253,7 @@ def fill_tops(db):
     missing = ' OR '.join(f'(COALESCE({top}, 0) = 0 AND {avg} > 0)' for top, avg in _TOPS)
     ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE ({missing}) AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})
                                           AND {_streams.has_sql()}""")]
-    for i in range(0, len(ids), 50):
-        chunk = ids[i:i + 50]
+    for chunk in batches.of(ids):
         for r in db.execute(f"""SELECT id, sportType, averageHeartrate, maxHeartrate, averageWatts, maxWatts, {_streams.sql()} FROM Activity
                                 WHERE id IN ({','.join('?' * len(chunk))})""", chunk).fetchall():
             try:

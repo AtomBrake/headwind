@@ -196,6 +196,20 @@ def _bulk_items(db):
     return items
 
 
+@bp.route('/tasks/update')
+def update_progress():
+    """How far the corrections after an update have got (services/startup_repairs.py), for the notice on every page that follows them: {running, text,
+    pct}, and once they're over, how that went."""
+    from services import notices, startup_repairs
+    db = get_db()
+    s = startup_repairs.status(db)
+    if s:
+        return jsonify(running=True, text=notices.updating_text(s), pct=s['pct'])
+    last = jobs.last(db, startup_repairs.JOB)
+    return jsonify(running=False, text='The corrections after the update stopped with an error. Settings → Status and logs shows the cause.'
+                   if last and last['state'] == 'failed' else 'The corrections after the update are complete. Load this page again to see the new figures.')
+
+
 @bp.route('/tasks/background')
 def background():
     """What the pill at the top of every page shows (templates/base.html): an import started on the Import page, and the files being made
@@ -213,7 +227,9 @@ def background():
                             else 'Importing…') if state == 'running'
                       else f"✓ Import done · {imp.get('imported') or 0} imported",
                       'pct': round((imp.get('done') or 0) / imp['total'] * 100) if state == 'running' and imp.get('total') else None})
-    for r in get_db().execute("SELECT label, done, total FROM TaskLog WHERE status='running' AND total IS NOT NULL ORDER BY id"):
+    from services import startup_repairs
+    for r in get_db().execute("SELECT label, done, total FROM TaskLog WHERE status='running' AND total IS NOT NULL AND task<>? ORDER BY id",
+                              [startup_repairs.JOB]):                  # which has a bar of its own on every page (services/notices.py)
         items.append({'id': 'task', 'state': 'running', 'url': url_for('tasks.index'),      # a long run's progress (services/tasks.progress)
                       'text': f"{r['label']} · {r['done'] or 0:,} / {r['total']:,}", 'pct': round(100 * (r['done'] or 0) / r['total']) if r['total'] else 0})
     items += _bulk_items(get_db())

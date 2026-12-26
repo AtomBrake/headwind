@@ -15,7 +15,7 @@ import json
 import logging
 
 from services.parser import LEAD_MIN_S, PAUSED_SLACK, STRAVA_WHOLE, lead_in_time, strava_counted_stops, track_moving_time, within_elapsed
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 _BATCH = 50
@@ -111,8 +111,7 @@ def repair(db):
     fixed = []
     kept = auto.kept_ids(db, 'moving_time')
     ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}") if r[0] not in kept]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT id, name, distance, movingTime, {_streams.sql()}, rawData FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             if stravas(r):
                 continue
@@ -146,8 +145,7 @@ def repair_paused(db):
     fixed = []
     kept = auto.kept_ids(db, 'moving_time')
     ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()} AND movingTime > 0") if r[0] not in kept]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT id, name, sportType, distance, movingTime, {_streams.sql()}, rawData FROM Activity WHERE id IN ({','.join('?' * len(chunk))})",
                             chunk).fetchall():
             if on_water(r['sportType']) or stravas(r):
@@ -183,8 +181,7 @@ def repair_over_elapsed(db):
     kept = auto.kept_ids(db, 'moving_time')
     ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE elapsedTime > 0 AND movingTime > elapsedTime AND COALESCE(uplift, 0) != 1
                                           AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})""") if r[0] not in kept]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT id, name, movingTime, elapsedTime, {_streams.sql()}, rawData FROM Activity WHERE id IN ({','.join('?' * len(chunk))})",
                             chunk).fetchall():
             if stravas(r):
@@ -227,8 +224,7 @@ def repair_lead_in(db):
                                           AND instr(COALESCE(a.rawData, ''), '"stravaMoving"') = 0
                                           AND COALESCE(a.riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})""")
            if r[0] not in kept and ((first := _streams.first_time(r[1])) is None or first >= LEAD_MIN_S)]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             rec = uplift.recorded(r)
             try:
@@ -274,8 +270,7 @@ def repair_stravas(db):
                                           AND (movingTime >= ? * elapsedTime OR uplift = 1)
                                           AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL}) AND {_streams.has_sql()}""", [STRAVA_WHOLE])
            if r[0] not in kept]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             rec = uplift.recorded(r)
             if not stravas({'rawData': r['rawData'], 'movingTime': rec['movingTime']}):

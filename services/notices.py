@@ -49,16 +49,38 @@ def source(key, level, sql=None, feature=None, pages=()):
     return add
 
 
-def notice(text, url, label, hint='', count=1, left=None, key=None, external=False, put_away=None):
+def notice(text, url, label, hint='', count=1, left=None, key=None, external=False, put_away=None, progress=None):
     """One notice. text: a short sentence, all that shows while the bar is closed; hint: the rest, for the open list. url, label: its one
     action (external: in a new tab). count: how many are waiting, 0 for none to show. left: with any being worked out again, which Not now
     goes by, so one that drops out for a moment doesn't bring the notice back. key: when the source gives several. put_away: {'url',
-    'label', 'fields'}, a form in place of Not now's."""
+    'label', 'fields'}, a form in place of Not now's. progress: 0-100, a bar beside the words, which the page keeps moving (static/js/app.js)."""
     return {'text': text, 'hint': hint, 'action': {'url': url, 'label': label, 'external': external}, 'count': count,
-            'left': count if left is None else left, 'key': key, 'put_away': put_away}
+            'left': count if left is None else left, 'key': key, 'put_away': put_away, 'progress': progress}
 
 
 # ---------- the sources ----------
+
+UPDATING = 'updating'                                  # first in the list whatever its level: what the other pages show may still change
+
+
+def _updating_sql():
+    from services import startup_repairs
+    return startup_repairs.ACTIVE_SQL
+
+
+def updating_text(s):
+    """The words of the notice below, which the page's script asks for again as it goes (routes/tasks.update_progress)."""
+    return f"Update in progress, {s['step']} of {s['steps']}: {s['what']}." if s['what'] else 'Update in progress.'
+
+
+@source(UPDATING, INFO, sql={'updating': _updating_sql}, pages=('tasks.index',))
+def _updating(facts):
+    """The repairs of saved activities that the worker makes after an update (services/startup_repairs.py), while pages are open."""
+    from services import demo, startup_repairs
+    s = startup_repairs.shown(json.loads(facts['updating'] or 'null'))
+    if s and not demo.enabled():
+        return notice(updating_text(s), url_for('tasks.index'), 'See details', progress=s['pct'],
+                      hint='Headwind corrects your saved activities. You can use it during this time, but some figures can change. Imports and syncs start when this is complete.')
 
 @source('garmin_sync', BROKEN, pages=('tasks.index',), sql={'garminSync': """
     SELECT json_object('fails', garminFailCount, 'signIn', garminSignInNeeded IS NOT NULL, 'garminEmail', COALESCE(garminEmail, '') <> '',
@@ -354,7 +376,7 @@ def current():
         except Exception:                               # a notice must never break a page
             log.warning('The notice %s was left out', s.key, exc_info=True)
     _settle(dismissed, out, asked)
-    return sorted((n for n in out if n['count']), key=lambda n: LEVELS.index(n['level']))
+    return sorted((n for n in out if n['count']), key=lambda n: (n['key'] != UPDATING, LEVELS.index(n['level'])))
 
 
 def bar():

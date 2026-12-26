@@ -96,6 +96,7 @@ one section for each upgrade.
    - Start it and sign in.
    - Open the dashboard, an activity, the heatmap, Settings, and its Status and logs page.
    - Run a sync. If the copy has nothing to sync from, run a job from Status and logs, such as **Check now** for named storms.
+   - If the bar at the top of the pages shows **Update in progress**, open some pages during the corrections, and wait until they are complete.
    - Read the log to see the steps that ran, because the first start migrates the copy.
 
    You can use more than one of the local instances at the same time.
