@@ -35,7 +35,7 @@ def make(folder, rider):
 
 
 class Net:
-    """The wire between them: lose counts the replies that get lost after the other side has acted; old are hosts with no exchange."""
+    """The wire between them: lose counts the replies to an exchange that get lost after the other side has acted; old are hosts with no exchange."""
     def __init__(self, apps):
         self.apps, self.lose, self.old, self.sent = apps, 0, set(), []
 
@@ -45,7 +45,7 @@ class Net:
         if host in self.old:
             return 404, {}
         r = self.apps[host].test_client().post('/' + path, json=payload, headers=headers)
-        if self.lose:
+        if self.lose and not (payload or {}).get('check'):
             self.lose -= 1
             raise TimeoutError('the reply was lost')
         return r.status_code, r.get_json(silent=True) or {}
@@ -114,7 +114,8 @@ def test_a_code_links_and_the_token_is_never_in_it(net):
     assert net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': invite}).status_code == 403     # no token itself
 
     looked = net.sam.test_client().post('/friends/probe', json={'code': made['code']}).get_json()
-    assert looked == {'riders': [{'id': 1, 'name': 'Alice', 'isDefault': 1}], 'url': 'https://alice.example', 'code': made['code']}
+    their_id, = rows(net.alice, 'SELECT headwindId FROM Settings')
+    assert looked == {'riders': [{'id': 1, 'name': 'Alice', 'isDefault': 1, 'headwind': their_id['headwindId']}], 'url': 'https://alice.example', 'code': made['code']}
     assert rows(net.alice, 'SELECT inviteUsedAt, pending FROM FeedToken') == [{'inviteUsedAt': None, 'pending': 1}]         # looking uses nothing up
 
     assert add(net.sam, made['code']) is None
@@ -214,7 +215,9 @@ def test_after_lost_replies_the_same_headwind_can_try_again_and_nobody_else(net)
     assert net.alice.test_client().get('/api/riders', headers={'X-Feed-Token': friends_of(net.sam)[0]['token']}).status_code == 200
     assert add(net.sam, code) is None and len(friends_of(net.sam)) == 1                                 # a second press adds no second friend
     age(net.alice, friend_codes.RETRY_S + 1, 'inviteUsedAt')
-    assert 'already used' in add(net.sam, code)                                                        # and not for ever
+    with net.sam.app_context():
+        claim = friend_codes.claim('https://alice.example', invite_in(code))
+    assert exchange(net.alice, invite_in(code), claim).status_code == 403                               # and not for ever
 
 
 def test_a_code_made_up_with_someone_elses_invite_cant_collect_the_claim(net):

@@ -16,7 +16,7 @@ from services.segments import scan_activity_against_segments, scan_all_activitie
 from services.limits import LimitExceeded, bounded_lines
 from services.demo import RateLimiter
 from services.peer_http import open_peer
-from services import elevation, feed_tokens, friend_codes, jobs, logs, nudge, privacy_zones, qr, sanity, sports, vault
+from services import elevation, feed_tokens, friend_codes, jobs, logs, nudge, privacy_zones, qr, same_friend, sanity, sports, vault
 from services.whose import owner_rider_id
 from services import streams as _streams
 
@@ -44,7 +44,8 @@ def _owner():
 
 @bp.route('/api/riders')
 def riders_list():
-    """Token-authenticated athlete list, for a friend's Headwind adding us: the owner alone, as [{id, name, isDefault}]. A list, as when an
+    """Token-authenticated athlete list, for a friend's Headwind adding us: the owner alone, as [{id, name, isDefault, headwind (this
+    Headwind's id, services/same_friend.py)}]. A list, as when an
     instance could hold several athletes, so a friend on an older version reads it as before. Empty for a code that doesn't share activities
     or is paused."""
     return jsonify(_riders_for(_feed_token()))
@@ -54,7 +55,7 @@ def _riders_for(scope):
     owner = _owner()
     if not scope['shareActivities'] or scope['paused'] or not owner:
         return []
-    return [{'id': owner['id'], 'name': owner['name'], 'isDefault': owner['isDefault']}]
+    return [{'id': owner['id'], 'name': owner['name'], 'isDefault': owner['isDefault'], 'headwind': same_friend.own_id(get_db())}]
 
 
 _code_limiter = RateLimiter(limit=20, window=60)        # exchanges tried from one address, in each web process
@@ -241,6 +242,7 @@ def feed():
     seg_manifest = manifest and request.args.get('segments') == 'manifest'
     seg_ids = {i for i in request.args['segids'].split(',')[:MAX_IDS] if i} if 'segids' in request.args else None
     known = set((request.args.get('families') or '').split(',')) | {'ride', 'foot'}     # the segment families the friend's Headwind has
+    headwind = same_friend.own_id(get_db())
 
     def generate():
         from database import get_db as _get_db
@@ -255,7 +257,8 @@ def feed():
         zones = privacy_zones.hider(db, rider['id'])     # cut out of all of it (services/privacy_zones.py)
         from services import friend_avatars
         # 'avatar' (1.0 on): the version of their picture, for the friend's Headwind to fetch from /api/avatar when it changes; null for none
-        meta = {'type': 'meta', 'name': rider['name'], 'avatar': friend_avatars.version(rider)}
+        # 'headwind': this Headwind's id, so a friend who has us twice is told (services/same_friend.py)
+        meta = {'type': 'meta', 'name': rider['name'], 'avatar': friend_avatars.version(rider), 'headwind': headwind}
         if manifest:                                     # the first request of a sync
             meta['links'] = feed_tokens.links(db, scope)
         yield json.dumps(meta) + '\n'
@@ -545,7 +548,7 @@ def index():
         t['code'] = friend_codes.state(t, now)
         if t['code'] == 'waiting':
             t['code_until'], t['code_secs'] = _clock(t['inviteExpiresAt']), int(t['inviteExpiresAt'] - now)
-    return render_template('friends.html', friends=friends, feed_tokens=tokens,
+    return render_template('friends.html', friends=friends, same_friends=same_friend.groups(get_db()), feed_tokens=tokens,
                            sync_interval=sync_interval, syncing=syncing, share_address=outside or request.host_url.rstrip('/'), outside_address=outside,
                            link_requests=connect.waiting(get_db()))
 
@@ -727,11 +730,21 @@ def probe():
         url, token, invite = shared
         if invite:                                       # one-time: used up by Add & Sync, not by looking
             riders, error = code_riders(url, invite)
+            error = error or _here_already(url, riders)
             return jsonify({'error': error} if error else {'riders': riders, 'url': url, 'code': data['code'].strip()})
     if not url:
         return jsonify({'error': 'URL required'}), 400
     riders, error = probe_riders(url, token)
+    error = error or _here_already(url, riders)
     return jsonify({'error': error} if error else {'riders': riders, 'url': url, 'token': token})
+
+
+def _here_already(url, riders, but=None):
+    """Why the athlete of a Headwind that has just answered can't be added, or None: they're a friend here already (services/same_friend.py). but: the
+    friend whose connection is being changed."""
+    name = next((r.get('name') for r in riders if isinstance(r, dict) and r.get('id') is not None), None) if isinstance(riders, list) else None
+    there = same_friend.already(get_db(), url, name, same_friend.sent_by(riders), but=but)
+    return same_friend.refusal(there) if there else None
 
 
 def probe_riders(url, token):
@@ -772,40 +785,76 @@ def add():
         if error:
             flash(f"Headwind did not add {name}. {error}", 'error')
     elif name and url:
-        add_friend(name, url, token, rider_name)
+        _, error = add_from_token(name, url, token, rider_name)
+        if error:
+            flash(f"Headwind did not add {name}. {error}", 'error')
     return redirect(url_for('friends.index'))
 
 
 def add_from_code(name, code, rider_name):
     """Add the friend a code connects to, exchanging a one-time one for their token: (Friend id, None), or (None, why not). The same code
-    again, from a second press or after a reply that was lost, finds the friend already added."""
+    again, from a second press or after a reply that was lost, finds the friend already added. Another code of someone who is a friend here
+    already is refused, and not used up, so Edit can take it."""
     shared = feed_tokens.read_code(code)
     if not shared:
         return None, NOT_A_CODE
     url, token, invite = shared
     if not invite:
-        return add_friend(name, url, token, rider_name), None
+        return add_from_token(name, url, token, rider_name)
+    db, token = get_db(), friend_codes.token_for(url, invite)
+
+    def added():
+        return next((f['id'] for f in db.execute('SELECT id, url, token FROM Friend').fetchall() if (f['url'], f['token']) == (url, token)), None)
+    there = added()
+    if there is not None:
+        return there, None
+    riders, error = code_riders(url, invite)
+    error = error or _here_already(url, riders)
+    if error:
+        there = added()                                  # the other of two presses at once may have used it by now
+        return (None, error) if there is None else (there, None)
     answer, error = friend_codes.ask(url, invite)
     if error:
         return None, error
-    db = get_db()
     db.execute('BEGIN IMMEDIATE')                        # two presses at once: the second sees the first's friend
-    there = next((f['id'] for f in db.execute('SELECT id, url, token, riderName FROM Friend').fetchall()
-                  if (f['url'], f['token'], f['riderName']) == (url, answer['token'], rider_name)), None)
+    there = added()
     if there is not None:
         db.rollback()
         return there, None
-    return add_friend(name, url, answer['token'], rider_name), None
+    return add_friend(name, url, answer['token'], rider_name, same_friend.sent_by(answer['riders'])), None
 
 
-def add_friend(name, url, token, rider_name):
-    """Store the friend and start their first sync. Returns the Friend id."""
+def add_from_token(name, url, token, rider_name):
+    """Add a friend by address and token, as add_from_code. One whose Headwind doesn't answer now is added all the same, unless the address is a
+    friend's already."""
+    riders, error = probe_riders(url, token)
+    if error:
+        riders = [{'id': 0, 'name': rider_name}]
+    error = _here_already(url, riders)
+    return (None, error) if error else (add_friend(name, url, token, rider_name, same_friend.sent_by(riders)), None)
+
+
+def add_friend(name, url, token, rider_name, headwind_id=None):
+    """Store the friend and start their first sync. headwind_id: their Headwind's id, when it said (services/same_friend.py). Returns the Friend id."""
     db = get_db()
-    cur = db.execute('INSERT INTO Friend (name, url, token, riderName) VALUES (?,?,?,?)',
-                     [name, url, vault.seal(token), rider_name])
+    cur = db.execute('INSERT INTO Friend (name, url, token, riderName, headwindId) VALUES (?,?,?,?,?)',
+                     [name, url, vault.seal(token), rider_name, headwind_id])
     db.commit()
     start_sync(cur.lastrowid, name)
     return cur.lastrowid
+
+
+def link_friend(name, url, token):
+    """add_friend for a link two Headwinds have just agreed on (services/connect.py). For someone at that address who is a friend here already, the
+    new token takes the place of the one we had, which may share less: they'd not have been asked to link if it did for the challenge."""
+    db = get_db()
+    there = same_friend.already(db, url, name)
+    if not there:
+        return add_friend(name, url, token, None)
+    db.execute('UPDATE Friend SET url=?, token=? WHERE id=?', [url, vault.seal(token), there['id']])
+    db.commit()
+    start_sync(there['id'], there['name'])
+    return there['id']
 
 
 def start_sync(friend_id, name):
@@ -942,6 +991,10 @@ def set_connection(fid):
     if error:
         flash(f"Nothing changed for {friend['name']}, because the new connection did not work. {error}", 'error')
         return back
+    error = _here_already(url, riders, but=fid)
+    if error:
+        flash(f"Nothing changed for {friend['name']}. {error}", 'error')
+        return back
     names = {r.get('name') for r in (riders if isinstance(riders, list) else []) if isinstance(r, dict) and r.get('id') is not None}
     if friend['riderName'] and names and friend['riderName'] not in names:
         flash(f"Nothing changed for {friend['name']}. The Headwind at {url} has no athlete with the name {friend['riderName']}.", 'error')
@@ -961,9 +1014,32 @@ def set_connection(fid):
     return back
 
 
+@bp.route('/friends/<int:fid>/combine', methods=['POST'])
+def combine(fid):
+    """One friend of the links that go to the same Headwind as this one (services/same_friend.combine), then a sync of the one kept."""
+    db = get_db()
+    ids = next(([f['id'] for f in g] for g in same_friend.groups(db) if fid in [f['id'] for f in g]), [])
+    if syncing_now(db) & set(ids):
+        flash('A sync of this friend is in progress. Wait until it is complete, then try again.', 'warning')
+        return redirect(url_for('friends.index'))
+    kept = same_friend.combine(db, fid)
+    if kept:
+        start_sync(kept['id'], kept['name'])
+        flash(f"{kept['name']} is now one friend, at {kept['url']}.", 'success')
+    return redirect(url_for('friends.index'))
+
+
 @bp.route('/friends/<int:fid>/delete', methods=['POST'])
 def delete(fid):
     db = get_db()
+    remove_friend(db, fid, keep_segments=request.form.get('keepSegments') == '1')
+    same_friend.mark(db)                                 # one who was here twice may be here once now
+    db.commit()
+    return redirect(url_for('friends.index'))
+
+
+def remove_friend(db, fid, keep_segments=False):
+    """A friend, their activities, and the segments only they send (keep_segments: those become ours). Commits."""
     friend = query_db('SELECT riderId FROM Friend WHERE id=?', [fid], one=True)
     seg_ids = set()
     if friend and friend['riderId']:
@@ -981,7 +1057,7 @@ def delete(fid):
         db.execute('DELETE FROM Rider WHERE id=?', [friend['riderId']])
     # Their segments: the ones only they send go, with every effort on them, unless kept (they're ours then); one someone else sends stays
     from services import segment_sources
-    segment_sources.forget_friend(db, fid, keep=request.form.get('keepSegments') == '1')
+    segment_sources.forget_friend(db, fid, keep=keep_segments)
     from services import challenges
     feed_tokens.forget_friend(db, fid)
     challenges.forget_friend(db, fid)                  # after their segments: a race on one of them finds or adds it again
@@ -991,8 +1067,6 @@ def delete(fid):
     for (sid,) in db.execute(f"SELECT id FROM Segment WHERE id IN ({','.join('?' * len(seg_ids))})", list(seg_ids)).fetchall():
         _refresh_prs(db, sid)          # the ones still here: the friend's own segments went with them
     db.commit()
-
-    return redirect(url_for('friends.index'))
 
 
 @bp.route('/friends/<int:fid>/keep-segments', methods=['POST'])
@@ -1135,6 +1209,7 @@ def _read_feed(db, pull, resp):
                 if 'avatar' in obj:
                     pull.avatar = obj['avatar']
                 feed_tokens.tie(db, pull.friend, obj.get('links'))
+                db.execute('UPDATE Friend SET headwindId=? WHERE id=?', [same_friend.clean(obj.get('headwind')), friend_id])
                 if not pull.rider_id:
                     db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [pull.name])
                     pull.rider_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
@@ -1447,6 +1522,7 @@ def _do_ride_sync(friend_id):
     # from the first sync of all, which brings the friend's whole history (or as much as the token shares).
     if pull.new and friend['lastSynced']:
         db.execute('UPDATE Friend SET newFrom=COALESCE(newFrom, ?) WHERE id=?', [began, friend_id])
+    same_friend.mark(db)
     db.commit()
     log.info('Friends sync: %s — received %d activities (%d new, %d changed), %d segments for "%s"',
              'done' if not err else 'stopped early', len(pull.rides), pull.new, pull.changed, pull.segments, pull.name)

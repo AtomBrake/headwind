@@ -56,11 +56,15 @@
   - A swim from the Watch is now saved as a pool swim or an open-water swim, and not only as a swim. Swims that you already have do not change.
   - The Action button of the Apple Watch Ultra can start each of these sports.
   - Update Headwind before the app. With an older Headwind, the Watch shows the 12 sports from before.
+- **You cannot add the same friend two times.** Headwind now knows when a code or an address goes to the Headwind of a friend that you already have, also if the address is different. It tells you, and does not use up the code. To change the address or use a new code, select **Edit** adjacent to that friend on the Friends page. This also applies when you add a friend from the iPhone and Android apps.
+  - To make this possible, each Headwind has a random ID, which it sends only to its friends. If the Headwind of your friend is older, Headwind can compare only the address when you add them. After the sync, it compares their activities.
+  - Database step 78 adds `Settings.headwindId`, `Friend.headwindId` and `Friend.sameAs`.
 - **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
+- **A friend that you added two times no longer counts two times in a challenge.** Such a friend took two places, thus the points and places of the others were wrong. After the next sync, a notice tells you about it. **Combine** on the Friends page then makes one friend, and keeps their challenges and segments. Nothing changes until you select it. This applies to challenges for all sports.
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
   - **Distance:** noise in the altitude made the distance too long, by approximately 1% on a hilly ride. Headwind now measures along the ground, as the chart of the activity and the apps do.
   - **Moving time:** the apps did not count movement slower than 1 m/s (3.6 km/h), but the server did. All of them now count movement at 0.3 m/s (approximately 1 km/h) or faster. Thus the apps show more moving time than before on slow parts.

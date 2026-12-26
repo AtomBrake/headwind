@@ -2018,6 +2018,15 @@ def _step_77(db):
         db.execute('ALTER TABLE PlannedRoute ADD COLUMN plan TEXT')
 
 
+def _step_78(db):
+    """The same friend only once (services/same_friend.py): Settings.headwindId, this Headwind's id for its friends, made when it's first needed;
+    Friend.headwindId, the one a friend's Headwind sent; and Friend.sameAs, the friend this one is a second link to. An older Headwind ignores
+    them."""
+    for table, col, kind in (('Settings', 'headwindId', 'TEXT'), ('Friend', 'headwindId', 'TEXT'), ('Friend', 'sameAs', 'INTEGER')):
+        if col not in {r[1] for r in db.execute(f'PRAGMA table_info({table})').fetchall()}:
+            db.execute(f'ALTER TABLE {table} ADD COLUMN {col} {kind}')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2140,6 +2149,7 @@ STEPS = (
     (_step_75, False),
     (_step_76, False),
     (_step_77, False),
+    (_step_78, False),
 )
 LATEST = len(STEPS)
 
