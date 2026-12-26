@@ -120,6 +120,9 @@
   - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
   - The key shows the name of the sport, such as **Alpine ski**, and not its code. This also applies to the totals on the dashboard and in the apps, and to Home Assistant.
   - **iPhone:** a week without activities keeps its place in the 12-week chart. In a chart without activities, the last date no longer touches the edge.
+- **The Same route card on the activity of a friend shows the name of the friend.** Before, it said "Your last 5 here" above the times of the friend. This applies to all sports, on the web and in the iPhone and Android apps.
+  - With only one earlier time, the card now says "Your last time here", and not "Your last 1 here".
+  - If the activity is the quickest on its route, the card now shows the **Next quickest** time. Before, it called a slower time the quickest.
 
 ## [1.0.0-beta.4] - 2026-12-25
 
