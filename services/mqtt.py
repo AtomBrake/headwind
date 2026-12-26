@@ -1166,7 +1166,7 @@ def _challenge_sensors(c, base):
     if me is None:
         return []
     mine = rows[me][1]
-    lead = rows[0] if c['leaders'] else None                    # one of them, when the first place is shared
+    lead = rows[0] if c['leaders'] else None                    # one of them, when the first place is shared. First to a target, with maybe less now
     common = {'challenge': c['name'], 'title': c['title'], 'start': c['start'], 'end': c['end'], 'days_left': c['days_left'],
               'url': f"{base}/challenges" + (f"/{c['id']}" if race or c.get('trail') else '')}
     uid = f"challenge_{c['id']}"
@@ -1178,7 +1178,7 @@ def _challenge_sensors(c, base):
         {'uid': f'{uid}_leader', 'name': f"{c['name']} Leader", 'icon': 'mdi:crown', 'unit': None, 'number': False,
          'state': ', '.join(c['leaders']) or NO_VALUE,
          'attrs': {**common, 'value': val(lead[1]) if lead else None, 'text': lead[3] if lead else None, 'me': bool(lead and rows[me][4] == 1), 'tied': len(c['leaders']) > 1,
-                   'gap': val(lead[1] - mine) if lead else None}},
+                   'gap': val(max(0, lead[1] - mine)) if lead else None}},
     ]
 
 

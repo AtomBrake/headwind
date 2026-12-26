@@ -997,13 +997,21 @@ Indoor activities and typed activities do not count.
 A challenge is a race between set dates. It has its own page, and goes to the friends that you invite. These are the types:
 
 - The most distance, climbing, time or activities.
-- The first to a target.
+- The first to a target of distance, climbing, time or activities.
 - The fastest on the segments that you select (a segment race, with a page of boards).
 - The full length of a long trail, which you do in parts (a trail challenge). It has the trail on a map, the progress of each person and your gaps.
 
 Each Headwind calculates the standings from the activities that it can see. The dashboard shows your place in the current challenges.
 
 Athletes with equal results share a place, and the card shows **Tied**. In a trail challenge, this includes athletes who finish on the same day. A [segment race](#segment-race) has more rules for equal points.
+
+In a challenge with a target, the first athlete to reach the target wins:
+
+- The card shows the day on which each athlete reached the target. A larger total after that day does not change their places.
+- Athletes who reach the target on the same day share the place.
+- The athletes who did not reach the target come after them, in the order of their totals.
+- The challenge continues until its last day, thus the other athletes can also reach the target.
+- If a friend adds an older activity later, the day can change, and also the places.
 
 - The person who started a challenge can change it. Friends get the change in some seconds, or with their next timed sync.
 - **Also in it** shows the persons in a friend's challenge who are not linked with you. **Ask to link** sends one of them a request through the friend who started it. They answer on their Challenges page or Friends page.
