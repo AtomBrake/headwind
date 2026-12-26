@@ -136,7 +136,10 @@ def _without_friends(db, tables):
         db.execute('DELETE FROM SharedFood WHERE friendId IS NOT NULL')
     if 'Challenge' in tables:
         db.execute("UPDATE Challenge SET creatorName=COALESCE('Friend ' || viaFriendId, 'Someone') WHERE creatorName IS NOT NULL")
-    db.execute("UPDATE Friend SET name='Friend ' || id, url='', token=NULL" + (", riderName='Friend ' || id" if 'riderName' in _cols(db, 'Friend') else ''))
+    db.execute("UPDATE Friend SET name='Friend ' || id, url='', token=NULL" + (", riderName='Friend ' || id" if 'riderName' in _cols(db, 'Friend') else '')
+               + (', headwindId=NULL' if 'headwindId' in _cols(db, 'Friend') else ''))
+    if 'headwindId' in _cols(db, 'Settings'):       # who their friends know this Headwind as
+        db.execute('UPDATE Settings SET headwindId=NULL')
     db.execute('DROP TABLE _theirs')
     db.execute('DROP TABLE _gone')
 

@@ -1889,14 +1889,15 @@ def friend_token_renew(tid):
 @bp.route('/friends/probe', methods=['POST'])
 def friend_probe():
     """What a friend's share code (or its headwind://friend link) connects to: JSON {code} -> {url, riders: [{name, isDefault}]}. A
-    one-time code isn't used up by it."""
-    from routes.friends import code_riders, probe_riders
+    one-time code isn't used up by it. An error for someone who is a friend here already."""
+    from routes.friends import _here_already, code_riders, probe_riders
     from services import feed_tokens
     shared = feed_tokens.read_code((request.get_json(silent=True) or {}).get('code'))
     if not shared:
         return jsonify({'error': 'That is not a friend code from Headwind. A friend code starts with hwfc_.'}), 400
     url, token, invite = shared
     riders, error = code_riders(url, invite) if invite else probe_riders(url, token)
+    error = error or _here_already(url, riders)
     if error:
         return jsonify({'error': error}), 502
     return jsonify({'url': url, 'riders': [{'name': r.get('name'), 'isDefault': bool(r.get('isDefault'))} for r in riders]})

@@ -51,7 +51,7 @@ def _nothing(got):
 
 def test_a_new_code_shares_the_owner_and_nobody_else(app):
     t = _make(app)['token']
-    assert _get(app, '/api/riders', t).get_json() == [{'id': 1, 'name': 'Rob', 'isDefault': 1}]
+    assert [(r['id'], r['name'], r['isDefault']) for r in _get(app, '/api/riders', t).get_json()] == [(1, 'Rob', 1)]
     got = _feed(app, t, '?manifest=1')
     assert got['meta'][0]['name'] == 'Rob'
     assert sorted(r[0] for r in got['manifest'][0]['rides']) == ['r_oct1', 'r_oct9', 'r_sep']
@@ -182,7 +182,7 @@ def test_a_code_that_shared_the_owner_carries_on_as_it_was(app):
     t = _before_step_28(app, {'Both': [OWNER, LEFT], 'Owner': [OWNER]})
     assert _paused(app) == {'Both': 0, 'Owner': 0}
     for token in t.values():
-        assert _get(app, '/api/riders', token).get_json() == [{'id': 1, 'name': 'Rob', 'isDefault': 1}]
+        assert [(r['id'], r['name'], r['isDefault']) for r in _get(app, '/api/riders', token).get_json()] == [(1, 'Rob', 1)]
         got = _feed(app, token, '?manifest=1')
         assert got['meta'][0]['name'] == 'Rob' and len(got['manifest'][0]['rides']) == 3 and got['segment']
         assert _nothing(_feed(app, token, '?rider=Kim&manifest=1'))        # the leftover it also shared: no longer

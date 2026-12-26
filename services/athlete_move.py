@@ -61,7 +61,7 @@ CLEARED = {
         'heightCm', 'sex', 'birthYear', 'birthDate', 'birthDateGuessed', 'activityFactor', 'lossLbPerWeek', 'goalWeightKg', 'dietStartDate',
         'calorieAdjustPct', 'goalAuto', 'goalAutoLast', 'rideKcalWeek', 'rideGoalWeek', 'stepGoal', 'stepsSource', r'nutrition\w*Goal\w*',
         'nutritionBmrKcal', 'calGoalTrim', 'calGoalTrimFrom', r'weightTarget\w+', 'holidayStart', 'holidayEnd', 'coachingGoals', 'coachProgressFrom')),
-    'address': ("this Headwind's outside address: the new one has its own", ('externalUrl', 'webhookSubId')),
+    'address': ("this Headwind's outside address and its id for friends: the new one has its own", ('externalUrl', 'headwindId', 'webhookSubId')),
     'Home Assistant and MQTT': ('two Headwinds would publish the same entities to the same broker', (r'mqtt\w+', r'ha[A-Z]\w*')),
     'Garmin': ("this Headwind's Garmin account, its sign-in and how far its sync has got", (r'garmin\w+',)),
     'terrain lookup': ("the opt-in belongs to this Headwind; ask again before the new one looks up terrain",
