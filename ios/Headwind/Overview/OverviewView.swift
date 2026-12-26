@@ -135,8 +135,21 @@ private struct SportsChart: View {
         var id: String { "\(week)|\(label)" }
     }
 
+    /// The groups with a bar in the chart: the key lists these and no others.
+    private var shown: [Overview.SportGroup] {
+        (chosen.map { [$0] } ?? groups).filter { group in
+            weeks.contains { week in week.by[group.key].map { value($0, key: group.key) > 0 } ?? false }
+        }
+    }
+
+    /// Colours go in turn to the groups with something in these weeks, so they do not repeat because of a sport from years ago.
+    private func colour(_ group: Overview.SportGroup) -> Color {
+        let recent = groups.filter { g in weeks.contains { week in week.by[g.key].map { $0.movingS > 0 || $0.distanceM > 0 } ?? false } }
+        return Self.palette[(recent.firstIndex { $0.key == group.key } ?? 0) % Self.palette.count]
+    }
+
     private var bars: [Bar] {
-        let keys = chosen.map { [$0.key] } ?? groups.map(\.key)
+        let keys = shown.map(\.key)
         return weeks.flatMap { week in
             keys.compactMap { key in
                 guard let w = week.by[key] else { return nil }
@@ -168,8 +181,9 @@ private struct SportsChart: View {
                     .opacity(bar.current ? 1 : 0.6)
                     .cornerRadius(3)
             }
-            .chartForegroundStyleScale(domain: groups.map(\.label), range: groups.indices.map { Self.palette[$0 % Self.palette.count] })
-            .chartLegend(chosen == nil && groups.count > 1 ? .visible : .hidden)
+            .chartForegroundStyleScale(domain: shown.map(\.label), range: shown.map(colour))
+            .chartLegend(chosen == nil && groups.count > 1 && !shown.isEmpty ? .visible : .hidden)
+            .chartXScale(domain: weeks.map(\.label))       // a week without activities keeps its place
             .chartXAxis {
                 // Every third week, counted back from this one: twelve "27 Jul"s don't fit across a phone.
                 AxisMarks { value in
