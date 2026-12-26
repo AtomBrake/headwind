@@ -170,7 +170,8 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 # sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
-    'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone')
+    'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone', 'topsFilledDone', 'leadInDone',
+    'dupTracksDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1273,6 +1274,11 @@ def _every_start(db):
                       f"{n:,} activit{'y' if n == 1 else 'ies'} had a moving time longer than the elapsed time, because of the timer of the device. "
                       f"The moving time of {'this activity' if n == 1 else 'these activities'} is now the elapsed time. The average speed did not change.")
         db.commit()
+    res = _moving_time.repair_lead_in(db)
+    if res.get('fixed'):
+        n = len(res['fixed'])
+        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had an average speed that was too high, because the GPS track starts late. The "
+                        "moving time now includes the time before the track.")
     from services.gpx_totals import repair as _gpx_totals
     res = _gpx_totals(db)
     if res.get('fixed'):
@@ -1294,6 +1300,24 @@ def _every_start(db):
         n, none = len(res), sum(not f[2] for f in res)
         auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} from an old import had no top speed, or the average speed as the top speed"
                         f"{f' ({none:,} had none)' if none else ''}, and now {'has' if n == 1 else 'have'} the one the recording shows.")
+    from services.duplicates import recheck_tracks as _recheck_tracks
+    res = _recheck_tracks(db)                           # after the figures above, which decide the copy to keep
+    if res['merged']:
+        n = len(res['merged'])
+        names = {r[0]: r[1] for r in db.execute(f"SELECT id, name FROM Activity WHERE id IN ({','.join('?' * n)})", [k for k, _ in res['merged']])}
+        _tasks.record(db, 'startup:dup_tracks', 'Activities counted twice',
+                      f"{n} activit{'y was' if n == 1 else 'ies were'} saved two times, from two recordings of the same session. Headwind now keeps the "
+                      f"better recording and puts the other one aside. You can get it back on the page of the activity: "
+                      + '; '.join(names.get(k) or k for k, _ in res['merged'][:5]) + ('…' if n > 5 else '.'))
+        db.commit()
+    from services.max_stats import fill_tops as _fill_tops
+    res = _fill_tops(db)
+    if res and any(res.values()):
+        n, w = res['maxHeartrate'], res['maxWatts']
+        _tasks.record(db, 'startup:tops_filled', 'Top heart rate and top power',
+                      f"Headwind added the top heart rate to {n:,} activit{'y' if n == 1 else 'ies'}, and the top power to {w:,}. "
+                      "They had only the average. The top figures come from the recordings.")
+        db.commit()
     _auto.notice(db, auto_since, auto_why)              # the last of the fixes made without asking: one notice for them, linked to check=auto
     db.commit()
     from services import best_times_redo as _best_times_redo
@@ -2314,6 +2338,42 @@ def _step_69(db):
         db.execute('UPDATE Settings SET movingTimeOverDone=1')
 
 
+def _step_70(db):
+    """Friends' activities are asked for again, all of them, at the next sync. Until now a copy from before 0.7.6 was taken for current when the
+    manifest first listed it, though syncs then never brought an edit to an older ride: a corrected start time, name or distance stayed as it
+    was here, with the friend's updatedAt beside it. Nothing kept says which, so srcUpdatedAt goes back to '' (routes/friends._do_ride_sync).
+    An older Headwind reads '' the same way."""
+    db.execute("""UPDATE Activity SET srcUpdatedAt='' WHERE COALESCE(srcUpdatedAt, 'none') <> ''
+                  AND riderId IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)""")
+
+
+def _step_71(db):
+    """Settings.topsFilledDone: the flag of the once-only repair of activities with an average heart rate or power and no top one
+    (services/max_stats.fill_tops). Set done where there are no activities to repair. An older Headwind ignores it."""
+    if 'topsFilledDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN topsFilledDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET topsFilledDone=1')
+
+
+def _step_72(db):
+    """Settings.leadInDone: the flag of the once-only repair of moving times that left out the time before a track that starts late
+    (services/moving_time.repair_lead_in). Set done where there are no activities to repair. An older Headwind ignores it."""
+    if 'leadInDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN leadInDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET leadInDone=1')
+
+
+def _step_73(db):
+    """Settings.dupTracksDone: the flag of the once-only check for sessions counted twice, by their tracks (services/duplicates.recheck_tracks).
+    Set done where there are no activities to check. An older Headwind ignores it."""
+    if 'dupTracksDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN dupTracksDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET dupTracksDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2426,6 +2486,10 @@ STEPS = (
     (_step_67, False),
     (_step_68, False),
     (_step_69, False),
+    (_step_70, False),
+    (_step_71, False),
+    (_step_72, False),
+    (_step_73, False),
 )
 LATEST = len(STEPS)
 

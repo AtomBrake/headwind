@@ -14,7 +14,7 @@ Strava's."""
 import json
 import logging
 
-from services.parser import PAUSED_SLACK, STRAVA_WHOLE, strava_counted_stops, track_moving_time, within_elapsed
+from services.parser import LEAD_MIN_S, PAUSED_SLACK, STRAVA_WHOLE, lead_in_time, strava_counted_stops, track_moving_time, within_elapsed
 from services import streams as _streams
 
 log = logging.getLogger(__name__)
@@ -202,6 +202,56 @@ def repair_over_elapsed(db):
     db.commit()
     if fixed:
         log.warning('Moving times longer than the elapsed time put right: %d activities', len(fixed))
+    return {'ran': True, 'fixed': fixed}
+
+
+def repair_lead_in(db):
+    """Run once (Settings.leadInDone): every activity whose moving time is the one from its track, where the track starts late
+    (parser.lead_in_time), gets the time before the track too, as an import now gives it, with what follows from it (put). Its distance was the
+    whole activity's all along, so its average speed was too high. In its history when it's far off (services/checks/moving_time.logged). An
+    uplift day is judged and put right as recorded. Not one that is Strava's or kept as recorded, nor a friend's: their own Headwind makes this
+    repair and sends them again. Commits. Returns {'ran', 'fixed': [(id, name, old secs, new secs)]}, as recorded."""
+    from services import checks, sanity, uplift
+    from services.checks import auto
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    s = db.execute('SELECT leadInDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['leadInDone']:
+        return {'ran': False}
+    fixed = []
+    kept = auto.kept_ids(db, 'moving_time')
+    # Only from a device's own file, read here: never one from the apps (their clock starts with the track) or typed in, nor Strava's figures
+    # Most tracks start at once, which the first of their stored bytes tells (streams.first_time): only the others are read
+    ids = [r[0] for r in db.execute(rf"""SELECT a.id, s.data FROM Activity a JOIN ActivityStream s ON s.activityId = a.id
+                                          WHERE (a.id LIKE 'imp\_%' ESCAPE '\' OR a.id LIKE 'garmin\_%' ESCAPE '\' OR a.id NOT GLOB '*[^0-9]*')
+                                          AND a.distance > 0 AND (a.movingTime < a.elapsedTime OR a.uplift = 1)
+                                          AND instr(COALESCE(a.rawData, ''), '"stravaMoving"') = 0
+                                          AND COALESCE(a.riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})""")
+           if r[0] not in kept and ((first := _streams.first_time(r[1])) is None or first >= LEAD_MIN_S)]
+    for i in range(0, len(ids), _BATCH):
+        chunk = ids[i:i + _BATCH]
+        for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
+            rec = uplift.recorded(r)
+            try:
+                streams = json.loads(r['streams'] or '{}')
+                lead = lead_in_time(streams)
+                on_track = int(track_moving_time(streams)) if lead else 0
+            except (TypeError, ValueError, AttributeError, IndexError):
+                continue
+            if not on_track or abs((rec['movingTime'] or 0) - on_track) > 1:      # the device's own time, which counts it already
+                continue
+            secs = within_elapsed(on_track + lead, r['elapsedTime'], on_track)
+            if secs <= on_track:
+                continue
+            columns = put(db, r['id'], secs)
+            _note(db, {'id': r['id'], 'movingTime': rec['movingTime']}, secs)
+            checks.changed(db, r['id'], {'figures'}, columns=columns)
+            sanity.flag(db, r['id'])
+            fixed.append((r['id'], r['name'], rec['movingTime'], secs))
+        db.commit()
+    db.execute('UPDATE Settings SET leadInDone=1 WHERE id=1')
+    db.commit()
+    if fixed:
+        log.warning('Moving times that left out the time before the track: %d activities', len(fixed))
     return {'ran': True, 'fixed': fixed}
 
 
