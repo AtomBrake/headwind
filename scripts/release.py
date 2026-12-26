@@ -17,13 +17,17 @@ commits "Release <version>", pushes main and the tag, then merges main into dev,
 beta that has been out less than a week unless --early (the rule in docs/RELEASING.md).
 
 --dry-run does every check and shows what it would change, and pushes nothing.
+
+Both say if the routes of Zwift in the release are older than the newest zwift-data (scripts/zwift_routes.py). This never stops a release.
 """
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
 from datetime import date, datetime, timezone
+from urllib.request import urlopen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -31,6 +35,7 @@ from services import versions  # noqa: E402
 
 REPO = 'AtomBrake/headwind'
 SOAK_DAYS = 7
+ZWIFT_ROUTES = 'services/zwift_data/routes.json'
 UNRELEASED = re.compile(r'^## \[Unreleased\][^\n]*\n', re.M)
 VERSION_LINE = re.compile(r'^__version__ = "[^"]*"$', re.M)
 
@@ -162,6 +167,22 @@ def tests_passed(sha):
     raise Refused(f'tests.yml has not passed on {sha[:7]} ({", ".join(x for x in runs if x) or "no run yet"}): wait for it, or fix it')
 
 
+def zwift_routes_note(routes_json):
+    """A line that says if the routes of Zwift in a release (the text of its routes.json, '' for a release with none) are the newest."""
+    if not routes_json:
+        return 'Zwift routes: this release has none.'
+    ours = json.loads(routes_json)['version']
+    try:
+        with urlopen('https://registry.npmjs.org/zwift-data/latest', timeout=20) as r:
+            newest = json.load(r)['version']
+    except (OSError, ValueError, KeyError) as e:
+        return f'Zwift routes: could not look for a newer version than zwift-data {ours} ({e}). Look at https://www.npmjs.com/package/zwift-data'
+    if newest == ours:
+        return f'Zwift routes: up to date (zwift-data {ours}).'
+    return (f'ZWIFT ROUTES ARE NOT UP TO DATE: this release has zwift-data {ours}, and {newest} is out. '
+            'To include it, run scripts/zwift_routes.py on dev first (docs/RELEASING.md).')
+
+
 def _say(dry, what):
     print(('would ' if dry else '') + what)
 
@@ -192,6 +213,7 @@ def cut(version=None, dry=False, ci=True):
     with open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8') as f:
         log = name_unreleased(f.read(), version, date.today().isoformat())
     vsrc = set_version(vsrc, version)
+    print(zwift_routes_note(git('show', f'HEAD:{ZWIFT_ROUTES}', check=False)))
     _say(dry, f'release {version} from {branch} ({current} before)')
     if dry:
         return
@@ -245,6 +267,7 @@ def promote(dry=False, early=False):
         with open(os.path.join(work, 'version.py'), 'w', encoding='utf-8') as f:
             f.write(vsrc)
         print(section)
+        print(zwift_routes_note(git('show', f'origin/main:{ZWIFT_ROUTES}', check=False)))
         _say(dry, f'release {stable}, the code of {beta}, out {days} days')
         if dry:
             return

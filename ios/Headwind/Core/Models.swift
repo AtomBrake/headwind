@@ -473,6 +473,8 @@ struct ActivityPage: Decodable {
     /// a friend's list, nothing done together), and nil from an older server, which can't filter by either.
     var gearChoices: [ListChoiceGroup]?
     var withChoices: [ListChoice]?
+    /// What ?world= can be: the Zwift worlds of these activities (api 35).
+    var worldChoices: [ListChoice]?
 }
 
 /// One choice of the Activities list's Gear or Done with menu: the value goes back as it is, "bike-3", "kit-none", "any" or a rider id.
@@ -652,6 +654,8 @@ struct ActivityDetail: Decodable {
     var track: [[Double]]?
     /// The Zwift world a virtual ride's track is in (services/zwift), to draw it over that world's map; nil for a real ride.
     var zwiftWorld: ZwiftWorld?
+    /// The route of Zwift it was on (api 35); nil when the server can't tell.
+    var zwiftRoute: ZwiftRoute?
     var series: Series?
     var photos: [Photo]?
     /// When a photo in the phone's library was taken during it (api 34); nil for a friend's, one with no length, and from an older server.
@@ -789,6 +793,11 @@ struct ActivityDetail: Decodable {
         var bounds: [[Double]]
         var url: String
         var credit: String?
+    }
+
+    /// A route of Zwift, in the server's words: "Volcano Flat · 3 laps".
+    struct ZwiftRoute: Decodable {
+        var text: String
     }
 }
 

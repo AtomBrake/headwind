@@ -82,7 +82,8 @@ class DecodingTest {
             """{"total": 0, "offset": 0, "items": [],
                 "gear_choices": [{"group": "", "choices": [{"value": "none", "label": "No gear (every sport)"}]},
                                  {"group": "Bikes", "choices": [{"value": "bike-3", "label": "Old one (retired)"}]}],
-                "with_choices": [{"value": "any", "label": "Anyone"}, {"value": "2", "label": "Sam"}]}"""
+                "with_choices": [{"value": "any", "label": "Anyone"}, {"value": "2", "label": "Sam"}],
+                "world_choices": [{"value": "watopia", "label": "Watopia"}]}"""
         )
         assertEquals(listOf("", "Bikes"), page.gearChoices!!.map { it.group })
         assertEquals(ListChoice("bike-3", "Old one (retired)"), page.gearChoices!![1].choices[0])
@@ -91,6 +92,10 @@ class DecodingTest {
         val older = decode<ActivityPage>("""{"total": 0, "offset": 0, "items": []}""")
         assertNull(older.gearChoices)
         assertNull(older.withChoices)
+        assertEquals(listOf("watopia"), page.worldChoices!!.map { it.value })
+        assertNull(older.worldChoices)
+        assertEquals("Volcano Flat · 3 laps", decode<ActivityDetail.ZwiftRoute>(
+            """{"slug": "volcano-flat", "name": "Volcano Flat", "laps": 3, "text": "Volcano Flat · 3 laps"}""").text)
     }
 
     @Test fun decodesAnActivityPage() {

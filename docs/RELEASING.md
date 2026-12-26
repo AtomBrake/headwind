@@ -108,6 +108,9 @@ one section for each upgrade.
 4. Make sure that the README and the pages in `docs/` describe the changes in this release. Include each line of `## [Unreleased]` that a user would see. Make sure that the screenshots are up to date
    (`scripts/screenshots.py`; look at each one before you commit).
 5. Make sure that `## [Unreleased]` in CHANGELOG.md has all the changes.
+6. Make sure that the routes of Zwift are up to date. `scripts/release.py` tells you in its dry run, for a beta and for a stable. Servers get new routes themselves each week, but a new server starts with the routes in the release. If zwift-data has a newer version:
+   - For a beta: merge the open pull request with new routes, or run `python3 scripts/zwift_routes.py` and `tests/test_zwift_routes.py`, and push to `dev`. Then cut the beta.
+   - For a stable: it has the same code as its beta. To include the new routes, cut a new beta first.
 
 ## Cutting a beta
 
