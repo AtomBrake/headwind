@@ -78,15 +78,18 @@ If you do not use a feature, for example the food diary or the bike maintenance,
 | &nbsp;&nbsp;**Recovery** | The Recovery page, the **Recovery Today** card on the dashboard, and the recovery notes of the AI coach. |
 | **Gear** | Bikes, shoes and other kit, and their selection on an activity. Activities keep the bike that they had. |
 | &nbsp;&nbsp;**Gear maintenance** | The parts, wear and service log on a bike, the replace-at distance of kit, the due list on the dashboard, and the alerts. Bikes, kit and their distances stay. |
+| **Gallery** | The Gallery page. Your photos and videos stay on the pages of your activities, and you can continue to add more there. |
+| **Analytics** | The Analytics page. The dashboard keeps its totals. Its tiles then open the list of activities on the dashboard. |
 | **Segments** | Segments and leaderboards, the efforts of an activity, and segments in the notes of the AI coach. |
 | **Routes** | Saved routes, and **Save as route** on an activity. |
 | **Heatmap** | The heatmap. |
 | **Goals** | Your weekly, monthly and yearly goals, and their card on the dashboard. |
 | **Challenges** | The Challenges page, and the races on the Goals card of the dashboard. You stay in the races of your friends while this switch is off, so they are up to date when you turn it on again. If you turned Goals off before Challenges had its own switch, Challenges is also off. |
+| **Training** | The Training pages, with planned workouts, training plans, and your fitness and form. Also the training load of an activity. |
 | **AI coach** | The coaching notes on an activity, and the analysis of new activities when they arrive. |
 | **Friends** | The Friends page, the activities of friends, and the automatic sync. Also the feed that the Headwinds of your friends read from yours: they get an error until you turn Friends on again. |
 | **Live tracking** | The start of live tracking links from the phone, and the contacts who get them by email, with their safety alerts. A link that is already on continues until it ends. |
-| **Roughness**, **Route planner** | The road roughness map and the route planner. They are not in the sidebar yet, but they are at `/roughness` and `/planner`. |
+| **Roughness**, **Route planner** | The road roughness map and the route planner. They are not in the sidebar yet, but they are at `/roughness` and `/planner`. Your saved routes do not need the route planner. |
 
 When you turn a feature off, it goes from the sidebar and the dashboard. Its pages tell you that it is off in Settings. Its background work also stops:
 
@@ -97,7 +100,7 @@ When you turn a feature off, it goes from the sidebar and the dashboard. Its pag
 
 Headwind deletes no data. When you turn the feature on again, its data, pages and entities come back without changes.
 
-**The iPhone and Watch apps** use the same switches. The app reads them from `GET /api/v1/ping` (`features_off`) when it opens or comes back to the front.
+**The iPhone, Watch and Android apps** use the same switches. The apps read them from `GET /api/v1/ping` (`features_off`) when they open or come back to the front.
 
 | Feature that is off | Effect in the apps |
 |---|---|
@@ -106,6 +109,7 @@ Headwind deletes no data. When you turn the feature on again, its data, pages an
 | **Live tracking** | The Record screen and the Watch have no live location switch. Settings has no live tracking section. |
 | **Friends** | Settings has no Friends section. Activities has no Whose picker. |
 | **Gear** | The Record screen and the Watch have no bike picker. |
+| **Gallery** | Activities has no Gallery row at the top of the list. |
 
 The Apple Health switches show only the figures for features that are on. The switch for workouts always shows. If the app already sends a figure from Apple Health, it continues to send it while the feature is off. The page is then up to date when you turn the feature on again. The app stops only if Steps, Weight, Recovery and Nutrition are all off.
 
