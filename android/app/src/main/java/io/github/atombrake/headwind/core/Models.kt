@@ -58,6 +58,9 @@ data class PingInfo(
     /** GET /api/v1/gallery is there (api 31) and Gallery isn't switched off. */
     val hasGallery: Boolean get() = (api ?: 0) >= 31 && isOn(Feature.Gallery)
 
+    /** GET /api/v1/training is there (api 29) and Training isn't switched off. */
+    val hasTraining: Boolean get() = (api ?: 0) >= 29 && isOn(Feature.Training)
+
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
 
@@ -68,7 +71,7 @@ data class PingInfo(
 enum class Feature(val key: String) {
     Health("health"), Nutrition("nutrition"), Steps("steps"), Weight("weight"), Recovery("recovery"), Gear("gear"),
     Segments("segments"), Goals("goals"), Challenges("challenges"), Friends("friends"), Live("live"),
-    Coach("coach"), Routes("routes"), Gallery("gallery"),
+    Coach("coach"), Routes("routes"), Gallery("gallery"), Training("training"),
 }
 
 @Serializable
@@ -315,6 +318,27 @@ data class Overview(
         val date: String? = null, val restingHR: Double? = null, val hrv: Double? = null,
         val sleepHours: Double? = null, val sleepScore: Double? = null, val bodyBattery: Double? = null,
         val steps: Double? = null, val hrvKind: String? = null, val source: String? = null,
+        /**
+         * Headwind's own figure for the morning, 0 to 100, against the athlete's last 30 days (services/readiness.py). null if it does not have
+         * sufficient days, or from an older server.
+         */
+        val readiness: Double? = null,
+        /** "Low", "Below usual", "Usual" or "High" (api 27). */
+        val readinessWord: String? = null,
+        /** What moved it, the most first. */
+        val readinessReasons: List<String>? = null,
+        /** The vitals of the night. */
+        val vitals: List<Vital>? = null,
+    ) {
+        /** The readiness to show. Body Battery is a different figure from Garmin, and has priority, as on the web. */
+        val shownReadiness: Double? get() = readiness.takeIf { (bodyBattery ?: 0.0) <= 0 }
+    }
+    @Serializable data class Vital(
+        val key: String, val label: String,
+        /** The value with its unit, as the server writes it: "14.2 breaths/min", "+0.3 °C". */
+        val text: String,
+        /** "high" or "low" when it is out of the athlete's usual range. */
+        val unusual: String? = null,
     )
     @Serializable data class SportGroup(
         val key: String, val label: String, val style: String? = null, val hasDistance: Boolean? = null,

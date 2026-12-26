@@ -31,7 +31,7 @@ class PairAndBrowseTest : LiveServerTest() {
 
         tab("Today")
         waitForTag("today-screen")
-        tab("Overview")
+        openOverview()
         waitForTag("overview-screen")
         tab("Settings")
         waitForText("Unpair this phone").performScrollTo().performClick()

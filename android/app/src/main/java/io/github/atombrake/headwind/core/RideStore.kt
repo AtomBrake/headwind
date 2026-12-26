@@ -80,6 +80,7 @@ object Uploader {
         put("source", "android")
         ride.summary.bikeId?.let { put("bike_id", "$it") }
         ride.summary.kitId?.let { put("kit_id", "$it") }
+        ride.summary.workoutId?.let { put("workout_id", "$it") }
     }
 
     /** A timed session (services/manual_activity.create), with the start in the time of the phone, which the server keeps. */
@@ -94,6 +95,7 @@ object Uploader {
         put("source", "android")
         s.bikeId?.let { put("bike_id", it) }
         s.kitId?.let { put("kit_id", it) }
+        s.workoutId?.let { put("workout_id", it) }
     }
 }
 

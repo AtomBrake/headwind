@@ -653,7 +653,7 @@ private fun SegmentRows(efforts: List<ActivityDetail.SegmentEffort>, rate: Strin
                     if (r.pr == true) PrBadge()
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     Text(Units.clock(r.elapsedS), style = MaterialTheme.typography.labelMedium,
-                        color = if (r.elapsedS < e.elapsedS) GOOD else if (r.elapsedS > e.elapsedS) BAD else faint)
+                        color = if (r.elapsedS < e.elapsedS) LocalStatus.current.good else if (r.elapsedS > e.elapsedS) LocalStatus.current.bad else faint)
                     TrendLabel(r.trend)
                 }
             }
@@ -665,8 +665,8 @@ private fun SegmentRows(efforts: List<ActivityDetail.SegmentEffort>, rate: Strin
 @Composable
 private fun TrendLabel(trend: ActivityDetail.Trend?) {
     when (trend?.dir) {
-        "up" -> Text("↑ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = GOOD)
-        "down" -> Text("↓ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = BAD)
+        "up" -> Text("↑ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = LocalStatus.current.good)
+        "down" -> Text("↓ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = LocalStatus.current.bad)
         else -> Text("—", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -32,6 +32,7 @@ import androidx.core.net.toUri
 import io.github.atombrake.headwind.BuildConfig
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.AppLog
+import io.github.atombrake.headwind.core.Appearance
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.LogExport
 import io.github.atombrake.headwind.core.NoticeStore
@@ -66,6 +67,8 @@ fun SettingsScreen(notices: NoticeStore) {
                 }
             }
             notices.list?.update?.let { UpdateRow(it, notices) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            AppearanceSection()
             if (session.isOn(Feature.Live)) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 LiveSection(onContacts = { contacts = true })
@@ -117,6 +120,16 @@ fun SettingsScreen(notices: NoticeStore) {
             },
             dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun AppearanceSection() {
+    val appearance = headwindApp().appearance
+    SectionTitle("Appearance")
+    Column(Modifier.padding(horizontal = 16.dp).testTag("settings-appearance"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Segmented(Appearance.entries.map { it.key to it.label }, appearance.chosen.key) { appearance.choose(Appearance.of(it)) }
+        Small("Auto uses the light or dark setting of your phone.")
     }
 }
 

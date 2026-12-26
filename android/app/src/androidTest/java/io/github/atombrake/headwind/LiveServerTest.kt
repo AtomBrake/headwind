@@ -80,6 +80,13 @@ abstract class LiveServerTest {
     /** A tab of the bar at the bottom, which is after the page. */
     protected fun tab(name: String) = compose.onAllNodesWithText(name).onLast().performClick()
 
+    /** The Overview, which is in the Training tab if the server has Training. */
+    protected fun openOverview() {
+        if (session.info?.hasTraining != true) { tab("Overview"); return }
+        tab("Training")
+        waitForTag("choice-overview").performClick()
+    }
+
     /** Taps one on a page that scrolls, after it is on the screen. */
     protected fun tapOn(node: SemanticsNodeInteraction) {
         hideKeyboard()
