@@ -11,6 +11,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Pairing by QR code, by a `headwind://pair` link, or with a typed address and token | ✓ | ✓ |
 | Activities: all sports, in pages, with a search, and filters by sport and by owner | ✓ | ✓ |
 | Activities filtered by gear, and by the person who did them with you | ✓ | ✓ |
+| Activities filtered by Zwift world, and the Zwift route of an activity | ✓ | ✓ |
 | The page of an activity: map, stats, charts, segments, photos and videos (add, delete, reorder, caption), delete | ✓ | ✓ |
 | Commute on an activity, and Same route: your other times on the route | ✓ | ✓ |
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |

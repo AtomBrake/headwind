@@ -30,7 +30,7 @@ The page of an activity shows:
 
 A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
 
-Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device.
+Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
 
 **Climbs and descents** shows on a ski tour (the sport **Backcountry ski**), if the activity has altitude:
 
@@ -168,6 +168,8 @@ Then do these steps:
 5. Select the dates.
 
 Headwind finds a place name with Nominatim from OpenStreetMap, which gets the text that you type. To use your own Nominatim, or none, go to **Settings → Maps and climbs → Place search**.
+
+The page of the race shows its segments on a map. Click a segment, or its number, to open its page. If more than one segment is there, select one from the list.
 
 The best time of each athlete on each segment counts. The places give 10, 8, 6, 5, 4, 3, 2 and 1 points. If two times on a segment are equal, the earlier one is ahead.
 
@@ -529,15 +531,26 @@ You can select or clear any climb. If you answer that it was not an uplift day, 
 - The phone apps also ask the question, with the climbs to select.
 
 ### Same route
-This card shows the other times that you did the route of this activity: the same start, finish, roads and direction, and the same type of activity. It ranks them by moving time, compares the activity with the last 20, and shows them on a chart. The AI coach gets the same comparison.
+This card shows the other times that you did the route of this activity: the same start, finish, roads and direction, and the same type of activity. It ranks them by moving time, compares the activity with the last 20, and shows them on a chart. The AI coach gets the same comparison. On the activity of a friend, the card compares it with the other times of that friend.
 
 ### Zwift rides and runs
 Headwind finds the Zwift world of a ride or run, and shows the activity on the map of that world, without a satellite map around it. This applies on the page of the activity, in the phone apps, and when you compare recordings.
 
 - **More filters → Zwift world** on the Activities page and the dashboard lists the activities in a world. It has only the worlds where you did an activity.
+- The page of the activity shows its Zwift route and the number of laps. Headwind compares the track with the lines of the routes, or uses the name that Zwift gave the activity.
 - A ride or run that starts in one of the fictional worlds of Zwift (Watopia, Makuri Islands, France, Crit City) counts as a Zwift activity, whatever its file called it.
 - Virtual runs and treadmill runs from Garmin arrive as indoor runs.
-- Indoor rides and runs have no segments.
+- Indoor rides and runs do not count for the segments on the **Segments** page. Zwift has its own segments, which are on the Zwift page.
+
+**The Zwift page.** **Zwift** in the sidebar shows all the routes of Zwift by world, with your best time and the number of laps. Select rides or runs, one world, or only the routes with a time. Click a route to see its map and all your times.
+
+- **Segments** at the top shows the climbs, sprints and timed laps of Zwift in the same way. The page of an activity shows the ones that you did. Friends do not see your times on them.
+- The page of a route also shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
+- A time is for a full lap, from the start line to the finish line. It includes stops, but not the lead-in. One activity can have more than one lap, and laps of more than one route.
+- Headwind looks at new activities when you open the page. If there are many, it looks at them in the background.
+- Some routes and segments have no line in the data. These have no map and no times.
+- The routes come from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server gets new routes from the Headwind repository on GitHub, without an update of Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
+- To remove the page, turn off **Zwift** in **Settings → Features and sports**. The activities then still show their route and map.
 
 ### Weather
 Each activity has the weather at its start, from Open-Meteo (free, without a key). Headwind also gets the weather for older activities: each sync does a small number of them. **Fetch now** in **Weather for older activities** on **Settings → Status and logs** does all the others together. Open-Meteo gets the start point rounded to approximately 1 km, and not the exact point.
@@ -1162,6 +1175,7 @@ The News page keeps the last 90 days, with the newest first. The dashboard has a
 - Imports in progress, and a change to many activities.
 - The weather for older activities (with **Fetch now**).
 - The weekly check for new named storms (with **Check now**).
+- The weekly check for new Zwift routes (with **Check now**).
 - The daily check for a newer Headwind on your release channel (with **Check now**). If there is one, the notices bar tells you on each page until you update or select **Not now**.
 - The single jobs that an update starts in the background, such as a new calculation of the heatmap tracks.
 - The Garmin activities that the sync stopped trying to get (with **Try again**).

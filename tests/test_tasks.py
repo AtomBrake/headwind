@@ -155,6 +155,7 @@ def test_activity_type_check_runs_as_a_background_job(client, monkeypatch):
         db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, distance, movingTime, elapsedTime) "
                    "VALUES ('garmin_1', 'Pool', 'Ride', 1, '2026-08-01T06:00:00', '2026-08-01T07:00:00', 1500, 1800, 1800)")
         db.commit()
+    jobs.run_queued(client.application)                                      # what the start queued: the Zwift ride waits for its routes
     monkeypatch.setattr(garmin, '_client', lambda *a: _Garmin())
     client.post('/garmin/sports/check')
     client.post('/garmin/sports/check')                                      # pressed again before the worker took it: one job

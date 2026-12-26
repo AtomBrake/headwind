@@ -286,6 +286,25 @@ def overview(db):
     except Exception:
         log.debug('Named storms card on Settings → Status and logs failed', exc_info=True)
 
+    # New routes of Zwift (services/zwift_update.py): read from Headwind's repository every week by a loop of the worker's (app._zwift_check)
+    try:
+        from services import demo, features, zwift_update
+        if features.on('zwift'):
+            st, run = zwift_update.state(db), last(db, 'zwift_routes_check')
+            check, weekly = {'url': '/tasks/run/zwift', 'label': 'Check now'}, 'Headwind looks for new routes every week.'
+            if demo.enabled():
+                jobs.append(_card('Zwift routes', 'off', 'The demo does not look for new routes.'))
+            elif run and run['status'] == 'running':
+                jobs.append(_card('Zwift routes', 'running', 'Headwind is looking for new routes…'))
+            elif st['error']:
+                jobs.append(_card('Zwift routes', 'failed', f"{st['error']} The next check is in a day or less.", st['checkedAt'], check))
+            elif st['checkedAt']:
+                jobs.append(_card('Zwift routes', 'done', f"{st['result']} {weekly}", st['checkedAt'], check))
+            else:
+                jobs.append(_card('Zwift routes', 'idle', f'{weekly} It does this if you have activities in Zwift.', None, check))
+    except Exception:
+        log.debug('Zwift routes card on Settings → Status and logs failed', exc_info=True)
+
     # The update check (services/update_check.py): a newer Headwind on the release channel, asked every day by a loop of the worker's (app._update_check)
     try:
         from services import demo, update_check

@@ -1,6 +1,7 @@
-"""GET /api/v1/activities' gear= and with= (the phone apps' Gear and Done with menus): the web lists' filters and values, and the choices the
+"""GET /api/v1/activities' gear=, with= and world= (the phone apps' Gear, Done with and Zwift world menus): the web lists' filters and values, and the choices the
 first page sends."""
 import database
+from services import streams as stream_store
 from tests.test_phone_sport_bike import phone  # noqa: F401  (a fixture)
 import pytest
 
@@ -65,7 +66,7 @@ def test_the_filters_add_to_the_others(filled):
     # a second page keeps the filter, and leaves the choices to the first
     second = get(filled, '?with=none&limit=2&offset=2')
     assert ids(second) == ['run1', 'r3'] and second['total'] == 5
-    assert 'gear_choices' not in second and 'with_choices' not in second
+    assert 'gear_choices' not in second and 'with_choices' not in second and 'world_choices' not in second
 
 
 def test_the_first_page_has_the_choices(filled):
@@ -106,3 +107,18 @@ def test_gear_switched_off_offers_none_and_filters_by_none(filled):
         d.commit()
     page = get(filled, '?gear=bike-1')
     assert page['gear_choices'] == [] and ids(page) == OWN and page['with_choices']
+
+
+def test_the_zwift_world_filter(filled):
+    assert get(filled)['world_choices'] == []
+    with filled.app_.app_context():
+        d = database.get_db()
+        for aid, sport, at in (('z1', 'VirtualRide', (-11.70, 166.95)), ('z2', 'VirtualRun', (-10.80, 165.82)), ('real', 'Ride', (51.49, -0.12))):
+            d.execute("INSERT INTO Activity (id, name, type, sportType, riderId, startDate, startDateLocal, distance, movingTime, rawData) "
+                      "VALUES (?, ?, ?, ?, 1, '2026-09-01T08:00:00', '2026-09-01T08:00:00', 9000, 1800, '{}')", [aid, aid, sport, sport])
+            stream_store.save(d, aid, {'latlng': {'data': [[at[0] + i * 0.0002, at[1]] for i in range(50)]}})
+        d.commit()
+    page = get(filled)
+    assert page['world_choices'] == [{'value': 'makuri-islands', 'label': 'Makuri Islands'}, {'value': 'watopia', 'label': 'Watopia'}]
+    assert ids(get(filled, '?world=watopia')) == ['z1'] and ids(get(filled, '?world=watopia&group=run')) == []
+    assert ids(get(filled, '?world=london')) == ids(page)               # not offered, as only a real ride was there: no filter

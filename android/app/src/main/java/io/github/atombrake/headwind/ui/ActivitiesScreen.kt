@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
@@ -85,8 +86,8 @@ private val sportFilters = listOf("" to "Every sport", "ride" to "Rides", "foot"
     "Strength" to "Strength", "HIIT" to "HIIT", "Yoga" to "Yoga")
 
 /**
- * Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter, search, Gear and
- * Done with menus (what they offer comes with the first page), and a Whose picker for a friend's activities or everyone's together (ios/Headwind/Activities/ActivitiesView.swift).
+ * Every activity on the server, of every sport, newest first (GET /api/v1/activities, a page at a time), with a sport filter, search, Gear,
+ * Done with and Zwift world menus (what they offer comes with the first page), and a Whose picker for a friend's activities or everyone's together (ios/Headwind/Activities/ActivitiesView.swift).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,11 +109,13 @@ fun ActivitiesScreen() {
     val search = rememberTextFieldState()
     val query = search.text.toString()
     var group by rememberSaveable { mutableStateOf("") }
-    /** The Gear and Done with menus' choices, sent as ?gear= and ?with=, "" for neither; and what they offer, as the last first page said. */
+    /** The Gear, Done with and Zwift world menus' choices, sent as ?gear=, ?with= and ?world=, "" for none; and what they offer, as the last first page said. */
     var gear by rememberSaveable { mutableStateOf("") }
     var with by rememberSaveable { mutableStateOf("") }
+    var world by rememberSaveable { mutableStateOf("") }
     var gearChoices by remember { mutableStateOf<List<ListChoiceGroup>>(emptyList()) }
     var withChoices by remember { mutableStateOf<List<ListChoice>>(emptyList()) }
+    var worldChoices by remember { mutableStateOf<List<ListChoice>>(emptyList()) }
     /** "" for your own, a friend's rider id, or "all": sent as ?rider=. Kept between launches, as the iPhone keeps it, with
      *  the server it was chosen on: a friend's id means someone else, or no one, on another. */
     val server = remember { session.pairing?.server }
@@ -180,8 +183,8 @@ fun ActivitiesScreen() {
     suspend fun load(reset: Boolean) {
         if (loading && !reset) return
         loading = true
-        val asked = listOf(whose, group, gear, with, search.text.toString())
-        fun current() = asked == listOf(whose, group, gear, with, search.text.toString())
+        val asked = listOf(whose, group, gear, with, world, search.text.toString())
+        fun current() = asked == listOf(whose, group, gear, with, world, search.text.toString())
         try {
             val q = buildMap {
                 put("offset", (if (reset) 0 else items.size).toString())
@@ -192,15 +195,18 @@ fun ActivitiesScreen() {
                 if (whose.isNotEmpty()) put("rider", whose)
                 if (gear.isNotEmpty()) put("gear", gear)
                 if (with.isNotEmpty()) put("with", with)
+                if (world.isNotEmpty()) put("world", world)
             }
             val page = session.load<ActivityPage>(ActivityPath.LIST, q)
             if (!current()) return                          // the list has moved on: this page isn't of it
             if (reset) {
                 gearChoices = page.gearChoices.orEmpty()
                 withChoices = page.withChoices.orEmpty()
+                worldChoices = page.worldChoices.orEmpty()
                 // One no longer offered is no filter: set back, so nothing is chosen in a menu that doesn't show it
                 gear = gearChoices.flatMap { it.choices }.keeping(gear)
                 with = withChoices.keeping(with)
+                world = worldChoices.keeping(world)
                 items = page.items
                 if (loadedFor != null && loadedFor != asked) listState.requestScrollToItem(0)       // another filter's list starts at its top
             } else {
@@ -217,8 +223,8 @@ fun ActivitiesScreen() {
         }
     }
 
-    LaunchedEffect(whose, group, gear, with, query) {
-        if (loadedFor == listOf(whose, group, gear, with, query)) return@LaunchedEffect
+    LaunchedEffect(whose, group, gear, with, world, query) {
+        if (loadedFor == listOf(whose, group, gear, with, world, query)) return@LaunchedEffect
         if (friends == null) loadFriends()
         if (query.isNotEmpty()) delay(350)                  // typing: wait for a pause before asking the server
         load(reset = true)
@@ -244,6 +250,9 @@ fun ActivitiesScreen() {
                 }
                 if (withChoices.isNotEmpty()) {
                     ChoiceMenu("Done with", Icons.Filled.People, "With or without others", listOf(ListChoiceGroup("", withChoices)), with) { with = it }
+                }
+                if (worldChoices.isNotEmpty()) {
+                    ChoiceMenu("Zwift world", Icons.Filled.Public, "Any world or none", listOf(ListChoiceGroup("", worldChoices)), world) { world = it }
                 }
             },
         )
@@ -290,7 +299,7 @@ fun ActivitiesScreen() {
                 } else if (items.isEmpty() && !loading) item {
                     val friend = friends?.firstOrNull { it.riderId.toString() == whose }
                     val title = when {
-                        listOf(query, group, gear, with).any { it.isNotEmpty() } -> "Nothing found"
+                        listOf(query, group, gear, with, world).any { it.isNotEmpty() } -> "Nothing found"
                         friend != null -> "No activities synced from ${friend.name} yet"
                         else -> "No activities yet"
                     }
@@ -344,7 +353,7 @@ private fun SportMenu(group: String, onPick: (String) -> Unit) {
     }
 }
 
-/** The Gear or Done with menu: [none] for no filter, then the server's choices under their headings. */
+/** The Gear, Done with or Zwift world menu: [none] for no filter, then the server's choices under their headings. */
 @Composable
 internal fun ChoiceMenu(name: String, icon: ImageVector, none: String, groups: List<ListChoiceGroup>, chosen: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }

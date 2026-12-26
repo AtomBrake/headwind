@@ -59,6 +59,13 @@ struct ActivityDetailView: View {
                     CardColumns {
                         Card(title: d.label ?? d.sport) {
                             StatsGrid(detail: d, units: session.units)
+                            if let route = d.zwiftRoute {
+                                Divider()
+                                LabeledContent("Zwift route", value: route.text)
+                                    .font(.subheadline)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("zwift-route")
+                            }
                             if own {
                                 Divider()
                                 Toggle("Commute", isOn: Binding(get: { detail?.commute ?? false }, set: { on in Task { await setCommute(on) } }))
@@ -91,7 +98,7 @@ struct ActivityDetailView: View {
                             }
                         }
                         if let sameRoute {
-                            SameRouteCard(route: sameRoute) { Task { await loadSameRoute() } }
+                            SameRouteCard(route: sameRoute, friend: own ? nil : d.rider ?? item.rider ?? "A friend") { Task { await loadSameRoute() } }
                         }
                         if own || !(d.photos ?? []).isEmpty {
                             PhotosCard(path: path + "/photos",
