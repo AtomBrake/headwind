@@ -30,6 +30,10 @@
   - It needs a ride with measured power. It does not apply to other sports, because they have no motor to find.
   - In the phone API, the source of this question is `power` (the finding `sport`).
 - **Lock the screen of the Apple Watch during a recording.** Swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing, and the recording continues. Hold the Digital Crown to unlock the screen. It works for all sports.
+- **A ski tour shows its climbs and descents.** The page of a **Backcountry ski** activity now lists each climb and descent, with its vertical metres, distance, time and speed. A climb also has its climb rate, and a descent its top speed.
+  - New tiles show the total time that you climbed and descended, without the stops.
+  - Click the start of a climb or a descent to see it on the map.
+  - It also applies to the ski tours that you already have. It needs an activity with altitude.
 - **You can edit a goal.** Before, you had to delete the goal and add a new one. On the Goals page, **Edit** opens the form of the goal with its values. You can change what it counts, its period, its target and its sports. The entity of the goal in Home Assistant stays the same.
 - **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).
 - **You can turn off Gallery and Analytics** in **Settings → Features and sports**. Before, they were the only optional pages in the sidebar without a switch.

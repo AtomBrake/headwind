@@ -255,7 +255,7 @@ The web part of this section is complete: training load, fitness and zones, plan
   - After the update, make sure that readiness uses the HRV of the night, and that the hours of sleep of the last weeks agree with the Health app.
 - [ ] **Examine the vitals of Garmin with real data.** `services/garmin.py` reads them from the sleep answer of Garmin (`averageRespirationValue`, `averageSpO2Value`, `avgSkinTempDeviationC`). Nobody has seen the last two names in a real answer. If a name is incorrect, its chart does not show.
 
-- [ ] **Laps and intervals:** Nordic and backcountry skiing get the simple page. Ski touring could show climbs and descents.
+- [ ] **Laps and intervals:** Nordic skiing gets the simple page (`view` in `services/activity_detail.py` gives `other`), thus it has no splits.
 - [ ] `match_segment` in `services/segments.py` (simple loops along the track) could use numpy, which is now a dependency.
 
 ### Data and import
