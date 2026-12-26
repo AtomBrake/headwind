@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.core.ActivityChange
 import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.ActivityDetail
@@ -81,11 +82,14 @@ import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.Finding
 import io.github.atombrake.headwind.core.FindingReply
 import io.github.atombrake.headwind.core.FindingWords
+import io.github.atombrake.headwind.core.PhotoSuggestions
 import io.github.atombrake.headwind.core.PhotosReply
 import io.github.atombrake.headwind.core.SameRoute
 import io.github.atombrake.headwind.core.SameRouteReply
 import io.github.atombrake.headwind.core.Sport
+import io.github.atombrake.headwind.core.SuggestedPhoto
 import io.github.atombrake.headwind.core.Units
+import io.github.atombrake.headwind.core.VideoPlace
 import io.github.atombrake.headwind.core.VideoUploads
 import io.github.atombrake.headwind.core.WaitingVideo
 import kotlinx.coroutines.Dispatchers
@@ -204,7 +208,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         if (picked.isNotEmpty()) performAction {
             for (uri in picked) {
                 if (VideoPrep.isVideo(context, uri)) {
-                    videos.add(path, VideoPrep.copy(context, uri))          // goes up in the background (VideoWork)
+                    videos.add(path, write = VideoPrep.copy(context, uri))          // goes up in the background (VideoWork)
                     continue
                 }
                 val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
@@ -213,6 +217,36 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                 }
                 detail = detail?.copy(photos = reply.photos)
             }
+        }
+    }
+    // The photos on the phone from the time of the activity, looked for again when the app is back in front
+    val suggestions = headwindApp().suggestions
+    var onPhone by remember(item.id) { mutableStateOf(emptyList<SuggestedPhoto>()) }
+    var resumed by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        suggestions.refreshAccess()
+        resumed++
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(detail?.photoSpan, suggestions.active, resumed) {
+        onPhone = detail?.photoSpan?.takeIf { suggestions.active && detail?.own != false }?.let { PhotoLibrary.taken(context, it) }.orEmpty()
+    }
+    val suggested = if (!suggestions.offers(path)) emptyList() else {
+        val going = videos.of(path).mapNotNull { it.place.taken }
+        PhotoSuggestions.missing(onPhone, detail?.photos.orEmpty().mapNotNull { it.takenMs }).filter { it.taken !in going }
+    }
+
+    fun addSuggested(these: List<SuggestedPhoto>) = performAction {
+        for (photo in these) {
+            if (photo.isVideo) {
+                videos.add(path, VideoPlace(taken = photo.taken), VideoPrep.copy(context, photo.uri.toUri()))
+                continue
+            }
+            val jpeg = PhotoPrep.jpeg(context, photo.uri.toUri(), keepPlace = false)          // its time goes beside it, and gives its place
+            val reply = session.call { client ->
+                client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString(), "taken" to photo.taken))
+            }
+            detail = detail?.copy(photos = reply.photos)
         }
     }
     LaunchedEffect(videos.arrived) { videos.arrived?.let { (activity, photos) -> if (activity == path) detail = detail?.copy(photos = photos) } }
@@ -266,6 +300,9 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
                         if (session.info?.canAddVideos == true) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly,
                     ))
                 },
+                suggested = suggested,
+                onAddSuggested = ::addSuggested,
+                onDismissSuggested = { suggestions.dismiss(path) },
                 onEditCaption = { captionPhoto = it },
                 onOpenPhoto = { selectedPhoto = it },
                 onDeletePhoto = { deletingPhoto = it },
@@ -408,6 +445,9 @@ private fun ActivityBody(
     sameRoute: SameRoute?,
     error: AppError?,
     onAddPhoto: () -> Unit,
+    suggested: List<SuggestedPhoto>,
+    onAddSuggested: (List<SuggestedPhoto>) -> Unit,
+    onDismissSuggested: () -> Unit,
     onEditCaption: (ActivityDetail.Photo) -> Unit,
     onOpenPhoto: (ActivityDetail.Photo) -> Unit,
     onDeletePhoto: (ActivityDetail.Photo) -> Unit,
@@ -546,6 +586,7 @@ private fun ActivityBody(
         if (own || photos.isNotEmpty()) {
             CardContent(if (photos.any { it.isVideo }) "Photos and videos" else "Photos") {
                 if (busy) Text("Saving…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (own && suggested.isNotEmpty()) SuggestedPhotosCard(suggested, enabled = !busy, onDismissSuggested, onAddSuggested)
                 if (own) OutlinedButton(onClick = onAddPhoto, enabled = !busy) {
                     Icon(Icons.Filled.Add, contentDescription = null); Text(if (session.info?.canAddVideos == true) "Add photos or videos" else "Add photos")
                 }

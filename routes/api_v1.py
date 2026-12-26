@@ -96,6 +96,8 @@
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption}).
                             ?videos=1 on any of these, and on GET /api/v1/activities/<id>, has the videos in the photos too, each with
                             video true and thumb_url a frame of it (api 33; null before, and for one that can't be decoded); the file answers Range requests, so a player can stream it (api 21)
+                            Each has taken_ms, when it was taken, and the detail has photo_span, {from_ms, to_ms}: the photos on the phone
+                            that were taken during the activity, for the app to offer (api 34; all in milliseconds since 1970)
   GET  /api/v1/activities/<id>/friend-photo/<pid>   a photo on a friend's activity, full size, and .../<pid>/thumb its thumbnail, fetched from
                             their Headwind each time and kept nowhere (services/friend_photos.py). The detail's photos list a friend's with
                             friend true and these addresses, to look at only: 404 for one no longer shared, 502 with theirs off (api 23)
@@ -197,7 +199,8 @@ def ping():
     # 28: turns in /routes/<id>. 29: GET /training, POST /training/suggestion and /training/workouts/<id>/<what>, and workout_id with an upload.
     # 30: leaders and lead_line of a challenge, in /today and /goals, and place in its standings.
     # 31: GET /gallery. 32: done_on in a challenge's standings. 33: POST /activities/<id>/photos takes a video.
-    return jsonify({'ok': True, 'api': 33, 'ai': get_chat() is not None,
+    # 34: photo_span in /activities/<id>, and taken_ms of its photos: for the photos on the phone that were taken during it.
+    return jsonify({'ok': True, 'api': 34, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -980,6 +983,7 @@ def activity_detail(rid):
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),
         'photos': _friend_photo_list(r['id']) if friend else _photo_list(r['id']),
+        'photo_span': None if friend else _photo_span(r['id']),
         'findings': found, 'changes': [] if friend else phone_checks.changes(get_db(), r['id']),
         'with': _with(r, everyone),
         'track_colour': _colour_name(whose.colour_of(r['riderId'], everyone)),
@@ -1493,8 +1497,18 @@ def _photo_list(activity_id):
     With ?videos=1 on the request (api 21), its videos are among them, video true, and thumb_url a frame of it (api 33;
     null before, and for one that can't be decoded). An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
     from services import photos
-    return [{**_photo(p), 'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
-            for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]
+    db = get_db()
+    rows = photos.for_activity(db, activity_id, videos=request.args.get('videos') == '1')
+    return [{**_photo(p), 'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy'], 'taken_ms': taken}
+            for p, taken in zip(rows, photos.taken_ms(db, activity_id, [p['takenAt'] for p in rows]))]
+
+
+def _photo_span(activity_id):
+    """When a photo in the phone's library was taken during the activity (api 34): {from_ms, to_ms}, in milliseconds since 1970, with a few minutes
+    on each side; null for an activity with no length. The apps offer those that no photo's taken_ms has yet."""
+    from services import photos
+    span = photos.span(get_db(), activity_id)
+    return span and {'from_ms': span[0], 'to_ms': span[1]}
 
 
 def _friend_photo_list(rid):

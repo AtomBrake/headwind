@@ -74,6 +74,10 @@ fun SettingsScreen(notices: NoticeStore) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 RoutesSection()
             }
+            if (session.info?.canSuggestPhotos == true) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                PhotoSuggestionsSection()
+            }
             if (session.isOn(Feature.Friends)) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SectionTitle("Friends")

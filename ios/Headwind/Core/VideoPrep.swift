@@ -21,6 +21,11 @@ struct VideoPlace: Codable, Equatable, Sendable {
         return out
     }
 
+    /// What the photo library says of a video wins over its file, which says less of an edited one.
+    func filled(from file: VideoPlace) -> VideoPlace {
+        VideoPlace(lat: lat ?? file.lat, lng: lat == nil ? file.lng : lng, taken: taken ?? file.taken)
+    }
+
     /// The position in "+51.5200-000.1003+012.300/" (ISO 6709), as phones write it.
     static func position(_ text: String) -> (lat: Double, lng: Double)? {
         guard let m = text.firstMatch(of: /^([+-]\d{1,3}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)/), let lat = Double(m.1), let lng = Double(m.2) else { return nil }
