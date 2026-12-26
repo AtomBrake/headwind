@@ -87,6 +87,7 @@
 - **No false speed of 232 km/h from Strava files.** The iPhone app of Strava writes this speed in a FIT file when it does not know the speed. The speed chart showed it as spikes. Headwind now ignores it, and removes it from your saved activities. The top speed was already correct.
 - **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
+- **Android: the text on the screen for the place of a photo is visible.** The map of **Place on the map** and **Move on the map** covered the instruction and the bottom of the screen.
 - **Android:** an activity and **To check** stay open when you turn the phone, or when it changes between light and dark.
 - **In a challenge with a target, the first athlete to reach the target wins.** Before, the standings used only the totals. Thus an athlete who reached the target later, and then did more, went ahead of the winner. This applies to distance, climbing, time and activities, for all sports.
   - The card shows the day on which each athlete reached the target. Athletes who reach it on the same day share the place. The others come after them, in the order of their totals.
