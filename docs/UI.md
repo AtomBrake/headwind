@@ -222,8 +222,8 @@ All kinds of check on an activity (`services/checks`, `docs/CHECKS-PLAN.md`) use
 - **The To check card of To review** (`#to-check`) has the same lines, without the shortcuts.
   - If a different page finds something to ask (the Garmin **Activity types** page, the Gear page), it shows the number and links to the list with the filter for its kind. If it is one source of many, it adds `why=` (`check=sport&why=garmin`). It never has its own review form.
   - A kind that needs a feature (`merged_gear` needs Gear) has `enabled(rider_id)`, and asks nothing while the feature is off.
-- **A question with more than one source** is, for example, the sport: from its pace, from the type in Garmin, or from the other recording.
-  - If the sources agree, it gives one **Use <sport>** button. If they do not, it gives one button for each source. Each button has the id of its source (`garmin`, `other`, `pace`), so the answer shows which one the athlete used.
+- **A question with more than one source** is, for example, the sport: from its pace, from its power, from the type in Garmin, or from the other recording.
+  - If the sources agree, it gives one **Use <sport>** button. If they do not, it gives one button for each source. Each button has the id of its source (`garmin`, `other`, `power`, `pace`), so the answer shows which one the athlete used.
   - The words first say what each source says. Copies that say the same go in one sentence. Then the words say what the change would do ("Changed to Swim, it would count …"). They use the conditional, because nothing changed yet.
   - A change by hand settles the question. It goes into the Changes card as a change by the athlete.
 - **A list with the filter for one kind** (`check=<kind>`) has the answers of that kind in the selection bar (its `MANY`, `ActivityFilters.answers`). The bar posts them to `routes/checks.answer_many` with the selected ids.
