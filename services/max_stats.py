@@ -235,3 +235,44 @@ def fix_average_top_speed(db):
         log.warning('Top speed worked out from the recording for %d activit%s that had none, or the average', len(fixed),
                     'y' if len(fixed) == 1 else 'ies')
     return fixed
+
+
+_TOPS = (('maxHeartrate', 'averageHeartrate'), ('maxWatts', 'averageWatts'))
+
+
+def fill_tops(db):
+    """Run once (Settings.topsFilledDone): every activity here, of any sport, with an average heart rate or power and no top one gets the top one its
+    streams show. The Garmin sync, and recordings on foot from the phone and the Watch, saved only the average. Nothing recorded is replaced, so
+    there's nothing to undo. A reading no heart has (sanity.MAX_HR) is left out, and so is a top figure under the average. Not a friend's: their
+    own Headwind does this and sends them again. Commits. Returns {'maxHeartrate': n, 'maxWatts': n}, or None when it has run before."""
+    from services import sanity
+    from services.friend_rides import FRIEND_RIDERS_SQL
+    s = db.execute('SELECT topsFilledDone FROM Settings WHERE id=1').fetchone()
+    if not s or s['topsFilledDone']:
+        return None
+    done = {top: 0 for top, _ in _TOPS}
+    missing = ' OR '.join(f'(COALESCE({top}, 0) = 0 AND {avg} > 0)' for top, avg in _TOPS)
+    ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE ({missing}) AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL})
+                                          AND {_streams.has_sql()}""")]
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        for r in db.execute(f"""SELECT id, sportType, averageHeartrate, maxHeartrate, averageWatts, maxWatts, {_streams.sql()} FROM Activity
+                                WHERE id IN ({','.join('?' * len(chunk))})""", chunk).fetchall():
+            try:
+                streams = json.loads(r['streams'] or '{}')
+                ex = {top: max((v for v in (streams.get(key) or {}).get('data') or [] if v is not None and 0 < v <= cap), default=0)
+                      for top, key, cap in (('maxHeartrate', 'heartrate', sanity.MAX_HR), ('maxWatts', 'watts', _MAX_PLAUSIBLE['watts']))}
+            except (TypeError, ValueError, AttributeError, IndexError):      # streams too odd to read
+                log.info('No top heart rate or power worked out for %s', r['id'], exc_info=True)
+                continue
+            sets = {top: round(float(ex[top]), 1) for top, avg in _TOPS if _blank(r[top]) and (r[avg] or 0) > 0 and ex[top] >= r[avg]}
+            if sets:
+                db.execute(f"UPDATE Activity SET {', '.join(f'{c}=?' for c in sets)} WHERE id=?", [*sets.values(), r['id']])
+                for c in sets:
+                    done[c] += 1
+        db.commit()
+    db.execute('UPDATE Settings SET topsFilledDone=1 WHERE id=1')
+    db.commit()
+    if any(done.values()):
+        log.warning('Top figures filled in from the recording: heart rate for %d activities, power for %d', *(done[t] for t, _ in _TOPS))
+    return done

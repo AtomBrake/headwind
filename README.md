@@ -142,7 +142,7 @@ If a barometer drifted or recorded nothing, Headwind offers the heights of the g
 - **Activities that look wrong**: an impossible speed, a very short recording, a climb that does not agree, an impossible heart rate, or an incorrect date from the clock of the device. These activities stay out of the speed and weather analytics until you answer.
 - **Climbs that look wrong** against the map.
 - **Days that are possibly uplift days.**
-- **Sports that are possibly wrong**: a walk or a run that was saved as a ride because of its pace, a type that is different in Garmin, or a second recording with a different sport.
+- **Sports that are possibly wrong**: a walk or a run that was saved as a ride because of its pace, a ride with too little power at the pedals for its speed and climb (an e-bike), a type that is different in Garmin, or a second recording with a different sport.
 - **Gear that does not agree**, when Gear is on: one activity that two devices recorded, on different bikes or kit.
 
 For an impossible top speed or heart rate, the card tells you where it is and shows it on the map and the charts. The cause can be a spike, for example a GPS jump while the watch finds its position, or a strap that loses contact. For a spike, the card offers **Leave out the spike**. Headwind then calculates the top figure again without the spike, and keeps the recording so that **Undo** can restore it.

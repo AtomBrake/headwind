@@ -114,7 +114,7 @@ def test_a_rider_with_a_strava_export_imported_by_the_original_is_asked_to_impor
     conn.commit()
     conn.close()
     _migrate(path)
-    assert _advice(path) == [(1, [strava_export.ORIGINAL_REASON])]
+    assert _advice(path) == [(1, [strava_export.ORIGINAL_REASON, *strava_export.REIMPORT_ADVISED])]
     with _app(path).app_context():
         db = database.get_db()
         strava_export.dismiss(db, 1)                                                 # Not now

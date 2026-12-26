@@ -229,7 +229,7 @@ def prepare(staged_db):
     rejected before anything live is touched. Run after validate(), before apply()."""
     from flask import Flask
     from database import close_db, get_db, migrate_db
-    from services import best_times_redo
+    from services import best_times_redo, ebike_guess
     app = Flask(__name__)
     app.config['DATABASE'] = staged_db
     app.teardown_appcontext(close_db)
@@ -242,6 +242,7 @@ def prepare(staged_db):
             downloads.forget_unfinished(db)     # one made before build() left its own unfinished job out
             db.commit()
             best_times_redo.queue(db, stopped=True)   # one made while the best times were being worked out again: from the start
+            ebike_guess.queue(db)                     # the rides it has that nobody looked at yet
     except Exception as e:
         raise BackupError(f'This backup is not compatible with this version of Headwind ({e}). Headwind did not change anything.')
     validate(staged_db)

@@ -35,6 +35,28 @@ def estimate_ride_calories(distance_m, moving_s, weight_kg):
     return round(met * 3.5 * weight_kg / 200.0 * minutes)
 
 
+KCAL_KJ = 4.184
+WORK_AS_KCAL = (0.45, 0.6)      # work_as_calories: what the rider put into the pedals is at least this much of the calories, by the track and by either
+
+
+def work_as_calories(kcal, streams, watts, seconds):
+    """True when a file's calories are only the work at the pedals, in kcal (an e-bike's display): the body burns about four times that, as its
+    efficiency is 20 to 25%. On real recordings with power, no other device's calories were under 2.2 times the work, and nearly all of these
+    were 0.8 to 1.3 times. The work comes from the power stream, and from the average power over the device's time, as a track that starts late
+    misses some of it. calories_burned gives the right figure."""
+    t, w = ((streams.get(k) or {}).get('data') or [] for k in ('time', 'watts'))
+    if not kcal or kcal <= 0 or len(t) < 2 or len(t) != len(w):
+        return False
+    by_track = sum((b - a) * (p or 0) for a, b, p in zip(t, t[1:], w[1:]) if b - a <= 30) / 1000 / KCAL_KJ / kcal
+    by_average = float(watts or 0) * float(seconds or 0) / 1000 / KCAL_KJ / kcal
+    return by_track >= WORK_AS_KCAL[0] and max(by_track, by_average) >= WORK_AS_KCAL[1]
+
+
+def calories_burned(work_kcal):
+    """The calories burned for this work at the pedals in kcal: 1 for each kilojoule, an efficiency of 24%, the usual way with a power meter."""
+    return round(float(work_kcal) * KCAL_KJ)
+
+
 def _haversine(lat1, lon1, lat2, lon2):
     R = 6371000
     p1, p2 = radians(lat1), radians(lat2)
@@ -256,6 +278,16 @@ ALT_RANGE_M = (-450, 9000)      # lower than the Dead Sea's shore or higher than
 ALT_JUMP = (200, 10)            # metres, within this many seconds: no one climbs or drops that fast (a broken Wahoo jumped 13 km in one)
 
 
+STUCK_VALUES = 5                # false heights over ALT_RANGE_M that a device writes while its barometer gives none: only this many different ones
+
+
+def without_stuck_heights(vals):
+    """Altitudes with None for the ones a device writes while its barometer gives none (an e-bike's 10,508 m, for minutes at a time), or `vals`
+    as they are. Those are a few numbers over and over: a barometer that swings over the limit has many, and altitude_broken judges it."""
+    high = {v for v in vals if v is not None and v > ALT_RANGE_M[1]}
+    return [None if v in high else v for v in vals] if 0 < len(high) <= STUCK_VALUES else vals
+
+
 def altitude_broken(streams):
     """True when the altitude stream can't be real (ALT_RANGE_M, ALT_JUMP): five rides from one Wahoo ELEMNT swung between -500 m and 12,600 m
     and claimed 9,293-41,539 m of climb. The biggest real days on the same export stay within 946-2,810 m, jumping 143 m at most over 170 s."""
@@ -289,6 +321,35 @@ def _gain_smoothed(alts, threshold=3.0, window=7):
         elif a < low:
             low = a
     return gain
+
+
+TRACK_CLIMB_MIN_M = 10      # a climb from the track smaller than this may be only noise, on an activity whose device gave none
+TRACK_CLIMB_WINDOW_S = 10
+
+
+def missing_climb(streams, sport):
+    """The climb of the track in metres, for an activity whose file gives none (a FIT session with no total_ascent, or 0), or 0 when 0 is right.
+    0 is right for a track that climbs less than TRACK_CLIMB_MIN_M, on the water, and for downhill skiing, where a device leaves the lifts out.
+    With no GPS (a treadmill, a turbo trainer), the altitude is only the drift of the barometer, and one that can't be real says nothing."""
+    from services.gain_loss import gain_loss
+    from services.sports import has_climbing, on_snow
+    alts, t = (streams.get('altitude') or {}).get('data') or [], (streams.get('time') or {}).get('data') or []
+    if not alts or len(alts) != len(t) or None in alts or not (streams.get('latlng') or {}).get('data'):
+        return 0.0
+    if not has_climbing(sport) or on_snow(sport) or altitude_broken(streams):
+        return 0.0
+    # The mean over TRACK_CLIMB_WINDOW_S takes out the noise of a point each second. By time, as a point each 10 s has no such noise to take
+    # out, and the mean of some of those cuts the tops off the hills. Then the climb as the check against the map counts it.
+    # On 1,357 real Garmin activities whose device gave a climb, this gives 0.98 of it at the median (0.92 to 1.02 for the middle half).
+    smooth, lo, hi, half = [], 0, 0, TRACK_CLIMB_WINDOW_S / 2
+    for at in t:
+        while t[lo] < at - half:
+            lo += 1
+        while hi < len(t) and t[hi] <= at + half:
+            hi += 1
+        smooth.append(sum(alts[lo:hi]) / (hi - lo))
+    gain = gain_loss(smooth)[0]
+    return gain if gain >= TRACK_CLIMB_MIN_M else 0.0
 
 
 def _declare_missing_prefixes(text):
@@ -592,13 +653,22 @@ def parse_fit(data: bytes):
             from gpxpy.geo import calculate_uphill_downhill
             elev_gain = calculate_uphill_downhill(alts)[0]
     from services import sensor_distance
+    measured = 0 if distance else distance_of_track(streams, sport_type)
+    file_id = _stable_id(start, distance)                # the file's own distance: the id it has always had
+    if measured:
+        distance, avg_speed = measured, None
     file_distance, distance = distance, sensor_distance.checked(distance, streams, sport_type)   # less what a faulty sensor made up
     if distance != file_distance:
         avg_speed = None                                 # the device's was its own (made-up) distance over the time
     device_moving = moving_time                        # the timer counts every stop when auto-pause is off: then the track's, as Strava does
-    moving_time = pick_moving_time(moving_time, track_moving_time(streams), elapsed, sport_type)
+    on_track = track_moving_time(streams)
+    moving_time = pick_moving_time(moving_time, on_track + lead_in_time(streams), elapsed, sport_type)
     if moving_time != device_moving:
         avg_speed = None                                 # the device's was distance over its own (wrong) time
+    moving_time = within_elapsed(moving_time, elapsed, on_track)
+    times = average_disagrees(avg_speed, distance, moving_time, sport_type)
+    if times:
+        moving_time, avg_speed = moving_without_stops(times, moving_time, on_track + lead_in_time(streams)), None
 
     if avg_hr is None and hr_s:
         avg_hr = sum(hr_s) / len(hr_s)
@@ -621,8 +691,8 @@ def parse_fit(data: bytes):
         if 0 < v <= {'maxSpeed': 30.0, 'maxHeartrate': 250, 'maxWatts': 2500, 'maxCadence': 250}[k]:
             extremes[k] = round(v, 3) if k == 'maxSpeed' else round(v, 1)
 
-    return {
-        'id':                 _stable_id(start, file_distance),      # the file's own distance: the id it has always had
+    act = {
+        'id':                 file_id,
         'name':               sport_type + ' Activity',
         'sportType':          sport_type,
         'startDateLocal':     _utc_iso(start),
@@ -642,6 +712,18 @@ def parse_fit(data: bytes):
         'laps':               fit_laps(lap_msgs, length_msgs, s, start),
         **_fixes(streams, sport_type, file_distance, distance, device_moving, moving_time, extremes, _num_or_none(device_top, 3), fault),
     }
+    if work_as_calories(act['calories'], streams, avg_watts, device_moving):
+        burned = calories_burned(act['calories'])
+        auto_fix(act, 'file_figures', {'calories': act['calories']}, {'calories': burned})
+        act['calories'] = burned
+    if measured:
+        auto_fix(act, 'file_figures', {'distance': 0, **(((act.get('autoFixes') or {}).get('file_figures') or {}).get('before') or {})},
+                 {'distance': act['distance'], **(((act.get('autoFixes') or {}).get('file_figures') or {}).get('after') or {})})
+    climb = 0 if elev_gain else missing_climb(streams, sport_type)
+    if climb:                                            # the device gave no climb, but its track climbs
+        act['totalElevationGain'] = climb
+        auto_fix(act, 'track_climb', {'totalElevationGain': 0}, {'totalElevationGain': climb})
+    return act
 
 
 def _num_or_none(v, places=1):
@@ -955,6 +1037,14 @@ def pick_moving_time(device, on_track, elapsed=0, sport=None):
     return device or int(elapsed or 0)
 
 
+def within_elapsed(moving, elapsed, on_track=0):
+    """The moving time, never more than the elapsed time: some Garmins write a timer a few seconds to a few minutes longer than the whole activity,
+    whose track agrees with the elapsed time (373 of 381 real ones). Not when the track itself moves for longer than `elapsed`, which is then the
+    wrong one. The average speed is the device's own and stays: it isn't its distance over that timer."""
+    moving, elapsed = int(moving or 0), int(elapsed or 0)
+    return elapsed if elapsed and int(on_track or 0) <= elapsed < moving else moving
+
+
 def _time_and_distance(streams):
     """(times, metres along), one of each per point: the distance measured along latlng when there's no distance stream. ([], []) when
     neither is in step with the time."""
@@ -1014,6 +1104,67 @@ def track_moving_time(streams):
     return moving
 
 
+AVERAGE_TOL = 0.05          # an average speed this far from the distance over the moving time doesn't belong to them
+
+
+def average_disagrees(mps, distance, moving, sport=None):
+    """How many times over the distance over the moving time a device's average speed is, when that's more than AVERAGE_TOL out, else 0. Never on
+    the water: a pool swim's leaves out the rests at the wall."""
+    from services.sports import on_water
+    if not mps or not distance or not moving or on_water(sport):
+        return 0
+    times = float(mps) * float(moving) / float(distance)
+    return times if abs(times - 1) > AVERAGE_TOL else 0
+
+
+def moving_without_stops(times, moving, on_track):
+    """The moving time for a device whose average speed is `times` too high for it (average_disagrees): its average leaves out the stops that its
+    timer counted, so the track's is taken when it's shorter. pick_moving_time lets the timer be a little over the track's (PAUSED_SLACK)."""
+    return int(on_track) if times > 1 and moving / 2 <= on_track < moving else moving
+
+
+NO_DISTANCE_M = 50          # distance_of_track: the track must go at least this far from its start
+
+
+def distance_of_track(streams, sport):
+    """The distance along the track, for an activity whose device wrote 0 all the way with a GPS track that goes somewhere (from a phone app of
+    2016), else 0. Not for a sport without a distance."""
+    from services.sports import NO_DISTANCE
+    ll = (streams.get('latlng') or {}).get('data') or []
+    if len(ll) < 2 or sport in NO_DISTANCE or any((streams.get('distance') or {}).get('data') or []):
+        return 0
+    if max(_haversine(*ll[0], *p) for p in ll) < NO_DISTANCE_M:
+        return 0
+    return round(measure_along(streams), 1)
+
+
+def measure_along(streams):
+    """Put the distance along latlng in as the distance stream. Returns its length in metres."""
+    ll, d = streams['latlng']['data'], [0.0]
+    acc = 0.0
+    for a, b in zip(ll, ll[1:]):
+        acc += _haversine(a[0], a[1], b[0], b[1])
+        d.append(round(acc, 1))
+    streams['distance'] = {'data': d}
+    return acc
+
+
+LEAD_MIN_M = 50             # lead_in_time: a first point this far along (metres)...
+LEAD_MIN_S = 10             # ... and this long after the start
+
+
+def lead_in_time(streams):
+    """Seconds spent moving before a track's first point, or 0. A device that finds GPS some minutes into the ride has written its distance all along,
+    but the points with no position aren't kept (aligned_streams): the first one is then 5 km and 11 minutes in, and track_moving_time covers
+    only what follows. The time before it counts as one gap between two points does: all of it, at MOVING_MPS or faster. 0 when the first
+    distance is one nobody covers in that time (a counter that didn't start at 0)."""
+    t = (streams.get('time') or {}).get('data') or []
+    d = (streams.get('distance') or {}).get('data') or []
+    if not t or len(d) != len(t) or t[0] is None or d[0] is None or d[0] < LEAD_MIN_M or t[0] < LEAD_MIN_S:
+        return 0
+    return t[0] if MOVING_MPS <= d[0] / t[0] <= _MAX_PLAUSIBLE['speed'] else 0
+
+
 _STREAM_KEYS = (('latlng', None), ('altitude', 1), ('heartrate', 0), ('cadence', 0), ('watts', 0), ('velocity_smooth', 3), ('distance', 1))
 
 
@@ -1034,15 +1185,13 @@ def aligned_streams(points, start):
     streams = {'time': {'data': [int((p['time'] - start).total_seconds()) for p in timed]}}
     for key, nd in _STREAM_KEYS:
         vals = [p.get(key) for p in timed]
+        if key == 'altitude':
+            vals = without_stuck_heights(vals)
         if any(v is not None for v in vals):
             vals = _carried(vals)
             streams[key] = {'data': vals if nd is None else [round(v, nd) if nd else int(v) for v in vals]}
     if 'distance' not in streams and 'latlng' in streams:
-        ll, acc, dist = streams['latlng']['data'], 0.0, [0.0]
-        for a, b in zip(ll, ll[1:]):
-            acc += _haversine(a[0], a[1], b[0], b[1])
-            dist.append(round(acc, 1))
-        streams['distance'] = {'data': dist}
+        measure_along(streams)
     return streams, timed
 
 
@@ -1253,7 +1402,7 @@ def parse_tcx(data: bytes):
     on_track = track_moving_time(streams)
     # A Garmin whose battery went flat (or that restarted) can write a lap timer of a few seconds for a whole ride: 9 s for 11 km, so 2,766 mph;
     # one with auto-pause off counts every stop. Strava works moving time out from the track; so do we when the device's is far off it.
-    moving_time = pick_moving_time(lap_time, on_track, elapsed_s, sport_type)
+    moving_time = within_elapsed(pick_moving_time(lap_time, on_track + lead_in_time(streams), elapsed_s, sport_type), elapsed_s, on_track)
     alts = (streams.get('altitude') or {}).get('data') or []
     raw = lambda key, keep=lambda v: True: [p[key] for p in timed if p.get(key) is not None and keep(p[key])]
     hr, watts, cad = raw('heartrate'), raw('watts'), raw('cadence', lambda v: v > 0)     # Garmin's average cadence leaves out coasting
