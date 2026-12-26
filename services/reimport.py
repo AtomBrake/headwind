@@ -57,7 +57,7 @@ def ensure_schema(db):
 # tests/test_import_seen.py checks every module the parser imports is here.
 READER_MODULES = ('services.parser', 'services.best_efforts', 'services.sports', 'services.reimport', 'services.duplicates', 'services.tz',
                   'services.sanity', 'services.zwift', 'services.streams', 'services.sensor_distance', 'services.moving_time',
-                  'routes.import_rides')     # sanity: its limits decide when a Strava export's climb replaces the
+                  'services.gain_loss', 'routes.import_rides')     # sanity: its limits decide when a Strava export's climb replaces the
                                                                                    # file's; zwift: a ride or run in a made-up world is Zwift's
 READER_LIBRARIES = ('fitdecode', 'gpxpy', 'tzfpy')       # a FIT library that replaces fitdecode goes here too; tzfpy: the local time where it happened
 _reader_version = None

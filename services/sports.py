@@ -235,6 +235,12 @@ def has_climbing(sport):
     return not on_water(sport)
 
 
+def on_snow(sport):
+    """Downhill snow sports, where the way up is a lift."""
+    s = (sport or '').lower()
+    return 'alpine' in s or 'snowboard' in s or s in ('ski', 'downhillski', 'resortski', 'resortskiing')
+
+
 def climb_sql(col='totalElevationGain', sport='sportType'):
     """SQL for an activity's climb that counts as climbing (has_climbing): 0 on the water, so a river's GPS noise doesn't add to a total."""
     water = ' OR '.join(f"lower(COALESCE({sport}, '')) LIKE '%{w}%'" for w in _WATER)

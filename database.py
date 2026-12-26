@@ -170,7 +170,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 # sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
-    'stravaMovingDone', 'gpxTotalsDone')
+    'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1273,6 +1273,12 @@ def _every_start(db):
         km = sum(b['distance'] - a['distance'] for _, b, a in res['fixed'] if 'distance' in a) / 1000
         auto_why.append(f"{n:,} GPX recording{'' if n == 1 else 's'} had noise from the GPS altitude in the distance or the climb, and now "
                         f"{'has' if n == 1 else 'have'} the figures without it ({km:,.1f} km less in all).")
+    from services.track_climb import repair as _track_climb
+    res = _track_climb(db)
+    if res.get('fixed'):
+        n = len(res['fixed'])
+        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had a climb of 0, because the device did not write one in the file, and now "
+                        f"{'has' if n == 1 else 'have'} the climb of the track, or the climb from Strava.")
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
     _fix_sensor_top_speed(db)
     from services.max_stats import fix_average_top_speed as _fix_average_top_speed
@@ -2283,6 +2289,15 @@ def _step_67(db):
         db.execute('UPDATE Settings SET gpxTotalsDone=1')
 
 
+def _step_68(db):
+    """Settings.trackClimbDone: the flag of the once-only repair of activities saved with no climb (services/track_climb.repair). Set done where
+    there are no activities to repair. An older Headwind ignores it."""
+    if 'trackClimbDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN trackClimbDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET trackClimbDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2393,6 +2408,7 @@ STEPS = (
     (_step_65, False),
     (_step_66, False),
     (_step_67, False),
+    (_step_68, False),
 )
 LATEST = len(STEPS)
 

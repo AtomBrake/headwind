@@ -951,6 +951,11 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             act['maxSpeed'] = csv_num('Max Speed')                          # m/s; the track's is read off a few points, Strava's off the original
         elif act.get('totalElevationGain') is None:
             act['totalElevationGain'] = csv_num('Elevation Gain') or 0
+        if csv_num('Elevation Gain') and 'track_climb' in auto.fixes_of(act):     # the file had none: Strava's, before the one from the track
+            from services.checks import track_climb
+            auto.drop(act, 'track_climb')
+            act['totalElevationGain'] = csv_num('Elevation Gain')
+            auto.fix(act, 'track_climb', {'totalElevationGain': 0}, {'totalElevationGain': act['totalElevationGain']}, what=track_climb.WHAT_STRAVA)
         _strava_climb_if_impossible(act, csv_num('Elevation Gain'))
         if act.get('averageHeartrate') is None:
             act['averageHeartrate'] = csv_num('Average Heart Rate')

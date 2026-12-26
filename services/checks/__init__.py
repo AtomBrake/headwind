@@ -42,8 +42,8 @@ _COLUMNS = {'heights': ('totalElevationGain',),                         # the Ac
 def kinds():
     """The kinds moved onto ActivityCheck, in re-run order (the sport first, as the others read it; then the fixes made without asking; then
     the questions, "looks wrong" last, as it reads everything): {kind: module}."""
-    from services.checks import climb, distance, file_climb, gpx_totals, looks_wrong, merged_gear, moving_time, sport, top_speed, uplift, zwift_sport
-    return {m.KIND: m for m in (sport, merged_gear, zwift_sport, distance, top_speed, moving_time, file_climb, gpx_totals, climb, uplift, looks_wrong)}
+    from services.checks import climb, distance, file_climb, gpx_totals, looks_wrong, merged_gear, moving_time, sport, top_speed, track_climb, uplift, zwift_sport
+    return {m.KIND: m for m in (sport, merged_gear, zwift_sport, distance, top_speed, moving_time, file_climb, gpx_totals, track_climb, climb, uplift, looks_wrong)}
 
 
 def shown():
