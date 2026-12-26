@@ -150,6 +150,7 @@ Ask if the check only estimates, if more than one answer is reasonable, or if th
 | `zwift_sport` | **auto** | nobody rides on the sea |
 | `gpx_totals` | **auto**, one time for saved activities | noise in the GPS altitude is not distance or climb; `before` keeps the old figures |
 | `track_climb` (the file has no climb) | **auto** | a track with hills does not have a climb of 0 |
+| `file_figures` | **auto** | calories, a distance or a moving time of the file that cannot be right; `before` keeps the old figures |
 
 ### What re-runs what
 
@@ -181,6 +182,7 @@ In the model, each kind tells what it **reads**. Each answer or automatic fix te
 | `file_climb` | heights | heights |
 | `gpx_totals` | track, heights | figures, heights |
 | `track_climb` | track, heights, sport | heights |
+| `file_figures` | track | figures |
 | `climb` | track, heights, sport | heights |
 | `uplift` | track, heights, figures, sport | figures, heights |
 | `looks_wrong` | figures, heights, start, body, sport | figures, heights, start |
@@ -405,6 +407,7 @@ After step 1, a kind that did not move yet keeps its old card and old filter unt
   - They have no `rerun` and no `fill`. Headwind makes a fix where it makes the figures, and not in a second check.
 - **A sixth kind came later:** `services/checks/gpx_totals.py` (`SHOWN` 95). Only the start-up repair `gpx_totals.repair` makes this fix. The parser gives the correct figures for a new file.
 - **A seventh kind:** `services/checks/track_climb.py` (`SHOWN` 96), for a FIT file with no climb. `parser.parse_fit` makes the fix (`parser.missing_climb`), and `track_climb.repair` makes it one time for saved activities. The climb from Strava goes before the climb of the track.
+- **An eighth kind:** `services/checks/file_figures.py` (`SHOWN` 97), for calories that are only the work at the pedals, a distance of 0 with a track, and a moving time that does not agree with the average speed. `parser.parse_fit` makes the fix, and `services/file_figures.repair` makes it one time for saved activities.
 - **There is one row for each fix, and no `fine` rows.** A row exists only for a fix (`auto`) or an undone fix (`kept`, answer `keep`). There can be hundreds of thousands of activities without a fix. A `fine` row for each would have no use, and nothing would read it.
 - **Where Headwind makes each fix.** The parser makes four of them, so it tells what it did. A parsed activity has `act['autoFixes']`, `{kind: {before, after, streamKey?}}` (`parser._fixes`, from `parse_fit`, `parse_tcx` and `parse_activity_file`). The helpers are in `parser`, because a reader must not import `services.checks`.
   - `auto.saved` writes them when the activity has its id. This occurs in the import (`import_rides._insert`), the Garmin sync and workouts (`services/garmin.py`), the phone upload (through the import) and an accepted re-import. For the re-import, `reimport.resolve` passes the columns that it wrote, so Headwind does not record a fix to a column that it did not change.

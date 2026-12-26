@@ -171,7 +171,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
     'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone', 'topsFilledDone', 'leadInDone',
-    'dupTracksDone')
+    'dupTracksDone', 'fileFiguresDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1292,6 +1292,17 @@ def _every_start(db):
         n = len(res['fixed'])
         auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had a climb of 0, because the device did not write one in the file, and now "
                         f"{'has' if n == 1 else 'have'} the climb of the track, or the climb from Strava.")
+    from services.file_figures import repair as _file_figures
+    res = _file_figures(db)
+    for col, one, many in (('calories', 'activity had only the work at the pedals as its calories, and now has the calories burned',
+                            'activities had only the work at the pedals as their calories, and now have the calories burned'),
+                           ('distance', 'activity had a distance of 0, and now has the distance of its track',
+                            'activities had a distance of 0, and now have the distance of their track'),
+                           ('movingTime', 'activity had stops in its moving time, and now has the moving time of the track',
+                            'activities had stops in their moving time, and now have the moving time of the track')):
+        n = sum(col in new for _, _, new in res.get('fixed', ()))
+        if n:
+            auto_why.append(f'{n:,} {one if n == 1 else many}.')
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
     _fix_sensor_top_speed(db)
     from services.max_stats import fix_average_top_speed as _fix_average_top_speed
@@ -2374,6 +2385,15 @@ def _step_73(db):
         db.execute('UPDATE Settings SET dupTracksDone=1')
 
 
+def _step_74(db):
+    """Settings.fileFiguresDone: the flag of the once-only repair of calories, distances, average speeds and heights that a file had wrong
+    (services/file_figures.repair). Set done where there are no activities to repair. An older Headwind ignores it."""
+    if 'fileFiguresDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN fileFiguresDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET fileFiguresDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2490,6 +2510,7 @@ STEPS = (
     (_step_71, False),
     (_step_72, False),
     (_step_73, False),
+    (_step_74, False),
 )
 LATEST = len(STEPS)
 

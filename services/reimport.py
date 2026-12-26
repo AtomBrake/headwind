@@ -187,11 +187,49 @@ def _out_of_step(streams):
     return bool(ll and tm and len(ll) != len(tm))
 
 
+CHANNELS = ('altitude', 'heartrate', 'cadence', 'watts', 'velocity_smooth', 'distance')
+SHORT_BY = 5                # values: a channel this far short of the times is hardly out, and reading the file again isn't worth it
+
+
+def short_channels(streams):
+    """The channels with fewer values than times (or more), by over SHORT_BY: a parser before 0.7.7 left out each second with no reading, so every
+    value after it is against the wrong time and place. [] when the GPS is out too (_out_of_step), as the whole track is then read again."""
+    n = {k: len((v or {}).get('data') or []) for k, v in streams.items() if isinstance(v, dict)}
+    if not n.get('time') or n.get('latlng', n['time']) not in (0, n['time']):
+        return []
+    return [k for k in CHANNELS if n.get(k) and abs(n[k] - n['time']) > SHORT_BY]
+
+
+def fill_channels(db, saved, act):
+    """The channels of a saved activity that are out of step (short_channels), from its file read again: each takes the file's value at each
+    saved time. The rest stays, such as a track cropped here, or an altitude from the map. Does not commit. Returns the channels put right."""
+    from bisect import bisect_right
+    from services.duplicates import start_instant
+    try:
+        streams, new = (json.loads(s or '{}') if isinstance(s, str) else (s or {}) for s in (saved['streams'], act.get('streams')))
+    except ValueError:
+        return []
+    short, t = short_channels(streams), (new.get('time') or {}).get('data') or []
+    if not short or not t or short_channels(new) or _out_of_step(new):
+        return []
+    a, b = start_instant(act), start_instant(saved)
+    off = round((b - a).total_seconds()) if a and b else 0      # cropped here: its times count from the new start
+    off = off if 0 < off < t[-1] else 0
+    at = [max(0, bisect_right(t, s + off) - 1) for s in streams['time']['data']]
+    done = [k for k in short if len((new.get(k) or {}).get('data') or []) == len(t)]
+    for k in done:
+        streams[k] = {'data': [new[k]['data'][i] for i in at]}
+    if done:
+        stream_store.save(db, saved['id'], json.dumps(streams))
+        db.execute("UPDATE Activity SET updatedAt=datetime('now') WHERE id=?", [saved['id']])
+    return done
+
+
 def propose(db, saved, act, source):
     """Compare an import with the ride already saved under its id. Returns True if it differs (and is now waiting on To review). Does not commit.
     Saved streams whose GPS and time are out of step are replaced by the file's straight away, when the file's are in step: that's a repair, not a
     choice, and the rider's own edits are never in the streams. The ride is matched against the segments again, and checked for duplicates
-    again: a copy kept beside it because its track couldn't be compared is set aside now (a ski app's copy of a watch's day). If the ride itself
+    again (one with only a sensor's readings out of step takes those, fill_channels): a copy kept beside it because its track couldn't be compared is set aside now (a ski app's copy of a watch's day). If the ride itself
     is the one set aside, nothing is offered. `saved` is its Activity row, with its streams (services/streams.sql()) or without, when they're read here."""
     if 'streams' not in saved.keys():
         saved = {**dict(saved), 'streams': stream_store.load_json(db, saved['id'])}
@@ -204,6 +242,10 @@ def propose(db, saved, act, source):
         saved = db.execute(f'SELECT *, {stream_store.sql()} FROM Activity WHERE id=?', [saved['id']]).fetchone()
         if not saved:
             return False
+    elif fill_channels(db, saved, act):
+        from services import checks
+        checks.changed(db, saved['id'], {'track', 'heights'}, derived=True)
+        saved = db.execute(f'SELECT *, {stream_store.sql()} FROM Activity WHERE id=?', [saved['id']]).fetchone()
     if act.get('laps') and _empty(saved['laps'] if 'laps' in saved.keys() else None):     # laps and pool lengths, read from files since 0.7.9:
         db.execute('UPDATE Activity SET laps=? WHERE id=?', [act['laps'], saved['id']])     # nothing the rider edits, so filled in, not offered
     from services import crop

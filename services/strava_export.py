@@ -25,6 +25,7 @@ _STALE_UPLOAD_SECS = 86400          # an upload's file left behind by a crash or
 # of this list when they last imported their export.
 REIMPORT_ADVISED = [
     # ('0.7.23-beta', "Strava's own moving time for runs and walks"),
+    ('1.0.0-beta.5', 'The altitude, heart rate and cadence of some older activities at the correct place on the track'),
 ]
 
 # A rider whose export the original Headwind imported (services/upstream_extras.advise_reimport) is at -1 in StravaExportRead, before every line

@@ -35,6 +35,28 @@ def estimate_ride_calories(distance_m, moving_s, weight_kg):
     return round(met * 3.5 * weight_kg / 200.0 * minutes)
 
 
+KCAL_KJ = 4.184
+WORK_AS_KCAL = (0.45, 0.6)      # work_as_calories: what the rider put into the pedals is at least this much of the calories, by the track and by either
+
+
+def work_as_calories(kcal, streams, watts, seconds):
+    """True when a file's calories are only the work at the pedals, in kcal (an e-bike's display): the body burns about four times that, as its
+    efficiency is 20 to 25%. On real recordings with power, no other device's calories were under 2.2 times the work, and nearly all of these
+    were 0.8 to 1.3 times. The work comes from the power stream, and from the average power over the device's time, as a track that starts late
+    misses some of it. calories_burned gives the right figure."""
+    t, w = ((streams.get(k) or {}).get('data') or [] for k in ('time', 'watts'))
+    if not kcal or kcal <= 0 or len(t) < 2 or len(t) != len(w):
+        return False
+    by_track = sum((b - a) * (p or 0) for a, b, p in zip(t, t[1:], w[1:]) if b - a <= 30) / 1000 / KCAL_KJ / kcal
+    by_average = float(watts or 0) * float(seconds or 0) / 1000 / KCAL_KJ / kcal
+    return by_track >= WORK_AS_KCAL[0] and max(by_track, by_average) >= WORK_AS_KCAL[1]
+
+
+def calories_burned(work_kcal):
+    """The calories burned for this work at the pedals in kcal: 1 for each kilojoule, an efficiency of 24%, the usual way with a power meter."""
+    return round(float(work_kcal) * KCAL_KJ)
+
+
 def _haversine(lat1, lon1, lat2, lon2):
     R = 6371000
     p1, p2 = radians(lat1), radians(lat2)
@@ -254,6 +276,16 @@ def _fixes(streams, sport, device_distance, distance, device_moving, moving, ext
 
 ALT_RANGE_M = (-450, 9000)      # lower than the Dead Sea's shore or higher than Everest's summit: a barometer gone wrong
 ALT_JUMP = (200, 10)            # metres, within this many seconds: no one climbs or drops that fast (a broken Wahoo jumped 13 km in one)
+
+
+STUCK_VALUES = 5                # false heights over ALT_RANGE_M that a device writes while its barometer gives none: only this many different ones
+
+
+def without_stuck_heights(vals):
+    """Altitudes with None for the ones a device writes while its barometer gives none (an e-bike's 10,508 m, for minutes at a time), or `vals`
+    as they are. Those are a few numbers over and over: a barometer that swings over the limit has many, and altitude_broken judges it."""
+    high = {v for v in vals if v is not None and v > ALT_RANGE_M[1]}
+    return [None if v in high else v for v in vals] if 0 < len(high) <= STUCK_VALUES else vals
 
 
 def altitude_broken(streams):
@@ -621,6 +653,10 @@ def parse_fit(data: bytes):
             from gpxpy.geo import calculate_uphill_downhill
             elev_gain = calculate_uphill_downhill(alts)[0]
     from services import sensor_distance
+    measured = 0 if distance else distance_of_track(streams, sport_type)
+    file_id = _stable_id(start, distance)                # the file's own distance: the id it has always had
+    if measured:
+        distance, avg_speed = measured, None
     file_distance, distance = distance, sensor_distance.checked(distance, streams, sport_type)   # less what a faulty sensor made up
     if distance != file_distance:
         avg_speed = None                                 # the device's was its own (made-up) distance over the time
@@ -630,6 +666,9 @@ def parse_fit(data: bytes):
     if moving_time != device_moving:
         avg_speed = None                                 # the device's was distance over its own (wrong) time
     moving_time = within_elapsed(moving_time, elapsed, on_track)
+    times = average_disagrees(avg_speed, distance, moving_time, sport_type)
+    if times:
+        moving_time, avg_speed = moving_without_stops(times, moving_time, on_track + lead_in_time(streams)), None
 
     if avg_hr is None and hr_s:
         avg_hr = sum(hr_s) / len(hr_s)
@@ -653,7 +692,7 @@ def parse_fit(data: bytes):
             extremes[k] = round(v, 3) if k == 'maxSpeed' else round(v, 1)
 
     act = {
-        'id':                 _stable_id(start, file_distance),      # the file's own distance: the id it has always had
+        'id':                 file_id,
         'name':               sport_type + ' Activity',
         'sportType':          sport_type,
         'startDateLocal':     _utc_iso(start),
@@ -673,6 +712,13 @@ def parse_fit(data: bytes):
         'laps':               fit_laps(lap_msgs, length_msgs, s, start),
         **_fixes(streams, sport_type, file_distance, distance, device_moving, moving_time, extremes, _num_or_none(device_top, 3), fault),
     }
+    if work_as_calories(act['calories'], streams, avg_watts, device_moving):
+        burned = calories_burned(act['calories'])
+        auto_fix(act, 'file_figures', {'calories': act['calories']}, {'calories': burned})
+        act['calories'] = burned
+    if measured:
+        auto_fix(act, 'file_figures', {'distance': 0, **(((act.get('autoFixes') or {}).get('file_figures') or {}).get('before') or {})},
+                 {'distance': act['distance'], **(((act.get('autoFixes') or {}).get('file_figures') or {}).get('after') or {})})
     climb = 0 if elev_gain else missing_climb(streams, sport_type)
     if climb:                                            # the device gave no climb, but its track climbs
         act['totalElevationGain'] = climb
@@ -1058,6 +1104,51 @@ def track_moving_time(streams):
     return moving
 
 
+AVERAGE_TOL = 0.05          # an average speed this far from the distance over the moving time doesn't belong to them
+
+
+def average_disagrees(mps, distance, moving, sport=None):
+    """How many times over the distance over the moving time a device's average speed is, when that's more than AVERAGE_TOL out, else 0. Never on
+    the water: a pool swim's leaves out the rests at the wall."""
+    from services.sports import on_water
+    if not mps or not distance or not moving or on_water(sport):
+        return 0
+    times = float(mps) * float(moving) / float(distance)
+    return times if abs(times - 1) > AVERAGE_TOL else 0
+
+
+def moving_without_stops(times, moving, on_track):
+    """The moving time for a device whose average speed is `times` too high for it (average_disagrees): its average leaves out the stops that its
+    timer counted, so the track's is taken when it's shorter. pick_moving_time lets the timer be a little over the track's (PAUSED_SLACK)."""
+    return int(on_track) if times > 1 and moving / 2 <= on_track < moving else moving
+
+
+NO_DISTANCE_M = 50          # distance_of_track: the track must go at least this far from its start
+
+
+def distance_of_track(streams, sport):
+    """The distance along the track, for an activity whose device wrote 0 all the way with a GPS track that goes somewhere (from a phone app of
+    2016), else 0. Not for a sport without a distance."""
+    from services.sports import NO_DISTANCE
+    ll = (streams.get('latlng') or {}).get('data') or []
+    if len(ll) < 2 or sport in NO_DISTANCE or any((streams.get('distance') or {}).get('data') or []):
+        return 0
+    if max(_haversine(*ll[0], *p) for p in ll) < NO_DISTANCE_M:
+        return 0
+    return round(measure_along(streams), 1)
+
+
+def measure_along(streams):
+    """Put the distance along latlng in as the distance stream. Returns its length in metres."""
+    ll, d = streams['latlng']['data'], [0.0]
+    acc = 0.0
+    for a, b in zip(ll, ll[1:]):
+        acc += _haversine(a[0], a[1], b[0], b[1])
+        d.append(round(acc, 1))
+    streams['distance'] = {'data': d}
+    return acc
+
+
 LEAD_MIN_M = 50             # lead_in_time: a first point this far along (metres)...
 LEAD_MIN_S = 10             # ... and this long after the start
 
@@ -1094,15 +1185,13 @@ def aligned_streams(points, start):
     streams = {'time': {'data': [int((p['time'] - start).total_seconds()) for p in timed]}}
     for key, nd in _STREAM_KEYS:
         vals = [p.get(key) for p in timed]
+        if key == 'altitude':
+            vals = without_stuck_heights(vals)
         if any(v is not None for v in vals):
             vals = _carried(vals)
             streams[key] = {'data': vals if nd is None else [round(v, nd) if nd else int(v) for v in vals]}
     if 'distance' not in streams and 'latlng' in streams:
-        ll, acc, dist = streams['latlng']['data'], 0.0, [0.0]
-        for a, b in zip(ll, ll[1:]):
-            acc += _haversine(a[0], a[1], b[0], b[1])
-            dist.append(round(acc, 1))
-        streams['distance'] = {'data': dist}
+        measure_along(streams)
     return streams, timed
 
 

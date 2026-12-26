@@ -180,6 +180,11 @@ def test_an_upload_left_behind_is_cleared(app, client):
     assert os.listdir(_dir(app)) == ['1.zip']
 
 
+@pytest.fixture(autouse=True)
+def _nothing_advised(monkeypatch):
+    monkeypatch.setattr(strava_export, 'REIMPORT_ADVISED', [])      # a release's own lines aren't these tests' business
+
+
 def _advise(monkeypatch, *lines):
     monkeypatch.setattr(strava_export, 'REIMPORT_ADVISED', [(f'9.{i}', line) for i, line in enumerate(lines)])
 
