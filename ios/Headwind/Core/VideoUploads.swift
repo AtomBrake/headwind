@@ -77,8 +77,9 @@ final class VideoUploads {
 
     // MARK: - Adding
 
-    /// Takes over a picked video's file (PickedVideo), or one that waited with its recording (RideStore), and sends it.
-    func add(_ file: URL, to activity: String, id: UUID = UUID()) throws(AppError) {
+    /// Takes over a picked video's file (PickedVideo), or one that waited with its recording (RideStore), and sends it. `place`: where and when
+    /// it was taken, if that is known already.
+    func add(_ file: URL, to activity: String, id: UUID = UUID(), place: VideoPlace = VideoPlace()) throws(AppError) {
         guard !videos.contains(where: { $0.id == id }) else { return }
         guard let server = session.pairing?.server else { throw .notPaired }
         do {
@@ -86,7 +87,7 @@ final class VideoUploads {
         } catch {
             throw .storage(underlying: error)
         }
-        videos.append(WaitingVideo(id: id, activity: activity, server: server))
+        videos.append(WaitingVideo(id: id, activity: activity, server: server, place: place))
         save()
         AppLog.upload.info("Kept video \(id: id), \(count: kilobytes(original(id))) KB, to upload")
         Task { await resume() }
@@ -160,7 +161,7 @@ final class VideoUploads {
                 return true
             }
             try? FileManager.default.removeItem(at: original(video.id))
-            update(video.id) { $0.state = .waiting; $0.place = place }
+            update(video.id) { $0.state = .waiting; $0.place = $0.place.filled(from: place) }
             AppLog.upload.info("Video \(id: video.id) is ready, \(count: kilobytes(small(video.id))) KB")
         } catch let error as AppError {
             AppLog.upload.error("Preparing video \(id: video.id): \(why: error)")

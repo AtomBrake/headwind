@@ -61,13 +61,14 @@ extension XCTestCase {
     }
 
     /// Scroll until the element is clear of the bars, for a picture of it: one that exists can still be far below the screen.
-    func bringIntoView(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 25) {
+    /// `lowest`: how far down it may stay, as a part of the height. What is last on a page can't go to the middle; the tab bar starts at 0.9.
+    func bringIntoView(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 25, lowest: CGFloat = 0.6) {
         let height = app.frame.height
         for _ in 0..<swipes {
             let y = element.exists ? element.frame.midY : height
-            if y > height * 0.15 && y < height * 0.6 { return }
+            if y > height * 0.15 && y < height * lowest { return }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: y >= height * 0.6 ? 0.1 : 0.8)))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: y >= height * lowest ? 0.1 : 0.8)))
         }
         XCTFail("\(element) did not come into view")
     }

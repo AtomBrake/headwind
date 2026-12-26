@@ -96,7 +96,7 @@ struct ActivityDetailView: View {
                         if own || !(d.photos ?? []).isEmpty {
                             PhotosCard(path: path + "/photos",
                                        photos: Binding(get: { detail?.photos ?? [] }, set: { detail?.photos = $0 }), editable: own,
-                                       track: d.zwiftWorld == nil && (d.track?.count ?? 0) > 1 ? d.track : nil)
+                                       track: d.zwiftWorld == nil && (d.track?.count ?? 0) > 1 ? d.track : nil, span: d.photoSpan)
                         }
                         if let notes = [d.description, d.notes].compactMap({ $0?.isEmpty == false ? $0 : nil }).first {
                             Card(title: "Notes") { Text(notes) }

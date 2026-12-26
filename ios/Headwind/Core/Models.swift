@@ -49,6 +49,9 @@ struct PingInfo: Codable, Equatable {
     /// POST /api/v1/activities/<id>/photos takes a video too (api 33).
     var canAddVideos: Bool { (api ?? 0) >= 33 }
 
+    /// An activity has photo_span and its photos have taken_ms (api 34), to offer those on the phone (PhotoSuggestions).
+    var canSuggestPhotos: Bool { (api ?? 0) >= 34 }
+
     /// Friends' photos (api 23): theirs on their activities, and the Photos switch in Share with a friend.
     var hasFriendPhotos: Bool { (api ?? 0) >= 23 && isOn(.friends) }
 
@@ -638,6 +641,8 @@ struct ActivityDetail: Decodable {
     var zwiftWorld: ZwiftWorld?
     var series: Series?
     var photos: [Photo]?
+    /// When a photo in the phone's library was taken during it (api 34); nil for a friend's, one with no length, and from an older server.
+    var photoSpan: PhotoSpan?
     /// Its segment efforts in the order done, as the web page's segment table has them; nil where the web shows none (Segments switched off, no
     /// map, a sport with no segments) and from an older server.
     var segments: [SegmentEffort]?
@@ -728,6 +733,12 @@ struct ActivityDetail: Decodable {
         var id: Double { d }
     }
 
+    /// In milliseconds since 1970, with a few minutes on each side.
+    struct PhotoSpan: Decodable, Equatable, Sendable {
+        var fromMs: Int
+        var toMs: Int
+    }
+
     struct Photo: Decodable, Identifiable, Hashable {
         var id: Int
         var caption: String?
@@ -740,6 +751,8 @@ struct ActivityDetail: Decodable {
         var lat: Double?
         var lng: Double?
         var placedBy: String?
+        /// When it was taken, in milliseconds since 1970 (api 34); nil when the server doesn't know.
+        var takenMs: Int?
         /// On a friend's activity (api 23): fetched from their Headwind each time, to look at and not to keep. nil from an older server.
         var friend: Bool?
 

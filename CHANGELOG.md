@@ -10,6 +10,10 @@
   - The upload continues in the background when you close the page or use a different app.
   - Headwind puts the video on the map by its location or time, as on the web. The saved file does not contain the location.
   - Update the server first: `POST /api/v1/activities/<id>/photos` now accepts a video (API 33). With an older server, the apps only add photos.
+- **The iPhone and Android apps can suggest the photos that you took during an activity.** In the Settings of the app, set **Suggest photos from activities** to on. The page of an activity then shows the photos and videos on your phone from that time. Select the ones that you want, and tap **Add**. It works for all sports.
+  - This is off until you select it, because it needs access to the photos on your phone. No photo leaves the phone before you add it.
+  - The app does not suggest screenshots, or photos that the activity already has. **Dismiss** hides the suggestions of an activity.
+  - Update the server first: `GET /api/v1/activities/<id>` now has `photo_span`, and `taken_ms` for each photo (API 34).
 - **Thumbnails of videos.** The tile of a video and its pin on the map now show a frame of the video, on the web and in the apps. The Gallery and the pages of your activities load faster, because they do not load a part of each video. After the update, Headwind makes thumbnails for the videos that you already have, in the background.
   - The Docker image is larger, by approximately 30 MB to download and 100 MB on the disk, because it now contains the libraries of FFmpeg to read videos (PyAV).
   - In the phone API, `thumb_url` of a video is now this picture (API 33).

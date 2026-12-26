@@ -30,6 +30,7 @@ struct HeadwindApp: App {
     /// Starts recordings, for the Record screen and for StartRecordingIntent. Made at launch: iOS may launch the app to run the intent.
     @State private var starter: RecordingStarter
     @State private var notices = NoticeStore()
+    @State private var suggestions = PhotoSuggestions()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -115,6 +116,7 @@ struct HeadwindApp: App {
                 .environment(session)
                 .environment(store)
                 .environment(videos)
+                .environment(suggestions)
                 .environment(food)
                 .environment(recorder)
                 .environment(sensors)
@@ -168,6 +170,7 @@ struct HeadwindApp: App {
             if phase != .inactive { AppLog.sync.info("The app is \(fixed: phase == .active ? "in front" : "in the background")") }
             // Retry anything that failed to upload while offline, and send what Apple Health has new.
             if phase == .active {
+                suggestions.refreshAccess()                 // the athlete can change it in the iPhone's Settings
                 Task {
                     await session.refreshInfo()             // what's switched on in the server's Settings → Features may have changed
                     await food.refresh()
