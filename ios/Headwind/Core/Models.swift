@@ -275,8 +275,21 @@ struct ActivityGoal: Decodable, Identifiable {
     var daysLeft: Int?
     var periodLabel: String?
     var streak: Int?
+    /// The past 7 or 28 days, and not a calendar week or month.
+    var rolling: Bool?
 
     var reached: Bool { status == "done" }
+
+    /// "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left". The past 7 or 28 days move on each day: "Currently met".
+    var caption: String {
+        if reached {
+            let row = (streak ?? 0) + 1
+            let met = rolling == true ? "Currently met" : "Reached"
+            return row > 1 ? "\(met) · \(row) \(period ?? "period")s in a row" : met
+        }
+        let left = rolling == true ? nil : daysLeft.map { $0 == 1 ? "last day" : "\($0) days left" }      // the past 7 or 28 days have no end
+        return [toGoText.map { "\($0) to go" }, left].compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 /// A challenge with friends as /today sends it (routes/api_v1._challenge_json): the rider's place, their total and the leader's. place is

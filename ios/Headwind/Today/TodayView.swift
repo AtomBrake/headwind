@@ -336,21 +336,11 @@ private struct GoalsCard: View {
                     .font(.subheadline)
                     ProgressView(value: min(g.pct ?? 0, 100), total: 100)
                         .tint(g.reached ? .green : g.status == "behind" ? .orange : .accentColor)
-                    Text(caption(g)).font(.caption).foregroundStyle(.secondary)
+                    Text(g.caption).font(.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    /// "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left".
-    private func caption(_ g: ActivityGoal) -> String {
-        if g.reached {
-            let row = (g.streak ?? 0) + 1
-            return row > 1 ? "Reached · \(row) \(g.period ?? "period")s in a row" : "Reached"
-        }
-        let left = g.daysLeft.map { $0 == 1 ? "last day" : "\($0) days left" }
-        return [g.toGoText.map { "\($0) to go" }, left].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
