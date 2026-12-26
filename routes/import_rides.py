@@ -647,6 +647,13 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
             log.error('Duplicate resolution failed for %s: %s', act['id'], e)
             db.rollback()
         kept = (dup or {}).get('kept', act['id'])
+        try:
+            from services import ebike_guess
+            ebike_guess.note(db, kept)                      # a ride whose power says e-bike: asked in To check
+            db.commit()
+        except Exception:
+            log.warning('E-bike guess for an imported activity failed', exc_info=True)
+            db.rollback()
         asked = None
         if kept == act['id'] and act.get('sportGuess'):     # the file didn't say it was a run, but it moved like one: ask (services/sport_guess.py)
             from services import sport_guess
@@ -951,6 +958,11 @@ def _process_strava_export(zf, names, rider_id=None, segments=False, photos=True
             act['maxSpeed'] = csv_num('Max Speed')                          # m/s; the track's is read off a few points, Strava's off the original
         elif act.get('totalElevationGain') is None:
             act['totalElevationGain'] = csv_num('Elevation Gain') or 0
+        if csv_num('Elevation Gain') and 'track_climb' in auto.fixes_of(act):     # the file had none: Strava's, before the one from the track
+            from services.checks import track_climb
+            auto.drop(act, 'track_climb')
+            act['totalElevationGain'] = csv_num('Elevation Gain')
+            auto.fix(act, 'track_climb', {'totalElevationGain': 0}, {'totalElevationGain': act['totalElevationGain']}, what=track_climb.WHAT_STRAVA)
         _strava_climb_if_impossible(act, csv_num('Elevation Gain'))
         if act.get('averageHeartrate') is None:
             act['averageHeartrate'] = csv_num('Average Heart Rate')

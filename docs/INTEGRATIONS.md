@@ -51,7 +51,7 @@ Headwind imports them as routes, with their heights and sport. The import runs i
 - You can keep the activity as it is here, or accept the change from Garmin: delete it here also, or use the name or sport from Garmin.
 - A cropped activity is with the other re-imports.
 
-**Check now** on that page starts the check immediately. The same check also corrects activities that an older Headwind saved with incorrect times for the GPS points. It reads them again from Garmin, so that segments can time them and Headwind can find other copies of them.
+**Check now** on that page starts the check immediately. The same check also corrects activities that an older Headwind saved with incorrect times for the GPS points. It reads them again from Garmin, so that segments can time them and Headwind can find other copies of them. If only the values of a sensor do not agree with the times, such as the heart rate, it corrects only those values.
 
 **Full re-sync** (**Settings → Garmin**) compares all activities with your full Garmin history at one time. It has two more lists:
 

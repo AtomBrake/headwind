@@ -10,6 +10,7 @@ Writing: save(), which stores nothing for empty streams. An activity's row is wr
 streams with an activity deleted or given a new id, drop its track summary (services/tracks.py) when its streams change, and move its updatedAt
 on when they change, so a friend's feed sends it again (as database._views_and_triggers does for its other columns)."""
 import json
+import re
 import zlib
 
 FORMAT = 1                      # zlib'd JSON text, UTF-8
@@ -51,6 +52,16 @@ def unpack(data):
     if data is None:
         return None
     return zlib.decompress(data).decode()
+
+
+_FIRST_TIME = re.compile(r'\{"time": ?\{"data": ?\[(-?\d+)[,\]]')
+
+
+def first_time(data):
+    """The first value of the time stream in the stored bytes, unpacking only their start: for a pass that needs a few activities out of all of
+    them. None when they don't start with a time stream (its place isn't fixed), which says nothing about them."""
+    m = _FIRST_TIME.match(zlib.decompressobj().decompress(data, 60).decode(errors='replace')) if data else None
+    return int(m.group(1)) if m else None
 
 
 def register(conn):

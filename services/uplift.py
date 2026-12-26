@@ -50,8 +50,7 @@ def applies(sport):
         return False
     if sports.is_ride(sport):
         return True
-    s = (sport or '').lower()
-    return 'alpine' in s or 'snowboard' in s or s in ('ski', 'downhillski', 'resortski', 'resortskiing')
+    return sports.on_snow(sport)
 
 
 def is_snow(sport):

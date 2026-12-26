@@ -27,6 +27,7 @@ import logging
 from datetime import date, timedelta
 from services import streams as _streams
 from services.dates import EARLIEST_ACTIVITY
+from services.reimport import CHANNELS, SHORT_BY
 
 log = logging.getLogger(__name__)
 
@@ -160,15 +161,21 @@ _OUT_OF_STEP_SQL = ("json_valid(streams) AND json_array_length(streams, '$.latln
                     "AND json_array_length(streams, '$.latlng.data') != json_array_length(streams, '$.time.data')")
 
 
+_SHORT_SQL = ("json_valid(streams) AND json_array_length(streams, '$.time.data') > 0 AND ("       # services/reimport.short_channels
+              + ' OR '.join(f"(json_array_length(streams, '$.{k}.data') > 0 AND abs(json_array_length(streams, '$.{k}.data') "
+                            f"- json_array_length(streams, '$.time.data')) > {SHORT_BY})" for k in CHANNELS) + ')')
+
+
 def _out_of_step(db, act_ids):
     """The activities among these whose GPS and time streams have different lengths: stored before 0.7.7 (services/parser.aligned_streams), with
-    a record kept for each second the device had no GPS fix, so every time read against a position is off and segments leave them out."""
+    a record kept for each second the device had no GPS fix, so every time read against a position is off and segments leave them out. And those
+    where only a sensor's readings are (services/reimport.short_channels): a heart rate against the wrong place."""
     out = set()
     act_ids = list(act_ids)
     for i in range(0, len(act_ids), 500):
         chunk = act_ids[i:i + 500]
         out.update(r[0] for r in db.execute(f"SELECT id FROM (SELECT id, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})) "
-                                            f"WHERE {_OUT_OF_STEP_SQL}", chunk))
+                                            f"WHERE ({_OUT_OF_STEP_SQL}) OR ({_SHORT_SQL})", chunk))
     return out
 
 

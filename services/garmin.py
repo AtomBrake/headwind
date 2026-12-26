@@ -812,11 +812,11 @@ def _save_workout(db, wid, rider_id, sport, name, start_utc, start_local, parsed
     from services import workouts
     cal_raw, cal_adj = _kcal_pair(parsed.get('calories'))
     added = db.execute('''INSERT OR IGNORE INTO Activity (id, riderId, type, sportType, name, startDate, startDateLocal, timezone, distance, movingTime,
-                  elapsedTime, totalElevationGain, averageSpeed, maxSpeed, averageHeartrate, calories, startLat, startLng, source, caloriesRaw, rawData)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
+                  elapsedTime, totalElevationGain, averageSpeed, maxSpeed, averageHeartrate, maxHeartrate, calories, startLat, startLng, source, caloriesRaw,
+                  rawData) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'{}')''',
                [wid, rider_id, sport, sport, (name or '').strip() or None, start_utc, start_local, zone, parsed.get('distance') or 0, parsed.get('movingTime') or 0,
                 parsed.get('elapsedTime') or 0, parsed.get('totalElevationGain') or 0, parsed.get('averageSpeed') or 0, max_speed,
-                parsed.get('averageHeartrate'), cal_adj, parsed.get('startLat'), parsed.get('startLng'), source, cal_raw]).rowcount
+                parsed.get('averageHeartrate'), parsed.get('maxHeartrate'), cal_adj, parsed.get('startLat'), parsed.get('startLng'), source, cal_raw]).rowcount
     if added:
         _streams.save(db, wid, parsed.get('streams'))
         from services import originals
@@ -853,13 +853,25 @@ def _local_where(utc_iso, lat, lng, sport=None):
     return tz.local_at(utc, lat, lng, sport)
 
 
+def _average(a, distance, moving):
+    """Garmin's average speed, or the distance over the moving time where they don't agree: Garmin's can be over its timer, stops and all."""
+    from services.parser import average_disagrees
+    mps = a.get('averageSpeed') or 0
+    if mps and not average_disagrees(mps, distance, moving, garmin_sport(((a.get('activityType') or {}).get('typeKey') or '').lower())):
+        return mps
+    return mps if not moving or not distance else distance / moving
+
+
 def _from_summary(a):
     """An activity from what Garmin's activity list says about it, in parse_fit's shape: one typed into Garmin Connect has no file. No track."""
+    from services.parser import within_elapsed
     dur = a.get('duration') or 0
+    moving = within_elapsed(a.get('movingDuration') or dur, a.get('elapsedDuration'))
     return {
-        'distance': a.get('distance') or 0, 'movingTime': int(a.get('movingDuration') or dur), 'elapsedTime': int(a.get('elapsedDuration') or dur),
-        'totalElevationGain': a.get('elevationGain') or 0, 'averageSpeed': a.get('averageSpeed') or 0, 'maxSpeed': a.get('maxSpeed') or 0,
-        'averageHeartrate': a.get('averageHR'), 'averageWatts': a.get('avgPower'), 'averageCadence': None, 'calories': a.get('calories'),
+        'distance': a.get('distance') or 0, 'movingTime': moving,
+        'elapsedTime': int(a.get('elapsedDuration') or dur),
+        'totalElevationGain': a.get('elevationGain') or 0, 'averageSpeed': _average(a, a.get('distance') or 0, moving), 'maxSpeed': a.get('maxSpeed') or 0,
+        'averageHeartrate': a.get('averageHR'), 'maxHeartrate': a.get('maxHR'), 'averageWatts': a.get('avgPower'), 'averageCadence': None, 'calories': a.get('calories'),
         'startLat': a.get('startLatitude'), 'startLng': a.get('startLongitude'), 'streams': None, 'name': a.get('activityName'),
     }
 
@@ -907,7 +919,7 @@ def garmin_window(parsed, a):
     for its elapsed time (services/parser.crop, as for a crop on Strava), and distance, moving time, climb and calories are then Garmin's. The
     parsed file as it was when that's the whole recording, or when the file's clock was out and Garmin's start can't be trusted."""
     from datetime import datetime, timezone
-    from services.parser import crop
+    from services.parser import crop, missing_climb
     gmt = (a.get('startTimeGMT') or '')[:19].replace(' ', 'T')
     seconds = a.get('elapsedDuration') or a.get('duration')
     if not gmt or not seconds or not parsed.get('streams') or parsed.get('clockShiftedFrom'):
@@ -925,9 +937,9 @@ def garmin_window(parsed, a):
         cut['distance'] = a['distance']
     cut['movingTime'] = int(min(a.get('movingDuration') or a.get('duration') or cut.get('movingTime') or 0, cut['elapsedTime']))
     if a.get('elevationGain') is not None:
-        cut['totalElevationGain'] = a['elevationGain']
+        cut['totalElevationGain'] = a['elevationGain'] or missing_climb(json.loads(cut['streams']), cut.get('sportType'))
     cut['calories'] = a.get('calories')
-    cut['averageSpeed'] = a.get('averageSpeed') or (cut['distance'] / cut['movingTime'] if cut['movingTime'] else 0)
+    cut['averageSpeed'] = _average(a, cut['distance'], cut['movingTime'])
     return cut
 
 
@@ -1032,11 +1044,11 @@ def save_activity(db, api, a, rider_id, look=None):
                 id, name, type, sportType,
                 startDate, startDateLocal, timezone,
                 distance, movingTime, elapsedTime, totalElevationGain,
-                averageSpeed, maxSpeed, averageHeartrate, averageWatts,
+                averageSpeed, maxSpeed, averageHeartrate, maxHeartrate, averageWatts, maxWatts,
                 averageCadence, calories,
                 startLat, startLng, rawData, riderId, caloriesRaw, source,
                 createdAt, updatedAt
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
             ON CONFLICT(id) DO NOTHING
         ''', [
             db_id, name, sport_type, sport_type,
@@ -1048,7 +1060,9 @@ def save_activity(db, api, a, rider_id, look=None):
             parsed.get('averageSpeed') or 0,
             max_speed,
             parsed.get('averageHeartrate'),
+            parsed.get('maxHeartrate'),
             parsed.get('averageWatts'),
+            parsed.get('maxWatts'),
             parsed.get('averageCadence'),
             cal_adj,
             parsed.get('startLat'),

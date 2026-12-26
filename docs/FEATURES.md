@@ -288,6 +288,13 @@ You can import `.fit`, `.gpx` and `.tcx` files (also gzipped), or a **Strava dat
 
 **The sport of a file.** A file keeps its own sport. Strava writes "Biking" into each TCX file, also for a run. If a file says "Biking" or has no sport, and its pace is that of a runner or a walker, Headwind asks if it was a run or a walk. It asks on the activity, on the dashboard and in **To review**. Nothing changes until you answer.
 
+**E-bike rides saved as rides.** Many files say only "cycling", also for an e-bike. If a ride has the power at the pedals, Headwind compares it with the power that the speed and the climb need. If your power is much too low, a motor possibly helped. Headwind then asks if it was an e-bike ride, or an e-mountain bike ride if it was saved as a mountain bike ride.
+
+- Headwind looks at each new outdoor ride. After an update, it also looks at the rides that you already have, in the background.
+- To answer many at the same time, open **Check them** on the dashboard. Select the rides, and use **Use the sport suggested** in the selection bar.
+- Headwind uses your weight from the weight log. Without one, it uses 70 kg.
+- A ride without measured power gives no question, because the speed alone does not show a motor. Some e-bike rides also give no question, for example if the motor helped only a little.
+
 Headwind has its own names for some of the sports of Strava ("Virtual Ride", "E-Bike Ride", "Alpine Ski", "Stand Up Paddling", "Kayaking", "Surfing", ...), and saves them with its own names. Thus an indoor ride from Strava and one from Garmin are the same sport in each list and filter. Weight Training and Crossfit from Strava count as Strength. High Intensity Interval Training counts as HIIT.
 
 These sessions in a FIT file keep their sport:
@@ -312,7 +319,20 @@ Headwind keeps the export, thus you can **Import again** later without a new upl
 - The moving time includes each part of the track at 0.3 m/s (approximately 1 km/h) or faster. The iPhone, Watch and Android apps use the same limit for a recording.
 - The climb of a recording from the apps does not include small changes of altitude, because these are usually GPS noise.
 
-**Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again.
+**A FIT file without a climb.** Some devices do not write the climb, or write 0. If the track climbs 10 m or more, Headwind calculates the climb from the track. For an activity from a Strava export, it uses the climb from Strava. This does not apply on the water, without GPS, or for downhill skiing and snowboarding. **Undo** is in the Changes card of the activity.
+
+**The moving time is never more than the elapsed time.** The timer of some devices is longer than the activity. Headwind then uses the elapsed time as the moving time.
+
+**A GPS track that starts late.** Some devices find GPS some minutes after the start. If Headwind takes the moving time from the track, it adds the time before the track, if you moved in that time.
+
+**Figures that a file has wrong.** Headwind corrects these figures. The **Changes** card shows new calories, distances and moving times, with **Undo**.
+
+- Calories that are only the work at the pedals, from some e-bikes. Headwind calculates 1 kcal for each kilojoule of work.
+- A distance of 0 with a GPS track. Headwind measures the distance along the track.
+- An average speed that does not agree with the distance and the moving time.
+- A false altitude above 9,000 m, which some devices write while they have no altitude.
+
+**Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again. The same applies to activities with a heart rate, cadence or altitude that does not agree with the times, but segments do use those.
 
 ### Duplicates
 Headwind keeps the same activity from Garmin, Strava, a file and the phone only one time, whatever way it arrived. Examples are:
@@ -321,6 +341,8 @@ Headwind keeps the same activity from Garmin, Strava, a file and the phone only 
 - A partial recording of a ride from a phone.
 - A recording that has no data, adjacent to a real one.
 - A copy with a start that is wrong by hours because of a time zone error.
+- A copy with the same GPS track, and a start that is wrong by some minutes.
+- Two recordings of one ski day with very different distances, because only one device counted the lifts.
 
 Headwind keeps the better recording. If the distance or the time of that recording cannot be correct, and that of the other recording can, it keeps the other one.
 

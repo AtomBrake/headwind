@@ -1363,21 +1363,9 @@ def _do_ride_sync(friend_id):
             for aid in gone:
                 gone_segs.update(_forget_ride(db, aid))
             db.commit()
-        # A ride from before 0.7.6 has no srcUpdatedAt: it is current unless it changed there after the last sync
-        before = (friend['lastSynced'] or '').replace('T', ' ')
-        want, settle = [], []
-        for aid, u in remote.items():
-            if aid not in local:
-                want.append(aid[len(prefix):])
-            elif local[aid] is None:
-                if u > before:
-                    want.append(aid[len(prefix):])
-                else:
-                    settle.append((u, aid))
-            elif local[aid] == '' or local[aid] < u:          # '': stored by a sync that stopped before matching it
-                want.append(aid[len(prefix):])
-        db.executemany('UPDATE Activity SET srcUpdatedAt=? WHERE id=?', settle)
-        db.commit()
+        # No srcUpdatedAt: '' was stored by a sync that stopped before matching it (or reset by database step 70), NULL by one before 0.7.6. Those
+        # syncs only got the rides that started since the last one, so an edit to an older ride never came: nothing says the copy is current.
+        want = [aid[len(prefix):] for aid, u in remote.items() if not local.get(aid) or local[aid] < u]
         if want and not err:                    # the segments stopped part-way: the rides wait for the next sync too
             log.info('Friends sync: fetching %d new or changed activities from "%s"', len(want), pull.name)
             err = _fetch(db, pull, friend, want, lambda ids: rider + ['ids=' + ','.join(urllib.parse.quote(i, safe='') for i in ids)])
