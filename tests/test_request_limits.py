@@ -20,6 +20,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv('HEADWIND_DEMO', raising=False)
     monkeypatch.setattr('services.limits.MAX_PUBLIC_REQUEST', 1000)
     monkeypatch.setattr('services.limits.MAX_PHONE_REQUEST', 5000)
+    monkeypatch.setattr('services.limits.MAX_PHONE_VIDEO', 8000)
     monkeypatch.setattr('services.limits.MAX_PAGE_REQUEST', 10_000)
     return app_module.create_app().test_client()
 
@@ -52,6 +53,12 @@ def test_the_phone_api_and_the_ride_upload_get_the_phone_limit(client):
     assert client.post('/api/v1/health/days', data=b'x' * 6000, content_type='application/json').status_code == 413
     assert client.post('/import/api/upload-ride', data=b'x' * 2000, content_type='application/octet-stream').status_code == 401
     assert client.post('/import/api/upload-ride', data=b'x' * 6000, content_type='application/octet-stream').status_code == 413
+
+
+def test_only_the_photos_of_an_activity_get_the_video_limit(client):
+    send = lambda path, n: client.post(path, data=b'x' * n, content_type='application/octet-stream').status_code      # noqa: E731
+    assert send('/api/v1/activities/1/photos', 6000) == 401 and send('/api/v1/activities/1/photos', 9000) == 413
+    assert send('/api/v1/activities/1/photos/order', 6000) == 413
 
 
 @pytest.mark.parametrize('path', ['/import/upload', '/settings/backup/import', '/setup/restore'])

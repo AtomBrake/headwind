@@ -11,7 +11,8 @@ IMAGE_TOO_LARGE = 'that picture is too large. The maximum is 50 megapixels'
 # A request's body, by who can send it (the before_request hook in app.py). The Strava export import and the backup restores take the
 # app-wide MAX_CONTENT_LENGTH (2 GB, config.py).
 MAX_PUBLIC_REQUEST = 1024 ** 2          # nobody signed in: the login form, the friend feeds
-MAX_PHONE_REQUEST = 64 * 1024 ** 2      # the phone API and the ride-upload token: the app's largest upload is a 25 MB GPX or photo
+MAX_PHONE_REQUEST = 64 * 1024 ** 2      # the phone API and the ride-upload token: the app's largest upload but a video is a 25 MB GPX or photo
+MAX_PHONE_VIDEO = 201 * 1024 ** 2       # api_v1.add_photo alone: one video of photos.MAX_VIDEO_BYTES, and the form around it
 MAX_PAGE_REQUEST = 512 * 1024 ** 2      # a signed-in page: the activity page sends up to 20 photos of 25 MB at once (services/photos.py)
 
 

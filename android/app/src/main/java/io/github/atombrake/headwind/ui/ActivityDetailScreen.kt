@@ -7,6 +7,7 @@ import android.util.LruCache
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,10 +81,13 @@ import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.Finding
 import io.github.atombrake.headwind.core.FindingReply
 import io.github.atombrake.headwind.core.FindingWords
+import io.github.atombrake.headwind.core.PhotosReply
 import io.github.atombrake.headwind.core.SameRoute
 import io.github.atombrake.headwind.core.SameRouteReply
 import io.github.atombrake.headwind.core.Sport
 import io.github.atombrake.headwind.core.Units
+import io.github.atombrake.headwind.core.VideoUploads
+import io.github.atombrake.headwind.core.WaitingVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,7 +102,6 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Polyline
 import java.util.UUID
 
-@Serializable private data class PhotosReply(val photos: List<ActivityDetail.Photo> = emptyList())
 /** An answer pressed on a finding's card, with its input when it takes one. */
 private data class GivenAnswer(val finding: Finding, val answer: Finding.Answer, val input: JsonElement? = null)
 
@@ -195,15 +199,23 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         }
     }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) performAction {
-            val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
-            val reply = session.call { client ->
-                client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
+    val videos = headwindApp().videos
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked ->
+        if (picked.isNotEmpty()) performAction {
+            for (uri in picked) {
+                if (VideoPrep.isVideo(context, uri)) {
+                    videos.add(path, VideoPrep.copy(context, uri))          // goes up in the background (VideoWork)
+                    continue
+                }
+                val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
+                val reply = session.call { client ->
+                    client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
+                }
+                detail = detail?.copy(photos = reply.photos)
             }
-            detail = detail?.copy(photos = reply.photos)
         }
     }
+    LaunchedEffect(videos.arrived) { videos.arrived?.let { (activity, photos) -> if (activity == path) detail = detail?.copy(photos = photos) } }
 
     /** Answer a finding (POST .../findings/<kind>/<answer>), then load the activity again so the stats and charts show the heights now in use. */
     fun sendAnswer(given: GivenAnswer) = performAction {
@@ -249,7 +261,11 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             detail == null -> NotLoaded(error, ::load)
             else -> ActivityBody(
                 item, detail!!, session.units, session, path, busy, loads, scroll, sameRoute, error,
-                onAddPhoto = { photoPicker.launch("image/*") },
+                onAddPhoto = {
+                    photoPicker.launch(PickVisualMediaRequest(
+                        if (session.info?.canAddVideos == true) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    ))
+                },
                 onEditCaption = { captionPhoto = it },
                 onOpenPhoto = { selectedPhoto = it },
                 onDeletePhoto = { deletingPhoto = it },
@@ -531,9 +547,11 @@ private fun ActivityBody(
             CardContent(if (photos.any { it.isVideo }) "Photos and videos" else "Photos") {
                 if (busy) Text("Saving…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (own) OutlinedButton(onClick = onAddPhoto, enabled = !busy) {
-                    Icon(Icons.Filled.Add, contentDescription = null); Text("Add photo")
+                    Icon(Icons.Filled.Add, contentDescription = null); Text(if (session.info?.canAddVideos == true) "Add photos or videos" else "Add photos")
                 }
-                if (photos.isEmpty()) Text("No photos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val uploads = headwindApp().videos
+                val going = if (own) uploads.of(path) else emptyList()
+                if (photos.isEmpty() && going.isEmpty()) Text("No photos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 photos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val tile = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPhoto(photo) }.testTag("${photo.noun}-tile")
@@ -556,6 +574,7 @@ private fun ActivityBody(
                         }
                     }
                 }
+                going.forEach { WaitingVideoRow(it, uploads) }
             }
         }
         listOfNotNull(detail.description, detail.notes).firstOrNull { it.isNotBlank() }?.let { CardContent("Notes") { Text(it) } }
@@ -734,6 +753,29 @@ internal fun VideoTile(path: String, session: io.github.atombrake.headwind.core.
         frame?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White,
             modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape).padding(4.dp))
+    }
+}
+
+/** A video on its way to the server, below the photos that are there. */
+@Composable
+private fun WaitingVideoRow(video: WaitingVideo, uploads: VideoUploads) {
+    val failed = video.state == WaitingVideo.State.Failed
+    val sent = uploads.progress[video.id]
+    Row(Modifier.fillMaxWidth().testTag("waiting-video"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LocalThumb(uploads.file(video), isVideo = true, side = 72.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(when (video.state) {
+                WaitingVideo.State.Preparing, WaitingVideo.State.Waiting -> "Video waiting to upload"
+                WaitingVideo.State.Sending -> "Video uploading" + (sent?.let { " · ${(it * 100).toInt()}%" } ?: "")
+                WaitingVideo.State.Failed -> "Video not uploaded"
+            })
+            video.message?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (failed) TextButton(onClick = { uploads.retry(video) }) { Text("Try again") }
+            else if (sent != null) LinearProgressIndicator(progress = { sent }, Modifier.fillMaxWidth())
+        }
+        if (video.state != WaitingVideo.State.Sending) IconButton(onClick = { uploads.remove(video) }) { Icon(Icons.Filled.Delete, contentDescription = "Remove the video") }
     }
 }
 

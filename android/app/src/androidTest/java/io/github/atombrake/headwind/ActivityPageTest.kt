@@ -19,8 +19,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.ActivityPage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -101,6 +103,29 @@ class ActivityPageTest : LiveServerTest() {
         } finally {
             val left = detail(id).photos.orEmpty().map { it.id } - before.toSet()
             runBlocking { left.forEach { api.delete<JsonElement>("activities/$id/photos/$it") } }
+        }
+    }
+
+    /** hw_photos: a video as the picker gives it goes up in the background, made smaller, and plays. The system's picker isn't part of the app. */
+    @Test fun aVideoGoesUpAndPlays() {
+        val id = activityFrom("hw_photos")
+        val before = detail(id).photos.orEmpty().map { it.id }
+        fun added() = runBlocking { api.get<ActivityDetail>("activities/$id", mapOf("videos" to "1")) }.photos.orEmpty().filter { it.isVideo && it.id !in before }
+        open(id)
+        try {
+            val phone = InstrumentationRegistry.getInstrumentation()
+            val videos = (phone.targetContext.applicationContext as HeadwindApplication).videos
+            runBlocking(Dispatchers.Main) {
+                videos.add("activities/$id") { file -> phone.context.assets.open("hevc-4k.mov").use { from -> file.outputStream().use { from.copyTo(it) } } }
+            }
+            waitForTag("waiting-video").performScrollTo().assertIsDisplayed()
+            until("the video is on the server", 90) { added().size == 1 }
+            until("the page has it") { compose.onAllNodesWithTag("waiting-video").fetchSemanticsNodes().isEmpty() }
+            compose.onAllNodesWithContentDescription("Play video").onLast().performScrollTo().performClick()
+            waitForTag("video-player")
+            waitForText("Pause")
+        } finally {
+            runBlocking { added().forEach { api.delete<JsonElement>("activities/$id/photos/${it.id}") } }
         }
     }
 

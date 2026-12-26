@@ -5,6 +5,11 @@
 ## [Unreleased]
 
 ### Added
+- **Add videos in the iPhone and Android apps.** On the page of an activity, or for a recording that waits to upload, select **Add photos or videos**. It works for all sports.
+  - The app makes a large video smaller first (a maximum of 1080p and approximately 90 MB), in a format that all browsers can play. The video on your phone does not change. The maximum is 10 minutes.
+  - The upload continues in the background when you close the page or use a different app.
+  - Headwind puts the video on the map by its location or time, as on the web. The saved file does not contain the location.
+  - Update the server first: `POST /api/v1/activities/<id>/photos` now accepts a video (API 33). With an older server, the apps only add photos.
 - **Headwind finds e-bike rides that were saved as rides.** Many files say only "cycling", also for an e-bike. If the power at the pedals is much too low for the speed and the climb, a motor possibly helped. Headwind then asks in **To check** if it was an e-bike ride. Nothing changes until you answer, and you can answer for many rides at the same time.
   - It looks at new rides, and one time at the rides that you already have, in the background after the update.
   - It needs a ride with measured power. It does not apply to other sports, because they have no motor to find.

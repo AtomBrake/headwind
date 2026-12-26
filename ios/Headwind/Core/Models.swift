@@ -46,6 +46,9 @@ struct PingInfo: Codable, Equatable {
     /// A meal from photos or a description (api 22: what it logs, a retry can't log twice). Without an AI provider the screen says so.
     var canEstimateMeal: Bool { (api ?? 0) >= 22 && canLogFood }
 
+    /// POST /api/v1/activities/<id>/photos takes a video too (api 33).
+    var canAddVideos: Bool { (api ?? 0) >= 33 }
+
     /// Friends' photos (api 23): theirs on their activities, and the Photos switch in Share with a friend.
     var hasFriendPhotos: Bool { (api ?? 0) >= 23 && isOn(.friends) }
 

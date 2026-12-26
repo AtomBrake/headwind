@@ -6,4 +6,5 @@
     <exclude domain="sharedpref" path="live.xml" />
     <exclude domain="file" path="recordings" />
     <exclude domain="file" path="routes" />
+    <exclude domain="file" path="videos" />
 </full-backup-content>

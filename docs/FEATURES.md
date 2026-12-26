@@ -410,16 +410,21 @@ The saved picture does not contain the location or the details of the camera. He
 
 **Videos** are with the photos, have a ▶ on their tile, and play in the same viewer. You can give them captions, change their sequence, put them on the map and delete them, as with a photo. They come from two sources:
 
-- **Your own videos,** which you add on the page of the activity. They can be MP4 or MOV files, with a maximum of 200 MB each and 512 MB at one time. Headwind puts them on the map by their location or time, as with a photo.
+- **Your own videos,** which you add on the page of the activity, on the web or in the iPhone and Android apps. On the web, they can be MP4 or MOV files, with a maximum of 200 MB each and 512 MB at one time. Headwind puts them on the map by their location or time, as with a photo.
 - **A Strava export,** if you select **Videos** for the import. These have no location and no time.
 
-Headwind keeps the picture and the sound of a video as they are, and does not make the file smaller. It removes the location, and also the GPS track that an action camera records in the file.
+On the web, Headwind keeps the picture and the sound of a video as they are, and does not make the file smaller. It removes the location, and also the GPS track that an action camera records in the file.
 
-Some phones record in HEVC ("High Efficiency"), and not all browsers can play it. If your browser cannot, the viewer tells you, and has a link to download the video. To prevent this on an iPhone, select **Settings → Camera → Formats → Most Compatible** before you record.
+**In the iPhone and Android apps,** select **Add photos or videos** on the page of the activity. You can also add videos to a recording before it is on the server.
 
-If you use a Cloudflare Tunnel, Cloudflare can refuse a large video. Refer to [Putting it on the internet safely](REMOTE-ACCESS.md).
+- The app makes a large video smaller before the upload: a maximum of 1080p and approximately 90 MB. It also changes HEVC to H.264, which all browsers can play. The video on your phone does not change.
+- The maximum is 10 minutes for a video that the app must make smaller. A long video has a lower quality.
+- The upload continues in the background when you close the page or use a different app. If there is no connection, the app tries again later.
+- This needs a server with API 33 or later. With an older server, you can only add photos.
 
-The iPhone and Android apps show and play the videos, but you cannot add a video in the apps.
+Some phones record in HEVC ("High Efficiency"), and not all browsers can play it. If your browser cannot, the viewer tells you, and has a link to download the video. To prevent this on an iPhone, select **Settings → Camera → Formats → Most Compatible** before you record, or add the video in the app.
+
+If you use a Cloudflare Tunnel, Cloudflare can refuse a large video that you add on the web. Refer to [Putting it on the internet safely](REMOTE-ACCESS.md).
 
 ### Crop
 **⋯ → Crop the start or end** on the page of an activity removes a drive home, or a start that was too early. It has two sliders above the map and the speed of the activity. Headwind calculates the figures, laps, best times and segments again from the part that stays. It keeps the full recording, and **Undo** below **Changes** puts it back. If an activity looks wrong because of the speed at its start or end, it offers the crop. The iPhone and Android apps have the same menu item. There, you drag the two ends on the map or on the chart.

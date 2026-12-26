@@ -65,8 +65,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.atombrake.headwind.core.AppError
+import io.github.atombrake.headwind.core.RideStore
 import io.github.atombrake.headwind.core.SavedRide
 import io.github.atombrake.headwind.core.Session
 import io.github.atombrake.headwind.core.Units
@@ -193,7 +195,7 @@ private fun RideRow(
             Text(recordedAt(ride.summary.start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(details(ride, session).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
             UploadStatus(ride)
-            if (ride.photos.isNotEmpty()) Text("${ride.photos.size} photo${if (ride.photos.size == 1) "" else "s"} to upload", style = MaterialTheme.typography.bodySmall,
+            if (ride.photos.isNotEmpty()) Text("${waitingMedia(ride.photos)} to upload", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box {
@@ -268,6 +270,10 @@ private fun WaitingPhotosScreen(ride: SavedRide, onBack: () -> Unit) {
         scope.launch {
             reading = true
             for (picture in pictures) try {
+                if (VideoPrep.isVideo(context, picture)) {
+                    store.addVideo(ride, VideoPrep.copy(context, picture))
+                    continue
+                }
                 val jpeg = PhotoPrep.jpeg(context, picture, keepPlace = true)
                 app.uploadWith { try { store.addPhoto(jpeg, ride) } catch (e: AppError) { error = e } }
             } catch (e: AppError) {
@@ -279,6 +285,7 @@ private fun WaitingPhotosScreen(ride: SavedRide, onBack: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10), ::add)
     val camera = rememberCamera { add(listOf(it)) }
     val canAdd = ride.status != SavedRide.Status.Rejected
+    val canAddVideos = LocalSession.current.info?.canAddVideos == true
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Photos") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } })
@@ -288,25 +295,27 @@ private fun WaitingPhotosScreen(ride: SavedRide, onBack: () -> Unit) {
                 val sending = store.sendingPhoto[ride.id] == name
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).animateItem(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LocalThumb(store.photoFile(ride, name))
+                    LocalThumb(store.photoFile(ride, name), RideStore.isVideo(name))
                     Column(Modifier.weight(1f)) {
-                        Text(if (i == 0) "Photo 1 · cover" else "Photo ${i + 1}")
+                        Text("${if (RideStore.isVideo(name)) "Video" else "Photo"} ${i + 1}${if (i == 0) " · cover" else ""}")
                         if (sending) Text("Uploading…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (ride.photos.size > 1) {
-                        IconButton(onClick = { store.movePhoto(ride, i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move photo ${i + 1} up") }
+                        IconButton(onClick = { store.movePhoto(ride, i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${noun(name)} ${i + 1} up") }
                         IconButton(onClick = { store.movePhoto(ride, i, i + 1) }, enabled = i < ride.photos.lastIndex) {
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move photo ${i + 1} down")
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${noun(name)} ${i + 1} down")
                         }
                     }
-                    IconButton(onClick = { store.removePhoto(ride, name) }, enabled = !sending) { Icon(Icons.Filled.Delete, contentDescription = "Remove photo ${i + 1}") }
+                    IconButton(onClick = { store.removePhoto(ride, name) }, enabled = !sending) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${noun(name)} ${i + 1}") }
                 }
             }
             item {
                 Note(if (ride.status == SavedRide.Status.Uploaded) "The app uploads them one at a time, in this order. The page of the activity shows the photos that are already uploaded."
                     else "The app uploads them in this order after the recording is on the server.", Modifier.padding(16.dp))
                 HorizontalDivider()
-                PhotoButton(Icons.Filled.AddAPhoto, "Add photos", canAdd && !reading) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                PhotoButton(Icons.Filled.AddAPhoto, if (canAddVideos) "Add photos or videos" else "Add photos", canAdd && !reading) {
+                    picker.launch(PickVisualMediaRequest(if (canAddVideos) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
                 camera?.let { PhotoButton(Icons.Filled.PhotoCamera, "Take a photo", canAdd && !reading, it) }
             }
         }
@@ -324,12 +333,23 @@ private fun PhotoButton(icon: ImageVector, label: String, enabled: Boolean, onCl
         Text(label)
     }
 
-/** A photo file on the phone, small. */
+private fun noun(name: String) = if (RideStore.isVideo(name)) "video" else "photo"
+
+/** "2 photos and 1 video". */
+internal fun waitingMedia(names: List<String>): String {
+    val videos = names.count(RideStore::isVideo)
+    fun some(n: Int, what: String) = if (n == 0) null else "$n $what${if (n == 1) "" else "s"}"
+    return listOfNotNull(some(names.size - videos, "photo"), some(videos, "video")).joinToString(" and ")
+}
+
+/** A photo file on the phone, small, or a frame of a video. */
 @Composable
-private fun LocalThumb(file: File) {
+internal fun LocalThumb(file: File, isVideo: Boolean = false, side: Dp = 56.dp) {
     var image by remember(file) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(file) { image = withContext(Dispatchers.IO) { try { decodeAtMost(file.readBytes(), 200) } catch (_: IOException) { null } } }
-    Surface(Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)), color = MaterialTheme.colorScheme.surfaceVariant) {
+    LaunchedEffect(file) {
+        image = withContext(Dispatchers.IO) { if (isVideo) VideoPrep.frame(file, 200) else try { decodeAtMost(file.readBytes(), 200) } catch (_: IOException) { null } }
+    }
+    Surface(Modifier.size(side).clip(RoundedCornerShape(6.dp)), color = MaterialTheme.colorScheme.surfaceVariant) {
         image?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop) }
     }
 }

@@ -7,7 +7,7 @@ placedBy: 'exif', 'time', or 'manual' for one put there by hand, upstream's word
 A picture that came from somewhere else keeps where it came from in sourceKey (a Strava export's 'media/<uuid>.jpg'), so importing the same
 export again adds nothing twice.
 
-A video (added on the activity page, or from a Strava export: save_video) is a row here too, `act_<hex>.mp4`, so it is ordered, captioned,
+A video (added on the activity page or in the phone apps, or from a Strava export: save_video) is a row here too, `act_<hex>.mp4`, so it is ordered, captioned,
 pinned, moved, binned, backed up and deleted with the photos. It is kept as it came, with no thumbnail, because Headwind has no video encoder,
 but for where it was taken (services/videos.py). An added one is placed on the map as a photo is. Strava has re-encoded its own and dropped
 their place and time, so those go on the map only by hand."""
@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from services import limits, tz, videos
@@ -300,9 +301,10 @@ def is_video_upload(filename, mimetype):
     return (mimetype or '').startswith('video/') or (filename or '').lower().endswith(UPLOAD_VIDEO_EXTENSIONS)
 
 
-def save_video(db, activity_id, data, db_path, caption=None, source_key=None, position=0, on_map=False):
+def save_video(db, activity_id, data, db_path, caption=None, source_key=None, position=0, on_map=False, lat=None, lng=None, taken=None):
     """Store a video on an activity: its bytes, or an open file (an upload, copied without reading it all into memory). It stays as it came
-    (see the module's note) but for where it was taken (services/videos.clean). on_map: pin it by its own position or time, as a photo.
+    (see the module's note) but for where it was taken (services/videos.clean). on_map: pin it by its own position or time, as a photo. lat, lng
+    and taken: as save() has them, from a phone app, whose smaller copy of a video can lose what the original said.
     Returns the new filename, or None when this source_key is already here. Raises ValueError for something that isn't an MP4 or MOV. Does
     not commit."""
     if source_key and have(db, source_key):
@@ -321,13 +323,21 @@ def save_video(db, activity_id, data, db_path, caption=None, source_key=None, po
         if os.path.exists(path):
             os.remove(path)
         raise
-    lat = lng = how = taken = None
+    how = None
     if on_map:
-        taken = _local_taken(db, activity_id, meta['taken'])
-        lat, lng, how = place(db, activity_id, meta['lat'], meta['lng'], taken)
-    db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position, lat, lng, takenAt, placedBy) VALUES (?,?,?,?,?,?,?,?,?)',
-               [str(activity_id), name, (caption or '').strip()[:MAX_CAPTION] or None, source_key, position, lat, lng,
-                taken.isoformat() if taken else None, how])
+        taken = _local_taken(db, activity_id, parse_taken(taken) or meta['taken'])
+        if lat is None or lng is None:
+            lat, lng = meta['lat'], meta['lng']
+        lat, lng, how = place(db, activity_id, lat, lng, taken)
+    else:
+        lat = lng = taken = None
+    try:
+        db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position, lat, lng, takenAt, placedBy) VALUES (?,?,?,?,?,?,?,?,?)',
+                   [str(activity_id), name, (caption or '').strip()[:MAX_CAPTION] or None, source_key, position, lat, lng,
+                    taken.isoformat() if taken else None, how])
+    except sqlite3.IntegrityError:                      # a phone that lost the reply sent it again while the first was still being saved
+        os.remove(path)
+        return None
     return name
 
 

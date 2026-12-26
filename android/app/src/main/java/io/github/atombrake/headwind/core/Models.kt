@@ -58,6 +58,9 @@ data class PingInfo(
     /** GET /api/v1/gallery is there (api 31) and Gallery isn't switched off. */
     val hasGallery: Boolean get() = (api ?: 0) >= 31 && isOn(Feature.Gallery)
 
+    /** POST /api/v1/activities/<id>/photos takes a video (api 33). */
+    val canAddVideos: Boolean get() = (api ?: 0) >= 33
+
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
 

@@ -64,9 +64,9 @@ private struct PhotoUpload: Identifiable {
 }
 
 /// An activity's photos (POST/DELETE/PATCH /api/v1/activities/<id>/photos…). Added from the library (PhotosPicker, no permission needed) or the
-/// camera, each with a tile of its own while it uploads, one at a time in the order picked. Select mode deletes several at once and drags to
-/// reorder; the first photo is the activity's cover. A caption is set on the full-screen photo. Videos from a Strava export are among them,
-/// each a frame with a ▶ that plays in the viewer, and are captioned, ordered, placed and deleted the same; none is added from here.
+/// camera, each with a tile of its own while it uploads, one at a time in the order picked. A video goes up in the background (VideoUploads). Select mode deletes several at once and drags to
+/// reorder; the first photo is the activity's cover. A caption is set on the full-screen photo. Videos are among them, each a frame with a ▶
+/// that plays in the viewer, and are captioned, ordered, placed and deleted the same.
 struct PhotosCard: View {
     /// e.g. "activities/123/photos"
     var path: String
@@ -76,6 +76,7 @@ struct PhotosCard: View {
     /// The activity's track, to place a photo on by hand (PlacePhotoSheet); nil for none (no track, or a Zwift world's).
     var track: [[Double]]?
     @Environment(Session.self) private var session
+    @Environment(VideoUploads.self) private var videoUploads
     @State private var uploads: [PhotoUpload] = []
     @State private var sending = false
     @State private var picked: [PhotosPickerItem] = []
@@ -95,11 +96,16 @@ struct PhotosCard: View {
     /// A friend's photos that aren't available now: nothing to open.
     @State private var missing: Set<Int> = []
 
+    private var activity: String { path.hasSuffix("/photos") ? String(path.dropLast(7)) : path }
+    /// Those on their way to this activity.
+    private var videos: [WaitingVideo] { editable ? videoUploads.of(activity) : [] }
+    private var canAddVideos: Bool { session.info?.canAddVideos == true }
+
     private let columns = [GridItem(.adaptive(minimum: 90), spacing: 6)]
 
     var body: some View {
         Card(title: photos.contains(where: \.isVideo) ? "Photos and videos" : "Photos") {
-            if photos.isEmpty && uploads.isEmpty {
+            if photos.isEmpty && uploads.isEmpty && videos.isEmpty {
                 Text(editable ? "No photos yet." : "No photos.").foregroundStyle(.secondary)
             }
             grid
@@ -111,6 +117,9 @@ struct PhotosCard: View {
             guard !items.isEmpty else { return }
             picked = []
             add(items)
+        }
+        .onChange(of: videoUploads.arrived) { _, new in
+            if let new, new.activity == activity { photos = new.photos }
         }
         .fullScreenCover(isPresented: $camera) {
             CameraPicker { image in
@@ -190,7 +199,10 @@ struct PhotosCard: View {
                 tile(photo)
             }
             ForEach(uploads) { upload in
-                UploadTile(upload: upload, retry: { retry(upload) }, remove: { uploads.removeAll { $0.id == upload.id } })
+                UploadTile(noun: "Photo", preview: upload.preview, state: upload.state, retry: { retry(upload) }) { uploads.removeAll { $0.id == upload.id } }
+            }
+            ForEach(videos) { video in
+                VideoUploadTile(video: video)
             }
         }
         .onDrop(of: [.text], delegate: ReorderDrop(target: nil, photos: $photos, dragging: $dragging, commit: commitOrder))
@@ -213,8 +225,9 @@ struct PhotosCard: View {
 
     private var addBar: some View {
         HStack(spacing: 20) {
-            PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: .images, photoLibrary: .shared()) {
-                Label("Add photos", systemImage: "photo.badge.plus")
+            PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: canAddVideos ? .any(of: [.images, .videos]) : .images,
+                         preferredItemEncoding: canAddVideos ? .current : .automatic, photoLibrary: .shared()) {
+                Label(canAddVideos ? "Add photos or videos" : "Add photos", systemImage: "photo.badge.plus")
             }
             if CameraPicker.isAvailable {
                 Button { camera = true } label: { Label("Camera", systemImage: "camera") }
@@ -222,7 +235,7 @@ struct PhotosCard: View {
             Spacer()
             if !photos.isEmpty {
                 Button("Select") { selecting = true }
-                    .disabled(!uploads.isEmpty)     // an order sent mid-upload would miss the new photo and be refused
+                    .disabled(!uploads.isEmpty || videos.contains { $0.state == .sending })     // an order sent mid-upload would miss the new one and be refused
             }
         }
     }
@@ -279,10 +292,24 @@ struct PhotosCard: View {
 
     /// A tile for each picked picture at once; each is shrunk to a JPEG in turn, then they go up in the order picked.
     private func add(_ items: [PhotosPickerItem]) {
-        let added = items.map { PhotoUpload(item: $0, clientID: $0.itemIdentifier ?? UUID().uuidString) }
+        let picked = items.filter(\.isVideo)
+        if !picked.isEmpty { Task { for item in picked { await addVideo(item) } } }
+        let added = items.filter { !$0.isVideo }.map { PhotoUpload(item: $0, clientID: $0.itemIdentifier ?? UUID().uuidString) }
         uploads += added
         Task {
             for upload in added { await prepare(upload.id) }
+        }
+    }
+
+    private func addVideo(_ item: PhotosPickerItem) async {
+        guard let video = try? await item.loadTransferable(type: PickedVideo.self) else {
+            error = VideoPrep.unreadable
+            return
+        }
+        do throws(AppError) {
+            try videoUploads.add(video.file, to: activity)
+        } catch {
+            self.error = error
         }
     }
 
@@ -494,25 +521,58 @@ struct PlacePhotoSheet: View {
     }
 }
 
+/// A video on its way up (VideoUploads): a frame of it, with how much is there.
+private struct VideoUploadTile: View {
+    var video: WaitingVideo
+    @Environment(VideoUploads.self) private var uploads
+    @State private var frame: UIImage?
+
+    var body: some View {
+        UploadTile(noun: "Video", preview: frame, state: state, progress: uploads.progress[video.id], why: video.message,
+                   retry: { uploads.retry(video) }, remove: { uploads.remove(video) })
+            .task(id: video.state == .preparing) { if frame == nil { frame = await VideoPrep.frame(of: uploads.file(video)) } }
+    }
+
+    private var state: PhotoUpload.State {
+        switch video.state {
+        case .preparing: .preparing
+        case .waiting: .waiting
+        case .sending: .sending
+        case .failed: .failed(video.message ?? "")
+        }
+    }
+}
+
 /// A picture on its way up: its preview, dimmed with a spinner while it waits or sends; a failed one says why, with Try again and Remove.
 private struct UploadTile: View {
-    var upload: PhotoUpload
+    var noun: String
+    var preview: UIImage?
+    var state: PhotoUpload.State
+    /// From 0 to 1, for one that shows it.
+    var progress: Double?
+    /// Why one that waits did not go up yet.
+    var why: String?
     var retry: () -> Void
     var remove: () -> Void
 
     var body: some View {
         ZStack {
-            if let preview = upload.preview {
+            if let preview {
                 Image(uiImage: preview).resizable().scaledToFill()
             } else {
                 Color(.secondarySystemFill)
             }
-            if case .failed = upload.state {
+            if case .failed = state {
                 Color.black.opacity(0.45)
                 Image(systemName: "exclamationmark.arrow.circlepath").font(.title2).foregroundStyle(.white)
             } else {
                 Color.black.opacity(0.3)
-                ProgressView().tint(.white)
+                if state == .sending, let progress {
+                    ProgressView(value: progress) { Text(progress, format: .percent.precision(.fractionLength(0))).font(.caption) }
+                        .tint(.white).foregroundStyle(.white).padding(10)
+                } else {
+                    ProgressView().tint(.white)
+                }
             }
         }
         .frame(minWidth: 90, minHeight: 90)
@@ -521,13 +581,14 @@ private struct UploadTile: View {
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
-        .onTapGesture { if case .failed = upload.state { retry() } }
+        .onTapGesture { if case .failed = state { retry() } }
         .contextMenu {
-            if case .failed(let why) = upload.state {
+            if case .failed(let why) = state {
                 Text(why)
-                if upload.jpeg != nil || upload.item != nil {
-                    Button("Try again", systemImage: "arrow.clockwise", action: retry)
-                }
+                Button("Try again", systemImage: "arrow.clockwise", action: retry)
+                Button("Remove", systemImage: "xmark", role: .destructive, action: remove)
+            } else if noun == "Video" {
+                if let why { Text(why) }
                 Button("Remove", systemImage: "xmark", role: .destructive, action: remove)
             }
         }
@@ -537,10 +598,10 @@ private struct UploadTile: View {
     }
 
     private var label: String {
-        switch upload.state {
-        case .preparing, .waiting: "Photo waiting to upload"
-        case .sending: "Photo uploading"
-        case .failed(let why): "Photo not uploaded: \(why). Tap to try again."
+        switch state {
+        case .preparing, .waiting: "\(noun) waiting to upload"
+        case .sending: "\(noun) uploading"
+        case .failed(let why): "\(noun) not uploaded: \(why). Tap to try again."
         }
     }
 }

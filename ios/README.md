@@ -26,7 +26,7 @@ Record shows:
 - Start, pause and finish for any sport that the phone records, on a selected bike or in selected kit.
 - A saved route to follow. The map draws it, with the distance to go, the finish time and off-route alerts.
 - A live tracking link to share.
-- The list of recordings, with their upload status, bike and waiting photos (add, remove, reorder).
+- The list of recordings, with their upload status, bike and waiting photos and videos (add, remove, reorder).
 
 Endpoints: `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>`
 
@@ -44,7 +44,7 @@ Each activity has:
 - Stats, the Commute switch and charts.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
 - Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its activity. A ride segment has All / Bike / E-bike.
-- Photos: add, delete, reorder, caption, and pins on the map that you can place by hand. The videos of a Strava export are with them, with the same functions, but you cannot add one.
+- Photos and videos: add, delete, reorder, caption, and pins on the map that you can place by hand.
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
 - Its changes, with Undo.
@@ -350,12 +350,17 @@ You can add photos from the library or the camera. Add them to a recording (Phot
 Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhotosView.swift`.
 
 ### Videos
-Videos come only from a Strava export. They are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`).
+Videos are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`). They come from the web, a Strava export, or the apps (api 33).
 
 - The server has no thumbnail of a video. Thus the tile is a frame from the video (`VideoFrame`), and its pin on the map is a ▶.
-- The frame and the player (`AuthedVideo`) stream the file, with the device token in each request. They do not download it first, because the videos of Strava have a maximum of 25 MB.
+- The frame and the player (`AuthedVideo`) stream the file, with the device token in each request. They do not download it first.
+- **Add a video.** The picker offers videos if the server is at api 33. `VideoUploads` keeps a copy of each one until the server has it, also if the page closes or the app stops.
+- **Smaller first.** The server has no encoder. Thus `VideoPrep` makes an H.264 copy of a video that is HEVC, larger than 1080p or larger than 90 MB. It tries the export presets from the best to the smallest, and uses the first result below 90 MB. The maximum is 10 minutes. A video that is already correct goes as it is.
+- **Place.** The copy does not contain the location. The app sends the location and the time adjacent to the file, for the pin on the map.
+- **Upload.** A background `URLSession` sends one video at a time, and iOS starts the app for the reply. A failed upload starts again after a minute, then after longer times. A video that the server refuses stays on the page, with **Try again** and **Remove**. iOS can stop the export if you leave the app before the upload starts. It then starts again when you open the app.
+- **With a recording.** The video waits with the photos of the recording, and goes to `VideoUploads` after the recording is on the server.
 
-Files: `Headwind/Core/Videos.swift`, `VideosUITests`.
+Files: `Headwind/Core/Videos.swift`, `VideoPrep.swift`, `VideoUploads.swift`, `VideoUploadTests`, `VideosUITests`.
 
 ### Crash safety and pauses
 The app writes each GPS point to a journal file when it arrives. A timed session writes its progress each 30 s. If the system stops the app during a ride, the app offers to save the ride when you next open it.
