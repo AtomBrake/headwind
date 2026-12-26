@@ -532,7 +532,7 @@ def test_a_zwift_ride_comes_with_its_world_and_the_map_takes_the_token(phone, mo
     assert w['bounds'] == [[-11.74087, 166.87747], [-11.62597, 167.03255]]
     assert phone.get('/api/v1/activities/real', headers=phone.H).get_json()['zwift_world'] is None
 
-    monkeypatch.setattr('services.zwift.map_image', lambda slug: b'\x89PNG...' if slug == 'watopia' else None)
+    monkeypatch.setattr('services.zwift_maps.image', lambda slug: b'\x89PNG...' if slug == 'watopia' else None)
     r = phone.get('/api/v1/zwift/watopia.png', headers=phone.H)
     assert r.status_code == 200 and r.mimetype == 'image/png' and r.data == b'\x89PNG...'
     assert phone.get('/api/v1/zwift/atlantis.png', headers=phone.H).status_code == 404
