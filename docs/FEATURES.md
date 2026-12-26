@@ -724,6 +724,15 @@ Linked friends share segments in the two directions. It is common that you and a
 
 Headwind compares the start, the finish, the length and the line to find if two segments are the same. Thus a parallel path down the same hill stays a different segment. If Headwind is wrong, use **Not the same as Sam's** on the page of the segment. This makes the copy from Sam a different segment again.
 
+**Merge two segments by hand.** Sometimes Headwind does not see that two segments are the same, for example because Sam drew the climb longer or with a different finish. Open the page of one of them, select **⋯**, and select the other one below **Merge with…**. This works for the segments of all sports.
+
+- The menu shows only segments of the same sport and direction, where a minimum of half of the longer line follows the other line. One of the two must come from a friend. If the two are only yours, delete one of them.
+- If one of the two is yours, it stays. If not, the segment on the open page stays. The question tells you which one stays before you continue.
+- The segment that stays keeps its line, its efforts and its PRs. The times on the other line go, because they are for a different distance.
+- The next sync does not separate them. If your friend moves their segment to a different place, it becomes a different segment again.
+- A race on the segment that goes continues on its own line, with its times.
+- **Not the same as Sam's** makes them two segments again. If the segment that went was yours, only the copy from your friend comes back, without your name for it.
+
 If a friend stops sending you a segment, Headwind removes it and its efforts at the next full sync. This occurs when your friend made it private, deleted it, stopped sharing segments with you, or put a privacy zone around it. A segment that you added to your own segments stays. A segment in a race stays only for the race.
 
 ### Keep the segments of a friend
