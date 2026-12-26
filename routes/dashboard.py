@@ -9,6 +9,7 @@ from database import get_db, query_db
 from services import features, friend_rides, periods, sports, tz, whose
 from services.dates import day_month
 from services.sport_filter import SportFilter, chart_groups, speed_sql
+from services.whose import rider_id as my_rider_id
 
 bp = Blueprint('dashboard', __name__)
 
@@ -594,7 +595,7 @@ def dashboard():
             from services import sanity
             blips = len(sanity.blip_ids(get_db(), rid))     # "looks wrong"'s line offers to delete them all
 
-    from services import challenges, goals
+    from services import challenges, goals, plan_progress
     rider_goals = goals.goals(get_db(), rid) if features.on('goals') else []
     rider_challenges = challenges.challenges(get_db(), rid) if features.on('challenges') else []
     live_challenges = [c for c in rider_challenges if c['status'] == 'on' and c['joined']]
@@ -605,6 +606,7 @@ def dashboard():
         blips=blips,
         **own,
         rider_goals=rider_goals,
+        training=plan_progress.card(get_db(), rid) if rid is not None and rid == my_rider_id() else None,     # only your own plan
         live_challenges=live_challenges,
         garmin_full=bool(query_db("SELECT 1 FROM Settings WHERE id=1 AND garminSyncMode='full'", one=True)),
         athlete=athlete,

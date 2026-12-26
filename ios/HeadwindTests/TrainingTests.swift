@@ -26,6 +26,9 @@ struct TrainingTests {
         #expect(commute.isOpen)
         #expect(done.status == "done" && !done.isOpen && done.steps[0].target?.low == nil)
         #expect(try JSONDecoder().decode(TrainingPage.self, from: JSONEncoder().encode(page)) == page)      // as the phone and the Watch keep it
+        let goals = try #require(page.plan?.goals)
+        #expect(goals.map(\.title) == ["Autumn 10K · 28 days to go", "Raise the FTP"] && goals[0].lines[0].label == "Predicted time")
+        #expect(goals[0].lines[0].pct == nil && goals[1].lines[0].pct == 50 && goals[1].lines[0].hint == nil)
         let pending = try self.page("training_pending")
         #expect(pending.pending && pending.form == nil && pending.workouts.count == 4)
     }

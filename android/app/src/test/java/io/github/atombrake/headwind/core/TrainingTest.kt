@@ -50,6 +50,10 @@ class TrainingTest {
         assertNull(w.steps[0].target)
         val done = workout("Easy run")
         assertTrue(done.status == "done" && !done.isOpen && done.steps[0].target?.low == null)
+        val goals = requireNotNull(page.plan).goals
+        assertEquals(listOf("Autumn 10K · 28 days to go", "Raise the FTP"), goals.map { it.title })
+        assertEquals(listOf<Double?>(null, 50.0), goals.map { it.lines[0].pct })
+        assertTrue(goals[0].lines[0].label == "Predicted time" && goals[1].lines[0].hint == null)
         val pending = page("training_pending")
         assertTrue(pending.pending && pending.form == null && pending.workouts.size == 4)
         assertEquals(listOf("+3", "0", "-3"), listOf(3.0, 0.0, -3.0).map(::signed))

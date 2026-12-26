@@ -32,7 +32,9 @@
 {% if g.goals %}
 <ul class="plan-goals">
   {% for x in g.goals %}<li>{{ x.text }}{% if x.days is not none %} <span class="hint">{% if x.days > 0 %}{{ x.days }} day{{ '' if x.days == 1 else 's' }} to go{% elif x.days == 0 %}today{% else %}{{ x.date | fmt_date }}{% endif %}</span>{% endif %}
-    {% if x.weight %}<span class="hint">{% if x.weight.now %}{{ x.weight.now }} now, {% endif %}{{ x.weight.target }} is the target</span>{% endif %}</li>{% endfor %}
+    {% if x.weight %}<span class="hint">{% if x.weight.now %}{{ x.weight.now }} now, {% endif %}{{ x.weight.target }} is the target</span>{% endif %}
+    {% for l in x.lines %}<div class="goal-line"><strong>{{ l.label }}:</strong> {{ l.text }}{% if l.hint %} <span class="hint">{{ l.hint }}</span>{% endif %}
+      {% if l.pct is not none %}<div class="plan-bar mt-1" role="img" aria-label="{{ l.pct }}% of the way to the target"><span style="width:{{ l.pct }}%;"></span></div>{% endif %}</div>{% endfor %}</li>{% endfor %}
 </ul>
 {% endif %}
 {% endmacro %}

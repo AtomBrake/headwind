@@ -132,6 +132,7 @@ private struct FormCard: View {
                     Text(plan.name).font(.callout.weight(.semibold))
                     Text("\(plan.done) of \(plan.due) workouts done" + (plan.daysLeft >= 0 ? " · \(plan.daysLeft) days left" : ""))
                         .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(Array((plan.goals ?? []).enumerated()), id: \.offset) { _, goal in GoalLines(goal: goal) }
                 }
             }
             .accessibilityIdentifier("training-form")
@@ -140,6 +141,26 @@ private struct FormCard: View {
                 Text("Headwind calculates the load of your past activities. This occurs one time only.").font(.callout).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// A goal of the plan, with its predicted time or its thresholds.
+private struct GoalLines: View {
+    var goal: TrainingPage.Goal
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(goal.title).font(.callout)
+            ForEach(Array(goal.lines.enumerated()), id: \.offset) { _, line in
+                Text("\(Text(line.label + ":").fontWeight(.semibold)) \(line.text)").font(.footnote)
+                if let pct = line.pct {
+                    ProgressView(value: min(max(pct, 0), 100), total: 100).tint(Color.good)
+                        .accessibilityLabel("\(Units.whole(pct))% of the way to the target")
+                }
+                if let hint = line.hint { Text(hint).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
