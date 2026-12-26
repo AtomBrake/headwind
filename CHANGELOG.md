@@ -41,6 +41,7 @@
   - For a pace target, a gauge shows if you are in the target. The app cannot read sensors yet. Thus it shows a target in watts or heart rate without your own reading.
 - **Readiness and the vitals of the night in the Android app.** The **Recovery** card of **Overview** shows your readiness from Headwind, with what moved it, if there is no Body Battery from Garmin. It also tells you when a vital is out of your usual range.
 - **Light or dark in the Android app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the phone, as before. The text in orange, green and red is easier to read in the two modes. The orange buttons, links and symbols have a darker orange in light mode and a lighter orange in dark mode. The maps and charts keep their orange.
+- **Open a segment from the map of a segment race.** Click a line or its number on the map to open the page of that segment. If more than one segment is there, select one from the list. This applies to races for all sports.
 
 ### Changed
 - **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.
