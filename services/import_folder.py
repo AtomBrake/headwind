@@ -21,7 +21,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from services import bulk_jobs, jobs
+from services import bulk_jobs, jobs, startup_repairs
 
 log = logging.getLogger(__name__)
 
@@ -235,7 +235,7 @@ class Watcher:
         ready = [rel for rel in ready if not _seen(db, rel, *now[rel])]     # read before and couldn't be moved: once is enough
         # One import at a time, both ways: these wait for the next look while the Import page's (or a change to many activities) runs, and the page's waits while these are
         # read (HOLD, which its enqueue looks for). Taken only with files to read, so a quiet folder adds no Job row a minute.
-        held = jobs.hold(db, HOLD, also=('import', bulk_jobs.KIND)) if ready else None
+        held = jobs.hold(db, HOLD, also=('import', bulk_jobs.KIND, startup_repairs.JOB)) if ready else None
         if ready and held is None:
             self._looked(db, None)
             return 0

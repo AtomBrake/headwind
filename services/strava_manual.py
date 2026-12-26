@@ -5,7 +5,7 @@ older import, Headwind's or upstream's, saved no such mark and upgrading has no 
 track, and one duration (moving time = elapsed time; a recording with no track that Headwind couldn't read still has Strava's stops). Not a
 virtual ride or one with no distance (a gym session), which have no stops to tell them by."""
 import json
-from services import streams as _streams
+from services import batches, streams as _streams
 
 
 def _typed_in(row):
@@ -39,7 +39,8 @@ def fix(db):
             db.execute("UPDATE Activity SET source='manual' WHERE id=?", [r['id']])
             marked += 1
     restored = []
-    for d in db.execute("SELECT id, primaryId, rowJson, streams FROM ActivityDuplicate WHERE status='parked'").fetchall():
+    for (dup_id,) in batches.each(db, db.execute("SELECT id FROM ActivityDuplicate WHERE status='parked'").fetchall()):
+        d = db.execute('SELECT id, primaryId, rowJson, streams FROM ActivityDuplicate WHERE id=?', [dup_id]).fetchone()   # a whole activity each
         try:
             row = _streams.together(d['rowJson'], d['streams'])
         except (TypeError, ValueError):

@@ -62,16 +62,28 @@ def test_matching_stores_it_and_the_step_fills_in_the_efforts_from_before(db):
     want = {'r1': (0, 90), 'r2': (0, 0), 'r3': (1, 90)}
     assert rows() == want
     db.execute('ALTER TABLE SegmentEffort DROP COLUMN pausedSecs')
-    step = next(s for s, _ in database.STEPS if 'pausedSecs' in (s.__doc__ or ''))
-    step(db)
+    db.execute('ALTER TABLE Settings DROP COLUMN segmentPausedDone')
+    steps = [s for s, _ in database.STEPS if 'pausedSecs' in (s.__doc__ or '')]
+    for step in steps:                                                   # the column, then the worker's part (services/startup_repairs.py)
+        step(db)
+    assert {p for _, p in rows().values()} == {None}
+    S.fill_paused(db)
     assert rows() == want
-    step(db)                                                             # run again after being stopped: nothing changes
+    db.execute('UPDATE Settings SET segmentPausedDone=0')
+    S.fill_paused(db)                                                    # run again after being stopped: nothing changes
     assert rows() == want
+
+
+def test_a_database_that_had_it_in_the_step_is_not_read_again(db):
+    db.execute('ALTER TABLE Settings DROP COLUMN segmentPausedDone')
+    database._step_75(db)
+    assert db.execute('SELECT segmentPausedDone FROM Settings').fetchone()[0] == 1
 
 
 def test_an_effort_whose_track_is_gone_has_none(db):
     add_segment(db)
     db.execute("INSERT INTO SegmentEffort (segmentId, activityId, elapsedSecs, startSecs) VALUES (1, 'gone', 200, 5)")
+    db.execute('UPDATE Settings SET segmentPausedDone=0')
     S.fill_paused(db)
     assert db.execute('SELECT pausedSecs FROM SegmentEffort').fetchone()[0] is None
 

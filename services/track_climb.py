@@ -3,7 +3,7 @@ saved, once."""
 import json
 import logging
 
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 _BATCH = 50
@@ -36,8 +36,7 @@ def repair(db):
     ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE (COALESCE(totalElevationGain, 0) = 0 OR uplift = 1) AND startLat IS NOT NULL
                                           AND COALESCE(elevationSource, 'recorded') = 'recorded'
                                           AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL}) AND {_streams.has_sql()}""") if r[0] not in kept]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             if uplift.recorded(r)['totalElevationGain']:
                 continue

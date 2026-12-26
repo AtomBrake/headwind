@@ -63,7 +63,7 @@ Use **Settings → Backup and export → Restore**, or the setup wizard on a new
 1. Make a backup first, because Headwind is a beta.
 2. Run `docker compose pull && docker compose up -d`. This gets the newest release of your tag (see [the tags](INSTALL.md#which-image-tag-to-run)).
 
-At start-up, Headwind updates the database before the web server answers.
+At start-up, Headwind updates the tables of the database before the pages open. This usually takes some seconds. If it takes longer, all pages show the progress. Then the pages open. If the new version corrects your saved activities, a bar at the top of each page shows the progress. You can use Headwind during this time, but some figures can change. Imports and syncs start when the corrections are complete. If Headwind stops before that, it continues at the next start.
 
 Headwind checks for a new release one time each day. If there is one, each page shows a notice at the top, with a link to the changes. To check immediately, use **Check for update** under **Settings → Updates**.
 
