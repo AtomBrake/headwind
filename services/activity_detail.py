@@ -3,6 +3,7 @@ device's laps and a pool swim's lengths (Activity.laps, services/parser.fit_laps
 
 - view(sport): which page an activity gets. 'ride'; 'foot' (walk, run, hike): pace, splits per mile or km, cadence in steps a minute;
   'swim': pace per 100 m, splits per 100 m, and a pool swim's lengths in sets; 'ski' (downhill): runs and lift time read off the altitude;
+  'tour' (ski touring): each climb and descent, climbed on skis and not by a lift;
   'water' (paddle, surf, kitesurf, wing foil, sail, row, windsurf): speed, no climbing; 'other'.
 - splits(): one row per mile, km or 100 m, from the distance and time streams. The time is moving time, as Strava's splits are: a stop (or a
   pause the device skipped over) isn't in it.
@@ -10,16 +11,19 @@ device's laps and a pool swim's lengths (Activity.laps, services/parser.fit_laps
 - chart_axes(), axes(), pauses(): what the charts can be drawn against (distance, time), where each chart point is on each, and the stops
   the device paused over, which the charts show as a gap against time.
 - pool(): a pool swim's lengths, grouped into sets at each rest.
-- ski_runs(): each descent of at least SKI_MIN_DROP_M, and the climbs between them (the lifts)."""
+- ski_runs(): each descent of at least SKI_MIN_DROP_M, and the climbs between them (the lifts).
+- tour_legs(): a ski tour's climbs and descents, in order, each of at least TOUR_MIN_M."""
 import json
 
 from services import sports, units
 
-VIEWS = ('ride', 'foot', 'swim', 'ski', 'water', 'other')
+VIEWS = ('ride', 'foot', 'swim', 'ski', 'tour', 'water', 'other')
 _DOWNHILL = {'alpineski', 'ski', 'snowboard', 'downhillski', 'resortskiing', 'resortski'}     # 'Ski' is Garmin's, which a cross-country ski can be
 SWIM_SPLIT_M = 100
 SKI_MIN_DROP_M = 30          # a descent smaller than this is a dip on a run or a flat bit, not a run of its own
 SKI_TURN_M = 15              # hysteresis: the altitude has to turn by this much before a run or a climb counts as over (GPS altitude wanders)
+TOUR_MIN_M = 30              # a ski tour's climb or descent is at least this, and the altitude has to turn by this much to end one
+TOUR_MOVING_MPS = 0.3        # slower than this is standing: skins on or off, lunch. Lower than on a run, as a steep climb on skins is slow
 _MOVING_MPS = {'foot': 0.3, 'swim': 0.1}
 _MIN_PACE_MPS = {'foot': 0.5, 'swim': 0.2}    # slower than this is standing about: left off the pace chart, which would otherwise be all spike
 
@@ -32,6 +36,8 @@ def view(sport):
         return 'foot'
     if 'swim' in s:
         return 'swim'
+    if 'backcountry' in s and 'ski' in s:
+        return 'tour'
     if s in _DOWNHILL or 'alpine' in s or 'snowboard' in s:
         return 'ski'
     if sports.on_water(sport) or 'kite' in s:
@@ -275,6 +281,40 @@ def _moving_secs(time, dist, lo, hi, floor=1.0):
     return total
 
 
+def _turns(a, idx, turn_m):
+    """The turning points of a smoothed altitude: places in it, from the first of idx (the points with an altitude and a time) through each high
+    and low to the last. The altitude has to turn by turn_m before one counts."""
+    turns, direction = [idx[0]], 0
+    hi = lo = ext = idx[0]
+    for i in idx[1:]:
+        if direction == 0:                                           # not yet moving either way: wait for the first turn
+            hi = i if a[i] > a[hi] else hi
+            lo = i if a[i] < a[lo] else lo
+            if a[hi] - a[i] >= turn_m:
+                direction, ext = -1, i
+                if hi != idx[0]:
+                    turns.append(hi)
+            elif a[i] - a[lo] >= turn_m:
+                direction, ext = 1, i
+                if lo != idx[0]:
+                    turns.append(lo)
+        elif direction > 0:                                          # climbing: ext is the highest point so far
+            if a[i] > a[ext]:
+                ext = i
+            elif a[ext] - a[i] >= turn_m:
+                turns.append(ext)
+                direction, ext = -1, i
+        else:                                                        # descending: ext is the lowest point so far
+            if a[i] < a[ext]:
+                ext = i
+            elif a[i] - a[ext] >= turn_m:
+                turns.append(ext)
+                direction, ext = 1, i
+    if ext != turns[-1]:
+        turns.append(ext)
+    return turns
+
+
 def ski_runs(streams):
     """A downhill ski day split into runs and the climbs between them: {'runs': [{n, t, secs (moving), drop_m, dist_m, top_mps, mps}], 'run_secs',
     'lift_secs', 'drop_m', 'longest_m', 'top_mps'}. A run is a descent of at least SKI_MIN_DROP_M; the altitude has to turn by SKI_TURN_M before a
@@ -288,35 +328,7 @@ def ski_runs(streams):
     idx = [i for i in range(n) if a[i] is not None and time[i] is not None]
     if len(idx) < 10:
         return None
-    # Turning points of the altitude, with hysteresis: a zig-zag through the highs and lows.
-    turns, direction = [idx[0]], 0
-    hi = lo = ext = idx[0]
-    for i in idx[1:]:
-        if direction == 0:                                           # not yet moving either way: wait for the first turn of SKI_TURN_M
-            hi = i if a[i] > a[hi] else hi
-            lo = i if a[i] < a[lo] else lo
-            if a[hi] - a[i] >= SKI_TURN_M:
-                direction, ext = -1, i
-                if hi != idx[0]:
-                    turns.append(hi)
-            elif a[i] - a[lo] >= SKI_TURN_M:
-                direction, ext = 1, i
-                if lo != idx[0]:
-                    turns.append(lo)
-        elif direction > 0:                                          # climbing: ext is the highest point so far
-            if a[i] > a[ext]:
-                ext = i
-            elif a[ext] - a[i] >= SKI_TURN_M:
-                turns.append(ext)
-                direction, ext = -1, i
-        else:                                                        # descending: ext is the lowest point so far
-            if a[i] < a[ext]:
-                ext = i
-            elif a[i] - a[ext] >= SKI_TURN_M:
-                turns.append(ext)
-                direction, ext = 1, i
-    if ext != turns[-1]:
-        turns.append(ext)
+    turns = _turns(a, idx, SKI_TURN_M)
     runs, lift_secs = [], 0
     for lo, hi in zip(turns, turns[1:]):
         secs = time[hi] - time[lo]
@@ -335,11 +347,47 @@ def ski_runs(streams):
             'longest_m': max((r['dist_m'] or 0) for r in runs), 'top_mps': max((r['top_mps'] or 0) for r in runs) or None}
 
 
+def tour_legs(streams):
+    """A ski tour as climbs and descents: {'legs': [{kind ('climb' or 'descent'), n (counted for each kind), t, end, secs (moving), vert_m, dist_m,
+    mps, rate (a climb's metres up an hour, moving), top_mps (a descent's), hr}], in order, 'climbs', 'descents' (how many), 'up_m', 'up_secs',
+    'rate' (of all the climbs), 'down_m', 'down_secs', 'top_mps'}. A leg is at least TOUR_MIN_M, so a dip on the way up or a rise on the way down
+    doesn't split it. None without altitude and time, or with no leg."""
+    alt, time, dist = _data(streams, 'altitude'), _data(streams, 'time'), _data(streams, 'distance')
+    n = min(len(alt), len(time))
+    a = _smooth(alt[:n])
+    idx = [i for i in range(n) if a[i] is not None and time[i] is not None]
+    if len(idx) < 10:
+        return None
+    vel, hr = _data(streams, 'velocity_smooth'), _data(streams, 'heartrate')
+    turns = _turns(a, idx, TOUR_MIN_M)
+    legs, count = [], {'climb': 0, 'descent': 0}
+    for lo, hi in zip(turns, turns[1:]):
+        vert = a[hi] - a[lo]
+        if abs(vert) < TOUR_MIN_M:                                   # the bit before the first turn, or after the last
+            continue
+        kind = 'climb' if vert > 0 else 'descent'
+        count[kind] += 1
+        d = dist[hi] - dist[lo] if hi < len(dist) and dist[hi] is not None and dist[lo] is not None else None
+        secs = _moving_secs(time, dist, lo, hi, TOUR_MOVING_MPS) if d else time[hi] - time[lo]
+        beats = [h for h in hr[lo:hi + 1] if h]
+        legs.append({'kind': kind, 'n': count[kind], 't': time[lo], 'end': time[hi], 'secs': secs, 'vert_m': round(abs(vert)), 'dist_m': d,
+                     'mps': d / secs if d and secs else None, 'rate': vert / secs * 3600 if kind == 'climb' and secs else None,
+                     'top_mps': max((v for v in vel[lo:hi + 1] if v is not None), default=None) if kind == 'descent' else None,
+                     'hr': round(sum(beats) / len(beats)) if beats else None})
+    if not legs:
+        return None
+    up, down = [x for x in legs if x['kind'] == 'climb'], [x for x in legs if x['kind'] == 'descent']
+    up_m, up_secs = sum(x['vert_m'] for x in up), sum(x['secs'] for x in up)
+    return {'legs': legs, 'climbs': len(up), 'descents': len(down), 'up_m': up_m, 'up_secs': up_secs, 'rate': up_m / up_secs * 3600 if up_secs else None,
+            'down_m': sum(x['vert_m'] for x in down), 'down_secs': sum(x['secs'] for x in down),
+            'top_mps': max((x['top_mps'] or 0 for x in down), default=0) or None}
+
+
 def for_activity(activity, streams, system=None):
-    """Everything the activity page adds for the sport: {'view', 'splits', 'best_split', 'pace', 'pool', 'laps', 'ski'}."""
+    """Everything the activity page adds for the sport: {'view', 'splits', 'best_split', 'pace', 'pool', 'laps', 'ski', 'tour'}."""
     v = view(activity['sportType'])
     laps = load_laps(activity['laps'] if 'laps' in activity.keys() else None)
-    out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'ski': None}
+    out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'ski': None, 'tour': None}
     if v == 'foot':
         out['splits'] = splits(streams, v, system)
         out['pace'] = pace_series(streams, v, system)
@@ -350,6 +398,8 @@ def for_activity(activity, streams, system=None):
         out['pace'] = pace_series(streams, v, system)
     elif v == 'ski':
         out['ski'] = ski_runs(streams)
+    elif v == 'tour':
+        out['tour'] = tour_legs(streams)
     if out['splits'] and out['laps'] and _auto_laps(out['laps'], out['splits'][0]['dist_m']):
         out['laps'] = []                                      # the watch's lap every km (or mile) says what the splits already do
     whole = [x for x in out['splits'] if x['mps'] and out['splits'] and x['dist_m'] >= out['splits'][0]['dist_m']]
