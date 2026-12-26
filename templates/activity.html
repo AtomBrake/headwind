@@ -664,14 +664,14 @@
     <figure class="m-0" style="position:relative;" data-pid="{{ p.id }}">
       {% set is_video = p.isVideo %}
       <a href="{{ p.url }}" data-click="openPhoto(this)" data-caption="{{ p.caption or '' }}"{{ ' data-video' if is_video }}>
-        {% if is_video %}{# no thumbnail (services/photos.py): the browser shows a frame half a second in #}
+        {% if is_video and not p.thumb %}{# no thumbnail (services/photos.thumb_of): the browser shows a frame half a second in #}
         <video src="{{ p.url }}#t=0.5" preload="metadata" muted playsinline aria-label="{{ p.caption or 'Video from this activity' }}"
                style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block; background:var(--overlay);"></video>
-        <span class="photo-play" aria-hidden="true">▶</span>
         {% else %}
-        <img src="{{ p.thumb }}" alt="{{ p.caption or 'Photo from this activity' }}" loading="lazy"{% if friend %} data-error="photoMissing(this)"{% endif %}
+        <img src="{{ p.thumb }}" alt="{{ p.caption or ('Video' if is_video else 'Photo') ~ ' from this activity' }}" loading="lazy"{% if friend %} data-error="photoMissing(this)"{% endif %}
              style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block;">
         {% endif %}
+        {% if is_video %}<span class="photo-play" aria-hidden="true">▶</span>{% endif %}
       </a>
       {% if not friend %}
       <form method="POST" action="{{ url_for('activities.delete_photo', rid=activity.id, pid=p.id) }}" data-confirm="Delete this {{ 'video' if is_video else 'photo' }}? The activity keeps its other {{ 'photos and videos' if media.videos else 'photos' }}. This cannot be undone."

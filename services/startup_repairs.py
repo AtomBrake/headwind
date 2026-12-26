@@ -585,6 +585,15 @@ def _origins(db, why):
     db.commit()
 
 
+def _video_thumbs(db, why):
+    from flask import current_app
+    from services import photos as _photos, tasks as _tasks
+    n = _photos.thumbs_for_videos(db, current_app.config['DATABASE'])
+    if n:
+        _tasks.record(db, 'startup:video_thumbs', 'Thumbnails of videos', f"{n:,} video{'' if n == 1 else 's'} now {'has' if n == 1 else 'have'} a thumbnail")
+        db.commit()
+
+
 def _ebike_sport(db, why):
     from services import tasks as _tasks
     # ── Rides on an e-bike are e-bike rides (once for those already here), then Garmin activities saved with another sport than Garmin's type ──
@@ -666,6 +675,7 @@ REPAIRS = (
     Repair('Links to Garmin and Strava', _origins),
     Repair('E-bike rides', _ebike_sport, 'ebikeSportDone'),
     Repair('Sports and gear', _garmin_sports),
+    Repair('Thumbnails of videos', _video_thumbs, 'videoThumbsDone'),
     Repair('Your activities', _then),
 )
 

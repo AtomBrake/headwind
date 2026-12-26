@@ -230,6 +230,7 @@ private fun Root() {
                         if (old != null) {
                             diary.serverMoved(old, moved.server)
                             app.rides.serverMoved(old, moved.server)
+                            app.videos.serverMoved(old, moved.server)
                             app.routes.moved(moved.server)
                             app.training.moved(moved.server)
                         }
