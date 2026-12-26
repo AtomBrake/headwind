@@ -13,7 +13,8 @@ as a segment here (services/segments.same_segment: same family, ends within TOLE
 of that one: ours first, then the nearest. When a friend changes their segment's shape, it moves only a segment they're the only source of
 and that isn't ours; otherwise their source comes off and is placed again, as a segment of its own or a source of another. **Not the same**
 (split) undoes a wrong guess: the source comes off as a segment of its own and is matched from scratch, and stays apart, being found by its
-source from then on. Removing a friend removes only their sources: a segment with nobody left that isn't ours goes, with its efforts.
+source from then on. **Merge with** (merge_by_hand) is the opposite, for one same_segment misses (a friend drew it longer, or with another
+finish): that source has another line than its segment, and stays with it, also when the friend changes theirs a little. Removing a friend removes only their sources: a segment with nobody left that isn't ours goes, with its efforts.
 
 A friend's feed lists every segment they share at every sync, by its id there and a version (a hash of its line, routes/friends._segment_lines),
 and only the ones new or different here are fetched (outdated); a friend on a version before that sends every line. SegmentSource.version is
@@ -28,10 +29,13 @@ pages, leaderboards and PRs are the same either way.
 import json
 import sqlite3
 
-from services.segments import TOLERANCE_M, _refresh_prs, _window, clean_polyline, family, same_segment, sent_family, valid_coord
+from services.segments import (TOLERANCE_M, _path_length_m, _refresh_prs, _window, clean_polyline, family, same_segment, sent_family, shared_line,
+                               valid_coord)
 
 SHAPE = ('startLat', 'startLng', 'endLat', 'endLng', 'distanceM', 'polyline', 'family')     # a change in any of these is a move
 FIELDS = ('name', 'elevationGainM') + SHAPE
+MERGE_SHARE = 0.5       # Merge with offers a segment when at least this share of the longer line runs along the other (segments.shared_line)
+MERGE_MAX = 5           # ... and at most this many, the most alike first
 
 
 def ensure_schema(db):
@@ -136,7 +140,8 @@ def add_ours(db, s, private):
 
 
 def _lead_on(db, sid):
-    """Segment sid lost its lead (or its last source): the friend first in with it leads now, taking their name for it; with nobody left one
+    """Segment sid lost its lead (or its last source): the friend first in with it leads now, taking their name for it. One whose line is the
+    segment's goes before one merged by hand; with only those left, it takes the line of the first and is matched again. With nobody left one
     that isn't ours goes, with its efforts (a race on it finds or adds its segment again: segment_race.resolve). Ours stays as it is.
     Returns True when it went. Does not commit."""
     seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
@@ -146,8 +151,18 @@ def _lead_on(db, sid):
     if any(r['friendId'] == seg['friendId'] and r['sourceSegId'] == seg['sourceSegId'] for r in srcs):
         return False                                    # its lead is still there
     if srcs:
-        n = srcs[0]
+        n = next((r for r in srcs if same_segment(r, seg) is not None), None)
+        moves = n is None
+        n = n or srcs[0]
         db.execute('UPDATE Segment SET friendId=?, sourceSegId=?, name=COALESCE(?, name) WHERE id=?', [n['friendId'], n['sourceSegId'], n['name'], sid])
+        if moves:
+            db.execute('''UPDATE Segment SET elevationGainM=?, startLat=?, startLng=?, endLat=?, endLng=?, distanceM=?, polyline=?, matchPending=0
+                          WHERE id=?''', [n['elevationGainM'], n['startLat'], n['startLng'], n['endLat'], n['endLng'], n['distanceM'], n['polyline'], sid])
+            for cs in db.execute('SELECT * FROM ChallengeSegment WHERE segmentId=?', [sid]).fetchall():
+                if same_segment(cs, n) is None:         # a race keeps the line it was started with (segment_race.resolve)
+                    db.execute('UPDATE ChallengeSegment SET segmentId=NULL WHERE challengeId=? AND position=?', [cs['challengeId'], cs['position']])
+            from routes.segments import queue_scan
+            queue_scan(db, [sid])
         return False
     db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [sid])
     db.execute('UPDATE ChallengeSegment SET segmentId=NULL WHERE segmentId=?', [sid])
@@ -184,7 +199,9 @@ def store(db, friend_id, obj):
                        [s['name'], s['elevationGainM'], s['startLat'], s['startLng'], s['endLat'], s['endLng'], s['distanceM'], s['polyline'],
                         s['family'], friend_id, s['id'], seg['id']])
             return seg['id']
-        if not moved or same_segment(s, seg, _near(db, s)) is not None:
+        # Merged by hand (its line was already another than the segment's): it stays while it's still the line that was merged
+        by_hand = moved and same_segment(src, seg) is None and same_segment(s, src) is not None
+        if not moved or by_hand or same_segment(s, seg, _near(db, s)) is not None:
             if leads:
                 db.execute('UPDATE Segment SET name=COALESCE(?, name), elevationGainM=? WHERE id=?', [s['name'], s['elevationGainM'], seg['id']])
             return seg['id']
@@ -297,12 +314,13 @@ def keep_all(db, friend_id):
     return sum(keep(db, sid) for sid in theirs(db, friend_id))
 
 
-def split(db, sid, friend_id):
-    """**Not the same**: the friend's source comes off segment sid as a segment of its own, from the shape they last sent, matched from
+def split(db, sid, friend_id, source_id=None):
+    """**Not the same**: the friend's source (source_id: which, when they have more than one here; else the first) comes off segment sid as a segment of its own, from the shape they last sent, matched from
     scratch in the worker. From then on their line finds it by its source, so it stays apart. Returns the new segment's id, or None when
     there's nothing to split it from (theirs is the only copy). Does not commit."""
     seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
-    src = db.execute('SELECT * FROM SegmentSource WHERE segmentId=? AND friendId=? ORDER BY createdAt, rowid', [sid, friend_id]).fetchone()
+    src = db.execute('SELECT * FROM SegmentSource WHERE segmentId=? AND friendId=? AND sourceSegId=COALESCE(?, sourceSegId) ORDER BY createdAt, rowid',
+                     [sid, friend_id, source_id]).fetchone()
     if not seg or not src:
         return None
     n = db.execute('SELECT COUNT(*) FROM SegmentSource WHERE segmentId=?', [sid]).fetchone()[0]
@@ -315,6 +333,86 @@ def split(db, sid, friend_id):
     from routes.segments import queue_scan
     queue_scan(db, [new])
     return new
+
+
+def separable(db, seg):
+    """The sources split() can take off segment seg, for its page: [{'friend', 'source', 'who', 'name' (theirs for it, only when that friend has
+    more than one here), 'by_hand' (its line isn't the segment's, so it was merged by hand)}]."""
+    rows = db.execute('''SELECT x.*, f.name AS who FROM SegmentSource x JOIN Friend f ON f.id = x.friendId WHERE x.segmentId=?
+                         ORDER BY f.name COLLATE NOCASE, x.createdAt, x.rowid''', [seg['id']]).fetchall()
+    if not ours(seg) and len(rows) < 2:
+        return []
+    several = {r['friendId'] for i, r in enumerate(rows) for q in rows[:i] if q['friendId'] == r['friendId']}
+    return [{'friend': r['friendId'], 'source': r['sourceSegId'], 'who': r['who'], 'name': r['name'] if r['friendId'] in several else None,
+             'by_hand': same_segment(r, seg) is None} for r in rows]
+
+
+# ── Merge with ──
+
+def _stays(a, b, sourced):
+    """Of segment a (whose page it is) and b, (the one that stays, the one that goes): ours stays, else a. The one that goes must have a
+    friend's source (sourced: the ids that have), so that Not the same can bring it back. None when neither can go."""
+    order = (b, a) if ours(b) and not ours(a) else (a, b)
+    for stay, go in (order, order[::-1]):
+        if go['id'] in sourced and (ours(stay) or not ours(go)):
+            return stay, go
+    return None
+
+
+def mergeable(db, seg):
+    """The segments that seg's page offers to merge it with, the most alike first: of its family, most of the longer line along the other in
+    the same direction (MERGE_SHARE), and one of the two from a friend. Two only of ours aren't offered: one can be deleted instead.
+    [{'id', 'name', 'distanceM', 'label' (holders), 'stay', 'go' (_stays, the rows)}]."""
+    line = clean_polyline(seg['polyline'])
+    if seg['challengeOnly'] or not line:
+        return []
+    length = _path_length_m(line)
+    # The longer is at most twice the shorter, with half of it shared: so one starts no further from the other than this one's length
+    w = _window(seg['startLat'], seg['startLng'], length / MERGE_SHARE)
+    near = db.execute("""SELECT * FROM Segment WHERE id != ? AND startLat BETWEEN ? AND ? AND startLng BETWEEN ? AND ? AND COALESCE(sport, 'ride') = ?
+                          AND COALESCE(challengeOnly, 0) = 0 AND polyline IS NOT NULL""",
+                      [seg['id'], w[0] - w[2], w[0] + w[2], w[1] - w[3], w[1] + w[3], family(seg)]).fetchall()
+    if not near:
+        return []
+    ids = [seg['id'], *(g['id'] for g in near)]
+    sourced = {r[0] for r in db.execute(f"SELECT DISTINCT segmentId FROM SegmentSource WHERE segmentId IN ({','.join('?' * len(ids))})", ids)}
+    found = []
+    for g in near:
+        pair, other = _stays(seg, g, sourced), clean_polyline(g['polyline'])
+        if not pair or not other or not MERGE_SHARE <= _path_length_m(other) / length <= 1 / MERGE_SHARE:
+            continue
+        share = shared_line(line, other)
+        if share >= MERGE_SHARE:
+            found.append((-share, g['id'], g, pair))
+    found = sorted(found, key=lambda f: f[:2])[:MERGE_MAX]
+    held = holders(db, [f[1] for f in found])
+    return [{'id': g['id'], 'name': g['name'], 'distanceM': g['distanceM'], 'label': held[g['id']]['label'], 'stay': stay, 'go': go}
+            for _, _, g, (stay, go) in found]
+
+
+def merge_by_hand(db, sid, other_id):
+    """**Merge with**: segments sid and other_id are one, though same_segment says not. The one that goes (_stays) gives its sources to the one
+    that stays, and they stay there at the next sync (store). Its efforts don't move, as they do in merge_into: they are times over another
+    line, and would take PRs they shouldn't. The one that stays has its own efforts on the same activities. A race keeps the line it was
+    started with: one that goes and is in a race stays for the race only (challengeOnly), with its efforts. Returns the id of the one that
+    stays, or None when the page wouldn't offer this. Does not commit."""
+    seg = db.execute('SELECT * FROM Segment WHERE id=?', [sid]).fetchone()
+    found = next((m for m in mergeable(db, seg) if m['id'] == other_id), None) if seg else None
+    if not found:
+        return None
+    stay, go = found['stay'], found['go']
+    db.execute('UPDATE SegmentSource SET segmentId=? WHERE segmentId=?', [stay['id'], go['id']])
+    for cs in db.execute('SELECT * FROM ChallengeSegment WHERE segmentId=?', [go['id']]).fetchall():
+        if same_segment(cs, stay) is not None:
+            db.execute('UPDATE ChallengeSegment SET segmentId=? WHERE challengeId=? AND position=?', [stay['id'], cs['challengeId'], cs['position']])
+    if db.execute('SELECT 1 FROM ChallengeSegment cs JOIN Challenge c ON c.id = cs.challengeId WHERE cs.segmentId=? AND c.dismissed=0',
+                  [go['id']]).fetchone():
+        db.execute('UPDATE Segment SET challengeOnly=1 WHERE id=?', [go['id']])
+    else:
+        db.execute('DELETE FROM SegmentEffort WHERE segmentId=?', [go['id']])
+        db.execute('UPDATE ChallengeSegment SET segmentId=NULL WHERE segmentId=?', [go['id']])
+        db.execute('DELETE FROM Segment WHERE id=?', [go['id']])
+    return stay['id']
 
 
 # ── Who has it ──

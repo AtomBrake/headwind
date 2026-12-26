@@ -30,7 +30,15 @@ The page of an activity shows:
 
 A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
 
-Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, and laps from your device.
+Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device.
+
+**Climbs and descents** shows on a ski tour (the sport **Backcountry ski**), if the activity has altitude:
+
+- Each climb and each descent has its own row, in order, with its vertical metres, distance, time, average speed and heart rate. A climb also has its climb rate, and a descent its top speed.
+- The time does not include stops, such as a break at the top.
+- A climb or a descent has a minimum of 30 m. A smaller dip on the way up does not divide a climb.
+- Click the start of a climb or a descent to see it on the map.
+- If you used a lift, its climb shows as one of the climbs.
 
 **Same route** compares this activity with each other time that you did the same route. The start, the finish, the roads and the direction must be the same.
 
@@ -723,6 +731,15 @@ Headwind makes the line of such a segment from a maximum of nine of your passes 
 Linked friends share segments in the two directions. It is common that you and a friend have the same segment, because you imported the same Strava segments. Headwind then shows it as **one segment**, and lists it one time with the persons who have it ("Yours and Sam's", "From Sam and Alex"). There is one leaderboard, and a PR for each person. The AI coach and Home Assistant count it one time.
 
 Headwind compares the start, the finish, the length and the line to find if two segments are the same. Thus a parallel path down the same hill stays a different segment. If Headwind is wrong, use **Not the same as Sam's** on the page of the segment. This makes the copy from Sam a different segment again.
+
+**Merge two segments by hand.** Sometimes Headwind does not see that two segments are the same, for example because Sam drew the climb longer or with a different finish. Open the page of one of them, select **⋯**, and select the other one below **Merge with…**. This works for the segments of all sports.
+
+- The menu shows only segments of the same sport and direction, where a minimum of half of the longer line follows the other line. One of the two must come from a friend. If the two are only yours, delete one of them.
+- If one of the two is yours, it stays. If not, the segment on the open page stays. The question tells you which one stays before you continue.
+- The segment that stays keeps its line, its efforts and its PRs. The times on the other line go, because they are for a different distance.
+- The next sync does not separate them. If your friend moves their segment to a different place, it becomes a different segment again.
+- A race on the segment that goes continues on its own line, with its times.
+- **Not the same as Sam's** makes them two segments again. If the segment that went was yours, only the copy from your friend comes back, without your name for it.
 
 If a friend stops sending you a segment, Headwind removes it and its efforts at the next full sync. This occurs when your friend made it private, deleted it, stopped sharing segments with you, or put a privacy zone around it. A segment that you added to your own segments stays. A segment in a race stays only for the race.
 

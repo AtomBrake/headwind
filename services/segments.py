@@ -668,6 +668,22 @@ def same_segment(a, b, pool=()):
     return 0.0
 
 
+def shared_line(a, b):
+    """The share (0 to 1) of the longer of two shapes (lists of [lat, lng]) that runs along the other, within OFF_ROUTE_M of it; 0 when they go
+    opposite ways. For two same_segment calls different: one drawn longer, or with another finish (segment_sources.mergeable)."""
+    la, lb = _path_length_m(a), _path_length_m(b)
+    if la < lb:
+        a, b, la = b, a, lb
+    if len(b) < 2 or not la:
+        return 0.0
+    points = _station_points(a, la / 60)
+    parts = [k if off <= OFF_ROUTE_M else None for off, k in (_nearest_part(p[0], p[1], b, 0, len(b) - 1) for p in points)]
+    steps = [k1 - k0 for k0, k1 in zip(parts, parts[1:]) if k0 is not None and k1 is not None]
+    if sum(s > 0 for s in steps) < sum(s < 0 for s in steps):
+        return 0.0
+    return sum(k is not None for k in parts) / len(parts)
+
+
 def match_segment_close(activity_streams_json, seg, siblings=()):
     """
     The forgiving second chance for a ride that follows a segment but is not PERFECTLY on it (a stop short of the end marker,
