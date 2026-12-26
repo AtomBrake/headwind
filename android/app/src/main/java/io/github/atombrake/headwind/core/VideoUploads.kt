@@ -33,6 +33,12 @@ data class VideoPlace(val lat: Double? = null, val lng: Double? = null, val take
         taken?.let { put("taken", it) }
     }
 
+    /** [taken] in milliseconds since 1970: the library and the file can say the same time in different ways. */
+    val takenMs: Long? get() = taken?.let { try { OffsetDateTime.parse(it).toInstant().toEpochMilli() } catch (_: DateTimeException) { null } }
+
+    /** What the photo library says of a video wins over its file. */
+    fun filled(file: VideoPlace) = VideoPlace(lat ?: file.lat, if (lat == null) file.lng else lng, taken ?: file.taken)
+
     companion object {
         private val ISO6709 = Regex("""^([+-]\d{1,3}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)""")
         private val CLOCK = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss[.SSS]XX")
@@ -126,8 +132,8 @@ class VideoUploads(
 
     private fun here(video: WaitingVideo) = video.server.equals(session.pairing?.server, ignoreCase = true)
 
-    /** Keeps a copy of a picked video, which [write] puts in the file it is given. */
-    suspend fun add(activity: String, write: (File) -> Unit) {
+    /** Keeps a copy of a picked video, which [write] puts in the file it is given. [place]: where and when it was taken, if that is known already. */
+    suspend fun add(activity: String, place: VideoPlace = VideoPlace(), write: (File) -> Unit) {
         val id = UUID.randomUUID()
         val file = original(id)
         try {
@@ -136,7 +142,7 @@ class VideoUploads(
             file.delete()
             throw AppError.Storage(e)
         }
-        keep(id, activity)
+        keep(id, activity, place)
     }
 
     /** Takes over the file of a video that waited with its recording (RideStore). False when it can't. */
@@ -148,9 +154,9 @@ class VideoUploads(
         return true
     }
 
-    private fun keep(id: UUID, activity: String) {
+    private fun keep(id: UUID, activity: String, place: VideoPlace = VideoPlace()) {
         val server = session.pairing?.server ?: run { original(id).delete(); throw AppError.NotPaired }
-        videos = videos + WaitingVideo(id, activity, server, added = now())
+        videos = videos + WaitingVideo(id, activity, server, place = place, added = now())
         save()
         AppLog.upload.info("Kept video {}, {} KB, to upload", id(id), count((original(id).length() / 1024).toInt()))
         onWaiting()
@@ -185,7 +191,7 @@ class VideoUploads(
             val place = prepare(original(video.id), part)
             if (!part.renameTo(small(video.id))) throw AppError.Storage(IOException("rename"))
             original(video.id).delete()
-            update(video.id) { it.copy(state = WaitingVideo.State.Waiting, place = place) }
+            update(video.id) { it.copy(state = WaitingVideo.State.Waiting, place = it.place.filled(place)) }
             AppLog.upload.info("Video {} is ready, {} KB", id(video.id), count((small(video.id).length() / 1024).toInt()))
             if (videos.none { it.id == video.id }) small(video.id).delete()          // removed meanwhile
         } catch (e: AppError) {
