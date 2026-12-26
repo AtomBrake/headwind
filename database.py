@@ -173,7 +173,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
     'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone', 'topsFilledDone', 'leadInDone',
-    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone')
+    'dupTracksDone', 'fileFiguresDone', 'segmentPausedDone', 'videoThumbsDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -2003,6 +2003,14 @@ def _step_75(db):
         db.execute('UPDATE Settings SET segmentPausedDone=1')
 
 
+def _step_76(db):
+    """Settings.videoThumbsDone: the flag of the once-only repair that makes a thumbnail for each video from before Headwind made them
+    (services/photos.thumbs_for_videos). An older Headwind ignores it, and the files."""
+    if 'videoThumbsDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN videoThumbsDone INTEGER DEFAULT 0')
+        db.execute('UPDATE Settings SET videoThumbsDone=1 WHERE NOT EXISTS (SELECT 1 FROM Activity)')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2123,6 +2131,7 @@ STEPS = (
     (_step_73, False),
     (_step_74, False),
     (_step_75, False),
+    (_step_76, False),
 )
 LATEST = len(STEPS)
 

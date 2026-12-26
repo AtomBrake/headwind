@@ -249,11 +249,10 @@ private fun one(choices: List<ListChoice>) = listOf(ListChoiceGroup("", choices)
 @Composable
 private fun Tile(item: GalleryPage.Item, session: Session, onClick: () -> Unit) {
     val name = item.activity.title
-    val thumb = item.photo.thumbUrl
     val said = item.photo.caption?.takeIf { it.isNotBlank() } ?: "${if (item.photo.isVideo) "Video" else "Photo"} from $name"
     Column(Modifier.clickable(onClick = onClick).semantics { contentDescription = said }.testTag(if (item.photo.isVideo) "gallery-video" else "gallery-photo")) {
         val shape = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-        if (thumb == null) VideoTile(item.photo.url, session, shape) else AuthenticatedPhoto(thumb, session, shape)
+        MediaTile(item.photo, session, shape)
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(sportIcon(item.activity.sport), contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

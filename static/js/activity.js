@@ -175,7 +175,7 @@ document.querySelectorAll('#photoGrid img[data-error]').forEach(function (img) {
 function _pinPhoto(p) {
   if (_photoPins[p.id]) { _photoLayer.removeLayer(_photoPins[p.id]); delete _photoPins[p.id]; }
   if (p.lat == null || p.lng == null) return;
-  var html = p.thumb ? '<div class="map-photo"><img src="' + encodeURI(p.thumb) + '" alt=""></div>' : '<div class="map-photo">▶</div>';
+  var html = p.thumb ? '<div class="map-photo"><img src="' + encodeURI(p.thumb) + '" alt="">' + (p.isVideo ? '<span>▶</span>' : '') + '</div>' : '<div class="map-photo">▶</div>';
   var m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: html, iconSize: [34, 34], iconAnchor: [17, 17] }),
                                      title: p.caption || (p.isVideo ? 'Video' : 'Photo'), alt: p.caption || 'Photo from this activity', zIndexOffset: 800 });
   m.on('click', function (e) {                                       // while one is being placed, a click on a pin is on the map too

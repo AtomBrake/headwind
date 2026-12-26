@@ -10,6 +10,8 @@ import io.github.atombrake.headwind.core.LogValue.Companion.line
 import io.github.atombrake.headwind.core.LogValue.Companion.why
 import io.github.atombrake.headwind.core.LogValue.Companion.word
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -45,7 +47,7 @@ data class SavedRide(
     val message: String? = null,
     /** The activity on the server, once it is there. */
     val serverId: String? = null,
-    /** File names in the photo folder of this recording, in the sequence in which they go up. */
+    /** File names in the photo folder of this recording, in the sequence in which they go up. A video's ends in .mp4. */
     val photos: List<String> = emptyList(),
     /** The address of the server that the phone was paired with. It goes there and nowhere else, unless the user sends it to another one. */
     val server: String? = null,
@@ -112,6 +114,8 @@ class RideStore(
     /** Something waits to go up: the app asks Android to run it when there is a connection, also when the app is closed. */
     private val onWaiting: () -> Unit = {},
     private val onUploaded: () -> Unit = {},
+    /** Takes a video that waited here, once its activity is on the server: the path of the activity, the file and its id. False when it can't. */
+    private val takeVideo: (String, File, UUID) -> Boolean = { _, _, _ -> false },
 ) {
     var rides by mutableStateOf(emptyList<SavedRide>())
         private set
@@ -166,12 +170,17 @@ class RideStore(
     // Photos
 
     /** A photo (PhotoPrep made it small) goes up after its recording, and never holds the recording up. */
-    suspend fun addPhoto(jpeg: ByteArray, ride: SavedRide) {
-        val name = "${UUID.randomUUID()}.jpg"
+    suspend fun addPhoto(jpeg: ByteArray, ride: SavedRide) = add("${UUID.randomUUID()}.jpg", ride) { write(it, jpeg) }
+
+    /** A video waits here as it was picked, and VideoUploads takes it once the recording is on the server. [copy] writes the file. */
+    suspend fun addVideo(ride: SavedRide, copy: (File) -> Unit) = add("${UUID.randomUUID()}$VIDEO", ride) { file -> withContext(Dispatchers.IO) { copy(file) } }
+
+    private suspend fun add(name: String, ride: SavedRide, save: suspend (File) -> Unit) {
         try {
             photoFolder(ride.id).mkdirs()
-            write(photoFile(ride, name), jpeg)
+            save(photoFile(ride, name))
         } catch (e: IOException) {
+            photoFile(ride, name).delete()
             throw AppError.Storage(e)
         }
         update(ride.id) { it.copy(photos = it.photos + name) }
@@ -204,6 +213,14 @@ class RideStore(
                 val name = find(ride.id)?.photos?.firstOrNull() ?: return
                 sendingPhoto[ride.id] = name
                 val file = photoFile(ride, name)
+                if (isVideo(name)) {
+                    if (!takeVideo("activities/$activity", file, UUID.fromString(name.removeSuffix(VIDEO)))) {
+                        AppLog.upload.error("A video of {}: its file is missing", id(ride.id))
+                        file.delete()
+                    }
+                    update(ride.id) { it.copy(photos = it.photos - name) }
+                    continue
+                }
                 val jpeg = try { file.readBytes() } catch (_: IOException) { null }
                 if (jpeg == null) AppLog.upload.error("A photo of {}: its file is missing", id(ride.id))
                 else try {
@@ -362,8 +379,11 @@ class RideStore(
 
     private fun logged(ride: SavedRide) = line("{} {}", word(ride.summary.sport), id(ride.id))
 
-    private companion object {
-        const val UPLOAD_S = 120L
-        val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    companion object {
+        private const val VIDEO = ".mp4"
+        fun isVideo(name: String) = name.endsWith(VIDEO)
+
+        private const val UPLOAD_S = 120L
+        private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     }
 }

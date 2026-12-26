@@ -1,7 +1,7 @@
 """The Gallery page: every photo and video of the athlete's activities, by month (services/gallery.py)."""
 from itertools import groupby
 
-from flask import Blueprint, render_template, request, url_for
+from flask import Blueprint, current_app, render_template, request, url_for
 
 from database import get_db
 from services import gallery, photos, whose
@@ -10,9 +10,9 @@ bp = Blueprint('gallery', __name__)
 
 
 def _tile(r):
-    video = photos.is_video(r['filename'])
-    return {'url': url_for('activities.photo', name=r['filename']), 'thumb': None if video else url_for('activities.photo', name=photos.thumb_name(r['filename'])),
-            'video': video, 'caption': r['caption'] or '', 'activity_url': url_for('activities.detail', rid=r['activityId']),
+    thumb = photos.thumb_of(r['filename'], current_app.config['DATABASE'])
+    return {'url': url_for('activities.photo', name=r['filename']), 'thumb': thumb and url_for('activities.photo', name=thumb),
+            'video': photos.is_video(r['filename']), 'caption': r['caption'] or '', 'activity_url': url_for('activities.detail', rid=r['activityId']),
             'name': r['name'] or r['sport'], 'start': r['start'], 'sport': r['sport']}
 
 
