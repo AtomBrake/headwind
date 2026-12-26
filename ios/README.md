@@ -26,7 +26,7 @@ Record shows:
 - Start, pause and finish for any sport that the phone records, on a selected bike or in selected kit.
 - A saved route to follow. The map draws it, with the distance to go, the finish time and off-route alerts.
 - A live tracking link to share.
-- The list of recordings, with their upload status, bike and waiting photos (add, remove, reorder).
+- The list of recordings, with their upload status, bike and waiting photos and videos (add, remove, reorder).
 
 Endpoints: `POST /api/v1/activities`, `/activities/<id>/bike`, `/activities/<id>/kit`, `/activities/<id>/photos`, `/live`, `/live/share`, `/routes`, `/routes/<id>`
 
@@ -44,7 +44,7 @@ Each activity has:
 - Stats, the Commute switch and charts.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
 - Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its activity. A ride segment has All / Bike / E-bike.
-- Photos: add, delete, reorder, caption, and pins on the map that you can place by hand. The videos of a Strava export are with them, with the same functions, but you cannot add one.
+- Photos and videos: add, delete, reorder, caption, and pins on the map that you can place by hand.
 - The photos of a friend on their activity, only to look at. The app gets them from their Headwind each time, and never keeps them.
 - What to check: an activity that looks wrong, a climb against the map, an uplift day with its lifts to select, or a sport that is not sure. The map and the charts highlight the location. If the clock was wrong, you can set the date.
 - Its changes, with Undo.
@@ -340,22 +340,31 @@ You can add photos from the library or the camera. Add them to a recording (Phot
 
 - **Format.** The phone draws each photo again as a JPEG of a maximum of 1600 px, because the server cannot read the HEIC pictures of an iPhone.
 - **Upload.** The photos wait with the recording until it is on the server. They never delay the recording.
-- **Permissions.** PhotosPicker needs no permission for the photo library, because it shares only the pictures that you select. The camera uses the camera permission that the QR scanner already uses.
+- **Permissions.** Only the suggestions (below) need access to the photo library. PhotosPicker needs no permission for the photo library, because it shares only the pictures that you select. The camera uses the camera permission that the QR scanner already uses.
 - **Tiles.** On an activity, each photo has its own tile while it uploads. Tap a failed one to try again. Select deletes more than one photo, or drags them into a new sequence. The first photo is the cover.
 - **Full size.** The photo has its caption, Edit caption, Place on the map and Delete. Before the app deletes a photo, it asks you.
 - **On the map.** A placed photo is a pin with its thumbnail on the map of the activity (also for Zwift), which opens the photo. Place on the map (also in the menu of a tile) opens the track. Tap the location where you took the photo, or remove it from the map.
 - **Location.** For an activity, the JPEG keeps only the GPS location of the picture and the time when it was taken (for a camera photo: now). The server uses them for the pin and then removes them (`PhotoPrep.jpeg(keepingPlace:)`).
+- **Suggestions.** **Settings → Photos → Suggest photos from activities** is off at first. When you set it to on, the app asks for access to the photo library. The page of an activity then offers the photos and videos from its time, with **Add** and **Dismiss**.
+  - The server gives the time (`photo_span` of `/activities/<id>`, api 34), with 5 minutes on each side. It also gives the time of each photo that it has (`taken_ms`), thus the app does not offer that photo again.
+  - The app does not offer screenshots or shared albums. A photo stays on the phone until you add it. Its time and location go up with it as fields.
+  - The phone keeps the activities that you dismissed (`PhotoSuggestions`).
 - **Waiting photos.** You can remove and reorder the waiting photos of a recording. They upload in that sequence.
 
-Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhotosView.swift`.
+Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Activities/PhotoSuggestions.swift`, `Headwind/Record/PendingPhotosView.swift`.
 
 ### Videos
-Videos come only from a Strava export. They are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`).
+Videos are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`). They come from the web, a Strava export, or the apps (api 33).
 
-- The server has no thumbnail of a video. Thus the tile is a frame from the video (`VideoFrame`), and its pin on the map is a ▶.
-- The frame and the player (`AuthedVideo`) stream the file, with the device token in each request. They do not download it first, because the videos of Strava have a maximum of 25 MB.
+- The tile and the pin on the map show the thumbnail of the video, with a ▶ (api 33). If the server has none, the tile is a frame that the app reads from the video (`VideoFrame`), and the pin is a ▶.
+- The frame and the player (`AuthedVideo`) stream the file, with the device token in each request. They do not download it first.
+- **Add a video.** The picker offers videos if the server is at api 33. `VideoUploads` keeps a copy of each one until the server has it, also if the page closes or the app stops.
+- **Smaller first.** The server has no encoder. Thus `VideoPrep` makes an H.264 copy of a video that is HEVC, larger than 1080p or larger than 90 MB. It tries the export presets from the best to the smallest, and uses the first result below 90 MB. The maximum is 10 minutes. A video that is already correct goes as it is.
+- **Place.** The copy does not contain the location. The app sends the location and the time adjacent to the file, for the pin on the map.
+- **Upload.** A background `URLSession` sends one video at a time, and iOS starts the app for the reply. A failed upload starts again after a minute, then after longer times. A video that the server refuses stays on the page, with **Try again** and **Remove**. iOS can stop the export if you leave the app before the upload starts. It then starts again when you open the app.
+- **With a recording.** The video waits with the photos of the recording, and goes to `VideoUploads` after the recording is on the server.
 
-Files: `Headwind/Core/Videos.swift`, `VideosUITests`.
+Files: `Headwind/Core/Videos.swift`, `VideoPrep.swift`, `VideoUploads.swift`, `VideoUploadTests`, `VideosUITests`.
 
 ### Crash safety and pauses
 The app writes each GPS point to a journal file when it arrives. A timed session writes its progress each 30 s. If the system stops the app during a ride, the app offers to save the ride when you next open it.
@@ -554,6 +563,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `ShareTrackUITests` makes, opens and switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`). It also has one test for a server without an outside address, and one for a server from before api 20.
 - `ToCheckUITests` and `ClimbCheckUITests` need real activities with something to check. The comment at the top of each file names them.
 - `GalleryUITests` needs a server with photos and at least one video. It changes nothing. The test for taps at the edge of a tile needs `TEST_RUNNER_HW_GALLERY_CAPTIONS=1` (refer to its header).
+- `PhotoSuggestionsUITests` needs a photo and a video in the library from the time of an activity (`TEST_RUNNER_HW_SUGGEST_ACTIVITY`). Refer to its header.
 - `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.

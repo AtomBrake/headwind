@@ -5,6 +5,18 @@
 ## [Unreleased]
 
 ### Added
+- **Add videos in the iPhone and Android apps.** On the page of an activity, or for a recording that waits to upload, select **Add photos or videos**. It works for all sports.
+  - The app makes a large video smaller first (a maximum of 1080p and approximately 90 MB), in a format that all browsers can play. The video on your phone does not change. The maximum is 10 minutes.
+  - The upload continues in the background when you close the page or use a different app.
+  - Headwind puts the video on the map by its location or time, as on the web. The saved file does not contain the location.
+  - Update the server first: `POST /api/v1/activities/<id>/photos` now accepts a video (API 33). With an older server, the apps only add photos.
+- **The iPhone and Android apps can suggest the photos that you took during an activity.** In the Settings of the app, set **Suggest photos from activities** to on. The page of an activity then shows the photos and videos on your phone from that time. Select the ones that you want, and tap **Add**. It works for all sports.
+  - This is off until you select it, because it needs access to the photos on your phone. No photo leaves the phone before you add it.
+  - The app does not suggest screenshots, or photos that the activity already has. **Dismiss** hides the suggestions of an activity.
+  - Update the server first: `GET /api/v1/activities/<id>` now has `photo_span`, and `taken_ms` for each photo (API 34).
+- **Thumbnails of videos.** The tile of a video and its pin on the map now show a frame of the video, on the web and in the apps. The Gallery and the pages of your activities load faster, because they do not load a part of each video. After the update, Headwind makes thumbnails for the videos that you already have, in the background.
+  - The Docker image is larger, by approximately 30 MB to download and 100 MB on the disk, because it now contains the libraries of FFmpeg to read videos (PyAV).
+  - In the phone API, `thumb_url` of a video is now this picture (API 33).
 - **Headwind finds e-bike rides that were saved as rides.** Many files say only "cycling", also for an e-bike. If the power at the pedals is much too low for the speed and the climb, a motor possibly helped. Headwind then asks in **To check** if it was an e-bike ride. Nothing changes until you answer, and you can answer for many rides at the same time.
   - It looks at new rides, and one time at the rides that you already have, in the background after the update.
   - It needs a ride with measured power. It does not apply to other sports, because they have no motor to find.
@@ -75,6 +87,11 @@
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 - **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
 - **iPhone and Android:** a goal for the past 7 or 28 days that you do not meet no longer shows "last day". These days have no end.
+- **The key of a chart lists only what the chart shows.** Before, the 12-week chart on the dashboard listed all the sports that you ever did.
+  - The key now follows the tab. For example, a sport without climbing is not in the key of **Elevation**. The same rule applies to the keys of all other charts on the web, and to the 12-week chart in the iPhone and Android apps.
+  - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
+  - The key shows the name of the sport, such as **Alpine ski**, and not its code. This also applies to the totals on the dashboard and in the apps, and to Home Assistant.
+  - **iPhone:** a week without activities keeps its place in the 12-week chart.
 
 ## [1.0.0-beta.4] - 2026-12-25
 

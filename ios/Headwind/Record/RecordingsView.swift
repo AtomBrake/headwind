@@ -36,7 +36,7 @@ struct RecordingsView: View {
                         .monospacedDigit()
                     UploadStatusLabel(ride: ride).font(.caption)
                     if let waiting = ride.pendingPhotos, !waiting.isEmpty {
-                        Label("\(waiting.count) photo\(waiting.count == 1 ? "" : "s") to upload", systemImage: "photo")
+                        Label("\(RideStore.counted(waiting)) to upload", systemImage: "photo")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

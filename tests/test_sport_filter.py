@@ -71,6 +71,28 @@ def test_every_sport_shows_time_and_each_groups_own_distance_never_one_sum(clien
     assert 'data-metric="distance"' not in html and 'data-metric="time"' in html
 
 
+def test_the_weekly_chart_names_and_colours_only_the_sports_of_these_weeks(client):
+    with client.application.app_context():
+        db = database.get_db()
+        old, now = (date.today() - timedelta(days=400)).isoformat(), date.today().isoformat()
+        for aid, sport, day in [(s, s, old) for s in ('Canoe', 'HIIT', 'Kayak', 'Kitesurf', 'Yoga')] + [('ski', 'AlpineSki', now), ('sup', 'StandUpPaddle', now)]:
+            db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime) VALUES (?, ?, 1, ?, ?, 5000, 3600)",
+                       [aid, aid, sport, f'{day}T10:00:00'])
+        db.commit()
+    html = client.get('/dashboard').get_data(as_text=True)
+    groups = _dash(html, 'chartGroups')
+    assert [g['label'] for g in groups] == ['Rides', 'On foot', 'Swims', 'Alpine ski', 'Stand-up paddle']     # by name, and none from last year
+    assert len({g['color'] for g in groups}) == 5 and _dash(html, 'severalSports') is True
+    html = client.get('/dashboard?only=Kayak').get_data(as_text=True)               # one sport with nothing in these weeks: the speed line has its colour
+    assert [g['key'] for g in _dash(html, 'chartGroups')] == ['Kayak'] and _dash(html, 'severalSports') is False
+
+
+def test_the_colours_of_a_chart_are_all_different():
+    from services.sport_filter import GROUP_COLOURS, OTHER_COLOURS
+    colours = [*GROUP_COLOURS.values(), *OTHER_COLOURS]
+    assert len(set(colours)) == len(colours) == 12
+
+
 def test_leaving_out_rides_and_swims_gives_distance_and_pace_on_foot(client):
     html = client.get('/dashboard?skip=Ride&skip=Swim').get_data(as_text=True)
     assert 'Total Distance' in html and '9.3 mi' in html                          # the run and the walk do add up

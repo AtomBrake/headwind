@@ -60,7 +60,7 @@ COPY --from=build /opt/venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 
 # The libraries Python and the app's packages load, checked here so a missing one fails the build
-RUN ["python", "-c", "import sqlite3, ssl, lzma, bz2, uuid, ctypes, zoneinfo, PIL.Image, cryptography.fernet, curl_cffi, tzfpy"]
+RUN ["python", "-c", "import sqlite3, ssl, lzma, bz2, uuid, ctypes, zoneinfo, av, PIL.Image, cryptography.fernet, curl_cffi, tzfpy"]
 
 WORKDIR /app
 COPY . .

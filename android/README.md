@@ -11,10 +11,12 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Pairing by QR code, by a `headwind://pair` link, or with a typed address and token | ✓ | ✓ |
 | Activities: all sports, in pages, with a search, and filters by sport and by owner | ✓ | ✓ |
 | Activities filtered by gear, and by the person who did them with you | ✓ | ✓ |
-| The page of an activity: map, stats, charts, segments, photos (add, delete, reorder, caption), delete | ✓ | ✓ |
+| The page of an activity: map, stats, charts, segments, photos and videos (add, delete, reorder, caption), delete | ✓ | ✓ |
 | Commute on an activity, and Same route: your other times on the route | ✓ | ✓ |
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
-| The videos of a Strava export with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
+| The videos with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
+| Add a video to an activity or a recording: made smaller on the phone first, with an upload in the background | ✓ | ✓ |
+| Suggest photos and videos on the phone that were taken during an activity (off at first) | ✓ | ✓ |
 | The photos of a friend on their activity, only to look at | ✓ | ✓ |
 | Gallery: all your photos and videos by month, with filters for the sport, the year, and photos or videos only | ✓ | ✓ |
 | Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | ✓ |
@@ -87,7 +89,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### UI tests
 
-`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and the Record tests make activities. They delete them at the end.
+`app/src/androidTest` has UI tests. They run on an emulator against a Headwind server with data, as the `HeadwindUITests` of the iPhone do. **Use a test server only, never an instance with your own data.** Port 5551 in the example is that of the test server. The tests add and delete a photo and a video, and change a caption and the Commute mark. They put these back at the end. The food tests add entries to the food diary, and the Record tests make activities. They delete them at the end.
 
 ```sh
 adb reverse tcp:5551 tcp:5551
@@ -101,7 +103,7 @@ Some tests need the id of an activity. Give each id as an argument in the same w
 | Argument | An activity with |
 |---|---|
 | `hw_segments` | segments that you did more than one time |
-| `hw_photos` | a GPS track, where the test can add a photo |
+| `hw_photos` | a GPS track, where the test can add a photo and a video. `PhotoSuggestionsUiTest` also puts photos in the library of the emulator, and deletes them |
 | `hw_zwift` | a Zwift world |
 | `hw_together` | a friend who did it with you |
 | `hw_same_route` | other activities on the same route |
@@ -171,5 +173,6 @@ Each function that comes from the iPhone app adds its own category (refer to "Lo
 - `ui/RecordService.kt` is a foreground service. It keeps the app running during a recording and shows the notification. The position comes from the GPS of the phone itself (`LocationManager`), and not from the location service of Google. Android 12 and later start this service only from the open app.
 - `ui/StartFromOutside.kt` has the shortcuts and the Quick Settings tile. Their activity is not exported, thus no other app and no web page can start a recording.
 - A track shows where you live. Thus the recordings are not in the cloud backup, but they go to a new phone in a direct transfer.
+- **Photo suggestions** (`core/PhotoSuggestions.kt`, `ui/SuggestedPhotos.kt`) read MediaStore. The app asks for the permission only when you set **Suggest photos from activities** to on in Settings. It offers only what is in the `DCIM` folder of the camera, and no screenshots. It does not ask for the location of a photo (`ACCESS_MEDIA_LOCATION`), because the server puts the photo on the map by its time.
 - ZXing (`com.google.zxing:core`) draws the QR code of a friend code.
 - The QR scanner is the code scanner of Google (Play services). It also reads the barcode of a product. The camera app of the phone takes the photos. Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.

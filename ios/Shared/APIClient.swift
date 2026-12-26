@@ -102,6 +102,22 @@ struct APIClient: Sendable {
         return (body, "multipart/form-data; boundary=\(boundary)")
     }
 
+    /// The same body in a file at `target`, with one `file` in it, for one too large to hold in memory (a video). Returns the content type.
+    static func writeForm(fields: [String: String], file: URL, name: String, mimeType: String, to target: URL) throws -> String {
+        let form = form(fields: fields, files: [FormFile(field: "file", name: name, mimeType: mimeType, data: Data())])
+        let end = Data("\r\n--\(form.contentType.dropFirst("multipart/form-data; boundary=".count))--\r\n".utf8)     // what follows the file's bytes
+        try form.body.dropLast(end.count).write(to: target)
+        let from = try FileHandle(forReadingFrom: file), to = try FileHandle(forWritingTo: target)
+        defer {
+            try? from.close()
+            try? to.close()
+        }
+        try to.seekToEnd()
+        while let part = try from.read(upToCount: 1 << 20), !part.isEmpty { try to.write(contentsOf: part) }
+        try to.write(contentsOf: end)
+        return form.contentType
+    }
+
     /// A ride's name goes into the multipart header as its filename: a quote or line break there would end the header early.
     static func headerSafe(_ s: String) -> String {
         String(s.unicodeScalars.filter { $0 != "\"" && $0 != "\\" && !CharacterSet.newlines.contains($0) && !CharacterSet.controlCharacters.contains($0) })

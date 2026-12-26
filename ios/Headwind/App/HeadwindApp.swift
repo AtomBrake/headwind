@@ -5,6 +5,8 @@ import SwiftUI
 struct HeadwindApp: App {
     @State private var session: Session
     @State private var store: RideStore
+    /// The videos on their way to activities. Made at launch: iOS may start the app in the background for a finished upload.
+    @State private var videos: VideoUploads
     /// The Today screen's data and the food diary's queue. Made at launch, to send what was logged offline.
     @State private var food: FoodDiary
     @State private var recorder: PhoneRideRecorder
@@ -28,11 +30,14 @@ struct HeadwindApp: App {
     /// Starts recordings, for the Record screen and for StartRecordingIntent. Made at launch: iOS may launch the app to run the intent.
     @State private var starter: RecordingStarter
     @State private var notices = NoticeStore()
+    @State private var suggestions = PhotoSuggestions()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let session = Session()
         let store = RideStore()
+        let videos = VideoUploads(session: session)
+        store.takeVideo = { file, activity, id throws(AppError) in try videos.add(file, to: activity, id: id) }
         let sensors = SensorManager()
         let recorder = PhoneRideRecorder(sensors: sensors)
         let watch = WatchBridge(store: store)
@@ -91,6 +96,7 @@ struct HeadwindApp: App {
         _starter = State(initialValue: starter)
         _session = State(initialValue: session)
         _store = State(initialValue: store)
+        _videos = State(initialValue: videos)
         _food = State(initialValue: FoodDiary(session: session))
         _recorder = State(initialValue: recorder)
         _sensors = State(initialValue: sensors)
@@ -109,6 +115,8 @@ struct HeadwindApp: App {
             RootView()
                 .environment(session)
                 .environment(store)
+                .environment(videos)
+                .environment(suggestions)
                 .environment(food)
                 .environment(recorder)
                 .environment(sensors)
@@ -137,7 +145,10 @@ struct HeadwindApp: App {
                     notices.forget()
                     training.forget()
                     workouts.choose(nil)
-                    if session.pairing != nil { Task { await notices.load(using: session) } }
+                    if session.pairing != nil {
+                        Task { await notices.load(using: session) }
+                        Task { await videos.resume() }              // those that waited for this server, or for a new token
+                    }
                 }
                 .onChange(of: session.pairing?.server) { food.use(session.pairing?.server) }
                 // The Home and Lock Screen widgets (WidgetFeed)
@@ -159,15 +170,19 @@ struct HeadwindApp: App {
             if phase != .inactive { AppLog.sync.info("The app is \(fixed: phase == .active ? "in front" : "in the background")") }
             // Retry anything that failed to upload while offline, and send what Apple Health has new.
             if phase == .active {
+                suggestions.refreshAccess()                 // the athlete can change it in the iPhone's Settings
                 Task {
                     await session.refreshInfo()             // what's switched on in the server's Settings → Features may have changed
                     await food.refresh()
                     await training.load(using: session)
                 }
                 Task { await store.uploadPending(using: session) }
+                Task { await videos.resume() }
                 Task { await health.syncAskingFirst(using: session) }
             }
         }
+        // iOS wakes the app here when a video has gone up. Its reply comes to VideoUploads.
+        .backgroundTask(.urlSession(VideoUploads.sessionID)) { await videos.eventsWereHandled() }
     }
 
     private struct FoodState: Equatable {
@@ -203,6 +218,7 @@ struct RootView: View {
     @Environment(Session.self) private var session
     @Environment(PhoneRideRecorder.self) private var recorder
     @Environment(RideStore.self) private var store
+    @Environment(VideoUploads.self) private var videos
     @Environment(FoodDiary.self) private var food
     @Environment(LiveShareController.self) private var live
     /// Set while a new server is being checked before it replaces the current pairing.
@@ -305,6 +321,7 @@ struct RootView: View {
         do throws(AppError) {
             try await session.move(to: new)
             store.serverMoved(from: old, to: new)
+            videos.serverMoved(from: old, to: new)
             food.serverMoved(from: old, to: new)
         } catch {
             moveError = error

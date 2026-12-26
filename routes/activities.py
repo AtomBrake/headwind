@@ -501,13 +501,13 @@ def set_commute(rid):
 
 def _photo_pins(rows):
     """The page's photos for its map (rideData.photos): each one's id, picture, thumbnail, caption and place (lat, lng, placedBy: None for one
-    that isn't on the map). A video (act_<hex>.mp4) has no thumbnail: its pin is a play sign."""
+    that isn't on the map). A video with no thumbnail (services/photos.thumb_of) has None: its pin is a play sign."""
     from services import photos
     out = []
     for p in rows:
-        video = p['filename'].lower().endswith('.mp4')
+        thumb = photos.thumb_of(p['filename'], current_app.config['DATABASE'])
         out.append({'id': p['id'], 'url': url_for('activities.photo', name=p['filename']),
-                    'thumb': None if video else url_for('activities.photo', name=photos.thumb_name(p['filename'])), 'isVideo': video,
+                    'thumb': thumb and url_for('activities.photo', name=thumb), 'isVideo': photos.is_video(p['filename']),
                     'caption': p['caption'] or '', 'lat': p['lat'], 'lng': p['lng'], 'placedBy': p['placedBy']})
     return out
 

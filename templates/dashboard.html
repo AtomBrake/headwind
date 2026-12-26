@@ -278,6 +278,6 @@
 
 {% block scripts %}
 <script type="application/json" id="dashboardData">{{ {'weekly': weekly, 'yearSpeed': year_speed, 'riderQuery': rider_query,
-  'chartGroups': chart_groups, 'rateStyle': sf.style} | tojson }}</script>
+  'chartGroups': chart_groups, 'severalSports': sf.groups | length > 1, 'rateStyle': sf.style} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 {% endblock %}

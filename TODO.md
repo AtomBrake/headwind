@@ -104,10 +104,6 @@ The sequence is: the dev branch and the channels, the new name, then the first s
     - **To review** must show how many wait. After **Check**, an activity with the heights of the ground must have the shape of the ground through the zone on its chart. No activity with an answer must wait again.
     - This was tried on a copy of the data of 30 Nov (localhost:5171, 385 such checks).
 
-- [ ] **Add videos in the iPhone and Android apps.** The web page of an activity takes MP4 and MOV files (`photos.save_video`, `services/videos.py`). The apps can only show and play videos.
-  - [ ] Let `POST /api/v1/activities/<id>/photos` take a video. Increase `limits.MAX_PHONE_REQUEST` (64 MB) for this endpoint only, and add a new API number.
-  - [ ] Let the photo picker of each app select videos. Upload them in the background, and make a large video smaller on the phone first.
-
 ### Nutrition
 
 - [ ] **Log anything you eat or drink from a photo and a description** (asked 2026-11-22). This is built on the web (CHANGELOG, Unreleased):
@@ -408,8 +404,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] Make sure that the Watch stays paired after the update, because its token moves to the App Group (`KeychainPairingStore.watch`).
   - [ ] See how frequently watchOS lets them ask the server on a usual day.
 
-- [ ] **Suggest the ride's own photos in the app.** Offer the photos that were taken between the start and the end of the activity. This needs read access to the photo library (PhotosPicker needs none). Thus ask only when the user sets this function to on.
-
 - [ ] **Road roughness: record phone sensors on the iPhone, then show the map again** (hidden 2026-11-20). The Roughness map (`/roughness`, `routes/roughness.py`, `services/roughness.py`, `templates/roughness.html`) uses recordings from phone sensors (`ActivitySensor`). Only the Android app of upstream sent these, and it no longer works with this server. Thus the map is empty, and tells the user that no current app records the data yet. Its sidebar link is in a Jinja comment in `templates/base.html`, and "road roughness" was removed from the README line on map types.
   - [ ] Record the motion of the phone in the iPhone app during a recording of any sport, or in a "sensors only" mode adjacent to a Garmin Edge. Record shake (`rough`, `peak`), `gyro` and `tilt` from CoreMotion, and `press` from `CMAltimeter`, one time each second, with location and speed. Nothing in `ios/` uses CoreMotion today.
   - [ ] Upload it to `POST /api/v1/sensors` in the sidecar format that `services/sensors.py` reads (`client_id`, `fields` from `FIELDS`, `rows`, `mount`, `device`, `sensors_only`). Then the server attaches it to the activity that it overlaps. It shows on the phone sensor charts of the activity page, as the data of Android does.
@@ -453,8 +447,6 @@ The web part of this section is complete: training load, fitness and zones, plan
   - [ ] The planner in the iPhone app, on the same server routes, and not a different planner (the `/api/v1/routes` endpoints exist, to follow a route).
 
 - [ ] **Peer-to-peer kudos and comments** between linked instances. (The existing `routes/kudos.py` is the AI coach, not social kudos.)
-
-- [ ] **Videos beyond a Strava export's.** Videos come only from a Strava export (`photos.save_video`, as Strava made them, without a thumbnail). What is left: add one from the activity page or the app. This needs a size limit, and a check that it is H.264, because there is no encoder in the image. A frame for the tile and the map pin would also need one (PyAV or ffmpeg).
 
 - [ ] **Remove the notice of leftover athletes, a few releases after `1.0.0`.** Do it after all users who upgraded with more than one athlete had time to move them out (CHANGELOG, Unreleased).
   - Remove the notice on the profile of the owner, its badge, the dashboard card and the warning at the start.

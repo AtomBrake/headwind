@@ -578,9 +578,10 @@ def dashboard():
         except ValueError:
             pass
 
+    weekly = _weekly_data(ids, sf)
     if _is_friends(active_rider):                       # the Friends list: what follows is one rider's own, and none of it is changed here
-        return render_template('dashboard.html', athlete=athlete, totals=totals, group_totals=group_totals, weekly=_weekly_data(ids, sf),
-                               year_speed=year_speed, chart_groups=chart_groups(sf.groups), now=date.today(), weather=weather, **ctx)
+        return render_template('dashboard.html', athlete=athlete, totals=totals, group_totals=group_totals, weekly=weekly,
+                               year_speed=year_speed, chart_groups=chart_groups(sf.groups, weekly), now=date.today(), weather=weather, **ctx)
 
     # One friend's own list: their activities are changed on their Headwind, not here, so none of the things to fix below is offered.
     blips, own = 0, {}
@@ -609,9 +610,9 @@ def dashboard():
         athlete=athlete,
         totals=totals,
         group_totals=group_totals,
-        weekly=_weekly_data(rid, sf),
+        weekly=weekly,
         year_speed=year_speed,
-        chart_groups=chart_groups(sf.groups),
+        chart_groups=chart_groups(sf.groups, weekly),
         now=date.today(),
         recovery=recovery,
         weather=weather,

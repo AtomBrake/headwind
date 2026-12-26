@@ -7,6 +7,7 @@ import android.util.LruCache
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.core.ActivityChange
 import io.github.atombrake.headwind.core.ActivityDates
 import io.github.atombrake.headwind.core.ActivityDetail
@@ -79,10 +82,16 @@ import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.Finding
 import io.github.atombrake.headwind.core.FindingReply
 import io.github.atombrake.headwind.core.FindingWords
+import io.github.atombrake.headwind.core.PhotoSuggestions
+import io.github.atombrake.headwind.core.PhotosReply
 import io.github.atombrake.headwind.core.SameRoute
 import io.github.atombrake.headwind.core.SameRouteReply
 import io.github.atombrake.headwind.core.Sport
+import io.github.atombrake.headwind.core.SuggestedPhoto
 import io.github.atombrake.headwind.core.Units
+import io.github.atombrake.headwind.core.VideoPlace
+import io.github.atombrake.headwind.core.VideoUploads
+import io.github.atombrake.headwind.core.WaitingVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,7 +106,6 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Polyline
 import java.util.UUID
 
-@Serializable private data class PhotosReply(val photos: List<ActivityDetail.Photo> = emptyList())
 /** An answer pressed on a finding's card, with its input when it takes one. */
 private data class GivenAnswer(val finding: Finding, val answer: Finding.Answer, val input: JsonElement? = null)
 
@@ -195,15 +203,53 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         }
     }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) performAction {
-            val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
+    val videos = headwindApp().videos
+    var onPhone by remember(item.id) { mutableStateOf(emptyList<SuggestedPhoto>()) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked ->
+        if (picked.isNotEmpty()) performAction {
+            for (uri in picked) {
+                if (VideoPrep.isVideo(context, uri)) {
+                    // Goes up in the background (VideoWork). With its time from the library, it isn't offered while it is made smaller
+                    videos.add(path, VideoPlace(taken = PhotoSuggestions.picked("$uri", onPhone)?.taken), VideoPrep.copy(context, uri))
+                    continue
+                }
+                val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
+                val reply = session.call { client ->
+                    client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
+                }
+                detail = detail?.copy(photos = reply.photos)
+            }
+        }
+    }
+    // The photos on the phone from the time of the activity, looked for again when the app is back in front
+    val suggestions = headwindApp().suggestions
+    var resumed by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        suggestions.refreshAccess()
+        resumed++
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(detail?.photoSpan, suggestions.active, resumed) {
+        onPhone = detail?.photoSpan?.takeIf { suggestions.active && detail?.own != false }?.let { PhotoLibrary.taken(context, it) }.orEmpty()
+    }
+    val suggested = if (!suggestions.offers(path)) emptyList() else {
+        PhotoSuggestions.missing(onPhone, detail?.photos.orEmpty().mapNotNull { it.takenMs } + videos.of(path).mapNotNull { it.place.takenMs })
+    }
+
+    fun addSuggested(these: List<SuggestedPhoto>) = performAction {
+        for (photo in these) {
+            if (photo.isVideo) {
+                videos.add(path, VideoPlace(taken = photo.taken), VideoPrep.copy(context, photo.uri.toUri()))
+                continue
+            }
+            val jpeg = PhotoPrep.jpeg(context, photo.uri.toUri(), keepPlace = false)          // its time goes beside it, and gives its place
             val reply = session.call { client ->
-                client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString()))
+                client.upload<PhotosReply>("$path/photos?videos=1", jpeg, "photo.jpg", mapOf("client_id" to UUID.randomUUID().toString(), "taken" to photo.taken))
             }
             detail = detail?.copy(photos = reply.photos)
         }
     }
+    LaunchedEffect(videos.arrived) { videos.arrived?.let { (activity, photos) -> if (activity == path) detail = detail?.copy(photos = photos) } }
 
     /** Answer a finding (POST .../findings/<kind>/<answer>), then load the activity again so the stats and charts show the heights now in use. */
     fun sendAnswer(given: GivenAnswer) = performAction {
@@ -249,7 +295,14 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
             detail == null -> NotLoaded(error, ::load)
             else -> ActivityBody(
                 item, detail!!, session.units, session, path, busy, loads, scroll, sameRoute, error,
-                onAddPhoto = { photoPicker.launch("image/*") },
+                onAddPhoto = {
+                    photoPicker.launch(PickVisualMediaRequest(
+                        if (session.info?.canAddVideos == true) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    ))
+                },
+                suggested = suggested,
+                onAddSuggested = ::addSuggested,
+                onDismissSuggested = { suggestions.dismiss(path) },
                 onEditCaption = { captionPhoto = it },
                 onOpenPhoto = { selectedPhoto = it },
                 onDeletePhoto = { deletingPhoto = it },
@@ -392,6 +445,9 @@ private fun ActivityBody(
     sameRoute: SameRoute?,
     error: AppError?,
     onAddPhoto: () -> Unit,
+    suggested: List<SuggestedPhoto>,
+    onAddSuggested: (List<SuggestedPhoto>) -> Unit,
+    onDismissSuggested: () -> Unit,
     onEditCaption: (ActivityDetail.Photo) -> Unit,
     onOpenPhoto: (ActivityDetail.Photo) -> Unit,
     onDeletePhoto: (ActivityDetail.Photo) -> Unit,
@@ -530,15 +586,17 @@ private fun ActivityBody(
         if (own || photos.isNotEmpty()) {
             CardContent(if (photos.any { it.isVideo }) "Photos and videos" else "Photos") {
                 if (busy) Text("Saving…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (own && suggested.isNotEmpty()) SuggestedPhotosCard(suggested, enabled = !busy, onDismissSuggested, onAddSuggested)
                 if (own) OutlinedButton(onClick = onAddPhoto, enabled = !busy) {
-                    Icon(Icons.Filled.Add, contentDescription = null); Text("Add photo")
+                    Icon(Icons.Filled.Add, contentDescription = null); Text(if (session.info?.canAddVideos == true) "Add photos or videos" else "Add photos")
                 }
-                if (photos.isEmpty()) Text("No photos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val uploads = headwindApp().videos
+                val going = if (own) uploads.of(path) else emptyList()
+                if (photos.isEmpty() && going.isEmpty()) Text("No photos yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 photos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val tile = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPhoto(photo) }.testTag("${photo.noun}-tile")
-                        val thumb = photo.thumbUrl
-                        if (thumb == null) VideoTile(photo.url, session, tile) else AuthenticatedPhoto(thumb, session, tile, friend = photo.friend == true, loads = loads)
+                        MediaTile(photo, session, tile, loads)
                         Column(Modifier.weight(1f)) {
                             Text(photo.caption?.takeIf { it.isNotBlank() } ?: if (photo.isVideo) "Video" else "Photo", maxLines = 2)
                             if (own) TextButton(onClick = { onEditCaption(photo) }, enabled = !busy) { Text("Caption") }
@@ -556,6 +614,7 @@ private fun ActivityBody(
                         }
                     }
                 }
+                going.forEach { WaitingVideoRow(it, uploads) }
             }
         }
         listOfNotNull(detail.description, detail.notes).firstOrNull { it.isNotBlank() }?.let { CardContent("Notes") { Text(it) } }
@@ -713,9 +772,21 @@ internal fun AuthenticatedPhoto(
 private fun videoSource(path: String, session: io.github.atombrake.headwind.core.Session): Pair<String, Map<String, String>>? =
     session.pairing?.let { "${it.server}$path" to mapOf("Authorization" to "Bearer ${it.token}") }
 
-/** A video's tile: a frame half a second in, as on the web and the iPhone (the server keeps no thumbnail of one), with a ▶ over it. */
+/** The tile of a photo or a video: its thumbnail, with a ▶ over a video's. */
 @Composable
-internal fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
+internal fun MediaTile(photo: ActivityDetail.Photo, session: io.github.atombrake.headwind.core.Session, modifier: Modifier, loads: Int = 0) {
+    val thumb = photo.thumbUrl
+    if (thumb == null) VideoTile(photo.url, session, modifier)
+    else if (!photo.isVideo) AuthenticatedPhoto(thumb, session, modifier, friend = photo.friend == true, loads = loads)
+    else Box(modifier, contentAlignment = Alignment.Center) {
+        AuthenticatedPhoto(thumb, session, Modifier.fillMaxSize())
+        PlayMark()
+    }
+}
+
+/** A video that the server has no thumbnail of: a frame half a second in, as on the web and the iPhone. */
+@Composable
+private fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
     val frame by produceState(PictureCache[path], path) {
         if (value == null) value = withContext(Dispatchers.IO) {
             runCatching {
@@ -732,8 +803,34 @@ internal fun VideoTile(path: String, session: io.github.atombrake.headwind.core.
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         frame?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White,
-            modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape).padding(4.dp))
+        PlayMark()
+    }
+}
+
+@Composable
+private fun PlayMark() = Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White,
+    modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape).padding(4.dp))
+
+/** A video on its way to the server, below the photos that are there. */
+@Composable
+private fun WaitingVideoRow(video: WaitingVideo, uploads: VideoUploads) {
+    val failed = video.state == WaitingVideo.State.Failed
+    val sent = uploads.progress[video.id]
+    Row(Modifier.fillMaxWidth().testTag("waiting-video"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LocalThumb(uploads.file(video), isVideo = true, side = 72.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(when (video.state) {
+                WaitingVideo.State.Preparing, WaitingVideo.State.Waiting -> "Video waiting to upload"
+                WaitingVideo.State.Sending -> "Video uploading" + (sent?.let { " · ${(it * 100).toInt()}%" } ?: "")
+                WaitingVideo.State.Failed -> "Video not uploaded"
+            })
+            video.message?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (failed) TextButton(onClick = { uploads.retry(video) }) { Text("Try again") }
+            else if (sent != null) LinearProgressIndicator(progress = { sent }, Modifier.fillMaxWidth())
+        }
+        if (video.state != WaitingVideo.State.Sending) IconButton(onClick = { uploads.remove(video) }) { Icon(Icons.Filled.Delete, contentDescription = "Remove the video") }
     }
 }
 
