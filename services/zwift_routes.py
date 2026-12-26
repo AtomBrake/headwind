@@ -83,6 +83,8 @@ def ensure_schema(db):
         version    TEXT                     -- Data.look then
     )''')
     forget_old(db)
+    # Each page asks whether the owner has a Zwift activity (services/features): from this index alone when there is no virtual one
+    db.execute('CREATE INDEX IF NOT EXISTS idx_activity_rider_sport ON Activity(riderId, sportType)')
     from services import zwift_update
     zwift_update.ensure_schema(db)
     # Looked at again after its track changes; gone with the activity. AFTER INSERT covers INSERT OR REPLACE, whose delete fires no trigger
@@ -448,15 +450,16 @@ def for_sport(sport):
 
 
 def bests(db, rider_id, sport):
-    """{key: {best, times, last, activity}} of a rider's laps in a sport ('ride' or 'run'): the fastest, in seconds, and the activity that has it,
-    how many there are, and the day of the newest."""
+    """{key: {best, activity, times, last, last_activity}} of a rider's laps in a sport ('ride' or 'run'): the fastest, in seconds, and the activity that has it,
+    how many there are, and the day of the newest and its activity."""
     out = {}
     for slug, secs, day, act_id in db.execute(f'''SELECT z.route, z.elapsedSecs, a.startDateLocal, a.id FROM ZwiftLap z JOIN Activity a
             ON a.id = z.activityId WHERE a.riderId = ? AND z.elapsedSecs IS NOT NULL AND {_sport_sql(sport)}
             ORDER BY z.elapsedSecs, a.startDateLocal''', [rider_id]):
-        b = out.setdefault(slug, {'best': secs, 'times': 0, 'last': day, 'activity': act_id})
+        b = out.setdefault(slug, {'best': secs, 'times': 0, 'last': day, 'activity': act_id, 'last_activity': act_id})
         b['times'] += 1
-        b['last'] = max(b['last'], day)
+        if day > b['last']:
+            b['last'], b['last_activity'] = day, act_id
     return out
 
 

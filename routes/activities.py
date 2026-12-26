@@ -833,13 +833,13 @@ _DUP_SERIES = (('heartrate', 'Heart rate', 'bpm'), ('watts', 'Power', 'W'), ('ca
 
 
 def _zwift_world(sport, *tracks):
-    """The Zwift world a virtual ride's tracks are in, as the page draws it (services/zwift.for_page plus its credit), or None for a real ride."""
+    """The Zwift world a virtual ride's tracks are in, as the page draws it (services/zwift_maps.for_page plus its credit), or None for a real ride."""
     if not sports.is_virtual(sport):
         return None
-    from services import zwift
+    from services import zwift, zwift_maps
     pts = [p for c in tracks for p in c if p and len(p) >= 2 and p[0] is not None and p[1] is not None]
     w = pts and zwift.world_of(min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts))
-    return dict(zwift.for_page(w), credit=zwift.CREDIT) if w else None
+    return dict(zwift_maps.for_page(w), credit=zwift_maps.CREDIT) if w else None
 
 
 def _recording(row, label, t0):

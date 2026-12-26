@@ -542,7 +542,7 @@ Headwind finds the Zwift world of a ride or run, and shows the activity on the m
 - Virtual runs and treadmill runs from Garmin arrive as indoor runs.
 - Indoor rides and runs do not count for the segments on the **Segments** page. Zwift has its own segments, which are on the Zwift page.
 
-**The Zwift page.** **Zwift** in the sidebar shows all the routes of Zwift by world, with your best time and the number of laps. Select rides or runs, one world, or only the routes with a time. Click a route to see its map and all your times.
+**The Zwift page.** **Zwift** in the sidebar shows all the routes of Zwift by world, with your best time and the number of laps. Select rides or runs, one world, or only the routes with a time. Click a route to see its map and all your times. Click the best time or the last date to open that activity.
 
 - **Segments** at the top shows the climbs, sprints and timed laps of Zwift in the same way. The page of an activity shows the ones that you did. Friends do not see your times on them.
 - The page of a route also shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
@@ -550,7 +550,8 @@ Headwind finds the Zwift world of a ride or run, and shows the activity on the m
 - Headwind looks at new activities when you open the page. If there are many, it looks at them in the background.
 - Some routes and segments have no line in the data. These have no map and no times.
 - The routes come from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server gets new routes from the Headwind repository on GitHub, without an update of Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
-- To remove the page, turn off **Zwift** in **Settings → Features and sports**. The activities then still show their route and map.
+- The page is in the sidebar only when you have an activity in a Zwift world. It shows itself after your first one.
+- To always show the page, or to remove it, set **Zwift** in **Settings → Features and sports**. Headwind then keeps your selection. Without the page, the activities still show their route and map.
 
 ### Weather
 Each activity has the weather at its start, from Open-Meteo (free, without a key). Headwind also gets the weather for older activities: each sync does a small number of them. **Fetch now** in **Weather for older activities** on **Settings → Status and logs** does all the others together. Open-Meteo gets the start point rounded to approximately 1 km, and not the exact point.

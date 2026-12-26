@@ -3,7 +3,7 @@ the same way. Each has a page of its own: its map and all your times (services/z
 from flask import Blueprint, abort, render_template, request
 
 from database import get_db
-from services import whose, zwift, zwift_routes
+from services import whose, zwift, zwift_maps, zwift_routes
 
 bp = Blueprint('zwift', __name__, url_prefix='/zwift')
 
@@ -58,7 +58,7 @@ def _one(template, r, key, offered, **extra):
     world = zwift.BY_SLUG[r.world]
     return render_template(template, r=r, world=world, sports=offered, sport=sport, counts=counts, waiting=waiting, bests=bests[sport],
                            times=zwift_routes.times(db, rider, key, sport), has_line=bool(line),
-                           page={'line': line, 'world': dict(zwift.for_page(world), credit=zwift.CREDIT)}, **extra)
+                           page={'line': line, 'world': dict(zwift_maps.for_page(world), credit=zwift_maps.CREDIT)}, **extra)
 
 
 @bp.route('/<slug>')
