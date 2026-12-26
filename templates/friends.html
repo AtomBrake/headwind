@@ -45,6 +45,8 @@
   .fr-table .act > * { display:inline-flex; vertical-align:middle; margin-left:0.35rem; }
   .fr-table tr.revoked td { opacity:0.5; }
   .fr-table tr.fr-edit-row td { padding:0.9rem 0 1rem; }
+  .fr-field[hidden] { display:none; }
+  .fr-connect > .fr-add { justify-self:start; }
   .fr-who { display:flex; align-items:center; gap:0.6rem; }
   .fr-who img, .fr-who .rider-initial { width:28px; height:28px; border-radius:50%; object-fit:cover; font-size:0.75rem; flex:none; }
   .fr-url { font-size:0.8125rem; word-break:break-all; }
@@ -443,13 +445,13 @@
     <input type="hidden" name="token" id="form-token">
     <input type="hidden" name="code" id="form-code">
     <div class="fr-grid fr-connect">
-      <label class="fr-field">Athlete
+      <label class="fr-field" id="rider-field" hidden>Athlete
         <select name="riderName" id="rider-select"></select>
       </label>
       <label class="fr-field">Show them here as
         <input name="name" id="form-name" type="text" placeholder="e.g. Sam" required>
       </label>
-      <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Add &amp; Sync</button>
+      <button type="submit" class="btn btn-primary fr-add" style="white-space:nowrap;">Add &amp; Sync</button>
     </div>
   </form>
 </div>
