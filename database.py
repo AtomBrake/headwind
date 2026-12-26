@@ -975,6 +975,8 @@ def _every_start(db):
     _friend_photos_schema(db)                           # the photos on friends' activities: its trigger on Activity
     from services import checks as _checks
     _checks.ensure_schema(db)                           # what the checks found and changed: their triggers on Activity and ActivityStream too
+    from services.ebike_guess import ensure_schema as _ebike_guess_schema
+    _ebike_guess_schema(db)                             # the rides looked at for a motor's help
     _checks.prune(db)                                   # ... and the rows of activities gone for good
     from services import news as _news
     _news.prune(db)                                     # news older than its page shows
@@ -1333,6 +1335,8 @@ def _every_start(db):
     db.commit()
     from services import best_times_redo as _best_times_redo
     _best_times_redo.queue(db)                                 # every best time worked out again, once: in the worker, as pages needn't wait for it
+    from services import ebike_guess as _ebike_guess
+    _ebike_guess.queue(db)                                     # rides whose power says e-bike, among those not looked at yet, likewise
     from services import sport_records as _sport_records
     done = db.execute('SELECT sportEffortsDone FROM Settings WHERE id=1').fetchone()
     n_efforts = _sport_records.ensure(db)              # every start: anything that came in without its best times; the first time, every run and swim
