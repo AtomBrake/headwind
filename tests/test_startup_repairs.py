@@ -307,3 +307,32 @@ def test_a_start_changed_on_a_page_meanwhile_is_kept(app):
         assert not start_times._edited(db, r)
         db.execute("UPDATE Activity SET startDateLocal='2026-05-09T08:00:00' WHERE id='imp_1'")
         assert start_times._edited(db, r)
+
+
+def test_the_sync_buttons_wait_for_them(app, client, monkeypatch):
+    from services import garmin
+    monkeypatch.setattr(garmin, 'connected', lambda s: True)
+    monkeypatch.setattr(garmin, 'sync_garmin', lambda *a, **k: pytest.fail('Garmin was asked during the repairs'))
+    monkeypatch.setattr('routes.garmin._garmin_on', lambda: True)
+    _due(app, 'leadInDone')
+    with app.app_context():
+        startup_repairs.queue(database.get_db())
+    for url in ('/sync', '/garmin/sync'):
+        r = client.post(url)
+        assert r.status_code == 409 and r.get_json()['error'] == startup_repairs.SYNC_LATER
+    garmin.SYNC_WAKE.clear()
+    assert 'after the update' in client.post('/tasks/run/garmin', follow_redirects=True).get_data(as_text=True) and not garmin.SYNC_WAKE.is_set()
+    with app.app_context():
+        startup_repairs.settled(database.get_db())
+    monkeypatch.setattr(garmin, 'sync_garmin', lambda *a, **k: 14)
+    assert client.post('/garmin/sync').get_json() == {'synced': 14}
+
+
+def test_a_ride_a_duplicate_repair_brings_back_gets_our_name_for_its_sport_at_once(app, monkeypatch):
+    def brings_back(db, why):
+        db.execute("UPDATE Activity SET sportType='Virtual Ride', type='Virtual Ride' WHERE id='imp_0'")
+    repairs = tuple(r._replace(run=brings_back) if r.run is startup_repairs._dup_matching else r for r in startup_repairs.REPAIRS)
+    monkeypatch.setattr(startup_repairs, 'REPAIRS', repairs)
+    with app.app_context():
+        startup_repairs.run(database.get_db())
+    assert _one(app, "SELECT sportType FROM Activity WHERE id='imp_0'") == 'VirtualRide'

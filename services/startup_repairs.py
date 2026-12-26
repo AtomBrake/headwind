@@ -638,6 +638,7 @@ REPAIRS = (
     Repair('Duplicates', _stranded_parked, 'strandedParkedFixDone'),
     Repair('Duplicates', _dup_matching, 'dupMatchFixDone'),
     Repair('Routes of indoor rides', _app_routes, 'appRouteFixDone'),
+    Repair('Names of sports', _spellings),              # again: a copy the duplicate repairs brought back has the name it was saved with
     Repair('Segments', _segment_families, 'segmentFamiliesDone'),
     Repair('Segments', _segment_bikes, 'segmentBikesMergedDone'),
     Repair('Moving times', _moving_time, 'movingTimeFixDone'),
@@ -739,6 +740,10 @@ def queue(db):
 
 def active(db):
     return jobs.active(db, JOB)
+
+
+# What a Sync button answers until they're done. Short: the dashboard's shows it on the button itself
+SYNC_LATER = 'Update in progress: sync later'
 
 
 def wait(app):
