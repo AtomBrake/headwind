@@ -1,0 +1,5 @@
+{# Between the two lists of the Zwift page; tab: the open one #}
+<nav class="page-toc" aria-label="Routes or segments">
+  <a class="btn btn-secondary{{ ' active' if tab == 'routes' }}" href="{{ url_for('zwift.index', sport=sport, world=world or none, done=1 if done else none) }}">Routes</a>
+  <a class="btn btn-secondary{{ ' active' if tab == 'segments' }}" href="{{ url_for('zwift.segments', sport=sport, world=world or none, done=1 if done else none) }}">Segments</a>
+</nav>

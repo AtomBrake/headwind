@@ -36,6 +36,12 @@
     <div class="stat-value">{{ r.climb | fmt_elev }}</div>
     <div class="stat-label">Climb</div>
   </div>
+  {% if r.xp %}
+  <div class="stat-card">
+    <div class="stat-value">{{ r.xp }}</div>
+    <div class="stat-label">XP in Zwift</div>
+  </div>
+  {% endif %}
   <div class="stat-card">
     <div class="stat-value">{{ world.name }}</div>
     <div class="stat-label">World</div>
@@ -43,44 +49,31 @@
   </div>
 </div>
 
+{% with thing = 'route' %}{% include '_zwift_map.html' %}{% endwith %}
+{% if segments %}
 <div class="card mb-6">
-  {% if has_line %}
-  <script type="application/json" id="zwiftRouteData">{{ page | tojson }}</script>
-  <div id="zwiftRouteMap" class="zwift-route-map" role="region" aria-label="Map of the route"></div>
-  {% else %}
-  <p class="hint m-0">Headwind does not have the line of this route. Thus it cannot show the map or find your times.</p>
-  {% endif %}
-</div>
-
-<div class="card">
-  <div class="card-title">Your times</div>
-  {% if times %}
+  <div class="card-title">Segments on this route</div>
   <div class="table-wrap">
-    <table class="table sortable" data-sort-name="times">
-      <thead><tr>
-        <th class="num" aria-sort="ascending">Time</th>
-        <th class="num wide-only">Behind</th>
-        <th class="num wide-only" data-col="speed"{% if sport == 'ride' %} data-first="desc"{% endif %}>{{ 'Speed' if sport == 'ride' else 'Pace' }}</th>
-        <th>Activity</th>
-        <th class="num" data-first="desc">Date</th>
-      </tr></thead>
+    <table class="table">
+      <thead><tr><th>Segment</th><th class="wide-only">Type</th><th class="num">Distance</th><th class="num">Best time</th></tr></thead>
       <tbody>
-        {% for t in times %}{% set mps = r.km * 1000 / t.secs %}
+        {% for s in segments %}{% set b = bests.get('segment:' + s.slug) %}
         <tr>
-          <td class="num" data-sort="{{ t.secs }}"><strong>{{ (t.secs | round) | fmt_duration }}</strong></td>
-          <td class="num wide-only" data-sort="{{ t.behind }}">{% if loop.first %}Best{% else %}+{{ (t.behind | round) | fmt_duration }}{% endif %}</td>
-          <td class="num wide-only" data-sort="{{ mps if sport == 'ride' else 1 / mps }}">{{ mps | fmt_speed if sport == 'ride' else mps | fmt_pace }}</td>
-          <td data-sort="{{ t.name }}"><a href="{{ url_for('activities.detail', rid=t.activity) }}">{{ t.name }}</a></td>
-          <td class="num" data-sort="{{ t.day }}">{{ t.day | fmt_date }}</td>
+          <td><a href="{{ url_for('zwift.segment', slug=s.slug, sport=sport) }}">{{ s.name }}</a></td>
+          <td class="wide-only">{{ kinds[s.kind] }}</td>
+          <td class="num">{{ (s.km * 1000) | fmt_dist }}</td>
+          <td class="num">{% if b %}<strong>{{ (b.best | round) | fmt_duration }}</strong>{% else %}—{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  {% elif has_line %}
-  <p class="hint m-0">No times yet. A time shows here after you do a full lap of this route in Zwift, from its start line to its finish line.</p>
-  {% endif %}
 </div>
+{% endif %}
+{% with thing = 'route' %}{% include '_zwift_times.html' %}{% endwith %}
+{% if r.insider or r.strava %}
+<p class="hint mt-6">More about this route: {% if r.insider %}<a href="{{ r.insider }}" target="_blank" rel="noopener">Zwift Insider</a>{% endif %}{% if r.insider and r.strava %} · {% endif %}{% if r.strava %}<a href="{{ r.strava }}" target="_blank" rel="noopener">Strava segment</a>{% endif %}</p>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}

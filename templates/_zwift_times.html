@@ -1,0 +1,30 @@
+{# All your times on a Zwift route or segment (thing), the fastest first #}
+<div class="card">
+  <div class="card-title">Your times</div>
+  {% if times %}
+  <div class="table-wrap">
+    <table class="table sortable" data-sort-name="times">
+      <thead><tr>
+        <th class="num" aria-sort="ascending">Time</th>
+        <th class="num wide-only">Behind</th>
+        <th class="num wide-only" data-col="speed"{% if sport == 'ride' %} data-first="desc"{% endif %}>{{ 'Speed' if sport == 'ride' else 'Pace' }}</th>
+        <th>Activity</th>
+        <th class="num" data-first="desc">Date</th>
+      </tr></thead>
+      <tbody>
+        {% for t in times %}{% set mps = r.km * 1000 / t.secs %}
+        <tr>
+          <td class="num" data-sort="{{ t.secs }}"><strong>{{ (t.secs | round) | fmt_duration }}</strong></td>
+          <td class="num wide-only" data-sort="{{ t.behind }}">{% if loop.first %}Best{% else %}+{{ (t.behind | round) | fmt_duration }}{% endif %}</td>
+          <td class="num wide-only" data-sort="{{ mps if sport == 'ride' else 1 / mps }}">{{ mps | fmt_speed if sport == 'ride' else mps | fmt_pace }}</td>
+          <td data-sort="{{ t.name }}"><a href="{{ url_for('activities.detail', rid=t.activity) }}">{{ t.name }}</a></td>
+          <td class="num" data-sort="{{ t.day }}">{{ t.day | fmt_date }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif has_line %}
+  <p class="hint m-0">No times yet. A time shows here after you do {{ 'this segment' if thing == 'segment' else 'a full lap of this route' }} in Zwift, from its start line to its finish line.</p>
+  {% endif %}
+</div>
