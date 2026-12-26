@@ -88,6 +88,9 @@
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
+- **The power filter finds only activities with measured power.** Strava gives almost each ride an average power that it estimates. Thus **More filters → Power → With** showed almost all rides. The filter is now **Measured power**. It finds the activities with power data in their recording, for example from a power meter, a smart trainer or a watch. It works for all sports.
+  - After the update, Headwind looks one time for power data in the activities that you already have, in the background.
+  - The **Power** column and its sort sequence still use the average power, which can be an estimate from Strava.
 - **A friend can change their name.** Before, a friend who changed the name on their profile no longer sent you activities, because Headwind looked for them by their old name.
 - **The maps of four Zwift worlds are the correct way up.** In Scotland, France, Makuri Islands and Paris, the track did not follow the roads, because the pictures from Zwift have north on the right. Headwind now turns them, also for the heatmap and the phone apps. Paris also has its new map, with the roads to Montmartre.
 - **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.

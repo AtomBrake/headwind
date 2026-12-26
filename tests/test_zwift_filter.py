@@ -29,14 +29,15 @@ ACTS = (   # id, rider, sport, day, km, watts, where it starts (None: no track)
 )
 
 
-def _streams(at):
-    return json.dumps({'latlng': {'data': [[at[0] + i * 0.0002, at[1] + i * 0.0002] for i in range(60)]}} if at else {'watts': {'data': [170] * 60}})
+def _streams(at, watts=170):
+    track = {'latlng': {'data': [[at[0] + i * 0.0002, at[1] + i * 0.0002] for i in range(60)]}} if at else {}
+    return json.dumps({**track, **({'watts': {'data': [watts] * 60}} if watts else {})})
 
 
 def _add(db, aid, rider, sport, day, km, watts, at):
     db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, averageWatts, rawData, startLat, startLng) "
                "VALUES (?, ?, ?, ?, ?, ?, 3600, ?, '{}', ?, ?)", [aid, aid, rider, sport, f'{day}T08:00:00', km * 1000, watts, *(at or (None, None))])
-    stream_store.save(db, aid, _streams(at))
+    stream_store.save(db, aid, _streams(at, watts))
 
 
 @pytest.fixture
