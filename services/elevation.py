@@ -26,12 +26,12 @@ from datetime import datetime, timezone
 import requests
 
 from services import streams as _streams
+from services.gain_loss import gain_loss as _gain_loss
 
 log = logging.getLogger(__name__)
 
 SAMPLE_M = 90
 BATCH_SIZE = 100
-NOISE_M = 3
 MAX_DAILY_REQUESTS = 500
 MIN_TERRAIN_COVERAGE = 0.8
 
@@ -267,42 +267,6 @@ def _sample_track(coords, distances, step=SAMPLE_M):
             point = (lat1 + (lat2 - lat1) * fraction, lng1 + lng_delta * fraction)
         samples.append((d, point))
     return samples
-
-
-def _median_filter(values):
-    return [statistics.median((values[max(0, i - 1)], values[i], values[min(len(values) - 1, i + 1)]))
-            for i in range(len(values))]
-
-
-def _gain_loss(values):
-    """Median-smooth and count cumulative rises/falls; small point noise must not erase a gradual real climb."""
-    smooth = _median_filter(values)
-    gain = loss = 0.0
-    direction = 0
-    turn = extreme = smooth[0]
-    for value in smooth[1:]:
-        if direction == 0:
-            if value - turn >= NOISE_M:
-                direction, extreme = 1, value
-            elif turn - value >= NOISE_M:
-                direction, extreme = -1, value
-        elif direction > 0:
-            if value > extreme:
-                extreme = value
-            elif extreme - value >= NOISE_M:
-                gain += extreme - turn
-                direction, turn, extreme = -1, extreme, value
-        else:
-            if value < extreme:
-                extreme = value
-            elif value - extreme >= NOISE_M:
-                loss += turn - extreme
-                direction, turn, extreme = 1, extreme, value
-    if direction > 0:
-        gain += extreme - turn
-    elif direction < 0:
-        loss += turn - extreme
-    return round(gain, 1), round(loss, 1)
 
 
 def _interpolate(x, points):

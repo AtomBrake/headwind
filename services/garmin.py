@@ -907,7 +907,7 @@ def garmin_window(parsed, a):
     for its elapsed time (services/parser.crop, as for a crop on Strava), and distance, moving time, climb and calories are then Garmin's. The
     parsed file as it was when that's the whole recording, or when the file's clock was out and Garmin's start can't be trusted."""
     from datetime import datetime, timezone
-    from services.parser import crop
+    from services.parser import crop, missing_climb
     gmt = (a.get('startTimeGMT') or '')[:19].replace(' ', 'T')
     seconds = a.get('elapsedDuration') or a.get('duration')
     if not gmt or not seconds or not parsed.get('streams') or parsed.get('clockShiftedFrom'):
@@ -925,7 +925,7 @@ def garmin_window(parsed, a):
         cut['distance'] = a['distance']
     cut['movingTime'] = int(min(a.get('movingDuration') or a.get('duration') or cut.get('movingTime') or 0, cut['elapsedTime']))
     if a.get('elevationGain') is not None:
-        cut['totalElevationGain'] = a['elevationGain']
+        cut['totalElevationGain'] = a['elevationGain'] or missing_climb(json.loads(cut['streams']), cut.get('sportType'))
     cut['calories'] = a.get('calories')
     cut['averageSpeed'] = a.get('averageSpeed') or (cut['distance'] / cut['movingTime'] if cut['movingTime'] else 0)
     return cut
