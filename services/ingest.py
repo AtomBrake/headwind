@@ -19,6 +19,11 @@ def after_ride_added(db, act_id):
         uplift.note(db, act_id)                 # asked in To check, and found by the lists' check=uplift
     except Exception:
         log.warning('Uplift guess for a new activity failed', exc_info=True)
+    try:
+        from services import ebike_guess
+        ebike_guess.note(db, act_id)            # a ride whose power says e-bike, likewise
+    except Exception:
+        log.warning('E-bike guess for a new activity failed', exc_info=True)
     from services import auto_analyse, goal_news, segment_race, trail
     segment_race.notify_leaders(db)             # a segment race's top spot taken by this one
     trail.settle(db)                            # the stretches of a trail challenge it follows (queued by a trigger as its streams were stored)

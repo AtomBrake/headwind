@@ -647,6 +647,13 @@ def _process_single_file(path, original_name, rider_id=None, bike_id=None, clien
             log.error('Duplicate resolution failed for %s: %s', act['id'], e)
             db.rollback()
         kept = (dup or {}).get('kept', act['id'])
+        try:
+            from services import ebike_guess
+            ebike_guess.note(db, kept)                      # a ride whose power says e-bike: asked in To check
+            db.commit()
+        except Exception:
+            log.warning('E-bike guess for an imported activity failed', exc_info=True)
+            db.rollback()
         asked = None
         if kept == act['id'] and act.get('sportGuess'):     # the file didn't say it was a run, but it moved like one: ask (services/sport_guess.py)
             from services import sport_guess

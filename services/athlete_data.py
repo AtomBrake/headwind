@@ -55,6 +55,7 @@ OWNED = {
     'ActivityTrack': (_ACT,),
     'ActivityLoad': (_ACT,),                         # normalised power, power curve and heart rate times (services/training_load.py)
     'ActivityCheck': (_ACT, _BIN),                   # what each kind of check found and its answer (services/checks), kept through the bin
+    'EbikeGuess': (_ACT,),                           # the rides looked at for a motor's help (services/ebike_guess.py)
     'ActivityChange': (_ACT, _BIN),                  # an activity's history of what the checks changed
     'ActivityCrop': (_ACT, _BIN),                    # the whole recording of an activity cropped here, for its undo (services/crop.py)
     'ActivityPhoto': (_ACT, _BIN),

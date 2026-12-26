@@ -288,6 +288,13 @@ You can import `.fit`, `.gpx` and `.tcx` files (also gzipped), or a **Strava dat
 
 **The sport of a file.** A file keeps its own sport. Strava writes "Biking" into each TCX file, also for a run. If a file says "Biking" or has no sport, and its pace is that of a runner or a walker, Headwind asks if it was a run or a walk. It asks on the activity, on the dashboard and in **To review**. Nothing changes until you answer.
 
+**E-bike rides saved as rides.** Many files say only "cycling", also for an e-bike. If a ride has the power at the pedals, Headwind compares it with the power that the speed and the climb need. If your power is much too low, a motor possibly helped. Headwind then asks if it was an e-bike ride, or an e-mountain bike ride if it was saved as a mountain bike ride.
+
+- Headwind looks at each new outdoor ride. After an update, it also looks at the rides that you already have, in the background.
+- To answer many at the same time, open **Check them** on the dashboard. Select the rides, and use **Use the sport suggested** in the selection bar.
+- Headwind uses your weight from the weight log. Without one, it uses 70 kg.
+- A ride without measured power gives no question, because the speed alone does not show a motor. Some e-bike rides also give no question, for example if the motor helped only a little.
+
 Headwind has its own names for some of the sports of Strava ("Virtual Ride", "E-Bike Ride", "Alpine Ski", "Stand Up Paddling", "Kayaking", "Surfing", ...), and saves them with its own names. Thus an indoor ride from Strava and one from Garmin are the same sport in each list and filter. Weight Training and Crossfit from Strava count as Strength. High Intensity Interval Training counts as HIIT.
 
 These sessions in a FIT file keep their sport:

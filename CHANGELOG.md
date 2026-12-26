@@ -5,6 +5,10 @@
 ## [Unreleased]
 
 ### Added
+- **Headwind finds e-bike rides that were saved as rides.** Many files say only "cycling", also for an e-bike. If the power at the pedals is much too low for the speed and the climb, a motor possibly helped. Headwind then asks in **To check** if it was an e-bike ride. Nothing changes until you answer, and you can answer for many rides at the same time.
+  - It looks at new rides, and one time at the rides that you already have, in the background after the update.
+  - It needs a ride with measured power. It does not apply to other sports, because they have no motor to find.
+  - In the phone API, the source of this question is `power` (the finding `sport`).
 - **Lock the screen of the Apple Watch during a recording.** Swipe right to the controls and tap **Lock**. Rain, a sleeve or an accidental tap then does nothing, and the recording continues. Hold the Digital Crown to unlock the screen. It works for all sports.
 - **You can edit a goal.** Before, you had to delete the goal and add a new one. On the Goals page, **Edit** opens the form of the goal with its values. You can change what it counts, its period, its target and its sports. The entity of the goal in Home Assistant stays the same.
 - **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).

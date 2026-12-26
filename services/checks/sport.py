@@ -1,9 +1,11 @@
 """The sport as one kind of check: whether an activity's sport is the right one, the athlete's answer, its undo and its history
 (services/checks), and the move of the old questions' answers onto ActivityCheck (migrate, database step 48).
 
-One question, "what sport was this?", with up to three sources of evidence, each kept in the row's detail as it was found:
+One question, "what sport was this?", with up to four sources of evidence, each kept in the row's detail as it was found:
 - 'pace': an upload whose file can't be trusted about its sport (Strava's "Biking" in every TCX, a GPX that names none) moved like a run or a
   walk (services/parser.on_foot; services/sport_guess.note writes it here). It stands while the activity keeps the sport it was saved with.
+- 'power': the power at the pedals was too little for the ride's speed and climb, so a motor helped (services/ebike_guess). It stands while
+  the activity keeps the sport it had then.
 - 'garmin': the type Garmin lists for a Garmin activity gives another sport (services/sport_fix: the check with Garmin, and from_seen at every
   start from the type the sync last read). It stands while the sport differs from Garmin's.
 - 'other': the recording set aside behind it (services/duplicates) says another sport (services/merged_sport.conflicts). Worked out again
@@ -30,23 +32,25 @@ SHOWN = 10                                               # after "looks wrong", 
 VERSION = 1
 READS = frozenset({'sport'})
 WRITES = frozenset({'sport'})
-SOURCES = ('garmin', 'other', 'pace')                    # the order the evidence is given in, the first the one suggested first
+SOURCES = ('garmin', 'other', 'power', 'pace')           # the order the evidence is given in, the first the one suggested first
 # Why it's asked, a choice inside check=sport (services/activity_filters.WHY): the source of the evidence
-WHY = (('pace', 'Its pace'), ('garmin', "Garmin's type"), ('other', 'The other recording'))
-ANSWER_IDS = ('use', 'pace', 'garmin', 'other', 'keep', 'undo')
+WHY = (('pace', 'Its pace'), ('power', 'Its power'), ('garmin', "Garmin's type"), ('other', 'The other recording'))
+ANSWER_IDS = ('use', 'pace', 'power', 'garmin', 'other', 'keep', 'undo')
 WHAT = {'use': 'The suggested sport, and not the saved sport',
         'pace': 'The sport that agrees with the pace, and not the sport from the file',
+        'power': 'The sport that agrees with the power, and not the saved sport',
         'garmin': 'The sport from Garmin, and not the saved sport',
         'other': 'The sport of the other recording, and not of this one',
         'set': 'The sport that you selected',
         'keep': 'The sport did not change, but Headwind suggested a different one'}
 DONE = {'use': 'The sport is now different. The calories, segment times and gear agree with the new sport.',    # what the web page says once answered
         'pace': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
+        'power': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
         'garmin': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
         'other': 'The sport is now different. The calories, segment times and gear agree with the new sport.',
         'keep': 'The sport did not change. Headwind will not ask again.',
         'undo': 'The activity has its old sport again.'}
-ANCHOR = {'use': '#typeCard', 'pace': '#typeCard', 'garmin': '#typeCard', 'other': '#typeCard'}
+ANCHOR = {'use': '#typeCard', 'pace': '#typeCard', 'power': '#typeCard', 'garmin': '#typeCard', 'other': '#typeCard'}
 # The selection bar's answers on a list filtered to this kind (services/activity_filters.ActivityFilters.answers): (id, label, confirm)
 MANY = (('use', 'Use the sport suggested', 'Change {n} to the sport that Headwind suggests for each? If the sources do not agree, Headwind does '
                                            'not change the activity, and you must select the sport. The calories, segment times and gear will '
@@ -57,8 +61,8 @@ _SNAPSHOT = ('sportType', 'bikeId', 'kitId', 'calories', 'caloriesRaw', 'name') 
 
 def count_text(n):
     """The dashboard's and To review's line for n activities waiting."""
-    return (f"{n:,} activit{'y' if n == 1 else 'ies'} possibly {'has' if n == 1 else 'have'} the wrong sport. The pace, the type in Garmin or a "
-            'different recording does not agree with it. The sport decides the totals, segments and gear that an activity counts for.')
+    return (f"{n:,} activit{'y' if n == 1 else 'ies'} possibly {'has' if n == 1 else 'have'} the wrong sport. The pace, the power, the type in Garmin "
+            'or a different recording does not agree with it. The sport decides the totals, segments and gear that an activity counts for.')
 
 
 # ---------- the evidence ----------
@@ -75,9 +79,9 @@ def _same(a, b):
 
 
 def _stands(entry, sport_now):
-    """Whether evidence found before still stands against the sport saved now: the pace's while it keeps the sport the file gave, Garmin's
-    while it differs. The other recording's is worked out again each time, not kept."""
-    if entry.get('by') == 'pace':
+    """Whether evidence found before still stands against the sport saved now: the pace's and the power's while it keeps the sport it had
+    then, Garmin's while it differs. The other recording's is worked out again each time, not kept."""
+    if entry.get('by') in ('pace', 'power'):
         return sport_now == entry.get('saved') and not _same(sport_now, entry.get('sport'))
     if entry.get('by') == 'garmin':
         return not _same(sport_now, entry.get('sport'))
@@ -201,6 +205,15 @@ def note_pace(db, act_id, guess, file_sport):
     return _add(db, act_id, {'by': 'pace', 'sport': guess, 'file': file_sport, 'saved': a['sportType']})
 
 
+def note_power(db, act_id, guess, share):
+    """The rider's power was only this `share` of what the ride took (services/ebike_guess): ask, while it keeps the sport it has now. Does
+    not commit. True when it asks."""
+    a = db.execute('SELECT sportType FROM Activity WHERE id=?', [act_id]).fetchone()
+    if not a or _same(a['sportType'], guess):
+        return False
+    return _add(db, act_id, {'by': 'power', 'sport': guess, 'share': share, 'saved': a['sportType']})
+
+
 def note_garmin(db, act_id, sport, type_key):
     """Garmin's type gives this activity another sport (services/sport_fix._propose). Does not commit. True when it asks."""
     a = db.execute('SELECT sportType FROM Activity WHERE id=?', [act_id]).fetchone()
@@ -290,6 +303,9 @@ def _why(e, saved):
         strava = ', which Strava writes for every sport' if e.get('file') == 'Biking' else ''
         return (f'It was saved as {_a(label(saved).lower())} because the file {file_said}{strava}. But its pace is that of '
                 f"{'a walker' if e['sport'] == 'Walk' else 'a runner'}.")
+    if e['by'] == 'power':
+        return (f"The power at the pedals was approximately {round(e['share'] * 100)}% of the power that this speed and climb need. Thus a motor "
+                'possibly helped.')
     if e['by'] == 'garmin':
         kind = str(e.get('typeKey') or '').replace('_v2', '').replace('_', ' ')
         return f'In Garmin, it is {kind}' + (f" ({label(e['sport'])})." if kind.lower() != label(e['sport']).lower() else '.')
@@ -323,7 +339,7 @@ def _whys(entries, saved):
 
 
 def _sources(entries):
-    names = {'pace': 'its pace', 'garmin': "Garmin's type", 'other': 'the other recording'}
+    names = {'pace': 'its pace', 'power': 'its power', 'garmin': "Garmin's type", 'other': 'the other recording'}
     got = list(dict.fromkeys(names.get(e['by'], 'a check') for e in entries))
     return ' and '.join(got)
 
@@ -331,7 +347,7 @@ def _sources(entries):
 def finding(db, act_id, rider_id, web=False, inputs=False):
     """The sport as one of an activity's findings (the activity page's To check card, the phone API's findings): {kind: 'sport', waiting,
     can_revert, title, text, answers, sport: {saved, says: [{by, sport, ...}], suggested: [sports]}}. While it waits the answers are one
-    'Use <sport>' for each sport suggested (id 'use' when the sources agree, else each source's id: 'garmin', 'other', 'pace'), then 'keep'.
+    'Use <sport>' for each sport suggested (id 'use' when the sources agree, else each source's id: 'garmin', 'other', 'power', 'pace'), then 'keep'.
     Once a suggested sport is used, 'undo' while it still has it. None when there's nothing to ask or undo, or it isn't the rider's."""
     from services import checks, sport_fix
     from services.sports import label
@@ -343,7 +359,7 @@ def finding(db, act_id, rider_id, web=False, inputs=False):
     if not check:
         return None
     saved = a['sportType']
-    if check['status'] == checks.FIXED and check['answer'] in ('use', 'pace', 'garmin', 'other'):
+    if check['status'] == checks.FIXED and check['answer'] in ('use', 'pace', 'power', 'garmin', 'other'):
         ch = _newest(db, act_id)
         if not ch or ch['answer'] == 'set' or not can_undo(db, act_id, ch):
             return None
@@ -434,7 +450,7 @@ def change(db, act_id, sport, answer_id='set', kind=None, says=None, discard_par
 
 
 def answer(db, act_id, rider_id, answer_id, given=None):
-    """'use' (the sport suggested, when the sources agree), 'garmin', 'other' or 'pace' (that source's sport) and 'keep' while it's asked;
+    """'use' (the sport suggested, when the sources agree), 'garmin', 'other', 'power' or 'pace' (that source's sport) and 'keep' while it's asked;
     'undo' takes the newest sport used back, and asks again. Commits."""
     from services import checks, friend_rides
     from services.checks import NotWaiting

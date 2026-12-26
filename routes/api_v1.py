@@ -40,9 +40,9 @@
                             [{i0, i1, t, d, n, peak, end, at}], fixable, top_after, text}], each text in the finding's text too (api 14); crop: what its 'crop'
                             answer cuts off, {start_s, end_s, first_s, last_s, words}, or null. ?inputs=1 lists the answers that need an input and have no default: 'looks_wrong''s 'set_start',
                             {type: 'datetime', label, value}, sent back as {"input": "YYYY-MM-DDTHH:MM"}, the local start (api 13).
-                            Kind 'sport' (services/checks/sport.finding: sport {saved, says: [{by: 'pace'|'garmin'|'other', sport,
-                            ...}], suggested: [sports]}), after looks_wrong: its pace, Garmin's type or the other recording says
-                            another sport; and kind 'merged_gear' (services/checks/merged_gear.finding: merged_gear {ride, kept,
+                            Kind 'sport' (services/checks/sport.finding: sport {saved, says: [{by: 'pace'|'power'|'garmin'|'other',
+                            sport, ...}], suggested: [sports]}), after looks_wrong: its pace, its power (an e-bike's), Garmin's type or
+                            the other recording says another sport; and kind 'merged_gear' (services/checks/merged_gear.finding: merged_gear {ride, kept,
                             other, source, fromStrava}), last: the other recording is on other gear (api 14)
   POST /api/v1/activities/<id>/findings/<kind>/<answer>   answer one, an id from its answers: for 'climb', 'stretches' (the ground's
                             heights only where the recording left it), 'ground' (the ground's throughout), 'keep' (as recorded) and
@@ -53,8 +53,8 @@
                             the top speed or heart rate, the recording kept; api 14), 'crop' (cut off the start or end it is in;
                             undone from the web page's Changes card), 'set_start' (with its input),
                             'keep' (it's right, never asked again) and 'undo' (back to what the file said, asked again) (api 13);
-                            for 'sport', 'use' (the sport suggested, when the sources agree) or a source's id, 'garmin', 'other' or
-                            'pace' (its sport), 'keep' (the sport it has is right) and 'undo' (back to the sport it had, asked again);
+                            for 'sport', 'use' (the sport suggested, when the sources agree) or a source's id, 'garmin', 'other',
+                            'power' or 'pace' (its sport), 'keep' (the sport it has is right) and 'undo' (back to the sport it had, asked again);
                             for 'merged_gear', 'use' (the other recording's gear), 'keep' and 'undo' (api 14).
                             Replies {id, elev_m, findings}, id the one it is kept under now (a date set may find it a copy of another);
                             409 {error} when it isn't waiting for that answer, as the web page's buttons (api 9; services/checks.answer,
@@ -1040,7 +1040,7 @@ def answer_finding(rid, kind, answer):
     """Answer one of an activity's findings with an id from its answers (services/checks.answer, as the web page's To check card does). 'climb':
     'stretches' and 'ground' (the ground's heights only where the recording left it, or throughout), 'keep' (as recorded), and 'undo' or
     'revert' (back to the recorded heights). 'uplift': 'uplift' (with {"input": [{t0, t1, ticked}]} the lifts ticked), 'keep' and 'undo'.
-    'sport': 'use', 'garmin', 'other' or 'pace', 'keep' and 'undo'. 'merged_gear': 'use', 'keep' and 'undo'.
+    'sport': 'use', 'garmin', 'other', 'power' or 'pace', 'keep' and 'undo'. 'merged_gear': 'use', 'keep' and 'undo'.
     404 for an activity that isn't the rider's, or a kind or answer there isn't; 409 when it isn't waiting for that answer, or its input
     makes no sense. Replies {id, elev_m (the climb now), findings (the activity's, after the answer)}."""
     from services import checks
