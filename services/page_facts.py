@@ -15,7 +15,7 @@ OWNER_SQL = '(SELECT id FROM Rider WHERE isDefault=1 ORDER BY id LIMIT 1)'      
 
 
 def _statement(sources=True):
-    from services import notices, strava_export, tasks, update_check, whose
+    from services import activity_filters, notices, strava_export, tasks, update_check, whose
     n = len(strava_export.REIMPORT_ADVISED)
     advised = f'({strava_export.ADVISED_COUNT_SQL})'        # with no lines, it still counts riders moved from the original Headwind
     more = ''.join(f',\n                       ({sql}) AS {col}' for col, sql in notices.frame_sql().items()) if sources else ''
@@ -28,6 +28,7 @@ def _statement(sources=True):
                        (SELECT featuresOff FROM RiderSettings WHERE riderId={OWNER_SQL})
                            AS ownerFeaturesOff,
                        (SELECT featuresOff FROM Settings WHERE id=1) AS featuresOff,
+                       {activity_filters.in_zwift_sql(OWNER_SQL)} AS ownerInZwift,
                        ({tasks.UNSEEN_STARTUP_SQL}) AS startupUnseen,
                        {advised} AS reimportAdvised,
                        (SELECT COUNT(*) FROM Rider WHERE NOT {whose.shown('id')}) AS leftovers,
@@ -35,7 +36,7 @@ def _statement(sources=True):
 
 
 def get():
-    """The row (units, appearance, favouriteSports, tempUnit, ownerId, ownerName, ownerFeaturesOff, featuresOff, startupUnseen,
+    """The row (units, appearance, favouriteSports, tempUnit, ownerId, ownerName, ownerFeaturesOff, featuresOff, ownerInZwift, startupUnseen,
     reimportAdvised, leftovers, updateNotice, and the notices' own columns) for this request, or None."""
     if not has_request_context():
         return None

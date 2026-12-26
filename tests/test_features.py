@@ -115,10 +115,10 @@ def test_each_rider_has_their_own_and_there_is_no_default_for_new_ones(app, clie
     default=1 changes only your own."""
     switch(client, 'heatmap')
     assert stored(app, 1) == {'heatmap'}
-    assert stored(app, 2) == frozenset()                # Sam has no row: the instance default, everything on
+    assert stored(app, 2) == {'zwift'}                  # Sam has no row: the instance default, everything on but Zwift, which waits for a Zwift activity
     switch(client, 'heatmap', 'coach', default=True)
     assert stored(app, 1) == {'heatmap', 'coach'}
-    assert stored(app, 2) == frozenset()                # the default didn't move
+    assert stored(app, 2) == {'zwift'}                  # the default didn't move
     assert 'start new athletes' not in client.get('/settings/features').get_data(as_text=True)
 
 
@@ -129,6 +129,61 @@ def test_a_deleted_riders_switches_go_with_them(app, client):
         features.forget_rider(db, 2)
         db.commit()
         assert db.execute('SELECT COUNT(*) FROM RiderSettings WHERE riderId=2').fetchone()[0] == 0
+
+
+# ── Zwift, which sets itself ────────────────────────────────────────────
+
+def _zwift_ride(app, aid='z', rider=1, sport='VirtualRide', lat=-11.70, lng=166.95):
+    run(app, lambda db: db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDateLocal, distance, movingTime, rawData, startLat, startLng) "
+                                   "VALUES (?, 'A ride', ?, ?, '2026-11-01T08:00:00', 20000, 3600, '{}', ?, ?)", [aid, sport, rider, lat, lng]))
+
+
+def _sidebar_has_zwift(client):
+    return 'href="/zwift"' in client.get('/dashboard').get_data(as_text=True)
+
+
+def test_zwift_shows_from_the_first_zwift_activity(app, client):
+    assert not is_on(app, 'zwift') and not _sidebar_has_zwift(client)
+    assert 'Everything on' in client.get('/settings/').get_data(as_text=True)      # it waits: nobody set it to off
+    _zwift_ride(app, 'road', sport='Ride', lat=51.50, lng=-0.12)                   # a real ride in London
+    _zwift_ride(app, 'other', lat=10.0, lng=10.0)                                  # a virtual ride somewhere else than Zwift
+    _zwift_ride(app, 'sams', rider=2)                                              # another athlete's
+    assert not is_on(app, 'zwift') and not _sidebar_has_zwift(client) and is_on(app, 'zwift', 2)
+    _zwift_ride(app)
+    assert is_on(app, 'zwift') and _sidebar_has_zwift(client)
+
+
+def test_a_zwift_run_counts_and_so_does_a_track_without_a_start(app):
+    from services import streams, tracks
+    _zwift_ride(app, sport='VirtualRun')
+    assert is_on(app, 'zwift')
+    _zwift_ride(app, 'track', rider=2, lat=None, lng=None)
+    assert not is_on(app, 'zwift', 2)
+
+    def track(db):
+        streams.save(db, 'track', json.dumps({'latlng': {'data': [[-11.70 + i * 0.0002, 166.95] for i in range(60)]}}))
+        tracks.fill(db)
+    run(app, track)
+    assert is_on(app, 'zwift', 2)
+
+
+def test_your_own_choice_for_zwift_stays(app, client):
+    switch(client, 'zwift', 'heatmap')                  # saved with Zwift as it was: still automatic
+    _zwift_ride(app)
+    assert is_on(app, 'zwift')
+    switch(client, 'zwift')                             # set to off
+    _zwift_ride(app, 'z2')
+    assert not is_on(app, 'zwift') and not _sidebar_has_zwift(client)
+    switch(client)                                      # and to on again
+    run(app, lambda db: db.execute("DELETE FROM Activity"))
+    assert is_on(app, 'zwift') and _sidebar_has_zwift(client)
+    switch(client, 'heatmap')                           # a later save keeps it
+    assert is_on(app, 'zwift')
+
+
+def test_zwift_set_to_on_before_the_first_activity(app, client):
+    switch(client)
+    assert is_on(app, 'zwift') and _sidebar_has_zwift(client) and stored(app) == frozenset()
 
 
 # ── Health over its four ────────────────────────────────────────────────
@@ -165,6 +220,7 @@ CORE = {'/dashboard', '/activities', '/athletes', '/settings/', '/logout'}
 
 
 def test_a_switched_off_feature_leaves_the_sidebar(client):
+    switch(client)                                     # Zwift too, which otherwise waits for a Zwift activity
     page = client.get('/dashboard').get_data(as_text=True)
     for link in SIDEBAR.values():
         assert link in page, link
@@ -219,6 +275,7 @@ def test_the_health_heading_goes_with_health(client):
                                        ('segments', '/segments'), ('routes', '/routes/'), ('heatmap', '/heatmap'), ('coach', '/ai'),
                                        ('friends', '/friends'), ('gear', '/gear/'), ('gallery', '/gallery'), ('analytics', '/data'), ('zwift', '/zwift'), ('zwift', '/zwift/volcano-flat'), ('zwift', '/zwift/segments'), ('zwift', '/zwift/segments/zwift-kom'), ('roughness', '/roughness'), ('planner', '/planner/')])
 def test_its_pages_show_the_note_not_a_404(client, name, url):
+    switch(client)
     assert client.get(url).status_code == 200
     switch(client, name)
     r = client.get(url)
@@ -327,6 +384,8 @@ def phone(app):
 
 
 def test_ping_lists_what_is_off(client, phone):
+    assert client.get('/api/v1/ping', headers=phone).get_json()['features_off'] == ['zwift']       # no Zwift activity yet
+    switch(client)
     assert client.get('/api/v1/ping', headers=phone).get_json()['features_off'] == []
     switch(client, 'health', 'friends')
     got = client.get('/api/v1/ping', headers=phone).get_json()['features_off']

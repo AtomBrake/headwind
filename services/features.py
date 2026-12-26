@@ -10,6 +10,9 @@ and on() outside a request without a rider raises, so a missed caller fails loud
 Where they're kept: RiderSettings.featuresOff (database step 13), a JSON list of the switches the rider has turned off. A rider with no row, or
 a NULL there, takes the instance's default, Settings.featuresOff (NULL: everything on), which is what a new rider starts with.
 
+Zwift sets itself (AUTOMATIC): it is off until the rider has a Zwift activity, and then on. Once the rider changes the switch, their choice
+stays, whatever they record: 'zwift' in the list is off, and '+zwift' is on.
+
 Two switches are over others. Health is over Nutrition, Steps, Weight and Recovery, and Gear over Gear maintenance. Turning the upper one off
 turns its parts off without changing what they're set to, so turning it back on brings back the same choices: on('steps') is False while
 Health is off, whatever 'steps' itself says.
@@ -58,7 +61,8 @@ FEATURES = (
     Feature('analytics',   'Analytics',        'The page of charts, best times and records. The dashboard and its totals stay.', None),
     Feature('segments',    'Segments',         "Segments and their leaderboards, and the efforts of an activity.", None),
     Feature('routes',      'Routes',           'Saved routes.', None),
-    Feature('zwift',       'Zwift',            'All the routes of Zwift, with your best times. A Zwift activity still says its route.', None),
+    Feature('zwift',       'Zwift',            'All the routes of Zwift, with your best times. Headwind sets this to on when you have a Zwift activity, '
+                                               'unless you change it yourself.', None),
     Feature('heatmap',     'Heatmap',          'The map of every track.', None),
     Feature('goals',       'Goals',            'Your weekly, monthly and yearly goals, and their card on the dashboard.', None),
     Feature('challenges',  'Challenges',       "Races with friends between two dates, and their place on the Goals card of the dashboard.", None),
@@ -71,6 +75,7 @@ FEATURES = (
 )
 BY_KEY = {f.key: f for f in FEATURES}
 NAMES = tuple(BY_KEY)
+AUTOMATIC = frozenset({'zwift'})            # off until the rider has an activity of its kind, unless they set it themselves
 
 
 def children(key):
@@ -85,7 +90,8 @@ def groups():
 # ── Where they're kept ──────────────────────────────────────────────────────
 
 def _parse(text):
-    """A stored JSON list as a frozenset of known names. Anything else (an unknown name from a newer Headwind, junk) is left out."""
+    """A stored JSON list as a frozenset of known names, and '+' and the name for an automatic switch set to on. Anything else (an unknown
+    name from a newer Headwind, junk) is left out."""
     if not text:
         return frozenset()
     try:
@@ -93,15 +99,14 @@ def _parse(text):
     except (TypeError, ValueError):
         log.warning('Feature switches: %r is not a JSON list; treated as everything on', text)
         return frozenset()
-    return frozenset(n for n in names if n in BY_KEY) if isinstance(names, list) else frozenset()
+    return frozenset(n for n in names if n in BY_KEY or n in _SET_ON) if isinstance(names, list) else frozenset()
 
 
-def _dump(names):
-    return json.dumps(sorted(set(names) & set(NAMES)))
+_SET_ON = frozenset('+' + n for n in AUTOMATIC)
 
 
-def instance_default(db=None):
-    """The switches turned off for a rider with no RiderSettings row of their own (Settings.featuresOff, where they were kept before)."""
+def _instance_default(db=None):
+    """The list of a rider with no RiderSettings row of their own (Settings.featuresOff, where they were kept before)."""
     from services import page_facts
     facts = page_facts.get() if db is None else None
     if facts is not None:
@@ -114,9 +119,9 @@ def instance_default(db=None):
     return _parse(row[0] if row else None)
 
 
-def stored(rider_id, db=None):
-    """The switches the rider has turned off, as set (an upper switch's parts keep their own setting): their RiderSettings row, else the
-    instance default. For the owner in a request, read with the rest of the page's frame (services/page_facts), not on its own."""
+def _list(rider_id, db=None):
+    """The rider's list as kept: their RiderSettings row, else the instance default. For the owner in a request, read with the rest of the
+    page's frame (services/page_facts), not on its own."""
     from services import page_facts
     facts = page_facts.get() if db is None else None
     if facts is not None and rider_id is not None and rider_id == facts['ownerId']:
@@ -130,13 +135,43 @@ def stored(rider_id, db=None):
             row = None
         if row and row[0] is not None:
             return _parse(row[0])
-    return instance_default(db)
+    return _instance_default(db)
+
+
+def _in_zwift(rider_id, db=None):
+    """Whether the rider has an activity in one of Zwift's worlds. For the owner in a request, from the page's frame."""
+    from services import activity_filters, page_facts
+    facts = page_facts.get() if db is None else None
+    if facts is not None and rider_id is not None and rider_id == facts['ownerId']:
+        return bool(facts['ownerInZwift'])
+    try:
+        return bool((db or _db()).execute(f"SELECT {activity_filters.in_zwift_sql('?')}", [rider_id]).fetchone()[0])
+    except Exception:                                   # as for the list: a database from before its tables
+        log.debug('Could not look for Zwift activities', exc_info=True)
+        return False
+
+
+def automatic_off(rider_id, db=None):
+    """The automatic switches that the rider never set, and that are off as there is nothing to show yet."""
+    kept = _list(rider_id, db)
+    return frozenset(n for n in AUTOMATIC if n not in kept and '+' + n not in kept and not _in_zwift(rider_id, db))
+
+
+def stored(rider_id, db=None):
+    """The switches that are off for the rider, as set (an upper switch's parts keep their own setting), with the automatic ones as they are now."""
+    return (_list(rider_id, db) - _SET_ON) | automatic_off(rider_id, db)
 
 
 def save(db, rider_id, off):
-    """Keep the rider's switches: off is the names turned off. Unknown names are dropped. Does not commit."""
+    """Keep the rider's switches: off is the names turned off. Unknown names are dropped. An automatic switch left as it was stays automatic. Does
+    not commit."""
+    kept, now, off = _list(rider_id, db), stored(rider_id, db), set(off) & set(NAMES)
+    keep = off - AUTOMATIC
+    for n in AUTOMATIC:
+        if (n in off) != (n in now) or n in kept or '+' + n in kept:
+            keep.add(n if n in off else '+' + n)
     db.execute('INSERT INTO RiderSettings (riderId, featuresOff) VALUES (?, ?) '
-               'ON CONFLICT(riderId) DO UPDATE SET featuresOff=excluded.featuresOff', [rider_id, _dump(off)])
+               'ON CONFLICT(riderId) DO UPDATE SET featuresOff=excluded.featuresOff', [rider_id, json.dumps(sorted(keep))])
     _forget()
 
 

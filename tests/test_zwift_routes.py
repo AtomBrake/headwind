@@ -100,8 +100,9 @@ def app_db(client):  # noqa: F811
 
 def add(db, aid, slug, sport='VirtualRide', rider=1, day='2026-11-01', name=None, **kw):
     coords, times = ride(slug, **kw)
-    db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, rawData) VALUES (?, ?, ?, ?, ?, ?, ?, '{}')",
-               [aid, name or aid, rider, sport, f'{day}T08:00:00', len(coords) * MPS, len(coords)])
+    db.execute("INSERT INTO Activity (id, name, riderId, sportType, startDateLocal, distance, movingTime, rawData, startLat, startLng) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?)",
+               [aid, name or aid, rider, sport, f'{day}T08:00:00', len(coords) * MPS, len(coords), *coords[0]])
     stream_store.save(db, aid, json.dumps({'latlng': {'data': coords}, 'time': {'data': times}}))
     db.commit()
 
@@ -162,6 +163,7 @@ def test_the_page_has_the_best_times_by_world_and_sport(client, app_db):  # noqa
     assert fast == {} and best['activity'] == 'fast' and best['times'] == 2 and best['last'][:10] == '2026-11-03'
     its = row(section(html, 'watopia'), 'volcano-circuit')
     assert '3 Nov 2026' in its and re.search(r'<strong>[67]:\d\d</strong>', its)
+    assert re.findall(r'href="/activities/(\w+)"', its) == ['fast', 'slow']       # the best time, and the last one
     assert '—' in row(section(html, 'london'), 'greater-london-loop')
     assert 'volcano-circuit-run?' not in html                                   # a run-only route isn't a ride's
     runs = client.get('/zwift?sport=run').get_data(as_text=True)
@@ -212,6 +214,7 @@ def test_the_segments_have_their_own_pages(client, app_db):  # noqa: F811
     html = client.get('/zwift/segments').get_data(as_text=True)
     kom = re.search(r'<tr>\s*<td[^>]*><a href="/zwift/segments/zwift-kom\?.*?</tr>', html, re.S)[0]
     assert re.search(r'<strong>1:[23]\d<', kom) and 'Climb' in kom and '5%' in kom
+    assert re.findall(r'href="/activities/(\w+)"', kom)[0] in ('fast', 'slow') and kom.count('/activities/') == 2
     climbs = client.get('/zwift/segments?kind=climb&world=watopia&done=1').get_data(as_text=True)
     assert 'zwift-kom?' in climbs and 'watopia-sprint?' not in climbs and 'epic-kom?' not in climbs
     one = client.get('/zwift/segments/zwift-kom').get_data(as_text=True)
@@ -258,7 +261,7 @@ def test_many_new_activities_are_left_to_the_worker(client, app_db, monkeypatch)
 
 def test_the_switch_takes_the_page_and_the_link_but_not_the_route_or_the_map(client, app_db, monkeypatch):  # noqa: F811
     from services import features
-    monkeypatch.setattr(zwift, 'map_image', lambda slug: b'\x89PNG')
+    monkeypatch.setattr('services.zwift_maps.image', lambda slug: b'\x89PNG')
     add(app_db, 'a', 'volcano-circuit')
     client.post('/settings/features', data={'on': [n for n in features.NAMES if n not in ('zwift', 'heatmap')]})
     page = client.get('/activities/a').get_data(as_text=True)

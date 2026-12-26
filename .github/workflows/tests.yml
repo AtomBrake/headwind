@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to find an earlier pass
 
 # a newer push to the same branch or pull request supersedes a run still in progress
 concurrency:
@@ -20,6 +21,8 @@ concurrency:
 jobs:
   # Linux only: it's what the Docker image runs, Docker Desktop on a Mac or Windows included. PYTHONWARNDEFAULTENCODING
   # catches here the usual fault of running from source on Windows, a file opened without encoding=.
+  # A branch whose code already passed, as when only documents changed, has nothing to test (scripts/app_checked.py). dev, main and the release
+  # branches always run: scripts/release.py asks for a pass on the commit it releases.
   pytest:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
@@ -28,13 +31,24 @@ jobs:
       PYTHONWARNDEFAULTENCODING: '1'   # text opened without encoding= warns, and pytest.ini makes that fail the test: cp1252 on Windows otherwise
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Look for an earlier pass
+        id: look
+        if: >-
+          github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main'
+          && !startsWith(github.ref, 'refs/heads/release/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/app_checked.py tests.yml
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: steps.look.outputs.passed != 'true'
         with:
           python-version: '3.14'   # matches the Docker image
           cache: pip
       - name: Install
+        if: steps.look.outputs.passed != 'true'
         run: pip install -r requirements-dev.txt
       - name: Tests
+        if: steps.look.outputs.passed != 'true'
         run: python -m pytest tests -q -n auto
 
   # known vulnerabilities in the exact versions the Docker image installs; a new advisory fails this on the next push

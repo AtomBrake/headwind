@@ -58,9 +58,9 @@
             <td data-sort="{{ r.name }}"><a href="{{ url_for('zwift.route', slug=r.slug, sport=sport) }}">{{ r.name }}</a>{% if r.event %} <span class="hint">Events only</span>{% endif %}</td>
             <td class="num" data-sort="{{ r.km }}">{{ (r.km * 1000) | fmt_dist }}</td>
             <td class="num wide-only" data-sort="{{ r.climb }}">{{ r.climb | fmt_elev }}</td>
-            <td class="num" data-sort="{{ b.best if b }}">{% if b %}<strong>{{ (b.best | round) | fmt_duration }}</strong>{% else %}—{% endif %}</td>
+            <td class="num" data-sort="{{ b.best if b }}">{% if b %}<a href="{{ url_for('activities.detail', rid=b.activity) }}"><strong>{{ (b.best | round) | fmt_duration }}</strong></a>{% else %}—{% endif %}</td>
             <td class="num wide-only" data-sort="{{ b.times if b }}">{{ b.times if b else '—' }}</td>
-            <td class="num wide-only" data-sort="{{ b.last if b }}">{% if b %}{{ b.last | fmt_date }}{% else %}—{% endif %}</td>
+            <td class="num wide-only" data-sort="{{ b.last if b }}">{% if b %}<a href="{{ url_for('activities.detail', rid=b.last_activity) }}">{{ b.last | fmt_date }}</a>{% else %}—{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>

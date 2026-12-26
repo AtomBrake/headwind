@@ -9,11 +9,12 @@
   - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
   - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.
 - **A Zwift page, with all the routes of Zwift and your best times on them.** It shows the routes of each world, for rides or for runs. You can show one world, or only the routes with a time.
-  - Click a route to see its map and all your times on it.
+  - Click a route to see its map and all your times on it. Click your best time, or the date in **Last done**, to open that activity. This also works for the segments.
   - Headwind finds the times in the tracks of your activities. A time is for a full lap, from the start line to the finish line. It includes stops, but not the lead-in. After the update, Headwind looks at the activities that you already have, in the background.
   - 15 of the 381 routes have no line in the data, so they have no map and no times.
   - You can turn the page off in **Settings → Features and sports**.
   - The routes are from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server looks for new routes in the Headwind repository on GitHub, so you do not have to update Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
+  - The page is in the sidebar only when you have a Zwift activity, and shows itself after your first one. To change this, set **Zwift** in **Settings → Features and sports**. Headwind then keeps your selection.
 - **The segments of Zwift, with your best times on them.** The Zwift page now also has the 132 climbs, sprints and timed laps of Zwift, by world, for rides or runs. You do not have to import them. Click a segment to see its map and all your times on it.
   - The page of a Zwift activity shows the segments that you did, and how far each time is behind your best.
   - The page of a route shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
@@ -88,6 +89,7 @@
 
 ### Fixed
 - **A friend can change their name.** Before, a friend who changed the name on their profile no longer sent you activities, because Headwind looked for them by their old name.
+- **The maps of four Zwift worlds are the correct way up.** In Scotland, France, Makuri Islands and Paris, the track did not follow the roads, because the pictures from Zwift have north on the right. Headwind now turns them, also for the heatmap and the phone apps. Paris also has its new map, with the roads to Montmartre.
 - **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.
 - **A friend that you added two times no longer counts two times in a challenge.** Such a friend took two places, thus the points and places of the others were wrong. After the next sync, a notice tells you about it. **Combine** on the Friends page then makes one friend, and keeps their challenges and segments. Nothing changes until you select it. This applies to challenges for all sports.
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
