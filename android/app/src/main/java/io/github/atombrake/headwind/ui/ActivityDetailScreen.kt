@@ -118,7 +118,7 @@ private val PICKED = Color(0xFF9C27B0)
 @Composable
 fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (String) -> Unit) {
     // The screens that open in place of this one until Back. They are after all state of this page, thus Back finds it as it was.
-    var opened by remember(item.id) { mutableStateOf<ActivityItem?>(null) }              // done together, or another time on the same route
+    var opened by androidx.compose.runtime.saveable.rememberSaveable(item.id, stateSaver = jsonSaver(ActivityItem.serializer())) { mutableStateOf<ActivityItem?>(null) }   // done together, or another time on the same route
     var comparing by remember(item.id) { mutableStateOf<ActivityDetail.DoneWith?>(null) }  // side by side with theirs (api 11)
     var sharing by remember(item.id) { mutableStateOf<String?>(null) }
     var cropping by remember(item.id) { mutableStateOf<String?>(null) }                  // the Crop screen (api 25)
@@ -712,7 +712,7 @@ private fun SegmentRows(efforts: List<ActivityDetail.SegmentEffort>, rate: Strin
                     if (r.pr == true) PrBadge()
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     Text(Units.clock(r.elapsedS), style = MaterialTheme.typography.labelMedium,
-                        color = if (r.elapsedS < e.elapsedS) GOOD else if (r.elapsedS > e.elapsedS) BAD else faint)
+                        color = if (r.elapsedS < e.elapsedS) LocalStatus.current.good else if (r.elapsedS > e.elapsedS) LocalStatus.current.bad else faint)
                     TrendLabel(r.trend)
                 }
             }
@@ -724,8 +724,8 @@ private fun SegmentRows(efforts: List<ActivityDetail.SegmentEffort>, rate: Strin
 @Composable
 private fun TrendLabel(trend: ActivityDetail.Trend?) {
     when (trend?.dir) {
-        "up" -> Text("↑ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = GOOD)
-        "down" -> Text("↓ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = BAD)
+        "up" -> Text("↑ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = LocalStatus.current.good)
+        "down" -> Text("↓ ${Units.clock(trend.deltaS)}", style = MaterialTheme.typography.labelMedium, color = LocalStatus.current.bad)
         else -> Text("—", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

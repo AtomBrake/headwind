@@ -1240,7 +1240,12 @@ These functions are the same as in the iPhone app, unless this list tells you a 
 - **Follow a saved route**, with the next turn, the distance that is left, the finish time and the alerts. The phone vibrates if the app is open, and sends a notification if not.
 - **A live tracking link**, with the contacts who get it or a safety alert by email.
 - **Start from outside the app.** Hold the icon of the app and select a sport, or add the **Start recording** tile to Quick Settings.
-- **Activities, segments, Today, Overview, the weight trend and the notices.**
+- **Activities, segments, Today, Overview, the weight trend and the notices.** Overview also has your readiness and your vitals in the night.
+- **Training:** your form, the suggestions, and the planned workouts of this week and the next. The Overview is in the same tab.
+  - **Start** opens **Record** with the workout. The app then takes you through its steps, also with the screen off.
+  - For a pace target, a gauge shows if you are in the target, and you get a warning if you are not.
+  - For a target in watts or heart rate, the app shows only the target, because it cannot read sensors yet.
+- **Light or dark.** **Settings → Appearance** has **Auto**, **Light** and **Dark**.
 - **The food diary**, also without a connection, and meals from photos or a description.
 - **Check, crop and share activities.**
 - **Suggest photos** that you took during an activity. The Android app suggests only the photos and videos of the camera.
@@ -1251,9 +1256,7 @@ These functions are the same as in the iPhone app, unless this list tells you a 
 ### What it does not have yet
 - Bluetooth sensors.
 - Health data from other apps (Health Connect).
-- The **Training** tab and planned workouts.
-- Readiness and the vitals in the night on Overview, and the verdict on your last weigh-in.
-- A **Light** or **Dark** selection in its Settings.
+- The verdict on your last weigh-in.
 - A Wear OS app for a watch.
 
 The table in [android/README.md](../android/README.md#compared-with-the-iphone-app) compares the two apps.

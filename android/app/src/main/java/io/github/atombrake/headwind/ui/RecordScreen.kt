@@ -226,12 +226,14 @@ private fun RecordScreen(onRecordings: () -> Unit, onRoutes: () -> Unit) {
         }
         if (session.pairing == null) Notice(Icons.Filled.LinkOff, "Not paired with a server. This ride stays on the phone until you pair again.")
         if (recorder.isRecording) {
+            WorkoutCard(session.units)
             StatsPanel(recorder, session.units)
             app.guide.progress?.let { RouteProgress(it, session.units) }
             LiveShare(recorder)
             if (recorder.sport.usesGps && PhoneGps.isOff) LocationIsOff()
             RunningControls(recorder, onFinish = { confirmFinish = true })
         } else {
+            ChosenWorkoutRow(recorder.sport)
             RoutePickerRow(recorder, onRoutes)
             LiveShare(recorder)
             IdleControls(recorder, session.info?.bikes.orEmpty(), session.info?.kit.orEmpty(), refused, ::press)
@@ -488,7 +490,7 @@ private fun IdleControls(recorder: RideRecorder, bikes: List<Bike>, kit: List<Ki
         PhoneGps.isOff -> LocationIsOff()
         else -> {
             val ready = everySecond { recorder.gpsReady }
-            Chip(if (ready) Icons.Filled.LocationOn else Icons.Filled.LocationSearching, if (ready) "GPS ready" else "Waiting for GPS…", if (ready) GOOD else Color.Unspecified)
+            Chip(if (ready) Icons.Filled.LocationOn else Icons.Filled.LocationSearching, if (ready) "GPS ready" else "Waiting for GPS…", if (ready) LocalStatus.current.good else Color.Unspecified)
         }
     }
 }

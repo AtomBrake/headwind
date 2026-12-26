@@ -151,6 +151,7 @@ private fun WeightChart(h: WeightHistory) {
     )
     val measurer = rememberTextMeasurer()
     val faint = MaterialTheme.colorScheme.onSurfaceVariant
+    val good = LocalStatus.current.good
     val small = TextStyle(color = faint, fontSize = 10.sp)
     val middle = first.plusDays((days / 2).toLong())
     val far = days > 300
@@ -177,7 +178,7 @@ private fun WeightChart(h: WeightHistory) {
             val y = plot.y(value)
             val colour = if (goal) GOOD else faint.copy(alpha = 0.6f)
             drawLine(colour, Offset(plot.x(0.0), y), Offset(plot.x(1.0), y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
-            drawText(measurer.measure(name, if (goal) small.copy(color = GOOD) else small), topLeft = Offset(plot.x(0.0) + 4.dp.toPx(), y - 15.sp.toPx()))
+            drawText(measurer.measure(name, if (goal) small.copy(color = good) else small), topLeft = Offset(plot.x(0.0) + 4.dp.toPx(), y - 15.sp.toPx()))
         }
         weighIns.forEach { (day, w) ->
             val value = Units.weightValue(w.kg, h.unit)
@@ -210,7 +211,7 @@ private fun WeighIns(h: WeightHistory) {
                     Text(Units.weight(w.kg, h.unit), style = MaterialTheme.typography.titleSmall)
                     w.changeKg?.let {
                         Text(Units.weightChange(it, h.unit), style = MaterialTheme.typography.bodySmall,
-                            color = if (it > 0) BEHIND else if (it < 0) GOOD else MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = if (it > 0) LocalStatus.current.caution else if (it < 0) LocalStatus.current.good else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

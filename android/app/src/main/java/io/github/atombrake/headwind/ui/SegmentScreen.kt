@@ -102,7 +102,7 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
                 Segmented(listOf("" to "All (${bikes + ebikes})", "bike" to "Bike ($bikes)", "ebike" to "E-bike ($ebikes)"), only) { only = it }
             }
             p.notes.forEach { note -> CardContent("") { Text(note, style = MaterialTheme.typography.bodyMedium) } }
-            CardContent(p.sportLabel?.let { "$it segment" } ?: "Segment") { StatGrid(segmentFigures(p, session.units, MaterialTheme.colorScheme.primary), 3) }
+            CardContent(p.sportLabel?.let { "$it segment" } ?: "Segment") { StatGrid(segmentFigures(p, session.units, MaterialTheme.colorScheme.primary, LocalStatus.current), 3) }
             if (p.own.size > 1) CardContent("Your times") { TimesChart(p.own) }
             if (p.efforts.isEmpty()) CardContent("") { Text(p.emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (p.leaderboard.size > 1) CardContent("Leaderboard") {
@@ -123,7 +123,7 @@ fun SegmentScreen(id: Int, name: String, onBack: () -> Unit) {
 }
 
 /** Distance, climb, gradient and difficulty; your PR and its speed or pace; the average of all efforts; and how many there are. */
-internal fun segmentFigures(p: SegmentPage, units: Units, accent: Color = Color.Unspecified): List<Figure> = buildList {
+internal fun segmentFigures(p: SegmentPage, units: Units, accent: Color = Color.Unspecified, status: StatusColours = LightStatus): List<Figure> = buildList {
     val word = if (p.rate == "speed" || p.rate == null) "speed" else "pace"
     p.distanceM?.takeIf { it > 0 }?.let {
         add(Figure(if (p.sport == "swim") units.distance(it, Sport.OpenWaterSwim) else units.segmentDistance(it), "Distance"))
@@ -131,7 +131,7 @@ internal fun segmentFigures(p: SegmentPage, units: Units, accent: Color = Color.
     p.elevGainM?.takeIf { it > 0 }?.let { add(Figure(units.elevation(it), "Climb")) }
     p.gradientPct?.let { add(Figure("${Units.number(it, 1)}%", "Avg gradient")) }
     p.difficulty?.let {
-        add(Figure(it, "Difficulty", when (it) { "Easy" -> GOOD; "Moderate" -> WATER; "Hard" -> BEHIND; "Very Hard" -> BAD; else -> Color(0xFF9C4DCC) }))
+        add(Figure(it, "Difficulty", when (it) { "Easy" -> status.good; "Moderate" -> status.info; "Hard" -> status.caution; "Very Hard" -> status.bad; else -> status.extreme }))
     }
     val pr = p.own.firstOrNull { it.pr == true }
     add(Figure(pr?.let { Units.clock(it.elapsedS) } ?: "–", "Your PR", if (pr == null) Color.Unspecified else accent))

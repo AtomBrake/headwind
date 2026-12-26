@@ -2,10 +2,13 @@ package io.github.atombrake.headwind.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Color.TRANSPARENT
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -79,7 +83,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         StartRecordingActivity.offer(this, (application as HeadwindApplication).recorder.sport)
         setContent {
-            HeadwindTheme {
+            val appearance = (application as HeadwindApplication).appearance.chosen
+            val dark = appearance.isDark(isSystemInDarkTheme())
+            // The icons of the status bar and of the navigation bar, which else follow the phone and not the choice
+            LaunchedEffect(dark) { enableEdgeToEdge(SystemBarStyle.auto(TRANSPARENT, TRANSPARENT) { dark }, SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark }) }
+            HeadwindTheme(appearance) {
                 CompositionLocalProvider(LocalSession provides session, LocalDiary provides (application as HeadwindApplication).diary) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root() }
                 }
@@ -108,7 +116,7 @@ class MainActivity : ComponentActivity() {
 
     /** A headwind://pair or headwind://friend link opened from outside the app waits for the user, since any web page or message can open one. */
     private fun handle(intent: Intent?) {
-        intent?.getStringExtra(TAB)?.let { tab -> openTab = Tab.entries.firstOrNull { it.name == tab } }
+        intent?.getStringExtra(TAB)?.let { tab -> openTab = Tab.entries.firstOrNull { it.name == tab }; if (openTab == Tab.Overview) section = TrainingSection.Overview }
         val data = intent?.data ?: return
         // Reopened from Recents, or recreated after the process was stopped, the activity gets the link it was first opened with again.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
@@ -116,11 +124,18 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Behind the buttons of the navigation bar: the colours that enableEdgeToEdge has by itself. */
+        private val LIGHT_SCRIM = android.graphics.Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+        private val DARK_SCRIM = android.graphics.Color.argb(0x80, 0x1B, 0x1B, 0x1B)
+
         /** The extra of a widget's tap: the name of the tab to show. */
         const val TAB = "tab"
 
         /** The tab that a widget asked for, until MainTabs has it. */
         internal var openTab by mutableStateOf<Tab?>(null)
+
+        /** The Training tab also has the Overview: which of the two shows. */
+        internal var section by mutableStateOf(TrainingSection.Training)
 
         /** The sport that a shortcut or the Quick Settings tile asked for, until the app is on the screen. */
         internal var startSport by mutableStateOf<Sport?>(null)
@@ -150,7 +165,11 @@ private fun Root() {
     val app = LocalContext.current.applicationContext as HeadwindApplication
     // The diary of the paired server; what waits for another one stays until the phone is paired with it again
     val diary = LocalDiary.current
-    LaunchedEffect(session.pairing?.server) { diary.use(session.pairing?.server); app.routes.use(session.pairing?.server) }
+    LaunchedEffect(session.pairing?.server) {
+        diary.use(session.pairing?.server)
+        app.routes.use(session.pairing?.server)
+        if (app.training.use(session.pairing?.server)) app.workouts.choose(null)
+    }
     ForWidgets()
 
     StartedFromOutside()
@@ -213,6 +232,7 @@ private fun Root() {
                             app.rides.serverMoved(old, moved.server)
                             app.videos.serverMoved(old, moved.server)
                             app.routes.moved(moved.server)
+                            app.training.moved(moved.server)
                         }
                     } catch (e: AppError) {
                         moveError = e
@@ -298,6 +318,7 @@ private fun MainTabs() {
             launch { notices.load() }
             session.refreshInfo()
             app.upload()                                    // what did not get to the server
+            launch { app.training.load() }
             diary.refresh()                                 // after /ping, which says if food can be sent
         }
         onPauseOrDispose { job.cancel() }
@@ -330,7 +351,9 @@ private fun MainTabs() {
                 )
                 NavigationBarItem(
                     selected = tab == Tab.Overview, onClick = { tab = Tab.Overview },
-                    icon = { Icon(Icons.Filled.BarChart, contentDescription = null) }, label = { Text(Tab.Overview.label) },
+                    // With Training on the server, the tab has both (TrainingTab)
+                    icon = { Icon(if (session.info?.hasTraining == true) Icons.Filled.CalendarMonth else Icons.Filled.BarChart, contentDescription = null) },
+                    label = { Text(if (session.info?.hasTraining == true) TrainingSection.Training.label else Tab.Overview.label) },
                 )
                 NavigationBarItem(
                     selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
@@ -360,7 +383,7 @@ private fun MainTabs() {
                     Tab.Record -> {}
                     Tab.Today -> TodayTab(notices)
                     Tab.Activities -> ActivitiesScreen()
-                    Tab.Overview -> OverviewScreen()
+                    Tab.Overview -> TrainingTab()
                     Tab.Settings -> SettingsScreen(notices)
                 }
             }
