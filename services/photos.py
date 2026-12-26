@@ -8,8 +8,9 @@ A picture that came from somewhere else keeps where it came from in sourceKey (a
 export again adds nothing twice.
 
 A video (added on the activity page or in the phone apps, or from a Strava export: save_video) is a row here too, `act_<hex>.mp4`, so it is ordered, captioned,
-pinned, moved, binned, backed up and deleted with the photos. It is kept as it came, with no thumbnail, because Headwind has no video encoder,
-but for where it was taken (services/videos.py). An added one is placed on the map as a photo is. Strava has re-encoded its own and dropped
+pinned, moved, binned, backed up and deleted with the photos. It is kept as it came, because Headwind has no video encoder,
+but for where it was taken (services/videos.py). Its thumbnail (`act_<hex>_t.jpg`) is a frame of it (services/video_frame.py): one that can't be
+decoded has none, so a page asks thumb_of() and shows the video itself. An added one is placed on the map as a photo is. Strava has re-encoded its own and dropped
 their place and time, so those go on the map only by hand."""
 import io
 import logging
@@ -19,6 +20,8 @@ import re
 import secrets
 import shutil
 import sqlite3
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 
 from services import limits, tz, videos
@@ -36,6 +39,7 @@ PHOTO_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 MAX_UPLOAD = 20                                         # pictures in one upload from the activity page
 MAX_CAPTION = 200
 NEAR_M = 1000                                           # a photo's own GPS position is kept only this close to the track
+THUMB_TIMEOUT_S = 30
 SLACK_S = 300                                           # taken this long before the start or after the end still counts as during it
 
 
@@ -75,8 +79,49 @@ def is_video(name):
 
 
 def files_of(name):
-    """The files a row's filename stands for: a picture and its thumbnail, or a video on its own."""
-    return [name] if is_video(name) else [name, thumb_name(name)]
+    """The files a row's filename stands for: a picture or a video, and its thumbnail, which some videos don't have."""
+    return [name, thumb_name(name)]
+
+
+def thumb_of(name, db_path):
+    """The thumbnail's file name, or None for a video that has none."""
+    thumb = thumb_name(name)
+    return thumb if not is_video(name) or os.path.exists(os.path.join(photo_dir(db_path), thumb)) else None
+
+
+def make_video_thumb(name, db_path):
+    """Save a video's thumbnail beside it. False when it can't be decoded: it is still kept, and plays where the browser or the app can."""
+    path = os.path.join(photo_dir(db_path), name)
+    target = os.path.join(photo_dir(db_path), thumb_name(name))
+    part = target + '.part'
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        done = subprocess.run([sys.executable, '-m', 'services.video_frame', path, part, str(THUMB)], cwd=root, timeout=THUMB_TIMEOUT_S,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if done.returncode == 0:
+            os.replace(part, target)
+            return True
+        why = (done.stderr.decode('utf-8', 'replace').strip().splitlines() or [f'exit {done.returncode}'])[-1]
+        log.warning('No thumbnail for the video %s: %s', name, why.replace(path, name)[:200])
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.warning('No thumbnail for the video %s: %s', name, type(e).__name__)
+    if os.path.exists(part):
+        os.remove(part)
+    return False
+
+
+def thumbs_for_videos(db, db_path):
+    """Run once (Settings.videoThumbsDone): a thumbnail for each video from before Headwind made them. Returns how many it made. Commits."""
+    from services import batches
+    settings = db.execute('SELECT videoThumbsDone FROM Settings WHERE id=1').fetchone()
+    if settings and settings[0]:
+        return 0
+    names = [r[0] for r in db.execute("SELECT filename FROM ActivityPhoto WHERE filename LIKE '%.mp4' ORDER BY id")]
+    names = [n for n in names if os.path.exists(os.path.join(photo_dir(db_path), n)) and not thumb_of(n, db_path)]
+    made = sum(make_video_thumb(n, db_path) for n in batches.each(db, names))
+    db.execute('UPDATE Settings SET videoThumbsDone=1 WHERE id=1')
+    db.commit()
+    return made
 
 
 def have(db, source_key):
@@ -331,12 +376,13 @@ def save_video(db, activity_id, data, db_path, caption=None, source_key=None, po
         lat, lng, how = place(db, activity_id, lat, lng, taken)
     else:
         lat = lng = taken = None
+    make_video_thumb(name, db_path)                     # before the row, so the database isn't locked meanwhile
     try:
         db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position, lat, lng, takenAt, placedBy) VALUES (?,?,?,?,?,?,?,?,?)',
                    [str(activity_id), name, (caption or '').strip()[:MAX_CAPTION] or None, source_key, position, lat, lng,
                     taken.isoformat() if taken else None, how])
     except sqlite3.IntegrityError:                      # a phone that lost the reply sent it again while the first was still being saved
-        os.remove(path)
+        _remove_files(db_path, [name])
         return None
     return name
 

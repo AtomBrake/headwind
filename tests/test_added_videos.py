@@ -2,6 +2,7 @@
 services/photos.save_video and services/videos.py: MP4 and MOV files from a phone or a camera, pinned on the map as photos are, and kept without where they were taken. Throwaway DB, no network."""
 import io
 import os
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -150,6 +151,90 @@ def test_the_page_takes_photos_and_videos_together(client, app):   # noqa: F811
 def test_the_picker_offers_videos(client):              # noqa: F811
     page = client.get('/activities/r2').get_data(as_text=True)
     assert 'Add photos or videos' in page and 'video/quicktime' in page and f'data-max-video="{photos.MAX_VIDEO_BYTES}"' in page
+
+
+@pytest.fixture(scope='module')
+def clip():
+    """A real video of one second and a half, in portrait: filmed 320 x 180 (red for 0.4 s, then green, with blue at the right), and turned."""
+    import av
+    import numpy as np
+    out = io.BytesIO()
+    with av.open(out, 'w', format='mp4') as f:
+        s = f.add_stream('mpeg4', rate=10, width=320, height=180, pix_fmt='yuv420p')
+        for n in range(15):
+            picture = np.zeros((180, 320, 3), 'uint8')
+            picture[:, :, 0 if n < 4 else 1] = 220
+            picture[:, 240:] = (0, 0, 220)
+            f.mux(s.encode(av.VideoFrame.from_ndarray(picture, format='rgb24')))
+        f.mux(s.encode())
+    data = bytearray(out.getvalue())
+    at = data.index(b'tkhd') + 4 + 40                   # the track's matrix, in version 0 of the box: a quarter turn clockwise
+    data[at:at + 36] = u32(0, 1 << 16, 0) + (0xFFFF0000).to_bytes(4, 'big') + u32(0, 0, 180 << 16, 0, 1 << 30)
+    return bytes(data)
+
+
+def _thumb(name):
+    from PIL import Image
+    with Image.open(os.path.join(photos.photo_dir(_PATH[0]), photos.thumb_name(name))) as img:
+        return img.convert('RGB')
+
+
+def test_a_video_gets_an_upright_thumbnail_half_a_second_in(db, clip):      # noqa: F811
+    name = add(db, clip)
+    assert photos.thumb_of(name, _PATH[0]) == photos.thumb_name(name)
+    img = _thumb(name)
+    assert img.size == (180, 320)
+    top, bottom = img.getpixel((90, 20)), img.getpixel((90, 300))
+    assert top[1] > 120 > top[0], 'green: the red ones come before half a second'
+    assert bottom[2] > 120 > bottom[1], 'the right side is at the bottom after a quarter turn clockwise'
+
+
+def test_a_video_that_cannot_be_decoded_is_kept_without_one(db):       # noqa: F811
+    name = add(db, movie())
+    assert photos.thumb_of(name, _PATH[0]) is None and photos.thumb_of('act_000000000001.jpg', _PATH[0])
+    assert not [f for f in os.listdir(photos.photo_dir(_PATH[0])) if f.startswith(photos.thumb_name(name))]
+
+
+def test_a_decoder_that_never_ends_is_stopped(db, clip, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(photos, 'THUMB_TIMEOUT_S', 0.01)
+    name = add(db, clip)
+    assert kept(name) and photos.thumb_of(name, _PATH[0]) is None
+
+
+def test_the_thumbnail_goes_with_its_video(db, clip):  # noqa: F811
+    name = add(db, clip)
+    pid = db.execute('SELECT id FROM ActivityPhoto WHERE filename=?', [name]).fetchone()[0]
+    photos.delete(db, pid, 'r1', _PATH[0])
+    assert not [f for f in os.listdir(photos.photo_dir(_PATH[0])) if f.startswith(name[:-4])]
+
+
+def test_videos_from_before_get_theirs_one_time(db, clip):     # noqa: F811
+    old, unreadable = add(db, clip), add(db, movie())
+    thumb = os.path.join(photos.photo_dir(_PATH[0]), photos.thumb_name(old))
+    os.remove(thumb)
+    db.execute('UPDATE Settings SET videoThumbsDone=0 WHERE id=1')
+    assert photos.thumbs_for_videos(db, _PATH[0]) == 1 and os.path.exists(thumb)
+    os.remove(thumb)
+    assert photos.thumbs_for_videos(db, _PATH[0]) == 0 and not os.path.exists(thumb), 'only the first time'
+    assert photos.thumb_of(unreadable, _PATH[0]) is None
+
+
+def test_the_apps_get_the_thumbnail(mine, clip):
+    (video,) = _send(mine, clip).get_json()['photos']
+    assert video['video'] and video['thumb_url'] == video['url'][:-4] + '_t.jpg'
+    r = mine.get(video['thumb_url'], headers=mine.H)
+    assert r.status_code == 200 and r.data[:2] == b'\xff\xd8'
+
+
+def test_the_pages_show_the_thumbnail_and_not_the_video(client, clip):      # noqa: F811
+    client.post('/activities/r2/photos', data={'photos': [(io.BytesIO(clip), 'clip.mp4', 'video/mp4')]})
+    page = client.get('/activities/r2').get_data(as_text=True)
+    added = page[:page.rindex('</figure>')].rsplit('<figure', 1)[1]       # the last one
+    assert '_t.jpg' in added and '<video' not in added and 'photo-play' in added
+    name = re.search(r'act_[0-9a-f]{12}', added)[0]
+    tiles = client.get('/gallery?part=1').get_data(as_text=True).split('<figure')
+    (tile,) = [t for t in tiles if name in t]
+    assert f'{name}_t.jpg' in tile and '<video' not in tile and 'gallery-play' in tile
 
 
 def _send(phone, data, name='video.mp4', kind='video/mp4', activity='r1', **fields):       # noqa: F811

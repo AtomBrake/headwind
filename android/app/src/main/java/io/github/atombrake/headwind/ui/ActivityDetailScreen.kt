@@ -555,8 +555,7 @@ private fun ActivityBody(
                 photos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val tile = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPhoto(photo) }.testTag("${photo.noun}-tile")
-                        val thumb = photo.thumbUrl
-                        if (thumb == null) VideoTile(photo.url, session, tile) else AuthenticatedPhoto(thumb, session, tile, friend = photo.friend == true, loads = loads)
+                        MediaTile(photo, session, tile, loads)
                         Column(Modifier.weight(1f)) {
                             Text(photo.caption?.takeIf { it.isNotBlank() } ?: if (photo.isVideo) "Video" else "Photo", maxLines = 2)
                             if (own) TextButton(onClick = { onEditCaption(photo) }, enabled = !busy) { Text("Caption") }
@@ -732,9 +731,21 @@ internal fun AuthenticatedPhoto(
 private fun videoSource(path: String, session: io.github.atombrake.headwind.core.Session): Pair<String, Map<String, String>>? =
     session.pairing?.let { "${it.server}$path" to mapOf("Authorization" to "Bearer ${it.token}") }
 
-/** A video's tile: a frame half a second in, as on the web and the iPhone (the server keeps no thumbnail of one), with a ▶ over it. */
+/** The tile of a photo or a video: its thumbnail, with a ▶ over a video's. */
 @Composable
-internal fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
+internal fun MediaTile(photo: ActivityDetail.Photo, session: io.github.atombrake.headwind.core.Session, modifier: Modifier, loads: Int = 0) {
+    val thumb = photo.thumbUrl
+    if (thumb == null) VideoTile(photo.url, session, modifier)
+    else if (!photo.isVideo) AuthenticatedPhoto(thumb, session, modifier, friend = photo.friend == true, loads = loads)
+    else Box(modifier, contentAlignment = Alignment.Center) {
+        AuthenticatedPhoto(thumb, session, Modifier.fillMaxSize())
+        PlayMark()
+    }
+}
+
+/** A video that the server has no thumbnail of: a frame half a second in, as on the web and the iPhone. */
+@Composable
+private fun VideoTile(path: String, session: io.github.atombrake.headwind.core.Session, modifier: Modifier) {
     val frame by produceState(PictureCache[path], path) {
         if (value == null) value = withContext(Dispatchers.IO) {
             runCatching {
@@ -751,10 +762,13 @@ internal fun VideoTile(path: String, session: io.github.atombrake.headwind.core.
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         frame?.let { Image(it.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White,
-            modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape).padding(4.dp))
+        PlayMark()
     }
 }
+
+@Composable
+private fun PlayMark() = Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White,
+    modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape).padding(4.dp))
 
 /** A video on its way to the server, below the photos that are there. */
 @Composable

@@ -95,7 +95,7 @@
   POST /api/v1/activities/<id>/photos   add one photo, or a video (api 33) (multipart: file); DELETE .../photos/<pid>; GET /api/v1/photos/<name> serves one;
                             POST .../photos/order puts them in order (JSON {ids}); PATCH .../photos/<pid> sets a caption (JSON {caption}).
                             ?videos=1 on any of these, and on GET /api/v1/activities/<id>, has the videos in the photos too, each with
-                            video true and no thumb_url; the file answers Range requests, so a player can stream it (api 21)
+                            video true and thumb_url a frame of it (api 33; null before, and for one that can't be decoded); the file answers Range requests, so a player can stream it (api 21)
   GET  /api/v1/activities/<id>/friend-photo/<pid>   a photo on a friend's activity, full size, and .../<pid>/thumb its thumbnail, fetched from
                             their Headwind each time and kept nowhere (services/friend_photos.py). The detail's photos list a friend's with
                             friend true and these addresses, to look at only: 404 for one no longer shared, 502 with theirs off (api 23)
@@ -1480,18 +1480,18 @@ def zwift_map(slug):
 
 
 def _photo(p):
-    """One photo or video for the app: its caption and where to fetch it. A video has no thumbnail file."""
+    """One photo or video for the app: its caption and where to fetch it. thumb_url is null for a video that Headwind can't decode."""
     from services import photos
-    video = photos.is_video(p['filename'])
-    return {'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': video,
-            'thumb_url': None if video else f"/api/v1/photos/{photos.thumb_name(p['filename'])}"}
+    thumb = photos.thumb_of(p['filename'], current_app.config['DATABASE'])
+    return {'id': p['id'], 'caption': p['caption'], 'url': f"/api/v1/photos/{p['filename']}", 'video': photos.is_video(p['filename']),
+            'thumb_url': thumb and f'/api/v1/photos/{thumb}'}
 
 
 def _photo_list(activity_id):
     """An activity's photos for the app: id, caption, where to fetch each (GET /api/v1/photos/<name>, with the device token), and where it's
     pinned on the activity's map (lat, lng and placed_by: 'exif', 'time' or 'manual'; null for one that isn't, services/photos.place).
-    With ?videos=1 on the request (api 21), its videos are among them, video true and thumb_url null, as they have no
-    thumbnail file. An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
+    With ?videos=1 on the request (api 21), its videos are among them, video true, and thumb_url a frame of it (api 33;
+    null before, and for one that can't be decoded). An app that doesn't ask can't play one, so it gets the pictures only, and photos.reorder takes its order without them."""
     from services import photos
     return [{**_photo(p), 'lat': p['lat'], 'lng': p['lng'], 'placed_by': p['placedBy']}
             for p in photos.for_activity(get_db(), activity_id, videos=request.args.get('videos') == '1')]

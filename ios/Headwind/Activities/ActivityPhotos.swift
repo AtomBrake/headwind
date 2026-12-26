@@ -11,7 +11,7 @@ extension ActivityDetail.Photo {
     }
 }
 
-/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo; a video's is a play sign, as there. A friend's
+/// A photo's pin on an activity's map: its thumbnail in a white ring, as the web's .map-photo, with a ▶ over a video's; the ▶ alone for one with no thumbnail. A friend's
 /// photo that isn't available now has none.
 struct PhotoPin: View {
     var photo: ActivityDetail.Photo
@@ -31,6 +31,14 @@ struct PhotoPin: View {
             }
         }
             .frame(width: size, height: size)
+            .overlay {
+                if photo.isVideo, photo.thumbUrl != nil {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: size * 0.6))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.5))
+                }
+            }
             .clipShape(Circle())
             .overlay(Circle().stroke(.white, lineWidth: 2))
             .shadow(radius: 2)
@@ -226,7 +234,7 @@ struct PhotosCard: View {
     private var addBar: some View {
         HStack(spacing: 20) {
             PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: canAddVideos ? .any(of: [.images, .videos]) : .images,
-                         preferredItemEncoding: canAddVideos ? .current : .automatic, photoLibrary: .shared()) {
+                         preferredItemEncoding: canAddVideos ? .current : .automatic, photoLibrary: .shared()) { [canAddVideos] in
                 Label(canAddVideos ? "Add photos or videos" : "Add photos", systemImage: "photo.badge.plus")
             }
             if CameraPicker.isAvailable {
@@ -630,7 +638,7 @@ private struct ReorderDrop: DropDelegate {
     }
 }
 
-/// A photo's or video's square tile, on an activity's page and in the gallery: its thumbnail, or a frame of a video with a ▶ over it.
+/// A photo's or video's square tile, on an activity's page and in the gallery: its thumbnail, with a ▶ over a video's (a frame that the app reads from the video itself, if the server has none).
 struct PhotoThumb: View {
     var photo: ActivityDetail.Photo
     /// It couldn't be had, so the words that say so get a background.

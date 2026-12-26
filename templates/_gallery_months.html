@@ -1,5 +1,5 @@
 {# A page of the gallery (routes/gallery.py): its months, and the link to the next page. gallery.js adds the next ones below, and joins a month
-   that goes on from one page to the next. A video has no thumbnail (services/photos.py): gallery.js loads it when it comes into view. #}
+   that goes on from one page to the next. A video with no thumbnail (services/photos.thumb_of): gallery.js loads it when it comes into view. #}
 {% for key, label, tiles in months %}
 <section class="page-section" data-month="{{ key }}">
   <h2 class="section-head">{{ label }}</h2>
@@ -7,12 +7,12 @@
     {% for t in tiles %}
     <figure class="gallery-tile">
       <a class="gallery-open" href="{{ t.url }}" data-click="openGallery(this)" data-caption="{{ t.caption }}"{{ ' data-video' if t.video }}>
-        {% if t.video %}
+        {% if t.video and not t.thumb %}
         <video data-src="{{ t.url }}#t=0.5" preload="none" muted playsinline aria-label="{{ t.caption or 'Video from ' ~ t.name }}"></video>
-        <span class="gallery-play" aria-hidden="true">▶</span>
         {% else %}
-        <img src="{{ t.thumb }}" alt="{{ t.caption or 'Photo from ' ~ t.name }}" loading="lazy">
+        <img src="{{ t.thumb }}" alt="{{ t.caption or ('Video' if t.video else 'Photo') ~ ' from ' ~ t.name }}" loading="lazy">
         {% endif %}
+        {% if t.video %}<span class="gallery-play" aria-hidden="true">▶</span>{% endif %}
       </a>
       <figcaption>
         <a class="gallery-activity" href="{{ t.activity_url }}" title="{{ t.name }}">{{ t.sport | sport_icon }} {{ t.name }}</a>

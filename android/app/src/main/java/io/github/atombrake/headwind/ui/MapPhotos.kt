@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 
 private const val PIN_DP = 34
 
-/** Those with a place, each with its thumbnail once that's here: null for a video, which has none. A friend's photo that isn't available now is
+/** Those with a place, each with its thumbnail once that's here: null for a video until then, or if it has none. A friend's photo that isn't available now is
  * left out until a refresh ([loads]) finds it. */
 @Composable
 internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, loads: Int = 0): List<Pair<ActivityDetail.Photo, Bitmap?>> {
@@ -86,8 +86,8 @@ internal fun rememberPins(photos: List<ActivityDetail.Photo>, session: Session, 
     return pins
 }
 
-/** The thumbnail in a white ring, as on the web; a video's is a ▶. */
-private fun pinPicture(thumb: Bitmap?, accent: Int, resources: Resources, dp: Int = PIN_DP): BitmapDrawable {
+/** The thumbnail in a white ring, as on the web, with a ▶ over a video's; the ▶ alone for one without. */
+private fun pinPicture(thumb: Bitmap?, video: Boolean, accent: Int, resources: Resources, dp: Int = PIN_DP): BitmapDrawable {
     val side = (dp * resources.displayMetrics.density).roundToInt()
     val ring = side / 17f
     val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
@@ -97,15 +97,19 @@ private fun pinPicture(thumb: Bitmap?, accent: Int, resources: Resources, dp: In
         drawCircle(middle, middle, middle, paint.apply { color = android.graphics.Color.WHITE })
         if (thumb == null) {
             drawCircle(middle, middle, middle - ring, paint.apply { color = accent })
-            val r = side * 0.2f
-            drawPath(Path().apply { moveTo(middle - r * 0.7f, middle - r); lineTo(middle + r, middle); lineTo(middle - r * 0.7f, middle + r); close() },
-                paint.apply { color = android.graphics.Color.WHITE })
         } else {
             val scale = side / minOf(thumb.width, thumb.height).toFloat()
             paint.shader = BitmapShader(thumb, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(Matrix().apply { setScale(scale, scale); postTranslate((side - thumb.width * scale) / 2, (side - thumb.height * scale) / 2) })
             }
             drawCircle(middle, middle, middle - ring, paint)
+            paint.shader = null
+            if (video) drawCircle(middle, middle, side * 0.32f, paint.apply { color = 0x80000000.toInt() })
+        }
+        if (video) {
+            val r = side * 0.2f
+            drawPath(Path().apply { moveTo(middle - r * 0.7f, middle - r); lineTo(middle + r, middle); lineTo(middle - r * 0.7f, middle + r); close() },
+                paint.apply { color = android.graphics.Color.WHITE })
         }
     }
     return BitmapDrawable(resources, out)
@@ -126,7 +130,7 @@ internal class PhotoPins {
             Marker(map).apply {
                 position = GeoPoint(photo.lat!!, photo.lng!!)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = pinPicture(thumb, accent.toArgb(), map.resources, dp)
+                icon = pinPicture(thumb, photo.isVideo, accent.toArgb(), map.resources, dp)
                 title = photo.spoken
                 this.alpha = alpha
                 setOnMarkerClickListener { _, _ -> onOpen(photo); true }

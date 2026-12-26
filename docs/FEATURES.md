@@ -415,6 +415,8 @@ The saved picture does not contain the location or the details of the camera. He
 
 On the web, Headwind keeps the picture and the sound of a video as they are, and does not make the file smaller. It removes the location, and also the GPS track that an action camera records in the file.
 
+Headwind makes a thumbnail of each video from a frame of it, for its tile and its pin on the map. After the update, it does this one time for the videos that you already have. If Headwind cannot read a video, the browser or the app shows a frame of the video itself, and the pin is a ▶.
+
 **In the iPhone and Android apps,** select **Add photos or videos** on the page of the activity. You can also add videos to a recording before it is on the server.
 
 - The app makes a large video smaller before the upload: a maximum of 1080p and approximately 90 MB. It also changes HEVC to H.264, which all browsers can play. The video on your phone does not change.

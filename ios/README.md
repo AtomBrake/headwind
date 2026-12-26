@@ -352,7 +352,7 @@ Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhoto
 ### Videos
 Videos are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`). They come from the web, a Strava export, or the apps (api 33).
 
-- The server has no thumbnail of a video. Thus the tile is a frame from the video (`VideoFrame`), and its pin on the map is a ▶.
+- The tile and the pin on the map show the thumbnail of the video, with a ▶ (api 33). If the server has none, the tile is a frame that the app reads from the video (`VideoFrame`), and the pin is a ▶.
 - The frame and the player (`AuthedVideo`) stream the file, with the device token in each request. They do not download it first.
 - **Add a video.** The picker offers videos if the server is at api 33. `VideoUploads` keeps a copy of each one until the server has it, also if the page closes or the app stops.
 - **Smaller first.** The server has no encoder. Thus `VideoPrep` makes an H.264 copy of a video that is HEVC, larger than 1080p or larger than 90 MB. It tries the export presets from the best to the smallest, and uses the first result below 90 MB. The maximum is 10 minutes. A video that is already correct goes as it is.

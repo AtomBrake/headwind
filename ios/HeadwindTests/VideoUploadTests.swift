@@ -65,9 +65,8 @@ struct VideoPrepTests {
         let boundary = String(type.dropFirst("multipart/form-data; boundary=".count))
         let memory = APIClient.form(fields: ["client_id": "A"], files: [.init(field: "file", name: "video.mp4", mimeType: "video/mp4", data: bytes)])
         let other = String(memory.contentType.dropFirst("multipart/form-data; boundary=".count))
-        var expected = Data("--\(boundary)".utf8)
-        expected.append(memory.body.dropFirst(2 + other.utf8.count).dropLast(other.utf8.count + 4))
-        expected.append(Data("\(boundary)--\r\n".utf8))
+        var expected = memory.body                                      // the same but for its own boundary
+        while let at = expected.range(of: Data(other.utf8)) { expected.replaceSubrange(at, with: Data(boundary.utf8)) }
         #expect(try Data(contentsOf: target) == expected)
     }
 }

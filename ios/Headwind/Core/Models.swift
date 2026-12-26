@@ -732,7 +732,7 @@ struct ActivityDetail: Decodable {
         var id: Int
         var caption: String?
         var url: String
-        /// nil for a video, which has no thumbnail on the server.
+        /// For a video, a frame of it (api 33); nil from an older server, and for one that it can't decode.
         var thumbUrl: String?
         /// A video from a Strava export (api 21, for a request with videos=1); nil from an older server, which sends the pictures only.
         var video: Bool?

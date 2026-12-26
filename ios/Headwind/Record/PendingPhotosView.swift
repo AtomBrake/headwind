@@ -39,7 +39,7 @@ struct PendingPhotosView: View {
                     }
                     Section {
                         PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: canAddVideos ? .any(of: [.images, .videos]) : .images,
-                                     preferredItemEncoding: canAddVideos ? .current : .automatic, photoLibrary: .shared()) {
+                                     preferredItemEncoding: canAddVideos ? .current : .automatic, photoLibrary: .shared()) { [canAddVideos] in
                             Label(canAddVideos ? "Add photos or videos" : "Add photos", systemImage: "photo.badge.plus")
                         }
                         if CameraPicker.isAvailable {

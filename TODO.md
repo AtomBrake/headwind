@@ -450,8 +450,6 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 - [ ] **Peer-to-peer kudos and comments** between linked instances. (The existing `routes/kudos.py` is the AI coach, not social kudos.)
 
-- [ ] **A picture for the tile and the map pin of a video.** The server keeps no thumbnail of a video (`photos.save_video` in `services/photos.py`). Thus each browser and app loads a part of the video for its tile, and the pin on the map is only a ▶. The image has no decoder: PyAV or ffmpeg would make it larger. The apps could send a frame with the video, but a video from the web or a Strava export would still have none. The web also accepts HEVC, which not all browsers play (the viewer tells you, with a link to download). The apps send H.264 (`ios/Headwind/Core/VideoPrep.swift`, `VideoPrep.kt`).
-
 - [ ] **Remove the notice of leftover athletes, a few releases after `1.0.0`.** Do it after all users who upgraded with more than one athlete had time to move them out (CHANGELOG, Unreleased).
   - Remove the notice on the profile of the owner, its badge, the dashboard card and the warning at the start.
   - Remove the page of the leftover athlete (`leftover` in `rider.html`), `whose.leftovers` and `whose.hide_leftovers`.
