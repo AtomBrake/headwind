@@ -107,7 +107,7 @@ internal fun ZwiftActivityMap(
     val world = detail.zwiftWorld ?: return
     val box = remember(world) { ZwiftWorldBox.of(world.bounds) }
     if (box == null) {
-        ActivityMap(detail.track.orEmpty(), MaterialTheme.colorScheme.primary, picked = picked)
+        ActivityMap(detail.track.orEmpty(), Accent, picked = picked)
         return
     }
     val bitmap by produceState<Bitmap?>(null, world.url) {
@@ -118,7 +118,7 @@ internal fun ZwiftActivityMap(
     }
     val track = remember(detail.track) { Mercator.line(detail.track.orEmpty()) }
     val part = remember(picked) { Mercator.line(picked) }
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     val picksOut = Color(0xFF9C27B0)
     var zoom by remember(detail.id) { mutableFloatStateOf(1f) }
     var centre by remember(detail.id) { mutableStateOf<Mercator?>(null) }

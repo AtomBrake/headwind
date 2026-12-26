@@ -197,7 +197,7 @@ internal fun CaloriesCard(today: Today) {
     val left = today.remaining?.calories ?: goal?.let { it - eaten }
     CardContent("Calories") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            val tint = if (eaten > (goal ?: Double.MAX_VALUE)) BEHIND else MaterialTheme.colorScheme.primary
+            val tint = if (eaten > (goal ?: Double.MAX_VALUE)) BEHIND else Accent
             val part = (eaten / (goal ?: eaten).coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat()
             Box(Modifier.size(112.dp).semantics(mergeDescendants = true) {}.testTag("calories-ring"), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize().padding(6.dp)) {
@@ -244,7 +244,7 @@ private fun GoalsCard(goals: List<Today.ActivityGoal>) {
                     Text(listOfNotNull(goal.icon?.takeIf { it.isNotEmpty() }, goal.title).joinToString(" "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text(goal.doneText.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Bar((goal.pct ?: 0.0) / 100, if (goal.reached) GOOD else if (goal.status == "behind") BEHIND else MaterialTheme.colorScheme.primary)
+                Bar((goal.pct ?: 0.0) / 100, if (goal.reached) GOOD else if (goal.status == "behind") BEHIND else Accent)
                 Text(goal.caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

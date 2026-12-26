@@ -300,7 +300,7 @@ private fun Backdrop(recorder: RideRecorder, modifier: Modifier, covered: Int = 
     if (recorder.sport.usesGps) RideMap(recorder, modifier, covered)
     else Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(contentAlignment = Alignment.TopCenter) {
-            Icon(sportIcon(recorder.sport.raw), contentDescription = null, Modifier.padding(top = 32.dp).size(200.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+            Icon(sportIcon(recorder.sport.raw), contentDescription = null, Modifier.padding(top = 32.dp).size(200.dp), tint = Accent.copy(alpha = 0.14f))
         }
     }
 }
@@ -313,7 +313,7 @@ private fun Backdrop(recorder: RideRecorder, modifier: Modifier, covered: Int = 
 @Composable
 private fun RideMap(recorder: RideRecorder, modifier: Modifier, covered: Int) {
     val context = LocalContext.current
-    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    val accent = Accent.toArgb()
     val app = headwindApp()
     val route = if (recorder.isRecording) app.guide.route else app.routes.chosen
     var follow by rememberSaveable { mutableStateOf(route == null || recorder.isRecording) }

@@ -39,7 +39,7 @@
   - **Start** opens the **Record** tab with the workout. During the recording, you see the step, what is left of it, its target and the next step. A sound and a vibration tell you when the step changes, also with the screen off.
   - For a pace target, a gauge shows if you are in the target. The app cannot read sensors yet. Thus it shows a target in watts or heart rate without your own reading.
 - **Readiness and the vitals of the night in the Android app.** The **Recovery** card of **Overview** shows your readiness from Headwind, with what moved it, if there is no Body Battery from Garmin. It also tells you when a vital is out of your usual range.
-- **Light or dark in the Android app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the phone, as before. The text in orange, green and red is easier to read in the two modes.
+- **Light or dark in the Android app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the phone, as before. The text in orange, green and red is easier to read in the two modes. The orange buttons, links and symbols have a darker orange in light mode and a lighter orange in dark mode. The maps and charts keep their orange.
 
 ### Changed
 - **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.

@@ -166,7 +166,7 @@ private fun SuggestedTile(photo: SuggestedPhoto, spoken: String, on: Boolean, on
         if (photo.isVideo) Icon(Icons.Filled.PlayArrow, contentDescription = null, Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(4.dp), tint = Color.White)
         Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, contentDescription = null,
             Modifier.align(Alignment.TopEnd).padding(4.dp).background(if (on) Color.White else Color.Black.copy(alpha = 0.3f), CircleShape),
-            tint = if (on) MaterialTheme.colorScheme.primary else Color.White)
+            tint = if (on) Accent else Color.White)
     }
 }
 
