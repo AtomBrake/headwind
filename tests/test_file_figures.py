@@ -7,7 +7,7 @@ import json
 import pytest
 
 import database
-from services import checks, file_figures, garmin, garmin_changes, parser, reimport
+from services import startup_repairs, checks, file_figures, garmin, garmin_changes, parser, reimport
 from services import streams as stream_store
 from tests.test_checks_auto import _ins, db  # noqa: F401  (a fixture)
 
@@ -167,7 +167,7 @@ def test_a_climb_of_0_with_false_heights_is_put_right_at_the_same_start(db):  # 
     db.execute("UPDATE Activity SET elapsedTime=600, startLat=50.6, averageSpeed=5, totalElevationGain=0 WHERE id='imp_hills'")
     db.execute('UPDATE Settings SET fileFiguresDone=0, trackClimbDone=0')
     db.commit()
-    database._every_start(db)
+    startup_repairs.run(db)
     clean = stream_store.load(db, 'imp_hills')
     assert max(clean['altitude']['data']) <= 130
     climb = db.execute("SELECT totalElevationGain FROM Activity WHERE id='imp_hills'").fetchone()[0]

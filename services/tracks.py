@@ -13,6 +13,8 @@ import json
 from heapq import heapify, heappop, heappush
 from math import cos, isfinite, radians
 
+from services import batches
+
 SIMPLIFY_M = 10     # metres the live heatmap's line may stray from the recorded track
 SIMPLIFY_HD_M = 5   # the same for the HD export's
 VERSION = 3         # how the summaries are made: rows made another way (1: every nth point, 50 and 250 a track; 2: no sensorsOut) are made again
@@ -355,13 +357,14 @@ def fill(db, on_batch=None, where='1'):
     from services.streams import sql as streams_sql
     todo = [r[0] for r in db.execute('SELECT a.id FROM Activity a LEFT JOIN ActivityTrack t ON t.activityId = a.id '
                                    f'WHERE t.activityId IS NULL AND {where}')]
-    for i in range(0, len(todo), _BATCH):
-        ids = todo[i:i + _BATCH]
+    done = 0
+    for ids in batches.of(todo, _BATCH):
         rows = [_row(aid, streams) for aid, streams in
                 db.execute(f"SELECT id, {streams_sql()} FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
         db.executemany(_INSERT, rows)
+        done += len(ids)
         if on_batch:
-            on_batch(i + len(ids), len(todo))
+            on_batch(done, len(todo))
         db.commit()
     return len(todo)
 

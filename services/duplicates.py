@@ -11,7 +11,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from services import tz
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -897,7 +897,7 @@ def recover_names(db):
                           WHERE d.status='parked' AND a.riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)
                           ORDER BY d.parkedAt""").fetchall()
     renamed = set()
-    for r in rows:
+    for r in batches.each(db, rows):
         row_json = db.execute('SELECT rowJson FROM ActivityDuplicate WHERE id=?', [r['id']]).fetchone()
         try:
             other = json.loads(row_json['rowJson']).get('name')
@@ -933,7 +933,7 @@ def repair_live_parked(db):
     ids = [r[0] for r in db.execute(f"""SELECT d.id FROM ActivityDuplicate d JOIN Activity a ON a.id = d.id
                                          WHERE d.status='parked' AND a.riderId NOT IN ({friends}) ORDER BY d.parkedAt""").fetchall()]
     decided, apart, orphans = [], [], 0
-    for dup_id in ids:
+    for dup_id in batches.each(db, ids):
         d = db.execute("SELECT primaryId, reason FROM ActivityDuplicate WHERE id=? AND status='parked'", [dup_id]).fetchone()
         live = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [dup_id]).fetchone()
         if not d or not live:                           # set aside again by an earlier pair: decided already
@@ -983,7 +983,7 @@ def repair_stranded_parked(db):
                                         AND id NOT IN (SELECT id FROM Activity) AND primaryId NOT IN (SELECT id FROM Activity)
                                         AND COALESCE(riderId, -1) NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL) ORDER BY parkedAt""")]
     moved, unmatched = [], []
-    for dup_id in ids:                                  # one at a time: rowJson is a whole activity with its streams
+    for dup_id in batches.each(db, ids):                # one at a time: rowJson is a whole activity with its streams
         d = db.execute('SELECT primaryId, rowJson, streams FROM ActivityDuplicate WHERE id=?', [dup_id]).fetchone()
         try:
             row = _streams.together(d['rowJson'], d['streams'])
@@ -1018,17 +1018,17 @@ def recheck_matching(db):
         return {'ran': False, 'back': [], 'merged': [], 'empty': 0}
     own = 'riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL)'
     back = []
-    for (pid,) in db.execute(f"""SELECT DISTINCT primaryId FROM ActivityDuplicate WHERE status='parked'
-                                  AND primaryId IN (SELECT id FROM Activity WHERE {own})""").fetchall():
+    for (pid,) in batches.each(db, db.execute(f"""SELECT DISTINCT primaryId FROM ActivityDuplicate WHERE status='parked'
+                                                  AND primaryId IN (SELECT id FROM Activity WHERE {own})""").fetchall()):
         back += recheck_parked(db, pid)
     merged = []
-    for (act_id,) in db.execute(f'SELECT id FROM Activity WHERE {own} ORDER BY startDateLocal').fetchall():
+    for (act_id,) in batches.each(db, db.execute(f'SELECT id FROM Activity WHERE {own} ORDER BY startDateLocal').fetchall()):
         if db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():      # may have been set aside already as another's twin
             res = resolve(db, act_id)
             if res:
                 merged.append((res['kept'], res['parked']))
     empty = 0
-    for (act_id,) in db.execute(f'SELECT id FROM Activity WHERE COALESCE(distance, 0) <= 0 AND {own}').fetchall():
+    for (act_id,) in batches.each(db, db.execute(f'SELECT id FROM Activity WHERE COALESCE(distance, 0) <= 0 AND {own}').fetchall()):
         empty += sanity.EMPTY in (sanity.flag(db, act_id) or '')
     db.execute('UPDATE Settings SET dupMatchFixDone=1 WHERE id=1')
     db.commit()
@@ -1059,8 +1059,8 @@ def recheck_tracks(db):
             if _same_points(a, b, sa, sb) or _recorded_twice(a, b, sa, sb):
                 ids.append(b['id'])
     merged = []
-    for act_id in dict.fromkeys(ids):
-        res = resolve(db, act_id)                       # None for one already set aside as another's twin
+    for act_id in batches.each(db, dict.fromkeys(ids)):
+        res = resolve(db, act_id)                       # None for one already set aside as another's twin, or deleted since
         if res:
             merged.append((res['kept'], res['parked']))
     db.execute('UPDATE Settings SET dupTracksDone=1 WHERE id=1')
@@ -1086,7 +1086,7 @@ def repair_app_routes(db):
                             AND lower(COALESCE(d.sportType, '')) LIKE '%virtual%' AND a.riderId NOT IN ({friends})
                             ORDER BY d.parkedAt""", [CHOSEN]).fetchall()
     swapped = []
-    for p in pairs:                                     # one at a time: rowJson is a whole activity with its streams
+    for p in batches.each(db, pairs):                   # one at a time: rowJson is a whole activity with its streams
         d = db.execute("SELECT primaryId, rowJson, streams FROM ActivityDuplicate WHERE id=? AND status='parked'", [p['id']]).fetchone()
         kept = db.execute(f'SELECT *, {_streams.sql()} FROM Activity WHERE id=?', [d['primaryId']]).fetchone() if d else None
         if not kept or _gps_points(kept) > 0:           # moved behind another by an earlier swap, or the one kept has the route
@@ -1118,7 +1118,7 @@ def recheck_workouts(db):
     ids = [r[0] for r in db.execute(f"""SELECT id FROM Activity WHERE NOT {RIDE_SQL}
                                          AND riderId NOT IN (SELECT riderId FROM Friend WHERE riderId IS NOT NULL) ORDER BY startDateLocal""").fetchall()]
     found = 0
-    for act_id in ids:
+    for act_id in batches.each(db, ids):
         if db.execute('SELECT 1 FROM Activity WHERE id=?', [act_id]).fetchone():      # may have been set aside already as another's twin
             if resolve(db, act_id):
                 found += 1

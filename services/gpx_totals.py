@@ -11,7 +11,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 _BATCH = 50
@@ -144,8 +144,7 @@ def repair(db):
     # From a file (imp_), the apps on foot (wk_) or a Strava export (a number: only its speeds, as its distance is Strava's)
     ids = [r[0] for r in db.execute(rf"""SELECT id FROM Activity WHERE (id LIKE 'imp\_%' ESCAPE '\' OR id LIKE 'wk\_%' ESCAPE '\' OR id NOT GLOB '*[^0-9]*')
                                          AND COALESCE(riderId, 0) NOT IN ({FRIEND_RIDERS_SQL}) AND {_streams.has_sql()}""")]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             act_id, text = r['id'], r['streams'] or '{}'
             try:

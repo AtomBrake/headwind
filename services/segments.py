@@ -3,7 +3,7 @@ import logging
 from functools import lru_cache
 from math import atan2, ceil, cos, isfinite, radians, sin, sqrt
 
-from services import tracks
+from services import batches, tracks
 from services.parser import MOVING_MPS
 from services.sports import SEGMENT_FAMILIES, class_of, ebike_sql, family_of, segment_family
 from services import streams as _streams
@@ -841,6 +841,11 @@ def match_activity(db, activity, segments, track=None, pool=None):
     return found
 
 
+def _to_match(db, act_id):
+    """An activity's row, as match_activity wants it."""
+    return db.execute(f'SELECT id, startDateLocal, {_streams.sql()}, sportType FROM Activity WHERE id=?', [act_id]).fetchone()
+
+
 def write_matches(db, activity, found):
     """Store what match_activity found for one activity: each segment's laps replace the ones it had. Does not commit. Returns how many
     segments."""
@@ -859,13 +864,17 @@ def write_matches(db, activity, found):
 def fill_paused(db):
     """SegmentEffort.pausedSecs for the efforts that have none (stored before it was kept), from their activities' tracks. It matches nothing
     again: an exact effort runs from startSecs for elapsedSecs, and an approximate one, whose time is scaled up, to where _close_effort ends it.
-    One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Does not commit."""
+    One that can't be found on its track stays NULL, and shows no paused time. Reads one activity's streams at a time. Once
+    (Settings.segmentPausedDone). Commits."""
+    s = db.execute('SELECT segmentPausedDone FROM Settings WHERE id=1').fetchone()
+    if not s or s[0]:
+        return
     rows = {}
     for e in db.execute('''SELECT e.id, e.activityId, e.elapsedSecs, e.startSecs, e.approx, s.sport, s.distanceM, s.elevationGainM, s.polyline
                            FROM SegmentEffort e JOIN Segment s ON s.id = e.segmentId
                            WHERE e.pausedSecs IS NULL AND e.startSecs IS NOT NULL''').fetchall():
         rows.setdefault(e['activityId'], []).append(e)
-    for aid, efforts in rows.items():
+    for aid, efforts in batches.each(db, rows.items()):
         r = db.execute(f'SELECT {_streams.sql()} FROM Activity WHERE id=?', [aid]).fetchone()
         points, times = _track(_parsed(r[0])) if r and r[0] else (None, None)
         if not points:
@@ -879,6 +888,8 @@ def fill_paused(db):
                 i1 = close[3] if close else None
             if i0 is not None and i1 is not None:
                 db.execute('UPDATE SegmentEffort SET pausedSecs=? WHERE id=?', [paused_secs(points, times, i0, i1, seg_sport(e)), e['id']])
+    db.execute('UPDATE Settings SET segmentPausedDone=1 WHERE id=1')
+    db.commit()
 
 
 def scan_all_activities(db, segment_ids=None, on_batch=None):
@@ -933,15 +944,16 @@ def scan_all_activities(db, segment_ids=None, on_batch=None):
     # longer near enough, of another sport since the segment's changed, or matched by looser rules once) go at the end: the leaderboards stay
     # whole while it runs, which a page can now see, as the scan is in the background. Efforts an import adds meanwhile aren't in `had`: kept.
     found_again = set()
-    for i in range(0, len(ids_all), _BATCH):
-        ids = ids_all[i:i + _BATCH]
+    done = 0
+    for ids in batches.of(ids_all, _BATCH):
         acts = db.execute(f"SELECT id, startDateLocal, {_streams.sql()}, sportType FROM Activity WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()
         found = [(act, match_activity(db, act, segments, track=todo[act['id']], pool=sibs)) for act in acts]
         for act, f in found:
             write_matches(db, act, f)
             found_again.update((seg['id'], act['id']) for seg, _laps, _times in f)
+        done += len(ids)
         if on_batch:
-            on_batch(i + len(ids), len(ids_all))
+            on_batch(done, len(ids_all))
         db.commit()
 
     gone = had - found_again
@@ -1013,7 +1025,7 @@ def regroup(db):
     seg_fam = {r[0]: r[1] for r in db.execute('SELECT id, sport FROM Segment')}
     fams = {}
     removed = 0
-    for e in db.execute('SELECT id, segmentId, activityId FROM SegmentEffort').fetchall():
+    for e in batches.each(db, db.execute('SELECT id, segmentId, activityId FROM SegmentEffort').fetchall()):
         if e['activityId'] not in fams:
             fams[e['activityId']] = family_of(db, e['activityId'])
         if fams[e['activityId']] != seg_fam.get(e['segmentId']):
@@ -1024,12 +1036,12 @@ def regroup(db):
     if foot:
         before = db.execute("SELECT COUNT(*) FROM SegmentEffort e JOIN Segment s ON s.id=e.segmentId WHERE s.sport='foot'").fetchone()[0]
         sibs = {g['id']: siblings_of(g, foot) for g in foot}
-        for act in db.execute(f"SELECT id, startDateLocal, {_streams.sql()}, sportType FROM Activity WHERE {_streams.has_sql()}"):
-            if segment_family(act['sportType']) == 'foot':
-                scan_activity_against_segments(db, act, foot, pool=sibs)
-                scanned += 1
+        on_foot = [r[0] for r in db.execute(f"SELECT id, sportType FROM Activity WHERE {_streams.has_sql()}") if segment_family(r[1]) == 'foot']
+        for aid in batches.each(db, on_foot):
+            scan_activity_against_segments(db, _to_match(db, aid), foot, pool=sibs)
+            scanned += 1
         found = db.execute("SELECT COUNT(*) FROM SegmentEffort e JOIN Segment s ON s.id=e.segmentId WHERE s.sport='foot'").fetchone()[0] - before
-    for sid in seg_fam:
+    for sid in batches.each(db, seg_fam):
         _refresh_prs(db, sid)
     after = {(r[0], r[1]) for r in db.execute('SELECT segmentId, activityId FROM SegmentEffort WHERE isPR=1')}
     moved = len(after - prs)                             # PRs now held by another effort (a rider can hold a pedal and an e-bike PR on one segment)
@@ -1043,7 +1055,8 @@ def regroup(db):
 def merge_bikes(db):
     """Run once (Settings.segmentBikesMergedDone): 0.7.3's e-bike segments become ride segments. Pedal rides are matched against the segments that
     were e-bike ones, e-bike rides against those that were always ride ones, and every ride segment's PRs are picked again, one pedal and one e-bike
-    PR per rider (_refresh_prs). Commits. Returns {'ran', 'merged', 'found', 'scanned', 'prs_moved'}."""
+    PR per rider (_refresh_prs). Stopped partway, which segments were e-bike ones is gone: repair_matching, due then too, matches them all.
+    Commits. Returns {'ran', 'merged', 'found', 'scanned', 'prs_moved'}."""
     s = db.execute('SELECT segmentBikesMergedDone FROM Settings WHERE id=1').fetchone()
     if not s or s['segmentBikesMergedDone']:
         return {'ran': False}
@@ -1055,16 +1068,16 @@ def merge_bikes(db):
     if rides:
         before = db.execute('SELECT COUNT(*) FROM SegmentEffort').fetchone()[0]
         sibs = {g['id']: siblings_of(g, rides) for g in rides}
-        for act in db.execute(f"SELECT id, startDateLocal, {_streams.sql()}, sportType FROM Activity WHERE {_streams.has_sql()}").fetchall():
-            cls = class_of(db, act['id'])
+        for (aid,) in batches.each(db, db.execute(f'SELECT id FROM Activity WHERE {_streams.has_sql()}').fetchall()):
+            cls = class_of(db, aid)
             if cls not in ('bike', 'ebike'):
                 continue
             new_to_it = [g for g in rides if (g['id'] in was_e) == (cls == 'bike')]
             if new_to_it:
-                scan_activity_against_segments(db, act, new_to_it, pool=sibs)
+                scan_activity_against_segments(db, _to_match(db, aid), new_to_it, pool=sibs)
                 scanned += 1
         found = db.execute('SELECT COUNT(*) FROM SegmentEffort').fetchone()[0] - before
-        for g in rides:
+        for g in batches.each(db, rides):
             _refresh_prs(db, g['id'])
     after = {r[0] for r in db.execute("SELECT e.id FROM SegmentEffort e JOIN Segment s ON s.id=e.segmentId WHERE e.isPR=1 AND COALESCE(s.sport, 'ride')='ride'")}
     moved = len(after - prs)                             # PRs now held by another effort, or held for the first time (an e-bike PR on an old ride segment)
@@ -1097,8 +1110,7 @@ def repair_matching(db):
     db.commit()
     realigned = misaligned = 0
     ids = [r[0] for r in db.execute(f"SELECT id FROM Activity WHERE {_streams.has_sql()}")]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for aid, raw in db.execute(f"SELECT id, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             st = _parsed(raw)
             ll, tm = (st.get('latlng') or {}).get('data') or [], (st.get('time') or {}).get('data') or []

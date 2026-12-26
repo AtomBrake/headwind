@@ -3,6 +3,7 @@
 {% macro notice_line(n, put_away=False) %}
 <div class="notice" data-key="{{ n.key }}">
   <span class="notice-text">{{ n.text }}{% if n.hint or caller %} <span class="hint">{{ n.hint }}{% if caller %}{{ caller() }}{% endif %}</span>{% endif %}</span>
+  {% if n.progress is not none %}<div class="progress-bar-wrap" role="progressbar" aria-label="Progress of the update" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ n.progress }}" data-update-progress="{{ url_for('tasks.update_progress') }}"><div class="progress-bar-fill" style="width:{{ n.progress }}%"></div></div>{% endif %}
   {% if n.action.url %}<a class="btn btn-secondary btn-sm" href="{{ n.action.url }}"{% if n.action.external %} target="_blank" rel="noopener"{% endif %}>{{ n.action.label }}</a>{% endif %}
   {% if put_away %}<span class="notice-away" title="Not on the other pages until there are more">Put away</span>
   {% else %}
