@@ -30,7 +30,15 @@ The page of an activity shows:
 
 A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
 
-Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, and laps from your device.
+Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, the climbs and descents of a ski tour, and laps from your device.
+
+**Climbs and descents** shows on a ski tour (the sport **Backcountry ski**), if the activity has altitude:
+
+- Each climb and each descent has its own row, in order, with its vertical metres, distance, time, average speed and heart rate. A climb also has its climb rate, and a descent its top speed.
+- The time does not include stops, such as a break at the top.
+- A climb or a descent has a minimum of 30 m. A smaller dip on the way up does not divide a climb.
+- Click the start of a climb or a descent to see it on the map.
+- If you used a lift, its climb shows as one of the climbs.
 
 **Same route** compares this activity with each other time that you did the same route. The start, the finish, the roads and the direction must be the same.
 
