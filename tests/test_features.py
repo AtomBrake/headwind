@@ -217,7 +217,7 @@ def test_the_health_heading_goes_with_health(client):
 @pytest.mark.parametrize('name, url', [('nutrition', '/nutrition/'), ('steps', '/nutrition/steps'), ('weight', '/nutrition/weight'),
                                        ('weight', '/nutrition/weight/backfill'), ('recovery', '/recovery'), ('goals', '/goals'),
                                        ('segments', '/segments'), ('routes', '/routes/'), ('heatmap', '/heatmap'), ('coach', '/ai'),
-                                       ('friends', '/friends'), ('gear', '/gear/'), ('gallery', '/gallery'), ('analytics', '/data'), ('zwift', '/zwift'), ('zwift', '/zwift/volcano-flat'), ('roughness', '/roughness'), ('planner', '/planner/')])
+                                       ('friends', '/friends'), ('gear', '/gear/'), ('gallery', '/gallery'), ('analytics', '/data'), ('zwift', '/zwift'), ('zwift', '/zwift/volcano-flat'), ('zwift', '/zwift/segments'), ('zwift', '/zwift/segments/zwift-kom'), ('roughness', '/roughness'), ('planner', '/planner/')])
 def test_its_pages_show_the_note_not_a_404(client, name, url):
     assert client.get(url).status_code == 200
     switch(client, name)

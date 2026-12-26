@@ -14,6 +14,11 @@
   - 15 of the 381 routes have no line in the data, so they have no map and no times.
   - You can turn the page off in **Settings → Features and sports**.
   - The routes are from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server looks for new routes in the Headwind repository on GitHub, so you do not have to update Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
+- **The segments of Zwift, with your best times on them.** The Zwift page now also has the 132 climbs, sprints and timed laps of Zwift, by world, for rides or runs. You do not have to import them. Click a segment to see its map and all your times on it.
+  - The page of a Zwift activity shows the segments that you did, and how far each time is behind your best.
+  - The page of a route shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
+  - These segments are apart from the segments on the **Segments** page. Friends do not see your times on them.
+  - Three segments have no line in the data, so they have no map and no times.
 - **The page of a Zwift ride or run shows its route,** for example "Volcano Flat in Watopia · 3 laps". The iPhone and Android apps also show it. Update the server first: `GET /api/v1/activities/<id>` now has `zwift_route` (API 35).
 - **Filter by Zwift world in the iPhone and Android apps,** as on the web. It is in the filters of the **Activities** list, if you have activities in a Zwift world. Update the server first: `GET /api/v1/activities` now has `world=` and `world_choices` (API 35).
 - **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.

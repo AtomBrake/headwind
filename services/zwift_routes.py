@@ -49,9 +49,14 @@ AT_ONCE = 5             # activities not looked at yet that a page looks at itse
 _BATCH = 20
 _M_PER_DEG = 111_320.0
 
-Route = namedtuple('Route', 'slug name world ride event km climb lead line')      # ride: False for a run-only one; lead: the lead-in, km
-Data = namedtuple('Data', 'routes package look')      # {slug: Route}, zwift-data's version as numbers, and what ZwiftLooked keeps
-Lap = namedtuple('Lap', 'route start_s secs')                                     # start_s: into the activity; both None with no times
+_ROUTE_FIELDS = ('slug', 'name', 'world', 'ride', 'event', 'km', 'climb', 'lead', 'line')
+Route = namedtuple('Route', (*_ROUTE_FIELDS, 'xp', 'strava', 'insider', 'segments'))   # ride: False for a run-only one; lead: the lead-in, km;
+                        # xp: 0 when not known; strava, insider: links or ''; segments: the slugs of the ones on it, in order
+Segment = namedtuple('Segment', 'slug name world kind km grade strava line')      # grade: the average, in %, or None
+KINDS = {'climb': 'Climb', 'sprint': 'Sprint', 'segment': 'Lap'}                  # Segment.kind, and what the pages call it
+SEGMENT = 'segment:'    # before a segment's slug where a lap keeps a route's: a circuit can be both
+Data = namedtuple('Data', 'routes segments package look')      # {slug: Route}, {slug: Segment}, zwift-data's version as numbers, and what ZwiftLooked keeps
+Lap = namedtuple('Lap', 'route start_s secs')                                     # route: its slug, or SEGMENT and a segment's; start_s: into the activity; both None with no times
 
 
 def forget_old(db):
@@ -65,7 +70,7 @@ def ensure_schema(db):
     """At every start after the Activity table's last rebuild (database._every_start), as the triggers are on it. Does not commit."""
     db.execute('''CREATE TABLE IF NOT EXISTS ZwiftLap (
         activityId TEXT NOT NULL,
-        route      TEXT NOT NULL,           -- its slug in routes.json
+        route      TEXT NOT NULL,           -- its slug in routes.json, or 'segment:' and a segment's
         startSecs  REAL,                    -- seconds into the activity; NULL, as elapsedSecs, for a track with no times
         elapsedSecs REAL
     )''')
@@ -95,16 +100,18 @@ def _is(v, kind):
     return isinstance(v, kind) and (kind is bool or not isinstance(v, bool)) and v == v and abs(v if kind != str else 0) < 1e6
 
 
-def read(raw):
-    """The Data of a routes.json (bytes). Raises ValueError for one that isn't whole, as it can come from the internet (services/zwift_update.py).
-    A route in a world that this version of Headwind has no map of is left out."""
+_NUM = (int, float)
+_ROUTE = dict(slug=str, name=str, world=str, line=str, ride=bool, event=bool, km=_NUM, climb=_NUM, lead=_NUM)
+_SEGMENT = dict(slug=str, name=str, world=str, line=str, kind=str, km=_NUM)
+_LINKS = {'strava': 'https://www.strava.com/', 'insider': 'https://zwiftinsider.com/'}      # the only places a link from the list can go
+
+
+def _rows(rows, kinds):
+    """The rows of a list, checked, without those in a world that this version of Headwind has no map of."""
     import polyline
-    said = json.loads(raw)                      # a JSONDecodeError and a UnicodeDecodeError are ValueErrors
-    kinds = dict(slug=str, name=str, world=str, line=str, ride=bool, event=bool, km=(int, float), climb=(int, float), lead=(int, float))
-    if not isinstance(said, dict) or not isinstance(said.get('routes'), list) or not re.fullmatch(r'\d+(\.\d+)+', str(said.get('version'))):
+    if not isinstance(rows, list):
         raise ValueError('it is not a list of routes')
-    out = []
-    for r in said['routes']:
+    for r in rows:
         if not isinstance(r, dict) or not all(k in r and _is(r[k], kind) for k, kind in kinds.items()):
             raise ValueError('a route is not complete')
         if not re.fullmatch(r'[a-z0-9-]{1,100}', r['slug']) or not 0 < len(r['name']) <= 100 or r['km'] <= 0:
@@ -113,16 +120,32 @@ def read(raw):
             points = polyline.decode(r['line'])
         except Exception as e:
             raise ValueError(f"the line of {r['slug']} is damaged") from e
-        if r['world'] in zwift.BY_SLUG:
-            at = zwift.world_of(*(f(p[i] for p in points) for i in (0, 1) for f in (min, max))) if len(points) > 1 else None
-            if points and (not at or at['slug'] != r['world']):
-                raise ValueError(f"the line of {r['slug']} is not in its world")
-            out.append(Route(**{k: r[k] for k in Route._fields}))
-    if len(out) < FEWEST:
-        raise ValueError(f'it has only {len(out)} routes')
-    package = tuple(int(n) for n in said['version'].split('.'))
+        if r['world'] not in zwift.BY_SLUG:
+            continue
+        at = zwift.world_of(*(f(p[i] for p in points) for i in (0, 1) for f in (min, max))) if len(points) > 1 else None
+        if points and (not at or at['slug'] != r['world']):
+            raise ValueError(f"the line of {r['slug']} is not in its world")
+        links = {k: r[k] if isinstance(r.get(k), str) and re.fullmatch(re.escape(at) + r'[\w/-]*', r[k]) else '' for k, at in _LINKS.items()}
+        yield {**r, **links}
+
+
+def read(raw):
+    """The Data of a routes.json (bytes). Raises ValueError for one that isn't whole, as it can come from the internet (services/zwift_update.py).
+    The segments, and what only some routes have, came later: a list without them is read too."""
+    said = json.loads(raw)                      # a JSONDecodeError and a UnicodeDecodeError are ValueErrors
+    if not isinstance(said, dict) or not re.fullmatch(r'\d+(\.\d+)+', str(said.get('version'))):
+        raise ValueError('it is not a list of routes')
+    segments = {r['slug']: Segment(r['slug'], r['name'], r['world'], r['kind'] if r['kind'] in KINDS else 'segment', r['km'],
+                                   r['grade'] if _is(r.get('grade'), _NUM) else None, r['strava'], r['line'])
+                for r in _rows(said.get('segments') or [], _SEGMENT)}
+    routes = {r['slug']: Route(*(r[k] for k in _ROUTE_FIELDS), r['xp'] if _is(r.get('xp'), int) else 0, r['strava'], r['insider'],
+                               tuple(s for s in r.get('segments') or () if isinstance(s, str) and s in segments))
+              for r in _rows(said.get('routes'), _ROUTE)}
+    if len(routes) < FEWEST:
+        raise ValueError(f'it has only {len(routes)} routes')
+    by_name = [dict(sorted(d.items(), key=lambda kv: kv[1].name.casefold())) for d in (routes, segments)]
     # without the first line, which only names the package: newer data with the same routes needs no new look at the activities
-    return Data({r.slug: r for r in sorted(out, key=lambda r: r.name.casefold())}, package, f"{VERSION}-{zlib.crc32(raw.partition(b'\n')[2]):08x}")
+    return Data(*by_name, tuple(int(n) for n in said['version'].split('.')), f"{VERSION}-{zlib.crc32(raw.partition(b'\n')[2]):08x}")
 
 
 def saved_path():
@@ -151,7 +174,7 @@ def data():
     except OSError:
         return ours
     got = _load(path, (at.st_mtime_ns, at.st_size))
-    return got if got and got.package > ours.package else ours
+    return got if got and got.segments and got.package > ours.package else ours       # (a list from before the segments is not newer)
 
 
 def routes():
@@ -159,8 +182,13 @@ def routes():
     return data().routes
 
 
+def segments():
+    """{slug: Segment}, by name."""
+    return data().segments
+
+
 def line(route):
-    """The route's [[lat, lng], ...], from its start line to its finish; [] for the few that the package has no line of."""
+    """A Route's or Segment's [[lat, lng], ...], from its start line to its finish; [] for the few that the package has no line of."""
     import polyline
     return polyline.decode(route.line)
 
@@ -184,13 +212,14 @@ def _spaced(xy, step):
 
 
 def _lines(world):
-    """[(route, its points every ROUTE_STEP_M)] of a world's routes that have a line."""
+    """[(its key in ZwiftLap, its points every ROUTE_STEP_M)] of a world's routes and segments that have a line."""
     return _spaced_lines(world, data().look)
 
 
 @lru_cache(maxsize=2 * len(zwift.WORLDS))
 def _spaced_lines(world, look):
-    return [(r, _spaced(_flat(line(r), world), ROUTE_STEP_M)[0]) for r in routes().values() if r.world == world and r.line]
+    keyed = [*((slug, r) for slug, r in routes().items()), *((SEGMENT + slug, s) for slug, s in segments().items())]
+    return [(key, _spaced(_flat(line(r), world), ROUTE_STEP_M)[0]) for key, r in keyed if r.world == world and r.line]
 
 
 # ---------- finding the laps (pure) ----------
@@ -265,19 +294,22 @@ def find(coords, times=None):
     def when(step, point, last=False):
         return _crossed(xy, times, max(index[step] - 1, 0), index[min(step + LINE, len(index) - 1)], point, last) if times is not None else None
 
-    for route, points in _lines(world):
+    for key, points in _lines(world):
         own = _cells(points)
         if len(own & near) < 0.9 * len(own):    # a quick no for most of them
             continue
-        line_xy, after = points.tolist(), 0
+        line_xy, after, last = points.tolist(), 0, None
         for i in np.flatnonzero(np.hypot(*(ride - points[0]).T) < TOL_M).tolist():
             end = _follow(track, line_xy, i) if i >= after else None
             if end is None:
                 continue
             after = max(end - AHEAD, i + 1)     # a lap's end is the next one's start
             t0, t1 = when(i, points[0], last=True), when(end, points[-1])
-            timed = t0 is not None and t1 is not None and t1 > t0
-            laps.append(Lap(route.slug, t0 if timed else None, t1 - t0 if timed else None))
+            timed = t0 is not None and t1 is not None
+            if timed and (t1 <= t0 or last and t0 - last.start_s < last.secs / 2):      # the same one again: a sprint can be as short as the
+                continue                                                                # steps from which its start is in reach
+            laps.append(Lap(key, t0 if timed else None, t1 - t0 if timed else None))
+            last = laps[-1] if timed else last
     return world, float(at[-1]), laps
 
 
@@ -416,7 +448,7 @@ def for_sport(sport):
 
 
 def bests(db, rider_id, sport):
-    """{slug: {best, times, last, activity}} of a rider's laps in a sport ('ride' or 'run'): the fastest, in seconds, and the activity that has it,
+    """{key: {best, times, last, activity}} of a rider's laps in a sport ('ride' or 'run'): the fastest, in seconds, and the activity that has it,
     how many there are, and the day of the newest."""
     out = {}
     for slug, secs, day, act_id in db.execute(f'''SELECT z.route, z.elapsedSecs, a.startDateLocal, a.id FROM ZwiftLap z JOIN Activity a
@@ -429,9 +461,25 @@ def bests(db, rider_id, sport):
 
 
 def times(db, rider_id, slug, sport):
-    """Every lap of a route by a rider in a sport, the fastest first: [{secs, start_s, activity, name, sport, day, behind}]."""
+    """Every lap of a route (or a segment, by SEGMENT and its slug) by a rider in a sport, the fastest first: [{secs, start_s, activity, name, sport, day, behind}]."""
     rows = db.execute(f'''SELECT z.elapsedSecs, z.startSecs, a.id, a.name, a.sportType, a.startDateLocal FROM ZwiftLap z JOIN Activity a
         ON a.id = z.activityId WHERE z.route = ? AND a.riderId = ? AND z.elapsedSecs IS NOT NULL AND {_sport_sql(sport)}
         ORDER BY z.elapsedSecs, a.startDateLocal''', [slug, rider_id]).fetchall()
     return [{'secs': r[0], 'start_s': r[1], 'activity': r[2], 'name': r[3] or r[4], 'sport': r[4], 'day': r[5], 'behind': r[0] - rows[0][0]}
             for r in rows]
+
+
+def on_activity(db, act_id, rider_id, sport):
+    """The segments done in an activity, in order: [{segment, secs, start_s, best, behind}], best: whether it is the rider's fastest in the sport,
+    and behind that one in seconds."""
+    kind = 'ride' if sports.is_ride(sport) else 'run'
+    rows = db.execute("SELECT route, startSecs, elapsedSecs FROM ZwiftLap WHERE activityId = ? AND route LIKE 'segment:%' AND elapsedSecs IS NOT NULL "
+                      'ORDER BY startSecs, elapsedSecs', [act_id]).fetchall()
+    known, fastest = segments(), bests(db, rider_id, kind) if rows else {}
+    out = []
+    for key, start, secs in rows:
+        s = known.get(key[len(SEGMENT):])
+        if s and key in fastest:
+            behind = secs - fastest[key]['best']
+            out.append({'segment': s, 'secs': secs, 'start_s': start, 'best': behind < 0.5, 'behind': behind})
+    return out
