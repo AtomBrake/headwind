@@ -19,7 +19,7 @@
 
 {% block content %}
 {% set rq = rider_query %}
-{% set data_url = '#ride-history' if friends_list else '/data' ~ ('?' ~ rq if rq else '') %}{# the Data page is one rider's #}
+{% set data_url = '#ride-history' if friends_list or not feature('analytics') else '/data' ~ ('?' ~ rq if rq else '') %}{# the Analytics page is one rider's, and has a switch #}
 {% macro list_url(f, t) %}/dashboard?{% if rq %}{{ rq }}&amp;{% endif %}from={{ f }}&amp;to={{ t }}#ride-history{% endmacro %}
 {% if notice_list %}{# every notice, those put away too (services/notices.current); a friend's dashboard has the bar instead #}
 <div class="card notices notices-{{ notice_list[0].level }}" id="notices">

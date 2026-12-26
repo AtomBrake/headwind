@@ -2,6 +2,7 @@
 "turned off in Settings" note and its API a JSON error, its background work stops, and its data is kept for when it's turned on again. Health is
 over Nutrition, Steps, Weight and Recovery without changing them. Full app, throwaway DB."""
 import json
+import re
 
 import pytest
 from flask import Flask
@@ -156,7 +157,10 @@ def test_gear_is_over_gear_maintenance(app, client):
 
 SIDEBAR = {'nutrition': 'href="/nutrition/"', 'steps': 'href="/nutrition/steps"', 'weight': 'href="/nutrition/weight"',
            'recovery': 'href="/recovery"', 'goals': 'href="/goals"', 'segments': 'href="/segments"', 'routes': 'href="/routes/"',
-           'gear': 'href="/gear/"', 'heatmap': 'href="/heatmap"', 'coach': 'href="/ai"'}
+           'gear': 'href="/gear/"', 'heatmap': 'href="/heatmap"', 'coach': 'href="/ai"', 'gallery': 'href="/gallery"', 'analytics': 'href="/data"',
+           'training': 'href="/training"', 'challenges': 'href="/challenges"'}
+# What stays with every switch off: a new page in the sidebar gets a switch in features.FEATURES, or a place here
+CORE = {'/dashboard', '/activities', '/athletes', '/settings/', '/logout'}
 
 
 def test_a_switched_off_feature_leaves_the_sidebar(client):
@@ -174,6 +178,35 @@ def test_a_switched_off_feature_leaves_the_sidebar(client):
     assert '>Health</div>' in page and SIDEBAR['weight'] in page and SIDEBAR['nutrition'] not in page
 
 
+@pytest.mark.guard
+def test_every_page_in_the_sidebar_has_a_switch_or_is_core(client):
+    switch(client, *features.NAMES)
+    page = client.get('/dashboard').get_data(as_text=True)
+    side = page[page.index('<nav class="sidebar"'):page.index('</nav>')]
+    links = {re.sub(r'^/athletes/.*', '/athletes', u) for u in re.findall(r'href="([^"]+)"', side)}      # Profile goes to Sam, who is left over
+    assert links == CORE
+
+
+def test_with_analytics_off_the_dashboards_tiles_stay_on_the_dashboard(client):
+    assert 'href="/data#' in client.get('/dashboard').get_data(as_text=True)
+    switch(client, 'analytics')
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert 'href="/data' not in page and 'Total Time' in page
+    assert client.post('/data/scan-efforts').get_json()['feature_off'] == 'analytics'
+
+
+def test_saved_routes_dont_need_the_planner(client):
+    urls = (('get', '/planner/routes', 200), ('get', '/planner/routes/9', 404), ('get', '/planner/routes/9/export.gpx', 404),
+            ('delete', '/planner/routes/9', 404), ('post', '/planner/routes/import', 200), ('post', '/planner/routes/from-activity/nope', 404))
+    switch(client, 'planner')
+    assert client.get('/planner/').status_code == 403
+    for method, url, status in urls:
+        assert getattr(client, method)(url).status_code == status, url
+    switch(client, 'planner', 'routes')
+    for method, url, _ in urls:
+        assert getattr(client, method)(url).status_code == 403, url
+
+
 def test_the_health_heading_goes_with_health(client):
     switch(client, 'health')
     page = client.get('/dashboard').get_data(as_text=True)
@@ -183,7 +216,7 @@ def test_the_health_heading_goes_with_health(client):
 @pytest.mark.parametrize('name, url', [('nutrition', '/nutrition/'), ('steps', '/nutrition/steps'), ('weight', '/nutrition/weight'),
                                        ('weight', '/nutrition/weight/backfill'), ('recovery', '/recovery'), ('goals', '/goals'),
                                        ('segments', '/segments'), ('routes', '/routes/'), ('heatmap', '/heatmap'), ('coach', '/ai'),
-                                       ('friends', '/friends'), ('gear', '/gear/'), ('roughness', '/roughness'), ('planner', '/planner/')])
+                                       ('friends', '/friends'), ('gear', '/gear/'), ('gallery', '/gallery'), ('analytics', '/data'), ('roughness', '/roughness'), ('planner', '/planner/')])
 def test_its_pages_show_the_note_not_a_404(client, name, url):
     assert client.get(url).status_code == 200
     switch(client, name)
@@ -300,8 +333,8 @@ def test_ping_lists_what_is_off(client, phone):
 
 
 def test_the_apps_endpoints_refuse_and_the_mixed_ones_leave_it_out(client, phone):
-    switch(client, 'nutrition', 'recovery', 'segments', 'friends', 'live')
-    for method, url in (('get', '/api/v1/sync/nutrition'), ('get', '/nutrition/api/recent'), ('get', '/api/v1/friends'),
+    switch(client, 'nutrition', 'recovery', 'segments', 'friends', 'live', 'gallery')
+    for method, url in (('get', '/api/v1/gallery'), ('get', '/api/v1/sync/nutrition'), ('get', '/nutrition/api/recent'), ('get', '/api/v1/friends'),
                         ('get', '/api/v1/contacts'), ('post', '/api/v1/live/share')):
         r = getattr(client, method)(url, headers=phone, json={})
         assert r.status_code == 403 and r.get_json()['feature_off'], url

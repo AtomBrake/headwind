@@ -44,5 +44,6 @@ struct GalleryTests {
         func ping(_ json: String) throws -> PingInfo { try JSONDecoder.headwind.decode(PingInfo.self, from: Data(json.utf8)) }
         #expect(try ping(#"{"api": 31}"#).hasGallery)
         #expect(try !ping(#"{"api": 30}"#).hasGallery)
+        #expect(try !ping(#"{"api": 31, "features_off": ["gallery"]}"#).hasGallery)
     }
 }

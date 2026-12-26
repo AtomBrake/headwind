@@ -61,8 +61,8 @@ struct PingInfo: Codable, Equatable {
     /// GET /api/v1/training is there (api 29) and Training isn't switched off.
     var hasTraining: Bool { (api ?? 0) >= 29 && isOn(.training) }
 
-    /// GET /api/v1/gallery is there (api 31), for the gallery.
-    var hasGallery: Bool { (api ?? 0) >= 31 }
+    /// GET /api/v1/gallery is there (api 31) and Gallery isn't switched off.
+    var hasGallery: Bool { (api ?? 0) >= 31 && isOn(.gallery) }
 
     /// Whether a switch in the server's Settings → Features is on. The server lists a part of an upper switch that's off (Nutrition while
     /// Health is) as off itself, so one name is all there is to check.
@@ -96,7 +96,7 @@ enum ActivityFilter {
 /// The switches in the server's Settings → Features (services/features.py) that the app has screens for. A screen whose feature is off isn't
 /// shown, as on the web; its data stays on the server, so it comes back when the switch is turned on again.
 enum Feature: String, Sendable {
-    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live, routes, coach, training
+    case health, nutrition, steps, weight, recovery, gear, segments, goals, challenges, friends, live, routes, coach, training, gallery
 }
 
 /// GET /api/v1/today: the home screen in one request.

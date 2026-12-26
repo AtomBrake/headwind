@@ -24,6 +24,8 @@ What depends on what (each written where it's decided):
     has no nutrition in it today; anything that adds some checks 'nutrition' there too.
   - Gear off: bikes and kit leave the activity page as well; activities keep the bike they had. Gear maintenance off: no parts, service log,
     replace-at or alerts, and the dashboard's due list goes; bikes, kit and their distances stay.
+  - Gallery off: the page and the apps' gallery. The photos stay on the activities, and can still be added there.
+  - Analytics off: the page. The dashboard's tiles then go to its own list of activities, as on the friends' view.
   - Friends off: the Friends page, the dashboard's Friends button and its friends' view, the automatic sync, and the feed a friend's Headwind
     reads from here (they get a JSON error until it's back on).
   - Challenges off: the Challenges page and the dashboard's challenge rows. The friends feed still carries them both ways, so friends' races
@@ -51,6 +53,8 @@ FEATURES = (
     Feature('gear',        'Gear',             'Bikes, shoes and other kit, and their selection on an activity.', None),
     Feature('maintenance', 'Gear maintenance', 'The parts, wear and service log on a bike, the replace-at distance of kit, and the alerts when a part '
                                                'is due. Bikes and kit stay.', 'gear'),
+    Feature('gallery',     'Gallery',          'All your photos and videos on one page. They stay on the pages of your activities.', None),
+    Feature('analytics',   'Analytics',        'The page of charts, best times and records. The dashboard and its totals stay.', None),
     Feature('segments',    'Segments',         "Segments and their leaderboards, and the efforts of an activity.", None),
     Feature('routes',      'Routes',           'Saved routes.', None),
     Feature('heatmap',     'Heatmap',          'The map of every track.', None),
@@ -222,6 +226,8 @@ BLUEPRINTS = {
     'gear':          'gear',
     'segments':      'segments',
     'saved_routes':  'routes',
+    'gallery':       'gallery',
+    'data':          'analytics',
     'heatmap':       'heatmap',
     'goals':         'goals',
     'challenges':    'challenges',
@@ -250,7 +256,13 @@ ENDPOINTS = {
     'gear.part_add': 'maintenance', 'gear.part_edit': 'maintenance', 'gear.service_add': 'maintenance', 'gear.log_delete': 'maintenance',
     # Segments found on an activity
     'activities.scan_segments': 'segments',
+    # A saved route's own data, which the Routes page and the planner both use (the rest of the route_builder blueprint is the planner's)
+    'route_builder.from_activity': 'routes',
+    'route_builder.list_routes': ('routes', 'planner'), 'route_builder.get_route': ('routes', 'planner'),
+    'route_builder.import_gpx': ('routes', 'planner'), 'route_builder.delete_route': ('routes', 'planner'),
+    'route_builder.export_saved': ('routes', 'planner'),
     # The phone's API
+    'api_v1.gallery_list': 'gallery',
     'api_v1.live_share': 'live', 'api_v1.contacts_list': 'live', 'api_v1.contact_one': 'live',
     'api_v1.sync_nutrition': 'nutrition',
     # Apple Health's daily figures: steps, weigh-ins, sleep and heart rate, and the calories that are Nutrition's burn (services/health.py)
