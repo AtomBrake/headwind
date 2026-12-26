@@ -50,6 +50,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(ep, 'TOKENS', str(tokens))
     monkeypatch.setattr(ep, 'OLD_TOKENS', str(data / 'garmin_tokens'))
     monkeypatch.setattr(ep, 'AVATARS', str(data / 'avatars'))
+    monkeypatch.setattr(ep, 'MAPS', str(data / 'brouter' / 'segments4'))
     return data, tokens
 
 
@@ -69,6 +70,16 @@ def process(monkeypatch):
 
 def as_root(monkeypatch, root=True):
     monkeypatch.setattr(ep.os, 'geteuid', lambda: 0 if root else 1000)
+
+
+def test_the_planners_map_folder_is_made_before_the_handover(box, process, chowns, monkeypatch):
+    """Docker would make it root's for the brouter container, and Headwind could not write a map there."""
+    data, _ = box
+    as_root(monkeypatch)
+    seen = []
+    monkeypatch.setattr(ep, 'hand_over', lambda paths, uid, gid: seen.append((data / 'brouter' / 'segments4').is_dir()) or True)
+    ep.main(['true'])
+    assert seen == [True]
 
 
 def test_only_what_isnt_the_users_changes_hands(tmp_path, owners, chowns):

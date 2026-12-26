@@ -819,11 +819,53 @@ Only activities of the same type as the route count: any ride for a ride, and wa
 - The routes that you made on **Strava**. Headwind reads them from your Strava export: the one that it kept from your import, or a zip that you upload there. It reads only the routes from that zip.
 - Your **Garmin Connect courses**, with Garmin connected. You select them from a list. A course that you delete on Garmin stays here.
 - One of your **activities**: **Save as route** in its **⋯** menu.
+- The **route planner**, where you draw a route on the map.
+
+### Plan a route
+On the **Route planner** page, click the map to add waypoints. Headwind joins them along roads and paths. This needs a second container ([how to add it](INSTALL.md#route-planner)). Without it, the planner joins the waypoints with straight lines.
+
+- Select **On foot** or **By bike**, and **Road** or **Off road**.
+  - **Road** prefers quiet roads and hard surfaces. On foot, it also uses pavements and footways.
+  - **Off road** prefers paths, tracks and bridleways, and uses roads to connect them.
+- Select the sport. The time comes from your recent pace in that sport, as on the page of a route.
+- Drag a waypoint to move it. Click the line to add a waypoint between two others. Click a waypoint to remove it.
+- **Back to start** makes a loop.
+- For a part that is not on the map, or for open water, use **Straight line to the next waypoint**.
+- The page shows the distance, climb, time and elevation profile, and how much of the route is on paths and on hard surfaces.
+- **Save** keeps the route with your other routes. You can then follow it in the apps, send it to Garmin, share it or download it.
+
+### Where a planned route can go
+The planner uses the access that OpenStreetMap records, and the rules of the place:
+
+| Place | On foot | By bike |
+|---|---|---|
+| England and Wales | Public footpaths, bridleways and byways | Bridleways, byways and cycle routes. The planner does not use public footpaths. |
+| Scotland | Most paths and tracks, because the law gives a right of responsible access | The same as on foot, but not pavements |
+| Northern Ireland | Paths with recorded access | Only paths where the map records that you can cycle. There is no general right to cycle off road. |
+| Other countries | What the map records | What the map records. Headwind does not know the local law. |
+
+The line has a different colour in these places, and the page shows the length of each:
+
+- **Purple:** the map does not say if you can go there. The planner uses such a path only if the other way is much longer. Make sure that you can use it before you go.
+- **Blue:** the owner gives permission, but it is not a right. The owner can stop it.
+- **Yellow:** you must push the bike.
+- **Dots:** a straight line, which Headwind did not check.
+
+**Headwind cannot be sure that you can use a path.** OpenStreetMap is made by volunteers, and it is not the legal record:
+
+- In England and Wales, the legal record is the definitive map of the council.
+- OpenStreetMap does not have all rights of way, and some of its data is wrong or old.
+- The map files of BRouter do not contain the tag that names a public footpath or bridleway (`designation`). Headwind uses the other access tags and the type of the path. Thus some real rights of way show in purple.
+- The planner does not know about paths that are closed for a time, open access land, or rules for one time of the year.
+
+Obey the signs that you see on the ground.
 
 ### Change and export a route
-On the page of a route, you can rename it, or download it as a GPX file with its own heights. You can change its sport, or delete it, on its page or in the table. You cannot edit the line of a route yet.
+On the page of a route, you can rename it, or download it as a GPX file with its own heights. You can change its sport, or delete it, on its page or in the table.
 
-Headwind does not save a route again if it has the same points as a route that is already here, whatever its name is. Thus a second import of the same file, export or courses makes no copies.
+**Edit** on the page of a route from the planner opens it in the planner. **Save** then changes the route, and **Save as new** keeps the two. For a route from a file, an activity, Strava or Garmin, **Edit as a copy** makes a new route and does not change the original.
+
+Headwind does not save a route again if it has the same points as a route that is already here, whatever its name is. Thus a second import of the same file, export or courses makes no copies. The planner tells you the name of the route that you already have.
 
 ### Send a route to Garmin
 With Garmin connected, **Send to Garmin** on the page of a route makes a course on Garmin Connect, with the name, heights and sport of the route. After that, the page has a link to the course (**On Garmin**).
@@ -841,7 +883,7 @@ With Garmin connected, **Send to Garmin** on the page of a route makes a course 
 - On a phone, **Share GPX file** sends the file through the share sheet.
 - The iPhone and Android apps also have **Share** on an activity, and on each route in **Follow a route**. The links are the same.
 - Links need an https **Outside address**.
-- A route that was drawn as waypoints has no heights, thus its link shows none.
+- A route of straight lines has no heights, thus its link shows none.
 
 For more data, refer to [Privacy and security](PRIVACY-AND-SECURITY.md#shared-links).
 

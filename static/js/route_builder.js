@@ -6,193 +6,431 @@ var map = L.map('plannerMap', { zoomControl: false })
 L.control.zoom({ position: 'topright' }).addTo(map);
 
 HWMap.attach(map, { page: 'routes', base: 'scheme' });      // starts on the grey that matches the page
+if (PAGE.routing) map.attributionControl.addAttribution('Routes: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
+
+// In the part of the map that the panel and the profile leave free
+function fit(bounds) {
+  var wide = window.matchMedia('(min-width: 701px)').matches;
+  map.fitBounds(bounds, wide ? { paddingTopLeft: [340, 40], paddingBottomRight: [60, 190] } : { padding: [30, 30] });
+}
 
 // ── State ─────────────────────────────────────────────────────────
-var waypoints  = [];   // [{lat, lng}, ...]
-var markers    = [];   // L.Marker[]
-var polyline   = null;
+var waypoints  = [];      // [{lat, lng, straight?}, ...]: where the athlete clicked; straight: a straight line goes to it
+var markers    = [];      // L.Marker[], one for each
+var legs       = [];      // what the server found between each pair (services/route_planner.plan), or null while it looks
+var lines      = [];      // the layers of the legs
 var savedRoutes = [];
 var clickTimer  = null;
+var by = 'bike', surface = 'road', sport = null;
+var changed     = false;  // there is something here that isn't saved
+var editing     = null;   // the saved route from the planner that Save changes: {id, name}
 var shown       = null;   // a saved route that follows a line, while it's on the map: {id, name, track, ...}
 var trackLine   = null;
 var elevChart   = null;
 var elevDot     = null;
 var copyName    = '';     // the name the save form offers for an edited copy
+var needs       = [];     // the map squares BRouter lacks
+var asked       = 0;      // the newest question to the server: an older one's answer is thrown away
+var askTimer    = null;
+var mapTimer    = null;
 
-// ── Icons ─────────────────────────────────────────────────────────
+function $(id) { return document.getElementById(id); }
+function setText(id, text) { $(id).textContent = text; }
+function show(id, on) { if ($(id)) $(id).hidden = !on; }
+
+function postJSON(url, body) {
+  return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+function errorOf(r) {                                 // the answer's own words when it has some
+  return r.json().catch(function() { return {}; }).then(function(d) {
+    var e = new Error(d.error || 'Headwind did not reply correctly (' + r.status + ')');
+    e.needsMap = d.needsMap;
+    throw e;
+  });
+}
+
+// ── On foot or by bike, road or off road ──────────────────────────
+function remember() {
+  try { localStorage.setItem('planner', JSON.stringify({ by: by, surface: surface, sport: sport })); } catch (e) {}
+}
+
+function drawOptions() {
+  if (!PAGE.routing) return;
+  document.querySelectorAll('#drawPanel [data-by], #drawPanel [data-surface]').forEach(function(b) {
+    var on = b.dataset.by ? b.dataset.by === by : b.dataset.surface === surface;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  var list = PAGE.sports[by];
+  if (!list.some(function(s) { return s[0] === sport; })) sport = PAGE.usual[by][surface];
+  $('sport').innerHTML = list.map(function(s) {
+    return '<option value="' + s[0] + '"' + (s[0] === sport ? ' selected' : '') + '>' + escapeHtml(s[1]) + '</option>';
+  }).join('');
+}
+
+function setOptions(b, s, sp) {
+  by = b; surface = s; sport = sp || PAGE.usual[by][surface];
+  drawOptions();
+}
+
+function setBy(v)      { if (v !== by)      { setOptions(v, surface); remember(); touched(); replan(0); } }
+function setSurface(v) { if (v !== surface) { setOptions(by, v);      remember(); touched(); replan(0); } }
+function setSport(el)  { sport = el.value; remember(); touched(); replan(0); }
+
+function touched() { changed = waypoints.length > 0; }
+
+// ── Waypoints ─────────────────────────────────────────────────────
 function makeIcon(type) {
   var cls = 'wp-dot' + (type === 'start' ? ' start' : type === 'end' ? ' end' : '');
-  return L.divIcon({
-    className: 'wp-icon',
-    html: '<div class="' + cls + '"></div>',
-    iconSize:   [14, 14],
-    iconAnchor: [7, 7],
-  });
+  return L.divIcon({ className: 'wp-icon', html: '<div class="' + cls + '"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
 }
 
 function refreshIcons() {
-  markers.forEach(function(m, i) {
-    var type = i === 0 ? 'start' : (i === markers.length - 1 ? 'end' : '');
-    m.setIcon(makeIcon(type));
-  });
+  markers.forEach(function(m, i) { m.setIcon(makeIcon(i === 0 ? 'start' : (i === markers.length - 1 ? 'end' : ''))); });
 }
 
-// ── Click to add waypoint (dblclick guard) ────────────────────────
 map.on('click', function(e) {
   if (shown) return;                                  // a line, not waypoints: Edit as a copy first
-  clickTimer = setTimeout(function() { addWaypoint(e.latlng); }, 200);
+  clearTimeout(clickTimer);
+  clickTimer = setTimeout(function() { addWaypoint(e.latlng); }, 200);      // not on a double click, which zooms
 });
 map.on('dblclick', function() { clearTimeout(clickTimer); });
 
-function addWaypoint(latlng) {
-  var wp  = { lat: latlng.lat, lng: latlng.lng };
-  var idx = waypoints.length;
-  waypoints.push(wp);
-
-  var m = L.marker(latlng, { draggable: true, icon: makeIcon('') }).addTo(map);
-  m._wpIdx = idx;
+function newMarker(wp) {
+  var m = L.marker([wp.lat, wp.lng], { draggable: true, icon: makeIcon('') }).addTo(map);
+  m.on('dragstart', function() { map.closePopup(); });
   m.on('drag', function(e) {
-    waypoints[m._wpIdx] = { lat: e.latlng.lat, lng: e.latlng.lng };
-    refreshPolyline();
-    refreshStats();
+    var i = markers.indexOf(m);
+    waypoints[i] = Object.assign({}, waypoints[i], { lat: e.latlng.lat, lng: e.latlng.lng });
+    forget(i);
+    drawLegs();
   });
-  markers.push(m);
-
-  refreshIcons();
-  refreshPolyline();
-  refreshStats();
+  m.on('dragend', function() { touched(); replan(0); });
+  m.on('click', function() { waypointMenu(m); });
+  return m;
 }
 
-// ── Undo / Clear ──────────────────────────────────────────────────
-function undo() {
-  if (!waypoints.length) return;
-  waypoints.pop();
-  map.removeLayer(markers.pop());
-  refreshIcons();
-  refreshPolyline();
-  refreshStats();
+// The legs either side of a waypoint are out of date
+function forget(i) {
+  if (i > 0) legs[i - 1] = null;
+  if (i < waypoints.length - 1) legs[i] = null;
 }
+
+function addWaypoint(latlng) {
+  var wp = { lat: latlng.lat, lng: latlng.lng };
+  var box = $('straight');
+  if (box && box.checked && waypoints.length) wp.straight = true;
+  if (waypoints.length) legs.push(null);
+  waypoints.push(wp);
+  markers.push(newMarker(wp));
+  touched();
+  refresh();
+}
+
+function insertWaypoint(leg, latlng) {                // a click on the line of a leg
+  var wp = { lat: latlng.lat, lng: latlng.lng };
+  if (waypoints[leg + 1].straight) wp.straight = true;
+  waypoints.splice(leg + 1, 0, wp);
+  markers.splice(leg + 1, 0, newMarker(wp));
+  legs.splice(leg, 1, null, null);
+  touched();
+  refresh();
+}
+
+function removeWaypoint(i) {
+  map.closePopup();
+  waypoints.splice(i, 1);
+  map.removeLayer(markers.splice(i, 1)[0]);
+  if (legs.length) legs.splice(Math.max(0, i - 1), i > 0 && i < waypoints.length ? 2 : 1);
+  if (i > 0 && i < waypoints.length) legs.splice(i - 1, 0, null);
+  if (waypoints[0]) delete waypoints[0].straight;
+  touched();
+  refresh();
+}
+
+function waypointMenu(m) {
+  var i = markers.indexOf(m), box = document.createElement('div');
+  box.className = 'wp-menu';
+  function add(text, cls, fn) {                       // not data-click: a popup keeps its clicks from the document
+    var b = document.createElement('button');
+    b.className = 'btn btn-sm ' + cls;
+    b.textContent = text;
+    b.addEventListener('click', fn);
+    box.appendChild(b);
+  }
+  if (PAGE.routing && i > 0) {
+    add(waypoints[i].straight ? 'Follow roads and paths to here' : 'Straight line to here', 'btn-secondary', function() {
+      map.closePopup();
+      if (waypoints[i].straight) delete waypoints[i].straight; else waypoints[i].straight = true;
+      legs[i - 1] = null;
+      touched();
+      refresh();
+    });
+  }
+  add('Remove', 'btn-danger-quiet', function() { removeWaypoint(markers.indexOf(m)); });
+  L.popup({ closeButton: false, offset: [0, -4] }).setLatLng(m.getLatLng()).setContent(box).openOn(map);
+}
+
+function undo() { if (waypoints.length) removeWaypoint(waypoints.length - 1); }
+
+function backToStart() { if (waypoints.length > 1) addWaypoint(waypoints[0]); }
 
 function clearAll() {
-  if (waypoints.length && !confirm('Clear all waypoints?')) return;
+  if (waypoints.length && changed && !confirm('Clear this route? You cannot undo this.')) return;
+  clearWaypoints();
+  stopEditing();
+  refresh();
+}
+
+function clearWaypoints() {
+  map.closePopup();
   waypoints = [];
+  legs = [];
   markers.forEach(function(m) { map.removeLayer(m); });
   markers = [];
-  refreshPolyline();
-  refreshStats();
+  changed = false;
+  drawLegs();
 }
 
-// ── Polyline ──────────────────────────────────────────────────────
-function refreshPolyline() {
-  if (polyline) { map.removeLayer(polyline); polyline = null; }
-  if (waypoints.length >= 2) {
-    polyline = L.polyline(
-      waypoints.map(function(w) { return [w.lat, w.lng]; }),
-      { color: cssVar('--accent'), weight: 3, opacity: 0.9 }
-    ).addTo(map);
+function placeWaypoints(wps) {
+  clearWaypoints();
+  waypoints = wps.map(function(w) { return Object.assign({}, w); });
+  legs = waypoints.slice(1).map(function() { return null; });
+  markers = waypoints.map(newMarker);
+  refresh();
+  if (wps.length) fit(L.latLngBounds(wps.map(function(w) { return [w.lat, w.lng]; })));
+}
+
+function refresh() {
+  refreshIcons();
+  drawLegs();
+  replan();
+}
+
+// ── The route through them ────────────────────────────────────────
+var COLOURS = { unclear: '--c-purple', permissive: '--info', push: '--c-yellow' };      // the page's .way, too
+
+function drawLegs() {
+  lines.forEach(function(l) { map.removeLayer(l); });
+  lines = [];
+  function line(pts, options, i) {
+    var l = L.polyline(pts, Object.assign({ weight: 5, opacity: 0.9, bubblingMouseEvents: false }, options)).addTo(map);
+    l.on('click', function(e) { insertWaypoint(i, e.latlng); });
+    lines.push(l);
+  }
+  for (var i = 0; i < waypoints.length - 1; i++) {
+    var leg = legs[i];
+    if (!leg) {
+      line([waypoints[i], waypoints[i + 1]], { color: cssVar('--accent'), weight: 3, opacity: 0.5, dashArray: '4 8' }, i);
+      continue;
+    }
+    var pts = leg.points.map(function(p) { return [p[0], p[1]]; });
+    line(pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null }, i);
+    leg.spans.forEach(function(s) { line(pts.slice(s[0], s[1] + 1), { color: cssVar(COLOURS[s[2]]) }, i); });
   }
 }
 
-// ── Distance (Haversine, miles) ───────────────────────────────────
-function haversineMi(lat1, lng1, lat2, lng2) {
-  var R    = 3958.8;
-  var rad  = Math.PI / 180;
-  var phi1 = lat1 * rad, phi2 = lat2 * rad;
-  var dphi = (lat2 - lat1) * rad, dlam = (lng2 - lng1) * rad;
-  var a = Math.sin(dphi / 2) * Math.sin(dphi / 2) +
-          Math.cos(phi1) * Math.cos(phi2) * Math.sin(dlam / 2) * Math.sin(dlam / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+// A waypoint shows on the road or path that the route takes, which can be some metres from the click
+function settleMarkers() {
+  markers.forEach(function(m, i) {
+    var before = legs[i - 1], after = legs[i], p = null;
+    if (after && !after.error && !after.straight) p = after.points[0];
+    else if (before && !before.error && !before.straight) p = before.points[before.points.length - 1];
+    m.setLatLng(p ? [p[0], p[1]] : waypoints[i]);
+  });
 }
 
-function totalMiles() {
-  var d = 0;
-  for (var i = 1; i < waypoints.length; i++) {
-    d += haversineMi(
-      waypoints[i-1].lat, waypoints[i-1].lng,
-      waypoints[i].lat,   waypoints[i].lng
-    );
+function replan(wait) {
+  var mine = ++asked;
+  clearTimeout(askTimer);
+  buttons();
+  if (waypoints.length < 2) { drawPlan(null); return; }
+  askTimer = setTimeout(function() {
+    postJSON('/planner/plan', { waypoints: waypoints, by: by, surface: surface, sportType: sport })
+      .then(function(r) { return r.ok ? r.json() : errorOf(r); })
+      .then(function(plan) {
+        if (mine !== asked) return;
+        legs = plan.legs;
+        drawPlan(plan);
+        drawLegs();
+        settleMarkers();
+        buttons(plan.ok);
+      })
+      .catch(function(e) {
+        if (mine !== asked) return;
+        drawPlan(null);
+        if (e.needsMap) { needs = e.needsMap; askForMap(); } else planError(e.message);
+      });
+  }, wait === undefined ? 250 : wait);
+}
+
+function planError(text) {
+  setText('planError', text || '');
+  show('planError', !!text);
+}
+
+function km(m) { return UNITS.toDist(m).toFixed(1) + ' ' + UNITS.dist; }
+
+function duration(s) {
+  var min = Math.round(s / 60), h = Math.floor(min / 60);
+  return h ? h + ' h ' + (min % 60) + ' min' : min + ' min';
+}
+
+function drawPlan(plan) {
+  planError('');
+  show('needsMap', false);
+  setText('statDist', plan ? km(plan.distM) : '—');
+  setText('statGain', plan && plan.gainM != null ? Math.round(UNITS.toElev(plan.gainM)) + ' ' + UNITS.elev : '—');
+  setText('statTime', plan && plan.secs && plan.ok ? duration(plan.secs) : '—');
+  var out = [];
+  function way(cls, m, text) { if (m >= 1) out.push('<div class="way ' + cls + '"><i></i><span><b>' + (m < 100 ? 'Less than ' + km(100) : km(m)) + '</b> ' + text + '</span></div>'); }
+  if (plan && PAGE.routing) {
+    var bike = by === 'bike', s = plan.status, k = plan.kinds, f = plan.surfaces;
+    way('unclear', s.unclear || 0, 'where the map does not say if you can ' + (bike ? 'cycle' : 'walk') + '. Check before you go.');
+    way('push', s.push || 0, 'where you must push the bike.');
+    way('permissive', s.permissive || 0, 'where the owner gives permission, which can stop.');
+    way('straight', plan.straightM, 'as a straight line, which Headwind did not check.');
+    var found = (k.path || 0) + (k.road || 0);
+    if (found) {
+      out.push('<p class="hint m-0">' + Math.round(100 * (k.path || 0) / found) + '% on paths and tracks, ' + Math.round(100 * (f.paved || 0) / found) +
+               '% on a hard surface' + (k.ferry ? ', ' + km(k.ferry) + ' by ferry' : '') + '.</p>');
+    }
+    var bad = plan.legs.filter(function(x) { return x.error; });
+    if (bad.length) planError(bad[0].error + '. Move one of them, or click the second one and select a straight line.');
   }
-  return d;
+  $('ways').innerHTML = out.join('');
+  drawProfile(plan ? [].concat.apply([], plan.legs.map(function(x) { return x.points; })) : []);
 }
 
-function refreshStats() {
-  var mi  = totalMiles();
-  var has = waypoints.length >= 2;
-  document.getElementById('statDist').textContent = has ? UNITS.toDist(mi * 1609.344).toFixed(1) + ' ' + UNITS.dist : '—';   // measured in miles, shown in the rider's unit
-  document.getElementById('statWpts').textContent = waypoints.length;
-  document.getElementById('btnUndo').disabled   = waypoints.length === 0;
-  document.getElementById('btnClear').disabled  = waypoints.length === 0;
-  document.getElementById('btnSave').disabled   = !has;
-  document.getElementById('btnExport').disabled = !has;
+function buttons(ok) {
+  $('btnUndo').disabled = $('btnClear').disabled = waypoints.length === 0;
+  $('btnBack').disabled = waypoints.length < 2;
+  $('btnSave').disabled = $('btnExport').disabled = $('btnConfirm').disabled = $('btnAsNew').disabled = !ok || waypoints.length < 2;
 }
 
-// ── Save flow ─────────────────────────────────────────────────────
+// ── The map files that BRouter reads ──────────────────────────────
+function mb(bytes) { return Math.round(bytes / 1e6) + ' MB'; }
+
+function askForMap() {
+  setText('needsMapText', 'Headwind needs the map of this area to find a route. It downloads ' + (needs.length === 1 ? 'one square' : needs.length + ' squares') +
+          ' of 5° from brouter.de, usually less than 150 MB each. brouter.de learns which squares, and nothing about your route.');
+  show('btnMap', true);
+  show('needsMap', true);
+}
+
+function getMap(again) {
+  postJSON('/planner/map', { squares: again ? [] : needs })
+    .then(function(r) { return r.ok ? r.json() : errorOf(r); })
+    .then(function() { followMap(true); })
+    .catch(function(e) { planError(e.message); });
+}
+
+function updateMap() { getMap(true); }
+
+function followMap(started) {
+  if (!PAGE.routing) return;
+  clearTimeout(mapTimer);
+  fetch('/planner/map').then(function(r) { return r.ok ? r.json() : errorOf(r); }).then(function(d) {
+    var job = d.job, going = job && (job.state === 'queued' || job.state === 'running');
+    if (going) {
+      var p = job.progress;
+      setText('needsMapText', 'Headwind downloads the map' + (p.squares > 1 ? ', ' + p.square + ' of ' + p.squares : '') +
+              (p.total ? ': ' + mb(p.done) + ' of ' + mb(p.total) : '…'));
+      show('btnMap', false);
+      show('needsMap', true);
+      mapTimer = setTimeout(function() { followMap(true); }, 1500);
+      return;
+    }
+    if (started) {
+      show('needsMap', false);
+      if (job && job.state === 'failed') { if (needs.length) askForMap(); planError(job.error); }
+      else { needs = []; replan(0); }
+    }
+    var text = d.squares.length ? 'Map: OpenStreetMap, downloaded ' + fmtDate(new Date(d.updated * 1000).toISOString().slice(0, 10)) + ', ' + mb(d.bytes) + '. ' : '';
+    $('mapState').textContent = text;
+    if (d.squares.length) {
+      var b = document.createElement('button');
+      b.className = 'btn btn-secondary btn-sm';
+      b.dataset.click = 'updateMap()';
+      b.textContent = 'Update the map';
+      $('mapState').appendChild(b);
+    }
+  }).catch(function(e) { if (started) planError(e.message); });
+}
+
+// ── Save ──────────────────────────────────────────────────────────
 function showSaveForm() {
-  document.getElementById('saveActions').style.display = 'none';
-  document.getElementById('saveForm').style.display    = 'flex';
-  document.getElementById('saveInput').value = copyName;
-  document.getElementById('saveInput').focus();
+  show('saveActions', false);
+  show('saveForm', true);
+  show('btnAsNew', !!editing);
+  $('saveInput').value = editing ? editing.name : copyName;
+  $('saveInput').focus();
 }
 
 function hideSaveForm() {
-  document.getElementById('saveForm').style.display    = 'none';
-  document.getElementById('saveActions').style.display = 'flex';
+  show('saveForm', false);
+  show('saveActions', true);
 }
 
-document.getElementById('saveInput').addEventListener('keydown', function(e) {
-  if (e.key === 'Enter')  confirmSave();
-  if (e.key === 'Escape') hideSaveForm();
-});
+function saveKey(e) { if (e.key === 'Escape') hideSaveForm(); }
 
-function confirmSave() {
-  var name = document.getElementById('saveInput').value.trim() || 'My Route';
-  fetch('/planner/routes', {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ name: name, waypoints: waypoints }),
-  })
-  .then(function(r) { return r.json(); })
-  .then(function() {
-    hideSaveForm();
-    copyName = '';
-    loadSavedRoutes();
-  });
+function confirmSave(e) { e.preventDefault(); saveRoute(false); }
+
+function saveRoute(asNew) {
+  var name = $('saveInput').value.trim() || 'My Route', id = editing && !asNew ? editing.id : null;
+  $('btnConfirm').disabled = $('btnAsNew').disabled = true;
+  postJSON('/planner/routes' + (id ? '/' + id : ''), body(name))
+    .then(function(r) { return r.ok ? r.json() : errorOf(r); })
+    .then(function(d) {
+      hideSaveForm();
+      copyName = '';
+      changed = false;
+      startEditing({ id: d.id, name: d.name });
+      loadSavedRoutes();
+    })
+    .catch(function(e) { planError(e.message); })
+    .finally(function() { $('btnConfirm').disabled = $('btnAsNew').disabled = false; });
+}
+
+function body(name) {
+  var b = { name: name, waypoints: waypoints };
+  if (PAGE.routing) { b.by = by; b.surface = surface; b.sportType = sport; }
+  return b;
+}
+
+function startEditing(route) {
+  editing = route;
+  $('editName').innerHTML = '<a href="/routes/' + route.id + '">' + escapeHtml(route.name) + '</a>';
+  show('editName', true);
+}
+
+function stopEditing() {
+  editing = null;
+  copyName = '';
+  show('editName', false);
+  hideSaveForm();
 }
 
 // ── Export GPX ────────────────────────────────────────────────────
 function exportGPX() {
-  var name = document.getElementById('saveInput') && document.getElementById('saveInput').value.trim();
-  name = name || prompt('Name for this GPX file:', 'My Route') || 'My Route';
-
-  var btn     = document.getElementById('btnExport');
-  var spinner = document.getElementById('exportSpinner');
-  btn.disabled     = true;
-  spinner.style.display = 'block';
-
-  fetch('/planner/export', {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ name: name, waypoints: waypoints }),
-  })
-  .then(function(r) {
-    if (!r.ok) throw new Error('Export failed');
-    return r.blob();
-  })
-  .then(function(blob) {
-    var url = URL.createObjectURL(blob);
-    var a   = document.createElement('a');
-    a.href  = url;
-    a.download = name.replace(/ /g, '_') + '.gpx';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function() { URL.revokeObjectURL(url); }, 2000);
-  })
-  .catch(function() { alert('The export failed. The console of the browser shows the cause.'); })
-  .finally(function() {
-    spinner.style.display = 'none';
-    refreshStats();
-  });
+  var name = (editing && editing.name) || copyName || 'My Route', btn = $('btnExport');
+  btn.disabled = true;
+  btn.textContent = 'Making…';
+  postJSON('/planner/export', body(name))
+    .then(function(r) { return r.ok ? r.blob() : errorOf(r); })
+    .then(function(blob) {
+      var url = URL.createObjectURL(blob);
+      var a   = document.createElement('a');
+      a.href  = url;
+      a.download = name.replace(/ /g, '_') + '.gpx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function() { URL.revokeObjectURL(url); }, 2000);
+    })
+    .catch(function(e) { planError(e.message); })
+    .finally(function() { btn.textContent = 'Export GPX'; btn.disabled = false; });
 }
 
 // ── Saved routes ──────────────────────────────────────────────────
@@ -240,60 +478,29 @@ function loadSaved(id) {
   return fetch('/planner/routes/' + id)
     .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function(route) {
-      if (waypoints.length && !confirm('Replace current route with "' + route.name + '"?')) return;
+      if (changed && !confirm('Replace the route on the map with "' + route.name + '"? It is not saved.')) return;
       closeTrack();
-      if (route.track) { showTrack(route); return; }
-      copyName = '';
-      placeWaypoints(route.waypoints);
+      stopEditing();
+      if (route.track && !route.waypoints.length) { showTrack(route); return; }
+      if (route.plan && PAGE.routing) setOptions(route.plan.by, route.plan.surface, route.sportType);
+      // Straight lines when it was saved: they stay straight lines
+      placeWaypoints(route.plan ? route.waypoints : route.waypoints.map(function(w) { return Object.assign({}, w, { straight: true }); }));
+      if (route.source === 'planner') startEditing({ id: route.id, name: route.name }); else copyName = route.name;
     });
-}
-
-function clearWaypoints() {
-  waypoints = [];
-  markers.forEach(function(m) { map.removeLayer(m); });
-  markers = [];
-  if (polyline) { map.removeLayer(polyline); polyline = null; }
-}
-
-function placeWaypoints(wps) {
-      clearWaypoints();
-      wps.forEach(function(wp) {
-        var idx = waypoints.length;
-        waypoints.push(wp);
-        var m = L.marker(L.latLng(wp.lat, wp.lng), { draggable: true, icon: makeIcon('') }).addTo(map);
-        m._wpIdx = idx;
-        m.on('drag', function(e) {
-          waypoints[m._wpIdx] = { lat: e.latlng.lat, lng: e.latlng.lng };
-          refreshPolyline();
-          refreshStats();
-        });
-        markers.push(m);
-      });
-
-      refreshIcons();
-      refreshPolyline();
-      refreshStats();
-
-      if (wps.length) {
-        map.fitBounds(
-          L.latLngBounds(wps.map(function(w) { return [w.lat, w.lng]; })),
-          { padding: [40, 40] }
-        );
-      }
 }
 
 // ── A route that follows a line ───────────────────────────────────
 // Drawn as one line with its elevation profile; hovering the profile marks the place on the map.
 function showTrack(route) {
   clearWaypoints();
-  refreshStats();
+  replan();
   shown = route;
   var pts = route.track.map(function(p) { return [p[0], p[1]]; });
   trackLine = L.polyline(pts, { color: cssVar('--accent'), weight: 4, opacity: 0.9 }).addTo(map);
-  map.fitBounds(trackLine.getBounds(), { padding: [40, 40] });
+  fit(trackLine.getBounds());
 
-  document.getElementById('drawPanel').style.display  = 'none';
-  document.getElementById('trackPanel').style.display = 'flex';
+  show('drawPanel', false);
+  show('trackPanel', true);
   document.getElementById('trackName').textContent = route.name;
   var src = document.getElementById('trackSource');
   src.innerHTML = (route.sportType ? escapeHtml(route.sportType.replace(/([a-z])([A-Z])/g, '$1 $2')) + ', ' : '') +
@@ -311,8 +518,8 @@ function closeTrack() {
   if (elevDot)   { map.removeLayer(elevDot); elevDot = null; }
   if (elevChart) { elevChart.destroy(); elevChart = null; }
   document.getElementById('elevBox').style.display    = 'none';
-  document.getElementById('trackPanel').style.display = 'none';
-  document.getElementById('drawPanel').style.display  = 'flex';
+  show('trackPanel', false);
+  show('drawPanel', true);
   shown = null;
 }
 
@@ -324,17 +531,27 @@ function editTrack() {
     .then(function(r) { return r.json(); })
     .then(function(d) {
       closeTrack();
+      stopEditing();
       copyName = (name + ' (edited)').slice(0, 100);
       placeWaypoints(d.waypoints);
+      changed = true;
     });
+}
+
+function metresBetween(a, b) {
+  var rad = Math.PI / 180, dLat = (b[0] - a[0]) * rad, dLng = (b[1] - a[1]) * rad;
+  var h = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.pow(Math.sin(dLng / 2), 2);
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
 function drawProfile(track) {
   var box = document.getElementById('elevBox');
+  if (elevChart) { elevChart.destroy(); elevChart = null; }
+  if (elevDot)   { map.removeLayer(elevDot); elevDot = null; }
   if (!window.Chart || !track.some(function(p) { return p[2] != null; })) { box.style.display = 'none'; return; }
   var along = [0];
   for (var i = 1; i < track.length; i++) {
-    along.push(along[i - 1] + haversineMi(track[i-1][0], track[i-1][1], track[i][0], track[i][1]) * 1609.344);
+    along.push(along[i - 1] + metresBetween(track[i - 1], track[i]));
   }
   var step = Math.max(1, Math.floor(track.length / 600));
   var idx = [];
@@ -344,8 +561,7 @@ function drawProfile(track) {
   elevChart = new Chart(document.getElementById('elevChart'), {
     type: 'line',
     data: {
-      labels: idx.map(function(k) { return UNITS.toDist(along[k]).toFixed(1); }),
-      datasets: [{ data: idx.map(function(k) { return track[k][2] != null ? UNITS.toElev(track[k][2]) : null; }),
+      datasets: [{ data: idx.map(function(k) { return { x: UNITS.toDist(along[k]), y: track[k][2] != null ? UNITS.toElev(track[k][2]) : null }; }),
                    borderColor: cssVar('--accent'), backgroundColor: cssVar('--accent', 0.18), fill: true,
                    borderWidth: 1.5, pointRadius: 0, tension: 0.2, spanGaps: true }],
     },
@@ -359,16 +575,16 @@ function drawProfile(track) {
         else elevDot.setLatLng([p[0], p[1]]);
       },
       plugins: { legend: { display: false }, tooltip: { displayColors: false, callbacks: {
-        title: function(c) { return c[0].label + ' ' + UNITS.dist; },
+        title: function(c) { return c[0].parsed.x.toFixed(1) + ' ' + UNITS.dist; },
         label: function(c) { return Math.round(c.parsed.y) + ' ' + UNITS.elev; } } } },
-      scales: { x: { ticks: { maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } },
+      scales: { x: { type: 'linear', max: UNITS.toDist(along[along.length - 1]), ticks: { maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } },
                 y: { ticks: { maxTicksLimit: 4, font: { size: 10 } } } },
     },
   });
-  document.getElementById('elevChart').addEventListener('mouseleave', function() {
-    if (elevDot) { map.removeLayer(elevDot); elevDot = null; }
-  });
 }
+document.getElementById('elevChart').addEventListener('mouseleave', function() {
+  if (elevDot) { map.removeLayer(elevDot); elevDot = null; }
+});
 
 // ── Import GPX ────────────────────────────────────────────────────
 function importGPX(input) {
@@ -404,13 +620,25 @@ function deleteRoute(id) {
   fetch('/planner/routes/' + id, { method: 'DELETE' })
     .then(function() {
       if (shown && shown.id === id) closeTrack();
+      if (editing && editing.id === id) { stopEditing(); touched(); }
       loadSavedRoutes();
     });
 }
 
 // ── Init ──────────────────────────────────────────────────────────
-refreshStats();
-loadSavedRoutes();
-if (PAGE.openRoute) loadSaved(PAGE.openRoute).catch(function() {});
+(function() {
+  try {
+    var last = JSON.parse(localStorage.getItem('planner') || 'null');
+    if (last && PAGE.usual[last.by] && PAGE.usual[last.by][last.surface]) { by = last.by; surface = last.surface; sport = last.sport; }
+  } catch (e) {}
+  drawOptions();
+  replan();
+  loadSavedRoutes();
+  followMap(false);
+  if (PAGE.editRoute) loadSaved(PAGE.editRoute).then(function() { if (shown) editTrack(); }).catch(function() {});
+  else if (PAGE.openRoute) loadSaved(PAGE.openRoute).catch(function() {});
+})();
+
+window.addEventListener('beforeunload', function(e) { if (changed) e.preventDefault(); });
 
 function chooseGpxFiles() { document.getElementById('gpxFiles').click(); }

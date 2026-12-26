@@ -1,9 +1,11 @@
 """Saved routes (PlannedRoute): listed, renamed and given a sport on the Routes page (routes/saved_routes.py), drawn in the planner
 (routes/route_builder.py). One that holds a followed line comes from a GPX file, an activity, a Strava export or a Garmin Connect course.
 
-A route made by clicking the map is its waypoints ([{lat, lng}], joined by straight lines). One that follows a line has a track instead,
-[[lat, lng, ele], ...] with ele None where the source had no height: hundreds or thousands of points, drawn as one line and exported with
-its own heights. Editing one turns it into waypoints (as_waypoints), as a new route, so the line it came from stays.
+A route has waypoints, a track or both. A track is [[lat, lng, ele], ...] with ele None where the source had no height: hundreds or thousands of
+points, drawn as one line and exported with its own heights.
+- From the planner: the waypoints clicked ([{lat, lng, straight?}]), and the track along roads and paths that BRouter found through them, with how
+  in plan (services/route_planner.py). Editing it changes the route. With no BRouter, waypoints alone, joined by straight lines.
+- From elsewhere: a track alone. Editing it turns it into waypoints (as_waypoints), as a new route, so the line it came from stays.
 
 Each route belongs to a rider and says where it came from (source: planner, gpx, activity, strava, garmin; sourceId the activity's id or the
 Garmin course's). Saving the same rider's route again with the same points keeps the one already here, whatever either is called (save), so a
@@ -116,9 +118,10 @@ def from_gpx(data, filename=''):
     return {'name': name[:100], 'sportType': _map_sport(kind) if kind else None, 'track': track}
 
 
-def save(db, rider_id, name, *, track=None, waypoints=None, source='planner', source_id=None, sport=None):
+def save(db, rider_id, name, *, track=None, waypoints=None, source='planner', source_id=None, sport=None, plan=None):
     """(id, True) for a new PlannedRoute, or (id, False) when the rider has one already with these points, under any name (it may have been
-    renamed since). track: as clean() gives it; waypoints: [{lat, lng}]. Does not commit."""
+    renamed since). track: as clean() gives it; waypoints: [{lat, lng}]. plan: the planner's
+    options. Does not commit."""
     name = (name or 'Unnamed Route').strip()[:MAX_NAME] or 'Unnamed Route'
     track_json = json.dumps(track, separators=(',', ':')) if track else None
     wps_json = json.dumps(waypoints or [])
@@ -126,11 +129,19 @@ def save(db, rider_id, name, *, track=None, waypoints=None, source='planner', so
         same = db.execute('SELECT id FROM PlannedRoute WHERE riderId IS ? AND track=?', [rider_id, track_json]).fetchone()
         if same:
             return same[0], False
-    cur = db.execute('''INSERT INTO PlannedRoute (name, waypoints, track, source, sourceId, sportType, riderId, distance, elevationGain)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+    cur = db.execute('''INSERT INTO PlannedRoute (name, waypoints, track, source, sourceId, sportType, riderId, distance, elevationGain, plan)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                      [name, wps_json, track_json, source, source_id, sport, rider_id,
-                      round(distance_m(track or waypoints or []), 1), gain_m(track) if track else None])
+                      round(distance_m(track or waypoints or []), 1), gain_m(track) if track else None, json.dumps(plan) if plan else None])
     return cur.lastrowid, True
+
+
+def replan(db, route_id, name, *, waypoints, track=None, sport=None, plan=None):
+    """Put a route changed in the planner in place of what it was: its points, figures, name, sport and plan. Does not commit."""
+    db.execute('UPDATE PlannedRoute SET name=?, waypoints=?, track=?, sportType=?, distance=?, elevationGain=?, plan=? WHERE id=?',
+               [(name or 'Unnamed Route').strip()[:MAX_NAME] or 'Unnamed Route', json.dumps(waypoints),
+                json.dumps(track, separators=(',', ':')) if track else None, sport, round(distance_m(track or waypoints), 1),
+                gain_m(track) if track else None, json.dumps(plan) if plan else None, route_id])
 
 
 def activity_track(db, activity_id):

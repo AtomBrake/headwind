@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
-{% block title %}Route Planner{% endblock %}
-{% block page_title %}Route Planner{% endblock %}
+{% block title %}Route planner{% endblock %}
+{% block page_title %}Route planner{% endblock %}
 
 {% block head %}
   {% include '_maps.html' %}
@@ -12,68 +12,40 @@
 
     #routePanel {
       position: absolute; top: 1rem; left: 1rem; z-index: 1000;
-      width: 264px;
+      width: 292px;
       background: color-mix(in srgb, var(--main-bg) 92%, transparent); border: 1px solid var(--border-strong);
       border-radius: 8px; padding: 0.75rem;
       backdrop-filter: blur(6px);
       display: flex; flex-direction: column; gap: 0.55rem;
       max-height: calc(100vh - 160px - var(--notices-h));
-      overflow: hidden;
+      overflow-y: auto;
     }
 
-    .panel-hint {
-      font-size: 0.75rem; color: var(--text-muted);
-      line-height: 1.4;
-    }
+    .panel-divider { border-top: 1px solid var(--border-strong); }
+    #drawPanel, #trackPanel { display: flex; flex-direction: column; gap: 0.6rem; }
+    #drawPanel[hidden], #trackPanel[hidden], #routePanel [hidden] { display: none; }
 
-    .panel-divider { border-top: 1px solid var(--border-strong); margin: 0.1rem 0; }
-
-    .stat-row {
-      display: flex; gap: 1rem;
-    }
+    .stat-row { display: flex; gap: 1rem; }
     .stat { display: flex; flex-direction: column; }
     .stat-val { font-size: 1.1rem; font-weight: 600; color: var(--text); line-height: 1.2; }
-    .stat-lbl { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 
-    .btn-row  { display: flex; gap: 0.4rem; }
-    .btn-row.col { flex-direction: column; }
+    .btn-row { display: flex; gap: 0.4rem; }
+    .btn-row > .btn { flex: 1; justify-content: center; padding-left: 0.4rem; padding-right: 0.4rem; white-space: nowrap; }
+    #routePanel select, #routePanel input[type=text] { width: 100%; }
 
-    .panel-btn {
-      flex: 1; padding: 0.35rem 0.5rem;
-      border-radius: 6px; border: 1px solid var(--border-strong);
-      font-size: 0.8rem; cursor: pointer;
-      transition: background 0.12s, color 0.12s, border-color 0.12s;
-      white-space: nowrap;
-    }
-    .panel-btn.secondary {
-      background: transparent; color: var(--text-muted);
-    }
-    .panel-btn.secondary:hover:not(:disabled) {
-      background: var(--raised-bg); color: var(--text);
-    }
-    .panel-btn.primary {
-      background: var(--accent); color: var(--on-accent); border-color: var(--accent);
-    }
-    .panel-btn.primary:hover:not(:disabled) { opacity: 0.88; }
-    .panel-btn:disabled { opacity: 0.38; cursor: default; }
-
-    .save-input {
-      width: 100%; box-sizing: border-box;
-      background: var(--field-bg); color: var(--text);
-      border: 1px solid var(--border-strong); border-radius: 6px;
-      padding: 0.3rem 0.5rem; font-size: 0.82rem;
-    }
-    .save-input:focus { outline: none; border-color: var(--accent); }
-
-    .section-title {
-      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
-      color: var(--text-muted); font-weight: 600;
-    }
+    /* What the line's colours mean, with how far each is */
+    .way { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.8125rem; line-height: 1.4; }
+    .way i { flex: none; width: 1.1rem; height: 0; border-top: 4px solid var(--accent); transform: translateY(-0.25rem); }
+    .way.unclear i { border-color: var(--c-purple); }
+    .way.permissive i { border-color: var(--info); }
+    .way.push i { border-color: var(--c-yellow); }
+    .way.straight i { border-top-style: dotted; }
+    #ways { display: flex; flex-direction: column; gap: 0.3rem; }
+    #routePanel .flash { margin: 0; }
+    .wp-menu { display: flex; flex-direction: column; gap: 0.35rem; }
 
     #routeList {
-      overflow-y: auto; flex: 1;
       display: flex; flex-direction: column; gap: 0.35rem;
-      min-height: 0;
     }
 
     .route-row {
@@ -120,9 +92,7 @@
     .wp-dot.start { background: var(--success); width: 14px; height: 14px; margin: -1px; }
     .wp-dot.end   { background: var(--danger); width: 14px; height: 14px; margin: -1px; }
 
-    #exportSpinner { display: none; font-size: 0.78rem; color: var(--text-muted); text-align: center; }
-
-    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin: 0; }
     #importResult { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
     #importResult .bad { color: var(--danger); }
     #trackName { font-size: 0.95rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
@@ -130,14 +100,16 @@
     /* A route that follows a line: its elevation profile along the bottom of the map */
     #elevBox {
       display: none; position: absolute; z-index: 999;
-      left: calc(264px + 2.5rem); right: 1rem; bottom: 1.5rem; height: 140px;
+      left: calc(292px + 2.5rem); right: 1rem; bottom: 1.5rem; height: 140px;
       background: color-mix(in srgb, var(--main-bg) 92%, transparent); border: 1px solid var(--border-strong);
       border-radius: 8px; padding: 0.4rem 0.6rem;
       backdrop-filter: blur(6px);
     }
     @media (max-width: 700px) {
-      #routePanel { max-height: 45vh; }                 /* the map and the profile below it stay in sight */
-      #elevBox { left: 1rem; height: 110px; }
+      #plannerWrap { display: flex; flex-direction: column; gap: 0.6rem; }     /* the map, its profile, then the panel */
+      #plannerMap  { height: 55vh; }
+      #elevBox     { position: static; order: 1; height: 110px; }
+      #routePanel  { position: static; order: 2; width: auto; max-height: none; }
     }
 
   </style>
@@ -148,67 +120,91 @@
   <div id="routePanel">
 
     <!-- A saved route that follows a line (from a GPX file, an activity or Strava): shown whole, not as waypoints -->
-    <div id="trackPanel" style="display:none;" class="btn-row col">
+    <div id="trackPanel" hidden>
       <div id="trackName"></div>
-      <div class="panel-hint" id="trackSource"></div>
+      <div class="hint" id="trackSource"></div>
       <div class="stat-row">
-        <div class="stat">
-          <span class="stat-val" id="trackDist">&mdash;</span>
-          <span class="stat-lbl">distance</span>
-        </div>
-        <div class="stat">
-          <span class="stat-val" id="trackGain">&mdash;</span>
-          <span class="stat-lbl">climb</span>
-        </div>
+        <div class="stat"><span class="stat-val" id="trackDist">&mdash;</span><span class="hint">Distance</span></div>
+        <div class="stat"><span class="stat-val" id="trackGain">&mdash;</span><span class="hint">Climb</span></div>
       </div>
-      <a class="panel-btn secondary" id="trackExport" href="#" style="text-align:center;text-decoration:none;">&#x2193; Export GPX</a>
-      <button class="panel-btn secondary" data-click="editTrack()" title="Make a new route with waypoints that you can drag. This route does not change">&#x270E; Edit as a copy</button>
-      <button class="panel-btn secondary" data-click="closeTrack()">&#x2715; Close</button>
+      <a class="btn btn-secondary btn-sm btn-block" id="trackExport" href="#">Export GPX</a>
+      <button class="btn btn-secondary btn-sm btn-block" data-click="editTrack()" title="Make a new route with waypoints that you can drag. This route does not change">Edit as a copy</button>
+      <button class="btn btn-secondary btn-sm btn-block" data-click="closeTrack()">Close</button>
     </div>
 
-    <div id="drawPanel" class="btn-row col" style="gap:0.55rem;">
-    <div class="panel-hint">Click the map to add waypoints &middot; drag to adjust</div>
-
-    <div class="panel-divider"></div>
-
-    <div class="stat-row">
-      <div class="stat">
-        <span class="stat-val" id="statDist">&mdash;</span>
-        <span class="stat-lbl">distance</span>
+    <div id="drawPanel">
+      <div id="editName" class="stat-val" hidden></div>
+      {% if routing %}
+      <div class="btn-row" role="group" aria-label="On foot or by bike">
+        <button class="btn btn-secondary btn-sm" data-by="foot" data-click="setBy('foot')">On foot</button>
+        <button class="btn btn-secondary btn-sm" data-by="bike" data-click="setBy('bike')">By bike</button>
       </div>
-      <div class="stat">
-        <span class="stat-val" id="statWpts">0</span>
-        <span class="stat-lbl">waypoints</span>
+      <div class="btn-row" role="group" aria-label="Road or off road">
+        <button class="btn btn-secondary btn-sm" data-surface="road" data-click="setSurface('road')">Road</button>
+        <button class="btn btn-secondary btn-sm" data-surface="offroad" data-click="setSurface('offroad')">Off road</button>
       </div>
-    </div>
+      <select id="sport" aria-label="Sport" data-change="setSport(this)"></select>
+      {% else %}
+      <p class="hint m-0">Waypoints are joined by straight lines.{% if not demo_mode %} To follow roads and paths, add BRouter to your Headwind:
+        <a href="https://github.com/AtomBrake/headwind/blob/main/docs/INSTALL.md#route-planner" target="_blank" rel="noopener">how to do this</a>.{% endif %}</p>
+      {% endif %}
 
-    <div class="btn-row">
-      <button class="panel-btn secondary" id="btnUndo"  data-click="undo()"     disabled>&#x21A9; Undo</button>
-      <button class="panel-btn secondary" id="btnClear" data-click="clearAll()" disabled>&#x2715; Clear</button>
-    </div>
+      <div id="needsMap" class="flash flash-warning" hidden>
+        <div id="needsMapText"></div>
+        <button class="btn btn-primary btn-sm mt-2" id="btnMap" data-click="getMap()">Download the map</button>
+      </div>
+      <div id="planError" class="flash flash-error" role="alert" hidden></div>
 
-    <!-- Save / Export actions -->
-    <div id="saveActions" class="btn-row col">
-      <button class="panel-btn primary"    id="btnSave"   data-click="showSaveForm()" disabled>Save Route</button>
-      <button class="panel-btn secondary"  id="btnExport" data-click="exportGPX()"   disabled>&#x2193; Export GPX</button>
-    </div>
+      <p class="hint m-0" id="drawHint">Click the map to add waypoints. Drag a waypoint to move it. Click the line to add one between.</p>
 
-    <!-- Inline save form -->
-    <div id="saveForm" style="display:none;" class="btn-row col">
-      <input type="text" id="saveInput" class="save-input" placeholder="Route name&hellip;" maxlength="100">
+      <div class="stat-row" aria-live="polite">
+        <div class="stat"><span class="stat-val" id="statDist">&mdash;</span><span class="hint">Distance</span></div>
+        <div class="stat"><span class="stat-val" id="statGain">&mdash;</span><span class="hint">Climb</span></div>
+        <div class="stat"><span class="stat-val" id="statTime">&mdash;</span><span class="hint">Time</span></div>
+      </div>
+      <div id="ways"></div>
+
       <div class="btn-row">
-        <button class="panel-btn primary"   data-click="confirmSave()">Save</button>
-        <button class="panel-btn secondary" data-click="hideSaveForm()">Cancel</button>
+        <button class="btn btn-secondary btn-sm" id="btnUndo"  data-click="undo()" disabled>Undo</button>
+        <button class="btn btn-secondary btn-sm" id="btnClear" data-click="clearAll()" disabled>Clear</button>
+        <button class="btn btn-secondary btn-sm" id="btnBack"  data-click="backToStart()" disabled>Back to start</button>
       </div>
-    </div>
+      {% if routing %}
+      <label class="check"><input type="checkbox" id="straight"> <span>Straight line to the next waypoint</span></label>
+      {% endif %}
 
-    <div id="exportSpinner">Fetching elevation&hellip;</div>
+      <div id="saveActions" class="btn-row">
+        <button class="btn btn-primary btn-sm"   id="btnSave"   data-click="showSaveForm()" disabled>Save</button>
+        <button class="btn btn-secondary btn-sm" id="btnExport" data-click="exportGPX()" disabled>Export GPX</button>
+      </div>
+      <form id="saveForm" data-submit="confirmSave(event)" hidden>
+        <input type="text" id="saveInput" aria-label="Route name" placeholder="Route name&hellip;" maxlength="100" data-keydown="saveKey(event)">
+        <div class="btn-row mt-2">
+          <button class="btn btn-primary btn-sm" type="submit" id="btnConfirm">Save</button>
+          <button class="btn btn-secondary btn-sm" type="button" id="btnAsNew" data-click="saveRoute(true)" hidden>Save as new</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-click="hideSaveForm()">Cancel</button>
+        </div>
+      </form>
+
+      {% if routing %}
+      <details class="more-about">
+        <summary>Where you can go</summary>
+        <p class="hint">The route follows the access that OpenStreetMap records. OpenStreetMap is not the legal record. It does not have all rights of way,
+          and a path can be closed. The signs on the ground are always right.</p>
+        <p class="hint"><b>England and Wales:</b> by bike, the route uses bridleways and byways, and not public footpaths. The legal record is the definitive map
+          of the council.</p>
+        <p class="hint"><b>Scotland:</b> you can walk and cycle on most land and paths, if you do it responsibly.</p>
+        <p class="hint"><b>Northern Ireland:</b> there are few rights of way, and no general right to cycle off road.</p>
+        <p class="hint"><b>Other countries:</b> Headwind does not know the local law. It uses only what the map records.</p>
+        <p class="hint" id="mapState"></p>
+      </details>
+      {% endif %}
     </div>
 
     <div class="panel-divider"></div>
 
     <div class="section-head">
-      <div class="section-title">Saved Routes</div>
+      <div class="hint">Saved routes</div>
       <button class="icon-btn" data-click="chooseGpxFiles()" title="Make routes from GPX files">Import GPX</button>
       <input type="file" id="gpxFiles" accept=".gpx,application/gpx+xml" multiple style="display:none;" data-change="importGPX(this)">
     </div>
@@ -225,6 +221,6 @@
 {% block scripts %}
 <script type="application/json" id="plannerData">{{ {'lat': default_lat,
   'lng': default_lng,
-  'openRoute': open_route or none} | tojson }}</script>
+  'openRoute': open_route or none, 'editRoute': edit_route or none, 'routing': routing, 'sports': sports, 'usual': usual} | tojson }}</script>
 <script src="{{ url_for('static', filename='js/route_builder.js') }}"></script>
 {% endblock %}

@@ -19,6 +19,7 @@ Set these variables in a `.env` file adjacent to `docker-compose.yml`, which Com
 | `TRUSTED_PROXIES` | private addresses | The addresses from which a reverse proxy can connect. Headwind accepts `X-Forwarded-*` headers only from these. See [Trusted proxies](#trusted-proxies). |
 | `HEADWIND_MQTT_PREFIX` / `HEADWIND_MQTT_NAME` | *(unset)* | The MQTT prefix (the start of each topic and entity id), and the name of the Home Assistant device. You do not usually need them. Each Headwind selects its own prefix (see [Home Assistant / MQTT](INTEGRATIONS.md#home-assistant--mqtt)), and the device name comes from it. If you set the prefix here, it replaces the prefix in **Settings**. |
 | `HEADWIND_MQTT_NUTRITION` | `1` | `0` publishes only the ride sensors, and not nutrition. |
+| `BROUTER_URL` | *(unset)* | The address of the [BRouter](https://github.com/abrensch/brouter) server that finds routes for the route planner, for example `http://brouter:17777`. If it is not set, the planner joins waypoints with straight lines. See [Route planner](INSTALL.md#route-planner). |
 | `HEADWIND_ENV` | `./.env` | The path of a different env file. Use it to run two instances from one code folder. |
 | `WEB_WORKERS` | `2` | The number of processes that supply pages in Docker. Each process has 8 threads, so a slow page does not stop the others. Each process uses approximately 120 MB of memory. Use `1` on a machine with little memory. The background work always runs in a separate process. |
 | `PORT` | `5001` | The port for `python3 app.py`. |
@@ -89,7 +90,8 @@ If you do not use a feature, for example the food diary or the bike maintenance,
 | **AI coach** | The coaching notes on an activity, and the analysis of new activities when they arrive. |
 | **Friends** | The Friends page, the activities of friends, and the automatic sync. Also the feed that the Headwinds of your friends read from yours: they get an error until you turn Friends on again. |
 | **Live tracking** | The start of live tracking links from the phone, and the contacts who get them by email, with their safety alerts. A link that is already on continues until it ends. |
-| **Roughness**, **Route planner** | The road roughness map and the route planner. They are not in the sidebar yet, but they are at `/roughness` and `/planner`. Your saved routes do not need the route planner. |
+| **Route planner** | The page to plan a route on the map. Your saved routes do not need it. |
+| **Roughness** | The road roughness map. It is not in the sidebar yet, but it is at `/roughness`. |
 
 When you turn a feature off, it goes from the sidebar and the dashboard. Its pages tell you that it is off in Settings. Its background work also stops:
 

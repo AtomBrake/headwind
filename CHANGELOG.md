@@ -5,6 +5,13 @@
 ## [Unreleased]
 
 ### Added
+- **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.
+  - It uses the access that OpenStreetMap records, with the rules for England and Wales, Scotland, and Northern Ireland. By bike in England and Wales, it uses bridleways and byways, and not public footpaths.
+  - The line has a different colour where the map does not say if you can go there, where the owner gives permission, and where you must push the bike. OpenStreetMap is not the legal record, so make sure before you go.
+  - It shows the distance, climb, elevation profile, surface and predicted time. You can drag waypoints, add one on the line, go back to the start, and draw a straight line where there is no path.
+  - **Edit** on the page of a route changes a route from the planner. **Edit as a copy** makes a new route from any other route.
+  - It needs a second container, BRouter, which is in `docker-compose.yml` but off at first ([Route planner](docs/INSTALL.md#route-planner)). Without it, the planner draws straight lines as before. Headwind downloads the map of an area from brouter.de when you ask for it.
+  - Database step 77 adds `PlannedRoute.plan`.
 - **Add videos in the iPhone and Android apps.** On the page of an activity, or for a recording that waits to upload, select **Add photos or videos**. It works for all sports.
   - The app makes a large video smaller first (a maximum of 1080p and approximately 90 MB), in a format that all browsers can play. The video on your phone does not change. The maximum is 10 minutes.
   - The upload continues in the background when you close the page or use a different app.

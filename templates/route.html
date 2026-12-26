@@ -29,6 +29,10 @@
 
 {% block topbar_actions %}
   <button class="btn btn-secondary" data-click="startRename()">Rename</button>
+  {% if feature('planner') %}
+  <a class="btn btn-secondary" href="{{ url_for('route_builder.index', edit=r.id) }}"
+     title="{{ 'Change this route in the route planner' if r.source == 'planner' else 'Make a new route from this one in the route planner. This route does not change' }}">{{ 'Edit' if r.source == 'planner' else 'Edit as a copy' }}</a>
+  {% endif %}
   <a class="btn btn-secondary" href="{{ url_for('route_builder.export_saved', route_id=r.id) }}" title="Download as a GPX file">GPX</a>
   <button class="btn btn-secondary" data-click="openShare()" title="A link that each person can open without Headwind">Share</button>
   {% if garmin_on and r.source != 'garmin' %}
