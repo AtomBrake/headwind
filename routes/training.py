@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
 
 from database import get_db
-from services import jobs, periods, sports, training_load, training_plan, tz, units, whose
+from services import jobs, periods, plan_progress, sports, training_load, training_plan, tz, units, whose
 from services import streams as activity_streams
 
 bp = Blueprint('training', __name__, url_prefix='/training')
@@ -248,7 +248,7 @@ def plan(pid):
     weeks = [{'start': (first + timedelta(days=7 * n)).isoformat(), 'outline': outline.get(n), 'workouts': blocks.get(n, [])} for n in range(count)]
     job, error = _writing(db, rid)
     planned_to = max((w['day'] for w in rows), default=p['startDate'])
-    return render_template('training_plan.html', plan=p, weeks=weeks, job=job, error=request.args.get('error') or error,
+    return render_template('training_plan.html', plan=p, figures=[plan_progress.as_typed(g) for g in p['goals']], units=units.spec(), sport_tree=sports.tree(), weeks=weeks, job=job, error=request.args.get('error') or error,
                            progress=training_plan.progress(db, rid, p, th) if p['state'] != 'draft' else None,
                            active=next(iter(training_plan.plans(db, rid, 'active')), None),
                            more=p['state'] == 'active' and date.fromisoformat(planned_to) + timedelta(days=7) < date.fromisoformat(p['endDate']))
@@ -275,6 +275,21 @@ def change_plan(pid, what):
         training_plan.delete(db, rid, pid)
     db.commit()
     return _back()
+
+
+@bp.route('/plan/<int:pid>/goal/<int:n>', methods=['POST'])
+def goal_figures(pid, n):
+    """The distance, the climb and the targets of one goal of a plan, for its predicted time and its progress."""
+    db, rid = get_db(), _me()
+    p = _plan(db, rid, pid)
+    if n >= len(p['goals']):
+        abort(404)
+    try:
+        training_plan.set_figures(db, rid, pid, n, plan_progress.from_form(p['goals'][n], request.form))
+    except ValueError as e:
+        return redirect(url_for('training.plan', pid=pid, error=str(e)))
+    db.commit()
+    return redirect(url_for('training.plan', pid=pid))
 
 
 # ── Fitness ─────────────────────────────────────────────────────────────────

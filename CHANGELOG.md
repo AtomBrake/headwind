@@ -5,6 +5,12 @@
 ## [Unreleased]
 
 ### Added
+- **Your progress towards the goals of a training plan.** The Training page, the page of the plan, and the **Training** tab of the iPhone and Android apps show it. It works for the plans that you have already, after you add the figures below.
+  - **A predicted time for an event,** with your target time and the change since the start of the plan. For a run or a swim, it comes from your best times of the last 90 days. For a ride and other sports, it is your usual pace for the distance and climb, without stops.
+  - **Your FTP or threshold run pace against its target,** with the figure from the start of the plan.
+  - **A Training card on the dashboard,** with your plan, your progress and the next workouts. It shows only if you have a plan, or a workout in the next 7 days.
+  - The AI gets the distance and the targets from your words when it writes a plan. To add or correct them, open the plan and select **Distance and target time** or **Targets**.
+  - Update the server before the apps: the plan in `GET /api/v1/training` now has `goals` (API 36).
 - **Merge two segments by hand.** Headwind combines your segment and the same one from a friend, but it can miss one that your friend drew longer, or with a different finish. On the page of a segment, select **⋯**, and then the other segment below **Merge with…**. It works for the segments of all sports.
   - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
   - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.

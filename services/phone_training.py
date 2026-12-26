@@ -39,8 +39,17 @@ def page(db, rid):
     how = training_plan.progress(db, rid, active, th) if active else None
     return {'pending': rows is None, 'today': today.isoformat(), 'weeks': weeks,
             'form': {**{k: round(form[k]) for k in ('fitness', 'fatigue', 'form')}, 'words': training_load.form_words(form)} if form else None,
-            'plan': {'id': active['id'], 'name': active['name'], 'days_left': how['days_left'], 'due': how['due'], 'done': how['done']} if active else None,
+            'plan': {'id': active['id'], 'name': active['name'], 'days_left': how['days_left'], 'due': how['due'], 'done': how['done'],
+                     'goals': [_goal(g) for g in how['goals']]} if active else None,
             'suggestions': training_plan.suggestions(db, rid, th, form)}
+
+
+def _goal(g):
+    """A goal of the plan: {text, days (until its date, None without one), lines: [{label, text, hint, pct}]} (plan_progress.lines), with the
+    weight as one more line."""
+    w = g.get('weight')
+    weight = [{'label': 'Weight', 'text': (f"{w['now']}. " if w['now'] else '') + f"Your target is {w['target']}.", 'hint': None, 'pct': None}] if w else []
+    return {'text': g['text'], 'days': g['days'], 'lines': g['lines'] + weight}
 
 
 def workout(w, th):

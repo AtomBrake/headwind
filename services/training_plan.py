@@ -17,7 +17,7 @@ import logging
 import re
 from datetime import date, timedelta
 
-from services import features, jobs, sports, training_load, tz, units
+from services import features, jobs, plan_progress, sports, training_load, tz, units
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ def ensure_schema(db):
         name      TEXT NOT NULL,
         goalText  TEXT NOT NULL,             -- the athlete's own words
         options   TEXT NOT NULL,             -- JSON {sports, days (0 Monday), hours, weeks}
-        goals     TEXT NOT NULL,             -- JSON [{kind, text, date, target_kg}]
+        goals     TEXT NOT NULL,             -- JSON [{kind, text, date, target_kg, and the figures of plan_progress.clean}]
         weeks     TEXT NOT NULL,             -- JSON [{start, focus, hours}]: the outline
         state     TEXT NOT NULL,             -- draft | active | ended
         startDate TEXT NOT NULL,
@@ -364,6 +364,13 @@ def use(db, rider_id, pid):
     db.execute("UPDATE TrainingPlan SET state='active' WHERE id=? AND riderId=? AND state='draft'", [pid, rider_id])
 
 
+def set_figures(db, rider_id, pid, n, figures):
+    """Change the figures of the plan's goal number n (plan_progress.clean). Does not commit."""
+    goals = plan(db, rider_id, pid)['goals']
+    goals[n].update(figures)
+    db.execute('UPDATE TrainingPlan SET goals=? WHERE id=? AND riderId=?', [json.dumps(goals), pid, rider_id])
+
+
 def end(db, rider_id, pid):
     """Stop an active plan: it leaves the calendar, and is kept. Does not commit."""
     db.execute("UPDATE TrainingPlan SET state='ended' WHERE id=? AND riderId=? AND state='active'", [pid, rider_id])
@@ -376,7 +383,8 @@ def delete(db, rider_id, pid):
 
 
 def progress(db, rider_id, p, th=None):
-    """How an active plan goes: {due, done, load, load_planned, planned_to, days_left, goals: [{text, date, days, weight}]}."""
+    """How an active plan goes: {due, done, load, load_planned, planned_to, days_left, goals: [{text, date, days, weight,
+    lines (services/plan_progress.lines)}]}."""
     today = tz.today()
     rows = workouts(db, rider_id, p['startDate'], p['endDate'], th, plan_id=p['id'])
     past = [w for w in rows if w['day'] < today.isoformat() or w['status'] in ('done', 'partly')]
@@ -389,6 +397,7 @@ def progress(db, rider_id, p, th=None):
             unit = (db.execute('SELECT nutritionWeightUnit FROM Settings WHERE id=1').fetchone() or [None])[0] or 'stlb'
             now = goal_model.current_weight_kg(rider_id)
             g['weight'] = {'target': format_weight(g['target_kg'], unit), 'now': format_weight(now, unit) if now else None}
+        g['lines'] = plan_progress.lines(db, rider_id, p, g, th)
         goals.append(g)
     ids = [w['activity']['id'] for w in past if w['activity']]
     loads = {r['id']: r['load'] for r in training_load.rated(db, rider_id)[0]} if ids and not training_load.missing(db, rider_id) else {}
@@ -564,7 +573,10 @@ Rules for a good plan:
 
 The JSON object:
 {"name": short name of the plan, "summary": 1 to 3 sentences to the athlete,
- "goals": [{"kind": "event" | "weight" | "strength" | "fitness" | "habit", "text": the goal in a few words, "date": "YYYY-MM-DD" or null, "target_kg": body weight in kg for a weight goal, else null}],
+ "goals": [{"kind": "event" | "weight" | "strength" | "fitness" | "habit", "text": the goal in a few words, "date": "YYYY-MM-DD" or null, "target_kg": body weight in kg for a weight goal, else null,
+   "sport": for an event, its sport exactly as written in the permitted sports, or null if it has more than one, "distance_km": number or null, "climb_m": number or null, "target_minutes": the time that the athlete wants for the event or null,
+   "target_ftp": the FTP in W that the athlete wants or null, "target_pace_s": the threshold run pace that the athlete wants in seconds for each km or null}],
+   Give a figure of a goal only if the athlete wrote it, or if it is the standard distance of the event (a marathon is 42.195 km). Never estimate one.
  "weeks": [{"start": "YYYY-MM-DD" (the first day of the week of the plan), "focus": a few words, "hours": number}] for EVERY week of the plan,
  "workouts": [...] only for the period that the request gives}
 
@@ -672,6 +684,7 @@ def _check(got, options, first, last, end, outline):
         day = str(g.get('date') or '')
         kg = g.get('target_kg')
         goals.append({'kind': g['kind'], 'text': ' '.join(str(g['text']).split())[:120], 'date': day if re.fullmatch(r'\d{4}-\d\d-\d\d', day) and _is_date(day) else None,
+                      **plan_progress.clean(g['kind'], g),
                       'target_kg': float(kg) if g['kind'] == 'weight' and isinstance(kg, (int, float)) and not isinstance(kg, bool) and 20 <= kg <= 300 else None})
     weeks = [{'start': str(w['start']), 'focus': ' '.join(str(w.get('focus') or '').split())[:100],
               'hours': round(float(w['hours']), 1) if isinstance(w.get('hours'), (int, float)) and 0 <= w['hours'] <= 100 else None}
