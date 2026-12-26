@@ -327,17 +327,15 @@ TRACK_CLIMB_MIN_M = 10      # a climb from the track smaller than this may be on
 TRACK_CLIMB_WINDOW_S = 10
 
 
-def missing_climb(streams, sport):
-    """The climb of the track in metres, for an activity whose file gives none (a FIT session with no total_ascent, or 0), or 0 when 0 is right.
-    0 is right for a track that climbs less than TRACK_CLIMB_MIN_M, on the water, and for downhill skiing, where a device leaves the lifts out.
-    With no GPS (a treadmill, a turbo trainer), the altitude is only the drift of the barometer, and one that can't be real says nothing."""
-    from services.gain_loss import gain_loss
+def climb_heights(streams, sport):
+    """The heights of the track without their noise, one for each point, to work out a climb that the file doesn't give (missing_climb, and
+    services/activity_detail.with_climb for its laps). None where the track can't tell one."""
     from services.sports import has_climbing, on_snow
     alts, t = (streams.get('altitude') or {}).get('data') or [], (streams.get('time') or {}).get('data') or []
-    if not alts or len(alts) != len(t) or None in alts or not (streams.get('latlng') or {}).get('data'):
-        return 0.0
+    if not alts or len(alts) != len(t) or None in alts or None in t or not (streams.get('latlng') or {}).get('data'):
+        return None
     if not has_climbing(sport) or on_snow(sport) or altitude_broken(streams):
-        return 0.0
+        return None
     # The mean over TRACK_CLIMB_WINDOW_S takes out the noise of a point each second. By time, as a point each 10 s has no such noise to take
     # out, and the mean of some of those cuts the tops off the hills. Then the climb as the check against the map counts it.
     # On 1,357 real Garmin activities whose device gave a climb, this gives 0.98 of it at the median (0.92 to 1.02 for the middle half).
@@ -348,7 +346,16 @@ def missing_climb(streams, sport):
         while hi < len(t) and t[hi] <= at + half:
             hi += 1
         smooth.append(sum(alts[lo:hi]) / (hi - lo))
-    gain = gain_loss(smooth)[0]
+    return smooth
+
+
+def missing_climb(streams, sport):
+    """The climb of the track in metres, for an activity whose file gives none (a FIT session with no total_ascent, or 0), or 0 when 0 is right.
+    0 is right for a track that climbs less than TRACK_CLIMB_MIN_M, on the water, and for downhill skiing, where a device leaves the lifts out.
+    With no GPS (a treadmill, a turbo trainer), the altitude is only the drift of the barometer, and one that can't be real says nothing."""
+    from services.gain_loss import gain_loss
+    smooth = climb_heights(streams, sport)
+    gain = gain_loss(smooth)[0] if smooth else 0.0
     return gain if gain >= TRACK_CLIMB_MIN_M else 0.0
 
 

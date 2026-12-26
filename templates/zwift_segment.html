@@ -1,0 +1,56 @@
+{# One segment of Zwift (routes/zwift_page.segment): its map and all your times. static/js/zwift_route.js draws the map. #}
+{% extends 'base.html' %}
+
+{% block title %}{{ r.name }} · Zwift{% endblock %}
+{% block parent %}<a href="{{ url_for('zwift.segments', sport=sport) }}">Zwift segments</a>{% endblock %}
+{% block page_title %}{{ r.name }}{% endblock %}
+
+{% block head %}
+  {% if has_line %}{% include '_maps.html' %}{% endif %}
+{% endblock %}
+
+{% block content %}
+{% include '_zwift_waiting.html' %}
+{% if sports | length > 1 %}
+<div class="page-toc">
+  {% for key, label, icon in sports %}<a class="btn btn-secondary{{ ' active' if sport == key }}" href="{{ url_for('zwift.segment', slug=r.slug, sport=key) }}">{{ icon }} {{ label }}<span class="count">{{ counts[key] }}</span></a>{% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid mb-6">
+  <div class="stat-card">
+    <div class="stat-value">{{ (times[0].secs | round) | fmt_duration if times else '—' }}</div>
+    <div class="stat-label">Best time</div>
+    {% if times %}<div class="stat-sub">{{ times[0].day | fmt_date }}</div>{% endif %}
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ times | length }}</div>
+    <div class="stat-label">Times</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ (r.km * 1000) | fmt_dist }}</div>
+    <div class="stat-label">Distance</div>
+  </div>
+  {% if r.grade is not none %}
+  <div class="stat-card">
+    <div class="stat-value">{{ r.grade }}%</div>
+    <div class="stat-label">Average gradient</div>
+  </div>
+  {% endif %}
+  <div class="stat-card">
+    <div class="stat-value">{{ kind }}</div>
+    <div class="stat-label">{{ world.name }}</div>
+  </div>
+</div>
+
+{% with thing = 'segment' %}{% include '_zwift_map.html' %}{% endwith %}
+{% with thing = 'segment' %}{% include '_zwift_times.html' %}{% endwith %}
+{% if on %}
+<p class="hint mt-6">On these routes: {% for o in on %}<a href="{{ url_for('zwift.route', slug=o.slug, sport=sport if o.ride else 'run') }}">{{ o.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>
+{% endif %}
+{% if r.strava %}<p class="hint">More about this segment: <a href="{{ r.strava }}" target="_blank" rel="noopener">Strava segment</a></p>{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if has_line %}<script src="{{ url_for('static', filename='js/zwift_route.js') }}"></script>{% endif %}
+{% endblock %}

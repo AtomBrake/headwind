@@ -8,6 +8,19 @@
 - **Merge two segments by hand.** Headwind combines your segment and the same one from a friend, but it can miss one that your friend drew longer, or with a different finish. On the page of a segment, select **⋯**, and then the other segment below **Merge with…**. It works for the segments of all sports.
   - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
   - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.
+- **A Zwift page, with all the routes of Zwift and your best times on them.** It shows the routes of each world, for rides or for runs. You can show one world, or only the routes with a time.
+  - Click a route to see its map and all your times on it.
+  - Headwind finds the times in the tracks of your activities. A time is for a full lap, from the start line to the finish line. It includes stops, but not the lead-in. After the update, Headwind looks at the activities that you already have, in the background.
+  - 15 of the 381 routes have no line in the data, so they have no map and no times.
+  - You can turn the page off in **Settings → Features and sports**.
+  - The routes are from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server looks for new routes in the Headwind repository on GitHub, so you do not have to update Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
+- **The segments of Zwift, with your best times on them.** The Zwift page now also has the 132 climbs, sprints and timed laps of Zwift, by world, for rides or runs. You do not have to import them. Click a segment to see its map and all your times on it.
+  - The page of a Zwift activity shows the segments that you did, and how far each time is behind your best.
+  - The page of a route shows its segments, the XP that Zwift gives for it, and links to Zwift Insider and Strava.
+  - These segments are apart from the segments on the **Segments** page. Friends do not see your times on them.
+  - Three segments have no line in the data, so they have no map and no times.
+- **The page of a Zwift ride or run shows its route,** for example "Volcano Flat in Watopia · 3 laps". The iPhone and Android apps also show it. Update the server first: `GET /api/v1/activities/<id>` now has `zwift_route` (API 35).
+- **Filter by Zwift world in the iPhone and Android apps,** as on the web. It is in the filters of the **Activities** list, if you have activities in a Zwift world. Update the server first: `GET /api/v1/activities` now has `world=` and `world_choices` (API 35).
 - **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.
   - It uses the access that OpenStreetMap records, with the rules for England and Wales, Scotland, and Northern Ireland. By bike in England and Wales, it uses bridleways and byways, and not public footpaths.
   - The line has a different colour where the map does not say if you can go there, where the owner gives permission, and where you must push the bike. OpenStreetMap is not the legal record, so make sure before you go.
@@ -48,6 +61,7 @@
   - For a pace target, a gauge shows if you are in the target. The app cannot read sensors yet. Thus it shows a target in watts or heart rate without your own reading.
 - **Readiness and the vitals of the night in the Android app.** The **Recovery** card of **Overview** shows your readiness from Headwind, with what moved it, if there is no Body Battery from Garmin. It also tells you when a vital is out of your usual range.
 - **Light or dark in the Android app.** **Settings → Appearance** has **Auto**, **Light** and **Dark**. Auto follows the phone, as before. The text in orange, green and red is easier to read in the two modes. The orange buttons, links and symbols have a darker orange in light mode and a lighter orange in dark mode. The maps and charts keep their orange.
+- **Open a segment from the map of a segment race.** Click a line or its number on the map to open the page of that segment. If more than one segment is there, select one from the list. This applies to races for all sports.
 
 ### Changed
 - **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.
@@ -74,6 +88,7 @@
 
 ### Fixed
 - **A friend can change their name.** Before, a friend who changed the name on their profile no longer sent you activities, because Headwind looked for them by their old name.
+- **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.
 - **A friend that you added two times no longer counts two times in a challenge.** Such a friend took two places, thus the points and places of the others were wrong. After the next sync, a notice tells you about it. **Combine** on the Friends page then makes one friend, and keeps their challenges and segments. Nothing changes until you select it. This applies to challenges for all sports.
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
   - **Distance:** noise in the altitude made the distance too long, by approximately 1% on a hilly ride. Headwind now measures along the ground, as the chart of the activity and the apps do.
@@ -85,6 +100,10 @@
   - Headwind now calculates the climb from the track. For an activity from a Strava export, it uses the climb from Strava.
   - **Your saved activities:** Headwind corrects them one time, when it starts after the update (database step 68). The **Changes** card of each activity shows the correction, with **Undo**.
   - The climb stays 0 if the track climbs less than 10 m. It also stays 0 without GPS, on the water, and for downhill skiing and snowboarding.
+- **The laps of a Zwift ride show their climb.** Zwift writes a climb of 0 for each lap, thus the **Laps** table showed 0 on a hilly ride. Headwind now calculates the climb of each lap from the altitude of the track.
+  - This applies to all sports with a GPS track, if the file has no climb for the laps. Examples are TCX files, and GPX files with laps. It does not apply to downhill snow sports and water sports.
+  - It applies immediately to the activities that you already have. You do not have to import them again.
+  - If the device wrote a climb for the laps, that climb does not change.
 - **The moving time is never more than the elapsed time.** The timer of some Garmin devices is some seconds, or some minutes, longer than the activity. The moving time is then the elapsed time. The average speed stays the same. This applies to all sports. Headwind corrects your saved activities one time, when it starts after the update (database step 69). **Settings → Status and logs** shows the number.
 - **The activities of friends are up to date.** If a friend changed an activity before version 0.7.6, their change did not come to your Headwind. An old name, distance or start time could stay. Your Headwind now gets each activity of each friend again, one time, at the first sync after the update (database step 70). This sync takes longer than usual.
 - **The top heart rate shows for more activities.** Headwind saved only the average heart rate for activities from the Garmin sync, and for recordings on foot from the phone or the Watch. It now also saves the top heart rate, for all sports, and the top power of rides from Garmin.
@@ -120,6 +139,9 @@
   - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
   - The key shows the name of the sport, such as **Alpine ski**, and not its code. This also applies to the totals on the dashboard and in the apps, and to Home Assistant.
   - **iPhone:** a week without activities keeps its place in the 12-week chart. In a chart without activities, the last date no longer touches the edge.
+- **The Same route card on the activity of a friend shows the name of the friend.** Before, it said "Your last 5 here" above the times of the friend. This applies to all sports, on the web and in the iPhone and Android apps.
+  - With only one earlier time, the card now says "Your last time here", and not "Your last 1 here".
+  - If the activity is the quickest on its route, the card now shows the **Next quickest** time. Before, it called a slower time the quickest.
 
 ## [1.0.0-beta.4] - 2026-12-25
 

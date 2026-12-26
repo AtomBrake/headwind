@@ -40,7 +40,7 @@ Activities lists all activities of all sports, in pages, with a search. The filt
 
 Each activity has:
 
-- Its map. A Zwift ride shows on its Zwift world.
+- Its map. A Zwift ride shows on its Zwift world, and its Zwift route is with the figures.
 - Stats, the Commute switch and charts.
 - The other times on the same route: the rank, a comparison with the last few, and a chart. Each one opens its activity.
 - Segments, with the time, PR, lap, trend and the times of other persons that day. Tap a segment for its screen: its line, numbers, difficulty, your times through the years, the leaderboard and your efforts. If an athlete stopped during an effort, the paused time is below its time. Each effort opens its activity. A ride segment has All / Bike / E-bike.
@@ -54,7 +54,7 @@ Each activity has:
 
 There is also a list of all activities with something to check, by kind, and a gallery of all your photos and videos, by month, with filters for the sport, the year, and photos or videos only (`GalleryView`). It needs `api` 31 on the server. The activity of a friend is read-only.
 
-Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/shares/activity/<id>`
+Endpoints: `GET /api/v1/activities` (`?rider=`, `?gear=`, `?with=`, `?world=`), `/friends`, `/activities/<id>`, `/photos/<name>`, `/zwift/<slug>.png`, `/activities/<id>/photos…`, `/activities/<id>/commute`, `/activities/<id>/matched`, `/activities/<id>/findings/<kind>/<answer>`, `/activities/<id>/changes/<change>/undo`, `/activities/<id>/crop`, `/activities/<id>/analysis`, `/findings`, `/gallery`, `/segments/<id>`, `/shares/activity/<id>`
 
 ### Overview
 Overview shows:

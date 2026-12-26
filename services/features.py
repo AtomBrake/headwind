@@ -25,6 +25,7 @@ What depends on what (each written where it's decided):
   - Gear off: bikes and kit leave the activity page as well; activities keep the bike they had. Gear maintenance off: no parts, service log,
     replace-at or alerts, and the dashboard's due list goes; bikes, kit and their distances stay.
   - Gallery off: the page and the apps' gallery. The photos stay on the activities, and can still be added there.
+  - Zwift off: the page of Zwift's routes. An activity still says its route, without the link, and stays on the map of its world.
   - Analytics off: the page. The dashboard's tiles then go to its own list of activities, as on the friends' view.
   - Friends off: the Friends page, the dashboard's Friends button and its friends' view, the automatic sync, and the feed a friend's Headwind
     reads from here (they get a JSON error until it's back on).
@@ -57,6 +58,7 @@ FEATURES = (
     Feature('analytics',   'Analytics',        'The page of charts, best times and records. The dashboard and its totals stay.', None),
     Feature('segments',    'Segments',         "Segments and their leaderboards, and the efforts of an activity.", None),
     Feature('routes',      'Routes',           'Saved routes.', None),
+    Feature('zwift',       'Zwift',            'All the routes of Zwift, with your best times. A Zwift activity still says its route.', None),
     Feature('heatmap',     'Heatmap',          'The map of every track.', None),
     Feature('goals',       'Goals',            'Your weekly, monthly and yearly goals, and their card on the dashboard.', None),
     Feature('challenges',  'Challenges',       "Races with friends between two dates, and their place on the Goals card of the dashboard.", None),
@@ -228,6 +230,7 @@ BLUEPRINTS = {
     'saved_routes':  'routes',
     'gallery':       'gallery',
     'data':          'analytics',
+    'zwift':         'zwift',
     'heatmap':       'heatmap',
     'goals':         'goals',
     'challenges':    'challenges',
@@ -281,8 +284,9 @@ ENDPOINTS = {
 }
 
 # Never refused, whatever the switches: a running live link's page is for whoever it was sent to, and ends by itself (the API above stops new
-# ones). Nothing else is exempt: a friend's Headwind reading the feed gets the JSON error.
-EXEMPT = frozenset({'live_share.page', 'live_share.data'})
+# ones). Nor is the map of a Zwift world, which the pages of activities and of Zwift's routes draw as well as the heatmap. Nothing else is
+# exempt: a friend's Headwind reading the feed gets the JSON error.
+EXEMPT = frozenset({'live_share.page', 'live_share.data', 'heatmap.zwift_map'})
 
 
 def needs(endpoint):

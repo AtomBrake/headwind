@@ -1,0 +1,9 @@
+{# The map of a Zwift route or segment (thing), drawn by static/js/zwift_route.js #}
+<div class="card mb-6">
+  {% if has_line %}
+  <script type="application/json" id="zwiftRouteData">{{ page | tojson }}</script>
+  <div id="zwiftRouteMap" class="zwift-route-map" role="region" aria-label="Map of the {{ thing }}"></div>
+  {% else %}
+  <p class="hint m-0">Headwind does not have the line of this {{ thing }}. Thus it cannot show the map or find your times.</p>
+  {% endif %}
+</div>

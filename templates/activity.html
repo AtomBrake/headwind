@@ -76,6 +76,10 @@
   · {{ 'Compare with' if rode_with | length > 1 else 'Compare' }} {% for w in rode_with %}<a href="{{ url_for('activities.compare_together', rid=activity.id, other=w.activity_id) }}">{{ 'speed and heart rate' if loop.length == 1 else w.name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
 {% endif %}
 
+{% if zwift_route %}{# the route of Zwift it was on (services/zwift_routes.of) #}
+<p class="with-line">Zwift route: {% if feature('zwift') and not friend %}<a href="{{ url_for('zwift.route', slug=zwift_route.slug, sport='ride' if is_ride else 'run') }}">{{ zwift_route.name }}</a>{% else %}<strong>{{ zwift_route.name }}</strong>{% endif %} in {{ zwift_world.name }}{% if zwift_route.laps > 1 %} · {{ zwift_route.laps }} laps{% endif %}</p>
+{% endif %}
+
 {% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): looks wrong, the sport, a climb against the map, an uplift day, the gear #}
 
 {% if friend %}
@@ -894,7 +898,7 @@
 
 {% if detail.laps %}
 <div class="card mt-4" style="overflow-x:auto;" id="lapsCard">
-  <div class="card-title">Laps <span class="text-xs" style="font-weight:400; color:var(--text-muted);">as the device recorded them</span></div>
+  <div class="card-title">Laps <span class="text-xs" style="font-weight:400; color:var(--text-muted);">as the device recorded them{% if detail.lap_climb and has_climbing and view != 'swim' %}, with the climb from the track{% endif %}</span></div>
   {% set any_hr = detail.laps | selectattr('hr') | list %}{% set any_watts = detail.laps | selectattr('watts') | list %}{% set any_cad = detail.laps | selectattr('cad') | list %}
   {% set lap_pace = view in ('foot', 'swim') %}
   <table class="table table-compact sortable" data-sort-name="laps">
@@ -923,7 +927,33 @@
 
 <!-- Segments -->
 
-{% if coords and feature('segments') %}
+{% if zwift_segments and feature('zwift') and not friend %}{# an indoor activity has no segments of its own, so these take the place of that card #}
+<div class="card mt-4" id="zwiftSegmentsCard">
+  <div class="card-title">Zwift segments</div>
+  <div class="table-wrap">
+    <table class="table sortable" data-sort-name="zwift-segments">
+      <thead><tr>
+        <th>Segment</th>
+        <th class="wide-only">Type</th>
+        <th class="num wide-only">Distance</th>
+        <th class="num">Time</th>
+        <th class="num">Behind best</th>
+      </tr></thead>
+      <tbody>
+        {% for z in zwift_segments %}
+        <tr>
+          <td data-sort="{{ z.segment.name }}"><a href="{{ url_for('zwift.segment', slug=z.segment.slug, sport='ride' if is_ride else 'run') }}">{{ z.segment.name }}</a></td>
+          <td class="wide-only">{{ {'climb': 'Climb', 'sprint': 'Sprint'}.get(z.segment.kind, 'Lap') }}</td>
+          <td class="num wide-only" data-sort="{{ z.segment.km }}">{{ (z.segment.km * 1000) | fmt_dist }}</td>
+          <td class="num" data-sort="{{ z.secs }}"><strong>{{ (z.secs | round) | fmt_duration }}</strong></td>
+          <td class="num" data-sort="{{ z.behind }}">{% if z.best %}Best{% else %}+{{ (z.behind | round) | fmt_duration }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% elif coords and feature('segments') %}
 <div class="card mt-4" id="segmentsCard">
   <div class="mb-3" style="display:flex; align-items:center; justify-content:space-between;">
     <div class="card-title m-0">Segments{% if seg_family_label %} <span class="text-xs" style="font-weight:400; color:var(--text-muted);">{{ seg_family_label }}</span>{% endif %}</div>

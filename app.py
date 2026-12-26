@@ -381,6 +381,22 @@ def _storm_check(app):
         woken = storms.WAKE.wait(3600)
 
 
+def _zwift_check(app):
+    """New routes of Zwift (services/zwift_update.py): every week, or straight away from the Status and logs page's Check now."""
+    from services import zwift_update
+    woken = zwift_update.WAKE.wait(240)         # let the app and the first syncs start
+    while True:
+        zwift_update.WAKE.clear()
+        try:
+            with app.app_context():
+                db = get_db()
+                if woken or zwift_update.due(db):
+                    zwift_update.run_check(db)
+        except Exception as e:
+            log.warning('Zwift route check error: %s', e)
+        woken = zwift_update.WAKE.wait(3600)
+
+
 def _update_check(app):
     """The update check (services/update_check.py): a newer Headwind on the release channel, every day, or straight away after a channel
     change or the Status and logs page's Check now. An answer about the build before this one is dropped first, so its notice doesn't outlive it."""
@@ -872,6 +888,8 @@ def create_app():
     app.register_blueprint(matched_bp)
     from routes.gallery import bp as gallery_bp
     app.register_blueprint(gallery_bp)
+    from routes.zwift_page import bp as zwift_bp
+    app.register_blueprint(zwift_bp)
     from routes.live_share import bp as live_share_bp
     app.register_blueprint(live_share_bp)
     from routes.share_links import bp as share_links_bp
@@ -906,8 +924,8 @@ def warn_leftovers():
 
 def start_loops(app):
     """The timed background work, each in a thread: the track summaries once, then the Garmin and Home Assistant heartbeats, a live ride's
-    idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly named-storm check, the auto-import folder and the
-    daily update check; in demo mode only its nightly reset. Those that change activities, or report figures from them, wait for the repairs
+    idle check, the Garmin history, MQTT commands, the friends' automatic sync, the weekly checks for named storms and Zwift routes, the
+    auto-import folder and the daily update check; in demo mode only its nightly reset. Those that change activities, or report figures from them, wait for the repairs
     after an update (services/startup_repairs.py), as they did when those ran before anything started. The worker starts them
     (services/worker.py), never the web server, so each runs once however many processes serve pages; so does the warning about leftover
     athletes, first."""
@@ -935,6 +953,7 @@ def start_loops(app):
     threading.Thread(target=__import__('services.mqtt_commands', fromlist=['run']).run, args=(app,), daemon=True).start()
     after_repairs(_friends_autosync)
     after_repairs(_storm_check)
+    after_repairs(_zwift_check)
     after_repairs(_import_folder)
     threading.Thread(target=_update_check,     args=(app,), daemon=True).start()
 

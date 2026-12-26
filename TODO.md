@@ -355,8 +355,10 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 ### Routes and maps
 
-- [ ] **Zwift: routes and a world filter.** Headwind matches a virtual ride to its Zwift world and draws it on the map of that world (`services/zwift.py`). The heatmap does not show Zwift rides at first.
-  - [ ] Show the route on the ride page, if it can be found. The `routes.js` of zwift-data has the world, distance and climb of each route, and ZwiftMap matches a ride to a route by its track.
+- [ ] **The Zwift page in the iPhone and Android apps.** The web has all the routes of Zwift, with your best times (`routes/zwift_page.py`, `services/zwift_routes.py`). The apps show only the route of an activity (`zwift_route` in `routes/api_v1.py`) and the filter by world.
+  - [ ] Include the segments of Zwift (`zwift_routes.segments`, and `zwift_routes.on_activity` for the ones in an activity).
+  - [ ] Add two endpoints to `/api/v1`: the routes by world and sport with the best times, and one route with its line and all the times. `zwift_routes.bests` and `zwift_routes.times` give these.
+  - [ ] Add the page to the two apps, on the world map that they already draw. Hide it if the feature `zwift` is off.
 
 - [ ] **Route planner: what is left.** The planner works with BRouter (`services/route_planner.py`, `services/path_rules.py`, `services/route_profiles/headwind.brf`).
   - [ ] **The designation of rights of way.** The map files of brouter.de do not have the `designation` tag (its `lookups.dat` does not list it). Thus a public footpath or bridleway that has only this tag shows as "the map does not say". Make our own map files with this tag, for example each month in GitHub Actions, or compare the route with the open data of the councils.
