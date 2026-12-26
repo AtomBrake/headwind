@@ -14,6 +14,7 @@ device's laps and a pool swim's lengths (Activity.laps, services/parser.fit_laps
 - ski_runs(): each descent of at least SKI_MIN_DROP_M, and the climbs between them (the lifts).
 - tour_legs(): a ski tour's climbs and descents, in order, each of at least TOUR_MIN_M."""
 import json
+from bisect import bisect_left
 
 from services import sports, units
 
@@ -256,6 +257,27 @@ def device_laps(laps):
     return out
 
 
+def with_climb(laps, streams, sport):
+    """(device_laps' laps, True) with the climb of the track in each, where the file gives none: Zwift writes 0 for every lap, and a TCX or GPX
+    file has no climb for a lap. (the laps as they are, False) where the device gave one for any lap, as its 0 for a flat one is then right,
+    and where the track can't tell or climbs too little (parser.climb_heights, TRACK_CLIMB_MIN_M). A lap runs from its start to the next
+    one's, the last to the end."""
+    from services.gain_loss import climbed
+    from services.parser import TRACK_CLIMB_MIN_M, climb_heights
+    starts = [x.get('t') for x in laps]
+    if not laps or any(x.get('up') for x in laps) or None in starts or starts != sorted(starts):
+        return laps, False
+    heights = climb_heights(streams, sport)
+    if not heights:
+        return laps, False
+    so_far = climbed(heights)
+    if so_far[-1] < TRACK_CLIMB_MIN_M:
+        return laps, False
+    time = _data(streams, 'time')
+    at = [so_far[min(bisect_left(time, s), len(time) - 1)] for s in starts] + [so_far[-1]]
+    return [dict(x, up=round(at[i + 1] - at[i], 1)) for i, x in enumerate(laps)], True
+
+
 def _auto_laps(laps, unit_m):
     """True when every lap but the last is the split distance, within 1%: a device's auto-lap, not laps pressed by hand."""
     return all(abs((x.get('dist') or 0) - unit_m) <= unit_m / 100 for x in laps[:-1])
@@ -384,10 +406,11 @@ def tour_legs(streams):
 
 
 def for_activity(activity, streams, system=None):
-    """Everything the activity page adds for the sport: {'view', 'splits', 'best_split', 'pace', 'pool', 'laps', 'ski', 'tour'}."""
+    """Everything the activity page adds for the sport: {'view', 'splits', 'best_split', 'pace', 'pool', 'laps', 'lap_climb'
+    (the laps' climb is the track's, not the device's), 'ski', 'tour'}."""
     v = view(activity['sportType'])
     laps = load_laps(activity['laps'] if 'laps' in activity.keys() else None)
-    out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'ski': None, 'tour': None}
+    out = {'view': v, 'splits': [], 'pace': None, 'pool': None, 'laps': device_laps(laps), 'lap_climb': False, 'ski': None, 'tour': None}
     if v == 'foot':
         out['splits'] = splits(streams, v, system)
         out['pace'] = pace_series(streams, v, system)
@@ -402,6 +425,7 @@ def for_activity(activity, streams, system=None):
         out['tour'] = tour_legs(streams)
     if out['splits'] and out['laps'] and _auto_laps(out['laps'], out['splits'][0]['dist_m']):
         out['laps'] = []                                      # the watch's lap every km (or mile) says what the splits already do
+    out['laps'], out['lap_climb'] = with_climb(out['laps'], streams, activity['sportType'])
     whole = [x for x in out['splits'] if x['mps'] and out['splits'] and x['dist_m'] >= out['splits'][0]['dist_m']]
     out['best_split'] = max(whole, key=lambda x: x['mps']) if len(whole) > 1 else None     # the fastest whole mile or km
     return out
