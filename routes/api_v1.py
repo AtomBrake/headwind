@@ -1477,19 +1477,20 @@ def _zwift_world(sport, coords):
     """The Zwift world a virtual ride's track is in, as the ride page draws it (routes/activities._zwift_world) but with its map at /api/v1/zwift,
     which takes the device token; None for a real ride."""
     from routes.activities import _zwift_world as world
+    from services import zwift_maps
     w = world(sport, coords)
-    return w and dict(w, url=f"/api/v1/zwift/{w['slug']}.png")
+    return w and dict(w, url=f"/api/v1/zwift/{zwift_maps.name(w['slug'])}.png")
 
 
-@bp.route('/zwift/<slug>.png')
-def zwift_map(slug):
-    """A Zwift world's map for the app, as the web's /heatmap/zwift/<slug>.png serves it (which wants a login, not a token)."""
+@bp.route('/zwift/<name>.png')
+def zwift_map(name):
+    """A Zwift world's map for the app, as the web's /heatmap/zwift/<name>.png serves it (which wants a login, not a token)."""
     from flask import Response
-    from services import zwift
-    png = zwift.map_image(slug)
-    if png is None:
-        known = slug in zwift.BY_SLUG
-        return jsonify({'error': 'Zwift map unavailable' if known else 'not found'}), 502 if known else 404
+    from services import zwift_maps
+    slug = zwift_maps.world(name)
+    png = slug and zwift_maps.image(slug)
+    if not png:
+        return jsonify({'error': 'Zwift map unavailable' if slug else 'not found'}), 502 if slug else 404
     return Response(png, mimetype='image/png', headers={'Cache-Control': 'public, max-age=604800'})
 
 

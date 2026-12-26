@@ -1,5 +1,6 @@
-"""Zwift maps: a virtual ride is drawn over its Zwift world's map (services/zwift), on its own page and on the heatmap, and the heatmap leaves
+"""Zwift maps: a virtual ride is drawn over its Zwift world's map (services/zwift_maps), on its own page and on the heatmap, and the heatmap leaves
 virtual rides and runs out unless asked (the Zwift switch: out, in or only). Full app, throwaway DB."""
+import io
 import json
 import re
 
@@ -8,7 +9,7 @@ import pytest
 import app as app_module
 import config
 import database
-from services import credentials, sports, zwift
+from services import credentials, sports, zwift, zwift_maps, zwift_routes
 from services import streams as stream_store
 from tests.page_data import page_data
 
@@ -114,10 +115,57 @@ def test_world_map_is_fetched_once(client, monkeypatch):
         calls.append(url)
         return _Resp()
 
-    monkeypatch.setattr(zwift, '_images', {})
-    monkeypatch.setattr(zwift.requests, 'get', fake_get)
+    monkeypatch.setattr(zwift_maps, '_images', {})
+    monkeypatch.setattr(zwift_maps.requests, 'get', fake_get)
     for _ in range(2):
         r = client.get('/heatmap/zwift/watopia.png')
         assert r.status_code == 200 and r.data == b'\x89PNG fake' and r.mimetype == 'image/png'
     assert calls == ['https://cdn.zwift.com/static/images/maps/MiniMap_Watopia_2.png']
     assert client.get('/heatmap/zwift/atlantis.png').status_code == 404
+
+
+def _picture(corner):
+    """A PNG, 40 by 20, red in one corner: (0, 0) is its top left."""
+    from PIL import Image
+    im = Image.new('RGB', (40, 20), 'white')
+    im.putpixel(corner, (255, 0, 0))
+    out = io.BytesIO()
+    im.save(out, 'PNG')
+    return out.getvalue()
+
+
+def test_a_picture_with_east_at_the_bottom_is_turned_north_up(client, monkeypatch):
+    """Zwift's pictures of Scotland, France, Makuri Islands and Paris: their right edge is the north."""
+    from PIL import Image
+    sent = _picture((39, 0))                                             # the top right: north-west, when east is at the bottom
+
+    class _Resp:
+        status_code = 200
+        content = sent
+
+    monkeypatch.setattr(zwift_maps, '_images', {})
+    monkeypatch.setattr(zwift_maps.requests, 'get', lambda url, **kw: _Resp())
+    turned = Image.open(io.BytesIO(client.get('/heatmap/zwift/scotland.2.png').data))
+    assert turned.size == (20, 40) and turned.convert('RGB').getpixel((0, 0)) == (255, 0, 0)
+    assert client.get('/heatmap/zwift/scotland.png').data == client.get('/heatmap/zwift/scotland.2.png').data      # an address from before
+    assert client.get('/heatmap/zwift/london.png').data == sent
+    assert {s for s, p in zwift_maps.PICTURES.items() if p.turned} == {'scotland', 'france', 'makuri-islands', 'paris'}
+
+
+def test_a_damaged_picture_is_no_map(client, monkeypatch):
+    class _Resp:
+        status_code = 200
+        content = b'\x89PNG fake'
+
+    monkeypatch.setattr(zwift_maps, '_images', {})
+    monkeypatch.setattr(zwift_maps.requests, 'get', lambda url, **kw: _Resp())
+    assert client.get('/heatmap/zwift/scotland.2.png').status_code == 502
+
+
+def test_every_world_has_a_picture_that_its_routes_are_on():
+    assert set(zwift_maps.PICTURES) == set(zwift.BY_SLUG)
+    outside = set()
+    for r in [*zwift_routes.routes().values(), *zwift_routes.segments().values()]:
+        (s, west), (n, east) = zwift_maps.for_page(zwift.BY_SLUG[r.world])['bounds']
+        outside |= {r.slug for lat, lng in zwift_routes.line(r) if not (s < lat < n and west < lng < east)}
+    assert outside == set()
