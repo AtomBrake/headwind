@@ -5,6 +5,14 @@
 ## [Unreleased]
 
 ### Added
+- **A Zwift page, with all the routes of Zwift and your best times on them.** It shows the routes of each world, for rides or for runs. You can show one world, or only the routes with a time.
+  - Click a route to see its map and all your times on it.
+  - Headwind finds the times in the tracks of your activities. A time is for a full lap, from the start line to the finish line. It includes stops, but not the lead-in. After the update, Headwind looks at the activities that you already have, in the background.
+  - 15 of the 381 routes have no line in the data, so they have no map and no times.
+  - You can turn the page off in **Settings → Features and sports**.
+  - The routes are from [zwift-data](https://github.com/andipaetzold/zwift-data). Each week, your server looks for new routes in the Headwind repository on GitHub, so you do not have to update Headwind. **Settings → Status and logs → Zwift routes** has **Check now**.
+- **The page of a Zwift ride or run shows its route,** for example "Volcano Flat in Watopia · 3 laps". The iPhone and Android apps also show it. Update the server first: `GET /api/v1/activities/<id>` now has `zwift_route` (API 35).
+- **Filter by Zwift world in the iPhone and Android apps,** as on the web. It is in the filters of the **Activities** list, if you have activities in a Zwift world. Update the server first: `GET /api/v1/activities` now has `world=` and `world_choices` (API 35).
 - **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.
   - It uses the access that OpenStreetMap records, with the rules for England and Wales, Scotland, and Northern Ireland. By bike in England and Wales, it uses bridleways and byways, and not public footpaths.
   - The line has a different colour where the map does not say if you can go there, where the owner gives permission, and where you must push the bike. OpenStreetMap is not the legal record, so make sure before you go.
@@ -62,6 +70,7 @@
 - **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
+- **The map of a Zwift activity shows again when Heatmap is off.** With **Heatmap** off in **Settings → Features and sports**, the page of a Zwift ride or run had a track without the map of its world.
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
   - **Distance:** noise in the altitude made the distance too long, by approximately 1% on a hilly ride. Headwind now measures along the ground, as the chart of the activity and the apps do.
   - **Moving time:** the apps did not count movement slower than 1 m/s (3.6 km/h), but the server did. All of them now count movement at 0.3 m/s (approximately 1 km/h) or faster. Thus the apps show more moving time than before on slow parts.

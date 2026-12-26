@@ -1,0 +1,81 @@
+{# The Zwift page (routes/zwift_page.py): all the routes of Zwift by world, with your best times on them, for rides or runs. #}
+{% extends 'base.html' %}
+
+{% block title %}Zwift{% endblock %}
+{% block page_title %}Zwift{% endblock %}
+
+{% block content %}
+{% include '_zwift_waiting.html' %}
+<form method="GET" class="toolbar">
+  <div class="form-group-sm">
+    <label for="zwiftSport">Sport</label>
+    <select id="zwiftSport" name="sport" data-autosubmit>
+      {% for key, label, icon in sports %}<option value="{{ key }}"{{ ' selected' if sport == key }}>{{ icon }} {{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group-sm">
+    <label for="zwiftWorld">World</label>
+    <select id="zwiftWorld" name="world" data-autosubmit>
+      <option value="">All worlds</option>
+      {% for w in worlds if w.n %}<option value="{{ w.slug }}"{{ ' selected' if world == w.slug }}>{{ w.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group-sm">
+    <label for="zwiftDone">Show</label>
+    <select id="zwiftDone" name="done" data-autosubmit>
+      <option value="">All routes</option>
+      <option value="1"{{ ' selected' if done }}>Only routes with a time</option>
+    </select>
+  </div>
+  <noscript><button class="btn btn-secondary btn-sm">Show</button></noscript>
+  <span class="hint">You did {{ n_done }} of {{ n }} routes.</span>
+</form>
+
+{% if shown | length > 1 %}
+<nav class="page-toc" aria-label="Worlds on this page">
+  {% for w in shown %}<a class="btn btn-secondary btn-sm" href="#{{ w.slug }}">{{ w.name }}<span class="count">{{ w.n_done }} of {{ w.n }}</span></a>{% endfor %}
+</nav>
+{% endif %}
+
+{% for w in shown %}
+<section class="page-section" id="{{ w.slug }}">
+  <h2 class="section-head">{{ w.name }}</h2>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="table sortable zwift-routes" data-sort-name="{{ w.slug }}">
+        <thead><tr>
+          <th aria-sort="ascending">Route</th>
+          <th class="num">Distance</th>
+          <th class="num wide-only">Climb</th>
+          <th class="num">Best time</th>
+          <th class="num wide-only" data-first="desc">Laps</th>
+          <th class="num wide-only" data-first="desc">Last time</th>
+        </tr></thead>
+        <tbody>
+          {% for r in w.routes %}{% set b = bests.get(r.slug) %}
+          <tr>
+            <td data-sort="{{ r.name }}"><a href="{{ url_for('zwift.route', slug=r.slug, sport=sport) }}">{{ r.name }}</a>{% if r.event %} <span class="hint">Events only</span>{% endif %}</td>
+            <td class="num" data-sort="{{ r.km }}">{{ (r.km * 1000) | fmt_dist }}</td>
+            <td class="num wide-only" data-sort="{{ r.climb }}">{{ r.climb | fmt_elev }}</td>
+            <td class="num" data-sort="{{ b.best if b }}">{% if b %}<strong>{{ (b.best | round) | fmt_duration }}</strong>{% else %}—{% endif %}</td>
+            <td class="num wide-only" data-sort="{{ b.times if b }}">{{ b.times if b else '—' }}</td>
+            <td class="num wide-only" data-sort="{{ b.last if b }}">{% if b %}{{ b.last | fmt_date }}{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% else %}
+<div class="card empty-state">
+  <div class="empty-icon">🏁</div>
+  <h3>No times here yet</h3>
+  <p>A time shows here after you do a full lap of a route in Zwift, from its start line to its finish line.</p>
+  <a class="btn btn-secondary" href="{{ url_for('zwift.index', sport=sport) }}">Show all routes</a>
+</div>
+{% endfor %}
+
+<p class="hint mt-6">The times are from your own activities, for full laps from the start line to the finish line. They include stops, but not the lead-in.
+  The routes are from <a href="https://github.com/andipaetzold/zwift-data" target="_blank" rel="noopener">zwift-data</a>. Zwift does not make or support this page.</p>
+{% endblock %}

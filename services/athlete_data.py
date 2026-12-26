@@ -56,6 +56,8 @@ OWNED = {
     'ActivityLoad': (_ACT,),                         # normalised power, power curve and heart rate times (services/training_load.py)
     'ActivityCheck': (_ACT, _BIN),                   # what each kind of check found and its answer (services/checks), kept through the bin
     'EbikeGuess': (_ACT,),                           # the rides looked at for a motor's help (services/ebike_guess.py)
+    'ZwiftLap': (_ACT,),                             # the laps of Zwift's routes in it (services/zwift_routes.py)
+    'ZwiftLooked': (_ACT,),
     'ActivityChange': (_ACT, _BIN),                  # an activity's history of what the checks changed
     'ActivityCrop': (_ACT, _BIN),                    # the whole recording of an activity cropped here, for its undo (services/crop.py)
     'ActivityPhoto': (_ACT, _BIN),
@@ -171,6 +173,7 @@ INSTANCE = {
     'GearDue': 'today\'s summary of what gear is due, emptied for everyone by any change to gear and worked out again when read',
     'SignInFail': 'failed sign-ins, by address',
     'StormCheck': 'the named-storm check',
+    'ZwiftCheck': 'the check for new routes of Zwift',
     'UpdateCheck': 'the update check: its last answer, the daily switch and the version put off with Not now',
     'NoticeDismissed': 'the notices put away with Not now, and how many were waiting then (services/notices.py)',
     'ImportFolder': 'the import folder (HEADWIND_IMPORT_DIR) and who its files are for',

@@ -1,0 +1,88 @@
+{# One route of Zwift (routes/zwift_page.route): its map and all your times. static/js/zwift_route.js draws the map. #}
+{% extends 'base.html' %}
+
+{% block title %}{{ r.name }} · Zwift{% endblock %}
+{% block parent %}<a href="{{ url_for('zwift.index', sport=sport) }}">Zwift</a>{% endblock %}
+{% block page_title %}{{ r.name }}{% endblock %}
+
+{% block head %}
+  {% if has_line %}{% include '_maps.html' %}{% endif %}
+{% endblock %}
+
+{% block content %}
+{% include '_zwift_waiting.html' %}
+{% if sports | length > 1 %}
+<div class="page-toc">
+  {% for key, label, icon in sports %}<a class="btn btn-secondary{{ ' active' if sport == key }}" href="{{ url_for('zwift.route', slug=r.slug, sport=key) }}">{{ icon }} {{ label }}<span class="count">{{ counts[key] }}</span></a>{% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid mb-6">
+  <div class="stat-card">
+    <div class="stat-value">{{ (times[0].secs | round) | fmt_duration if times else '—' }}</div>
+    <div class="stat-label">Best time</div>
+    {% if times %}<div class="stat-sub">{{ times[0].day | fmt_date }}</div>{% endif %}
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ times | length }}</div>
+    <div class="stat-label">Laps</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ (r.km * 1000) | fmt_dist }}</div>
+    <div class="stat-label">Distance</div>
+    {% if r.lead %}<div class="stat-sub">and a lead-in of {{ (r.lead * 1000) | fmt_dist }}</div>{% endif %}
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ r.climb | fmt_elev }}</div>
+    <div class="stat-label">Climb</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ world.name }}</div>
+    <div class="stat-label">World</div>
+    {% if r.event or not r.ride %}<div class="stat-sub">{{ 'Events only' if r.event }}{{ ' · ' if r.event and not r.ride }}{{ 'Runs only' if not r.ride }}</div>{% endif %}
+  </div>
+</div>
+
+<div class="card mb-6">
+  {% if has_line %}
+  <script type="application/json" id="zwiftRouteData">{{ page | tojson }}</script>
+  <div id="zwiftRouteMap" class="zwift-route-map" role="region" aria-label="Map of the route"></div>
+  {% else %}
+  <p class="hint m-0">Headwind does not have the line of this route. Thus it cannot show the map or find your times.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">Your times</div>
+  {% if times %}
+  <div class="table-wrap">
+    <table class="table sortable" data-sort-name="times">
+      <thead><tr>
+        <th class="num" aria-sort="ascending">Time</th>
+        <th class="num wide-only">Behind</th>
+        <th class="num wide-only" data-col="speed"{% if sport == 'ride' %} data-first="desc"{% endif %}>{{ 'Speed' if sport == 'ride' else 'Pace' }}</th>
+        <th>Activity</th>
+        <th class="num" data-first="desc">Date</th>
+      </tr></thead>
+      <tbody>
+        {% for t in times %}{% set mps = r.km * 1000 / t.secs %}
+        <tr>
+          <td class="num" data-sort="{{ t.secs }}"><strong>{{ (t.secs | round) | fmt_duration }}</strong></td>
+          <td class="num wide-only" data-sort="{{ t.behind }}">{% if loop.first %}Best{% else %}+{{ (t.behind | round) | fmt_duration }}{% endif %}</td>
+          <td class="num wide-only" data-sort="{{ mps if sport == 'ride' else 1 / mps }}">{{ mps | fmt_speed if sport == 'ride' else mps | fmt_pace }}</td>
+          <td data-sort="{{ t.name }}"><a href="{{ url_for('activities.detail', rid=t.activity) }}">{{ t.name }}</a></td>
+          <td class="num" data-sort="{{ t.day }}">{{ t.day | fmt_date }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif has_line %}
+  <p class="hint m-0">No times yet. A time shows here after you do a full lap of this route in Zwift, from its start line to its finish line.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if has_line %}<script src="{{ url_for('static', filename='js/zwift_route.js') }}"></script>{% endif %}
+{% endblock %}

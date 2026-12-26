@@ -76,6 +76,10 @@
   · {{ 'Compare with' if rode_with | length > 1 else 'Compare' }} {% for w in rode_with %}<a href="{{ url_for('activities.compare_together', rid=activity.id, other=w.activity_id) }}">{{ 'speed and heart rate' if loop.length == 1 else w.name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
 {% endif %}
 
+{% if zwift_route %}{# the route of Zwift it was on (services/zwift_routes.of) #}
+<p class="with-line">Zwift route: {% if feature('zwift') and not friend %}<a href="{{ url_for('zwift.route', slug=zwift_route.slug, sport='ride' if is_ride else 'run') }}">{{ zwift_route.name }}</a>{% else %}<strong>{{ zwift_route.name }}</strong>{% endif %} in {{ zwift_world.name }}{% if zwift_route.laps > 1 %} · {{ zwift_route.laps }} laps{% endif %}</p>
+{% endif %}
+
 {% include '_checks.html' %}{# To check: what the checks found waiting for an answer (services/checks): looks wrong, the sport, a climb against the map, an uplift day, the gear #}
 
 {% if friend %}
