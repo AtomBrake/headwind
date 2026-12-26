@@ -17,6 +17,7 @@
 - **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.
   - You can use Headwind during this time, but some figures can change. When the corrections are complete, **Load again** shows the new figures.
   - Imports, syncs and changes to many activities start when the corrections are complete.
+  - Until then, the **Sync** buttons tell you to sync later.
   - If Headwind stops before the end, it continues at the next start.
   - The iPhone and Android apps show the same message. You do not have to update them.
   - This also applies to the corrections of earlier versions. Thus the first start is much shorter after a move from the original Headwind or from version 0.7.

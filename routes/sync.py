@@ -19,6 +19,9 @@ def sync():
     if not rider:
         return jsonify({'error': 'No athlete found'}), 400
 
+    from services import startup_repairs
+    if startup_repairs.active(get_db()):                # they change the same activities, and every other sync waits for them too
+        return jsonify({'error': startup_repairs.SYNC_LATER}), 409
     from services.garmin import connected
     s = query_db('SELECT garminEmail, garminPassword, garminSyncMode FROM Settings WHERE id=1', one=True)
     garmin = connected(s)

@@ -35,9 +35,11 @@ def index():
 @bp.route('/tasks/run/<job>', methods=['POST'])
 def run_now(job):
     """Wake a waiting job instead of letting it sleep out its interval or its retry delay."""
-    from services import garmin
+    from services import garmin, startup_repairs
     db = get_db()
-    if job == 'garmin':
+    if job in ('garmin', 'garmin-retry', 'history', 'weights', 'storms') and startup_repairs.active(db):       # their loops wait (startup_repairs.wait)
+        flash('Headwind corrects your saved activities after the update. Try again when this is complete.', 'warning')
+    elif job == 'garmin':
         garmin.SYNC_WAKE.set()
         flash('Garmin sync started. Load this page again in one minute to see the result.', 'success')
     elif job == 'garmin-retry':

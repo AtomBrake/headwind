@@ -165,6 +165,9 @@ def history():
 def sync():
     if not _garmin_on():
         return jsonify({'error': 'Garmin is not connected'}), 400
+    from services import startup_repairs
+    if startup_repairs.active(get_db()):
+        return jsonify({'error': startup_repairs.SYNC_LATER}), 409
 
     try:
         from services.garmin import sync_garmin
