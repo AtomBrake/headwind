@@ -59,6 +59,13 @@ struct ActivityDetailView: View {
                     CardColumns {
                         Card(title: d.label ?? d.sport) {
                             StatsGrid(detail: d, units: session.units)
+                            if let route = d.zwiftRoute {
+                                Divider()
+                                LabeledContent("Zwift route", value: route.text)
+                                    .font(.subheadline)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("zwift-route")
+                            }
                             if own {
                                 Divider()
                                 Toggle("Commute", isOn: Binding(get: { detail?.commute ?? false }, set: { on in Task { await setCommute(on) } }))

@@ -400,6 +400,8 @@ body {
 .leaflet-container.placing-photo { cursor: crosshair; }
 
 /* The Gallery page (templates/gallery.html): square tiles with the activity below, and the dialog that shows one large */
+.zwift-route-map { height: 440px; border-radius: 0.5rem; background: var(--card-bg); }      /* the page of a Zwift route */
+@media (max-width: 700px) { .zwift-route-map { height: 300px; } }
 #gallery .page-section + .page-section { margin-top: 1.5rem; }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem 0.5rem; }
 .gallery-tile { margin: 0; min-width: 0; }

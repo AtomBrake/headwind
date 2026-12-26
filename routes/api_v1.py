@@ -115,7 +115,9 @@
                             route's or one of the athlete's own activities' line, and what to say before making one (shares);
                             POST {name, days} makes one, DELETE /api/v1/shares/<link id> switches one off, and GET .../route.gpx?name=
                             is the file a link would serve. The activity detail's can_share says whether it has a line to share (api 20)
-  GET  /api/v1/zwift/<slug>.png   a Zwift world's map, for a virtual ride's zwift_world in GET /api/v1/activities/<id>
+  GET  /api/v1/zwift/<slug>.png   a Zwift world's map, for a virtual ride's zwift_world in GET /api/v1/activities/<id>. Its zwift_route there is the
+                            route of Zwift it was on, {slug, name, laps, text}, text "Volcano Flat · 3 laps" (services/zwift_routes.of), or
+                            null (api 35)
   POST /api/v1/health/days  Apple Health's daily figures from the iPhone (JSON {days: [{date, metric, value}]}), GET /api/v1/health what's stored,
                             DELETE /api/v1/health forgets it all (services/health.py)
   POST /api/v1/devices/watch   a token of its own for the phone's Apple Watch (services/device_auth.create_child)
@@ -200,7 +202,8 @@ def ping():
     # 30: leaders and lead_line of a challenge, in /today and /goals, and place in its standings.
     # 31: GET /gallery. 32: done_on in a challenge's standings. 33: POST /activities/<id>/photos takes a video.
     # 34: photo_span in /activities/<id>, and taken_ms of its photos: for the photos on the phone that were taken during it.
-    return jsonify({'ok': True, 'api': 34, 'ai': get_chat() is not None,
+    # 35: zwift_route in /activities/<id>, and world= on GET /activities, with world_choices on its first page.
+    return jsonify({'ok': True, 'api': 35, 'ai': get_chat() is not None,
                     'rider': r['name'] if r else None, 'units': (s['units'] if s else None) or 'imperial',
                     'calorie_adjust_pct': (s['calorieAdjustPct'] if s and s['calorieAdjustPct'] is not None else 0),
                     'favourite_sports': [{'label': d['label'], 'icon': d['icon'], ('group' if d['arg'][0] == 'group' else 'sport'): d['arg'][1]}
@@ -645,14 +648,15 @@ def _listed_riders(rider, which):
 
 
 def _list_filters(rider, riders, first):
-    """GET /api/v1/activities' ?gear= and ?with=, as the web lists take them: ([SQL conditions on Activity a], params, the choices to send).
+    """GET /api/v1/activities' ?gear=, ?with= and ?world=, as the web lists take them: ([SQL conditions on Activity a], params, the choices to send).
     first: this is the list's first page, which carries the choices; a later one works out only what it filters by. Gear is for the phone's own
     list alone (gear is one athlete's own) and only while Gear is on; a value that isn't offered is no filter, as on the web."""
     from routes.dashboard import _gear_filter
     from services import together
-    from services.activity_filters import ActivityFilters
+    from services.activity_filters import ActivityFilters, worlds_been_in
     db, conds, params, choices = get_db(), [], [], {}
-    gear, with_ = ((request.args.get(k) or '').strip() for k in ('gear', 'with'))
+    gear, with_, world = ((request.args.get(k) or '').strip() for k in ('gear', 'with', 'world'))
+    theirs = f"a.riderId IN ({','.join('?' * len(riders))})", list(riders)
     own = list(riders) == [rider['id']]
     if gear or first:
         gf = _gear_filter(db, rider['id'] if own and features.on('gear', rider['id']) else None, gear)
@@ -660,22 +664,27 @@ def _list_filters(rider, riders, first):
             conds.append(gf['sql']); params += gf['params']
         choices['gear_choices'] = [{'group': group, 'choices': [{'value': v, 'label': label} for v, label in opts]} for group, opts in gf['choices']]
     if with_ or first:
-        people = together.people(db, f"a.riderId IN ({','.join('?' * len(riders))})", list(riders))
+        people = together.people(db, *theirs)
         af = ActivityFilters({'with': with_} if people else {}, people)
         conds += af.sql()
         choices['with_choices'] = [{'value': v, 'label': label} for v, label, _ in af.with_choices] if people else []
+    if world or first:
+        af = ActivityFilters({'world': world}, worlds=worlds_been_in(db, *theirs))
+        conds += af.sql()
+        choices['world_choices'] = [{'value': v, 'label': label} for v, label, _ in af.world_choices]
     return conds, params, choices if first else {}
 
 
 @bp.route('/activities', methods=['GET'])
 def activity_list():
-    """Every activity, rides and the rest, as one newest-first list, paged: ?offset=0&limit=30&sport=Ride&group=run&q=text&rider=&gear=&with=. group is a
+    """Every activity, rides and the rest, as one newest-first list, paged: ?offset=0&limit=30&sport=Ride&group=run&q=text&rider=&gear=&with=&world=. group is a
     family of the sport tree (services/sports.TREE: ride, run, walk, swim, water, ...), foot (runs and walks, as older apps send it) or a stat
     group (the sport itself); rider is a friend's rider id (GET /api/v1/friends) or 'all' for yours and
     every friend's, and each item says whose it is (rider, own). gear and with are the web lists' (routes/dashboard._gear_filter,
-    services/activity_filters.WITH): none, bike-none, kit-none, bike-<id> or kit-<id>, on your own list only; any, none or a rider id. The first
-    page has what each can be: gear_choices [{group, choices: [{value, label}]}] and with_choices [{value, label}], [] when there's nothing to
-    offer (no gear or Gear off, a friend's list; nothing done together). An older server sends neither."""
+    services/activity_filters.WITH): none, bike-none, kit-none, bike-<id> or kit-<id>, on your own list only; any, none or a rider id. world is a
+    Zwift world's (services/activity_filters.worlds_been_in): watopia. The first page has what each can be: gear_choices [{group, choices: [{value,
+    label}]}], with_choices and world_choices [{value, label}], [] when there's nothing to offer (no gear or Gear off, a friend's list; nothing
+    done together; no activity in a world of Zwift). An older server sends none of them (world_choices: before api 35)."""
     rider = whose.rider()
     if not rider:
         return jsonify({'error': 'no rider'}), 409
@@ -930,7 +939,7 @@ def activity_detail(rid):
         except Exception:
             coords = []
     dist = (streams.get('distance') or {}).get('data') or []
-    from services import phone_checks, sports
+    from services import phone_checks, sports, zwift_routes
     recorded = (streams.get('latlng') or {}).get('data') or []          # not the summary's line, which a link doesn't use
     can_share = not friend and len(recorded) > 1 and not sports.is_virtual(r.get('sportType'))
     can_crop = not friend and len((streams.get('time') or {}).get('data') or []) > 2       # as the web page's menu (activities._can_crop)
@@ -979,6 +988,7 @@ def activity_detail(rid):
         'analysing': not friend and auto_analyse.is_pending(r['id'], get_db()),      # a new activity's analysis is on its way (api 25)
         'track': [[round(c[0], 6), round(c[1], 6)] for c in _downsample(coords, 700)],
         'zwift_world': _zwift_world(r.get('sportType'), coords),
+        'zwift_route': zwift_routes.of(get_db(), r['id'], r.get('name'), r.get('sportType')),     # {slug, name, laps, text}, or null (api 35)
         'series': {'elevation': series('altitude'), 'speed': series('velocity_smooth'), 'heartrate': series('heartrate'), 'watts': series('watts')},
         'sensors': __import__('services.sensors', fromlist=['for_ride']).for_ride(get_db(), str(r['id'])),
         'label': __import__('services.sports', fromlist=['label']).label(r.get('sportType')),

@@ -973,6 +973,8 @@ def _every_start(db):
     _trail_schema(db)                                   # its triggers on Activity too, which a rebuild drops
     from services.together import ensure_schema as _together_schema
     _together_schema(db)                                # activities done together: their triggers on Activity and ActivityStream
+    from services.zwift_routes import ensure_schema as _zwift_routes_schema
+    _zwift_routes_schema(db)                            # the laps of Zwift's routes: their triggers on Activity and ActivityStream too
     from services.friend_photos import ensure_schema as _friend_photos_schema
     _friend_photos_schema(db)                           # the photos on friends' activities: its trigger on Activity
     from services import checks as _checks
