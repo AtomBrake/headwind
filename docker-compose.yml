@@ -31,4 +31,7 @@ services:
     profiles: ["planner"]
     volumes:
       - ./data/brouter/segments4:/segments4:ro   # the map files, which Headwind downloads when you plan a route
+    environment:
+      # BRouter reads this path from its /profiles2 folder. With the value in the image, it cannot save the route profile of Headwind.
+      - CUSTOMPROFILESPATH=../customprofiles
     restart: unless-stopped

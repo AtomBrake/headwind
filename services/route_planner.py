@@ -87,9 +87,13 @@ def _send_profile(base, name, text):
     r = requests.post(f'{base}/brouter/profile/custom_{name}', data=text.encode(), timeout=TIMEOUT,
                       headers={'Content-Type': 'text/plain; charset=utf-8', 'User-Agent': USER_AGENT})
     r.raise_for_status()
-    said = r.json()
-    if said.get('error'):
-        log.error('BRouter refused the route profile: %s', said['error'])
+    try:
+        said = r.json().get('error')
+    except (ValueError, AttributeError):        # when it can't write the file, its reply is a 200 with a second reply, a 500, as the text
+        log.error('BRouter could not save the route profile: %s', r.text.strip()[:200])
+        raise PlannerError('BRouter could not save the route profile of Headwind. Make sure that docker-compose.yml sets CUSTOMPROFILESPATH, as in the file of this version') from None
+    if said:
+        log.error('BRouter refused the route profile: %s', said)
         raise PlannerError('BRouter did not accept the route profile of Headwind. Use the version of BRouter in docker-compose.yml')
 
 

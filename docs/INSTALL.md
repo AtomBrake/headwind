@@ -218,6 +218,7 @@ The route planner needs a second container to follow roads and paths. This conta
 - The map comes in squares of 5° from brouter.de. A square is usually less than 150 MB. Most of England and Wales is in one square.
 - The map files are in `data/brouter`. A backup does not contain them, because you can download them again.
 - brouter.de makes new map files from OpenStreetMap each week. To get them, open **Where you can go** in the planner and press **Update the map**.
+- To turn the planner off, remove the two lines from `.env`. Then run `docker compose up -d` and `docker compose rm -sf brouter`. The second command is necessary, because the first does not stop BRouter. Your saved routes stay.
 - If you run BRouter in a different way, set `BROUTER_URL` to its address. Let it read the map files from `data/brouter/segments4`, or put your own files into it. It must accept profiles through HTTP, because Headwind sends its own.
 
 ## The setup wizard

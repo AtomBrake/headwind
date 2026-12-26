@@ -3,6 +3,7 @@ through the waypoints with a pretend BRouter, saving and changing it, and the ma
 import itertools
 import json
 import os
+import pathlib
 import re
 
 import pytest
@@ -298,6 +299,23 @@ def test_brouter_out_of_reach_says_so(client, brouter, monkeypatch):
     monkeypatch.setattr(route_planner.requests, 'get', down)
     r = client.post('/planner/plan', json={'waypoints': WPS, **BIKE})
     assert r.status_code == 502 and 'BRouter' in r.get_json()['error']
+
+
+def test_a_brouter_that_cannot_save_the_profile_says_so(client, brouter, monkeypatch):
+    """Its reply then, seen from the image of 1.7.11: 200, and a 500 as the text. It is not a connection fault."""
+    class NotJson(Reply):
+        def json(self):
+            raise route_planner.requests.exceptions.JSONDecodeError('Expecting value', self.text, 0)
+    monkeypatch.setattr(route_planner.requests, 'post', lambda *a, **kw: NotJson(200, 'HTTP/1.1 500 Internal Server Error'))
+    r = client.post('/planner/plan', json={'waypoints': WPS, **BIKE})
+    assert r.status_code == 502 and 'CUSTOMPROFILESPATH' in r.get_json()['error']
+
+
+def test_compose_gives_brouter_a_profile_folder_it_can_write():
+    """BRouter puts CUSTOMPROFILESPATH after its /profiles2, so the image's own value, /customprofiles, is a folder that isn't there."""
+    text = (pathlib.Path(__file__).resolve().parent.parent / 'docker-compose.yml').read_text(encoding='utf-8')
+    path = re.search(r'^\s*- CUSTOMPROFILESPATH=(\S+)', text, re.M).group(1)
+    assert os.path.normpath('/profiles2/' + path) == '/customprofiles'
 
 
 @pytest.mark.parametrize('bad', [{'waypoints': WPS[:1]}, {'waypoints': [{'lat': 'x'}, {}]}, {'waypoints': [{'lat': 95, 'lng': 0}, WPS[0]]},
