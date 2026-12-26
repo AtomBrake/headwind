@@ -1522,8 +1522,13 @@ body.bulk-mode { padding-bottom: 6rem; }
 @media (max-width: 900px) { .race-tick { width: 1.35rem; height: 1.35rem; } }
 .race-segs { margin: 0.5rem 0 0; padding-left: 1.2rem; }
 .race-segs li + li { margin-top: 0.1rem; }
+/* The segments where a map was clicked, to choose from (static/js/segments.js, static/js/challenge_race.js) */
+.seg-pick { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; }
+.seg-pick li { padding: 0.15rem 0; }
+.seg-pick .hint { margin-left: 0.35rem; }
 /* A segment race's page (templates/challenge_race.html) */
 #raceMap { height: 320px; border-radius: 0.5rem; }
+#raceMap path:focus { outline: none; }      /* a click focuses the line, and the browser draws a box around it */
 .race-num { display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; border-radius: 50%;
             background: var(--accent); color: var(--on-accent); font-size: 0.75rem; font-weight: 600; }
 .trail-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; vertical-align: middle; margin-right: 0.3rem; }
