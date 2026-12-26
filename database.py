@@ -170,7 +170,7 @@ _STEP_1_FLAGS = ('distanceBackfillDone', 'utcStartFixDone', 'awayStartRecheckDon
 # sanityAllSportsDone is no repair's since step 49: the "looks wrong" kind's VERSION took its place (services/checks/looks_wrong.fill)
 _REPAIR_FLAGS = tuple(f for f in _STEP_1_FLAGS if f != 'sanityAllSportsDone') + (
     'bestEffortsKmDone', 'upstreamExtrasDone', 'sensorDistanceDone', 'bestEffortsSpreadDone', 'appRouteFixDone', 'averageTopSpeedDone',
-    'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone')
+    'stravaMovingDone', 'gpxTotalsDone', 'trackClimbDone', 'movingTimeOverDone')
 
 
 # One row per effort: an activity that rides a segment twice (two laps of a trail centre's loop) has two, told apart by startSecs, the seconds
@@ -1266,6 +1266,13 @@ def _every_start(db):
         n, saved_h = len(res['fixed']), sum(f[2] - f[3] for f in res['fixed']) / 3600
         auto_why.append(f"{n} activit{'y' if n == 1 else 'ies'} from a Strava export had a moving time that counted every stop, and now "
                         f"{'takes' if n == 1 else 'take'} it from the track ({saved_h:,.1f} hours less in all, so average speeds go up).")
+    res = _moving_time.repair_over_elapsed(db)
+    if res.get('fixed'):
+        n = len(res['fixed'])
+        _tasks.record(db, 'startup:moving_time_over', 'Moving times longer than the elapsed time',
+                      f"{n:,} activit{'y' if n == 1 else 'ies'} had a moving time longer than the elapsed time, because of the timer of the device. "
+                      f"The moving time of {'this activity' if n == 1 else 'these activities'} is now the elapsed time. The average speed did not change.")
+        db.commit()
     from services.gpx_totals import repair as _gpx_totals
     res = _gpx_totals(db)
     if res.get('fixed'):
@@ -2298,6 +2305,15 @@ def _step_68(db):
         db.execute('UPDATE Settings SET trackClimbDone=1')
 
 
+def _step_69(db):
+    """Settings.movingTimeOverDone: the flag of the once-only repair of moving times longer than the elapsed time
+    (services/moving_time.repair_over_elapsed). Set done where there are no activities to repair. An older Headwind ignores it."""
+    if 'movingTimeOverDone' not in {r[1] for r in db.execute('PRAGMA table_info(Settings)').fetchall()}:
+        db.execute('ALTER TABLE Settings ADD COLUMN movingTimeOverDone INTEGER DEFAULT 0')
+    if not db.execute('SELECT 1 FROM Activity LIMIT 1').fetchone():
+        db.execute('UPDATE Settings SET movingTimeOverDone=1')
+
+
 def _compact(db):
     """VACUUM, giving the space freed inside the file back to the disk, when the disk has room for it: it writes the compacted database once to
     a temporary file and once through the WAL. Logged either way. Commits."""
@@ -2409,6 +2425,7 @@ STEPS = (
     (_step_66, False),
     (_step_67, False),
     (_step_68, False),
+    (_step_69, False),
 )
 LATEST = len(STEPS)
 

@@ -314,6 +314,8 @@ Headwind keeps the export, thus you can **Import again** later without a new upl
 
 **A FIT file without a climb.** Some devices do not write the climb, or write 0. If the track climbs 10 m or more, Headwind calculates the climb from the track. For an activity from a Strava export, it uses the climb from Strava. This does not apply on the water, without GPS, or for downhill skiing and snowboarding. **Undo** is in the Changes card of the activity.
 
+**The moving time is never more than the elapsed time.** The timer of some devices is longer than the activity. Headwind then uses the elapsed time as the moving time.
+
 **Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again.
 
 ### Duplicates

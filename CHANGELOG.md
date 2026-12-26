@@ -30,6 +30,7 @@
   - Headwind now calculates the climb from the track. For an activity from a Strava export, it uses the climb from Strava.
   - **Your saved activities:** Headwind corrects them one time, when it starts after the update (database step 68). The **Changes** card of each activity shows the correction, with **Undo**.
   - The climb stays 0 if the track climbs less than 10 m. It also stays 0 without GPS, on the water, and for downhill skiing and snowboarding.
+- **The moving time is never more than the elapsed time.** The timer of some Garmin devices is some seconds, or some minutes, longer than the activity. The moving time is then the elapsed time. The average speed stays the same. This applies to all sports. Headwind corrects your saved activities one time, when it starts after the update (database step 69). **Settings → Status and logs** shows the number.
 - **No false speed of 232 km/h from Strava files.** The iPhone app of Strava writes this speed in a FIT file when it does not know the speed. The speed chart showed it as spikes. Headwind now ignores it, and removes it from your saved activities. The top speed was already correct.
 - **On a phone, the menu opens in front of the map.** Before, on each page with a map, such as Segments, Heatmap or an activity, the map covered part of the open menu.
 - **iPhone:** on the page of an activity, a tap on a photo next to a wide photo could open the wide one.
