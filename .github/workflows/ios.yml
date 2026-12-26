@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to find an earlier pass
 
 # macOS runners are few: a newer push to the same branch or pull request supersedes a run still in progress
 concurrency:
@@ -21,10 +22,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The same app files may have passed already, on another branch or on dev: then there is nothing to build. Run by hand, it always builds.
+  passed:
+    name: Look for an earlier pass
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: look
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/app_checked.py ios.yml
+
   # No signing keys here: the device builds are unsigned, and the simulator needs no team.
   ios:
     name: Build and unit tests
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: passed
+    # !cancelled(): if the look itself fails, build
+    if: >-
+      !cancelled() && needs.passed.outputs.passed != 'true'
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: xcode-27   # macos-latest has only Xcode 26, and HeadwindUITests needs the iOS 27 SDK (AppIntentsTesting) to compile
     timeout-minutes: 60
     env:

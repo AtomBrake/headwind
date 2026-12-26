@@ -10,7 +10,9 @@
   .fr-card { margin-bottom:1.5rem; }
   .fr-intro { color:var(--text-muted); font-size:0.875rem; margin:0 0 1rem; }
   .fr-note { margin:0.9rem 0 0; }
-  .fr-paused p { margin:0 0 0.5rem; }
+  .fr-paused p, .fr-same p, .fr-same ul { margin:0 0 0.5rem; }
+  .fr-same { margin:0 0 0.9rem; }
+  .fr-same ul { padding-left:1.2rem; }
   .fr-table tr.fr-paused-row td { padding:0 0 0.9rem; }
   .fr-table tr.fr-paused-row:hover > td { background:none; }
   .fr-grid { display:grid; gap:0.75rem 1rem; align-items:end; justify-content:start; }
@@ -102,6 +104,20 @@
   <div class="card-title">Your Friends</div>
   <!-- Friends out now, with a live link running (filled by friends.js from /friends/out-now, each friend's own /api/out-now) -->
   <div id="outNow" hidden></div>
+  <!-- A friend who is here more than once (services/same_friend.py), with the link that Combine keeps first -->
+  {% for links in same_friends %}
+  <div class="flash flash-warning fr-same" id="same-{{ links[0].id }}">
+    <p><b>{% for f in links %}{{ f.name }}{% if not loop.last %} and {% endif %}{% endfor %} are the same friend.</b> These links go to the
+      same Headwind, thus challenges count this friend more than one time:</p>
+    <ul>{% for f in links %}<li>{{ f.name }}, <code class="fr-url">{{ f.url }}</code></li>{% endfor %}</ul>
+    <p><b>Combine</b> keeps {{ links[0].name }} at <code class="fr-url">{{ links[0].url }}</code>, with the challenges and segments, and removes
+      {{ 'the other link' if links | length == 2 else 'the other links' }}. Use it only if you know these addresses.</p>
+    <form method="POST" action="{{ url_for('friends.combine', fid=links[0].id) }}"
+          data-confirm="Combine these links into one friend, {{ links[0].name }}? This deletes the second copy of their activities here. You cannot undo this. Nothing changes on their own Headwind.">
+      <button type="submit" class="btn btn-secondary btn-sm">Combine</button>
+    </form>
+  </div>
+  {% endfor %}
   {% for f in friends if f.new %}
   <div class="flash flash-success fr-news">
     <span><b>{{ f.name }}</b>: {{ f.new.text }}, {% if f.new.n > 1 %}the latest {% endif %}<a href="{{ url_for('activities.detail', rid=f.new.newest.id) }}">{{ f.new.newest.name or (f.new.newest.sportType | sport_label) }}</a>, {{ f.new.newest.when }}{% if f.new.n > 1 %}
@@ -435,7 +451,6 @@
       </label>
       <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Add &amp; Sync</button>
     </div>
-    <p class="hint fr-note" style="margin-top:0.5rem;">You can add the same address more than one time, with a different athlete each time.</p>
   </form>
 </div>
 

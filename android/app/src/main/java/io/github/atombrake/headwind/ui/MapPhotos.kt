@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -191,7 +192,7 @@ internal fun PlacePhotoDialog(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 Box(Modifier.weight(1f)) {
                     AndroidView(
-                        modifier = Modifier.fillMaxSize().testTag("place-map"),
+                        modifier = Modifier.fillMaxSize().clipToBounds().testTag("place-map"),     // osmdroid draws over what is around it
                         factory = { ctx ->
                             val points = track.mapNotNull { if (it.size >= 2) GeoPoint(it[0], it[1]) else null }
                             MapView(ctx).apply {
