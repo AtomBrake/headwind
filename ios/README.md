@@ -340,14 +340,18 @@ You can add photos from the library or the camera. Add them to a recording (Phot
 
 - **Format.** The phone draws each photo again as a JPEG of a maximum of 1600 px, because the server cannot read the HEIC pictures of an iPhone.
 - **Upload.** The photos wait with the recording until it is on the server. They never delay the recording.
-- **Permissions.** PhotosPicker needs no permission for the photo library, because it shares only the pictures that you select. The camera uses the camera permission that the QR scanner already uses.
+- **Permissions.** Only the suggestions (below) need access to the photo library. PhotosPicker needs no permission for the photo library, because it shares only the pictures that you select. The camera uses the camera permission that the QR scanner already uses.
 - **Tiles.** On an activity, each photo has its own tile while it uploads. Tap a failed one to try again. Select deletes more than one photo, or drags them into a new sequence. The first photo is the cover.
 - **Full size.** The photo has its caption, Edit caption, Place on the map and Delete. Before the app deletes a photo, it asks you.
 - **On the map.** A placed photo is a pin with its thumbnail on the map of the activity (also for Zwift), which opens the photo. Place on the map (also in the menu of a tile) opens the track. Tap the location where you took the photo, or remove it from the map.
 - **Location.** For an activity, the JPEG keeps only the GPS location of the picture and the time when it was taken (for a camera photo: now). The server uses them for the pin and then removes them (`PhotoPrep.jpeg(keepingPlace:)`).
+- **Suggestions.** **Settings → Photos → Suggest photos from activities** is off at first. When you set it to on, the app asks for access to the photo library. The page of an activity then offers the photos and videos from its time, with **Add** and **Dismiss**.
+  - The server gives the time (`photo_span` of `/activities/<id>`, api 34), with 5 minutes on each side. It also gives the time of each photo that it has (`taken_ms`), thus the app does not offer that photo again.
+  - The app does not offer screenshots or shared albums. A photo stays on the phone until you add it. Its time and location go up with it as fields.
+  - The phone keeps the activities that you dismissed (`PhotoSuggestions`).
 - **Waiting photos.** You can remove and reorder the waiting photos of a recording. They upload in that sequence.
 
-Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Record/PendingPhotosView.swift`.
+Files: `Headwind/Activities/ActivityPhotos.swift`, `Headwind/Activities/PhotoSuggestions.swift`, `Headwind/Record/PendingPhotosView.swift`.
 
 ### Videos
 Videos are with the photos of an activity on a server at api 21, which sends them to an app that asks (`?videos=1`). They come from the web, a Strava export, or the apps (api 33).
@@ -559,6 +563,7 @@ The UI tests run against a live server. Without one, they skip themselves.
 - `ShareTrackUITests` makes, opens and switches off share links on an activity and a route (`TEST_RUNNER_HW_SHARE=links`). It also has one test for a server without an outside address, and one for a server from before api 20.
 - `ToCheckUITests` and `ClimbCheckUITests` need real activities with something to check. The comment at the top of each file names them.
 - `GalleryUITests` needs a server with photos and at least one video. It changes nothing. The test for taps at the edge of a tile needs `TEST_RUNNER_HW_GALLERY_CAPTIONS=1` (refer to its header).
+- `PhotoSuggestionsUITests` needs a photo and a video in the library from the time of an activity (`TEST_RUNNER_HW_SUGGEST_ACTIVITY`). Refer to its header.
 - `FoodLoggingUITests` writes to the food diary. Thus it needs `TEST_RUNNER_HW_FOOD=1`, and a test server with recent foods and a saved meal. Its header tells you how to run the offline part.
 - `FoodDiaryUITests` (other days, Copy yd, drinks, My Foods, the photo of a food) needs `TEST_RUNNER_HW_DIARY=1` and food that was logged yesterday. The photo search needs a connection.
 - `FriendPhotosUITests` needs a server with two linked friends, and codes that work for only some seconds. The Headwind of one friend must run, and that of the other must not. Refer to its header.

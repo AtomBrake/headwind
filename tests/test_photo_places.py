@@ -4,6 +4,7 @@ Throwaway DB, no network."""
 import io
 import json
 import sqlite3
+from datetime import datetime
 
 import pytest
 from flask import Flask
@@ -256,3 +257,46 @@ def test_a_gap_in_the_gps_doesnt_move_the_times_after_it(db):
     streams.save(db, 'r1', {'latlng': {'data': gappy}, 'time': {'data': TIMES}})
     name = photos.save(db, 'r1', jpeg(taken='2026:10:01 08:30:00'), _PATH[0])
     assert tuple(_row(db, name))[:3] == (51.53, -0.1, 'time')
+
+
+# ── Photos on the phone, offered by the apps (api 34) ───────────────
+
+def ms(text):
+    return round(datetime.fromisoformat(text).timestamp() * 1000)
+
+
+@pytest.mark.parametrize('activity', ['r1', 'naive'])
+def test_the_span_is_the_activitys_true_time_with_a_few_minutes_on_each_side(db, activity):
+    """08:00 to 09:00 in London in summer, also for a ride that only knows its local time."""
+    assert photos.span(db, activity) == (ms('2026-10-01T06:55:00+00:00'), ms('2026-10-01T08:05:00+00:00'))
+
+
+def test_an_activity_with_its_own_zone_and_no_track_uses_that_zone(db):
+    db.execute("INSERT INTO Activity (id, name, sportType, riderId, startDate, startDateLocal, timezone, elapsedTime) "
+               "VALUES ('yoga', 'Yoga', 'Yoga', 1, '2026-10-01T08:00:00', '2026-10-01T08:00:00', 'Europe/Paris', 1800)")
+    assert photos.span(db, 'yoga') == (ms('2026-10-01T05:55:00+00:00'), ms('2026-10-01T06:35:00+00:00'))
+
+
+def test_an_activity_with_no_length_has_no_span(db):
+    db.execute("UPDATE Activity SET elapsedTime=0, movingTime=NULL WHERE id='r1'")
+    assert photos.span(db, 'r1') is None and photos.span(db, 'gone') is None
+
+
+def test_the_app_gets_the_span_and_when_each_photo_was_taken(phone):
+    d = phone.get('/api/v1/activities/r1', headers=phone.H).get_json()
+    assert d['photo_span'] == {'from_ms': ms('2026-10-01T06:55:00+00:00'), 'to_ms': ms('2026-10-01T08:05:00+00:00')}
+    assert [p['taken_ms'] for p in d['photos']] == [ms('2026-10-01T07:30:00+00:00'), None]      # its EXIF had no offset
+
+
+@pytest.mark.parametrize('activity', ['r1', 'naive'])
+def test_a_suggested_photo_comes_back_with_the_time_the_phone_gave(phone, activity):
+    """A phone's library has its times in UTC, to the millisecond. The app knows the photo by that time, thus it does not offer it again."""
+    with phone.application.app_context():
+        d = database.get_db()
+        if activity == 'naive':
+            _ride(d, 'naive', start_utc='2026-10-01T08:00:00')
+            d.commit()
+    r = phone.post(f'/api/v1/activities/{activity}/photos', headers=phone.H,
+                   data={'file': (io.BytesIO(jpeg()), 'photo.jpg'), 'taken': '2026-10-01T07:29:59.923Z'})
+    added = r.get_json()['photos'][-1]
+    assert (added['lat'], added['placed_by'], added['taken_ms']) == (51.53, 'time', ms('2026-10-01T07:29:59.923+00:00'))

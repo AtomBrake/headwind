@@ -12,7 +12,7 @@
 The dashboard shows:
 
 - Your lifetime totals.
-- A 12-week performance chart. You can set it to distance, elevation, speed or calories.
+- A 12-week performance chart. You can set it to distance, elevation, speed or calories. Its key lists only the sports that are in the chart.
 - Your goals.
 - Your recent activities, with a sport filter.
 
@@ -424,6 +424,13 @@ Headwind makes a thumbnail of each video from a frame of it, for its tile and it
 - The upload continues in the background when you close the page or use a different app. If there is no connection, the app tries again later.
 - This needs a server with API 33 or later. With an older server, you can only add photos.
 
+**The apps can suggest photos.** In the Settings of the app, set **Suggest photos from activities** to on. The app then asks for access to the photos on your phone. This is off until you select it. It works for all sports, also indoors.
+
+- The page of an activity shows the photos and videos on your phone from the time of the activity, and from 5 minutes before and after it.
+- Select the ones that you want, and tap **Add**. The others stay on your phone. **Dismiss** hides the suggestions of that activity.
+- The app does not suggest screenshots, or photos that the activity already has.
+- This needs a server with API 34 or later.
+
 Some phones record in HEVC ("High Efficiency"), and not all browsers can play it. If your browser cannot, the viewer tells you, and has a link to download the video. To prevent this on an iPhone, select **Settings → Camera → Formats → Most Compatible** before you record, or add the video in the app.
 
 If you use a Cloudflare Tunnel, Cloudflare can refuse a large video that you add on the web. Refer to [Putting it on the internet safely](REMOTE-ACCESS.md).
@@ -591,7 +598,7 @@ A goal is for distance, climbing, time or number of activities, for each week, m
 - **Sports.** Each goal counts the sports that you select: all sports, families such as Rides, Runs or Swims, or single sports such as Trail run. You can select as many as you want. A distance goal needs sports with distances that Headwind can add (rides, or runs and walks).
 - **Edit.** To change what a goal counts, its period, its target or its sports, click **Edit** on the Goals page. Headwind then compares the earlier periods with the new target.
 - **Home Assistant.** The weekly activity sensor of Home Assistant also counts your weekly goal for the number of activities.
-- **Pace.** With calendar weeks and months, Headwind compares a goal with an even pace. With the past 7 and 28 days, a goal shows what you did in those days (refer to **This week and this month** below).
+- **Pace.** With calendar weeks and months, Headwind compares a goal with an even pace. With the past 7 and 28 days, a goal shows what you did in those days (refer to **This week and this month** below). These days move on each day, thus a goal that you reached shows **Currently met**, and not **Done**.
 - **Notification.** When you reach a goal, you get a notification one time for each week, month or year. With the past 7 or 28 days, you get it when the goal changes from not reached to reached.
 - Each goal is an entity in Home Assistant, and a bar on the Today screen of the phone apps.
 
@@ -1219,7 +1226,7 @@ A route that you select on the phone goes to the Watch with its sport. The phone
 ### See your data
 - **What waits and the news.** The Today tab has a count, and a card with the most urgent item. Behind it is the list of the web dashboard, where each line opens its page. For example, a goal that you reached opens the goals on Today. The list has **Not now**, **Dismiss** and the news of the last 90 days. A newer Headwind also shows in Settings. The Android app has the same.
 - **Today** has the food diary and calories, your goals, the current challenges and your weight.
-- **Activities** has each activity with its map, charts, segments and the other times on the same route. It shows who did it with you, with their tracks on the map, and Compare shows the two adjacent to each other. It also has a Commute switch and photos (add, caption, reorder, delete).
+- **Activities** has each activity with its map, charts, segments and the other times on the same route. It shows who did it with you, with their tracks on the map, and Compare shows the two adjacent to each other. It also has a Commute switch and photos (add, caption, reorder, delete). The app can [suggest the photos](#photos-and-videos) that you took during the activity.
 - **Overview** has the totals for each sport, and your recovery. If there is no Body Battery from Garmin, it shows your readiness from Headwind and what changed it. It also shows your vitals in the night (refer to **Readiness** and **Vitals in the night** on the Recovery page).
 - **Weight trend.** Tap the Weight card. It shows the same as the Weight page on the web: a chart for a week, a month, 3 or 6 months, a year or all time. The chart has each weigh-in against the trend, the goal line, and the change in the period and in a week. It tells you what your last weigh-in means. A list shows the weigh-ins.
 - **Segments.** Tap a segment on an activity for its own screen. It shows its line on a map, distance, climb and difficulty, your PR, a chart of your times, the leaderboard and your efforts. Each effort opens its activity.
@@ -1275,9 +1282,15 @@ These functions are the same as in the iPhone app, unless this list tells you a 
 - **Follow a saved route**, with the next turn, the distance that is left, the finish time and the alerts. The phone vibrates if the app is open, and sends a notification if not.
 - **A live tracking link**, with the contacts who get it or a safety alert by email.
 - **Start from outside the app.** Hold the icon of the app and select a sport, or add the **Start recording** tile to Quick Settings.
-- **Activities, segments, Today, Overview, the weight trend and the notices.**
+- **Activities, segments, Today, Overview, the weight trend and the notices.** Overview also has your readiness and your vitals in the night.
+- **Training:** your form, the suggestions, and the planned workouts of this week and the next. The Overview is in the same tab.
+  - **Start** opens **Record** with the workout. The app then takes you through its steps, also with the screen off.
+  - For a pace target, a gauge shows if you are in the target, and you get a warning if you are not.
+  - For a target in watts or heart rate, the app shows only the target, because it cannot read sensors yet.
+- **Light or dark.** **Settings → Appearance** has **Auto**, **Light** and **Dark**.
 - **The food diary**, also without a connection, and meals from photos or a description.
 - **Check, crop and share activities.**
+- **Suggest photos** that you took during an activity. The Android app suggests only the photos and videos of the camera.
 - **Friends:** make a code, or add a friend from their code.
 - **Widgets** for the Home Screen: the calories and water of today, and the totals of the week by sport.
 - **Export logs** in Settings.
@@ -1285,9 +1298,7 @@ These functions are the same as in the iPhone app, unless this list tells you a 
 ### What it does not have yet
 - Bluetooth sensors.
 - Health data from other apps (Health Connect).
-- The **Training** tab and planned workouts.
-- Readiness and the vitals in the night on Overview, and the verdict on your last weigh-in.
-- A **Light** or **Dark** selection in its Settings.
+- The verdict on your last weigh-in.
 - A Wear OS app for a watch.
 
 The table in [android/README.md](../android/README.md#compared-with-the-iphone-app) compares the two apps.

@@ -1,5 +1,6 @@
 package io.github.atombrake.headwind.core
 
+import io.github.atombrake.headwind.ui.readinessWords
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +43,20 @@ class DecodingTest {
         assertNull(decode<ActivityDetail>("""{"id": "a", "own": true, "kudos": null}""").analysis(coachOn = true))
         assertNull(decode<ActivityDetail>("""{"id": "a", "own": true, "kudos": " "}""").analysis(coachOn = true))
         assertFalse(decode<PingInfo>("""{"api": 24, "features_off": ["coach"]}""").isOn(Feature.Coach))
+    }
+
+    @Test fun readinessShowsWithoutABodyBattery() {
+        val r = decode<Overview.Recovery>(
+            """{"date": "2026-12-22", "readiness": 63, "readiness_word": "Usual", "readiness_reasons": ["You slept 5 h 32, and your usual is 6 h 48"],
+                "body_battery": null, "vitals": [{"key": "respiration", "label": "Breathing rate", "unit": "breaths/min", "value": 17.1,
+                "text": "17.1 breaths/min", "low": 12.1, "high": 16.2, "unusual": "high"}]}"""
+        )
+        assertEquals(63.0, r.shownReadiness!!, 0.0)
+        assertEquals("Usual" to 1, r.readinessWord to r.readinessReasons?.size)
+        assertEquals("17.1 breaths/min" to "high", r.vitals!!.single().let { it.text to it.unusual })
+        assertNull(decode<Overview.Recovery>("""{"readiness": 63, "bodyBattery": 80}""").shownReadiness)
+        assertNull("an older server", decode<Overview.Recovery>("""{"restingHR": 50}""").shownReadiness)
+        assertEquals("Readiness 63 of 100. Usual. You slept 5 h 32. From Headwind", readinessWords(63.0, "Usual", listOf("You slept 5 h 32")))
     }
 
     @Test fun theWeightTrendNeedsApi5AndWeightOn() {

@@ -157,6 +157,8 @@ data class RideSummary(
     val bikeId: Int? = null,
     /** The shoes or other kit chosen for anything but a ride; null leaves it to the server's default. */
     val kitId: Int? = null,
+    /** The planned workout that it was recorded as ([PlannedWorkout.id]), sent with the upload. */
+    val workoutId: Int? = null,
 ) {
     /** "Morning Ride", "Evening Run": the names that Headwind gives to imported rides. */
     fun name(zone: ZoneId = ZoneId.systemDefault()): String = when (Instant.ofEpochMilli(start).atZone(zone).hour) {
@@ -219,7 +221,7 @@ object GpxWriter {
  * Adds each kept fix to a file during the recording, so that a crash, an empty battery or a stop by the system doesn't lose it. The next time
  * the app opens, the recorder finds the journal and offers to save it. A timed session has no fixes: it notes its time now and then.
  *
- * One JSON object per line: {"start":…,"sport":"Run","bike":3,"kit":2,"id":"<uuid>"}, {"p":{point}}, {"seg":true} (after a pause), and
+ * One JSON object per line: {"start":…,"sport":"Run","bike":3,"kit":2,"id":"<uuid>","workout":7}, {"p":{point}}, {"seg":true} (after a pause), and
  * {"tick":{"at":…,"active":…}}.
  */
 class RideJournal(private val file: File) {
@@ -229,11 +231,12 @@ class RideJournal(private val file: File) {
         val id: UUID?,
         /** How long a timed session had been recorded, in seconds. */
         val activeS: Double? = null,
+        val workoutId: Int? = null,
     ) {
         val summary: RideSummary get() {
-            if (activeS != null) return RideSummary.session(start, activeS, sport, bikeId, kitId)
+            if (activeS != null) return RideSummary.session(start, activeS, sport, bikeId, kitId).copy(workoutId = workoutId)
             val tracker = RideTracker(segments)
-            return RideSummary.of(start, tracker, ((tracker.lastPoint?.time ?: start) - start) / 1000.0, sport, bikeId, kitId)
+            return RideSummary.of(start, tracker, ((tracker.lastPoint?.time ?: start) - start) / 1000.0, sport, bikeId, kitId).copy(workoutId = workoutId)
         }
     }
 
@@ -242,15 +245,15 @@ class RideJournal(private val file: File) {
     @Serializable
     private data class Event(
         val start: Long? = null, val sport: String? = null, val bike: Int? = null, val kit: Int? = null, val id: String? = null,
-        val p: RidePoint? = null, val seg: Boolean? = null, val tick: Tick? = null,
+        val p: RidePoint? = null, val seg: Boolean? = null, val tick: Tick? = null, val workout: Int? = null,
     )
 
     val exists: Boolean get() = file.exists()
 
-    fun begin(start: Long, sport: Sport, bikeId: Int?, kitId: Int?, id: UUID?) {
+    fun begin(start: Long, sport: Sport, bikeId: Int?, kitId: Int?, id: UUID?, workoutId: Int? = null) {
         file.delete()
         file.parentFile?.mkdirs()
-        write(Event(start = start, sport = sport.raw, bike = bikeId, kit = kitId, id = id?.toString()))
+        write(Event(start = start, sport = sport.raw, bike = bikeId, kit = kitId, id = id?.toString(), workout = workoutId))
     }
 
     fun append(point: RidePoint) = write(Event(p = point))
@@ -278,10 +281,10 @@ class RideJournal(private val file: File) {
         if (!sport.usesGps) {
             val start = head.start ?: return null
             val s = active?.takeIf { it >= RideSummary.MINIMUM_SESSION_S } ?: return null
-            return Recovered(start, sport, head.bike, head.kit, emptyList(), id, s)
+            return Recovered(start, sport, head.bike, head.kit, emptyList(), id, s, head.workout)
         }
         if (segments.sumOf { it.size } < 2) return null
-        return Recovered(head.start ?: segments.first().first().time, sport, head.bike, head.kit, segments, id)
+        return Recovered(head.start ?: segments.first().first().time, sport, head.bike, head.kit, segments, id, workoutId = head.workout)
     }
 
     private fun write(event: Event) {

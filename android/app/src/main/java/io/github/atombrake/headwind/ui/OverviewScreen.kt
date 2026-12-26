@@ -15,13 +15,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +36,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -72,7 +78,7 @@ fun OverviewScreen() {
     LaunchedEffect(Unit) { load() }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Overview") })
+        TrainingBar("Overview")
         val data = overview
         if (data == null) NotLoaded(error, ::load)
         else CardPage(::load, Modifier.testTag("overview-screen")) {
@@ -129,14 +135,70 @@ internal fun recoveryFigures(r: Overview.Recovery): List<Figure> = buildList {
 @Composable
 private fun RecoveryCard(r: Overview.Recovery) {
     val figures = recoveryFigures(r)
-    if (figures.isEmpty()) return
+    val readiness = r.shownReadiness
+    val vitals = r.vitals.orEmpty()
+    if (figures.isEmpty() && readiness == null && vitals.isEmpty()) return
     val day = r.date?.let { ActivityDates.dayTitle(it) }
     CardContent(when (day) { null -> "Recovery"; "Today" -> "Recovery · today"; else -> "Recovery · $day" }) {
+        readiness?.let { Readiness(it, r.readinessWord, r.readinessReasons.orEmpty()) }
         StatGrid(figures, 3)
+        if (vitals.isNotEmpty()) {
+            HorizontalDivider()
+            Vitals(vitals)
+        }
         when (r.source) { "apple_health" -> "From Apple Health"; "apple_health+garmin" -> "From Garmin and Apple Health"; else -> null }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** What TalkBack says for the readiness: the ring and the lines beside it are one thing. */
+internal fun readinessWords(score: Double, word: String?, reasons: List<String>): String =
+    (listOfNotNull("Readiness ${Units.whole(score)} of 100", word) + reasons + "From Headwind").joinToString(". ")
+
+/** Headwind's own readiness figure: a ring with the colours of the web dashboard, and what moved it. The name tells whose figure it is, because
+ * it is not Garmin's Body Battery. */
+@Composable
+private fun Readiness(score: Double, word: String?, reasons: List<String>) {
+    val tint = if (score < 40) BAD else if (score < 60) BEHIND else GOOD
+    val said = readinessWords(score, word, reasons)
+    Row(
+        Modifier.fillMaxWidth().testTag("readiness").clearAndSetSemantics { contentDescription = said; testTag = "readiness" },
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { (score / 100).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.size(56.dp), color = tint, strokeWidth = 6.dp,
+                trackColor = tint.copy(alpha = 0.18f), gapSize = 0.dp,
+            )
+            Text(Units.whole(score), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(word?.let { "Readiness: $it" } ?: "Readiness", style = MaterialTheme.typography.titleSmall)
+            reasons.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("From Headwind. A usual day is 70. This is not a medical measurement.", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The vitals of the night, each with a note when it is out of the athlete's usual range. */
+@Composable
+private fun Vitals(vitals: List<Overview.Vital>) {
+    Text("Vitals in the night", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    vitals.forEach { v ->
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("vital-${v.key}")) {
+            Text(v.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(v.text, style = MaterialTheme.typography.bodyMedium)
+                v.unusual?.let {
+                    Text(if (it == "high") "Above your usual range" else "Below your usual range", style = MaterialTheme.typography.bodySmall, color = LocalStatus.current.caution)
+                }
+            }
+        }
+    }
+    if (vitals.any { it.unusual != null }) Text("One unusual night has many possible causes. These figures are not a diagnosis.",
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The last 12 weeks: one group by distance (or time, for a group without), or all sports by time, because the metres of a swim and the miles of a
@@ -155,8 +217,9 @@ private fun WeeksCard(weeks: List<Overview.WeekAll>, groups: List<Overview.Sport
     }
     val shown = if (chosen != null) listOf(chosen) else groups
     val values = weeks.map { w -> shown.map { g -> chartValue(w.by[g.key] ?: Overview.GroupWeek(), g.key, byDistance, units) } }
-    // With all sports, only those with a time in these weeks are in the key
+    // With all sports, only those with a time in these weeks are in the key. The colours go to the sports of these weeks in turn
     val inKey = if (chosen == null) groups.filterIndexed { i, _ -> values.any { it[i] > 0 } } else emptyList()
+    val colours = chartColours(weeks, groups.map { it.key })
     Card(Modifier.testTag("overview-weeks")) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -181,17 +244,17 @@ private fun WeeksCard(weeks: List<Overview.WeekAll>, groups: List<Overview.Sport
                 weeks.forEachIndexed { i, w ->
                     var base = 0.0
                     values[i].forEachIndexed { k, v ->
-                        val colour = chartColors[(if (chosen != null) groups.indexOf(chosen) else k) % chartColors.size]
+                        val colour = chartColors[(colours[shown[k].key] ?: 0) % chartColors.size]
                         if (v > 0) drawRect(colour.copy(alpha = if (w.current) 1f else 0.6f),
                             Offset(plot.x((i + 0.5) / weeks.size) - bar / 2, plot.y(base + v)), Size(bar, plot.y(base) - plot.y(base + v)))
                         base += v
                     }
                 }
             }
-            if (inKey.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (groups.size > 1 && inKey.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 inKey.forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(8.dp).background(chartColors[groups.indexOf(g) % chartColors.size], CircleShape))
+                        Box(Modifier.size(8.dp).background(chartColors[(colours[g.key] ?: 0) % chartColors.size], CircleShape))
                         Text(g.label, style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -199,6 +262,10 @@ private fun WeeksCard(weeks: List<Overview.WeekAll>, groups: List<Overview.Sport
         }
     }
 }
+
+/** Each sport group with something in these weeks, and the place of its colour. The others get none, so colours do not repeat because of them. */
+internal fun chartColours(weeks: List<Overview.WeekAll>, keys: List<String>): Map<String, Int> =
+    keys.filter { key -> weeks.any { w -> w.by[key]?.let { it.movingS > 0 || it.distanceM > 0 } == true } }.withIndex().associate { (i, key) -> key to i }
 
 internal fun chartValue(week: Overview.GroupWeek, key: String, byDistance: Boolean, units: Units): Double = when {
     !byDistance -> week.movingS / 3600

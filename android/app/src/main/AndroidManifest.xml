@@ -18,6 +18,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A turn of the route, or off the route, with the app open -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The next step of a workout with the screen off -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Suggest photos from activities (ui/SuggestedPhotos.kt), asked for only when the athlete turns that on. The photo picker needs none. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application

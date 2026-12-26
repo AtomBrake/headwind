@@ -38,6 +38,18 @@ class RecordingStarterTest {
         assertEquals(1, p.links)
     }
 
+    @Test fun theRecordingKnowsItsPlannedWorkout() {
+        val p = Parts()
+        val starter = RecordingStarter(p.recorder, p.rides, p.session, workoutFor = { if (it == Sport.Yoga) 7 else null })
+        assertEquals(Outcome.Started, starter.start(Sport.Yoga))
+        journal.note(START + 120_000, 120.0)
+        assertEquals(7, journal.load()!!.summary.workoutId)
+        p.recorder.discard()
+        starter.start(Sport.Strength)
+        journal.note(START + 120_000, 120.0)
+        assertNull(journal.load()!!.summary.workoutId)
+    }
+
     @Test fun aRecordingUnderWayGoesOn() {
         val p = Parts()
         p.starter.start(Sport.Strength)

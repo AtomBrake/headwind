@@ -8,11 +8,13 @@ import android.os.BatteryManager
 import io.github.atombrake.headwind.core.ApiClient
 import io.github.atombrake.headwind.core.AppError
 import io.github.atombrake.headwind.core.AppLog
+import io.github.atombrake.headwind.core.AppearanceStore
 import io.github.atombrake.headwind.core.Feature
 import io.github.atombrake.headwind.core.FoodDiary
 import io.github.atombrake.headwind.core.KeystorePairingStore
 import io.github.atombrake.headwind.core.LivePostLog
 import io.github.atombrake.headwind.core.LiveShareController
+import io.github.atombrake.headwind.core.PhotoSuggestions
 import io.github.atombrake.headwind.core.RecordChoices
 import io.github.atombrake.headwind.core.RecordingStarter
 import io.github.atombrake.headwind.core.RideJournal
@@ -21,12 +23,15 @@ import io.github.atombrake.headwind.core.RideStore
 import io.github.atombrake.headwind.core.RouteGuide
 import io.github.atombrake.headwind.core.RouteStore
 import io.github.atombrake.headwind.core.Session
+import io.github.atombrake.headwind.core.TrainingStore
 import io.github.atombrake.headwind.core.VideoUploads
 import io.github.atombrake.headwind.core.WidgetFigures
+import io.github.atombrake.headwind.core.WorkoutGuide
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import io.github.atombrake.headwind.ui.PhoneGps
+import io.github.atombrake.headwind.ui.PhotoLibrary
 import io.github.atombrake.headwind.ui.RecordService
 import io.github.atombrake.headwind.ui.RouteAlerts
 import io.github.atombrake.headwind.ui.StartRecordingActivity
@@ -34,10 +39,13 @@ import io.github.atombrake.headwind.ui.UploadWork
 import io.github.atombrake.headwind.ui.VideoPrep
 import io.github.atombrake.headwind.ui.VideoWork
 import io.github.atombrake.headwind.ui.WidgetWork
+import io.github.atombrake.headwind.ui.WorkoutAlerts
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 
 class HeadwindApplication : Application() {
+    lateinit var appearance: AppearanceStore
+        private set
     lateinit var session: Session
         private set
     lateinit var diary: FoodDiary
@@ -48,11 +56,17 @@ class HeadwindApplication : Application() {
         private set
     lateinit var videos: VideoUploads
         private set
+    lateinit var suggestions: PhotoSuggestions
+        private set
     lateinit var recorder: RideRecorder
         private set
     lateinit var routes: RouteStore
         private set
     lateinit var guide: RouteGuide
+        private set
+    lateinit var training: TrainingStore
+        private set
+    lateinit var workouts: WorkoutGuide
         private set
     lateinit var live: LiveShareController
         private set
@@ -79,19 +93,35 @@ class HeadwindApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.start(noBackupFilesDir.resolve("logs"))
+        appearance = AppearanceStore(getSharedPreferences("settings", Context.MODE_PRIVATE))
         session = Session(KeystorePairingStore(this), getSharedPreferences("session", Context.MODE_PRIVATE))
         widgets = WidgetFigures(filesDir.resolve("widgets"), session)
         diary = FoodDiary(
             filesDir.resolve("food"), scope, canSend = { session.info?.canLogFood == true }, canPickDay = { session.info?.hasWholeDiary == true },
         ) { call -> session.call { it.send(call) } }
         videos = VideoUploads(filesDir.resolve("videos"), session, onWaiting = { VideoWork.start(this) }) { from, to -> VideoPrep.prepare(this, from, to) }
+        suggestions = PhotoSuggestions(getSharedPreferences("photo-suggestions", Context.MODE_PRIVATE)) { PhotoLibrary.access(this) }
         rides = RideStore(
             filesDir.resolve("recordings"), session, serverForNew = { session.pairing?.server ?: session.lastServer },
-            onWaiting = { UploadWork.wait(this) }, onUploaded = { scope.launch { widgets.refresh(listOf(WidgetFigures.week)); WidgetWork.redraw(this@HeadwindApplication) } },
+            onWaiting = { UploadWork.wait(this) }, onUploaded = {
+                scope.launch { widgets.refresh(listOf(WidgetFigures.week)); WidgetWork.redraw(this@HeadwindApplication) }
+                scope.launch { training.load() }                // the workout that it was is done now
+            },
             takeVideo = videos::adopt,
         )
+        training = TrainingStore(filesDir.resolve("training.json"), session)
         routes = RouteStore(filesDir.resolve("routes"), getSharedPreferences("routes", Context.MODE_PRIVATE))
         guide = RouteGuide(routes, onAlarm = { event, route, offBy -> RouteAlerts.alarm(this, event, route, session.units, offBy) }, onTurn = { RouteAlerts.turn(this, it, session.units) })
+        workouts = WorkoutGuide(
+            getSharedPreferences("record", Context.MODE_PRIVATE), scope,
+            read = {
+                recorder.takeIf { it.isRecording }?.let {
+                    WorkoutGuide.Reading(it.elapsedS, it.tracker.distance, it.state == RideRecorder.State.Recording, it.tracker.currentSpeed.takeIf { _ -> it.sport.usesGps })
+                }
+            },
+            onEvent = { WorkoutAlerts.changed(this, it) }, onWarning = { side, target -> WorkoutAlerts.warn(this, side, target) },
+            onRunning = { WorkoutAlerts.keepAwake(this, it) },
+        )
         live = LiveShareController(getSharedPreferences("live", Context.MODE_PRIVATE), scope, { session.pairing },
             followedRoute = { (if (recorder.isRecording) guide.route else routes.chosen)?.id })
         val readings = LivePostLog()
@@ -114,16 +144,20 @@ class HeadwindApplication : Application() {
             onFix = { guide.fix(it) },
             onStarted = { id, sport ->
                 guide.begin(id, sport)
+                workouts.begin(id, sport)
                 StartRecordingActivity.offer(this, sport)
             },
             onEnded = { id ->
                 guide.end(id)
+                workouts.end(id)
+                WorkoutAlerts.clear(this)
                 live.recordingEnded(id)
                 RouteAlerts.clear(this)
             },
         )
         starter = RecordingStarter(recorder, rides, session, { PhoneGps.hasPermission(this) }, ::upload,
-            shareLive = { if (live.wanted && session.isOn(Feature.Live)) run { live.start(recorder) } })
+            shareLive = { if (live.wanted && session.isOn(Feature.Live)) run { live.start(recorder) } },
+            workoutFor = { workouts.workoutFor(it)?.id })
         // What was logged without a connection goes when there is one again
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { scope.launch { diary.connected(); rides.uploadPending(); VideoWork.start(this@HeadwindApplication) } }

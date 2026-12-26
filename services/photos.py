@@ -155,7 +155,7 @@ def save(db, activity_id, data, db_path, caption=None, source_key=None, position
     img.save(os.path.join(d, thumb_name(name)), 'JPEG', quality=80, optimize=True)
     if lat is None or lng is None:
         lat, lng = meta['lat'], meta['lng']
-    taken = parse_taken(taken) or meta['taken']
+    taken = _local_taken(db, activity_id, parse_taken(taken)) or meta['taken']
     plat, plng, how = place(db, activity_id, lat, lng, taken)
     db.execute('INSERT INTO ActivityPhoto (activityId, filename, caption, sourceKey, position, lat, lng, takenAt, placedBy) VALUES (?,?,?,?,?,?,?,?,?)',
                [str(activity_id), name, (caption or '').strip() or None, source_key, position, plat, plng,
@@ -388,12 +388,47 @@ def save_video(db, activity_id, data, db_path, caption=None, source_key=None, po
 
 
 def _local_taken(db, activity_id, taken):
-    """A video's time in UTC (most say no offset) at the clock where the activity was, as photos have it: place() compares clock times when
-    the activity doesn't know its own zone."""
+    """A time in UTC (as most videos and the apps' suggestions say it) at the clock where the activity was, as photos have it: place() compares
+    clock times when the activity doesn't know its own zone."""
     if not taken or taken.utcoffset() != timedelta(0):
         return taken
     t = _track(db, activity_id)
     return taken.astimezone(tz.zone_at(*t['pts'][0][:2])) if t and t['pts'] else taken
+
+
+def _zone(db, activity_id):
+    """The clock where the activity was: its own zone, else that of its track, else the home zone."""
+    row = db.execute('SELECT timezone, sportType FROM Activity WHERE id=?', [str(activity_id)]).fetchone()
+    own = tz.of(row) if row else None
+    if own:
+        return own
+    t = _track(db, activity_id)
+    return tz.zone_at(*t['pts'][0][:2], row['sportType']) if t and t['pts'] else tz.zone()
+
+
+def _ms(at):
+    return round(at.timestamp() * 1000)
+
+
+def span(db, activity_id):
+    """(from, to): when a picture taken belongs to this activity, in milliseconds since 1970 (UTC, as a phone's photo library has its times),
+    with the SLACK_S on each side that place() allows too. None for an activity with no time or length."""
+    row = db.execute('SELECT startDate, startDateLocal, elapsedTime, movingTime FROM Activity WHERE id=?', [str(activity_id)]).fetchone()
+    utc, local = (_naive(row['startDate']), _naive(row['startDateLocal'])) if row else (None, None)
+    length = (row['elapsedTime'] or row['movingTime'] or 0) if row else 0
+    if not local or length <= 0:
+        return None
+    # A file whose times carried no zone keeps the local time in both, as _since_start has it
+    start = utc.replace(tzinfo=timezone.utc) if utc and utc != local else local.replace(tzinfo=_zone(db, activity_id))
+    return _ms(start) - SLACK_S * 1000, _ms(start) + round((length + SLACK_S) * 1000)
+
+
+def taken_ms(db, activity_id, values):
+    """When each photo was taken (takenAt values), in milliseconds since 1970, or None: one with no offset is read at the clock where the
+    activity was."""
+    times = [parse_taken(v) for v in values]
+    zone = _zone(db, activity_id) if any(t and t.tzinfo is None for t in times) else None
+    return [t and _ms(t if t.tzinfo else t.replace(tzinfo=zone)) for t in times]
 
 
 def next_position(db, activity_id):
@@ -403,7 +438,7 @@ def next_position(db, activity_id):
 
 def for_activity(db, activity_id, videos=True):
     """The activity's photos, in order, and its videos among them unless videos=False."""
-    return db.execute('SELECT id, filename, caption, lat, lng, placedBy FROM ActivityPhoto WHERE activityId=?'
+    return db.execute('SELECT id, filename, caption, lat, lng, placedBy, takenAt FROM ActivityPhoto WHERE activityId=?'
                       + ('' if videos else " AND filename NOT LIKE '%.mp4'") + ' ORDER BY position, id', [str(activity_id)]).fetchall()
 
 

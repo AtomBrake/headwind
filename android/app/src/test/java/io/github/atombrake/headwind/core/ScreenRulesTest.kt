@@ -2,6 +2,7 @@ package io.github.atombrake.headwind.core
 
 import io.github.atombrake.headwind.ui.PhotoPrep
 import io.github.atombrake.headwind.ui.ZwiftWorldBox
+import io.github.atombrake.headwind.ui.chartColours
 import io.github.atombrake.headwind.ui.chartValue
 import io.github.atombrake.headwind.ui.groupFigures
 import io.github.atombrake.headwind.ui.segmentFigures
@@ -22,6 +23,14 @@ import java.util.Locale
 class ScreenRulesTest {
     private inline fun <reified T> decode(json: String): T = ApiClient.reply(json.encodeToByteArray(), 200, serializer<T>())
     private val uk = Locale.UK
+
+    @Test fun onlyTheSportsOfTheseWeeksGetAColour() {
+        val weeks = listOf(
+            Overview.WeekAll("1–7 Dec", false, mapOf("ride" to Overview.GroupWeek(movingS = 3600.0))),
+            Overview.WeekAll("8–14 Dec", true, mapOf("Yoga" to Overview.GroupWeek(movingS = 1800.0), "Kayak" to Overview.GroupWeek())),
+        )
+        assertEquals(mapOf("ride" to 0, "Yoga" to 1), chartColours(weeks, listOf("ride", "foot", "Kayak", "Yoga")))
+    }
 
     @Test fun datesAreInWordsAndNeverMoveToADifferentDay() {
         val today = LocalDate.of(2026, 10, 20)
@@ -60,8 +69,10 @@ class ScreenRulesTest {
         val today = decode<Today>("""{"date": "2026-10-20", "activity_goals": [
             {"id": 1, "title": "a", "status": "behind", "to_go_text": "12.4 mi", "days_left": 3},
             {"id": 2, "title": "b", "status": "behind", "to_go_text": "2 rides", "days_left": 1},
-            {"id": 3, "title": "c", "status": "done", "streak": 2, "period": "week"}, {"id": 4, "title": "d", "status": "done", "streak": 0}]}""")
-        assertEquals(listOf("12.4 mi to go · 3 days left", "2 rides to go · last day", "Reached · 3 weeks in a row", "Reached"),
+            {"id": 3, "title": "c", "status": "done", "streak": 2, "period": "week"}, {"id": 4, "title": "d", "status": "done", "streak": 0},
+            {"id": 5, "title": "e", "status": "done", "streak": 0, "rolling": true},
+            {"id": 6, "title": "f", "status": "behind", "to_go_text": "2 rides", "days_left": 1, "rolling": true}]}""")
+        assertEquals(listOf("12.4 mi to go · 3 days left", "2 rides to go · last day", "Reached · 3 weeks in a row", "Reached", "Currently met", "2 rides to go"),
             today.activityGoals!!.map { it.caption })
     }
 

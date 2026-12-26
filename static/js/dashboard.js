@@ -10,7 +10,7 @@ const DASH          = JSON.parse(document.getElementById('dashboardData').textCo
 const weeklyData    = DASH.weekly;
 const yearSpeedData = DASH.yearSpeed;
 const riderQuery    = DASH.riderQuery;
-const chartGroups   = DASH.chartGroups;   // one stack per stat group (rides, on foot, swims, ...), services/sport_filter.chart_groups
+const chartGroups   = DASH.chartGroups;   // one stack per stat group with something in these weeks (rides, on foot, swims, ...), services/sport_filter.chart_groups
 const rateStyle     = DASH.rateStyle;     // 'speed', 'pace' or 'swim' when the sports left in share a distance, else null
 
 // A bar opens that week's activities (the search below already filters by date); a point on the speed line opens that activity.
@@ -56,7 +56,7 @@ function renderMainChart(metric) {
   document.getElementById('chartSubtitle').textContent = m.sub;
   if (mainChart) mainChart.destroy();
   const isBar = m.type === 'bar';
-  const several = m.datasets.length > 1;
+  const several = isBar && DASH.severalSports;      // then the key names the sports, also when these weeks have only one of them
   mainChart = new Chart(document.getElementById('mainChart'), {
     type: m.type,
     data: {

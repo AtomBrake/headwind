@@ -157,7 +157,7 @@ class RideRecorderTest {
         val saved = mutableListOf<UUID>()
         val r = recorder()
         val old = r.recovered!!.id
-        assertThrows(AppError.Storage::class.java) { r.startAfterSaving(emptyList(), emptyList(), full) }
+        assertThrows(AppError.Storage::class.java) { r.startAfterSaving(emptyList(), emptyList(), keep = full) }
         assertFalse(r.isRecording)
         r.startAfterSaving(listOf(Bike(7, "Roadie", isDefault = true)), emptyList()) { _, s, id -> saved += id; SavedRide(id, s) }
         assertEquals(listOf(old), saved)

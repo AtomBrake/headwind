@@ -15,6 +15,8 @@ class RecordingStarter(
     private val hasLocation: () -> Boolean = { true },
     private val upload: () -> Unit = {},
     private val shareLive: () -> Unit = {},
+    /** The planned workout that a recording of this sport does. */
+    private val workoutFor: (Sport) -> Int? = { null },
 ) {
     enum class Outcome { Started, AlreadyRecording, NotPaired, NeedsLocation, Failed }
 
@@ -26,7 +28,7 @@ class RecordingStarter(
         if (recorder.isRecording) return
         val unfinished = recorder.recovered != null
         try {
-            recorder.startAfterSaving(session.info?.bikes.orEmpty(), session.info?.kit.orEmpty(), rides::add)
+            recorder.startAfterSaving(session.info?.bikes.orEmpty(), session.info?.kit.orEmpty(), workoutFor(recorder.sport), rides::add)
         } finally {
             if (unfinished && recorder.recovered == null) upload()
         }

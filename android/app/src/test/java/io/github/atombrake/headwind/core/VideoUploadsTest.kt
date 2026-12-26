@@ -59,6 +59,16 @@ class VideoUploadsTest {
         assertEquals(listOf("index.json"), files.list()!!.toList())
     }
 
+    @Test fun whatThePhotoLibrarySaysOfAVideoWinsOverItsFile() = runTest {
+        val uploads = uploads()
+        uploads.add("activities/7", VideoPlace(taken = "2026-10-01T07:30:00.123Z")) { it.writeText("video") }
+        assertEquals("2026-10-01T07:30:00.123Z", uploads.of("activities/7").single().place.taken)
+        reply(503, "busy")
+        uploads.send()
+        assertEquals(VideoPlace(51.5, -0.1, "2026-10-01T07:30:00.123Z"), uploads.videos.single().place)
+        assertEquals(VideoPlace(1.0, 2.0, "t"), VideoPlace(1.0, 2.0, "t").filled(VideoPlace(3.0, 4.0, "u")))
+    }
+
     @Test fun oneWithNoConnectionWaitsAndIsTheSameVideoLater() = runTest {
         val first = uploads()
         first.pick()

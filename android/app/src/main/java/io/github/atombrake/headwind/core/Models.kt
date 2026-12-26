@@ -58,8 +58,14 @@ data class PingInfo(
     /** GET /api/v1/gallery is there (api 31) and Gallery isn't switched off. */
     val hasGallery: Boolean get() = (api ?: 0) >= 31 && isOn(Feature.Gallery)
 
+    /** GET /api/v1/training is there (api 29) and Training isn't switched off. */
+    val hasTraining: Boolean get() = (api ?: 0) >= 29 && isOn(Feature.Training)
+
     /** POST /api/v1/activities/<id>/photos takes a video (api 33). */
     val canAddVideos: Boolean get() = (api ?: 0) >= 33
+
+    /** An activity has photo_span and its photos have taken_ms (api 34), to offer those on the phone (PhotoSuggestions). */
+    val canSuggestPhotos: Boolean get() = (api ?: 0) >= 34
 
     /** A friend's code can share your photos (api 23). */
     val hasFriendPhotos: Boolean get() = (api ?: 0) >= 23 && isOn(Feature.Friends)
@@ -71,7 +77,7 @@ data class PingInfo(
 enum class Feature(val key: String) {
     Health("health"), Nutrition("nutrition"), Steps("steps"), Weight("weight"), Recovery("recovery"), Gear("gear"),
     Segments("segments"), Goals("goals"), Challenges("challenges"), Friends("friends"), Live("live"),
-    Coach("coach"), Routes("routes"), Gallery("gallery"),
+    Coach("coach"), Routes("routes"), Gallery("gallery"), Training("training"),
 }
 
 @Serializable
@@ -221,17 +227,19 @@ data class Today(
     @Serializable data class ActivityGoal(
         val id: Int, val title: String, val icon: String? = null, val pct: Double? = null,
         val status: String? = null, val doneText: String? = null, val toGoText: String? = null,
-        val daysLeft: Int? = null, val period: String? = null, val streak: Int? = null,
+        val daysLeft: Int? = null, val period: String? = null, val streak: Int? = null, val rolling: Boolean? = null,
     ) {
         val reached: Boolean get() = status == "done"
 
-        /** "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left". */
+        /** "Reached · 3 weeks in a row", or "12.4 mi to go · 3 days left". The past 7 or 28 days move on each day: "Currently met". */
         val caption: String get() {
             if (reached) {
                 val row = (streak ?: 0) + 1
-                return if (row > 1) "Reached · $row ${period ?: "period"}s in a row" else "Reached"
+                val met = if (rolling == true) "Currently met" else "Reached"
+                return if (row > 1) "$met · $row ${period ?: "period"}s in a row" else met
             }
-            return listOfNotNull(toGoText?.let { "$it to go" }, daysLeft?.let { if (it == 1) "last day" else "$it days left" }).joinToString(" · ")
+            val left = daysLeft?.takeIf { rolling != true }?.let { if (it == 1) "last day" else "$it days left" }      // the past 7 or 28 days have no end
+            return listOfNotNull(toGoText?.let { "$it to go" }, left).joinToString(" · ")
         }
     }
     @Serializable data class ChallengeStanding(
@@ -318,6 +326,27 @@ data class Overview(
         val date: String? = null, val restingHR: Double? = null, val hrv: Double? = null,
         val sleepHours: Double? = null, val sleepScore: Double? = null, val bodyBattery: Double? = null,
         val steps: Double? = null, val hrvKind: String? = null, val source: String? = null,
+        /**
+         * Headwind's own figure for the morning, 0 to 100, against the athlete's last 30 days (services/readiness.py). null if it does not have
+         * sufficient days, or from an older server.
+         */
+        val readiness: Double? = null,
+        /** "Low", "Below usual", "Usual" or "High" (api 27). */
+        val readinessWord: String? = null,
+        /** What moved it, the most first. */
+        val readinessReasons: List<String>? = null,
+        /** The vitals of the night. */
+        val vitals: List<Vital>? = null,
+    ) {
+        /** The readiness to show. Body Battery is a different figure from Garmin, and has priority, as on the web. */
+        val shownReadiness: Double? get() = readiness.takeIf { (bodyBattery ?: 0.0) <= 0 }
+    }
+    @Serializable data class Vital(
+        val key: String, val label: String,
+        /** The value with its unit, as the server writes it: "14.2 breaths/min", "+0.3 °C". */
+        val text: String,
+        /** "high" or "low" when it is out of the athlete's usual range. */
+        val unusual: String? = null,
     )
     @Serializable data class SportGroup(
         val key: String, val label: String, val style: String? = null, val hasDistance: Boolean? = null,
@@ -371,6 +400,8 @@ data class ActivityDetail(
     val zwiftWorld: ZwiftWorld? = null,
     val series: Series? = null,
     val photos: List<Photo>? = null,
+    /** When a photo on the phone was taken during it (api 34); null for a friend's, one with no length, and from an older server. */
+    val photoSpan: PhotoSpan? = null,
     val segments: List<SegmentEffort>? = null,
     val segmentRate: String? = null,
     /** What was checked on your own activity that wants an answer or can be undone (api 9): empty for a friend's, null from an older server. */
@@ -395,6 +426,8 @@ data class ActivityDetail(
     @Serializable data class Weather(val summary: String? = null, val tempC: Double? = null, val windKph: Double? = null, val rainMm: Double? = null)
     @Serializable data class Point(val d: Double, val v: Double)
     @Serializable data class Series(val elevation: List<Point>? = null, val speed: List<Point>? = null, val heartrate: List<Point>? = null, val watts: List<Point>? = null)
+    /** In milliseconds since 1970, with a few minutes on each side. */
+    @Serializable data class PhotoSpan(val fromMs: Long, val toMs: Long)
     @Serializable data class Photo(
         val id: Int, val caption: String? = null, val url: String,
         /** For a video, a frame of it (api 33); null from an older server, and for one that it can't decode. */
@@ -404,6 +437,8 @@ data class ActivityDetail(
         val video: Boolean? = null,
         /** On a friend's activity (api 23): fetched from their Headwind each time, to look at only. Null from an older server. */
         val friend: Boolean? = null,
+        /** When it was taken, in milliseconds since 1970 (api 34); null when the server doesn't know. */
+        val takenMs: Long? = null,
     ) {
         val isVideo get() = video == true
         val noun get() = if (isVideo) "video" else "photo"

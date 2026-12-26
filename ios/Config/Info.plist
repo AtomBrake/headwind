@@ -15,6 +15,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Settings → Photos has a button for this, thus iOS does not ask again at each start -->
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<!-- location: keeps GPS recording while the screen is locked during a ride (started from the foreground).
 	     bluetooth-central: keeps the Bluetooth sensors' readings coming with the screen locked, and lets iOS hand their connections back
 	     (SensorManager's restore identifier) if it ends the app mid-ride. -->

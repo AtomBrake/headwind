@@ -16,6 +16,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | The page of a segment: your efforts, the leaderboard, a chart, the map, and the time that you were paused | ✓ | ✓ |
 | The videos with the photos of an activity: a frame on the tile, play, delete, reorder, caption | ✓ | ✓ |
 | Add a video to an activity or a recording: made smaller on the phone first, with an upload in the background | ✓ | ✓ |
+| Suggest photos and videos on the phone that were taken during an activity (off at first) | ✓ | ✓ |
 | The photos of a friend on their activity, only to look at | ✓ | ✓ |
 | Gallery: all your photos and videos by month, with filters for the sport, the year, and photos or videos only | ✓ | ✓ |
 | Photos and videos as pins on the map of the activity, and placed on it by hand | ✓ | ✓ |
@@ -34,8 +35,8 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Weight trend | ✓ | ✓ |
 | What the last weigh-in means, on the weight trend | ✓ | |
 | Overview: week, month, year and all time for each sport group, 12-week chart, latest recovery | ✓ | ✓ |
-| Readiness and the vitals in the night, on Overview | ✓ | |
-| Training: the form, suggestions and planned workouts, and a workout step by step in a recording | ✓ | |
+| Readiness and the vitals in the night, on Overview | ✓ | ✓ |
+| Training: the form, suggestions and planned workouts, and a workout step by step in a recording (on Android, heart rate and power targets show without your reading, because the app has no sensors yet) | ✓ | ✓ |
 | Share on an activity: a link that any person can open, or the GPX file; the current links, to send again or switch off | ✓ | ✓ |
 | Share on a saved route | ✓ | ✓ |
 | Follow a route: the next turn, the distance to go, the finish time, and alerts for a turn and off the route | ✓ | ✓ |
@@ -47,7 +48,7 @@ This is a native Android app for a Headwind server, in Kotlin with Jetpack Compo
 | Friends: make a code (QR code or text, when it runs out, a new one), add a friend from a code | ✓ | ✓ |
 | Health data (Apple Health on the iPhone, Health Connect on Android) | ✓ | |
 | Settings: server, athlete, units, unpair | ✓ | ✓ |
-| Light, dark or automatic in Settings | ✓ | |
+| Light, dark or automatic in Settings | ✓ | ✓ |
 | Move to the new address of the server | ✓ | ✓ |
 | Export logs in Settings: what the app did and why something failed, as a text file | ✓ | ✓ |
 | Watch (Apple Watch, Wear OS) | ✓ | |
@@ -102,7 +103,7 @@ Some tests need the id of an activity. Give each id as an argument in the same w
 | Argument | An activity with |
 |---|---|
 | `hw_segments` | segments that you did more than one time |
-| `hw_photos` | a GPS track, where the test can add a photo and a video |
+| `hw_photos` | a GPS track, where the test can add a photo and a video. `PhotoSuggestionsUiTest` also puts photos in the library of the emulator, and deletes them |
 | `hw_zwift` | a Zwift world |
 | `hw_together` | a friend who did it with you |
 | `hw_same_route` | other activities on the same route |
@@ -113,6 +114,7 @@ These arguments are not the id of an activity:
 |---|---|
 | `hw_food` | `1` to run the food tests, which write to the food diary, or `online` to include a search and a barcode (Open Food Facts) |
 | `hw_record` | `1` to run the Record tests, which give the app positions in place of the GPS of the emulator, and make activities on the server. They also follow a route of the server, and add and remove a contact |
+| `hw_training` | `<ride id>,<other id>`: two planned workouts of today. The first is an indoor ride (`VirtualRide`) with three steps: **Warm-up** of 20 seconds, **Work** of 60 seconds with a target, and **Cool-down** of 60 seconds. The test discards its recording |
 | `hw_meal` | `ai` if a stand-in AI is behind the server, with the answers in `MealPhotoUITests.swift` |
 
 Start each `./gradlew` through `python3 ../scripts/one_at_a_time.py`. The builds and test runs on the same computer then wait for each other, and no Gradle daemon stays in memory ([docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
@@ -163,6 +165,8 @@ Each function that comes from the iPhone app adds its own category (refer to "Lo
   - `RideRecorder`: the recording that runs, which belongs to the app and not to a screen. `Recording` has the rules of the iPhone app for the track, the time, the climb and the GPX file. Each point goes to a journal (`RideJournal`) at once, thus a stop of the app loses no more than the last second.
   - `RideStore`: the finished recordings and their uploads, each with a `client_id`, thus a second try makes no second activity. Each one belongs to the server that the phone was paired with.
   - `RouteFollow` and `Routes`: where you are along a route, the alerts, and the routes that the phone keeps.
+  - `Training`: the plan that the server sends, with a copy on the phone, and the steps of a workout during a recording (`WorkoutGuide`). The rules are those of `ios/Shared/Training.swift`. The phone can sleep during a recording. Thus the app keeps the processor on (`WAKE_LOCK`) while a workout runs, and the next step comes on time.
+  - `Appearance`: light, dark or automatic. The phone keeps the selection. For text in a status colour, use `LocalStatus` (`ui/Theme.kt`), which has a contrast of 4.5 to 1 or more in the two modes.
   - `LiveShare`: the live link of a recording. A problem with it never stops the recording.
   - `RecordingStarter`: the one way to start a recording, for the button, a shortcut and the tile. It never replaces a recording that runs.
   - `AppLog`: the log of the app (refer to **Logs**).
@@ -172,5 +176,6 @@ Each function that comes from the iPhone app adds its own category (refer to "Lo
 - `ui/RecordService.kt` is a foreground service. It keeps the app running during a recording and shows the notification. The position comes from the GPS of the phone itself (`LocationManager`), and not from the location service of Google. Android 12 and later start this service only from the open app.
 - `ui/StartFromOutside.kt` has the shortcuts and the Quick Settings tile. Their activity is not exported, thus no other app and no web page can start a recording.
 - A track shows where you live. Thus the recordings are not in the cloud backup, but they go to a new phone in a direct transfer.
+- **Photo suggestions** (`core/PhotoSuggestions.kt`, `ui/SuggestedPhotos.kt`) read MediaStore. The app asks for the permission only when you set **Suggest photos from activities** to on in Settings. It offers only what is in the `DCIM` folder of the camera, and no screenshots. It does not ask for the location of a photo (`ACCESS_MEDIA_LOCATION`), because the server puts the photo on the map by its time.
 - ZXing (`com.google.zxing:core`) draws the QR code of a friend code.
 - The QR scanner is the code scanner of Google (Play services). It also reads the barcode of a product. The camera app of the phone takes the photos. Thus the app does not need its own permission for the camera. On a phone without Play services, you can type the details to pair, and paste the code of a friend.

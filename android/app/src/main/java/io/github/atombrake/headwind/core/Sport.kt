@@ -47,6 +47,9 @@ enum class Sport(val raw: String, val title: String) {
         else -> "cycling"
     }
 
+    /** Near enough to a planned sport for its steps: a ride indoors for a ride outdoors, but not a run for a ride. */
+    fun suits(planned: Sport): Boolean = this == planned || (isRide && planned.isRide) || (isOnFoot && planned.isOnFoot)
+
     companion object {
         fun of(raw: String?): Sport? = entries.firstOrNull { it.raw == raw }
 
@@ -55,6 +58,15 @@ enum class Sport(val raw: String, val title: String) {
 
         /** What the phone can record: all but swims, when it stays at the side of the pool. */
         val onPhone: List<Sport> = entries.filter { !it.isSwim }
+
+        /** The sport to record for a planned one: the same, or the nearest that the phone records; null for none (a swim, a ski day). */
+        fun planned(sport: String): Sport? = of(sport)?.let { return it.takeIf { it in onPhone } } ?: when {
+            sport == "EMountainBikeRide" -> EBike
+            sport in setOf("Workout", "WeightTraining", "Crossfit") -> Strength
+            sport.endsWith("Ride") -> Ride
+            sport.endsWith("Run") -> Run
+            else -> null
+        }
     }
 }
 

@@ -241,15 +241,15 @@ internal fun UploadStatus(ride: SavedRide) {
             Text(text, style = MaterialTheme.typography.bodySmall, color = colour)
         }
     when {
-        other != null && ride.status == SavedRide.Status.Uploaded -> line(Icons.Filled.CheckCircle, "Uploaded to $other", GOOD)
+        other != null && ride.status == SavedRide.Status.Uploaded -> line(Icons.Filled.CheckCircle, "Uploaded to $other", LocalStatus.current.good)
         other != null -> line(Icons.Filled.Schedule, "Waiting for $other, the server that it belongs to", muted)
         ride.status == SavedRide.Status.Pending -> line(Icons.Filled.Schedule, "Waiting to upload", muted)
         ride.status == SavedRide.Status.Uploading -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
             Text("Uploading to Headwind…", style = MaterialTheme.typography.bodySmall, color = muted)
         }
-        ride.status == SavedRide.Status.Uploaded -> line(Icons.Filled.CheckCircle, ride.message ?: "Uploaded to Headwind", GOOD)
-        ride.status == SavedRide.Status.Failed -> line(Icons.Filled.Warning, ride.message ?: "Upload failed", BEHIND)
+        ride.status == SavedRide.Status.Uploaded -> line(Icons.Filled.CheckCircle, ride.message ?: "Uploaded to Headwind", LocalStatus.current.good)
+        ride.status == SavedRide.Status.Failed -> line(Icons.Filled.Warning, ride.message ?: "Upload failed", LocalStatus.current.caution)
         else -> line(Icons.Filled.Block, "Headwind did not accept this recording: ${ride.message?.trimEnd('.') ?: "it could not read the file"}.", MaterialTheme.colorScheme.error)
     }
 }
