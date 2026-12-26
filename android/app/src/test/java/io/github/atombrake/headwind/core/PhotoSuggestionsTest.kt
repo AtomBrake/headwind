@@ -35,6 +35,27 @@ class PhotoSuggestionsTest {
         assertEquals("2026-10-01T07:00:00.000Z", SuggestedPhoto("a", start).taken)
     }
 
+    @Test fun aVideoOnItsWayFromThePickerIsNotOffered() {
+        assertEquals(start + 1_800_000, VideoPlace.of(null, "20261001T073000.000Z").takenMs)
+        assertEquals(start + 1_800_000, VideoPlace(taken = "2026-10-01T08:30:00+01:00").takenMs)
+        assertEquals(start + 1_800_007, VideoPlace(taken = "2026-10-01T07:30:00.007Z").takenMs)
+        assertNull(VideoPlace(taken = "yesterday").takenMs)
+        assertNull(VideoPlace().takenMs)
+        val video = SuggestedPhoto("v", start + 1_800_400, isVideo = true)
+        val going = listOf(VideoPlace.of(null, "20261001T073000.000Z").takenMs!!)
+        assertEquals("its file says it to the second", emptyList<SuggestedPhoto>(), PhotoSuggestions.missing(listOf(video), going))
+    }
+
+    @Test fun aPickedVideoIsFoundOnThePhone() {
+        val video = SuggestedPhoto("content://media/external/video/media/33", start, isVideo = true)
+        val found = listOf(SuggestedPhoto("content://media/external/images/media/34", start), video)
+        assertEquals(video, PhotoSuggestions.picked("content://media/picker/0/com.android.providers.media.photopicker/media/33", found))
+        assertEquals(video, PhotoSuggestions.picked("content://com.android.providers.media.documents/document/video%3A33", found))
+        assertNull("a picture", PhotoSuggestions.picked("content://media/picker/0/com.android.providers.media.photopicker/media/34", found))
+        assertNull("part of a number", PhotoSuggestions.picked("content://media/picker/0/com.android.providers.media.photopicker/media/133", found))
+        assertNull("a cloud library", PhotoSuggestions.picked("content://media/picker/0/com.example.cloud/media/33", found))
+    }
+
     @Test fun itIsOffUntilTurnedOnAndADismissedActivityStaysDismissed() {
         var access = Access.None
         val suggestions = PhotoSuggestions(null) { access }

@@ -11,6 +11,13 @@ struct VideoPlace: Codable, Equatable, Sendable {
     /// ISO 8601, with its offset.
     var taken: String?
 
+    /// `taken` in milliseconds since 1970: the library says it in UTC and a video's file in the clock where it was, "+0100" or "+01:00".
+    var takenMs: Int? {
+        guard let text = taken?.replacing(/([+-]\d\d)(\d\d)$/, with: { "\($0.1):\($0.2)" }) else { return nil }
+        let date = (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601))
+        return date.map { Int(($0.timeIntervalSince1970 * 1000).rounded()) }
+    }
+
     var fields: [String: String] {
         var out: [String: String] = [:]
         if let lat, let lng {

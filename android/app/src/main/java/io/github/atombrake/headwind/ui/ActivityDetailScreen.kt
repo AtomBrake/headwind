@@ -204,11 +204,13 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     }
 
     val videos = headwindApp().videos
+    var onPhone by remember(item.id) { mutableStateOf(emptyList<SuggestedPhoto>()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked ->
         if (picked.isNotEmpty()) performAction {
             for (uri in picked) {
                 if (VideoPrep.isVideo(context, uri)) {
-                    videos.add(path, write = VideoPrep.copy(context, uri))          // goes up in the background (VideoWork)
+                    // Goes up in the background (VideoWork). With its time from the library, it isn't offered while it is made smaller
+                    videos.add(path, VideoPlace(taken = PhotoSuggestions.picked("$uri", onPhone)?.taken), VideoPrep.copy(context, uri))
                     continue
                 }
                 val jpeg = PhotoPrep.jpeg(context, uri, keepPlace = true)
@@ -221,7 +223,6 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
     }
     // The photos on the phone from the time of the activity, looked for again when the app is back in front
     val suggestions = headwindApp().suggestions
-    var onPhone by remember(item.id) { mutableStateOf(emptyList<SuggestedPhoto>()) }
     var resumed by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
         suggestions.refreshAccess()
@@ -232,8 +233,7 @@ fun ActivityDetailScreen(item: ActivityItem, onBack: () -> Unit, onDeleted: (Str
         onPhone = detail?.photoSpan?.takeIf { suggestions.active && detail?.own != false }?.let { PhotoLibrary.taken(context, it) }.orEmpty()
     }
     val suggested = if (!suggestions.offers(path)) emptyList() else {
-        val going = videos.of(path).mapNotNull { it.place.taken }
-        PhotoSuggestions.missing(onPhone, detail?.photos.orEmpty().mapNotNull { it.takenMs }).filter { it.taken !in going }
+        PhotoSuggestions.missing(onPhone, detail?.photos.orEmpty().mapNotNull { it.takenMs } + videos.of(path).mapNotNull { it.place.takenMs })
     }
 
     fun addSuggested(these: List<SuggestedPhoto>) = performAction {

@@ -32,6 +32,7 @@ final class PhotoSuggestionsUITests: XCTestCase {
         toggle.switches.firstMatch.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allow Full' OR label BEGINSWITH 'Allow Access to All'")).firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 10), "iOS didn't ask for the access")
+        sleep(1)                                                                 // the sheet comes up
         snapshot(app, "2-access")
         allow.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)], timeout: 10), .completed)
@@ -46,7 +47,7 @@ final class PhotoSuggestionsUITests: XCTestCase {
         row.tap()
 
         let add = app.buttons["suggested-add"], tiles = app.buttons.matching(identifier: "suggested-tile")
-        bringIntoView(add, in: app)
+        bringIntoView(add, in: app, lowest: 0.88)                                // the card can be the last on the page
         XCTAssertEqual(tiles.count, 2)
         XCTAssertFalse(add.isEnabled)
         sleep(2)                                                                 // the pictures

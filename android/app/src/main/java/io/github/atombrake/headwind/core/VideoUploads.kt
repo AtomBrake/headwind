@@ -33,6 +33,9 @@ data class VideoPlace(val lat: Double? = null, val lng: Double? = null, val take
         taken?.let { put("taken", it) }
     }
 
+    /** [taken] in milliseconds since 1970: the library and the file can say the same time in different ways. */
+    val takenMs: Long? get() = taken?.let { try { OffsetDateTime.parse(it).toInstant().toEpochMilli() } catch (_: DateTimeException) { null } }
+
     /** What the photo library says of a video wins over its file. */
     fun filled(file: VideoPlace) = VideoPlace(lat ?: file.lat, if (lat == null) file.lng else lng, taken ?: file.taken)
 

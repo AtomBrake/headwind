@@ -30,6 +30,15 @@ struct PhotoSuggestionTests {
         #expect(SuggestedPhoto(id: "a", takenMs: start).place.fields == ["taken": "2026-10-01T07:00:00.000Z"])
     }
 
+    @Test func aVideoOnItsWayFromThePickerIsNotOffered() {
+        for (taken, ms) in [("2026-10-01T08:30:00+0100", 1_800_000), ("2026-10-01T08:30:00+01:00", 1_800_000), ("2026-10-01T07:30:00Z", 1_800_000), ("2026-10-01T07:30:00.007Z", 1_800_007)] {
+            #expect(VideoPlace(taken: taken).takenMs == start + ms, "\(taken)")
+        }
+        #expect(VideoPlace(taken: "yesterday").takenMs == nil && VideoPlace().takenMs == nil)
+        let video = SuggestedPhoto(id: "v", takenMs: start + 1_800_400, isVideo: true)
+        #expect(PhotoSuggestions.missing([video], have: [VideoPlace(taken: "2026-10-01T08:30:00+0100").takenMs!]).isEmpty, "its file says it to the second, in local time")
+    }
+
     @Test func whatTheLibrarySaysOfAVideoWinsOverItsFile() {
         let file = VideoPlace(lat: 51.7, lng: -3.4, taken: "2026-10-01T08:30:00+0100")
         #expect(VideoPlace().filled(from: file) == file)

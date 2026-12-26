@@ -121,8 +121,7 @@ struct PhotosCard: View {
     private var suggested: [SuggestedPhoto] {
         guard editable, suggestions.offers(for: activity) else { return [] }
         let going = Set(uploads.compactMap { $0.suggested?.id ?? $0.item?.itemIdentifier }).union(reading)
-        let times = Set(videos.compactMap(\.place.taken))
-        return PhotoSuggestions.missing(onPhone, have: photos.compactMap(\.takenMs)).filter { !going.contains($0.id) && !times.contains(SuggestedPhoto.iso($0.takenMs)) }
+        return PhotoSuggestions.missing(onPhone, have: photos.compactMap(\.takenMs) + videos.compactMap(\.place.takenMs)).filter { !going.contains($0.id) }
     }
     private var canAddVideos: Bool { session.info?.canAddVideos == true }
 
@@ -330,6 +329,7 @@ struct PhotosCard: View {
     /// A tile for each picked picture at once; each is shrunk to a JPEG in turn, then they go up in the order picked.
     private func add(_ items: [PhotosPickerItem]) {
         let picked = items.filter(\.isVideo)
+        reading.formUnion(picked.compactMap(\.itemIdentifier))
         if !picked.isEmpty { Task { for item in picked { await addVideo(item) } } }
         let added = items.filter { !$0.isVideo }.map { PhotoUpload(item: $0, clientID: $0.itemIdentifier ?? UUID().uuidString) }
         uploads += added
@@ -364,12 +364,14 @@ struct PhotosCard: View {
     }
 
     private func addVideo(_ item: PhotosPickerItem) async {
+        defer { if let id = item.itemIdentifier { reading.remove(id) } }
         guard let video = try? await item.loadTransferable(type: PickedVideo.self) else {
             error = VideoPrep.unreadable
             return
         }
         do throws(AppError) {
-            try videoUploads.add(video.file, to: activity)
+            // With its time from the library, it isn't offered while it is made smaller
+            try videoUploads.add(video.file, to: activity, place: onPhone.first { $0.id == item.itemIdentifier }?.place ?? VideoPlace())
         } catch {
             self.error = error
         }

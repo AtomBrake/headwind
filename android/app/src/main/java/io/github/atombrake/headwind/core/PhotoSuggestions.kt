@@ -70,6 +70,14 @@ class PhotoSuggestions(private val prefs: SharedPreferences?, private val look: 
         private const val ON = "on"
         private const val DISMISSED = "dismissed"
 
+        /** The video of [found] that the photo picker gave as [uri], which ends in the same number, or null. Android's own picker only: a cloud
+         * library has numbers of its own. */
+        fun picked(uri: String, found: List<SuggestedPhoto>): SuggestedPhoto? {
+            if ("com.android.providers.media" !in uri) return null
+            val id = uri.replace("%3A", ":").takeLastWhile { it.isDigit() }.ifEmpty { return null }
+            return found.find { it.isVideo && it.uri.substringAfterLast('/') == id }
+        }
+
         /** Those of [found] that the activity doesn't have yet. [have]: when each of its photos was taken. One that came from the web or the
          * picker has its time to the second only. */
         fun missing(found: List<SuggestedPhoto>, have: List<Long>): List<SuggestedPhoto> {
