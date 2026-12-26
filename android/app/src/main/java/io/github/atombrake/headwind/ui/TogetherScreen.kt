@@ -98,7 +98,7 @@ fun TogetherScreen(activityId: String, other: ActivityDetail.DoneWith, onBack: (
     }
     LaunchedEffect(activityId, other.activityId) { load() }
     BackHandler(onBack = onBack)
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     val units = session.units
 
     Column(Modifier.fillMaxSize()) {

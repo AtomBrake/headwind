@@ -482,7 +482,7 @@ private fun ActivityBody(
                     Column(Modifier.fillMaxWidth().clickable { onOpenWith(w) }.padding(vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(PersonColour.of(w.colour, MaterialTheme.colorScheme.primary)))
+                                .background(PersonColour.of(w.colour, Accent)))
                             Text("  With ${w.rider ?: "a friend"}", style = MaterialTheme.typography.titleSmall)
                         }
                         w.text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -506,8 +506,8 @@ private fun ActivityBody(
         } else if (detail.track.orEmpty().size > 1) {
             // A new map for a new track (a crop, or its undo): it's drawn once, when it's made
             androidx.compose.runtime.key(detail.track) {
-                ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, MaterialTheme.colorScheme.primary),
-                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, MaterialTheme.colorScheme.primary) }, picked?.line.orEmpty(), pins, onOpenPhoto)
+                ActivityMap(detail.track.orEmpty(), PersonColour.of(detail.trackColour, Accent),
+                    detail.with.orEmpty().map { it.track.orEmpty() to PersonColour.of(it.colour, Accent) }, picked?.line.orEmpty(), pins, onOpenPhoto)
             }
         }
         CardContent(detail.label ?: detail.sport ?: "Activity") {
@@ -631,7 +631,7 @@ internal fun ActivityMap(
 ) {
     val shown = remember { ShownPart() }
     val onMap = remember { PhotoPins() }
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).testTag("activity-map"),
         factory = { ctx ->
@@ -951,7 +951,7 @@ private fun FindingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 places.forEachIndexed { i, place ->
                     TextButton(onClick = { onPick(place.takeIf { it != picked }) }, Modifier.testTag("finding-show-$i")) {
-                        Text(place.label, color = if (place == picked) PICKED else MaterialTheme.colorScheme.primary)
+                        Text(place.label, color = if (place == picked) LocalStatus.current.extreme else MaterialTheme.colorScheme.primary)
                     }
                 }
             }

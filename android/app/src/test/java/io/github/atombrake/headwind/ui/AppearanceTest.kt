@@ -20,9 +20,10 @@ class AppearanceTest {
     }
 
     private fun check(mode: String, scheme: ColorScheme, status: StatusColours) {
-        val texts = with(status) { mapOf("good" to good, "caution" to caution, "bad" to bad, "info" to info, "extreme" to extreme) }
+        val texts = with(status) { mapOf("good" to good, "caution" to caution, "bad" to bad, "info" to info, "extreme" to extreme) } + mapOf("primary" to scheme.primary, "secondary" to scheme.secondary)
         val behind = with(scheme) { listOf(background, surface, surfaceContainerLow, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest) }
         texts.forEach { (name, text) -> behind.forEach { assertTrue("$name in $mode: ${contrast(text, it)}", contrast(text, it) >= 4.5) } }
+        assertTrue("a button in $mode", contrast(scheme.onPrimary, scheme.primary) >= 4.5)
     }
 
     @Test fun smallTextIsEasyToRead() {
