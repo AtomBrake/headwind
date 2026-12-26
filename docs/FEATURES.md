@@ -169,6 +169,8 @@ Then do these steps:
 
 Headwind finds a place name with Nominatim from OpenStreetMap, which gets the text that you type. To use your own Nominatim, or none, go to **Settings → Maps and climbs → Place search**.
 
+The page of the race shows its segments on a map. Click a segment, or its number, to open its page. If more than one segment is there, select one from the list.
+
 The best time of each athlete on each segment counts. The places give 10, 8, 6, 5, 4, 3, 2 and 1 points. If two times on a segment are equal, the earlier one is ahead.
 
 If the points of two athletes are equal, these rules decide, in this sequence:

@@ -269,7 +269,8 @@ def race(cid):
                            class_noun={'bike': 'bike', 'ebike': 'e-bike'}.get(c['segClass']) or sports.SEGMENT_FAMILY_NOUNS.get(c['segClass'], ''),
                            link_requests=[r for r in connect.waiting(db) if r['challengeId'] == cid], outside=_outside(), suggested=suggestions.waiting(db, rid, cid),
                            error=request.args.get('error'), notice=request.args.get('notice'),
-                           map_data=[{'n': s['position'], 'name': s['name'], 'start': s['start'], 'end': s['end'], 'shape': s['shape']}
+                           map_data=[{'n': s['position'], 'name': s['name'], 'start': s['start'], 'end': s['end'], 'shape': s['shape'],
+                                      'url': url_for('segments.detail', sid=s['id']) if s['id'] else None}
                                      for s in c['race']['segments']])
     segment_race.seen(db, cid, rid, c['race'])
     return page
