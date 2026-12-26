@@ -85,7 +85,7 @@
   - The key now follows the tab. For example, a sport without climbing is not in the key of **Elevation**. The same rule applies to the keys of all other charts on the web, and to the 12-week chart in the iPhone and Android apps.
   - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
   - The key shows the name of the sport, such as **Alpine ski**, and not its code. This also applies to the totals on the dashboard and in the apps, and to Home Assistant.
-  - **iPhone:** a week without activities keeps its place in the 12-week chart.
+  - **iPhone:** a week without activities keeps its place in the 12-week chart. In a chart without activities, the last date no longer touches the edge.
 
 ## [1.0.0-beta.4] - 2026-12-25
 
