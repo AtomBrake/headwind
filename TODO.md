@@ -362,17 +362,12 @@ The web part of this section is complete: training load, fitness and zones, plan
 - [ ] **Zwift: routes and a world filter.** Headwind matches a virtual ride to its Zwift world and draws it on the map of that world (`services/zwift.py`). The heatmap does not show Zwift rides at first.
   - [ ] Show the route on the ride page, if it can be found. The `routes.js` of zwift-data has the world, distance and climb of each route, and ZwiftMap matches a ride to a route by its track.
 
-- [ ] **Route planner: make it work, then show it again** (hidden 2026-11-20). Its sidebar link is in a Jinja comment in `templates/base.html`. Its README section and screenshot (`docs/screenshots/route-planner.jpg`) were removed. The page still works at `/planner` (`routes/route_builder.py`, `templates/route_builder.html`). Today, it draws straight lines between waypoints and exports them as a GPX `<rte>`.
-  - [ ] Roads: `routes/route_builder.py` only measures the straight (haversine) distance between waypoints. Use a self-hosted BRouter (cycling profiles, runs on a Pi), with profiles for foot and bike.
-  - [ ] A BRouter profile for each sport, selected by the `sportType` of the route (discussed 2026-11-28).
-    - Bikes have standard profiles: `fastbike` or `fastbike-lowtraffic` for road, `trekking` or `safety` for touring, and community profiles for gravel and MTB. Hikes and trail runs have `hiking-mountain`. There is no standard profile for runs. Write our own, and put it into the BRouter container.
-    - **Road run** prefers parks, paths along rivers and quiet streets. It avoids busy roads and uses steps. It does not have the hill penalties of the bike profiles.
-    - **Trail run** prefers unpaved paths.
-    - First find out which profiles the current BRouter release has. A `river` profile is possibly applicable to kayaks. Open water stays drawn by hand.
-    - The time estimate of BRouter is for bikes. Thus, for runs and walks, take only the line, distance and climb from it. The time comes from the recent pace of the rider (`services/route_time.py`, which gives the page of each route its predicted time).
-  - [ ] An elevation profile for a route of waypoints. A route with a track has one (`drawProfile` in `templates/route_builder.html`), from its own heights. Waypoints have none until the GPX export gets them (`_fetch_elevation_m`, Open-Meteo).
-  - [ ] Edit a saved route from the Routes page (asked 2026-11-22: the Routes page was released without it, and this comes next). An **Edit** button on the page of the route (`templates/route.html`) opens the route in the planner. Today, **Edit as a copy** in the planner changes a track into waypoints and saves a new route, and does not change the original.
-  - [ ] Then put back the sidebar link. Also put back the **Route planner** section of the README, its screenshot in Screenshots, and "route planner" in the line on map types.
+- [ ] **Route planner: what is left.** The planner works with BRouter (`services/route_planner.py`, `services/path_rules.py`, `services/route_profiles/headwind.brf`).
+  - [ ] **The designation of rights of way.** The map files of brouter.de do not have the `designation` tag (its `lookups.dat` does not list it). Thus a public footpath or bridleway that has only this tag shows as "the map does not say". Make our own map files with this tag, for example each month in GitHub Actions, or compare the route with the open data of the councils.
+  - [ ] **The planner in the iPhone and Android apps**, on the same server functions behind `/api/v1`. The apps can follow a planned route now, but they cannot make one.
+  - [ ] **A profile for each sport.** The sport changes only the time. A gravel ride has the same route as a road ride or a mountain bike ride. A run has the same route as a walk. A road run could prefer parks and paths along rivers, and a trail run could prefer unpaved paths. Kayaks and open water stay drawn by hand.
+  - [ ] **The planner in the demo.** The demo has no BRouter, so its sidebar does not show the planner (`templates/base.html`, `services/demo.py`).
+  - [ ] Add the planner to `scripts/screenshots.py`, which must then start BRouter. `docs/screenshots/route-planner.jpg` was made by hand.
 
 ### iPhone and Watch
 
@@ -440,7 +435,6 @@ The web part of this section is complete: training load, fitness and zones, plan
 - [ ] **Trailforks trail routing** for off-road routes. The API of Trailforks needs an app key that Trailforks approves. Thus request one before you build anything.
   - [ ] Search the trails of Trailforks and import them into the planner (`routes/route_builder.py`). Then build a route that connects them. It is saved and exported as GPX, as any planned route.
   - [ ] Make a segment from an imported trail. Then Headwind matches activities to it, and it gets a leaderboard as any other segment (`services/segments.py`).
-  - [ ] The planner in the iPhone app, on the same server routes, and not a different planner (the `/api/v1/routes` endpoints exist, to follow a route).
 
 - [ ] **Peer-to-peer kudos and comments** between linked instances. (The existing `routes/kudos.py` is the AI coach, not social kudos.)
 

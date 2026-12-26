@@ -2,8 +2,7 @@
 listed in a table to sort and filter, with routes brought in from GPX files, a Strava export or Garmin Connect's courses. Each route has a page
 of its own (/routes/<id>): its map and profile, renaming, its sport, sending it to Garmin Connect as a course (services/garmin_courses.py), and
 the activities that followed it (services/route_library.py). A route from an activity is made on the activity's page (Save as route,
-routes/route_builder.from_activity), which opens the route's page. Routes aren't edited here: the planner (routes/route_builder.py) is hidden
-until it works.
+routes/route_builder.from_activity), which opens the route's page. Edit there opens the planner (routes/route_builder.py).
 
 The route's own data (its points, GPX export, delete) and the GPX import are the planner's endpoints under /planner/routes."""
 import logging

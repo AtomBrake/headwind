@@ -231,7 +231,7 @@ def test_editing_a_track_gives_waypoints_and_saving_them_leaves_the_track(client
     client.post('/planner/routes/import', data={'files': [(io.BytesIO(trk()), 'a.gpx')]}, content_type='multipart/form-data')
     rid = client.get('/planner/routes').get_json()[0]['id']
     wps = client.get(f'/planner/routes/{rid}/waypoints').get_json()['waypoints']
-    assert wps == [{'lat': 52.4, 'lng': -1.7}, {'lat': 52.4147, 'lng': -1.7}]     # a straight line: its two ends
+    assert wps == [{'lat': 52.4, 'lng': -1.7, 'straight': True}, {'lat': 52.4147, 'lng': -1.7, 'straight': True}]     # a straight line: its two ends
     new = client.post('/planner/routes', json={'name': 'Bodmin loop (edited)', 'waypoints': wps}).get_json()
     assert new['id'] != rid
     assert client.get(f'/planner/routes/{rid}').get_json()['track']             # the original stays
