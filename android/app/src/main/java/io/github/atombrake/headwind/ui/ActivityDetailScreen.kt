@@ -582,7 +582,7 @@ private fun ActivityBody(
         detail.segments?.takeIf { it.isNotEmpty() }?.let { segments ->
             CardContent("Segments") { SegmentRows(segments, detail.segmentRate, units, if (session.info?.hasSegmentScreen == true) onSegment else null) }
         }
-        sameRoute?.let { SameRouteCard(it, onOpen) }
+        sameRoute?.let { SameRouteCard(it, if (own) null else detail.rider ?: item.rider ?: "A friend", onOpen) }
         if (own || photos.isNotEmpty()) {
             CardContent(if (photos.any { it.isVideo }) "Photos and videos" else "Photos") {
                 if (busy) Text("Saving…", color = MaterialTheme.colorScheme.onSurfaceVariant)

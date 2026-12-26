@@ -64,4 +64,21 @@ struct WithTests {
         #expect(t.clock(600) == "10:10" && t.clock(86400 - 36000 + 60) == "00:01")
         #expect(TogetherView.duration(1800) == "30 min" && TogetherView.duration(4200) == "1 h 10")
     }
+
+    /// The Same route card names the friend on a friend's activity.
+    @MainActor @Test func theSameRouteCardSaysWhoseTimesTheyAre() throws {
+        func route(_ before: Int, listed: Int) throws -> SameRoute {
+            let recent = (0..<listed).map { #"{"id": "\#($0)", "date": "2026-10-01", "moving_s": 1500}"# }.joined(separator: ",")
+            let json = """
+            {"total": 6, "rank": 1, "first": "2026-10-01", "wins": 0, "recent_count": \(before), "series": [],
+             "best": {"id": "a", "date": "2026-10-01", "moving_s": 1500}, "recent": [\(recent)]}
+            """
+            return try JSONDecoder.headwind.decode(SameRoute.self, from: Data(json.utf8))
+        }
+        #expect(SameRouteCard.lastTimes(5, of: nil) == "your last 5" && SameRouteCard.lastTimes(5, of: "Sam") == "Sam's last 5")
+        #expect(SameRouteCard.listTitle(try route(5, listed: 5), of: nil) == "Your last 5 here, newest first")
+        #expect(SameRouteCard.listTitle(try route(1, listed: 1), of: nil) == "Your last time here")
+        #expect(SameRouteCard.listTitle(try route(1, listed: 1), of: "Sam") == "Sam's last time here")
+        #expect(SameRouteCard.listTitle(try route(0, listed: 5), of: "Sam") == "Since then, newest first")
+    }
 }
