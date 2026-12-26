@@ -4,6 +4,9 @@ var map = L.map('plannerMap', { zoomControl: false })
            .setView([PAGE.lat, PAGE.lng], 11);
 
 L.control.zoom({ position: 'topright' }).addTo(map);
+var hereButton = L.control({ position: 'topright' });
+hereButton.onAdd = function() { L.DomEvent.disableClickPropagation($('btnHere')); return $('btnHere'); };
+hereButton.addTo(map);
 
 HWMap.attach(map, { page: 'routes', base: 'scheme' });      // starts on the grey that matches the page
 if (PAGE.routing) map.attributionControl.addAttribution('Routes: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
@@ -12,6 +15,40 @@ if (PAGE.routing) map.attributionControl.addAttribution('Routes: © <a href="htt
 function fit(bounds) {
   var wide = window.matchMedia('(min-width: 701px)').matches;
   map.fitBounds(bounds, wide ? { paddingTopLeft: [340, 40], paddingBottomRight: [60, 190] } : { padding: [30, 30] });
+}
+
+// ── Your location ─────────────────────────────────────────────────
+var here = L.layerGroup().addTo(map);     // the dot, and the circle of how exact it is. Only this page has them
+
+function goHere() {
+  var btn = $('btnHere');
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  if (!window.isSecureContext || !navigator.geolocation) {
+    return hereError('Your browser gives your location only to an https address. Open Headwind at its https address and try again.');
+  }
+  btn.setAttribute('aria-busy', 'true');
+  navigator.geolocation.getCurrentPosition(function(pos) {
+    btn.removeAttribute('aria-busy');
+    var at = L.latLng(pos.coords.latitude, pos.coords.longitude), exact = pos.coords.accuracy || 0;
+    map.closePopup();
+    here.clearLayers();
+    // not interactive: a click on them adds a waypoint, as on the map
+    L.circle(at, { radius: exact, interactive: false, color: cssVar('--info'), weight: 1, fillOpacity: 0.12 }).addTo(here);
+    L.circleMarker(at, { radius: 7, interactive: false, className: 'here-dot', weight: 2, fillColor: cssVar('--info'), fillOpacity: 1 }).addTo(here);
+    fit(at.toBounds(Math.max(2 * exact, 2000)));
+  }, function(e) {
+    btn.removeAttribute('aria-busy');
+    hereError(e.code === 1 ? 'Your browser did not give your location. Allow this page to use your location, in the settings of the browser, and try again.'
+                           : 'Your browser could not find your location. Try again.');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+
+function hereError(text) {                  // on the map, because the panel is below it on a phone
+  var p = document.createElement('div');
+  p.setAttribute('role', 'alert');
+  p.textContent = text;
+  L.popup({ maxWidth: Math.min(300, map.getSize().x - 150) }).setLatLng(map.getCenter())      // clear of the buttons at the right
+   .setContent(p).openOn(map);
 }
 
 // ── State ─────────────────────────────────────────────────────────
@@ -91,7 +128,7 @@ function refreshIcons() {
 }
 
 map.on('click', function(e) {
-  if (shown) return;                                  // a line, not waypoints: Edit as a copy first
+  if (shown || justPulled()) return;                  // shown: a line, not waypoints: Edit as a copy first
   clearTimeout(clickTimer);
   clickTimer = setTimeout(function() { addWaypoint(e.latlng); }, 200);      // not on a double click, which zooms
 });
@@ -107,7 +144,7 @@ function newMarker(wp) {
     drawLegs();
   });
   m.on('dragend', function() { touched(); replan(0); });
-  m.on('click', function() { waypointMenu(m); });
+  m.on('click', function() { if (!justPulled()) waypointMenu(m); });
   return m;
 }
 
@@ -129,13 +166,76 @@ function addWaypoint(latlng) {
 }
 
 function insertWaypoint(leg, latlng) {                // a click on the line of a leg
+  putBetween(leg, latlng);
+  touched();
+  refresh();
+}
+
+function putBetween(leg, latlng) {
   var wp = { lat: latlng.lat, lng: latlng.lng };
   if (waypoints[leg + 1].straight) wp.straight = true;
   waypoints.splice(leg + 1, 0, wp);
   markers.splice(leg + 1, 0, newMarker(wp));
   legs.splice(leg, 1, null, null);
-  touched();
-  refresh();
+  return markers[leg + 1];
+}
+
+// ── Pull the line of a leg: a new waypoint that follows the pointer until it is released ──
+var PULL_PX  = 5;        // less movement than this is a click, which adds a waypoint there
+var pulledAt = 0;
+function justPulled() { return Date.now() - pulledAt < 300; }      // the browser can send a click after the release
+
+function pullLine(leg, down) {
+  if (down.button !== 0 || down.shiftKey || !down.isPrimary) return;       // Shift: Leaflet's zoom to a box
+  var marker = null, old = legs[leg];
+  map.dragging.disable();                             // this comes before the event that would move the map
+
+  function move(e) {
+    if (e.pointerId !== down.pointerId) return;
+    if (!marker) {
+      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < PULL_PX) return;
+      asked++;                                        // an answer on its way is for the route before this
+      clearTimeout(askTimer);
+      map.closePopup();
+      map.getContainer().classList.add('pulling');
+      marker = putBetween(leg, map.mouseEventToLatLng(e));
+      refreshIcons();
+    }
+    var at = map.mouseEventToLatLng(e);
+    waypoints[leg + 1] = Object.assign({}, waypoints[leg + 1], { lat: at.lat, lng: at.lng });
+    marker.setLatLng(at);
+    drawLegs();
+  }
+  function stop() {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    document.removeEventListener('pointerdown', second, true);
+    document.removeEventListener('keydown', key);
+    map.dragging.enable();
+    map.getContainer().classList.remove('pulling');
+    if (marker) pulledAt = Date.now();
+  }
+  function up(e) {
+    if (e.pointerId !== down.pointerId) return;
+    stop();
+    if (marker) { touched(); replan(0); }
+  }
+  function cancel() {                                 // back to the route as it was
+    stop();
+    if (!marker) return;
+    waypoints.splice(leg + 1, 1);
+    map.removeLayer(markers.splice(leg + 1, 1)[0]);
+    legs.splice(leg, 2, old);
+    refresh();
+  }
+  function second(e) { if (e.pointerId !== down.pointerId) cancel(); }     // a second finger: a zoom
+  function key(e) { if (e.key === 'Escape') cancel(); }
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', cancel);
+  document.addEventListener('pointerdown', second, true);
+  document.addEventListener('keydown', key);
 }
 
 function removeWaypoint(i) {
@@ -214,20 +314,26 @@ var COLOURS = { unclear: '--c-purple', permissive: '--info', push: '--c-yellow' 
 function drawLegs() {
   lines.forEach(function(l) { map.removeLayer(l); });
   lines = [];
-  function line(pts, options, i) {
-    var l = L.polyline(pts, Object.assign({ weight: 5, opacity: 0.9, bubblingMouseEvents: false }, options)).addTo(map);
-    l.on('click', function(e) { insertWaypoint(i, e.latlng); });
+  function line(pts, options) {
+    lines.push(L.polyline(pts, Object.assign({ weight: 5, opacity: 0.9, interactive: false }, options)).addTo(map));
+  }
+  function grab(pts, i) {                             // not seen, and wider than the line, so that a finger finds it
+    var l = L.polyline(pts, { weight: 20, opacity: 0, className: 'leg-grab', bubblingMouseEvents: false }).addTo(map);
+    l.on('click', function(e) { if (!justPulled()) insertWaypoint(i, e.latlng); });
+    l.getElement().addEventListener('pointerdown', function(e) { pullLine(i, e); });
     lines.push(l);
   }
   for (var i = 0; i < waypoints.length - 1; i++) {
     var leg = legs[i];
     if (!leg) {
-      line([waypoints[i], waypoints[i + 1]], { color: cssVar('--accent'), weight: 3, opacity: 0.5, dashArray: '4 8' }, i);
+      line([waypoints[i], waypoints[i + 1]], { color: cssVar('--accent'), weight: 3, opacity: 0.5, dashArray: '4 8' });
+      grab([waypoints[i], waypoints[i + 1]], i);
       continue;
     }
     var pts = leg.points.map(function(p) { return [p[0], p[1]]; });
-    line(pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null }, i);
-    leg.spans.forEach(function(s) { line(pts.slice(s[0], s[1] + 1), { color: cssVar(COLOURS[s[2]]) }, i); });
+    line(pts, leg.error ? { color: cssVar('--danger'), dashArray: '2 10' } : { color: cssVar('--accent'), dashArray: leg.straight ? '1 9' : null });
+    leg.spans.forEach(function(s) { line(pts.slice(s[0], s[1] + 1), { color: cssVar(COLOURS[s[2]]) }); });
+    grab(pts, i);
   }
 }
 
