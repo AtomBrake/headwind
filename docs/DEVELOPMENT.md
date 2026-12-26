@@ -25,6 +25,8 @@ All documents and new CHANGELOG entries use Simplified Technical English. [How t
 
 **CI** runs the tests on Linux at each push, and again at each release tag before it builds the image.
 
+On a branch, CI does not run the tests if the same code already passed in one of the last 30 successful runs (`scripts/app_checked.py`). Thus a push that changes only documents (`*.md`) does not start the tests. If the code before it did not pass yet, they run. A change to `docs/BACKUPS.md` starts them, because a test reads that file. On `dev`, `main` and the `release/` branches, the tests always run, because `scripts/release.py` needs a pass there. To run them anyway, select **Run workflow** on the page of the workflow in GitHub.
+
 If a push changes `ios/` or `android/`, CI also builds that app without signing and runs its unit tests:
 
 - `.github/workflows/ios.yml` builds the Watch app and the iPhone app, and runs `HeadwindTests` on a simulator. It uses a macOS runner. If GitHub has no macOS runner free in 15 minutes, `.github/workflows/ios-retry.yml` runs the check again, a maximum of three times. If a check starts and then fails, CI does not run it again.
