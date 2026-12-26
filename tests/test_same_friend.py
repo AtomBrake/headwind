@@ -137,6 +137,45 @@ def test_the_id_stays_and_only_a_code_shows_it(two):
     assert two.alice.test_client().get('/api/riders').status_code == 403
 
 
+# ── Whose activities ──
+
+def rename(app, name):
+    on(app, lambda d: (d.execute('UPDATE Rider SET name=? WHERE id=1', [name]), d.commit()))
+
+
+def followed(app):
+    return [r['riderName'] for r in rows(app, 'SELECT riderName FROM Friend ORDER BY id')]
+
+
+def test_a_friend_who_changes_their_name_still_syncs(two):
+    code = code_for(two.alice)['code']
+    two.sam.test_client().post('/friends/add', data={'name': 'Al', 'code': code, 'riderName': 'Alice'})      # as an app still sends it
+    assert followed(two.sam) == [None]
+    old = link(two.eve, 'https://alice.example', token_of(two.alice))
+    on(two.eve, lambda d: (d.execute("UPDATE Friend SET riderName='Alice'"), d.commit()))                     # from before
+    assert sync(two.eve, old) == (0, None) and followed(two.eve) == [None]
+    rename(two.alice, 'Alicia')
+    ride(two.alice, 'garmin_1')
+    assert sync(two.sam, 1) == (1, None) and sync(two.eve, old) == (1, None)
+    two.sam.test_client().post('/friends/1/connection', data={'code': at(code_for(two.alice)['code'], OTHER)})
+    assert friends_of(two.sam)[0]['url'] == OTHER
+
+
+def test_an_edit_refuses_someone_elses_headwind(two):
+    fid = link(two.sam, 'https://alice.example', token_of(two.alice))
+    sync(two.sam, fid)
+    two.sam.test_client().post(f'/friends/{fid}/connection', data={'code': at(code_for(two.eve)['code'], 'https://eve.example')})
+    assert friends_of(two.sam)[0]['url'] == 'https://alice.example'
+
+
+def test_an_older_headwind_with_several_athletes_is_followed_by_name(two, monkeypatch):
+    several = [{'id': 1, 'name': 'Sam', 'isDefault': 1}, {'id': 2, 'name': 'Kim', 'isDefault': 0}]
+    monkeypatch.setattr(friends, 'probe_riders', lambda url, token: (several, None))
+    two.sam.test_client().post('/friends/add', data={'name': 'Kim', 'url': 'https://old.example', 'token': 'hwf_kim', 'riderName': 'Kim'})
+    assert followed(two.sam) == ['Kim']
+    assert friends._follow([several[1]], 'Kim') == 'Kim'               # a code that shares only an athlete who isn't its default
+
+
 # ── Here twice already ──
 
 def test_two_links_are_found_by_the_sync_and_combined(two):
