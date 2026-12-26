@@ -177,7 +177,7 @@ fun CropScreen(activityId: String, sport: String?, onDone: () -> Unit) {
 private fun CropEndRow(title: String, which: CropEnd, ends: CropEnds, enabled: Boolean, move: (CropEnd, Double) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text(title, Modifier.weight(1f), color = which.colour)
+            Text(title, Modifier.weight(1f), color = with(LocalStatus.current) { if (which == CropEnd.Start) good else bad })
             Text(ends.clock(ends[which]), Modifier.testTag("crop-${which.key}-at"), style = MaterialTheme.typography.titleMedium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

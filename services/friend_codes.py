@@ -132,6 +132,11 @@ def claim(url, invite):
     return vault.derive('friend-code', f'{url}\n{invite}')
 
 
+def token_for(url, invite):
+    """The token this Headwind gets, or got, for a code: to know a friend added with it already."""
+    return _mint(invite, claim(url, invite))
+
+
 def ask(url, invite, check=False):
     """Exchange a code with the Headwind that made it: (its answer, None) or (None, why not, fit to show). The answer has `riders`, and `token`
     unless check. Asked twice when no answer comes: the claim makes that safe."""

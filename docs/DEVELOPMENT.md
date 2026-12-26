@@ -31,6 +31,8 @@ If a push changes `ios/` or `android/`, CI also builds that app without signing 
 - `.github/workflows/zwift-routes.yml` looks for new Zwift routes each Monday (`scripts/zwift_routes.py`). If the routes changed, it opens a pull request to `dev` with the new data and a line in the changelog, and starts **tests.yml** on it. The servers read the file from `dev` each week (`services/zwift_update.py`), so new routes reach them when you merge it. Thus keep its format readable for older versions (`zwift_routes.read`). To open a pull request, it needs **Allow GitHub Actions to create and approve pull requests** in the Actions settings of the repository.
 - `.github/workflows/android.yml` builds the debug and release versions, and runs `:app:testDebugUnitTest`. It also runs if `ios/HeadwindTests/Fixtures/` changes, because the Android tests read these files.
 
+CI does not build an app if the same app files already passed in one of the last 30 successful runs, on `dev` or on another branch (`scripts/app_checked.py`). For example, this occurs after a merge, or when you bring `dev` into a branch. The check is then green, and its log has a link to the earlier run. To build the app anyway, select **Run workflow** on the page of the workflow in GitHub.
+
 CI does not run the UI tests of the apps, because they need a live server. Run them yourself, as below.
 
 **Text files.** A test fails if it opens a text file without `encoding=` (`pytest.ini`). Without it, Windows reads the file as cp1252 when Headwind runs from source.
@@ -50,11 +52,12 @@ To run it yourself, use `docker build -t headwind:smoke . && sh scripts/docker_s
 | A commit of documents only (`*.md`) | Nothing, except `tests/test_backup_script.py` for `docs/BACKUPS.md` |
 | A commit that has an effect on all the code | The full suite, immediately. Examples are a new database step or a different change to how `database.py` migrates or connects, start-up in `app.py`, `config.py`, `tests/conftest.py`, `tests/shared_setup.py`, `pytest.ini`, and the requirements. A small edit in one of these, such as one query, needs only the first row. |
 | Before each push | The full suite, one time, on the commit that you push: `PYTHONWARNDEFAULTENCODING=1 python -m pytest tests -q -n auto` |
+| A batch of finished branches | The full suite and the full sets of the apps, one time for the batch ([Merge finished branches in a batch](#merge-finished-branches-in-a-batch)) |
 | A release | The full suite, as in [RELEASING.md](RELEASING.md) |
 
 **Guard tests** examine all the code (each template, page script, endpoint or source file), so any change can make them fail. They do not wait in the queue. Mark a new test of that kind with `@pytest.mark.guard`, or its file with `pytestmark = pytest.mark.guard`.
 
-**Push a minimum of one time each day** while there is work to push. A failure then comes from only a small number of commits, and `git bisect` with the failed test finds the commit.
+**Push your branch a minimum of one time each day** while there is work to push. A failure then comes from only a small number of commits, and `git bisect` with the failed test finds the commit.
 
 ```bash
 # End-to-end smoke tests — throwaway instance only (they write data):
@@ -74,21 +77,44 @@ python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUn
 **iPhone and Watch UI tests** operate the app in real time, so they are slow. Do not run all of them for each change:
 
 - For each change, run only the UI tests of the screens and functions that the change has an effect on. Select them with `-only-testing:`, for example `-only-testing:HeadwindUITests/FoodDiaryUITests`.
-- Before you merge a branch that changes the iPhone or Watch app, run the full set of Watch UI tests (the **HeadwindWatch** scheme) one time.
+- Before changes to the iPhone or Watch app go into `dev`, run the full set of Watch UI tests (the **HeadwindWatch** scheme) one time on the [batch](#merge-finished-branches-in-a-batch), and not on each branch.
 
 **Android UI tests** have the same rule. They run on an emulator against a test server ([android/README.md](../android/README.md)):
 
 - For each change, run only the tests of the screens and functions that the change has an effect on. Examine a new screen on the emulator also.
-- Before you merge a branch that changes the Android app, run all its unit tests (`:app:testDebugUnitTest`) and the full set of its UI tests one time.
+- Before changes to the Android app go into `dev`, run all its unit tests (`:app:testDebugUnitTest`) and the full set of its UI tests one time on the [batch](#merge-finished-branches-in-a-batch), and not on each branch.
 
 `scripts/one_at_a_time.py --queue` shows the current run and the runs that wait.
 
-**A merge order.** If you must merge branches in a set order, use `--merge-order first second`. The runs of these branches, and their full pytest runs, then go before the others in that order. Without it, a branch can pass its tests, wait for a different branch, and then need the tests again.
+**A merge order.** Use a batch if you can. If you must merge branches one by one in a set order, use `--merge-order first second`. The runs of these branches, and their full pytest runs, then go before the others in that order. Without it, a branch can pass its tests, wait for a different branch, and then need the tests again.
 
 - After each merge, the person who merges sets the order again without the merged branch. `--merge-order` alone clears the order.
 - If your branch is not first, do your last run after the branches before it are merged.
 
 **Steps that belong together** go in one `sh -c '...'`. Include `xcrun simctl boot` in it, because the script does not shut down a simulator that was already on. `--keep-simulator` keeps the simulator that the script started. The script does not shut down an Android emulator. The wait can be long, so run the script in the background if your shell has a time limit.
+
+## Merge finished branches in a batch
+
+Each push to `dev` builds a `:dev` image, and each merge changes `dev` for the branches that wait. Thus put the finished branches together, test them one time, and merge them into `dev` with one push. A batch can contain one branch.
+
+A branch is finished when its own tests and its CI passed. Do not bring `dev` into a finished branch only to merge it. The batch does that.
+
+1. Make a new branch from the newest `dev`.
+2. Merge each finished branch into it with `git merge --no-ff origin/<branch>`. Correct the conflicts here. If two branches add the same number of database step, change the number of the second one.
+3. Run the full suite one time. If the batch changes an app, also run the full sets of that app, as in [Tests](#tests).
+4. Push the branch, and open one pull request to `dev`. List the pull requests that it contains.
+5. When CI is green, select **Create a merge commit** for this pull request. Do not use a squash or a rebase, because GitHub then does not mark the other pull requests as merged.
+
+**If a test fails,** find the branch that caused it: run only that test on each branch that can cause it.
+
+- If you correct the fault, do it on that branch and merge the branch into the batch again. Then run the failed tests, and the tests for the correction.
+- If you remove a branch, make the batch again without it, and do step 3 again.
+
+**If `dev` changes before the merge,** merge `dev` into the batch and run the full suite again. Run the full sets of an app again only if the files of that app changed.
+
+**An urgent correction** does not wait for a batch. It goes into `dev` alone, with the tests in the table above.
+
+Merge a batch a minimum of one time each day while there is finished work, and before a release.
 
 ## Rules for the code
 
@@ -116,7 +142,7 @@ python3 scripts/one_at_a_time.py sh -c 'cd android && ./gradlew :app:testDebugUn
   docker run --rm -v "$PWD":/src -w /src python:3.14-slim sh -c "pip install -q pip-tools && pip-compile --upgrade --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.lock requirements.txt"
   ```
   To keep the current versions and add only the changes from `requirements.txt`, remove `--upgrade`. CI runs `pip-audit` on the lock file at each push.
-- **Branches and releases:** put your work on `dev`. Each push to `dev` builds the `:dev` image, unless it changes only files that are not in the image, such as `docs/`, `ios/` and `CHANGELOG.md`. `main` has only released code, and changes only when `scripts/release.py` makes a release from `dev`. Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable release.
+- **Branches and releases:** put your work on `dev`. Finished branches go into `dev` [in a batch](#merge-finished-branches-in-a-batch). Each push to `dev` builds the `:dev` image, unless it changes only files that are not in the image, such as `docs/`, `ios/` and `CHANGELOG.md`. `main` has only released code, and changes only when `scripts/release.py` makes a release from `dev`. Each change adds its lines to `## [Unreleased]` in `CHANGELOG.md`. [docs/RELEASING.md](RELEASING.md) has the version scheme, the image tags, and how a beta becomes a stable release.
 - **Contributions are welcome.** [How to contribute](../CONTRIBUTING.md) has the procedure for a pull request.
 
 ## From source

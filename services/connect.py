@@ -186,8 +186,8 @@ def answer(db, token_row, payload):
             feed_tokens.discard(db, r['tokenId'])
         else:
             feed_tokens.activate(db, token_id)
-        from routes.friends import add_friend
-        friend_id = add_friend(r['name'], url, token, None)        # commits, and starts their first sync
+        from routes.friends import link_friend
+        friend_id = link_friend(r['name'], url, token)             # commits, and starts their first sync
         feed_tokens.belongs_to(db, token_id, friend_id)
         db.execute("UPDATE ConnectRequest SET status='linked', tokenId=?, friendId=?, answeredAt=datetime('now') WHERE id=?",
                    [token_id, friend_id, r['id']])
@@ -342,8 +342,8 @@ def approve(db, request_id, my_url, my_name):
         db.execute('UPDATE ConnectRequest SET error=? WHERE id=?', [err, request_id])
         db.commit()
         return err, r['name']
-    from routes.friends import add_friend
-    friend_id = add_friend(r['name'], url, their_token, None)
+    from routes.friends import link_friend
+    friend_id = link_friend(r['name'], url, their_token)
     feed_tokens.belongs_to(db, token_id, friend_id)
     db.execute("UPDATE ConnectRequest SET status='linked', tokenId=?, friendId=?, error=NULL, shareCode=NULL, answeredAt=datetime('now') WHERE id=?",
                [token_id, friend_id, request_id])

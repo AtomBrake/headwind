@@ -7,7 +7,7 @@ and what to check first. Do each step exactly as written. If this document is wr
 
 | Branch | Contents | How it changes |
 |---|---|---|
-| `dev` | All merged work for the next release. Worktrees start from it, and pull requests go to it. | Merges and pushes. |
+| `dev` | All merged work for the next release. Worktrees start from it, and pull requests go to it. | Merges, usually of [a batch of finished branches](DEVELOPMENT.md#merge-finished-branches-in-a-batch), and pushes. |
 | `main` | Released code only. Its head is always the newest beta or stable release. | Only `scripts/release.py` changes it. For a beta, the script fast-forwards it to `dev`. For a stable release, it adds the one promotion commit. |
 | `release/<major>.<minor>` | Fixes to a stable release after `dev` moved on. Make it only when you need it. | A fix, then `scripts/release.py cut` on it. |
 

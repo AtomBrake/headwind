@@ -50,6 +50,7 @@ Headwind does not send tracks, maps or coordinates to the provider. But the name
 A linked friend gets the activities and segments that you select to share, and the challenges that you send. For a trail challenge, this includes its line and the activities that you left out of it. In some conditions, a friend gets more data:
 
 - **The friend who started a challenge that you are in** gets each change that you suggest: the name, dates, sports and target. For a segment race, this includes the segments, with the line of each segment that you want to add. Headwind never sends a private segment, or a segment that starts or ends in a privacy zone.
+- **Each linked friend** gets a random ID of your Headwind, thus their Headwind knows if they add you two times. The ID stays the same when your address changes. It contains no data about you.
 - **A friend whose code has Photos on** gets the photos on the activities that they can see, with the captions and the places on the map.
 - **A friend whose code has Out now on** gets the sport, the start time and the link while a live tracking link is on.
 - **The people in a challenge that you started** get the names of the others in it, and the link requests that they send to each other.

@@ -1027,6 +1027,10 @@ To add the Headwind of a friend, use the code that they made for you. Paste it o
 
 Thus you can stop one person and not change the others. A code works one time, for 15 minutes, thus a screenshot of it has no use after that. The Friends page and the phone apps show when it runs out, and make a new one. If a Headwind is too old for one-time codes, you can give it your address and a token.
 
+**Each friend only one time.** If you add a friend that you already have, Headwind tells you and does not use up their code. It knows their Headwind also at a different address, for example at home and on the internet. To change the address or use a new code, select **Edit** adjacent to the friend.
+
+If you have the same friend two times from an earlier version, a notice tells you after the next sync. Challenges count such a friend two times. **Combine** on the Friends page makes one friend. It keeps the challenges and segments, and deletes the second copy of their activities. You can also have the same friend two times if their Headwind is an older version, because Headwind must then compare the activities after a sync.
+
 ### See the activities of your friends
 You can see the activities of a friend, but you cannot change them on your Headwind. The athlete buttons on the dashboard and the Activities page show the activities of one friend. **Friends** shows those of all friends together, with the newest first and the avatar of each person. The heatmap shows your activities, those of one friend, or those of all persons together. In the iPhone app, the **Whose** menu on the Activities tab does the same.
 
