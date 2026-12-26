@@ -48,6 +48,19 @@
         <button type="submit">Change the sport</button>
       </form>
       {% endif %}
+      {% if merges %}
+      <!-- One Headwind did not find (services/segment_sources.mergeable): each says which of the two stays -->
+      <div class="seg-merge" role="group" aria-label="Merge with">
+        <span class="hint">Merge with…</span>
+        {% for m in merges %}
+        <form method="POST" action="{{ url_for('segments.merge', sid=seg.id) }}"
+              data-confirm="Merge {{ seg.name }} with {{ m.name }}? {{ m.stay.name }} ({{ m.stay.distanceM | fmt_dist(2) }}) stays, with its own line, efforts and PRs. {{ m.go.name }} ({{ m.go.distanceM | fmt_dist(2) }}) goes, because its times are for a different line. The activities stay. To make them separate again, use Not the same on the page of the segment.">
+          <input type="hidden" name="other" value="{{ m.id }}">
+          <button type="submit">{{ m.name }}<br><span class="hint">{{ m.label or 'Yours' }} · {{ m.distanceM | fmt_dist(2) }}</span></button>
+        </form>
+        {% endfor %}
+      </div>
+      {% endif %}
       <form method="POST" action="{{ url_for('segments.delete', sid=seg.id) }}"
             data-confirm="Delete this segment and all its efforts? The activities stay. You cannot undo this.">
         <button type="submit" class="danger">Delete</button>
@@ -71,6 +84,9 @@
   .more-menu-list .seg-sport { display:flex; flex-direction:column; align-items:stretch; gap:0.4rem; padding:0.5rem 0.9rem; font-size:0.875rem; }
   .more-menu-list .seg-sport label { display:flex; flex-direction:column; gap:0.2rem; color:var(--text-muted); font-size:0.8rem; }
   .more-menu-list .seg-sport button { padding:0.3rem 0.6rem; border:1px solid var(--border); border-radius:6px; text-align:center; }
+  .more-menu-list .seg-merge { border-top:1px solid var(--border); padding-top:0.5rem; max-width:min(20rem, 80vw); }
+  .more-menu-list .seg-merge > .hint { padding:0 0.9rem; }
+  .more-menu-list .seg-merge button { white-space:normal; overflow-wrap:anywhere; }
   @media (max-width: 700px) { .seg-held-pill { display:none; } }     /* no room beside the name: the card under it says the same */
 </style>
 {% endblock %}
@@ -109,12 +125,14 @@
   {% endif %}
   {% if held.split %}
   <div class="seg-split">
-    <span class="hint">Headwind compared the start, finish, length and line, and found the same segment. Is it a different one?</span>
-    {% for fid, name in held.split %}
+    {% set by_hand = held.split | selectattr('by_hand') | map(attribute='who') | unique | list %}
+    <span class="hint">{% if by_hand %}You merged the copy from {{ by_hand | join(' and ') }} by hand. Its line is different, and the times here are for the line on this page.{% else %}Headwind compared the start, finish, length and line, and found the same segment.{% endif %} Is it a different one?</span>
+    {% for s in held.split %}
     <form method="POST" action="{{ url_for('segments.split', sid=seg.id) }}"
-          data-confirm="Make the copy from {{ name }} a separate segment? Headwind finds its efforts again on your activities and theirs. This segment keeps its own efforts.">
-      <input type="hidden" name="friend" value="{{ fid }}">
-      <button class="btn btn-secondary btn-sm">Not the same as {{ name }}’s</button>
+          data-confirm="Make the copy from {{ s.who }}{% if s.name %} ({{ s.name }}){% endif %} a separate segment? Headwind finds its efforts again on your activities and theirs. This segment keeps its own efforts.">
+      <input type="hidden" name="friend" value="{{ s.friend }}">
+      <input type="hidden" name="source" value="{{ s.source }}">
+      <button class="btn btn-secondary btn-sm">Not the same as {{ s.who }}’s{% if s.name %} {{ s.name }}{% endif %}</button>
     </form>
     {% endfor %}
   </div>

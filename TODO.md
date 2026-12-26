@@ -353,10 +353,6 @@ The web part of this section is complete: training load, fitness and zones, plan
 
 - [ ] **GPS drift in open-water swim best times.** Drift below 2.5 m/s (`CEILING_MPS`, `services/best_efforts.py`) still counts. The 7 open-water swims with GPS in the test data do not support a lower limit. Down to 1.8 m/s, no best 100 m changes. A limit of 1.2 m/s, which is slower than the best 100 m of the same swimmer in a pool, changes 5 of the 7. Examine this again with swims from a faster swimmer.
 
-### Friends
-
-- [ ] **Merge two segments by hand** (left from **Keep friends' segments**, which is built: refer to the changelog). Headwind combines two copies of one segment when `services/segments.same_segment` finds that they are the same (`services/segment_sources.py`). **Not the same** divides a wrong result again. Possibly add **Merge with...** on the page of a segment. It is for two that the test calls different but that you know are one (for example, a friend drew it longer, or with a different finish line). `segment_sources.merge_into` moves the sources, race links and efforts. The source must stay merged at the next sync, which it does, because its line is found by its source.
-
 ### Routes and maps
 
 - [ ] **Zwift: routes and a world filter.** Headwind matches a virtual ride to its Zwift world and draws it on the map of that world (`services/zwift.py`). The heatmap does not show Zwift rides at first.

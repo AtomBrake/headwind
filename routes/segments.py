@@ -411,7 +411,7 @@ def detail(sid):
                   'seg': {'id': sid, 'name': seg['name'], 'family': family}} if can_race else None
     held = segment_sources.holders(db, [sid])[sid]
     # Not the same: a friend's copy can come off a segment someone else (or we) has too (services/segment_sources.split)
-    held['split'] = [f for f in held['friends'] if held['mine'] or len(held['friends']) > 1]
+    held['split'] = [] if seg['challengeOnly'] else segment_sources.separable(db, seg)
     mine = segment_sources.ours(seg)
     # Private (set_private): which codes get it now, and the friends who send it back as theirs, who keep theirs whatever we do
     names = lambda xs: segment_sources.names(xs) if xs else ''
@@ -419,6 +419,7 @@ def detail(sid):
     privacy = {'private': bool(seg['private']), 'sent_to': names(_sent_to(db)), 'theirs': names(theirs), 'n_theirs': len(theirs),
                'races': names([r['name'] for r in races]), 'raceable': features.on('challenges')} if mine else None
     return render_template('segment.html', seg=seg, efforts=efforts, map_data=map_data, held=held, mine=mine, privacy=privacy,
+                           merges=segment_sources.mergeable(db, seg),
                            trend=trend, trend_rolling=trend_rolling, family=family, family_label=SEGMENT_FAMILY_LABELS[family],
                            stats=stats, diff_label=diff_label, rate=rate_style(group=family), laps=lap_numbers(efforts),
                            families=[(f, SEGMENT_FAMILY_ICONS[f], SEGMENT_FAMILY_LABELS[f]) for f in SEGMENT_FAMILIES if f != family],
@@ -507,13 +508,29 @@ def split(sid):
     db = get_db()
     try:
         friend_id = int(request.form.get('friend') or '')
+        source_id = int(request.form['source']) if request.form.get('source') else None
     except ValueError:
         abort(400)
-    new = segment_sources.split(db, sid, friend_id)
+    new = segment_sources.split(db, sid, friend_id, source_id)
     if not new:
         abort(400)
     db.commit()
     return redirect(url_for('segments.detail', sid=new))
+
+
+@bp.route('/segments/<int:sid>/merge', methods=['POST'])
+def merge(sid):
+    """Merge with: this segment and another are one (services/segment_sources.merge_by_hand). On to the page of the one that stays."""
+    db = get_db()
+    try:
+        other = int(request.form.get('other') or '')
+    except ValueError:
+        abort(400)
+    stays = segment_sources.merge_by_hand(db, sid, other)
+    if not stays:
+        abort(400)
+    db.commit()
+    return redirect(url_for('segments.detail', sid=stays))
 
 
 @bp.route('/segments/<int:sid>/efforts/<int:eid>/delete', methods=['POST'])
