@@ -88,6 +88,12 @@
         {% include 'icons/_route.svg' %} Routes
       </a>
       {% endif %}
+      {% if feature('planner') and not demo_mode %}{# the demo has no BRouter to find a route with #}
+      <a href="{{ url_for('route_builder.index') }}"
+         class="nav-item {% if request.blueprint == 'route_builder' %}active{% endif %}">
+        {% include 'icons/_road.svg' %} Route planner
+      </a>
+      {% endif %}
       {% if feature('gear') %}
       <a href="{{ url_for('gear.index') }}"
          class="nav-item {% if request.blueprint == 'gear' %}active{% endif %}">
@@ -100,14 +106,10 @@
         {% include 'icons/_pin.svg' %} Heatmap
       </a>
       {% endif %}
-      {# Roughness and the route planner are hidden until they work (they have feature switches too, 'roughness' and 'planner'); their pages are still at /roughness and /planner (routes are on Routes).
+      {# Roughness is hidden until it works (it has a feature switch too); its page is still at /roughness.
       <a href="{{ url_for('roughness.index') }}"
          class="nav-item {% if request.blueprint == 'roughness' %}active{% endif %}">
         {% include 'icons/_road.svg' %} Roughness
-      </a>
-      <a href="{{ url_for('route_builder.index') }}"
-         class="nav-item {% if request.blueprint == 'route_builder' %}active{% endif %}">
-        {% include 'icons/_route.svg' %} Planner
       </a>
       #}
       {% if feature('coach') %}

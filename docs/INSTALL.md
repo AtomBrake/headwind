@@ -201,6 +201,26 @@ Upgrades, backups and settings are separate for each Headwind. To upgrade, run `
 
 Deploy Headwind as a stack, with the Compose file from this repository. Set `SECRET_KEY`, `APP_USERNAME` and `APP_PASSWORD` under **Environment variables**.
 
+## Route planner
+
+The route planner needs a second container to follow roads and paths. This container runs [BRouter](https://github.com/abrensch/brouter), which finds routes on your own server. Without it, the planner joins your waypoints with straight lines.
+
+1. Make sure that your `docker-compose.yml` has the `brouter` service. If it does not, get the current file from this repository, and make your own changes in it again.
+2. Add these two lines to the `.env` file adjacent to it:
+   ```
+   COMPOSE_PROFILES=planner
+   BROUTER_URL=http://brouter:17777
+   ```
+3. Run `docker compose up -d`.
+4. Open **Route planner** in Headwind and click two places on the map. Headwind asks to download the map of that area. Press **Download the map**.
+
+- BRouter used approximately 100 MB of memory in a test. It runs on a Raspberry Pi, but long routes take more time there.
+- The map comes in squares of 5° from brouter.de. A square is usually less than 150 MB. Most of England and Wales is in one square.
+- The map files are in `data/brouter`. A backup does not contain them, because you can download them again.
+- brouter.de makes new map files from OpenStreetMap each week. To get them, open **Where you can go** in the planner and press **Update the map**.
+- To turn the planner off, remove the two lines from `.env`. Then run `docker compose up -d` and `docker compose rm -sf brouter`. The second command is necessary, because the first does not stop BRouter. Your saved routes stay.
+- If you run BRouter in a different way, set `BROUTER_URL` to its address. Let it read the map files from `data/brouter/segments4`, or put your own files into it. It must accept profiles through HTTP, because Headwind sends its own.
+
 ## The setup wizard
 
 A new installation shows you six short steps. You can skip all the steps except step 1, and you can change the values later in **Settings**.

@@ -17,5 +17,21 @@ services:
       - APP_URL=http://localhost:5001
       - TZ=${TZ:-}                 # the default time zone, for example TZ=America/New_York in .env (you can change it in Settings → Display)
       - LOG_LEVEL=${LOG_LEVEL:-}   # set DEBUG in .env while you look for a fault; the log files are in ./data/logs
+      - BROUTER_URL=${BROUTER_URL:-}   # the route planner: see the brouter service below
       - WEB_WORKERS=${WEB_WORKERS:-}   # the number of processes that supply pages (2 if blank); 1 saves approximately 120 MB on a small machine
+    restart: unless-stopped
+
+  # Finds routes along roads and paths for the route planner (docs/INSTALL.md, "Route planner"). It is off until .env has these two lines:
+  #   COMPOSE_PROFILES=planner
+  #   BROUTER_URL=http://brouter:17777
+  # Only Headwind can connect to it, because it publishes no port.
+  brouter:
+    image: ghcr.io/abrensch/brouter:v1.7.11
+    container_name: headwind-brouter
+    profiles: ["planner"]
+    volumes:
+      - ./data/brouter/segments4:/segments4:ro   # the map files, which Headwind downloads when you plan a route
+    environment:
+      # BRouter reads this path from its /profiles2 folder. With the value in the image, it cannot save the route profile of Headwind.
+      - CUSTOMPROFILESPATH=../customprofiles
     restart: unless-stopped

@@ -24,6 +24,7 @@ DATA = '/data'
 TOKENS = '/app/.garmin_tokens'
 OLD_TOKENS = '/data/garmin_tokens'     # where the old Windows app kept the Garmin sign-in, inside its data folder
 AVATARS = '/data/avatars'              # the target of /app/static/avatars
+MAPS = '/data/brouter/segments4'       # the route planner's map files, which the brouter container reads (docker-compose.yml)
 
 PR_SET_NO_NEW_PRIVS = 38    # linux/prctl.h
 
@@ -116,7 +117,8 @@ def bind_address(argv):
 
 
 def main(argv):
-    make_folders([AVATARS, TOKENS])
+    # MAPS too: if Docker made it for the brouter container after the handover, it would be root's, and Headwind couldn't write a map there.
+    make_folders([AVATARS, TOKENS, MAPS])
     copy_old_garmin_tokens(OLD_TOKENS, TOKENS)
 
     if os.geteuid() == 0:

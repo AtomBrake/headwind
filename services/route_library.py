@@ -38,7 +38,7 @@ def _points(row):
 def map_line(row):
     """A route's line for the overview map, simplified to MAP_TOL_M and rounded to 5 places (about a metre). [] when it has fewer than two points.
     row: id, track and waypoints of a PlannedRoute. Kept in memory between requests."""
-    key = len(row['track'] or row['waypoints'] or '')
+    key = hash(row['track'] or row['waypoints'] or '')    # the planner can change a route
     hit = _lines.get(row['id'])
     if hit and hit[0] == key:
         return hit[1]
