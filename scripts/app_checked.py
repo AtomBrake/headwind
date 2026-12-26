@@ -11,7 +11,7 @@ Only pushes count: a pull request from a fork runs the fork's copy of the workfl
 equal those of a run that did it.
 
 Writes `passed` (true or false) to GITHUB_OUTPUT. Whatever goes wrong here, the answer is false, and the check runs. Needs GH_TOKEN and
-GITHUB_REPOSITORY, and only a shallow checkout.
+GITHUB_REPOSITORY, and only a shallow checkout. Do not run it in your own clone: its fetches leave the clone shallow.
 """
 import json
 import os
