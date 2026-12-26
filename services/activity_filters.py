@@ -7,8 +7,9 @@ from services import checks, sanity, sports, together, tracks, zwift
 from services.checks import auto
 from services.sport_filter import speed_sql
 
-# (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without
-DATA = (('power', 'Power', 'a.averageWatts > 0'),
+# (key, label, SQL for "has it"): power=1 keeps the activities with power, power=0 the ones without. Power is only what a device measured, from
+# the streams (tracks.has_power): Strava gives almost every ride an average that it estimates. The list calls tracks.fill_power first.
+DATA = (('power', 'Measured power', tracks.POWER_SQL),
         ('hr', 'Heart rate', 'a.averageHeartrate > 0'),
         ('cadence', 'Cadence', 'a.averageCadence > 0'),
         ('gps', 'GPS track', 'a.startLat IS NOT NULL'))
