@@ -175,24 +175,31 @@ private struct SportsChart: View {
                 }
                 .pickerStyle(.menu)
             }
-            Chart(bars) { bar in
-                BarMark(x: .value("Week", bar.week), y: .value(byDistance ? "Distance" : "Time", bar.value))
-                    .foregroundStyle(by: .value("Sport", bar.label))
-                    .opacity(bar.current ? 1 : 0.6)
-                    .cornerRadius(3)
-            }
-            .chartForegroundStyleScale(domain: shown.map(\.label), range: shown.map(colour))
-            .chartLegend(chosen == nil && groups.count > 1 && !shown.isEmpty ? .visible : .hidden)
-            .chartXScale(domain: weeks.map(\.label))       // a week without activities keeps its place
-            .chartXAxis {
-                // Every third week, counted back from this one: twelve "27 Jul"s don't fit across a phone.
-                AxisMarks { value in
-                    if let label = value.as(String.self), labelled.contains(label) {
-                        AxisValueLabel(collisionResolution: .disabled)
-                    }
-                }
+            Group {
+                // Without a bar there is no scale of hours or distance, and then the last date had no room at the right edge
+                if shown.isEmpty { chart.chartYScale(domain: 0...1) } else { chart }
             }
             .frame(height: 200)
+        }
+    }
+
+    private var chart: some View {
+        Chart(bars) { bar in
+            BarMark(x: .value("Week", bar.week), y: .value(byDistance ? "Distance" : "Time", bar.value))
+                .foregroundStyle(by: .value("Sport", bar.label))
+                .opacity(bar.current ? 1 : 0.6)
+                .cornerRadius(3)
+        }
+        .chartForegroundStyleScale(domain: shown.map(\.label), range: shown.map(colour))
+        .chartLegend(chosen == nil && groups.count > 1 && !shown.isEmpty ? .visible : .hidden)
+        .chartXScale(domain: weeks.map(\.label))       // a week without activities keeps its place
+        .chartXAxis {
+            // Every third week, counted back from this one: twelve "27 Jul"s don't fit across a phone.
+            AxisMarks { value in
+                if let label = value.as(String.self), labelled.contains(label) {
+                    AxisValueLabel(collisionResolution: .disabled)
+                }
+            }
         }
     }
 }

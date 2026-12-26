@@ -7,7 +7,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -35,6 +35,8 @@ import org.junit.Rule
  * hw_server and hw_token of the run (README.md, "UI tests"). A test with no server, or without the activity that it needs, is skipped.
  */
 abstract class LiveServerTest {
+    // The rule of v2: with the earlier one, an effect that waited for the server went on in the thread of the reply, and not in the main thread as
+    // in the app. It could then lay out the page while the main thread drew it, which crashed a run from time to time.
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     protected val session: Session get() = (compose.activity.application as HeadwindApplication).session
