@@ -10,6 +10,10 @@
   - The upload continues in the background when you close the page or use a different app.
   - Headwind puts the video on the map by its location or time, as on the web. The saved file does not contain the location.
   - Update the server first: `POST /api/v1/activities/<id>/photos` now accepts a video (API 33). With an older server, the apps only add photos.
+- **The iPhone and Android apps can suggest the photos that you took during an activity.** In the Settings of the app, set **Suggest photos from activities** to on. The page of an activity then shows the photos and videos on your phone from that time. Select the ones that you want, and tap **Add**. It works for all sports.
+  - This is off until you select it, because it needs access to the photos on your phone. No photo leaves the phone before you add it.
+  - The app does not suggest screenshots, or photos that the activity already has. **Dismiss** hides the suggestions of an activity.
+  - Update the server first: `GET /api/v1/activities/<id>` now has `photo_span`, and `taken_ms` for each photo (API 34).
 - **Thumbnails of videos.** The tile of a video and its pin on the map now show a frame of the video, on the web and in the apps. The Gallery and the pages of your activities load faster, because they do not load a part of each video. After the update, Headwind makes thumbnails for the videos that you already have, in the background.
   - The Docker image is larger, by approximately 30 MB to download and 100 MB on the disk, because it now contains the libraries of FFmpeg to read videos (PyAV).
   - In the phone API, `thumb_url` of a video is now this picture (API 33).
@@ -41,6 +45,7 @@
   - Update Headwind before the app. With an older Headwind, the Watch shows the 12 sports from before.
 - **The phone API accepts a session without a track for all sports.** `GET /api/v1/ping` now has the list of sports (`sports`).
 - **Android:** a photo that loads shows a progress circle, and not "Photo unavailable". Photos that you saw a moment ago do not load again when you scroll back.
+- **A goal for the past 7 or 28 days shows "Currently met", and not "Done".** These days move on each day, thus a goal that you meet today is possibly not met tomorrow. This applies to all sports, on the dashboard and the Goals page. The iPhone and Android apps show it instead of "Reached". Goals for a calendar week, a calendar month or a year do not change.
 
 ### Fixed
 - **The distance, moving time and climb of a GPX recording are correct.** This applies to recordings from the iPhone, Watch and Android apps, and to other GPX files, for all sports.
@@ -81,6 +86,7 @@
   - In a trail challenge, athletes who finish on the same day share the place.
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 - **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
+- **iPhone and Android:** a goal for the past 7 or 28 days that you do not meet no longer shows "last day". These days have no end.
 - **The key of a chart lists only what the chart shows.** Before, the 12-week chart on the dashboard listed all the sports that you ever did.
   - The key now follows the tab. For example, a sport without climbing is not in the key of **Elevation**. The same rule applies to the keys of all other charts on the web, and to the 12-week chart in the iPhone and Android apps.
   - Sports in the same chart have different colours, up to 12 on the web and 8 in the apps. Before, some sports shared a colour.
