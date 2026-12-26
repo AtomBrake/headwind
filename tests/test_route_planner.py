@@ -376,6 +376,14 @@ def test_without_brouter_the_planner_draws_straight_lines(client, monkeypatch):
     assert route['track'] is None and route['plan'] is None and route['sportType'] is None
 
 
+def test_the_map_has_a_button_for_your_location(client):
+    """In the page also without BRouter. The answers of the browser (allowed, refused, not https) are tried by hand."""
+    page = client.get('/planner/').data.decode()
+    assert re.search(r'<button[^>]*id="btnHere"[^>]*aria-label="Go to your location"', page)
+    script = (pathlib.Path(__file__).resolve().parent.parent / 'static' / 'js' / 'route_builder.js').read_text(encoding='utf-8')
+    assert 'isSecureContext' in script and 'getCurrentPosition' in script
+
+
 # ---------- the map files ----------
 
 def test_the_squares_of_a_place():

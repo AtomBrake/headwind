@@ -8,7 +8,8 @@
 - **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.
   - It uses the access that OpenStreetMap records, with the rules for England and Wales, Scotland, and Northern Ireland. By bike in England and Wales, it uses bridleways and byways, and not public footpaths.
   - The line has a different colour where the map does not say if you can go there, where the owner gives permission, and where you must push the bike. OpenStreetMap is not the legal record, so make sure before you go.
-  - It shows the distance, climb, elevation profile, surface and predicted time. You can drag waypoints, add one on the line, go back to the start, and draw a straight line where there is no path.
+  - It shows the distance, climb, elevation profile, surface and predicted time. You can drag waypoints, drag the line to take the route through a different place, go back to the start, and draw a straight line where there is no path.
+  - A button on the map moves it to your current location. This needs an https address.
   - **Edit** on the page of a route changes a route from the planner. **Edit as a copy** makes a new route from any other route.
   - It needs a second container, BRouter, which is in `docker-compose.yml` but off at first ([Route planner](docs/INSTALL.md#route-planner)). Without it, the planner draws straight lines as before. Headwind downloads the map of an area from brouter.de when you ask for it.
   - Database step 77 adds `PlannedRoute.plan`.
