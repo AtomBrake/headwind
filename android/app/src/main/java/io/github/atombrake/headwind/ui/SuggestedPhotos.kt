@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.atombrake.headwind.core.ActivityDetail
 import io.github.atombrake.headwind.core.AppLog
 import io.github.atombrake.headwind.core.LogValue.Companion.why
@@ -178,6 +179,10 @@ internal fun PhotoSuggestionsSection() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         suggestions.turn(true)
         refused = !suggestions.active
+    }
+    LifecycleResumeEffect(Unit) {                           // the athlete can change it in the settings of Android
+        suggestions.refreshAccess()
+        onPauseOrDispose {}
     }
     val padding = Modifier.padding(horizontal = 16.dp)
     SectionTitle("Photos")
