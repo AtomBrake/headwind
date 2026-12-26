@@ -30,7 +30,7 @@ import io.github.atombrake.headwind.core.Units
 internal fun SameRouteCard(m: SameRoute, onOpen: (ActivityItem) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val faint = MaterialTheme.colorScheme.onSurfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     CardContent("Same route") {
         Text("${m.total} times since ${ActivityDates.short(m.first)}, by moving time", Modifier.testTag("same-route"),
             style = MaterialTheme.typography.bodySmall, color = faint)

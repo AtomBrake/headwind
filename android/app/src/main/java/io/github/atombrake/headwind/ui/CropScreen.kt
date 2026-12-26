@@ -201,7 +201,7 @@ private fun CropChart(ends: CropEnds, values: List<Double?>, fromZero: Boolean, 
     val moveNow by rememberUpdatedState(move)
     val page = ends.page
     val span = maxOf(1.0, page.last - page.first)
-    val lineColour = MaterialTheme.colorScheme.primary
+    val lineColour = Accent
     val shade = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     val line = remember(page) { LinePath() }
     Canvas(
@@ -286,7 +286,7 @@ private fun linePath(t: List<Double>, values: List<Double?>, fromZero: Boolean, 
 @Composable
 private fun CropMap(ends: CropEnds, move: (CropEnd, Double) -> Unit) {
     val moveNow by rememberUpdatedState(move)
-    val colour = MaterialTheme.colorScheme.primary.toArgb()
+    val colour = Accent.toArgb()
     val drawn = remember { CropOverlays { which, to -> moveNow(which, to) } }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(16.dp)).testTag("crop-map"),

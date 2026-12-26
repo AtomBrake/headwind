@@ -152,7 +152,7 @@ internal fun BoxScope.ZwiftPins(view: ZwiftView, pins: List<Pair<ActivityDetail.
     pins.forEach { (photo, thumb) ->
         val at = view.screen(Mercator.of(photo.lat!!, photo.lng!!))
         val pin = Modifier.offset { IntOffset((at.x - half).roundToInt(), (at.y - half).roundToInt()) }.size(PIN_DP.dp).clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary).border(2.dp, Color.White, CircleShape).clickable { onOpen(photo) }
+            .background(Accent).border(2.dp, Color.White, CircleShape).clickable { onOpen(photo) }
             .semantics { contentDescription = photo.spoken }.testTag("photo-pin")
         Box(pin, androidx.compose.ui.Alignment.Center) {
             if (thumb != null) Image(thumb.asImageBitmap(), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -171,7 +171,7 @@ internal fun PlacePhotoDialog(
     track: List<List<Double>>, photo: ActivityDetail.Photo, others: List<ActivityDetail.Photo>, session: Session, onClose: () -> Unit,
     save: (Pair<Double, Double>?) -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     val placed = photo.lat != null && photo.lng != null
     var chosen by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val otherPins = rememberPins(others, session)

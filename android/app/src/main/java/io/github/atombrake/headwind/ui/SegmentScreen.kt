@@ -183,7 +183,7 @@ private fun TimesChart(own: List<SegmentPage.Effort>) {
     val done = own.mapNotNull { e -> e.date?.let(ActivityDates::day)?.let { it to e } }.sortedWith(compareBy({ it.first }, { it.second.lap ?: 0 }))
     if (done.isEmpty()) return
     val average = done.indices.map { i -> done.subList(maxOf(0, i - 2), i + 1).map { it.second.elapsedS }.average() }
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     val faint = MaterialTheme.colorScheme.onSurfaceVariant
     DateChart(done.map { it.first }, done.map { it.second.elapsedS }, { Units.clock(it) }) { plot, at ->
         val path = Path()
@@ -214,7 +214,7 @@ internal fun DateChart(
 
 @Composable
 private fun SegmentMap(p: SegmentPage) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = Accent
     fun point(l: List<Double>?) = l?.takeIf { it.size >= 2 }?.let { GeoPoint(it[0], it[1]) }
     androidx.compose.runtime.key(p.id) {
         AndroidView(

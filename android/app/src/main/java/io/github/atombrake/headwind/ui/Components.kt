@@ -84,7 +84,7 @@ internal fun StatGrid(figures: List<Figure>, columns: Int = 2) {
 
 /** A bar with "value / goal" (the iPhone's GoalBar): orange when over the goal. [places]: decimals, for salt. */
 @Composable
-internal fun GoalBar(label: String, value: Double?, goal: Double?, unit: String = "", tint: Color = MaterialTheme.colorScheme.primary, places: Int = 0) {
+internal fun GoalBar(label: String, value: Double?, goal: Double?, unit: String = "", tint: Color = Accent, places: Int = 0) {
     fun shown(v: Double?) = if (places > 0 && v != null) Units.upTo(v, places) else Units.whole(v)
     Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()) {

@@ -11,11 +11,19 @@ import androidx.compose.ui.graphics.Color
 import io.github.atombrake.headwind.core.Appearance
 import io.github.atombrake.headwind.core.Session
 
-/** The iPhone app's accent (AccentColor in ios/Headwind/Assets.xcassets) and the web's. */
+/**
+ * The iPhone app's accent (AccentColor in ios/Headwind/Assets.xcassets) and the web's: for tracks, charts, bars and rings. As text it is too weak,
+ * thus the primary colour of light mode is a darker orange and that of dark mode a lighter one (AppearanceTest).
+ */
 internal val Accent = Color(0xFFFC4C02)
 
-internal val Light = lightColorScheme(primary = Accent, onPrimary = Color.White, secondary = Accent)
-internal val Dark = darkColorScheme(primary = Accent, onPrimary = Color.White, secondary = Accent)
+private val DarkOrange = Color(0xFFAC3401)
+private val LightOrange = Color(0xFFFE8553)
+private val OnLightOrange = Color(0xFF2B0F00)
+
+// The tint of a raised card stays that of the accent
+internal val Light = lightColorScheme(primary = DarkOrange, onPrimary = Color.White, secondary = DarkOrange, onSecondary = Color.White, surfaceTint = Accent)
+internal val Dark = darkColorScheme(primary = LightOrange, onPrimary = OnLightOrange, secondary = LightOrange, onSecondary = OnLightOrange, surfaceTint = Accent)
 
 /**
  * The colours of text and small symbols with a meaning. [GOOD], [BEHIND] and [BAD] are for bars and dots: as small text they are too weak, thus
