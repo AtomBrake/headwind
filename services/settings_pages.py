@@ -168,7 +168,8 @@ def states(db, s):
 
     say('display', ', '.join(['Metric' if get('units') == 'metric' else 'Imperial', '°' + (get('tempUnit') or 'C'),
                               {'light': 'light', 'dark': 'dark'}.get(get('appearance'), 'light or dark from each device')]))
-    off = [f for f in features.stored(whose.rider_id()) if f in features.BY_KEY]
+    rid = whose.rider_id()
+    off = features.stored(rid) - features.automatic_off(rid)           # one that waits for its first activity is not a choice
     say('features', f'{len(off)} set to off' if off else 'Everything on')
     pct = get('calorieAdjustPct')
     say('body', f'{pct:g}% off calorie burn' if pct else 'Calorie burn as recorded')

@@ -3,7 +3,7 @@ import json
 import logging
 from flask import Blueprint, Response, abort, render_template, request
 from database import get_db, query_db
-from services import map_tiles, sports, tracks as _tracks, zwift
+from services import map_tiles, sports, tracks as _tracks, zwift, zwift_maps
 from services import whose
 
 log = logging.getLogger(__name__)
@@ -48,8 +48,8 @@ def index():
                            max_date=bounds['max_d'] or '',
                            sport_types=sport_types,
                            has_virtual=has_virtual,
-                           zwift_worlds={w['slug']: zwift.for_page(w) for w in zwift.WORLDS},
-                           zwift_credit=zwift.CREDIT,
+                           zwift_worlds={w['slug']: zwift_maps.for_page(w) for w in zwift.WORLDS},
+                           zwift_credit=zwift_maps.CREDIT,
                            people=_people())
 
 
@@ -62,13 +62,14 @@ def tile_proxy(z, x, y):
     return Response(tile[0], mimetype=tile[1], headers={'Cache-Control': 'private, max-age=86400'})
 
 
-@bp.route('/heatmap/zwift/<slug>.png')
-def zwift_map(slug):
+@bp.route('/heatmap/zwift/<name>.png')
+def zwift_map(name):
     """A Zwift world's map, for the heatmap and a virtual ride's page, and for the HD export's canvas (which can't read Zwift's CDN: no CORS).
-    Only the fixed list in services/zwift, so unlike tile_proxy it stays on in demo mode."""
-    png = zwift.map_image(slug)
-    if png is None:
-        abort(404 if slug not in zwift.BY_SLUG else 502)
+    Only the fixed list in services/zwift_maps, so unlike tile_proxy it stays on in demo mode."""
+    slug = zwift_maps.world(name)
+    png = slug and zwift_maps.image(slug)
+    if not png:
+        abort(502 if slug else 404)
     return Response(png, mimetype='image/png', headers={'Cache-Control': 'public, max-age=604800'})
 
 

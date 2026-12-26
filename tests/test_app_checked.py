@@ -1,5 +1,6 @@
-"""scripts/app_checked.py: the iPhone and Android checks skip a build whose files already passed, and nothing else."""
+"""scripts/app_checked.py: a check skips the work whose files already passed, and nothing else."""
 import importlib.util
+import re
 import subprocess
 from pathlib import Path
 
@@ -36,12 +37,12 @@ def commit(tmp_path):
 
 
 def specs(workflow):
-    return app_checked.pathspecs((ROOT / '.github' / 'workflows' / workflow).read_text(encoding='utf-8'))
+    return app_checked.groups(workflow)
 
 
 def test_the_paths_come_from_the_workflows():
-    assert specs('ios.yml') == [':(glob)ios/**', ':(exclude,glob)ios/**/*.md', ':(glob).github/workflows/ios.yml']
-    assert ':(glob)ios/HeadwindTests/Fixtures/**' in specs('android.yml')
+    assert specs('ios.yml') == [[':(glob)ios/**', ':(exclude,glob)ios/**/*.md', ':(glob).github/workflows/ios.yml']]
+    assert ':(glob)ios/HeadwindTests/Fixtures/**' in specs('android.yml')[0]
 
 
 @pytest.mark.parametrize('workflow, change, same', [
@@ -54,11 +55,36 @@ def test_the_paths_come_from_the_workflows():
     ('android.yml', 'ios/Headwind/App.swift', True),
     ('android.yml', 'ios/HeadwindTests/Fixtures/a.json', False),
     ('android.yml', 'android/app/Main.kt', False),
+    ('tests.yml', 'TODO.md', True),
+    ('tests.yml', 'docs/UI.md', True),
+    ('tests.yml', 'docs/BACKUPS.md', False),
+    ('tests.yml', 'app.py', False),
+    ('tests.yml', 'tests/test_new.py', False),
+    ('tests.yml', '.github/workflows/tests.yml', False),
+    ('tests.yml', 'ios/Headwind/App.swift', False),
 ])
 def test_only_the_files_of_the_app_count(commit, workflow, change, same):
     before = commit({'app.py': '1', 'ios/README.md': '1', 'ios/Headwind/App.swift': '1', 'android/app/Main.kt': '1'})
     commit({change: '2'})
     assert app_checked.same_files(before, specs(workflow), commit.root) is same
+
+
+def test_a_document_pushed_after_code_leaves_the_code_to_test(commit):
+    """The code's own run may have been cancelled by the push of the document, so only a commit that passed counts."""
+    passed = commit({'app.py': '1', 'TODO.md': '1'})
+    commit({'app.py': '2'})
+    commit({'TODO.md': '2'})
+    assert app_checked.same_files(passed, specs('tests.yml'), commit.root) is False
+
+
+@pytest.mark.guard
+def test_every_document_a_test_reads_is_compared():
+    documents = {p.name for p in (*ROOT.glob('*.md'), *(ROOT / 'docs').rglob('*.md'))}
+    known = {p.rsplit('/', 1)[-1] for p in app_checked.DOCUMENTS_TESTED}
+    for path in (ROOT / 'tests').rglob('*.py'):
+        if path.name != Path(__file__).name:
+            named = {n.rsplit('/', 1)[-1] for n in re.findall(r"""['"]([\w./-]+\.md)['"]""", path.read_text(encoding='utf-8'))}
+            assert not named & documents - known, f'{path.name} reads a document: add it to DOCUMENTS_TESTED in scripts/app_checked.py'
 
 
 def test_a_commit_that_is_gone_is_no_pass(commit):

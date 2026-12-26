@@ -62,7 +62,7 @@
           <td><a href="{{ url_for('zwift.segment', slug=s.slug, sport=sport) }}">{{ s.name }}</a></td>
           <td class="wide-only">{{ kinds[s.kind] }}</td>
           <td class="num">{{ (s.km * 1000) | fmt_dist }}</td>
-          <td class="num">{% if b %}<strong>{{ (b.best | round) | fmt_duration }}</strong>{% else %}—{% endif %}</td>
+          <td class="num">{% if b %}<a href="{{ url_for('activities.detail', rid=b.activity) }}"><strong>{{ (b.best | round) | fmt_duration }}</strong></a>{% else %}—{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
