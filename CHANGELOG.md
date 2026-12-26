@@ -5,6 +5,9 @@
 ## [Unreleased]
 
 ### Added
+- **Merge two segments by hand.** Headwind combines your segment and the same one from a friend, but it can miss one that your friend drew longer, or with a different finish. On the page of a segment, select **⋯**, and then the other segment below **Merge with…**. It works for the segments of all sports.
+  - Your own segment stays, with its line, efforts and PRs. The times on the other line go, because they are for a different distance. A race keeps the line that it started with.
+  - The segments stay merged at the next sync. **Not the same** makes them separate again. If one friend has two copies in a segment, there is now one button for each copy.
 - **The route planner follows roads and paths, and is in the sidebar.** Before, it drew straight lines and was hidden. Select **On foot** or **By bike**, and **Road** or **Off road**, then click the map.
   - It uses the access that OpenStreetMap records, with the rules for England and Wales, Scotland, and Northern Ireland. By bike in England and Wales, it uses bridleways and byways, and not public footpaths.
   - The line has a different colour where the map does not say if you can go there, where the owner gives permission, and where you must push the bike. OpenStreetMap is not the legal record, so make sure before you go.
