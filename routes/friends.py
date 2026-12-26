@@ -821,7 +821,7 @@ def add_from_code(name, code, rider_name):
     if there is not None:
         db.rollback()
         return there, None
-    return add_friend(name, url, answer['token'], rider_name, same_friend.sent_by(answer['riders'])), None
+    return add_friend(name, url, answer['token'], _follow(answer['riders'], rider_name), same_friend.sent_by(answer['riders'])), None
 
 
 def add_from_token(name, url, token, rider_name):
@@ -831,7 +831,14 @@ def add_from_token(name, url, token, rider_name):
     if error:
         riders = [{'id': 0, 'name': rider_name}]
     error = _here_already(url, riders)
-    return (None, error) if error else (add_friend(name, url, token, rider_name, same_friend.sent_by(riders)), None)
+    return (None, error) if error else (add_friend(name, url, token, _follow(riders, rider_name), same_friend.sent_by(riders)), None)
+
+
+def _follow(riders, rider_name):
+    """Friend.riderName for a new friend: None, the owner whatever they're called later, but for a Headwind from before 1.0 that holds several
+    athletes, where it's the one picked."""
+    one = riders[0] if isinstance(riders, list) and len(riders) == 1 and isinstance(riders[0], dict) else {}
+    return None if one.get('isDefault') else rider_name
 
 
 def add_friend(name, url, token, rider_name, headwind_id=None):
@@ -996,8 +1003,12 @@ def set_connection(fid):
         flash(f"Nothing changed for {friend['name']}. {error}", 'error')
         return back
     names = {r.get('name') for r in (riders if isinstance(riders, list) else []) if isinstance(r, dict) and r.get('id') is not None}
-    if friend['riderName'] and names and friend['riderName'] not in names:
-        flash(f"Nothing changed for {friend['name']}. The Headwind at {url} has no athlete with the name {friend['riderName']}.", 'error')
+    # Someone else's connection would take away all their activities here. Whom we follow: the athlete picked, else the one the last sync named
+    synced = query_db('SELECT name FROM Rider WHERE id=?', [friend['riderId']], one=True)
+    follows = friend['riderName'] or (synced['name'] if synced else None)
+    same_headwind = friend['headwindId'] and friend['headwindId'] == same_friend.sent_by(riders)
+    if follows and names and follows not in names and not same_headwind:
+        flash(f"Nothing changed for {friend['name']}. The Headwind at {url} has no athlete with the name {follows}.", 'error')
         return back
     if invite:                                           # only now, so a code that turns out to be someone else's isn't used up
         answer, error = friend_codes.ask(url, invite)
@@ -1209,7 +1220,10 @@ def _read_feed(db, pull, resp):
                 if 'avatar' in obj:
                     pull.avatar = obj['avatar']
                 feed_tokens.tie(db, pull.friend, obj.get('links'))
-                db.execute('UPDATE Friend SET headwindId=? WHERE id=?', [same_friend.clean(obj.get('headwind')), friend_id])
+                headwind_id = same_friend.clean(obj.get('headwind'))
+                db.execute('UPDATE Friend SET headwindId=? WHERE id=?', [headwind_id, friend_id])
+                if headwind_id and sent:            # the owner of a Headwind with one athlete: followed under any name they take
+                    db.execute('UPDATE Friend SET riderName=NULL WHERE id=?', [friend_id])
                 if not pull.rider_id:
                     db.execute('INSERT INTO Rider (name, isDefault) VALUES (?, 0)', [pull.name])
                     pull.rider_id = db.execute('SELECT last_insert_rowid()').fetchone()[0]
