@@ -74,6 +74,7 @@
   - In a trail challenge, athletes who finish on the same day share the place.
   - The API is now version 30, with `leaders` and `lead_line` for each challenge. If the first place is shared, `leader` is empty.
 - **Saved routes work while the route planner is off.** Before, if you turned off **Route planner** in Settings, you could not save an activity as a route. You also could not import, download or delete a route, and its page did not show the map.
+- **iPhone and Android:** a goal for the past 7 or 28 days that you do not meet no longer shows "last day". These days have no end.
 
 ## [1.0.0-beta.4] - 2026-12-25
 

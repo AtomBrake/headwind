@@ -229,7 +229,8 @@ data class Today(
                 val met = if (rolling == true) "Currently met" else "Reached"
                 return if (row > 1) "$met · $row ${period ?: "period"}s in a row" else met
             }
-            return listOfNotNull(toGoText?.let { "$it to go" }, daysLeft?.let { if (it == 1) "last day" else "$it days left" }).joinToString(" · ")
+            val left = daysLeft?.takeIf { rolling != true }?.let { if (it == 1) "last day" else "$it days left" }      // the past 7 or 28 days have no end
+            return listOfNotNull(toGoText?.let { "$it to go" }, left).joinToString(" · ")
         }
     }
     @Serializable data class ChallengeStanding(

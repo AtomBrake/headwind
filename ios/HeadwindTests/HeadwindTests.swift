@@ -124,6 +124,10 @@ struct DecodingTests {
         moving.rolling = true
         moving.streak = 0
         #expect(moving.caption == "Currently met")
+        moving.status = "behind"
+        moving.toGoText = "2 activities"
+        moving.daysLeft = 1
+        #expect(moving.caption == "2 activities to go")
         let challenges = try #require(today.challenges)
         #expect(challenges[0].standing == "2nd of 3 · 149.8 mi")
         #expect(challenges[0].leaderLine == "Sam leads · 171.2 mi")

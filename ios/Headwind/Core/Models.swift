@@ -281,7 +281,7 @@ struct ActivityGoal: Decodable, Identifiable {
             let met = rolling == true ? "Currently met" : "Reached"
             return row > 1 ? "\(met) · \(row) \(period ?? "period")s in a row" : met
         }
-        let left = daysLeft.map { $0 == 1 ? "last day" : "\($0) days left" }
+        let left = rolling == true ? nil : daysLeft.map { $0 == 1 ? "last day" : "\($0) days left" }      // the past 7 or 28 days have no end
         return [toGoText.map { "\($0) to go" }, left].compactMap { $0 }.joined(separator: " · ")
     }
 }
