@@ -14,6 +14,13 @@
 - **Gallery in the iPhone and Android apps:** all your photos and videos together, as on the **Gallery** page of the web. Open it at the top of the **Activities** list. The newest activity is first, in groups by month, and more load when you scroll. The filters are the sport, the year, and photos or videos only. Tap a photo or a video to see it large, and from there open its activity. The apps show the gallery after you update the server (`GET /api/v1/gallery`, API 31).
 
 ### Changed
+- **The pages open immediately after an update.** Before, no page opened until Headwind corrected all your saved activities. Headwind now makes these corrections in the background, and a bar at the top of each page shows the progress.
+  - You can use Headwind during this time, but some figures can change. When the corrections are complete, **Load again** shows the new figures.
+  - Imports, syncs and changes to many activities start when the corrections are complete.
+  - If Headwind stops before the end, it continues at the next start.
+  - The iPhone and Android apps show the same message. You do not have to update them.
+  - This also applies to the corrections of earlier versions. Thus the first start is much shorter after a move from the original Headwind or from version 0.7.
+  - After such a move, Headwind must first move the recordings to a new table. During this time, all pages show **Headwind updates your data** with a progress bar, and then open automatically.
 - **The Apple Watch has the same list of sports as the web.** Before, it had only 12 sports. Now it has all the families, such as **Water sports**, **Snow sports** and **Racket sports**, with the same names in the same sequence. Tap **Sport**, then a family, then the sport.
   - Outdoor sports record GPS. Gym sessions, racket sports, an indoor row and a climb record the time, the heart rate and the calories.
   - "Treadmill run" is now **Indoor run**, and "Open water swim" is now **Open-water swim**, as on the web. The iPhone app also has the new name for the indoor run.

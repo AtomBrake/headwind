@@ -9,7 +9,7 @@
 import json
 import logging
 
-from services import streams as _streams
+from services import batches, streams as _streams
 
 log = logging.getLogger(__name__)
 _BATCH = 50
@@ -94,8 +94,7 @@ def repair(db):
                                          OR (uplift = 1 AND averageSpeed > 0)
                                          OR (distance > 0 AND movingTime > 0 AND averageSpeed > 0 AND abs(averageSpeed * movingTime / distance - 1) > 0.05)
                                          OR id LIKE 'imp\_%' ESCAPE '\')""") if r[0] not in kept]
-    for i in range(0, len(ids), _BATCH):
-        chunk = ids[i:i + _BATCH]
+    for chunk in batches.of(ids, _BATCH):
         for r in db.execute(f"SELECT *, {_streams.sql()} FROM Activity WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
             act_id, facets = r['id'], set()
             try:

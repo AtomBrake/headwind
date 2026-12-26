@@ -19,8 +19,8 @@ log = logging.getLogger(__name__)
 
 HANDLERS = {}           # kind -> fn(job): runs inside an app context; job is the Job row as a dict, args parsed
 # Kinds that write the same activities, so never two at once: a queued one waits, in its turn, while any of them runs (claim). The import
-# folder's is a hold(), not a job of the worker's
-IN_TURN = ('import', 'import_folder', 'bin_restore', 'bulk_change')
+# folder's is a hold(), not a job of the worker's; update_repairs is services/startup_repairs.py's
+IN_TURN = ('import', 'import_folder', 'bin_restore', 'bulk_change', 'update_repairs')
 QUICK = set()           # kinds a page waits for (wait): the worker runs them even when it already has MAX_AT_ONCE going
 AFTER_TURN = set()      # kinds that wait while any IN_TURN one runs, without being one: news of what it did (services/nudge.py)
 _database = None        # the database's path, for Wake outside an app context (bind)

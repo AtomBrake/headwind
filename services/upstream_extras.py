@@ -20,7 +20,7 @@ import os
 import re
 import shutil
 
-from services import photos
+from services import batches, photos
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def fault_line(f):
 def _photos(db, db_path):
     moved, missing, gone = 0, 0, 0
     d = photos.photo_dir(db_path)
-    for p in db.execute('SELECT id, rideId, file, caption FROM RidePhoto ORDER BY rideId, id').fetchall():
+    for p in batches.each(db, db.execute('SELECT id, rideId, file, caption FROM RidePhoto ORDER BY rideId, id').fetchall()):
         m = _RP_RE.match(p['file'] or '')
         src = os.path.join(d, p['file']) if m else None
         if not src or not os.path.isfile(src):
