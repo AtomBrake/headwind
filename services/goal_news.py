@@ -5,7 +5,8 @@ services/news.tell.
 Nothing about goals or challenges is stored but what they are (services/goals, services/challenges work out where each stands on every
 read), so what has been said already is kept here, in GoalNews:
   ('goal', <Goal.id>)        {"p": the period's first day, "hit": reached then}: the last time the goal was looked at.
-  ('ahead', <Challenge.id>)  [riderId, ...]: the friends we were strictly ahead of when last looked.
+  ('ahead', <Challenge.id>)  [riderId, ...]: the friends we were strictly ahead of when last looked. With a target, {"target": it, "ahead":
+                             [riderId, ...]}, so a target set or changed since is a first look: the places follow another rule.
   ('trail_ahead', <Challenge.id>)  {riderId: metres}: the same for a trail challenge, kept by services/trail.note_news.
   ('ha', <uid>)              a Home Assistant entity published for a goal or a challenge (services/mqtt._progress_sensors), so one whose
                              goal or challenge has gone is taken down, even after a restart.
@@ -13,7 +14,9 @@ read), so what has been said already is kept here, in GoalNews:
 A goal or challenge with no note yet is noted without a word, so a goal just set, or a challenge just joined, never says where it already
 stands. A goal is news once a period: a calendar one when it's reached in a period it wasn't reached in already, a rolling one (the past 7
 or 28 days, which moves every day) when it goes from not reached to reached. A friend overtakes you when they were strictly behind you
-(level isn't behind, so everyone on nothing at the start says nothing) and are now strictly ahead.
+(level isn't behind, so everyone on nothing at the start says nothing) and are now strictly ahead, in the order of the standings
+(services/challenges.order): nobody overtakes one who has reached the target, except a friend whose activities say they reached it on an
+earlier day.
 
 check() runs after our own imports (services/ingest.after_ride_added), after a friend sync (routes/friends.py) and on the Home Assistant
 heartbeat (app.py), which keeps the notes up to date between activities. A segment race tells its own news (segment_race.notify_leaders),
@@ -156,19 +159,16 @@ def under_way(c, today):
     return (not c['startDate'] or c['startDate'] <= t) and (not c['endDate'] or t <= c['endDate'])
 
 
-def totals(db, c, today):
-    """[(riderId, name, value, me)] of a total challenge's riders with a rider here, as its card measures them (services/challenges)."""
-    from services import challenges, goals
-    first = date.fromisoformat(c['startDate']) if c['startDate'] else date(1970, 1, 1)
-    last = min(date.fromisoformat(c['endDate']), today) if c['endDate'] else today
-    return [(rid, name, goals.total(db, rid, c['metric'], c['sport'], first, last), me)
-            for rid, name, _avatar, me in challenges.people(db, c) if rid]
+def _stands(who, s):
+    """'Sam 62.1 mi', or 'Sam 62.1 mi (target reached on 12 Oct 2026)': a row of the standings, for a message."""
+    from services.dates import day_month_year
+    return f"{who} {s['fmt']}" + (f" (target reached on {day_month_year(date.fromisoformat(s['reached']))})" if s['reached'] else '')
 
 
 def check_overtakes(db, send=True, today=None):
     """Each total challenge under way that the rider here is in: a friend who was strictly behind and is now strictly ahead is sent, once,
     and the note of who we're ahead of brought up to date. Returns the titles sent. Does not commit."""
-    from services import goals, news, tz
+    from services import challenges, news, tz
     today = today or tz.today()
     owner = _owner()
     seen = notes(db, 'ahead')
@@ -180,21 +180,24 @@ def check_overtakes(db, send=True, today=None):
             continue
         ref = str(c['id'])
         now.add(ref)
-        rows = totals(db, c, today)
-        mine = next((v for rid, _, v, me in rows if me), None)
+        rows = challenges.total_standings(db, c, today)
+        mine = next((s for s in rows if s['me']), None)
         if mine is None:
             continue
-        ahead = sorted(rid for rid, _, v, me in rows if not me and v < mine)
+        ahead = sorted(s['rider_id'] for s in rows if s['place'] > mine['place'])
+        now_note = ahead if c['target'] is None else {'target': c['target'], 'ahead': ahead}
         was = seen.get(ref)
-        if was == ahead:
+        if was == now_note:
             continue
-        note(db, 'ahead', ref, ahead)
+        note(db, 'ahead', ref, now_note)
+        if c['target'] is not None:
+            was = was.get('ahead') if isinstance(was, dict) and was.get('target') == c['target'] else None
         if not isinstance(was, list):
             continue                             # first look: noted, no news
-        passed = [(rid, name, v) for rid, name, v, me in rows if not me and rid in was and v > mine]
-        for rid, name, v in passed:
-            title = f"{_who(db, c['riderId'], owner)}{c['name']}: {name} overtook you"
-            body = f"{name} {goals.fmt(c['metric'], v)}, you {goals.fmt(c['metric'], mine)}."
+        passed = [s for s in rows if s['rider_id'] in was and s['place'] < mine['place']]
+        for s in passed:
+            title = f"{_who(db, c['riderId'], owner)}{c['name']}: {s['name']} " + ('reached the target before you' if s['reached'] else 'overtook you')
+            body = f"{_stands(s['name'], s)}, {_stands('you', mine)}."
             if c['endDate']:
                 left = (date.fromisoformat(c['endDate']) - today).days + 1
                 body += f" {left} day{'s' if left != 1 else ''} left."

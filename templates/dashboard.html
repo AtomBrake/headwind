@@ -176,7 +176,7 @@
     </div>
     {% if c.trail and me %}<div class="goal-bar"><div class="goal-fill ahead" style="width:{{ me.pct }}%;"></div></div>{% endif %}
     <div class="hint">
-      {% if me and c.of > 1 %}You are {{ me.place }} of {{ c.of }} with {{ me.fmt }}{% if c.tied_with %}, tied with {{ c.tied_with | join(' and ') if c.tied_with | length < 3 else c.tied_with | join(', ') }}{% endif %}{% if c.lead_line and (me.place > 1 or c.lead_by) %}. {{ c.lead_line }}{% endif %}.
+      {% if me and c.of > 1 %}You are {{ me.place }} of {{ c.of }} with {{ me.fmt }}{% if c.tied_with %}, tied with {{ c.tied_with | join(' and ') if c.tied_with | length < 3 else c.tied_with | join(', ') }}{% endif %}{% if c.lead_line and (me.place > 1 or c.lead_by or me.reached) %}. {{ c.lead_line }}{% endif %}.
       {% elif me %}{{ me.fmt }} so far. No other athlete has joined yet.{% endif %}
     </div>
   </div>

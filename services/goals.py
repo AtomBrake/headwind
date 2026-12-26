@@ -175,6 +175,19 @@ def total(db, rider_id, metric, sport, first, last):
     return sum(_value(metric, r) for r in _rows(db, rider_id, first, last) if _counts(keys, r[1]))
 
 
+def total_and_day(db, rider_id, metric, sport, first, last, target):
+    """(total(), the day (YYYY-MM-DD) on which it reached the target, or None). The activities are added in order of their local dates, and
+    compared to the millimetre or millisecond: the last decimals of a sum depend on its order, which can differ on a friend's Headwind."""
+    keys = keys_of(sport)
+    done, day = 0, None
+    for r in sorted(_rows(db, rider_id, first, last), key=lambda r: r[0]):
+        if _counts(keys, r[1]):
+            done += _value(metric, r)
+            if day is None and round(done, 3) >= round(target, 3):
+                day = r[0]
+    return done, day
+
+
 # ── Goals ──
 
 def _read(metric, period, sport, target_text, row=None):

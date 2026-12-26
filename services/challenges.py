@@ -7,7 +7,9 @@ goes only to the friends invited, by their feed token (ChallengeInvite); one joi
 not ours, so the others in it see us in it but nobody gets an invitation from anyone but the friend who started it. When the starter's feed
 brings one this instance doesn't have, it is shown as an invitation; when any friend's feed brings one we have, that friend is in it
 (ChallengeMember). Every instance works out the standings itself, from its own activities and the ones its friends share with it, so nobody's
-numbers are sent twice and a friend whose activities we can't see can't be in the race here. A challenge the friend no longer lists (they left, or
+numbers are sent twice and a friend whose activities we can't see can't be in the race here. With a target, the first to reach it wins: those
+who have are placed by the day they did, whatever their totals since, and those who did on the same day share the place, as in a trail challenge.
+Then come the others, by total (order). It goes on until its last day all the same, for the places after the first. A challenge the friend no longer lists (they left, or
 deleted the one they started) loses them on their next complete sync. The one who started it can change it (edit_challenge): its line
 carries the change, which a friend's instance takes from the starter's line only. Someone who has joined can suggest a change, which the
 starter accepts or turns down (services/suggestions.py).
@@ -37,7 +39,7 @@ import secrets
 from datetime import date
 
 from services import favourites, feed_tokens, nudge, ranking, segment_race, trail, units
-from services.goals import GROUP_ICONS, check, describe, fmt, to_stored, to_typed, total, unit_label
+from services.goals import GROUP_ICONS, check, describe, fmt, to_stored, to_typed, total, total_and_day, unit_label
 
 _UID = re.compile(r'^[0-9a-f]{8,40}$')
 _KEY = re.compile(r'^[0-9a-f]{64}$')
@@ -351,7 +353,7 @@ def challenges(db, rider_id, today=None):
     """The rider's challenges, each with its standings: {id, uid, name, title, icon, status ('upcoming', 'on', 'finished'), mine, joined,
     invitation (a friend's, not joined, not turned down), creator, start, end (None: a trail with no first or last day), days_left (None with
     no end), target_fmt, standings [{name, avatar, value, fmt, pct, me, place, tied, done (reached the target, or finished the trail), finished (a trail:
-    the day they did)}] best first (a segment race's top three), of (how many are on the whole board), my (the rider's own row, or None), leader,
+    the day they did), reached (a total with a target: the day they reached it, or None)}] best first (a segment race's top three), of (how many are on the whole board), my (the rider's own row, or None), leader,
     leaders, tied_with, lead_line and won_line (services/ranking.lead: athletes who are level share a place, and then nobody is the leader), friends_missing (friends in it who have no rider here
     yet: their first sync hasn't finished), race (a segment race's boards), trail (a trail's progress, services/trail.progress), sports
     (a trail's keys, None for every sport), busy (a trail's coverage is still being worked out), can_suggest (a change, to the friend who started
@@ -446,6 +448,24 @@ def people(db, c):
     return out
 
 
+def _total(db, c, rider_id, first, last):
+    """(a rider's total in a total challenge, the day they reached its target or None)."""
+    if c['target'] is None:
+        return total(db, rider_id, c['metric'], c['sport'], first, last), None
+    return total_and_day(db, rider_id, c['metric'], c['sport'], first, last, c['target'])
+
+
+def order(s):
+    """The sort key of a total challenge's standings, best first: those who reached the target, by day, then the others by total, to the metre or
+    the second (a sum's last decimals are no lead). Rows with equal keys share a place."""
+    return (0, s['reached'], 0) if s['reached'] else (1, '', -round(s['value']))
+
+
+def total_standings(db, c, today):
+    """A total challenge's standings, as on its card, of those with a rider here."""
+    return [s for s in _measure(db, c, people(db, c), today)[0] if s['rider_id']]
+
+
 def _measure(db, c, people_in, today):
     """The standings for a challenge's card, best first [{name, avatar, value, fmt, pct, me, place, done}], a segment race's boards
     (segment_race.boards) and a trail's progress (services/trail.progress), each None for the other kinds. A race's are on
@@ -462,10 +482,10 @@ def _measure(db, c, people_in, today):
                  'pct': min(100, round(100 * o['points'] / most))} for o in race['overall']], race, None
     standings = []
     for rid, name, avatar, is_me in people_in:
-        v = total(db, rid, c['metric'], c['sport'], first, min(last, today)) if rid and first <= today else 0
-        standings.append({'name': name, 'avatar': avatar, 'value': v, 'fmt': fmt(c['metric'], v), 'me': is_me,
-                          'done': c['target'] is not None and v >= c['target']})
-    ranking.give_places(standings, lambda s: -round(s['value']))        # to the metre, the second: a sum's last decimals are no lead
+        v, day = _total(db, c, rid, first, min(last, today)) if rid and first <= today else (0, None)
+        standings.append({'name': name, 'avatar': avatar, 'value': v, 'fmt': fmt(c['metric'], v), 'me': is_me, 'done': day is not None,
+                          'reached': day, 'rider_id': rid})
+    ranking.give_places(standings, order)
     scale = max([c['target'] or 0] + [s['value'] for s in standings]) or 1
     for s in standings:
         s['pct'] = min(100, round(100 * s['value'] / scale))
