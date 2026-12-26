@@ -66,7 +66,7 @@ struct WithTests {
     }
 
     /// The Same route card names the friend on a friend's activity.
-    @Test func theSameRouteCardSaysWhoseTimesTheyAre() throws {
+    @MainActor @Test func theSameRouteCardSaysWhoseTimesTheyAre() throws {
         func route(_ before: Int, listed: Int) throws -> SameRoute {
             let recent = (0..<listed).map { #"{"id": "\#($0)", "date": "2026-10-01", "moving_s": 1500}"# }.joined(separator: ",")
             let json = """
