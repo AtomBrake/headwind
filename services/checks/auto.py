@@ -22,7 +22,7 @@ import sqlite3
 
 log = logging.getLogger(__name__)
 
-KINDS = ('distance', 'top_speed', 'moving_time', 'file_climb', 'zwift_sport', 'gpx_totals', 'track_climb')     # the order the list's choice gives them in
+KINDS = ('distance', 'top_speed', 'moving_time', 'file_climb', 'zwift_sport', 'gpx_totals', 'track_climb', 'file_figures')     # the order the list's choice gives them in
 LIST_LABEL = 'Fixed without asking'                     # check=auto on the activity lists (services/activity_filters.CHECK)
 
 
@@ -154,7 +154,8 @@ def saved(db, act_id, act, written=None):
             continue
         if written is not None and not set(after) <= set(written):
             continue
-        if any(c in cur.keys() and cur[c] != v for c, v in after.items()):
+        now = {**dict(cur), **({'calories': cur['caloriesRaw']} if cur['caloriesRaw'] is not None else {})}     # before the athlete's adjustment
+        if any(c in now and now[c] != v for c, v in after.items()):
             continue
         if is_kept(db, act_id, kind_name):
             if hasattr(m, 'put_back_parsed'):

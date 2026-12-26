@@ -318,7 +318,14 @@ Headwind keeps the export, thus you can **Import again** later without a new upl
 
 **A GPS track that starts late.** Some devices find GPS some minutes after the start. If Headwind takes the moving time from the track, it adds the time before the track, if you moved in that time.
 
-**Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again.
+**Figures that a file has wrong.** Headwind corrects these figures. The **Changes** card shows new calories, distances and moving times, with **Undo**.
+
+- Calories that are only the work at the pedals, from some e-bikes. Headwind calculates 1 kcal for each kilojoule of work.
+- A distance of 0 with a GPS track. Headwind measures the distance along the track.
+- An average speed that does not agree with the distance and the moving time.
+- A false altitude above 9,000 m, which some devices write while they have no altitude.
+
+**Incorrect GPS times.** An older Headwind saved some activities with GPS data and times that do not agree. Segments do not use these activities, and **To review** lists them. The Garmin check reads the Garmin activities again. A friend's activities are corrected on their Headwind. For all others, you must import their files again. The same applies to activities with a heart rate, cadence or altitude that does not agree with the times, but segments do use those.
 
 ### Duplicates
 Headwind keeps the same activity from Garmin, Strava, a file and the phone only one time, whatever way it arrived. Examples are:

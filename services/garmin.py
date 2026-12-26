@@ -853,14 +853,24 @@ def _local_where(utc_iso, lat, lng, sport=None):
     return tz.local_at(utc, lat, lng, sport)
 
 
+def _average(a, distance, moving):
+    """Garmin's average speed, or the distance over the moving time where they don't agree: Garmin's can be over its timer, stops and all."""
+    from services.parser import average_disagrees
+    mps = a.get('averageSpeed') or 0
+    if mps and not average_disagrees(mps, distance, moving, garmin_sport(((a.get('activityType') or {}).get('typeKey') or '').lower())):
+        return mps
+    return mps if not moving or not distance else distance / moving
+
+
 def _from_summary(a):
     """An activity from what Garmin's activity list says about it, in parse_fit's shape: one typed into Garmin Connect has no file. No track."""
     from services.parser import within_elapsed
     dur = a.get('duration') or 0
+    moving = within_elapsed(a.get('movingDuration') or dur, a.get('elapsedDuration'))
     return {
-        'distance': a.get('distance') or 0, 'movingTime': within_elapsed(a.get('movingDuration') or dur, a.get('elapsedDuration')),
+        'distance': a.get('distance') or 0, 'movingTime': moving,
         'elapsedTime': int(a.get('elapsedDuration') or dur),
-        'totalElevationGain': a.get('elevationGain') or 0, 'averageSpeed': a.get('averageSpeed') or 0, 'maxSpeed': a.get('maxSpeed') or 0,
+        'totalElevationGain': a.get('elevationGain') or 0, 'averageSpeed': _average(a, a.get('distance') or 0, moving), 'maxSpeed': a.get('maxSpeed') or 0,
         'averageHeartrate': a.get('averageHR'), 'maxHeartrate': a.get('maxHR'), 'averageWatts': a.get('avgPower'), 'averageCadence': None, 'calories': a.get('calories'),
         'startLat': a.get('startLatitude'), 'startLng': a.get('startLongitude'), 'streams': None, 'name': a.get('activityName'),
     }
@@ -929,7 +939,7 @@ def garmin_window(parsed, a):
     if a.get('elevationGain') is not None:
         cut['totalElevationGain'] = a['elevationGain'] or missing_climb(json.loads(cut['streams']), cut.get('sportType'))
     cut['calories'] = a.get('calories')
-    cut['averageSpeed'] = a.get('averageSpeed') or (cut['distance'] / cut['movingTime'] if cut['movingTime'] else 0)
+    cut['averageSpeed'] = _average(a, cut['distance'], cut['movingTime'])
     return cut
 
 
