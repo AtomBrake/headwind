@@ -30,7 +30,7 @@ The page of an activity shows:
 
 A **Distance / Time** switch above the charts sets the horizontal axis. Headwind remembers your selection. Against time, a stop shows as a gap. An activity without a distance, such as a pool swim or an indoor session, always uses time.
 
-Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, and laps from your device.
+Each page is applicable to its sport: pace and splits for runs, sets and SWOLF for a pool swim, each run of a ski day, and laps from your device. If the file has no climb for the laps, as from Zwift, Headwind calculates it from the altitude of the track.
 
 **Same route** compares this activity with each other time that you did the same route. The start, the finish, the roads and the direction must be the same.
 

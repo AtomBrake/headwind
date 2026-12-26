@@ -1,6 +1,7 @@
 """The activity page by sport (services/activity_detail.py, routes/activities.detail): splits and pace on foot, a pool swim's sets and SWOLF, a ski day's
 runs, the device's laps from a FIT file, and what's hidden where it doesn't fit. Throwaway DB, no network."""
 import json
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -121,6 +122,35 @@ def test_auto_laps_that_repeat_the_splits_are_not_shown_twice():
     assert len(ad.for_activity({'sportType': 'Run', 'laps': pressed}, streams(3.0, 1700), 'metric')['laps']) == 3
 
 
+HILLS = lambda x: 50 + (x % 600 if x % 600 <= 300 else 600 - x % 600) / 5        # every 10 minutes, 60 m up and down again
+
+
+def with_gps(s):
+    return dict(s, latlng={'data': [[51.0, -1.0 + i / 1e5] for i in range(len(s['time']['data']))]})
+
+
+@pytest.mark.parametrize('sport', ['VirtualRide', 'Ride', 'Run', 'Hike'])
+@pytest.mark.parametrize('up', [{'up': 0}, {}])                 # Zwift's FIT file, and a TCX file, which has no climb for a lap
+def test_laps_with_no_climb_in_the_file_get_the_tracks(sport, up):
+    s = with_gps(streams(3.0, 1800, HILLS))
+    laps = json.dumps({'laps': [{'t': t, 'secs': n, 'dist': 3 * n + 50 * i, **up} for i, (t, n) in enumerate([(0, 150), (150, 150), (300, 300), (600, 1200)])]})
+    out = ad.for_activity({'sportType': sport, 'laps': laps}, s)
+    assert out['lap_climb'] and [x['up'] for x in out['laps']] == pytest.approx([30, 30, 0, 120], abs=3)
+    assert sum(x['up'] for x in out['laps']) == pytest.approx(parser.missing_climb(s, sport), abs=0.3)      # the same climb as the whole
+
+
+def test_the_climb_of_laps_stays_where_the_device_gave_it_or_the_track_cant_tell():
+    s = with_gps(streams(3.0, 1800, HILLS))
+    laps = lambda *ups: json.dumps({'laps': [{'t': 600 * i, 'secs': 600, 'dist': 1800 + 90 * i, 'up': u} for i, u in enumerate(ups)]})
+    got = lambda sport, st, *ups: (lambda o: (o['lap_climb'], [x['up'] for x in o['laps']]))(ad.for_activity({'sportType': sport, 'laps': laps(*ups)}, st))
+    assert got('Ride', s, 55, 0, 60) == (False, [55, 0, 60])                   # its own 0 for a flat lap is right
+    for sport, st in (('Ride', with_gps(streams(3.0, 1800, lambda x: 50 + x % 3))),              # flat, with noise
+                      ('Ride', streams(3.0, 1800, HILLS)),                                       # indoors: the drift of a barometer
+                      ('Ride', with_gps(streams(3.0, 1800))), ('Ride', {}),                      # no altitude, no recording
+                      ('Alpine Ski', s), ('Kitesurf', s)):                                       # lifts, and the GPS on the water
+        assert got(sport, st, 0, 0, 0) == (False, [0, 0, 0])
+
+
 def test_a_crop_keeps_the_laps_inside_it_shifted_to_its_start():
     laps = json.dumps({'laps': [{'t': 0, 'secs': 100}, {'t': 100, 'secs': 100}, {'t': 200, 'secs': 100}, {'t': 300, 'secs': 50}]})
     d = json.loads(parser.crop_laps(laps, 100, 150))                    # the laps that start inside the window
@@ -174,6 +204,9 @@ def client(tmp_path, monkeypatch):
         ins('sup', 'Paddle', 'Stand Up Paddling', '2026-10-03T09:00:00', 8000, 3600, 3600, 120, None, None, st=streams(2.2, 3600))
         ins('yoga', 'Yoga', 'Yoga', '2026-10-04T09:00:00', 0, 3600, 3600, 0, None, None)
         ins('ride', 'Ride', 'Ride', '2026-10-05T09:00:00', 30000, 3600, 3600, 300, 80, None, st=streams(30000 / 3600, 3600))
+        ins('zwift', 'Zwift', 'VirtualRide', '2026-10-06T09:00:00', 5400, 1800, 1800, 180, 80,
+            json.dumps({'laps': [{'t': 0, 'secs': 600, 'dist': 1800, 'up': 0}, {'t': 600, 'secs': 1200, 'dist': 3600, 'up': 0}]}),
+            st=with_gps(streams(3.0, 1800, HILLS)))
         db.commit()
         av = credentials.auth_version()
     c = app.test_client()
@@ -196,6 +229,15 @@ def test_each_sport_gets_its_own_page(client):
     assert '>Distance<' not in yoga and 'Avg Speed' not in yoga and 'Elevation Gain' not in yoga
     ride = client.get('/activities/ride').get_data(as_text=True)
     assert 'Avg Speed' in ride and '80 rpm' in ride and 'id="splitsCard"' not in ride and 'id="kitCard"' not in ride
+
+
+def test_a_saved_zwift_rides_laps_show_their_climb(client):
+    page = client.get('/activities/zwift').get_data(as_text=True)
+    card = page[page.index('id="lapsCard"'):]
+    card = card[:card.index('</table>')]
+    assert 'with the climb from the track' in card
+    ups = [float(v) for v in re.findall(r'data-sort="([\d.]+)">\d+ m</td>', card)]
+    assert ups == pytest.approx([60, 120], abs=4)
 
 
 def test_the_old_ride_addresses_still_lead_to_the_activity(client):
