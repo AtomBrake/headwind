@@ -1288,12 +1288,6 @@ def _every_start(db):
         km = sum(b['distance'] - a['distance'] for _, b, a in res['fixed'] if 'distance' in a) / 1000
         auto_why.append(f"{n:,} GPX recording{'' if n == 1 else 's'} had noise from the GPS altitude in the distance or the climb, and now "
                         f"{'has' if n == 1 else 'have'} the figures without it ({km:,.1f} km less in all).")
-    from services.track_climb import repair as _track_climb
-    res = _track_climb(db)
-    if res.get('fixed'):
-        n = len(res['fixed'])
-        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had a climb of 0, because the device did not write one in the file, and now "
-                        f"{'has' if n == 1 else 'have'} the climb of the track, or the climb from Strava.")
     from services.file_figures import repair as _file_figures
     res = _file_figures(db)
     for col, one, many in (('calories', 'activity had only the work at the pedals as its calories, and now has the calories burned',
@@ -1305,6 +1299,12 @@ def _every_start(db):
         n = sum(col in new for _, _, new in res.get('fixed', ()))
         if n:
             auto_why.append(f'{n:,} {one if n == 1 else many}.')
+    from services.track_climb import repair as _track_climb
+    res = _track_climb(db)                              # after the false heights are out, with which it can't tell a climb
+    if res.get('fixed'):
+        n = len(res['fixed'])
+        auto_why.append(f"{n:,} activit{'y' if n == 1 else 'ies'} had a climb of 0, because the device did not write one in the file, and now "
+                        f"{'has' if n == 1 else 'have'} the climb of the track, or the climb from Strava.")
     from services.max_stats import fix_sensor_top_speed as _fix_sensor_top_speed
     _fix_sensor_top_speed(db)
     from services.max_stats import fix_average_top_speed as _fix_average_top_speed

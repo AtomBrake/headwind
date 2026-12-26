@@ -161,6 +161,19 @@ def test_the_repair_once_with_undo(db):  # noqa: F811
     assert file_figures.repair(db)['fixed'] == []                 # kept as recorded
 
 
+def test_a_climb_of_0_with_false_heights_is_put_right_at_the_same_start(db):  # noqa: F811
+    hills = [100.0 + 30 * abs((i / 15) % 2 - 1) for i in range(61)]
+    _ins(db, 'imp_hills', dist=3000, moving=600, streams=track(altitude=[10508.0] * 5 + hills[5:]))
+    db.execute("UPDATE Activity SET elapsedTime=600, startLat=50.6, averageSpeed=5, totalElevationGain=0 WHERE id='imp_hills'")
+    db.execute('UPDATE Settings SET fileFiguresDone=0, trackClimbDone=0')
+    db.commit()
+    database._every_start(db)
+    clean = stream_store.load(db, 'imp_hills')
+    assert max(clean['altitude']['data']) <= 130
+    climb = db.execute("SELECT totalElevationGain FROM Activity WHERE id='imp_hills'").fetchone()[0]
+    assert climb == parser.missing_climb(clean, 'Ride') > 40              # as an import of the file gives it now
+
+
 def test_the_step_marks_an_empty_database_done(db):  # noqa: F811
     assert database.STEPS[73] == (database._step_74, False)
     db.execute('UPDATE Settings SET fileFiguresDone=0')
