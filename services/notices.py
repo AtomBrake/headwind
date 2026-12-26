@@ -134,6 +134,15 @@ def _link(facts):
     return notice(text, url_for('friends.index'), 'Answer', hint=hint, count=n)
 
 
+@source('same_friend', TODO, sql={'sameFriends': 'SELECT COUNT(*) FROM Friend WHERE sameAs IS NOT NULL'}, feature='friends')
+def _same_friend(facts):
+    """A friend who is here more than once (services/same_friend.py). The Friends page has the button."""
+    n = facts['sameFriends']
+    if n:
+        return notice('You added the same friend more than one time.', url_for('friends.index'), 'Combine them', count=n,
+                      hint='Challenges count this friend more than one time, thus the places and points are wrong. Combine keeps one link and removes the other.')
+
+
 def _suggestion_sql():
     from services import page_facts, suggestions
     return suggestions.waiting_sql(page_facts.OWNER_SQL)

@@ -82,13 +82,14 @@ def every(app, monkeypatch, tmp_path):  # noqa: F811
         db.execute("INSERT INTO Rider (id, name, isDefault) VALUES (2, 'Kim', 0)")
         gear.add_part(db, gear.create_bike(db, 1, 'Road'), 'chain', installed_on='2026-01-01', replace_m=100_000, initial_meters=200_000)
         db.execute("INSERT INTO News (kind, title, body, page) VALUES ('goal', 'Goal reached', 'x', '/goals')")
+        db.execute("UPDATE Friend SET sameAs=1 WHERE id=2")
         tasks.record(db, 'startup:test', 'A repair', 'did a thing')
         db.execute("INSERT INTO Job (kind, args, state, createdAt) VALUES ('update_repairs', '{\"update\": true}', 'queued', 'x')")
         update_check.save(db, {'running': '1.0.0-beta.5', 'channel': 'beta', 'latest': '1.0.0-beta.6', 'url': 'https://example.invalid/',
                                'newer': True, 'detail': None, 'error': None})
 
 
-EVERY = ['updating', 'garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'gear', 'strava_gear', 'garmin_gear', 'garmin_again', 'leftover', 'import_again',
+EVERY = ['updating', 'garmin_sync', 'link', 'suggestion', 'invitation', 'news', 'check:uplift', 'same_friend', 'gear', 'strava_gear', 'garmin_gear', 'garmin_again', 'leftover', 'import_again',
          'update', 'startup']
 READ = ('ActivityCheck', 'NoticeDismissed', 'FROM News', 'ConnectRequest', 'ChallengeSuggestion', 'FROM Challenge ', 'GearDue', 'FROM Part', 'StravaBike', 'GarminGearItem',
         'FROM ActivityTrack')
